@@ -7,6 +7,7 @@ use crate::allocation::Allocation;
 use crate::stand_in::Fixture;
 use anyhow::Result;
 use rusqlite::{Connection, params};
+use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
@@ -312,7 +313,8 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
         queue,
     };
     let acquire = async |name: &str, queue: bool| {
-        let acquired = leases.acquire_resource(daemon, &selector, request(name, queue), None);
+        let acquired =
+            leases.acquire_resource(daemon, &selector, request(name, queue), Caller::user());
         match acquired.await {
             Ok(Allocation::Granted(lease)) => Ok(lease.name),
             Ok(Allocation::Busy(message)) => Err(message),
@@ -325,7 +327,7 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
         .await
         .unwrap();
     assert!(acquire("held", true).await.is_err());
-    let plain = leases.acquire_resource(daemon, &selector, request("plain", false), None);
+    let plain = leases.acquire_resource(daemon, &selector, request("plain", false), Caller::user());
     assert!(plain.await.is_err());
     hook.release().await.unwrap();
     assert_eq!(acquire("held", true).await.unwrap(), "held");

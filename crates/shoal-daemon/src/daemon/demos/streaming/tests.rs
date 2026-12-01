@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::collections::BTreeMap;
 
 use shoal_protocol::{
@@ -54,7 +55,7 @@ async fn running(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
             Some(launch),
         )
         .await
@@ -69,7 +70,7 @@ async fn a_web_demo_s_stream_carries_one_connection_both_ways() {
     let port = listener.local_addr().unwrap().port();
     let workspace = running(&manager, temp.path(), Some(Preset::Web), port).await;
     let terminal = Terminal::default();
-    let open = manager.open_demo(&workspace, "site", &terminal, None);
+    let open = manager.open_demo(&workspace, "site", &terminal, Caller::user());
     let open = open.await.unwrap();
     let (client, daemon) = UnixStream::pair().unwrap();
     let guard = manager.gates.owned_operation().await;
@@ -109,7 +110,7 @@ async fn a_demo_that_takes_no_connection_is_refused_a_stream() {
         .port();
     let workspace = running(&manager, temp.path(), Some(Preset::Server), port).await;
     let refused = manager
-        .open_demo(&workspace, "site", &Terminal::default(), None)
+        .open_demo(&workspace, "site", &Terminal::default(), Caller::user())
         .await
         .err()
         .unwrap();

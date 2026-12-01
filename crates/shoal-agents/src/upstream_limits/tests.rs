@@ -1,6 +1,7 @@
 use super::*;
 use crate::stand_in::Fixture;
 use crate::time::UnixTime;
+use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::ServiceLimit;
 use shoal_protocol::executions::UpstreamLimit;
 use shoal_protocol::space_names::SpaceSelector;
@@ -50,7 +51,7 @@ async fn a_reported_limit_stands_until_the_proxy_or_its_execution_ends() {
             workspace.id.as_str(),
             None,
             crate::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

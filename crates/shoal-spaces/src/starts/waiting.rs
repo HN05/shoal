@@ -62,7 +62,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         start: &PreparationStart,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<bool> {
         match self
             .preparation_gate(daemon, &workspace.id, start.for_agent)
@@ -75,7 +75,7 @@ impl Spaces {
                 Ok(false)
             }
             Gate::Closed(waits) => {
-                let scope = caller.map(|caller| caller.space_id.clone());
+                let scope = caller.scoped().map(|caller| caller.space_id.clone());
                 (self.record_waiting_preparation(&workspace.id, start, scope, &waits)).await?;
                 Ok(true)
             }
@@ -179,12 +179,10 @@ impl Spaces {
             let Some(Claimed { steps, env, scope }) = self.claim_release(id, base).await? else {
                 return Ok(None);
             };
-            let caller = scope.map(Caller::of_space);
+            let caller = Caller::of_space(SpaceId::or_root(scope.as_ref()));
             let workspace = SpaceSelector::id(id);
             let spec = OperationSpec::Prepare { workspace, steps };
-            self.start_operation(spec, env, caller.as_ref())
-                .await
-                .map(Some)
+            self.start_operation(spec, env, &caller).await.map(Some)
         };
         match released.await {
             Ok(Some(operation)) => self.report_preparation_failure(daemon, id, &operation),

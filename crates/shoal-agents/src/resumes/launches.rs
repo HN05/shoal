@@ -17,7 +17,7 @@ impl Agents {
     pub(super) async fn retry_launch(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: &Space,
         launch: QueueEntry,
         resume: &AgentResume,

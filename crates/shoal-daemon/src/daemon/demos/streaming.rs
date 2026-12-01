@@ -54,7 +54,7 @@ impl Manager {
         selector: &SpaceSelector,
         name: &str,
         terminal: &Terminal,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenDemo> {
         crate::demos::validate_name(name)?;
         let running = self.demos.list(self, Some(selector)).await?;
@@ -77,7 +77,7 @@ impl Manager {
     /// Connect to the port `demo` serves on, a simulator demo's viewer's,
     /// which this starts and records in `demo`; refused for a demo that
     /// serves on none, such as a terminal demo or one whose `PORT` is gone.
-    async fn connect_demo(&self, demo: &mut Running, caller: Option<&Caller>) -> Result<TcpStream> {
+    async fn connect_demo(&self, demo: &mut Running, caller: &Caller) -> Result<TcpStream> {
         let name = &demo.launch.name;
         let port = match demo.kind {
             Kind::Server | Kind::Web => demo.launch.port(),

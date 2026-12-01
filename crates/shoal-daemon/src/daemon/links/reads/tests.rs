@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::test_support::{git, manager, repository},
     forge::items::link::{LinkKind, Selection},
@@ -52,7 +53,7 @@ async fn a_checkout_without_an_origin_selects_an_item_by_its_url() {
             &ItemContext::Checkout(repo.id).into(),
             &selection,
             true,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -83,7 +84,13 @@ async fn a_view_of_nothing_needs_no_forge_behind_a_local_origin() {
 
     let viewed = manager
         .links
-        .view_items(&*manager, &target, &Selection::default(), false, None)
+        .view_items(
+            &*manager,
+            &target,
+            &Selection::default(),
+            false,
+            Caller::user(),
+        )
         .await
         .unwrap();
     assert!(viewed.items.is_empty());

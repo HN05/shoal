@@ -260,17 +260,14 @@ pub trait Forge: Send + Sync {
 pub trait Machines: Send + Sync {
     /// The other machines that run a space `caller` sees; none outside a
     /// hub.
-    fn machines_seen<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<Member>>>;
+    fn machines_seen<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Member>>>;
 
     /// What `machine` answers `operation`, sent for `caller`.
     fn ask_machine<'a>(
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
 }
 

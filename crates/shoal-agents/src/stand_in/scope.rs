@@ -12,17 +12,14 @@ use super::{NOT_HERE, Recorded};
 use crate::daemon::Scope;
 
 impl Scope for Recorded {
-    fn visible_spaces<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Vec<Space>>> {
+    fn visible_spaces<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>> {
         let spaces = self.spaces.lock().unwrap().clone();
         Box::pin(async { Ok(spaces) })
     }
 
     /// The whole queue, which the user reaches; the stand-in knows no
     /// scope.
-    fn reachable_queue<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
+    fn reachable_queue<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
         Box::pin(async move {
             anyhow::ensure!(
                 caller.reaches_every_space(),

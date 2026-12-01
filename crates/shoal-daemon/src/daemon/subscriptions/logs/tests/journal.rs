@@ -1,4 +1,5 @@
 use crate::daemon::events::*;
+use crate::daemon::scope::Caller;
 use crate::model::EventCause;
 use crate::{
     daemon::{
@@ -171,7 +172,7 @@ async fn branch_observations_preserve_ownership_and_scope_denies_events() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

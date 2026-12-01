@@ -18,7 +18,7 @@ impl Spaces {
     pub async fn fetched_directory(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<FetchedDirectory> {
         let located = self.locate_space(daemon, caller, selector).await?;

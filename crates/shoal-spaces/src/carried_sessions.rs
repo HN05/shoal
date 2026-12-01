@@ -37,7 +37,7 @@ impl Spaces {
         machine: &Member,
         (forked, session): (&SpaceSelector, &AgentSessionId),
         origin: Option<&str>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let sources = self.session_sources_of(daemon, forked, session).await?;
         let directory = tempfile::tempdir()?;

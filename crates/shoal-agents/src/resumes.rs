@@ -24,7 +24,7 @@ impl Agents {
     pub async fn resume_space(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         resume: AgentResume,
     ) -> Result<ResumeOutcome> {

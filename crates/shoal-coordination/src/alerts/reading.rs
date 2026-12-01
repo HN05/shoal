@@ -30,7 +30,7 @@ impl Coordination {
     pub async fn alerts_for(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         to: AlertsFor,
         unread_only: bool,
         limit: u32,
@@ -71,7 +71,7 @@ impl Coordination {
     /// Whether `caller` may read the user's alerts, as its `notifications`
     /// permission allows. A check, which takes no approval, so a listing
     /// that repeats it changes nothing.
-    pub async fn reads_users_alerts(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> bool {
+    pub async fn reads_users_alerts(&self, daemon: &dyn Daemon, caller: &Caller) -> bool {
         (self.check_action(daemon, caller, users_alerts()).await).is_ok()
     }
 
@@ -86,7 +86,7 @@ impl Coordination {
     pub async fn mark_alerts_read(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         alerts: Vec<MarkedAlert>,
         elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>>,
         on: Option<MarkedOn>,
@@ -121,7 +121,7 @@ impl Coordination {
     async fn mark_here(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         alerts: Vec<MarkedAlert>,
         elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>>,
     ) -> Result<()> {
@@ -134,9 +134,9 @@ impl Coordination {
                 Some(space) => spaces.entry(space).or_default().push(marked),
             }
         }
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             if !users.is_empty() || !elsewhere.is_empty() {
-                self.authorize_action(daemon, Some(caller), users_alerts())
+                self.authorize_action(daemon, caller, users_alerts())
                     .await?;
             }
             for space in spaces.keys() {
@@ -224,7 +224,7 @@ impl Coordination {
 /// alerts, read as `caller` on that machine, where they are its own.
 async fn mark_listed_elsewhere(
     daemon: &dyn Daemon,
-    caller: Option<&Caller>,
+    caller: &Caller,
     machine: &MemberId,
     space: SpaceId,
     alerts: Vec<MarkedAlert>,

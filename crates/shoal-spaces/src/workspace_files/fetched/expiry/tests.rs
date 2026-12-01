@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use std::{
@@ -24,7 +25,7 @@ async fn fetched(temp: &Path, manager: &Fixture, name: &str, age: Duration) -> P
     let selector = SpaceSelector::id(&workspace.id);
     let directory = manager
         .spaces
-        .fetched_directory(&**manager, None, &selector)
+        .fetched_directory(&**manager, Caller::user(), &selector)
         .await
         .unwrap();
     let file = directory.path.join("7");

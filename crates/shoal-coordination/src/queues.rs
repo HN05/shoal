@@ -25,11 +25,7 @@ impl Coordination {
     /// The entries `caller` sees in every joined machine's queue: this
     /// machine's first, then each other machine's, which that machine
     /// lists for `caller`.
-    pub async fn queues_everywhere(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<Queues> {
+    pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let here = self.visible_queue(daemon).await?;
         let view = match hub_view(daemon).await {
             Ok(view) => view,
@@ -66,7 +62,7 @@ async fn hub_view(daemon: &dyn Daemon) -> Result<Option<HubView>, String> {
 
 /// The queue `member` lists for `caller`, asked through the hub, or why it
 /// does not answer within [`ANSWER_WITHIN`].
-async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: Option<&Caller>) -> Answer {
+async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: &Caller) -> Answer {
     if !member.connected {
         return Err(member.offline(UnixTime::now()));
     }

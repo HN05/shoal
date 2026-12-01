@@ -62,23 +62,13 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
 
     let read = manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Get),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Get), &caller)
         .await
         .unwrap();
     assert_eq!(read, json!({"ok": true}));
     manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Patch),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Patch), &caller)
         .await
         .unwrap_err();
     assert_eq!(sent(), ["GET /api/v3/repos/team/repo"]);
@@ -91,12 +81,7 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
     permissions("propose").await.unwrap();
     let held = manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Patch),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Patch), &caller)
         .await
         .unwrap_err();
     let crate::daemon::approvals::Undecided(proposed) = held.downcast().unwrap();
@@ -113,12 +98,7 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
     .unwrap();
     manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Patch),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Patch), &caller)
         .await
         .unwrap();
     assert_eq!(sent()[1], "PATCH /api/v3/repos/team/repo");
@@ -126,12 +106,7 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
     permissions("direct").await.unwrap();
     manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Patch),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Patch), &caller)
         .await
         .unwrap();
     assert_eq!(sent()[2], "PATCH /api/v3/repos/team/repo");
@@ -143,7 +118,7 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
             &*manager,
             &tool(&context),
             &request(HttpMethod::Get),
-            Some(&caller),
+            &caller,
         )
         .await
         .unwrap();
@@ -154,7 +129,7 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
             &*manager,
             &tool(&context),
             &request(HttpMethod::Patch),
-            Some(&caller),
+            &caller,
         )
         .await
         .unwrap_err();
@@ -218,22 +193,12 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
     // Its agent reads as the agent account, as a workspace's does.
     manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Get),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Get), &caller)
         .await
         .unwrap();
     manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Patch),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Patch), &caller)
         .await
         .unwrap_err();
     manager
@@ -245,12 +210,7 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
         .unwrap();
     manager
         .links
-        .forge_api(
-            &*manager,
-            &context,
-            &request(HttpMethod::Patch),
-            Some(&caller),
-        )
+        .forge_api(&*manager, &context, &request(HttpMethod::Patch), &caller)
         .await
         .unwrap();
     manager
@@ -259,14 +219,19 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
             &*manager,
             &tool(&context),
             &request(HttpMethod::Patch),
-            Some(&caller),
+            &caller,
         )
         .await
         .unwrap_err();
     // The user's own command in the chat sends with the user's login.
     manager
         .links
-        .forge_api(&*manager, &context, &request(HttpMethod::Get), None)
+        .forge_api(
+            &*manager,
+            &context,
+            &request(HttpMethod::Get),
+            Caller::user(),
+        )
         .await
         .unwrap();
     let sent: Vec<_> = (server.received().into_iter())
@@ -331,7 +296,7 @@ async fn agents_download_from_their_forge_as_their_account() {
             &*manager,
             &ItemContext::space(SpaceSelector::id(&workspace.id)).into(),
             url,
-            Some(&caller),
+            &caller,
         )
         .await
         .unwrap();
@@ -343,7 +308,7 @@ async fn agents_download_from_their_forge_as_their_account() {
             &*manager,
             &ItemContext::space(SpaceSelector::id(&workspace.id)).into(),
             "https://example.com/shot.png",
-            Some(&caller),
+            &caller,
         )
         .await
         .unwrap_err();

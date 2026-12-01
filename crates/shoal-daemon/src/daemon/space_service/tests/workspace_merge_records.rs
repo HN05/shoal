@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::fs;
 
 use crate::{
@@ -39,7 +40,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
                 &*manager,
                 &manager.named("worker").await,
                 &MergeOptions::default(),
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -105,7 +106,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
             &*manager,
             &manager.named("worker").await,
             &MergeOptions::default(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

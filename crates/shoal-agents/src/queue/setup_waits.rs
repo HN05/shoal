@@ -1,5 +1,6 @@
 //! The launches waiting for the setup of a workspace.
 use rusqlite::Connection;
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
 use shoal_store::narrowings::NarrowingRecord;
@@ -67,7 +68,9 @@ impl Agents {
     /// Start the waiting entry `id` now, regardless of the limits. Requires
     /// the queue gate.
     async fn start_waiting_now(&self, daemon: &dyn Daemon, id: &QueueEntryId) -> Result<()> {
-        let entry = self.waiting_entry(daemon, id.as_str(), None, "").await?;
+        let entry = self
+            .waiting_entry(daemon, id.as_str(), Caller::user(), "")
+            .await?;
         self.start_waiting(daemon, entry, false).await.map(drop)
     }
 

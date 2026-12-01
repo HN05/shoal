@@ -56,7 +56,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         work: AgentWork<'_>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Blocker>> {
         // What it names must exist even where it starts now.
         let named = self.named_blockers(daemon, work.repository, &launch.blockers, caller);
@@ -83,7 +83,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repository: Option<&RepositoryId>,
         named: &[String],
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Blocker>> {
         if named.is_empty() {
             return Ok(Vec::new());
@@ -117,7 +117,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         context: &ItemContext,
         input: ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ItemInput> {
         let selection = Selection {
             kind: Some(LinkKind::Issue),
@@ -143,7 +143,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repository: &RepositoryId,
         issue: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Blocker>> {
         let context = self.launch_read_context(repository, caller).await?;
         match daemon.items().issue_blockers(&context, issue, caller).await {
@@ -162,9 +162,9 @@ impl Spaces {
     pub async fn launch_read_context(
         &self,
         repository: &RepositoryId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ItemContext> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(ItemContext::Checkout(repository.clone()));
         };
         // Another machine's space reads through the checkout here.

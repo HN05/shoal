@@ -39,7 +39,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         request: ResourceRequest,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Allocation<ResourceLease>> {
         validate::lowercase_name("resource", &request.pool)?;
         validate::lowercase_name("resource", &request.name)?;
@@ -136,7 +136,7 @@ impl Leases {
         }
         let claimant = Claimant {
             workspace_id: workspace.id.clone(),
-            caller: claim.caller.cloned(),
+            caller: claim.caller.clone(),
             acquirer: self.acquirer(daemon, claim.caller).await,
             ahead,
         };
@@ -185,7 +185,7 @@ pub(super) struct ResourceClaim<'a> {
     scope: &'a Scope,
     definition: &'a Definition,
     request: &'a ResourceRequest,
-    caller: Option<&'a Caller>,
+    caller: &'a Caller,
     /// Whether a hook runs once the lease is claimed.
     hooked: bool,
 }
@@ -213,7 +213,7 @@ impl From<Allocation<ResourceLease>> for Claim {
 pub(super) struct Claimant {
     workspace_id: SpaceId,
     /// Who asks for it, which a scoped caller does with configured approvals.
-    caller: Option<Caller>,
+    caller: Caller,
     /// Whose lease it becomes, which decides how long it lasts.
     acquirer: Acquirer,
     /// Queued requests that arrived earlier.
@@ -262,7 +262,7 @@ pub(super) fn acquire_lease(
         scope: scope.clone(),
         pool: request.pool.clone(),
     };
-    if caller.as_ref().takes_approvals()
+    if caller.takes_approvals()
         && let Some(pending) =
             records
                 .approvals()
@@ -311,7 +311,7 @@ pub(super) fn acquire_lease(
         .as_deref()
         .map(|selector| repositories::resolve(&tx, records, selector, &mut related))
         .transpose()?;
-    if caller.as_ref().needs_approval(settings.requires_approval) {
+    if caller.needs_approval(settings.requires_approval) {
         let bound = ResourceSpecification {
             repository: repository.clone(),
             definition: definition.clone(),

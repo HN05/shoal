@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{global_config, repository};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
@@ -34,14 +35,14 @@ async fn a_check_without_a_mode_refuses_what_every_kind_refuses() {
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, unregistered, None)
+            .check_launch(&*manager, unregistered, Caller::user())
             .await
             .is_err()
     );
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, orphan, None)
+            .check_launch(&*manager, orphan, Caller::user())
             .await
             .is_err()
     );
@@ -65,7 +66,7 @@ async fn a_check_without_a_mode_answers_the_workspace_in_names() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch, None)
+        .check_launch(&*manager, launch, Caller::user())
         .await
         .unwrap();
 
@@ -94,7 +95,7 @@ async fn a_check_without_a_mode_refuses_an_unreadable_issue() {
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, launch, None)
+            .check_launch(&*manager, launch, Caller::user())
             .await
             .is_err()
     );

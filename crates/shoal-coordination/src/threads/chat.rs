@@ -164,7 +164,7 @@ impl Coordination {
     pub async fn chat_post_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: &Space,
         number: ThreadNumber,
     ) -> Result<Thread> {

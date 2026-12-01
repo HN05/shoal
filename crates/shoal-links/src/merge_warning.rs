@@ -32,7 +32,7 @@ impl Links {
         target: &RepoTarget,
         input: Option<ItemInput>,
     ) -> Result<Option<MergeWarning>> {
-        let pull = self.context_pull(daemon, target, input, Access::Read, None);
+        let pull = self.context_pull(daemon, target, input, Access::Read, Caller::user());
         let (forge, url) = pull.await?;
         let number = url.pull()?;
         let recorded = self.recorded_for_pull(url.clone()).await?;
@@ -65,10 +65,10 @@ impl Links {
         input: Option<ItemInput>,
         action: Action,
         confirmed: &ConfirmedWarning,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Item> {
         ensure!(action.merges(), "only a merge confirms a merge warning");
-        let pull = self.context_pull(daemon, target, input, Access::Read, None);
+        let pull = self.context_pull(daemon, target, input, Access::Read, Caller::user());
         let (_, url) = pull.await?;
         let current = (self.merge_warning(daemon, target, Some(url.clone().into()))).await?;
         ensure!(
@@ -92,14 +92,7 @@ impl Links {
         action: &mut Action,
         caller: &Caller,
     ) -> Result<String> {
-        let item = self.target_item(
-            daemon,
-            target,
-            input,
-            ItemKind::Pr,
-            Access::Change,
-            Some(caller),
-        );
+        let item = self.target_item(daemon, target, input, ItemKind::Pr, Access::Change, caller);
         let (target, url) = item.await?;
         configure_merge(daemon, target.own_place(), action).await?;
         if action.merges() && action.merge_head().is_none() {
@@ -127,7 +120,7 @@ impl Links {
         target: &RepoTarget,
         input: Option<ItemInput>,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(ForgeRepo, ItemRef)> {
         let item = self.target_item(daemon, target, input, ItemKind::Pr, access, caller);
         let (target, pull) = item.await?;

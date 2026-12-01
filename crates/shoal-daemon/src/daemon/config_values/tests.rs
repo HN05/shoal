@@ -60,7 +60,10 @@ async fn a_proxy_key_another_machine_prints_comes_through_the_daemon() {
     let (_temp, manager, desk, worker) = daemon().await;
     let key = ValueKey::ProxyKey { key: on_desk() };
 
-    let value = manager.config_value(&worker, key, None).await.unwrap();
+    let value = manager
+        .config_value(&worker, key, Caller::user())
+        .await
+        .unwrap();
 
     assert_eq!(value.0, "sk-desk");
     let asked = desk.asked.lock().unwrap().clone();
@@ -82,7 +85,12 @@ async fn the_daemon_runs_only_a_command_its_config_gives() {
         },
     ] {
         let key = ValueKey::ProxyKey { key };
-        assert!(manager.config_value(&worker, key, None).await.is_err());
+        assert!(
+            manager
+                .config_value(&worker, key, Caller::user())
+                .await
+                .is_err()
+        );
     }
     assert!(desk.asked.lock().unwrap().is_empty());
 }

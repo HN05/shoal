@@ -228,7 +228,7 @@ impl Agents {
     pub async fn record_user_interaction(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
     ) {
         if caller.interacts_as_user() {
@@ -241,7 +241,7 @@ impl Agents {
     pub async fn record_users_message(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         reached: &shoal_protocol::alerts::Reached,
     ) {
         let spaces = [&reached.now, &reached.on_start].into_iter();

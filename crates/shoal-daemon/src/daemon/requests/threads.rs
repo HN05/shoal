@@ -19,11 +19,11 @@ use shoal_protocol::threads::Thread;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ThreadMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     let thread = |thread| Body::SpaceThread(Box::new(thread));
     // A review run's writes go to its review; its reads, as everyone's.
-    if let Some(review) = caller.and_then(|caller| caller.access.review())
+    if let Some(review) = caller.scoped().and_then(|caller| caller.access.review())
         && writes_review(&method)
     {
         return Ok(Answer::Body(thread(
@@ -32,15 +32,11 @@ pub(super) async fn handle(
     }
     Ok(Answer::Body(match method {
         ThreadMethod::AwaitPost { space, item, after } => {
-            let (manager, caller) = (manager.clone(), caller.cloned());
+            let (manager, caller) = (manager.clone(), caller.clone());
             return Ok(Answer::wait(async move {
-                let awaited = manager.coordination.await_post(
-                    &*manager,
-                    caller.as_ref(),
-                    &space,
-                    item,
-                    after,
-                );
+                let awaited = manager
+                    .coordination
+                    .await_post(&*manager, &caller, &space, item, after);
                 let awaited = awaited.await?;
                 Ok(Body::SpaceThread(Box::new(awaited)))
             }));
@@ -52,17 +48,16 @@ pub(super) async fn handle(
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
-            let opened = manager.coordination.open_thread(
-                &**manager,
-                acting.as_ref(),
-                opening,
-                kind,
-                to.as_ref(),
-            );
+            let opened =
+                manager
+                    .coordination
+                    .open_thread(&**manager, &acting, opening, kind, to.as_ref());
             thread(opened.await?)
         }
         ThreadMethod::OpenComment { workspace, opening } => {
-            let caller = caller.context("the user's comments are opened as threads")?;
+            let caller = caller
+                .scoped()
+                .context("the user's comments are opened as threads")?;
             let opened = manager
                 .coordination
                 .open_comment(&**manager, caller, &workspace, opening);
@@ -89,7 +84,7 @@ pub(super) async fn handle(
             let acting = acting(manager, caller, from).await?;
             let posted = manager.coordination.post_to_thread(
                 &**manager,
-                acting.as_ref(),
+                &acting,
                 number,
                 post,
                 attachments,
@@ -108,7 +103,7 @@ pub(super) async fn handle(
                 .await?,
         ),
         ThreadMethod::RepliedInChat { space, prompt } => {
-            let execution = caller.and_then(Caller::execution_id);
+            let execution = caller.scoped().and_then(Caller::execution_id);
             manager
                 .spaces
                 .reply_in_chat(&**manager, &space, execution, prompt)
@@ -125,7 +120,7 @@ pub(super) async fn handle(
             let acting = acting(manager, caller, from).await?;
             let forwarded = manager.coordination.forward_thread(
                 &**manager,
-                acting.as_ref(),
+                &acting,
                 number,
                 to.as_ref(),
                 note,
@@ -139,10 +134,9 @@ pub(super) async fn handle(
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
-            let resolved =
-                manager
-                    .coordination
-                    .resolve_thread(&**manager, acting.as_ref(), number, resolving);
+            let resolved = manager
+                .coordination
+                .resolve_thread(&**manager, &acting, number, resolving);
             thread(resolved.await?)
         }
         ThreadMethod::ListThreads {

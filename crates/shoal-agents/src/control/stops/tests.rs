@@ -6,6 +6,7 @@ use crate::executions::StartedExecution;
 use crate::executions::StopRequest;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
@@ -20,7 +21,7 @@ async fn idle_agent(fixture: &Arc<Fixture>) -> StartedExecution {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

@@ -1,4 +1,5 @@
 use crate::daemon::claims::ClaimKind;
+use crate::daemon::scope::Caller;
 use crate::model::Space;
 use shoal_refs::BranchName;
 use std::{
@@ -144,7 +145,7 @@ async fn agent_messages_end_a_watch_before_item_activity() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -183,7 +184,7 @@ async fn agent_messages_end_a_watch_before_item_activity() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Stop the dev server".into(),
             Vec::new(),
@@ -385,7 +386,7 @@ async fn background_activity_queues_for_the_agents_hooks() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -875,7 +876,7 @@ async fn hook_delivery_does_not_wait_for_the_pr_gate() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -1340,7 +1341,7 @@ async fn hook_responses_fit_messages_and_updates_together() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&parent.id),
                 format!("{n:02}{}", "m".repeat(498)),
                 Vec::new(),
@@ -1539,7 +1540,7 @@ async fn agent_wakes_are_due_while_an_idle_agent_has_updates() {
         .coordination
         .send_space_message(
             &**manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -3487,7 +3488,7 @@ async fn a_watch_times_out_while_its_messages_settle() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Request 1 approved".into(),
             Vec::new(),

@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::execution::recovery::LastSessionExt;
 use shoal_ids::execution_ids::ExecutionId;
 use std::time::Duration;
@@ -37,7 +38,7 @@ async fn tracked(manager: &Manager, workspace: &Workspace, name: &str) -> Result
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await?
         .plan

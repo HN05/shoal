@@ -40,8 +40,7 @@ async fn acquire_permit(fixture: &Fixture, name: &str, space: &SpaceId) {
         queue: false,
     };
     let (caller, selector) = (Caller::of_space(space.clone()), fixture.selector());
-    let acquired =
-        (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, Some(&caller));
+    let acquired = (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, &caller);
     assert!(matches!(
         acquired.await.unwrap(),
         crate::allocation::Allocation::Granted(_)
@@ -116,7 +115,8 @@ async fn request_lock(fixture: &Fixture, name: &str, mode: Option<LockMode>) -> 
         queue: false,
     };
     let selector = fixture.selector();
-    let acquired = (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, None);
+    let acquired =
+        (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, Caller::user());
     matches!(
         acquired.await.unwrap(),
         crate::allocation::Allocation::Granted(_)
@@ -146,8 +146,7 @@ async fn agent_lock(fixture: &Fixture, name: &str, space: &SpaceId, mode: Option
         queue: false,
     };
     let (caller, selector) = (Caller::of_space(space.clone()), fixture.selector());
-    let acquired =
-        (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, Some(&caller));
+    let acquired = (fixture.leases).acquire_resource(&fixture.daemon, &selector, request, &caller);
     assert!(matches!(
         acquired.await.unwrap(),
         crate::allocation::Allocation::Granted(_)
@@ -237,7 +236,7 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
     let given = (fixture.leases).give_to_request(
         &fixture.daemon,
         &fixture.workspace,
-        None,
+        Caller::user(),
         freeing,
         Device::ForRequest,
     );

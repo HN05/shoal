@@ -30,7 +30,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         selector: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<QueueEntry>> {
         let entries = daemon.scope().reachable_queue(caller).await?;
         Ok(entries.into_iter().find(|entry| entry.id == selector))
@@ -40,7 +40,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         selector: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<QueueEntry> {
         self.find_entry(daemon, selector, caller)
             .await?
@@ -53,7 +53,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         selector: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
         starting: &str,
     ) -> Result<QueueEntry> {
         let entry = self.selected_entry(daemon, selector, caller).await?;
@@ -96,7 +96,7 @@ impl Agents {
         if !self.agent_queue.restore_links().contains(execution) {
             return Ok(false);
         }
-        let entries = daemon.scope().reachable_queue(None).await?;
+        let entries = daemon.scope().reachable_queue(Caller::user()).await?;
         let waiting = entries.into_iter().find(|entry| {
             entry.kind == QueueKind::Restore
                 && entry.state == QueueState::Queued
@@ -119,7 +119,9 @@ impl Agents {
         here: bool,
     ) -> Result<QueueEntry> {
         let _gate = self.claim_admission().await?;
-        let entry = self.waiting_entry(daemon, selector, None, "").await?;
+        let entry = self
+            .waiting_entry(daemon, selector, Caller::user(), "")
+            .await?;
         ensure!(
             !here || entry.kind == QueueKind::Launch,
             "{} is not a launch, so only the agent queue starts it",
@@ -202,7 +204,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         selector: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<QueueEntry> {
         let _gate = self.claim_admission().await?;
         let selected = self.selected_entry(daemon, selector, caller).await?;

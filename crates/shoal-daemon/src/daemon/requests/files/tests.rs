@@ -42,7 +42,7 @@ async fn long_file_listings_go_in_pages() {
         FileMethod::ListFiles {
             space: SpaceSelector::id(&workspace.id),
         },
-        None,
+        Caller::user(),
     )
     .await
     .unwrap();
@@ -93,7 +93,7 @@ async fn deleting_by_name_needs_a_workspace() {
             names: vec!["notes.md".into()],
             ids: vec![],
         },
-        None,
+        Caller::user(),
     )
     .await;
     assert!(

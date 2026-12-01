@@ -1,4 +1,5 @@
 use crate::model::Workspace;
+use crate::scope::Caller;
 use crate::stand_in;
 use crate::{
     protocol::{CopySource, CreationOptions},
@@ -64,7 +65,11 @@ impl Fixture {
     async fn refresh(&self, workspace: &Workspace) -> Result<crate::model::Refreshed> {
         (self.manager)
             .spaces
-            .refresh_workspace(&*self.manager, &SpaceSelector::id(&workspace.id), None)
+            .refresh_workspace(
+                &*self.manager,
+                &SpaceSelector::id(&workspace.id),
+                Caller::user(),
+            )
             .await
     }
 }

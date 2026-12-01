@@ -40,11 +40,7 @@ async fn workspace(temp: &tempfile::TempDir, manager: &Manager) -> Workspace {
 
 /// The caller that the processes of a command registered by `caller` in
 /// `workspace` send requests as, with the command's execution.
-async fn command_caller(
-    manager: &Manager,
-    workspace: &Workspace,
-    caller: Option<&Caller>,
-) -> Caller {
+async fn command_caller(manager: &Manager, workspace: &Workspace, caller: &Caller) -> Caller {
     let token = manager
         .agents
         .begin_execution(
@@ -124,7 +120,7 @@ async fn an_agents_files_name_its_kind_and_session() {
     let execution = caller.execution_id().unwrap().to_owned();
     // An agent that has not reported its session yet.
     assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&caller)).await,
+        manager.spaces.attacher(&*manager, &caller).await,
         Attacher::Agent {
             agent: "happy-claude".into(),
             execution: execution.clone(),
@@ -132,7 +128,7 @@ async fn an_agents_files_name_its_kind_and_session() {
         }
     );
     recovery::save_session(&manager.paths, &workspace.id, &execution, &"s1".into()).unwrap();
-    let attacher = manager.spaces.attacher(&*manager, Some(&caller)).await;
+    let attacher = manager.spaces.attacher(&*manager, &caller).await;
     assert_eq!(
         serde_json::to_value(&attacher).unwrap(),
         serde_json::json!({
@@ -160,7 +156,7 @@ async fn an_agents_files_name_its_kind_and_session() {
         .coordination
         .send_space_message(
             &*manager,
-            Some(&caller),
+            &caller,
             &SpaceSelector::id(&workspace.id),
             "See the log".into(),
             vec![log.into()],
@@ -168,12 +164,9 @@ async fn an_agents_files_name_its_kind_and_session() {
         .await
         .unwrap();
     // A command the agent runs with `shoal run`, and one that runs.
-    let command = command_caller(&manager, &workspace, Some(&caller)).await;
-    let nested = command_caller(&manager, &workspace, Some(&command)).await;
-    assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&nested)).await,
-        attacher
-    );
+    let command = command_caller(&manager, &workspace, &caller).await;
+    let nested = command_caller(&manager, &workspace, &command).await;
+    assert_eq!(manager.spaces.attacher(&*manager, &nested).await, attacher);
     // A reattaching command keeps the agent it runs under.
     let id = nested.execution_id().unwrap().to_owned();
     let recorded: Option<ExecutionId> = manager
@@ -196,15 +189,9 @@ async fn an_agents_files_name_its_kind_and_session() {
         .with_agents(|agents| agents.remove(&execution))
         .await
         .unwrap();
-    assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&nested)).await,
-        attacher
-    );
-    let later = command_caller(&manager, &workspace, Some(&nested)).await;
-    assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&later)).await,
-        attacher
-    );
+    assert_eq!(manager.spaces.attacher(&*manager, &nested).await, attacher);
+    let later = command_caller(&manager, &workspace, &nested).await;
+    assert_eq!(manager.spaces.attacher(&*manager, &later).await, attacher);
     let files = manager
         .spaces
         .attached_files(&SpaceSelector::id(&workspace.id))
@@ -256,7 +243,7 @@ async fn added_files_need_no_message() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![file.into()],
@@ -837,7 +824,7 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
     // A chat's agent attaching to a workspace attaches as itself.
     let report = temp.path().join("report.md");
     std::fs::write(&report, "Plan").unwrap();
-    let attacher = manager.spaces.attacher(&*manager, Some(&caller)).await;
+    let attacher = manager.spaces.attacher(&*manager, &caller).await;
     let added = manager
         .spaces
         .add_attached_files(
@@ -857,10 +844,7 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
         .with_agents(|agents| agents.remove(&execution))
         .await
         .unwrap();
-    assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&caller)).await,
-        as_agent
-    );
+    assert_eq!(manager.spaces.attacher(&*manager, &caller).await, as_agent);
 }
 
 #[tokio::test]
@@ -883,7 +867,7 @@ async fn deleting_a_record_keeps_other_copies_of_the_same_name() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![file.into()],
@@ -924,7 +908,7 @@ async fn deleting_by_name_keeps_the_other_files() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "See".into(),
             vec![log.clone().into(), shot.into()],
@@ -970,7 +954,7 @@ async fn deleting_by_name_keeps_the_other_files() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "See".into(),
             vec![log.into(), temp.path().join("shot.png").into()],
@@ -1009,7 +993,7 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "See the log".into(),
                 vec![file.clone().into()],
@@ -1121,7 +1105,7 @@ async fn titles_stay_with_their_files_until_a_new_one() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![titled(&shot, "Login screen"), report.clone().into()],

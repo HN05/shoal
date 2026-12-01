@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_protocol::space_names::SpaceSelector;
@@ -18,7 +19,7 @@ async fn fetched_copies_go_beside_the_workspaces_of_their_repository() {
     let selector = SpaceSelector::id(&workspace.id);
     let directory = manager
         .spaces
-        .fetched_directory(&*manager, None, &selector)
+        .fetched_directory(&*manager, Caller::user(), &selector)
         .await
         .unwrap();
     let home = crate::shoal_dirs::ShoalDir::of(&repo, crate::shoal_dirs::Contents::Fetched);

@@ -45,7 +45,7 @@ async fn start_opening(
             (&repository.id).into(),
             opening,
             without_agent(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap()
@@ -255,12 +255,15 @@ async fn a_chat_splits_a_child_workspace_below_itself() {
         options: Default::default(),
     };
     let selector = SpaceSelector::id(&chat.id);
-    let started =
-        (manager
-            .spaces
-            .start_child(&manager.daemon(), &selector, split, without_agent(), None))
-        .await
-        .unwrap();
+    let started = (manager.spaces.start_child(
+        &manager.daemon(),
+        &selector,
+        split,
+        without_agent(),
+        Caller::user(),
+    ))
+    .await
+    .unwrap();
     let _worker = fake::take(started.operation.as_deref().unwrap());
     assert_eq!(started.workspace.repository(), &repository.id);
     let parent = started.workspace.parent.as_ref().map(|parent| &parent.id);
@@ -312,7 +315,7 @@ async fn a_scoped_start_gives_its_agent_only_permissions_the_caller_holds() {
             (&repository.id).into(),
             opening,
             preparing,
-            Some(&caller),
+            &caller,
         )
         .await;
     assert!(refused.is_err(), "{refused:?}");

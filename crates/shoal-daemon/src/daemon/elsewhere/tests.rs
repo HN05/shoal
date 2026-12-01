@@ -42,10 +42,7 @@ async fn a_token_this_daemon_does_not_know_vouches_for_no_one() {
     let workspace = daemon.workspace("here").await;
     let token = daemon.scope_token(&workspace).await;
     let known = scoped_caller(manager, Some(&token)).await.unwrap();
-    assert_eq!(
-        known.flatten().map(|caller| caller.space_id),
-        Some(workspace.id)
-    );
+    assert_eq!(known.map(|caller| caller.space_id), Some(workspace.id));
     let unknown = ScopeToken::generate();
     assert!(
         scoped_caller(manager, Some(&unknown))
@@ -54,10 +51,8 @@ async fn a_token_this_daemon_does_not_know_vouches_for_no_one() {
             .is_none()
     );
     // The user's request carries no token and goes as the user's.
-    assert!(matches!(
-        scoped_caller(manager, None).await.unwrap(),
-        Some(None)
-    ));
+    let user = scoped_caller(manager, None).await.unwrap();
+    assert!(user.is_some_and(|caller| caller.space_id.is_root()));
 }
 
 /// How many calls of each kind a stand-in for the hub answered.

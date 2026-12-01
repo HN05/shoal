@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -110,7 +111,13 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
     let selector = SpaceSelector::id(&workspace.id);
 
     let refused = (manager.spaces)
-        .convert_agent(&*manager, &selector, None, to("claude", None), None)
+        .convert_agent(
+            &*manager,
+            &selector,
+            None,
+            to("claude", None),
+            Caller::user(),
+        )
         .await
         .unwrap_err();
 
@@ -133,8 +140,13 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     std::fs::create_dir(format!("{}.staged", path.display())).unwrap();
     let selector = SpaceSelector::id(&workspace.id);
 
-    let switching =
-        (manager.spaces).convert_agent(&*manager, &selector, None, to("codex", None), None);
+    let switching = (manager.spaces).convert_agent(
+        &*manager,
+        &selector,
+        None,
+        to("codex", None),
+        Caller::user(),
+    );
     switching.await.unwrap_err();
 
     let last = only_last_session(&manager, &workspace.id);
@@ -159,7 +171,7 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
             &selector,
             None,
             to("codex", Some("Focus on the test")),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -214,7 +226,13 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
         .unwrap();
 
     let switched = (manager.spaces)
-        .convert_agent(&*manager, &selector, None, to("codex", None), None)
+        .convert_agent(
+            &*manager,
+            &selector,
+            None,
+            to("codex", None),
+            Caller::user(),
+        )
         .await
         .unwrap();
     assert!(!switched.at_once);
@@ -271,7 +289,7 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
             &selector,
             chat_mode.clone(),
             to("claude", None),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -283,7 +301,7 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
             &selector,
             chat_mode.clone(),
             to("codex", None),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -335,10 +353,9 @@ async fn a_scoped_conversion_gives_only_permissions_its_caller_holds() {
     let selector = SpaceSelector::id(&talk.id);
     let daemon = manager.daemon();
 
-    let converting =
-        manager
-            .spaces
-            .convert_to_workspace(&daemon, &selector, conversion, None, Some(&caller));
+    let converting = manager
+        .spaces
+        .convert_to_workspace(&daemon, &selector, conversion, None, &caller);
     let refused = format!("{:#}", converting.await.unwrap_err());
     assert!(refused.contains("merge"), "{refused}");
 
@@ -420,8 +437,13 @@ async fn a_conversion_to_another_tool_waits_for_no_queued_agent() {
     let selector = SpaceSelector::id(&workspace.id);
 
     let chat_mode = crate::model::chat_mode();
-    let converting =
-        (manager.spaces).convert_to_chat(&*manager, &selector, chat_mode, to("codex", None), None);
+    let converting = (manager.spaces).convert_to_chat(
+        &*manager,
+        &selector,
+        chat_mode,
+        to("codex", None),
+        Caller::user(),
+    );
     let refused = format!("{:#}", converting.await.unwrap_err());
 
     assert!(refused.contains("agent queue"), "{refused}");
@@ -452,8 +474,13 @@ async fn a_conversion_into_a_chat_waits_for_an_agent_s_admission() {
         .unwrap();
 
     let chat_mode = crate::model::chat_mode();
-    let converting =
-        (manager.spaces).convert_to_chat(&*manager, &selector, chat_mode, Default::default(), None);
+    let converting = (manager.spaces).convert_to_chat(
+        &*manager,
+        &selector,
+        chat_mode,
+        Default::default(),
+        Caller::user(),
+    );
     tokio::pin!(converting);
     tokio::select! {
         _ = &mut converting => panic!("converted while an agent was admitted there"),

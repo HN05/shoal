@@ -19,7 +19,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         for_agent: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let workspace = daemon.spaces().workspace(selector).await?;
         if !self.starts_with_setup(daemon, &workspace).await?
@@ -59,7 +59,7 @@ impl Leases {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let workspace = daemon.spaces().workspace(selector).await?;
         if !self.starts_with_setup(daemon, &workspace).await? {

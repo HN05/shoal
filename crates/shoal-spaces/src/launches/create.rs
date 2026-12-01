@@ -30,7 +30,7 @@ impl Spaces {
         daemon: &Arc<dyn Daemon>,
         mut launch: Launch,
         (below, env): (Option<SpaceSelector>, Option<BTreeMap<String, String>>),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedWorkspace> {
         ensure_creates(&launch)?;
         launches::ensure_copy_fits(&launch)?;

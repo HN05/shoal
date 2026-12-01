@@ -14,7 +14,7 @@ use shoal_protocol::space_names::SpaceSelector;
 impl Permissions for Manager {
     fn ensure_change_held<'a>(
         &'a self,
-        giver: Option<&'a Caller>,
+        giver: &'a Caller,
         space: &'a Space,
         change: &'a PermissionChange,
         repository: Option<&'a RepositoryId>,
@@ -27,7 +27,7 @@ impl Permissions for Manager {
 
     fn ensure_agent_held<'a>(
         &'a self,
-        giver: Option<&'a Caller>,
+        giver: &'a Caller,
         space: &'a SpaceSelector,
         mode: &'a ModeName,
         given: &'a PermissionsConfig,

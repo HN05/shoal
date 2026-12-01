@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::time::Duration;
 
 use super::queue::{add, create, register};
@@ -27,7 +28,10 @@ async fn resume(
     resume: AgentResume,
 ) -> anyhow::Result<ResumeOutcome> {
     let space = SpaceSelector::id(&workspace.id);
-    (manager.agents.resume_space(manager, None, &space, resume)).await
+    (manager
+        .agents
+        .resume_space(manager, Caller::user(), &space, resume))
+    .await
 }
 
 /// The entries `outcome` queued, refusing any other outcome.
@@ -67,7 +71,7 @@ async fn placed_agent(manager: &Manager, workspace: &Workspace, session: &str) -
     let selector = SpaceSelector::id(&workspace.id);
     let kind = ExecutionKind::Command;
     let started = (manager.agents)
-        .begin_execution_placed(manager, &selector, None, kind, None, request)
+        .begin_execution_placed(manager, &selector, None, kind, Caller::user(), request)
         .await
         .unwrap();
     let id = started.plan.id;

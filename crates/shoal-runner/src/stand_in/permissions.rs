@@ -13,7 +13,7 @@ pub(super) struct User;
 impl Permissions for User {
     fn authorize<'a>(
         &'a self,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
         _: PermissionKey,
         _: String,
         _: Option<RepositoryId>,

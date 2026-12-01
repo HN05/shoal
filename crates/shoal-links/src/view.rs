@@ -35,7 +35,7 @@ impl Links {
         target: &RepoTarget,
         selection: &Selection,
         comments: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Viewed> {
         let account = self.forges.account(caller.actor());
         let viewer = viewing_space(daemon, target, caller).await?;
@@ -60,7 +60,7 @@ impl Links {
     /// it now, read as `account`, with the logs of its failed checks.
     async fn item_views(
         &self,
-        (forge, account, caller): (&ForgeRepo, &Account, Option<&Caller>),
+        (forge, account, caller): (&ForgeRepo, &Account, &Caller),
         items: &[SelectedItem],
         comments: bool,
     ) -> Vec<ItemView> {
@@ -73,7 +73,7 @@ impl Links {
     /// The account failed logs are read as in `forge` when it is not the
     /// reading one: the agent account, whose token is the reading one's for
     /// a scoped caller and the user's without one of its own.
-    fn log_account(&self, forge: &ForgeRepo, caller: Option<&Caller>) -> Option<Account> {
+    fn log_account(&self, forge: &ForgeRepo, caller: &Caller) -> Option<Account> {
         let forges = &self.config.current().machine.forges;
         let own_token = caller.actor() == Actor::User && forges.has_agent_token(&forge.host);
         own_token.then(|| self.forges.agent_account())
@@ -146,11 +146,11 @@ impl Links {
 async fn viewing_space(
     daemon: &dyn Daemon,
     target: &RepoTarget,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Option<SpaceId>> {
     match &target.context {
         Some(ItemContext::Space { space, .. }) => Ok(Some(daemon.spaces().space(space).await?.id)),
-        _ => Ok(caller.map(|caller| caller.space_id.clone())),
+        _ => Ok(caller.scoped().map(|caller| caller.space_id.clone())),
     }
 }
 

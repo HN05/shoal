@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use std::{collections::BTreeMap, time::Duration};
 
@@ -194,7 +195,7 @@ pub(super) async fn connected_agent(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -515,7 +516,7 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     assert!(!admitted(&held));
     manager
         .agents
-        .queue_remove(&*manager, &manager.queued("held").await, None)
+        .queue_remove(&*manager, &manager.queued("held").await, Caller::user())
         .await
         .unwrap();
     let restoring = await_restore(&manager, &execution).await;
@@ -548,7 +549,7 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&idle.id),
             "Review requested".into(),
             Vec::new(),
@@ -663,7 +664,13 @@ async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
     assert!(manager.agents.queue_entries(&*manager,).await.unwrap()[0].waits_for_update);
     let reached = manager
         .coordination
-        .send_all_message(&*manager, None, None, "Rebase onto main".into(), Vec::new())
+        .send_all_message(
+            &*manager,
+            Caller::user(),
+            None,
+            "Rebase onto main".into(),
+            Vec::new(),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -782,7 +789,7 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&idle.id),
             "Review requested".into(),
             Vec::new(),
@@ -914,7 +921,7 @@ async fn retry_setup(manager: &Manager, workspace: &Workspace) -> String {
     };
     manager
         .spaces
-        .start_operation(spec, None, None)
+        .start_operation(spec, None, Caller::user())
         .await
         .unwrap()
 }
@@ -929,9 +936,14 @@ async fn a_launch_in_a_workspace_whose_setup_failed_waits_until_its_hook_ran() {
     assert!(!started(&entry.id));
 
     let ended = Report::Step(Step::PostSetupEnded);
-    crate::daemon::requests::operations::entries::report(&manager, &operation, ended, None)
-        .await
-        .unwrap();
+    crate::daemon::requests::operations::entries::report(
+        &manager,
+        &operation,
+        ended,
+        Caller::user(),
+    )
+    .await
+    .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert_eq!(queue(&manager).await[0].2, QueueState::Starting);
     assert!(started(&entry.id));
@@ -946,9 +958,14 @@ async fn a_launch_keeps_waiting_when_its_workspaces_post_setup_hook_fails() {
         message: "hook failed".into(),
     });
     let report = Report::Ended(failed);
-    crate::daemon::requests::operations::entries::report(&manager, &operation, report, None)
-        .await
-        .unwrap();
+    crate::daemon::requests::operations::entries::report(
+        &manager,
+        &operation,
+        report,
+        Caller::user(),
+    )
+    .await
+    .unwrap();
     worker.exit(0);
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&entry.id));
@@ -1035,7 +1052,7 @@ async fn a_start_gives_its_queue_entry_the_workspace_it_reopens() {
             (&repo.id).into(),
             opening,
             preparing,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

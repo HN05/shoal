@@ -89,7 +89,7 @@ impl Links {
         target: &RepoTarget,
         named: Option<ForgeRepo>,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RunPlace> {
         let target = (self.forge_target(daemon, target, named, access, caller)).await?;
         let account = self.target_account(&target, access, caller);
@@ -109,7 +109,7 @@ impl Links {
         target: &RepoTarget,
         input: &ItemInput,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(RunPlace, ItemRef)> {
         let named = forges::of_input(&self.forges, input).await?;
         let place = (self.run_place(daemon, target, named, access, caller)).await?;
@@ -124,7 +124,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         input: Option<String>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(RunPlace, Option<String>, Option<String>)> {
         let Some(url) = input.as_deref().filter(|input| is_workflow_url(input)) else {
             let place = (self.run_place(daemon, target, None, Access::Change, caller)).await?;

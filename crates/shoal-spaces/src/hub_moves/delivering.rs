@@ -3,6 +3,7 @@
 //! whose arrival the destination could not report settles at the hub.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Caller;
 use anyhow::{Result, bail, ensure};
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::{
@@ -106,7 +107,7 @@ impl Spaces {
         ImportedMove::try_from(
             daemon
                 .relay()
-                .deliver_file(&machine, operation, None, &file)
+                .deliver_file(&machine, operation, Caller::user(), &file)
                 .await?,
         )
     }

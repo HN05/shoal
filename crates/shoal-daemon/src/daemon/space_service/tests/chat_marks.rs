@@ -72,7 +72,7 @@ impl Agent {
         let caller = self.caller();
         (manager
             .spaces
-            .mark_chat_alert(manager, Some(&caller), to, attachments))
+            .mark_chat_alert(manager, &caller, to, attachments))
         .await
         .unwrap()
     }
@@ -155,7 +155,7 @@ impl Tree {
         let parent = SpaceSelector::id(&self.parent.space);
         (self.manager.coordination.open_thread(
             &*self.manager,
-            None,
+            Caller::user(),
             ThreadOpening::named(name),
             Some(ThreadKind::Question),
             Some(&parent),
@@ -171,7 +171,7 @@ impl Tree {
         (self
             .manager
             .spaces
-            .mark_chat_post(&*self.manager, Some(&agent), &selector, number))
+            .mark_chat_post(&*self.manager, &agent, &selector, number))
         .await
         .unwrap()
     }
@@ -182,7 +182,7 @@ impl Tree {
         let thread = self
             .manager
             .coordination
-            .thread(&*self.manager, None, number)
+            .thread(&*self.manager, Caller::user(), number)
             .await
             .unwrap();
         (thread.posts.into_iter())
@@ -352,7 +352,7 @@ async fn a_prompt_marks_read_the_alerts_its_chat_sent_the_user() {
     let parent = tree.parent.caller();
     let plain = tree.manager.coordination.send_alert(
         &*tree.manager,
-        Some(&parent),
+        &parent,
         AlertTarget::Up,
         "Plain".into(),
         Vec::new(),
@@ -441,7 +441,7 @@ async fn a_marked_alert_to_another_machine_takes_no_files() {
     let caller = tree.parent.caller();
     let marked = manager
         .spaces
-        .mark_chat_alert(&**manager, Some(&caller), to, vec![file.into()]);
+        .mark_chat_alert(&**manager, &caller, to, vec![file.into()]);
     let error = marked.await.unwrap_err().to_string();
     assert!(error.contains("machine desk"), "{error}");
 }

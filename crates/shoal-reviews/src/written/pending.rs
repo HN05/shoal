@@ -22,7 +22,7 @@ use crate::{Reviews, daemon::Daemon};
 pub struct Pending<'a> {
     reviews: &'a Reviews,
     daemon: &'a dyn Daemon,
-    caller: Option<&'a Caller>,
+    caller: &'a Caller,
     /// Whether another machine forwarded the request here.
     forwarded: bool,
 }
@@ -37,7 +37,7 @@ impl<'a> Pending<'a> {
     pub fn new(
         reviews: &'a Reviews,
         daemon: &'a dyn Daemon,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         forwarded: bool,
     ) -> Self {
         Self {
@@ -181,12 +181,12 @@ impl<'a> Pending<'a> {
 
     /// Who writes the caller's reviews.
     fn writer(&self) -> Writer {
-        Writer::of(self.caller.map(|caller| &caller.space_id))
+        Writer::of(self.caller.scoped().map(|caller| &caller.space_id))
     }
 
     /// The space whose process asks, none for the user.
     fn by(&self) -> Option<SpaceId> {
-        self.caller.map(|caller| caller.space_id.clone())
+        self.caller.scoped().map(|caller| caller.space_id.clone())
     }
 }
 

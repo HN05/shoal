@@ -24,7 +24,7 @@ use shoal_repositories::spotlight::Layout;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: RepositoryMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         RepositoryMethod::ListRepositories => Body::Repositories(
@@ -321,7 +321,7 @@ impl Scoped for RepositoryMethod {
                 let action = Action::new(PermissionKey::Notifications, "the failing syncs");
                 manager
                     .coordination
-                    .authorize_action(manager, Some(caller), action)
+                    .authorize_action(manager, caller, action)
                     .await?;
                 return Ok(None);
             }

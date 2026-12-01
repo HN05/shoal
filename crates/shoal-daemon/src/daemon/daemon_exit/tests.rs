@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::execution::recovery::SavedExt as _;
 use shoal_ids::execution_ids::ExecutionId;
 use std::{sync::Arc, time::Duration};
@@ -72,7 +73,7 @@ impl Running {
                 demo: None,
                 origin: None,
                 merge: None,
-                caller: None,
+                caller: Caller::user().clone(),
             },
             manager.gates.owned_operation().await,
         ));
@@ -137,7 +138,7 @@ impl Running {
                 self.workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                None,
+                Caller::user(),
             )
             .await
             .expect_err("an execution registered while the daemon stops work");

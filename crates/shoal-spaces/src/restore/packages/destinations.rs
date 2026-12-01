@@ -42,7 +42,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         manifest: &Manifest,
         repository: Option<&Selector>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Destinations> {
         let mut destinations = Destinations::default();
         if let Some(there) = &manifest.space.record.repository_id {
@@ -83,7 +83,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         manifest: &Manifest,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RepositoryId> {
         let origin = (manifest.remote_url.clone()).context(
             "the exported repository has no origin; select the repository to import into with --repo",
@@ -97,10 +97,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         origin: String,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RepositoryId> {
         let selector = crate::repository::named(origin.clone())?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             const REFUSAL: &str = "scoped processes import only into their own repository";
             let own = daemon
                 .coordination()

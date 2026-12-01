@@ -37,7 +37,7 @@ fn conversion() -> WorkspaceConversion {
 async fn refusal(
     manager: &std::sync::Arc<Manager>,
     selector: SpaceSelector,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> String {
     let refused = manager
         .spaces
@@ -114,7 +114,7 @@ async fn a_chat_in_a_workspaces_worktree_stays_a_chat() {
         .await
         .unwrap();
 
-    let refused = refusal(&manager, SpaceSelector::id(&inside.id), None).await;
+    let refused = refusal(&manager, SpaceSelector::id(&inside.id), Caller::user()).await;
 
     assert!(refused.contains("worktree of worker"), "{refused}");
 }
@@ -126,7 +126,7 @@ async fn a_stopped_chat_is_resumed_before_it_converts() {
     let talk = chat(&manager, "talk", "worker", Some(&repo), None).await;
     manager.agents.end_executions(&*manager, &talk.id).await;
 
-    let refused = refusal(&manager, SpaceSelector::id(&talk.id), None).await;
+    let refused = refusal(&manager, SpaceSelector::id(&talk.id), Caller::user()).await;
 
     assert!(refused.contains("is stopped"), "{refused}");
 }

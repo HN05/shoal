@@ -44,7 +44,7 @@ impl Leases {
         selector: &SpaceSelector,
         name: String,
         request: SecretRequest,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Allocation<SecretGrant>> {
         let secret = self
             .configured_secret(daemon, selector, &name, request.source.as_ref())
@@ -64,7 +64,7 @@ impl Leases {
         selector: &SpaceSelector,
         name: String,
         source: SecretSpecification,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Secret> {
         let secret = (self.configured_secret(daemon, selector, &name, Some(&source))).await?;
         let granted =
@@ -91,7 +91,7 @@ impl Leases {
         name: String,
         secret: Secret,
         reason: Option<&str>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Allocation<SecretGrant>> {
         if !caller.needs_approval(secret.requires_approval) {
             return Ok(Allocation::Granted(SecretGrant {

@@ -15,7 +15,7 @@ impl Merges for Manager {
         &'a self,
         selector: &'a SpaceSelector,
         options: &'a MergeOptions,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<MergePlan>> {
         Box::pin(self.spaces.prepare_merge(self, selector, options, caller))
     }

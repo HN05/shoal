@@ -588,7 +588,7 @@ async fn built_in_restore_child() {
     let space = SpaceSelector::id(&workspace.id);
     let message = manager.coordination.send_space_message(
         &*manager,
-        None,
+        shoal_daemon::test_daemon::Caller::user(),
         &space,
         "Review requested".into(),
         Vec::new(),
@@ -998,9 +998,12 @@ async fn a_waiting_wrapper_restores_its_agent_under_a_permission_change() {
         agents: &agents,
         launches: &[],
     };
-    (manager
-        .agents
-        .change_stopped_permissions(&*manager, targets, &change, None))
+    (manager.agents.change_stopped_permissions(
+        &*manager,
+        targets,
+        &change,
+        shoal_daemon::test_daemon::Caller::user(),
+    ))
     .await
     .unwrap();
     let epoch = manager.agents.overload_recovery().epoch();
@@ -1108,7 +1111,7 @@ async fn an_idle_agent_waiting_for_an_update_lets_a_daemon_update_through() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            shoal_daemon::test_daemon::Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Review requested".into(),
             Vec::new(),

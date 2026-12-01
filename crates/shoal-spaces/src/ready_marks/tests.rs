@@ -1,6 +1,7 @@
 use crate::forge::items::link::Selection;
 use crate::model::ReviewMark;
 use crate::notifications::AlertKind;
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{install_test_script, repository};
 
@@ -48,7 +49,7 @@ async fn post_ready_hook_receives_marks_and_its_failure_keeps_them() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             Selection::default(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

@@ -1,4 +1,5 @@
 //! A scripted forge whose issue the tests of issue links assign.
+use crate::daemon::scope::Caller;
 use shoal_protocol::executions::TrackedAgent;
 use std::sync::{Arc, Mutex};
 
@@ -222,7 +223,7 @@ pub(crate) async fn run_agent(manager: &Manager, workspace: &Workspace) -> Execu
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

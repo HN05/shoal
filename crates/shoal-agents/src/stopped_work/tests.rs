@@ -1,6 +1,7 @@
 use crate::execution::recovery::LastSession;
 use crate::execution::recovery::LastSessionExt;
 use crate::stand_in::Fixture;
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
@@ -30,7 +31,7 @@ async fn only_stopped_agents_or_commands_are_unfinished_work() {
 
     let summaries = fixture
         .agents
-        .saved_summaries(&*fixture.daemon, None)
+        .saved_summaries(&*fixture.daemon, Caller::user())
         .await
         .unwrap();
     let summarized = summaries

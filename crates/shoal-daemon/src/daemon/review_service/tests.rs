@@ -192,7 +192,7 @@ impl Fixture {
         ];
         let server = crate::daemon::tests::server(manager.clone());
         for request in requests {
-            (crate::daemon::requests::handle(&server, request, Some(&caller), None))
+            (crate::daemon::requests::handle(&server, request, &caller, None))
                 .await
                 .unwrap();
         }
@@ -510,7 +510,7 @@ async fn a_review_run_reads_threads() {
         },
     ];
     for read in reads {
-        let answered = crate::daemon::requests::handle(&server, read.into(), Some(&caller), None);
+        let answered = crate::daemon::requests::handle(&server, read.into(), &caller, None);
         answered.await.unwrap();
     }
 }
@@ -547,7 +547,7 @@ async fn a_finding_is_a_thread_its_workspace_resolves_keeping_its_false_positive
     let number = ThreadNumber::Full(thread.number);
     (manager
         .coordination
-        .resolve_thread(&**manager, Some(&agent), number, resolving))
+        .resolve_thread(&**manager, &agent, number, resolving))
     .await
     .unwrap();
     let path = (manager
@@ -569,7 +569,7 @@ async fn a_finding_is_a_thread_its_workspace_resolves_keeping_its_false_positive
     // Reopening it drops it from the false positives.
     (manager
         .coordination
-        .resolve_thread(&**manager, Some(&agent), number, Resolving::default()))
+        .resolve_thread(&**manager, &agent, number, Resolving::default()))
     .await
     .unwrap();
     let kept = std::fs::read_to_string(&path).unwrap();
@@ -606,7 +606,7 @@ async fn the_reviewer_answers_its_workspace_s_post_in_a_finding_s_thread_with_sh
     let send_as_holder = |text| {
         manager.coordination.post_to_thread(
             &**manager,
-            Some(&holder),
+            &holder,
             number,
             post(text),
             Vec::new(),
@@ -617,7 +617,9 @@ async fn the_reviewer_answers_its_workspace_s_post_in_a_finding_s_thread_with_sh
     let posts = |count| async move {
         let mut changed = manager.store.watch_changes();
         loop {
-            let thread = manager.coordination.thread(&**manager, None, number);
+            let thread = manager
+                .coordination
+                .thread(&**manager, Caller::user(), number);
             let thread = thread.await.unwrap();
             if thread.posts.len() >= count {
                 return thread.posts;
@@ -657,11 +659,11 @@ async fn the_reviewer_answers_its_workspace_s_post_in_a_finding_s_thread_with_sh
     }
     .into();
     let caller = crate::daemon::scope::authorize(manager, Some(&token), &mut answer);
-    let caller = caller.await.unwrap().unwrap();
+    let caller = caller.await.unwrap();
     assert_eq!(caller.access, Access::Answer(id));
     let mut ended = manager.reviews.ends();
     let server = crate::daemon::tests::server(manager.clone());
-    (crate::daemon::requests::handle(&server, answer, Some(&caller), None))
+    (crate::daemon::requests::handle(&server, answer, &caller, None))
         .await
         .unwrap();
     std::fs::write(dir.join("answered"), "").unwrap();
@@ -704,17 +706,21 @@ async fn a_later_review_reopens_only_a_fixed_finding_of_its_workspace() {
         outcome: Some(OutcomeKind::Fixed),
         ..Resolving::default()
     };
-    (manager
-        .coordination
-        .resolve_thread(&**manager, None, ThreadNumber::Full(number), fixed))
+    (manager.coordination.resolve_thread(
+        &**manager,
+        Caller::user(),
+        ThreadNumber::Full(number),
+        fixed,
+    ))
     .await
     .unwrap();
     assert!(reopen("The empty case still panics.").await.unwrap());
-    let thread = (manager
-        .coordination
-        .thread(&**manager, None, ThreadNumber::Full(number)))
-    .await
-    .unwrap();
+    let thread =
+        (manager
+            .coordination
+            .thread(&**manager, Caller::user(), ThreadNumber::Full(number)))
+        .await
+        .unwrap();
     assert!(thread.is_open());
     let last = thread.last_post().unwrap();
     assert!(
@@ -728,17 +734,21 @@ async fn a_later_review_reopens_only_a_fixed_finding_of_its_workspace() {
         reason: Some("Rare.".into()),
         ..Resolving::default()
     };
-    (manager
-        .coordination
-        .resolve_thread(&**manager, None, ThreadNumber::Full(number), wont))
+    (manager.coordination.resolve_thread(
+        &**manager,
+        Caller::user(),
+        ThreadNumber::Full(number),
+        wont,
+    ))
     .await
     .unwrap();
     assert!(!reopen("Still.").await.unwrap());
-    let thread = (manager
-        .coordination
-        .thread(&**manager, None, ThreadNumber::Full(number)))
-    .await
-    .unwrap();
+    let thread =
+        (manager
+            .coordination
+            .thread(&**manager, Caller::user(), ThreadNumber::Full(number)))
+        .await
+        .unwrap();
     assert!(matches!(
         thread.resolution.map(|resolution| resolution.outcome),
         Some(Outcome::WontFix { .. })
@@ -755,7 +765,7 @@ async fn all_holds_the_users_own_commands_too() {
         .unwrap();
     let refused = manager
         .reviews
-        .require(manager.as_ref(), workspace, Gate::Pr, &head, None)
+        .require(manager.as_ref(), workspace, Gate::Pr, &head, Caller::user())
         .await
         .unwrap_err()
         .to_string();
@@ -764,7 +774,7 @@ async fn all_holds_the_users_own_commands_too() {
     let selector = SpaceSelector::id(&workspace.id);
     (manager
         .spaces
-        .mark_ready(&**manager, &selector, Default::default(), None))
+        .mark_ready(&**manager, &selector, Default::default(), Caller::user()))
     .await
     .unwrap();
 }
@@ -946,7 +956,7 @@ async fn a_pr_review_reads_the_head_its_workspace_moved_to_while_it_waited() {
         .create_commit_workspace(
             &*manager,
             (&repo.id).into(),
-            (None, None),
+            (None, Caller::user()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
         )

@@ -19,7 +19,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         shape: &Shape,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         let (home, issue) = self
             .settle_chat(daemon, launch, shape, true, caller)

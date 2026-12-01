@@ -33,7 +33,7 @@ impl Spaces {
         machine: &Member,
         (repository, origin): (&Repository, &str),
         (commit, branch): (&CommitId, &str),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join(BUNDLE);
@@ -62,7 +62,7 @@ impl Spaces {
         machine: &Member,
         receive: RepositoryMethod,
         file: &Path,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let operation = Operation::Repository(receive);
         daemon

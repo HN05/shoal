@@ -16,7 +16,7 @@ impl Ports for Recorded {
         _: &'a SpaceId,
         name: String,
         request: PortRequest,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<Reserved>> {
         let mut ports = self.0.ports.lock().unwrap();
         let port = *ports.entry(name).or_insert_with(|| {

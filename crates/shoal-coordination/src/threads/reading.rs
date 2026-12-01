@@ -51,7 +51,7 @@ impl Coordination {
     pub async fn threads(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: Option<&SpaceSelector>,
         state: ThreadState,
         for_user: bool,
@@ -93,7 +93,7 @@ impl Coordination {
     pub async fn thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
     ) -> Result<Thread> {
         let mut thread = self.readable_thread(daemon, caller, number).await?;
@@ -126,7 +126,7 @@ impl Coordination {
     pub async fn link_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         number: ItemNumber,
         linked: bool,
@@ -154,7 +154,7 @@ impl Coordination {
     pub async fn await_post(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         item: u32,
         after: i64,

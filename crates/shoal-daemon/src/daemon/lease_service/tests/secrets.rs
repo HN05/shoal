@@ -44,7 +44,7 @@ fn configure_value(manager: &Manager, value: Value, lifetime: Lifetime) {
 
 async fn acquire(
     manager: &Manager,
-    caller: Option<&Caller>,
+    caller: &Caller,
     name: &str,
     reason: Option<&str>,
 ) -> Result<Allocation<SecretGrant>> {
@@ -103,7 +103,7 @@ async fn setup() -> (tempfile::TempDir, std::sync::Arc<Manager>, Caller) {
 async fn workspace_grants_outlast_release() -> Result<()> {
     let (_temp, manager, caller) = setup().await;
     configure(&manager, "token", Lifetime::Workspace);
-    let scoped = Some(&caller);
+    let scoped = &caller;
     let request = pending(acquire(&manager, scoped, "GATED", Some("sign in")).await?);
     manager
         .coordination
@@ -129,12 +129,7 @@ async fn workspace_grants_outlast_release() -> Result<()> {
 }
 
 /// What `caller` reads for the secret `name`, as a launch resolved `value`.
-async fn written(
-    manager: &Manager,
-    caller: Option<&Caller>,
-    name: &str,
-    value: &Value,
-) -> Result<String> {
+async fn written(manager: &Manager, caller: &Caller, name: &str, value: &Value) -> Result<String> {
     let key = ValueKey::Secret {
         name: name.into(),
         source: shoal_protocol::approvals::SecretSpecification {
@@ -154,7 +149,11 @@ async fn the_daemon_reads_no_secret_its_process_reads_itself() -> Result<()> {
         on: None,
     };
     configure_value(&manager, value.clone(), Lifetime::Workspace);
-    assert!(written(&manager, None, "OPEN", &value).await.is_err());
+    assert!(
+        written(&manager, Caller::user(), "OPEN", &value)
+            .await
+            .is_err()
+    );
     Ok(())
 }
 
@@ -180,7 +179,7 @@ async fn a_chat_reads_a_written_secret_as_a_workspace_does() -> Result<()> {
     };
     let chat = SpaceSelector::id(&chat.id);
 
-    let read = manager.config_value(&chat, key, Some(&caller)).await?;
+    let read = manager.config_value(&chat, key, &caller).await?;
 
     assert_eq!(read.0, "s3cret");
     Ok(())

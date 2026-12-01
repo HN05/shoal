@@ -61,18 +61,14 @@ async fn releasing_the_user_s_hold_follows_the_user_holds_permission() {
     hold().await;
     // The worker proposes releasing the user's hold; the master releases it.
     let asking = caller(&worker.id);
-    let release =
-        manager
-            .spaces
-            .release_hold_as(&*manager, Some(&asking), &selector, "keep".into());
+    let release = manager
+        .spaces
+        .release_hold_as(&*manager, &asking, &selector, "keep".into());
     let request = undecided(release.await);
     assert_eq!(request.target, Target::Action(PermissionKey::UserHolds));
-    (manager.spaces.release_hold_as(
-        &*manager,
-        Some(&caller(&master.id)),
-        &selector,
-        "keep".into(),
-    ))
+    (manager
+        .spaces
+        .release_hold_as(&*manager, &caller(&master.id), &selector, "keep".into()))
     .await
     .unwrap();
     assert!(manager.spaces.holds(&selector).await.unwrap().is_empty());
@@ -108,7 +104,7 @@ async fn an_approval_to_release_a_hold_covers_only_the_space_it_names() {
     let release = |index: usize| {
         manager
             .spaces
-            .release_hold_as(&*manager, Some(&leading), &held[index], "keep".into())
+            .release_hold_as(&*manager, &leading, &held[index], "keep".into())
     };
     let first = undecided(release(0).await);
     (manager.coordination.decide_approval(

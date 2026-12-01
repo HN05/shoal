@@ -1,5 +1,6 @@
 use crate::daemon::agents::ProtectionExt;
 use crate::daemon::agents::idle_stop::*;
+use crate::daemon::scope::Caller;
 use crate::daemon::{Manager, agents::Protection};
 use crate::execution::recovery::RecordExt;
 use crate::time::UnixTime;
@@ -65,7 +66,7 @@ async fn agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -883,7 +884,7 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
         .spaces
         .set_priority(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&urgent.id),
             Priority::URGENT,
         )

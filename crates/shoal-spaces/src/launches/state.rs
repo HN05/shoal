@@ -14,7 +14,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<LaunchState> {
         let parent = match &launch.parent {
             Some(parent) => self.parent_repository(daemon, parent).await?,
@@ -30,7 +30,7 @@ impl Spaces {
     pub(super) async fn launch_workspaces(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Workspace>> {
         let spaces = daemon
             .coordination()

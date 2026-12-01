@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::assignments::Done;
 use std::time::Duration;
@@ -51,7 +52,7 @@ async fn another_agent(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -366,7 +367,7 @@ async fn rerun(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

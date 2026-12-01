@@ -226,7 +226,7 @@ async fn a_chat_without_a_repository_opens_no_issue_elsewhere_unless_allowed_dir
                 },
                 issue(),
                 false,
-                Some(&caller),
+                &caller,
             )
             .await;
         // Refused for the setting, before any request to the forge.

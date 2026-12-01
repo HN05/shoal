@@ -1,5 +1,6 @@
 use super::*;
 use crate::daemon::links::issue::test_support::{AGENT_TOKEN, Fixture, run_agent};
+use crate::daemon::scope::Caller;
 use crate::daemon::{executions::ExecutionKind, workspace_files::Attacher};
 use crate::execution::recovery::RecordExt;
 use crate::model::{Actor, Workspace};
@@ -263,7 +264,7 @@ async fn a_queued_launch_puts_the_agent_account_on_until_cancelled() {
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
     (manager
         .agents
-        .queue_remove(&**manager, entry.id.as_str(), None))
+        .queue_remove(&**manager, entry.id.as_str(), Caller::user()))
     .await
     .unwrap();
     manager.links.settle_requested_agents(&**manager).await;

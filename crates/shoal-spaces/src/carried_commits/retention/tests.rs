@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::{Fixture, block_worktrees};
 use shoal_core::test_support::{git, repository};
 use std::path::Path;
@@ -70,7 +71,12 @@ async fn a_failed_start_releases_the_commit_carried_for_it() {
 
     let failed = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
 
     assert!(failed.is_err(), "{failed:?}");

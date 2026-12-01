@@ -22,13 +22,13 @@ async fn running(fixture: &Fixture, viewer: Option<&[&str]>) -> (SpaceId, Runnin
 async fn open(fixture: &Fixture, demo: &Running) -> Result<u16> {
     fixture
         .demos
-        .open_viewer(&*fixture.daemon, demo, None)
+        .open_viewer(&*fixture.daemon, demo, Caller::user())
         .await
 }
 
 /// The port reserved for `demo`'s viewer.
 async fn reserve(fixture: &Fixture, demo: &Running) -> u16 {
-    (reserve_viewer_port(&*fixture.daemon, demo, None))
+    (reserve_viewer_port(&*fixture.daemon, demo, Caller::user()))
         .await
         .unwrap()
 }
@@ -155,7 +155,7 @@ async fn an_open_waits_for_a_viewer_an_earlier_daemon_left_starting() {
         .unwrap();
     let opening = {
         let (demos, daemon, demo) = (fixture.demos.clone(), fixture.daemon.clone(), demo.clone());
-        tokio::spawn(async move { demos.open_viewer(&*daemon, &demo, None).await })
+        tokio::spawn(async move { demos.open_viewer(&*daemon, &demo, Caller::user()).await })
     };
     std::fs::write(&gate, "").unwrap();
     assert_eq!(opening.await.unwrap().unwrap(), port);

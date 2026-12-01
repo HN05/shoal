@@ -753,7 +753,7 @@ async fn answer_request(
         }
     };
     let reads_only = operation.reads_only();
-    if let Some(space) = request_units::acted_for(&operation, caller.as_ref()) {
+    if let Some(space) = request_units::acted_for(&operation, &caller) {
         slow_record::acts_for(space);
     }
     // Its scope narrowed what it names to IDs, which every machine reads.
@@ -761,7 +761,7 @@ async fn answer_request(
         true => elsewhere::Routing::of(&server, &operation, scope)?,
         false => None,
     };
-    let answer = requests::operation(&server, operation, caller.as_ref(), scope);
+    let answer = requests::operation(&server, operation, &caller, scope);
     let answer = log::when_slow(&name, answer);
     let Some(answer) = unless_abandoned(&mut stream, &name, reads_only, answer).await else {
         return Ok(());

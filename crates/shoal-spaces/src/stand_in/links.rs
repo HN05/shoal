@@ -34,7 +34,7 @@ impl Links for NothingLinked {
         &'a self,
         selector: &'a SpaceSelector,
         run: &'a ItemRef,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Links::link_related_run(&Absent, selector, run, caller)
     }
@@ -43,7 +43,7 @@ impl Links for NothingLinked {
         &'a self,
         _: &'a SpaceId,
         _: &'a SpaceLinks,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Vec<String>> {
         Box::pin(async { Default::default() })
     }
@@ -53,7 +53,7 @@ impl Links for NothingLinked {
         selector: &'a SpaceSelector,
         input: &'a ItemInput,
         title_and_claim: (Option<String>, Claim),
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Links::set_issue(&Absent, selector, input, title_and_claim, caller)
     }

@@ -35,7 +35,7 @@ impl Hub for Alone {
         Hub::ensure_parent_elsewhere(&Absent, space, repository, parent)
     }
 
-    fn hub_view<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Option<HubView>>> {
+    fn hub_view<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>> {
         Box::pin(async { Ok(Default::default()) })
     }
 

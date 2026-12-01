@@ -22,7 +22,7 @@ impl Spaces for NoSpaces {
         Box::pin(async { Ok(None) })
     }
 
-    fn listed_spaces<'a>(&'a self, _: Option<&'a Caller>) -> BoxFuture<'a, Result<Vec<Space>>> {
+    fn listed_spaces<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

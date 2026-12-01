@@ -33,7 +33,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         parties: &Parties,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<TakenOver> {
         let (from, to) = (&parties.target.id, &parties.into.id);
         let withdrawn = self.withdraw_branch_requests(daemon, from).await?;
@@ -86,7 +86,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         from: &SpaceId,
         to: &SpaceId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(SpaceLinks, Vec<String>)> {
         let (id, records) = (from.clone(), self.records.clone());
         let links = (self.store)

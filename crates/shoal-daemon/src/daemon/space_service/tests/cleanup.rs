@@ -1,6 +1,7 @@
 use crate::daemon::Manager;
 use crate::daemon::cleanup::*;
 use crate::daemon::file_access;
+use crate::daemon::scope::Caller;
 use crate::model::CleanupReason;
 use crate::model::EventCause;
 use crate::model::Workspace;
@@ -138,7 +139,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
                 &SpaceSelector::id(&workspace.id),
                 "web".into(),
                 PortRequest::default(),
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -156,7 +157,7 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
                     reason: None,
                     queue: false,
                 },
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -529,7 +530,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             lease("test-lock", None),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -559,7 +560,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 lease("cache", Some(mode)),
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -590,7 +591,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
                 reason: Some("cleanup test".into()),
                 ..Default::default()
             },
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -612,7 +613,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

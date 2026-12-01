@@ -15,7 +15,7 @@ use crate::scope::Caller;
 pub(crate) struct Alone;
 
 impl shoal_coordination::daemon::Hub for Alone {
-    fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>> {
+    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
         shoal_coordination::daemon::Hub::vouched_caller(&Absent, token)
     }
 

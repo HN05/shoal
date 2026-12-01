@@ -17,9 +17,9 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
-        let (Some(setup), Some(caller)) = (launch.setup, caller) else {
+        let (Some(setup), Some(caller)) = (launch.setup, caller.scoped()) else {
             return Ok(());
         };
         match setup {
@@ -27,7 +27,7 @@ impl Spaces {
                 let action = self.repository_setup(daemon, launch, caller).await?;
                 daemon
                     .coordination()
-                    .authorize_action(daemon.coordination_daemon(), Some(caller), action)
+                    .authorize_action(daemon.coordination_daemon(), caller, action)
                     .await
             }
             Setup::Config => self.authorize_config_setup(daemon, caller).await,
@@ -40,7 +40,7 @@ impl Spaces {
         let action = Action::new(PermissionKey::Admin, "shoal config setup");
         daemon
             .coordination()
-            .authorize_action(daemon.coordination_daemon(), Some(caller), action)
+            .authorize_action(daemon.coordination_daemon(), caller, action)
             .await
     }
 
@@ -50,7 +50,7 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<Action> {
-        let state = self.launch_state(daemon, launch, Some(caller)).await?;
+        let state = self.launch_state(daemon, launch, caller).await?;
         let repo = (launches::shape::launch_repository(&state, launch).await?)
             .context("a repository's setup names its repository")?;
         let action = Action::new(

@@ -76,7 +76,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         request: &Absorb,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Parties> {
         let target = self.space(&request.space).await?;
         let into = self
@@ -152,9 +152,9 @@ impl Spaces {
         &self,
         target: &Space,
         into: Option<&SpaceSelector>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Space> {
-        match (into, caller) {
+        match (into, caller.scoped()) {
             (Some(into), _) => self.space(into).await,
             (None, Some(caller)) => self.space(&SpaceSelector::id(&caller.space_id)).await,
             (None, None) => {
@@ -294,21 +294,16 @@ impl Spaces {
         daemon: &dyn Daemon,
         target: &Space,
         going: &[SpaceId],
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<bool> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(true);
         };
         for id in std::iter::once(&target.id).chain(going) {
             if self.user_holds(id).await? {
                 daemon
                     .coordination()
-                    .authorize_taking_holds(
-                        daemon.coordination_daemon(),
-                        Some(caller),
-                        target,
-                        true,
-                    )
+                    .authorize_taking_holds(daemon.coordination_daemon(), caller, target, true)
                     .await?;
                 return Ok(true);
             }

@@ -148,7 +148,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         reason: Option<String>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ContainerAcquisition> {
         let workspace = daemon.spaces().workspace(selector).await?;
         daemon.spaces().touch(&workspace.id).await;
@@ -169,7 +169,7 @@ impl Leases {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         starter: Starter,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ContainerAcquisition> {
         let _gate = self.gates.lock_containers(&workspace.id).await;
         let workspace = &daemon.spaces().workspace_by_id(&workspace.id).await?;
@@ -234,7 +234,7 @@ impl Leases {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         names: Vec<String>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Result<(), ContainerAcquisition>> {
         let selector = SpaceSelector::id(&workspace.id);
         for name in names {

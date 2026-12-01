@@ -19,10 +19,10 @@ impl Coordination {
     pub(super) async fn thread_number(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
     ) -> Result<ItemNumber> {
-        let own = match (number, caller) {
+        let own = match (number, caller.scoped()) {
             (ThreadNumber::Own(_), Some(caller)) => daemon
                 .spaces()
                 .find_space(&caller.space_id)
@@ -38,7 +38,7 @@ impl Coordination {
     pub async fn readable_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
     ) -> Result<Thread> {
         let number = self.thread_number(daemon, caller, number).await?;
@@ -61,14 +61,14 @@ impl Coordination {
     pub(super) async fn reads(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
     ) -> Result<bool> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(true);
         };
         if thread.held {
-            return self.reads_held(daemon, Some(caller), thread).await;
+            return self.reads_held(daemon, caller, thread).await;
         }
         let id = thread.id;
         let mut parties = (self.store)
@@ -97,7 +97,7 @@ impl Coordination {
             .read(move |db| records::posting_file(db, file))
             .await?;
         for thread in &threads {
-            if self.reads(daemon, Some(caller), thread).await? {
+            if self.reads(daemon, caller, thread).await? {
                 return Ok(true);
             }
         }
@@ -110,10 +110,10 @@ impl Coordination {
     pub async fn reads_held(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
     ) -> Result<bool> {
-        match (caller, thread.held, thread.opener_id()) {
+        match (caller.scoped(), thread.held, thread.opener_id()) {
             (None, _, _) | (_, false, _) => Ok(true),
             (Some(caller), true, Some(writer)) => self.reaches(daemon, caller, writer).await,
             (Some(_), true, None) => Ok(false),
@@ -129,10 +129,10 @@ impl Coordination {
     async fn current_side(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
     ) -> Result<Option<Side>> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return match thread.opener {
                 Sender::User => Ok(Some(Side::Opener)),
                 Sender::Space | Sender::Shoal => {
@@ -162,10 +162,10 @@ impl Coordination {
     pub(super) async fn posting_side(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
     ) -> Result<Option<Side>> {
-        if let Some(answered) = caller.and_then(|caller| caller.access.answer()) {
+        if let Some(answered) = caller.scoped().and_then(|caller| caller.access.answer()) {
             ensure!(
                 answered == thread.id && thread.opener == Sender::Shoal,
                 "an answer run posts only in the thread it answers"
@@ -176,7 +176,10 @@ impl Coordination {
         if current == Some(Side::Opener) || holds(caller, thread) {
             return Ok(current);
         }
-        let (id, space) = (thread.id, caller.map(|caller| caller.space_id.clone()));
+        let (id, space) = (
+            thread.id,
+            caller.scoped().map(|caller| caller.space_id.clone()),
+        );
         let earlier = (self.store)
             .read(move |db| records::earlier_side(db, id, space.as_ref()))
             .await?;
@@ -197,7 +200,7 @@ impl Coordination {
     pub(super) async fn acting_side(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
     ) -> Result<Side> {
         (self.current_side(daemon, caller, thread).await?).with_context(|| {
@@ -245,7 +248,7 @@ impl Coordination {
     pub(super) async fn ensure_resolves(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
     ) -> Result<Side> {
         let side = self.acting_side(daemon, caller, thread).await?;
@@ -265,8 +268,8 @@ impl Coordination {
 
 /// Whether `caller`, or the user without one, is the holder of `thread`
 /// itself, rather than a space above it.
-fn holds(caller: Option<&Caller>, thread: &Thread) -> bool {
-    match (caller, &thread.holder) {
+fn holds(caller: &Caller, thread: &Thread) -> bool {
+    match (caller.scoped(), &thread.holder) {
         (None, Holder::User) => true,
         (Some(caller), Holder::Space(holder)) => holder.id == caller.space_id,
         (None, Holder::Space(_)) | (Some(_), Holder::User) => false,

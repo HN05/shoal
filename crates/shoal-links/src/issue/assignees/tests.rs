@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::Caller;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -258,12 +259,8 @@ async fn a_scoped_relink_takes_on_no_assignment() {
         ..Default::default()
     };
     let caller = shoal_daemon_base::callers::Caller::of_space(fixture.workspace.id.clone());
-    let warnings = (fixture.links).relink_space(
-        &fixture.daemon,
-        &fixture.workspace.id,
-        &carried,
-        Some(&caller),
-    );
+    let warnings =
+        (fixture.links).relink_space(&fixture.daemon, &fixture.workspace.id, &carried, &caller);
     let warnings = warnings.await;
     assert!(warnings.is_empty(), "{warnings:?}");
     // The login was there already and the claim was ignored, so nothing
@@ -315,7 +312,7 @@ async fn a_relinked_agents_assignment_puts_the_agent_account_on_again() {
     let id = &fixture.workspace.id;
     let warnings = fixture
         .links
-        .relink_space(&fixture.daemon, id, &carried, None);
+        .relink_space(&fixture.daemon, id, &carried, Caller::user());
     let warnings = warnings.await;
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(fixture.change_tokens(), ["token agent"]);

@@ -1,4 +1,5 @@
 use crate::daemon::alerts::AlertKind;
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::{
         Manager,
@@ -43,14 +44,16 @@ async fn tree(temp: &tempfile::TempDir, manager: &Manager) -> (Workspace, Worksp
 
 /// Send `text` from `from`, a space or the user, down to `to`.
 async fn send(manager: &Manager, from: Option<&Workspace>, to: &Workspace, text: &str) -> i64 {
-    let caller = from.map(|from| caller_in(&SpaceSelector::id(&from.id)));
+    let caller = from.map_or_else(
+        || Caller::user().clone(),
+        |from| caller_in(&SpaceSelector::id(&from.id)),
+    );
     let to = AlertTarget::Space {
         space: SpaceSelector::id(&to.id),
     };
-    let sent =
-        manager
-            .coordination
-            .send_alert(manager, caller.as_ref(), to, text.into(), Vec::new());
+    let sent = manager
+        .coordination
+        .send_alert(manager, &caller, to, text.into(), Vec::new());
     sent.await.unwrap().alerts[0]
 }
 
@@ -75,7 +78,7 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     );
     // Only the sender withdraws: the user's alert, not the parent's.
     let as_sibling = caller_in(&SpaceSelector::id(&sibling.id));
-    for (caller, id) in [(Some(&as_sibling), from_parent), (None, from_parent)] {
+    for (caller, id) in [(&as_sibling, from_parent), (Caller::user(), from_parent)] {
         assert!(
             manager
                 .coordination
@@ -86,28 +89,39 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     }
     // Naming the space it went to finds it there alone.
     let (to_child, to_sibling) = (SpaceSelector::id(&child.id), SpaceSelector::id(&sibling.id));
-    let withdrawn =
-        manager
-            .coordination
-            .withdraw_alert(&*manager, None, Some(&to_sibling), from_user, None);
+    let withdrawn = manager.coordination.withdraw_alert(
+        &*manager,
+        Caller::user(),
+        Some(&to_sibling),
+        from_user,
+        None,
+    );
     assert!(withdrawn.await.is_err());
     let as_parent = caller_in(&SpaceSelector::id(&parent.id));
-    (manager
-        .coordination
-        .withdraw_alert(&*manager, None, Some(&to_child), from_user, None))
+    (manager.coordination.withdraw_alert(
+        &*manager,
+        Caller::user(),
+        Some(&to_child),
+        from_user,
+        None,
+    ))
     .await
     .unwrap();
     // Once read, it stays.
     let read = crate::daemon::test_support::marked(&manager, from_parent).await;
-    (manager
-        .coordination
-        .mark_alerts_read(&*manager, None, vec![read], Default::default(), None))
+    (manager.coordination.mark_alerts_read(
+        &*manager,
+        Caller::user(),
+        vec![read],
+        Default::default(),
+        None,
+    ))
     .await
     .unwrap();
     assert!(
         manager
             .coordination
-            .withdraw_alert(&*manager, Some(&as_parent), None, from_parent, None)
+            .withdraw_alert(&*manager, &as_parent, None, from_parent, None)
             .await
             .is_err()
     );
@@ -115,7 +129,7 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
         .coordination
         .alerts_for(
             &*manager,
-            None,
+            Caller::user(),
             AlertsFor::Space {
                 space: SpaceSelector::id(&child.id),
             },
@@ -145,7 +159,7 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
     let as_parent = caller_in(&SpaceSelector::id(&parent.id));
     let every = manager
         .coordination
-        .alerts_for(&*manager, Some(&as_parent), AlertsFor::Every, false, 50)
+        .alerts_for(&*manager, &as_parent, AlertsFor::Every, false, 50)
         .await
         .unwrap();
     // The user's alerts take the `notifications` permission, which a
@@ -156,7 +170,7 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
     );
     let user = manager
         .coordination
-        .alerts_for(&*manager, None, AlertsFor::Every, false, 50)
+        .alerts_for(&*manager, Caller::user(), AlertsFor::Every, false, 50)
         .await
         .unwrap();
     assert_eq!(user.len(), 3);
@@ -165,7 +179,7 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
     assert!(
         (manager.coordination.mark_alerts_read(
             &*manager,
-            Some(&as_parent),
+            &as_parent,
             vec![beside],
             Default::default(),
             None
@@ -181,7 +195,7 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
     });
     let listed_elsewhere = manager.coordination.mark_alerts_read(
         &*manager,
-        Some(&as_parent),
+        &as_parent,
         vec![below],
         Default::default(),
         Some(gone),
@@ -195,7 +209,7 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
     );
     (manager.coordination.mark_alerts_read(
         &*manager,
-        Some(&as_parent),
+        &as_parent,
         vec![below],
         Default::default(),
         None,
@@ -236,7 +250,7 @@ async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
     let up = |attachments: Vec<NewFile>| {
         manager.coordination.send_alert(
             &*manager,
-            Some(&as_child),
+            &as_child,
             AlertTarget::Up,
             String::new(),
             attachments,

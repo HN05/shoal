@@ -93,7 +93,7 @@ async fn a_workspace_at_a_commit_goes_below_the_chat_or_workspace_it_names() {
         manager.spaces.create_commit_workspace(
             &*manager,
             (&repo.id).into(),
-            (parent, None),
+            (parent, Caller::user()),
             CommitStart::Revision(None),
             Default::default(),
         )
@@ -142,13 +142,13 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
     let (manager, repo) = (&manager, &repo);
     // The chat's own agent opens it `by_agent`, and the user otherwise.
     let open = |chat: Option<SpaceId>, by_agent: bool| {
-        let caller = (chat.clone().filter(|_| by_agent)).map(|space_id| Caller {
-            space_id,
+        let caller = Caller {
+            space_id: SpaceId::or_root(chat.as_ref().filter(|_| by_agent)),
             execution: None,
             granted: None,
             access: Access::Full,
             vouched: None,
-        });
+        };
         let head = head.clone();
         async move {
             let head = crate::protocol::PullHead {
@@ -167,7 +167,7 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
                     parent: chat,
                     ..Default::default()
                 },
-                caller.as_ref(),
+                &caller,
             ))
             .await
         }
@@ -222,7 +222,7 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
         .create_commit_workspace(
             &*manager,
             (&other.id).into(),
-            (Some(chat.id.clone()), None),
+            (Some(chat.id.clone()), Caller::user()),
             CommitStart::Revision(None),
             Default::default(),
         )
@@ -244,13 +244,13 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
                 parent: Some(chat.id.clone()),
                 ..Default::default()
             },
-            Some(&Caller {
+            &Caller {
                 space_id: chat.id.clone(),
                 execution: None,
                 granted: None,
                 access: Access::Full,
                 vouched: None,
-            }),
+            },
         )
         .await
         .unwrap_err();

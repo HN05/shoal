@@ -66,14 +66,10 @@ impl Fixture {
     }
 
     async fn refresh(&self, workspace: &Workspace) -> Result<Refreshed> {
-        self.refresh_as(workspace, None).await
+        self.refresh_as(workspace, Caller::user()).await
     }
 
-    async fn refresh_as(
-        &self,
-        workspace: &Workspace,
-        caller: Option<&Caller>,
-    ) -> Result<Refreshed> {
+    async fn refresh_as(&self, workspace: &Workspace, caller: &Caller) -> Result<Refreshed> {
         (self.manager)
             .spaces
             .refresh_workspace(&*self.manager, &SpaceSelector::id(&workspace.id), caller)
@@ -228,7 +224,7 @@ async fn another_execution_refuses_a_refresh_and_the_callers_own_does_not() {
     assert_eq!(f.state(&workspace).await, WorkspaceState::Ready);
 
     let own = caller(&workspace.id, "agent");
-    f.refresh_as(&workspace, Some(&own)).await.unwrap();
+    f.refresh_as(&workspace, &own).await.unwrap();
     assert_eq!(head(&workspace.path), main);
 }
 
@@ -257,7 +253,7 @@ async fn a_chat_has_nothing_to_refresh() {
         crate::daemon::test_support::chat(&f.manager, "talk", "chat", Some(&f.repo), None).await;
     let refused = (f.manager)
         .spaces
-        .refresh_workspace(&*f.manager, &SpaceSelector::id(&chat.id), None)
+        .refresh_workspace(&*f.manager, &SpaceSelector::id(&chat.id), Caller::user())
         .await
         .unwrap_err();
     assert!(refused.to_string().contains("has no worktree"), "{refused}");
@@ -275,7 +271,7 @@ async fn a_workspace_made_for_a_branch_moves_to_its_tip_and_one_at_a_tag_stays()
             .create_commit_workspace(
                 &*f.manager,
                 (&f.repo.id).into(),
-                (None, None),
+                (None, Caller::user()),
                 start,
                 Default::default(),
             )
@@ -344,7 +340,7 @@ async fn a_prs_workspace_at_a_commit_moves_to_the_head_its_forge_reports() {
                 base: None,
             },
             Default::default(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

@@ -2,6 +2,7 @@
 //! while they wait.
 use anyhow::{Result, ensure};
 use rusqlite::{OptionalExtension, params};
+use shoal_daemon_base::callers::Caller;
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -20,7 +21,9 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         // The caller holds it now, and once it lets go the queue takes it.
         self.agent_queue.end_attach_keep(id);
-        let entry = self.selected_entry(daemon, id.as_str(), None).await?;
+        let entry = self
+            .selected_entry(daemon, id.as_str(), Caller::user())
+            .await?;
         ensure!(
             entry.kind == QueueKind::Launch,
             "{} is not a launch, so only the agent queue starts it",
@@ -33,7 +36,9 @@ impl Agents {
             return self.start_waiting(daemon, entry, true).await;
         }
         if !self.admit_waiting(daemon, Some(id)).await? {
-            return self.selected_entry(daemon, id.as_str(), None).await;
+            return self
+                .selected_entry(daemon, id.as_str(), Caller::user())
+                .await;
         }
         Ok(QueueEntry {
             state: QueueState::Starting,

@@ -27,7 +27,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Refreshed> {
         let workspace = self.workspace(selector).await?;
         let target = self.refresh_target(daemon, &workspace, caller).await?;
@@ -48,8 +48,11 @@ impl Spaces {
             return;
         }
         let refreshed = async {
-            let target = self.refresh_target(daemon, workspace, None).await?;
-            self.refresh_to(daemon, workspace, target, None).await
+            let target = self
+                .refresh_target(daemon, workspace, Caller::user())
+                .await?;
+            self.refresh_to(daemon, workspace, target, Caller::user())
+                .await
         };
         if let Err(error) = refreshed.await
             && !error.is::<HoldsOwnWork>()
@@ -64,7 +67,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         target: Target,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Refreshed> {
         let (repo, _git) = daemon
             .repositories()
@@ -75,7 +78,7 @@ impl Spaces {
             .await?;
         // A rename may have finished while this request waited.
         let workspace = self.workspace_by_id(&workspace.id).await?;
-        let own = caller.and_then(Caller::execution_id);
+        let own = caller.scoped().and_then(Caller::execution_id);
         let previous = reserved.previous();
         let result = self
             .refresh_reserved(daemon, &repo, &workspace, previous, target, own)

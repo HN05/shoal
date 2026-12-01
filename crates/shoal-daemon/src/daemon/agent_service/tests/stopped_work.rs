@@ -64,10 +64,12 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
     let change = PermissionChange::assigned("merge=direct").unwrap();
 
     // The running workspace saved no agent, so the others keep their own.
-    let changed =
-        manager
-            .agents
-            .change_stopped_permissions(&*manager, stopped_of(&agents), &change, None);
+    let changed = manager.agents.change_stopped_permissions(
+        &*manager,
+        stopped_of(&agents),
+        &change,
+        Caller::user(),
+    );
     assert!(changed.await.is_err());
     assert_eq!(stopped(&manager, &talk.id), PermissionsConfig::default());
     // A space's process gives only what it holds: no workspace's mode merges
@@ -77,7 +79,7 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         &*manager,
         stopped_of(&agents[..2]),
         &change,
-        Some(&giver),
+        &giver,
     );
     assert!(changed.await.is_err());
     assert_eq!(
@@ -85,9 +87,12 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         PermissionsConfig::default()
     );
     // The user gives any, to a stopped chat's agent as to a workspace's.
-    (manager
-        .agents
-        .change_stopped_permissions(&*manager, stopped_of(&agents[..2]), &change, None))
+    (manager.agents.change_stopped_permissions(
+        &*manager,
+        stopped_of(&agents[..2]),
+        &change,
+        Caller::user(),
+    ))
     .await
     .unwrap();
     assert_eq!(stopped(&manager, &workspace.id), change.set);
@@ -154,7 +159,7 @@ async fn a_chats_stopped_agent_is_its_saved_work() {
     assert_eq!(saved.agents[0].id, execution);
     let summaries = manager
         .agents
-        .saved_summaries(&*manager, None)
+        .saved_summaries(&*manager, Caller::user())
         .await
         .unwrap();
     let summarized: Vec<_> = (summaries.iter())
@@ -191,7 +196,7 @@ async fn a_chat_whose_stopped_agent_cannot_be_read_costs_only_its_own_summary() 
 
     let summaries = manager
         .agents
-        .saved_summaries(&*manager, None)
+        .saved_summaries(&*manager, Caller::user())
         .await
         .unwrap();
     let healthy = &chats[1].0.id;

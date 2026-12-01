@@ -1,5 +1,6 @@
 //! Triggers firing through the daemon's launch: when their times come,
 //! across restarts, against their overlap, key and filter.
+use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
@@ -98,7 +99,7 @@ async fn pause(
 ) -> shoal_protocol::triggers::TriggerStatus {
     let daemon = fixture.daemon();
     (fixture.runner)
-        .pause_trigger(&*daemon, fixture.context(), name, paused, None)
+        .pause_trigger(&*daemon, fixture.context(), name, paused, Caller::user())
         .await
         .unwrap()
 }

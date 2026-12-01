@@ -156,7 +156,7 @@ pub trait Permissions: Send + Sync {
     /// an error refuses it, or makes it an approval request.
     fn authorize<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         key: PermissionKey,
         action: String,
         repository: Option<RepositoryId>,

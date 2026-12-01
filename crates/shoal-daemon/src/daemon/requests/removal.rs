@@ -65,7 +65,7 @@ fn changes_lifecycle(method: &RemovalMethod) -> bool {
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: RemovalMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     if changes_lifecycle(&method) {
         manager.gates.admit()?;
@@ -344,16 +344,15 @@ pub(super) async fn handle(
 async fn import_package(
     manager: &Arc<Manager>,
     import: PackageImport,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     let PackageSource::File(file) = &import.package else {
         let manager = manager.clone();
-        let caller = caller.cloned();
+        let caller = caller.clone();
         return Ok(Answer::connection(
             move |stream, request_id, guard| async move {
                 let _guard = guard;
-                let caller = caller.as_ref();
-                import_streamed(&manager, &import, caller, stream, request_id).await
+                import_streamed(&manager, &import, &caller, stream, request_id).await
             },
         ));
     };
@@ -370,7 +369,7 @@ async fn import_package(
 async fn import_streamed(
     manager: &Manager,
     import: &PackageImport,
-    caller: Option<&Caller>,
+    caller: &Caller,
     mut stream: UnixStream,
     request_id: u64,
 ) -> Result<()> {
@@ -443,7 +442,7 @@ impl Scoped for RemovalMethod {
             RemovalMethod::CheckRemoval { space, .. } => {
                 manager
                     .coordination
-                    .authorize_held_removal(manager, Some(caller), space, false)
+                    .authorize_held_removal(manager, caller, space, false)
                     .await?;
                 Ok(Some(space))
             }
@@ -567,7 +566,7 @@ async fn moves_to_joined_machine(
             if joined {
                 manager
                     .coordination
-                    .authorize_held_removal(manager, Some(caller), space, true)
+                    .authorize_held_removal(manager, caller, space, true)
                     .await?;
             }
             Ok(joined)

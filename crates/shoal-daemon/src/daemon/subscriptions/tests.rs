@@ -92,7 +92,7 @@ async fn a_large_snapshot_arrives_in_pages() {
 }
 
 /// How many of the user's alerts a snapshot of alerts holds for `caller`.
-async fn users_alerts_seen(manager: &Manager, caller: Option<&Caller>) -> usize {
+async fn users_alerts_seen(manager: &Manager, caller: &Caller) -> usize {
     let topics = snapshot::Topics::new(&[Topic::Alerts], None);
     let follows = open_items::OpenItemFollows::default();
     let records = (snapshot::take(manager, caller, &topics, &follows))
@@ -115,7 +115,7 @@ async fn a_scoped_snapshot_holds_the_users_alerts_as_notifications_allows() {
         .await;
     // A master session's `notifications` is direct, and a chat's deny.
     let (master, below) = (Caller::of_space(master.id), Caller::of_space(below.id));
-    assert_eq!(users_alerts_seen(&manager, Some(&master)).await, 1);
-    assert_eq!(users_alerts_seen(&manager, Some(&below)).await, 0);
-    assert_eq!(users_alerts_seen(&manager, None).await, 1);
+    assert_eq!(users_alerts_seen(&manager, &master).await, 1);
+    assert_eq!(users_alerts_seen(&manager, &below).await, 0);
+    assert_eq!(users_alerts_seen(&manager, Caller::user()).await, 1);
 }

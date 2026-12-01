@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::sync::{Arc, Mutex};
 
 use shoal_hub::test_support::{Linked, join_stand_in};
@@ -52,7 +53,7 @@ async fn the_users_restore_of_a_failed_launch_engages_them() {
         entry: entry.id.clone(),
         start: RetryStart::Queued,
     };
-    super::handle(&manager, retry, None)
+    super::handle(&manager, retry, Caller::user())
         .await
         .map(drop)
         .unwrap();
@@ -159,7 +160,7 @@ async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positio
     let fedora = Body::QueueEntries(vec![waiting("away", "shoal")]);
     let (_link, forwarded) = join_with_fedora(&manager, fedora).await;
 
-    let answer = super::handle(&manager, QueueMethod::ListQueueEverywhere, None);
+    let answer = super::handle(&manager, QueueMethod::ListQueueEverywhere, Caller::user());
     let Answer::Pages(pages) = answer.await.unwrap() else {
         panic!("the queue is not listed in pages");
     };
@@ -210,7 +211,9 @@ async fn a_cancel_of_another_machine_s_entry_goes_to_that_machine() {
         entry: "away".into(),
         machine: Some("fedora".into()),
     };
-    let answer = super::handle(&manager, cancel, None).await.unwrap();
+    let answer = super::handle(&manager, cancel, Caller::user())
+        .await
+        .unwrap();
     let Answer::Body(Body::QueueEntry(entry)) = answer else {
         panic!("the cancel is not answered with its entry");
     };

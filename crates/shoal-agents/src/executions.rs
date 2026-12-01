@@ -230,7 +230,7 @@ impl Agents {
         selector: &str,
         wrapper: Option<Identity>,
         kind: ExecutionKind,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedExecution> {
         self.begin_execution_running(daemon, selector, wrapper, kind, caller, None)
             .await
@@ -246,7 +246,7 @@ impl Agents {
         selector: &str,
         wrapper: Option<Identity>,
         kind: ExecutionKind,
-        caller: Option<&Caller>,
+        caller: &Caller,
         demo: Option<Launch>,
     ) -> Result<StartedExecution> {
         let request = ExecutionRequest {
@@ -283,7 +283,7 @@ impl Agents {
             &selector,
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
             request,
         )
         .await
@@ -357,7 +357,7 @@ impl Agents {
         selector: &SpaceSelector,
         wrapper: Option<Identity>,
         kind: ExecutionKind,
-        caller: Option<&Caller>,
+        caller: &Caller,
         request: ExecutionRequest,
     ) -> Result<StartedExecution> {
         let ExecutionRequest {
@@ -369,7 +369,7 @@ impl Agents {
         } = request;
         // An agent's execution is its own, wherever the process that started
         // it runs.
-        let agent_execution = match caller.filter(|_| !agent) {
+        let agent_execution = match caller.scoped().filter(|_| !agent) {
             Some(caller) => self.caller_agent(caller).await.map(|agent| agent.execution),
             None => None,
         };
@@ -378,7 +378,7 @@ impl Agents {
             id: ExecutionId::generate(),
             kind,
             agent,
-            parent_execution: caller.and_then(Caller::execution_id).cloned(),
+            parent_execution: caller.scoped().and_then(Caller::execution_id).cloned(),
             agent_execution,
             wrapper,
             demo,
@@ -441,7 +441,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         record: ExecutionRecord,
-        caller: Option<&Caller>,
+        caller: &Caller,
         merge: Option<crate::model::MergeOptions>,
     ) -> Result<(SpaceId, PreparedExecution, RegisteredExecution)> {
         loop {
@@ -647,7 +647,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         record: &ExecutionRecord,
-        caller: Option<&Caller>,
+        caller: &Caller,
         merge: Option<crate::model::MergeOptions>,
     ) -> Result<(SpaceId, Option<Generation>, PreparedExecution)> {
         if let Some(wrapper) = &record.wrapper {
@@ -683,7 +683,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         kind: ExecutionKind,
-        caller: Option<&Caller>,
+        caller: &Caller,
         merge: Option<crate::model::MergeOptions>,
     ) -> Result<PreparedExecution> {
         match kind {
@@ -707,7 +707,7 @@ impl Agents {
                         return Err(daemon.reviews().queue_unreviewed(error).await);
                     }
                 };
-                if let Some(caller) = caller {
+                if let Some(caller) = caller.scoped() {
                     daemon
                         .merges()
                         .authorize_scoped_merge(&merge, caller)
@@ -725,7 +725,7 @@ impl Agents {
                     .merges()
                     .prepare_unmerge(&SpaceSelector::id(&workspace.id))
                     .await?;
-                if let Some(caller) = caller {
+                if let Some(caller) = caller.scoped() {
                     daemon
                         .merges()
                         .authorize_scoped_unmerge(&unmerge, caller)

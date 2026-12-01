@@ -69,7 +69,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Target> {
         if let Some(copied) = &workspace.copied_from {
             return self.copy_target(daemon, workspace, copied, caller).await;
@@ -106,7 +106,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         copied: &CopiedFrom,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Target> {
         match (copied.checkpoint, &copied.workspace) {
             (Some(number), Some(source)) => Ok(Target::Fixed(format!(
@@ -115,7 +115,7 @@ impl Spaces {
             ))),
             (Some(number), None) => Ok(Target::Fixed(format!("checkpoint {number}"))),
             (None, Some(source)) => {
-                if let Some(caller) = caller {
+                if let Some(caller) = caller.scoped() {
                     ensure!(
                         daemon
                             .coordination()
@@ -144,7 +144,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         number: PullNumber,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Target> {
         let head = self.read_pull_head(daemon, workspace, number, caller);
         Ok(Target::PrHead(head.await?))
@@ -156,7 +156,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         number: PullNumber,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<PullHead> {
         let context = ItemContext::space(SpaceSelector::id(&workspace.id));
         let pull = ItemInput::Number(number.get());

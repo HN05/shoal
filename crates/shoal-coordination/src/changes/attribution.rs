@@ -20,7 +20,7 @@ impl Coordination {
     pub async fn claim_changes(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
         thread: Option<ThreadNumber>,
@@ -43,7 +43,7 @@ impl Coordination {
     pub async fn unclaim_changes(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
     ) -> Result<Vec<Change>> {
@@ -63,7 +63,7 @@ impl Coordination {
     pub async fn add_changes(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
@@ -81,7 +81,7 @@ impl Coordination {
     pub async fn remove_changes(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
@@ -109,7 +109,7 @@ impl Coordination {
     pub async fn switch_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         number: Option<ThreadNumber>,
     ) -> Result<Option<Thread>> {
@@ -148,11 +148,11 @@ impl Coordination {
     pub async fn named_changes(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
     ) -> Result<Vec<(SpaceId, u32)>> {
-        let own = match (space, caller) {
+        let own = match (space, caller.scoped()) {
             (Some(selector), _) => Some(daemon.spaces().space(selector).await?.number),
             (None, Some(caller)) => daemon
                 .spaces()
@@ -165,7 +165,7 @@ impl Coordination {
         for number in numbers {
             let (space, number) = number.resolve(own)?;
             let space = daemon.spaces().space(&SpaceSelector::Number(space)).await?;
-            if let Some(caller) = caller {
+            if let Some(caller) = caller.scoped() {
                 ensure!(
                     self.reaches(daemon, caller, &space.id).await?,
                     "change {number} is in {}, which your scope does not reach",
@@ -182,7 +182,7 @@ impl Coordination {
     async fn receiving_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
         spaces: impl IntoIterator<Item = &SpaceId>,
     ) -> Result<Thread> {

@@ -36,7 +36,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         request: Request,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<PoolPlan>> {
         if !poolable(launch) {
             return Ok(None);
@@ -81,7 +81,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         plan: Box<PoolPlan>,
         launched: &mut Launched,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) {
         let space = &launched.space;
         let PoolPlan { launch, request } = *plan;

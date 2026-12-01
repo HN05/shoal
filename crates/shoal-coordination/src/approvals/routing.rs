@@ -126,10 +126,10 @@ fn pass_on(
 /// own where another machine vouches for it, by its ID.
 async fn acting_space(
     daemon: &dyn Daemon,
-    caller: Option<&Caller>,
+    caller: &Caller,
     selector: &SpaceSelector,
 ) -> Result<(SpaceId, String)> {
-    if let Some(caller) = caller
+    if let Some(caller) = caller.scoped()
         && caller.names_vouched_own(selector)
     {
         return Ok((caller.space_id.clone(), caller.space_id.to_string()));
@@ -229,7 +229,7 @@ impl Coordination {
     pub async fn decide_approval_as(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ItemNumber,
         approve: bool,
         shown: Option<ApprovalRequest>,
@@ -237,7 +237,7 @@ impl Coordination {
         env: Option<std::collections::BTreeMap<String, String>>,
     ) -> Result<ApprovalRequest> {
         let request = self.show_approval(number).await?;
-        match caller {
+        match caller.scoped() {
             Some(caller) if self.decides_as_user(daemon, caller, &request).await? => {
                 let needed = needed(&request, approve, &details);
                 (self.ensure_permitted(daemon, caller, &request, &needed)).await?;
@@ -527,7 +527,7 @@ impl Coordination {
     pub async fn escalate_approval(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: &SpaceSelector,
         number: ItemNumber,
         shown: Option<ApprovalRequest>,

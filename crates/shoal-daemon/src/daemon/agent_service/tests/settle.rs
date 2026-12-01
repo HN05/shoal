@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::daemon::{
     Manager,
     test_support::{manager, repository},
@@ -83,7 +84,7 @@ async fn send(manager: &Manager, workspace: &Workspace, messages: &[&str]) {
             .coordination
             .send_space_message(
                 manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 message.into(),
                 Vec::new(),

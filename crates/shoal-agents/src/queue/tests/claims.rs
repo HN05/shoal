@@ -1,4 +1,5 @@
 use crate::protocol::operations::QueuedLaunch;
+use shoal_daemon_base::callers::Caller;
 
 use super::*;
 
@@ -34,7 +35,7 @@ async fn prepared_here(fixture: &Fixture, now: bool) -> QueueEntry {
 async fn state(fixture: &Fixture, id: &QueueEntryId) -> QueueState {
     let selected = fixture
         .agents
-        .selected_entry(&*fixture.daemon, id.as_str(), None);
+        .selected_entry(&*fixture.daemon, id.as_str(), Caller::user());
     selected.await.unwrap().state
 }
 

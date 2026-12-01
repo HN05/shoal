@@ -325,7 +325,7 @@ impl StandIn {
         let opening = ThreadOpening::named(text);
         let thread = (self.coordination).open_thread(
             self,
-            Some(&caller),
+            &caller,
             opening,
             Some(ThreadKind::Question),
             None,
@@ -338,7 +338,7 @@ impl StandIn {
         let number = ThreadNumber::Full(thread.number);
         (self.coordination.post_to_thread(
             self,
-            Some(&caller),
+            &caller,
             number,
             post,
             Vec::new(),
@@ -362,7 +362,7 @@ impl StandIn {
         };
         (self.coordination.post_to_thread(
             self,
-            None,
+            Caller::user(),
             ThreadNumber::Full(number),
             post,
             Vec::new(),
@@ -625,7 +625,10 @@ impl StandIn {
             claim: crate::transfer::Claim::Plain,
         };
         let input = crate::restore::packages::PackageInput::File(file);
-        (self.spaces.import_package(self, &import, input, None)).await
+        (self
+            .spaces
+            .import_package(self, &import, input, Caller::user()))
+        .await
     }
 
     pub(crate) fn report(&self, id: &SpaceId, state: shoal_protocol::state::AgentState) {
@@ -654,7 +657,11 @@ impl StandIn {
         &self,
         selector: &SpaceSelector,
     ) -> Result<shoal_protocol::model::RestoredWorkspace> {
-        match self.spaces.restore_space(self, selector, None).await? {
+        match self
+            .spaces
+            .restore_space(self, selector, Caller::user())
+            .await?
+        {
             shoal_protocol::model::RestoredSpace::Workspace(restored) => Ok(*restored),
             shoal_protocol::model::RestoredSpace::Chat(_) => bail!("restored a chat"),
         }

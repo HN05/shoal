@@ -87,10 +87,10 @@ impl Coordination {
     pub async fn visible_repositories(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Repository>> {
         let mut repositories = daemon.repositories().repositories().await?;
-        if let Some(caller) = caller
+        if let Some(caller) = caller.scoped()
             && let Some(own) = self.caller_repository(daemon, caller).await?
         {
             repositories.retain(|repository| repository.id == own);
@@ -105,12 +105,12 @@ impl Coordination {
     pub async fn visible_repositories_elsewhere(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<HubView>> {
         let Some(mut view) = daemon.hub().repositories_view().await? else {
             return Ok(None);
         };
-        if let Some(caller) = caller
+        if let Some(caller) = caller.scoped()
             && let Some(own) = self.caller_repository(daemon, caller).await?
         {
             let own = daemon.repositories().repository(own.into()).await?;
@@ -137,7 +137,7 @@ impl Coordination {
         &self,
         daemon: &dyn Daemon,
         target: &SpaceTarget,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Space>> {
         let visible = self.visible_spaces(daemon, caller).await?;
         daemon.spaces().find_spaces(target, visible).await
@@ -203,7 +203,7 @@ impl Coordination {
     pub async fn releases_user_holds(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<bool> {
         if caller.removes_over_holds() {
@@ -221,7 +221,7 @@ impl Coordination {
     pub async fn authorize_held_removal(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         takes: bool,
     ) -> Result<bool> {
@@ -239,7 +239,7 @@ impl Coordination {
     pub async fn authorize_taking_holds(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: &crate::model::Space,
         takes: bool,
     ) -> Result<()> {
@@ -289,11 +289,7 @@ impl Coordination {
     /// reaches, its own first, since scoped commands without a target act
     /// on the first one, and for a chat in a workspace's worktree that
     /// workspace too, last; every space for an unscoped caller.
-    pub async fn visible_spaces(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<Vec<Space>> {
+    pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
         let root = self.reach_root(caller).await?;
         let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
         if let Some(root) = &root {
@@ -310,10 +306,10 @@ impl Coordination {
     pub async fn visible_agents(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         mut agents: Vec<RunningAgent>,
     ) -> Result<Vec<RunningAgent>> {
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let below = self.below_in_reach(daemon, caller).await?;
             agents.retain(|agent| below(&agent.space_id));
         }
@@ -325,10 +321,10 @@ impl Coordination {
     pub async fn spaces_below(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         mut spaces: Vec<Space>,
     ) -> Result<Vec<Space>> {
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let below = self.below_in_reach(daemon, caller).await?;
             spaces.retain(|space| below(&space.id));
         }
@@ -342,7 +338,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &'a Caller,
     ) -> Result<impl Fn(&SpaceId) -> bool + 'a> {
-        let reached = self.reached_spaces(daemon, Some(caller)).await?;
+        let reached = self.reached_spaces(daemon, caller).await?;
         Ok(move |space: &SpaceId| {
             space != &caller.space_id
                 && (reached.as_ref()).is_none_or(|reached| reached.contains(space))
@@ -363,14 +359,14 @@ impl Coordination {
     pub async fn reachable_queue(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<QueueEntry>> {
         let mut entries = daemon.queue().queue_entries().await?;
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(entries);
         };
         entries.retain(|entry| entry.space() != Some(&caller.space_id));
-        let Some(reached) = self.reached_spaces(daemon, Some(caller)).await? else {
+        let Some(reached) = self.reached_spaces(daemon, caller).await? else {
             return Ok(entries);
         };
         let parents = daemon.queue().launch_parents(&entries);
@@ -398,7 +394,7 @@ impl Coordination {
         caller: &Caller,
         id: &QueueEntryId,
     ) -> Result<QueueEntry> {
-        let reachable = self.reachable_queue(daemon, Some(caller)).await?;
+        let reachable = self.reachable_queue(daemon, caller).await?;
         (reachable.into_iter())
             .find(|entry| entry.id == *id)
             .with_context(|| format!("queue entry {id} is outside this space's scope"))
@@ -414,12 +410,9 @@ impl Coordination {
         id: &QueueEntryId,
         start: &WorkspaceStart,
     ) -> Result<()> {
-        let entry = (self
-            .reachable_queue(daemon, Some(caller))
-            .await?
-            .into_iter())
-        .find(|entry| entry.id == *id)
-        .with_context(|| format!("queue entry {id} is outside this space's scope"))?;
+        let entry = (self.reachable_queue(daemon, caller).await?.into_iter())
+            .find(|entry| entry.id == *id)
+            .with_context(|| format!("queue entry {id} is outside this space's scope"))?;
         let own = match start {
             WorkspaceStart::Workspace(workspace) => {
                 entry.space_id.as_ref() == Some(&daemon.spaces().space(workspace).await?.id)
@@ -504,8 +497,7 @@ impl Coordination {
             .await?;
         self.ensure_reaches(daemon, caller, &daemon.spaces().space(target).await?)
             .await?;
-        let giver = Some(caller);
-        (self.ensure_agent_held(daemon, giver, target, &mode, given)).await?;
+        (self.ensure_agent_held(daemon, caller, target, &mode, given)).await?;
         Ok(target)
     }
 

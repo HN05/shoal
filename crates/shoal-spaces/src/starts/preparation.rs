@@ -26,7 +26,7 @@ impl Spaces {
         recorded: &Recorded,
         preparing: Preparing,
         admission: Option<&QueueAdmission>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(Space, Started)> {
         let Ok(workspace) = recorded.space.clone().into_workspace() else {
             let space = self.space_by_id(&recorded.space.id).await?;
@@ -66,7 +66,7 @@ impl Spaces {
         workspace: &Workspace,
         start: PreparationStart,
         may_wait: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(Workspace, Option<String>)> {
         let held = may_wait
             && self

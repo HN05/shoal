@@ -9,10 +9,7 @@ use shoal_agents::daemon::Scope;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Scope for Manager {
-    fn visible_spaces<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>> {
+    fn visible_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>> {
         Box::pin(self.coordination.visible_spaces(self, caller))
     }
 
@@ -30,10 +27,7 @@ impl Scope for Manager {
         })
     }
 
-    fn reachable_queue<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
+    fn reachable_queue<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
         Box::pin(self.coordination.reachable_queue(self, caller))
     }
 }

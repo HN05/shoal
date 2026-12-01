@@ -12,7 +12,7 @@ use crate::daemon::{Manager, scope::Caller};
 impl Permissions for Manager {
     fn authorize<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         key: PermissionKey,
         action: String,
         repository: Option<RepositoryId>,

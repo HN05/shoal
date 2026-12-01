@@ -42,7 +42,7 @@ impl Spaces {
     pub async fn set_priority(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         priority: Priority,
     ) -> Result<Prioritized> {
@@ -74,14 +74,14 @@ impl Spaces {
     pub async fn given_priority(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         priority: Option<Priority>,
     ) -> Result<Option<Priority>> {
         let Some(root) = daemon.coordination().reach_root(caller).await? else {
             return Ok(priority);
         };
         // Another machine vouches for its own space's, the root.
-        let own = match caller.and_then(|caller| caller.vouched.as_ref()) {
+        let own = match caller.scoped().and_then(|caller| caller.vouched.as_ref()) {
             Some(vouched) => vouched.priority,
             None => self.space_priority(&root).await?,
         };

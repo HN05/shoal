@@ -1,6 +1,8 @@
 //! Proposals' test fixtures for other crates, and their tests across
 //! subsystems.
 #[cfg(feature = "test-support")]
+use crate::daemon::scope::Caller;
+#[cfg(feature = "test-support")]
 use anyhow::Result;
 #[cfg(any(test, feature = "test-support"))]
 use shoal_links::{proposals::proposal, space::LinkSpace};
@@ -38,9 +40,16 @@ pub async fn link_item(
     title: Option<String>,
 ) -> Result<shoal_protocol::links::Linked> {
     let claim = shoal_protocol::links::issue::Claim::Sole;
-    let link = manager
-        .links
-        .link_item(manager, selector, kind, input, relation, title, claim, None);
+    let link = manager.links.link_item(
+        manager,
+        selector,
+        kind,
+        input,
+        relation,
+        title,
+        claim,
+        Caller::user(),
+    );
     link.await
 }
 

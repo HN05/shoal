@@ -55,7 +55,7 @@ impl Links for Manager {
         kind: LinkKind,
         item: &'a ItemInput,
         relation: Relation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Box::pin(async move {
             let linked = (self.links)

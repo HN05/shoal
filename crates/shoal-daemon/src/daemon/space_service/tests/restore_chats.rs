@@ -1,4 +1,5 @@
 use crate::daemon::Manager;
+use crate::daemon::scope::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
@@ -26,7 +27,7 @@ async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
 async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> RestoredChat {
     match manager
         .spaces
-        .restore_space(manager, &SpaceSelector::id(id), None)
+        .restore_space(manager, &SpaceSelector::id(id), Caller::user())
         .await
     {
         Ok(RestoredSpace::Chat(restored)) => *restored,

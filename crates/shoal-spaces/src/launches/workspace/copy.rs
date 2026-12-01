@@ -22,7 +22,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Copied>> {
         if launch.copy.is_none() && launch.checkpoint.is_none() {
             return Ok(None);
@@ -71,7 +71,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(shoal_ids::space_ids::SpaceId, RepositoryId, String)> {
         let removed = (self.restorable_spaces(daemon, caller).await?.into_iter())
             .find(|removed| selector.given_id() == Some(&removed.space_id))

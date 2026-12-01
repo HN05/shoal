@@ -58,12 +58,12 @@ impl Links {
         workflow: Option<String>,
         branch: Option<String>,
         inputs: BTreeMap<String, String>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedRun> {
         let placed = self.workflow_place(daemon, target, workflow, caller);
         let (place, workflow, linked) = placed.await?;
         let branch = place.run_branch(branch.or(linked)).await?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             (self.ensure_run_branch_in_reach(daemon, caller, &place, Some(&branch))).await?;
         }
         let run = NewRun {
@@ -122,7 +122,7 @@ impl Links {
         input: ItemInput,
         action: CiAction,
         failed: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RunActed> {
         let named = self.named_run(daemon, target, &input, Access::Change, caller);
         let (place, run) = named.await?;
@@ -131,7 +131,7 @@ impl Links {
             .find_run(account, &run, action)
             .await
             .with_context(|| format!("could not {action} CI run {run}"))?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let branch = forge.run_branch(account, &run).await?;
             let reach = self.ensure_run_branch_in_reach(daemon, caller, &place, branch.as_deref());
             reach.await?;
@@ -147,7 +147,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         input: ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Run> {
         (self.read_run(daemon, target, &input, Access::Read, caller)).await
     }
@@ -160,7 +160,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         input: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Run> {
         (self.read_run(daemon, target, input, Access::Change, caller)).await
     }
@@ -173,7 +173,7 @@ impl Links {
         target: &RepoTarget,
         input: &ItemInput,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Run> {
         let named = self.named_run(daemon, target, input, access, caller);
         let (place, run) = named.await?;
@@ -189,7 +189,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         input: ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<RunJob>> {
         let named = self.named_run(daemon, target, &input, Access::Read, caller);
         let (place, run) = named.await?;
@@ -206,7 +206,7 @@ impl Links {
         target: &RepoTarget,
         input: ItemInput,
         job: JobRef,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<CheckLog> {
         let named = self.named_run(daemon, target, &input, Access::Read, caller);
         let (place, run) = named.await?;
@@ -224,7 +224,7 @@ impl Links {
         target: &RepoTarget,
         of: RunsOf,
         mut filter: RunFilter,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Run>> {
         validate_filter(&filter)?;
         ensure!(
@@ -294,7 +294,7 @@ impl Links {
         daemon: &dyn Daemon,
         space: &LinkSpace,
         input: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<LinkedItem> {
         let target = space.item_context().into();
         let linked = self.named_run(daemon, &target, input, Access::Change, caller);

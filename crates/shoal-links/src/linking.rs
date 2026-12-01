@@ -43,7 +43,7 @@ impl Links {
         relation: Relation,
         title: Option<String>,
         claim: Claim,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Linked> {
         let (title, title_error) = match (kind.item(), title) {
             (Some(kind), None) => self.item_title(daemon, selector, kind, input, caller).await,
@@ -72,7 +72,7 @@ impl Links {
         selector: &SpaceSelector,
         (kind, input, relation): (LinkKind, &ItemInput, Relation),
         (title, claim): (Option<String>, Claim),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<String>> {
         match (relation, kind) {
             (Relation::Assigned, LinkKind::Issue) => {
@@ -112,7 +112,7 @@ impl Links {
         selector: &SpaceSelector,
         kind: ItemKind,
         input: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> (Option<String>, Option<String>) {
         let read = async {
             let context = self.link_space(daemon, selector).await?.item_context();
@@ -165,7 +165,7 @@ impl Links {
         selector: &SpaceSelector,
         relation: Relation,
         input: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let space = self.link_space(daemon, selector).await?;
         let item = self.linked_run(daemon, &space, input, caller).await?;

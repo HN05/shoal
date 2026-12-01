@@ -16,7 +16,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ChatMethod,
-    _caller: Option<&Caller>,
+    _caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         ChatMethod::ChatRoot => Body::ChatRoot(crate::protocol::ChatRoot {

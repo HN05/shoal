@@ -1,4 +1,5 @@
 use crate::git::existing_branch::BranchExt;
+use crate::scope::Caller;
 use crate::stand_in;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_ids::repository_ids::RepositoryId;
@@ -89,7 +90,7 @@ impl Fixture {
         };
         crate::git::repo::finish_merge(
             (self.manager.spaces)
-                .prepare_merge(&*self.manager, &selector, &options, None)
+                .prepare_merge(&*self.manager, &selector, &options, Caller::user())
                 .await?,
         )
         .await
@@ -1144,7 +1145,7 @@ async fn unpushed_commits_count_against_a_remapped_upstream() {
                 push: Some(true),
                 ..Default::default()
             },
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -1173,7 +1174,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
                         push: Some(true),
                         ..Default::default()
                     },
-                    None,
+                    Caller::user(),
                 )
                 .await
                 .unwrap()
@@ -1183,7 +1184,12 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
     let refused = async |options: &crate::model::MergeOptions| {
         f.manager
             .spaces
-            .prepare_merge(&*f.manager, &f.manager.named("worker").await, options, None)
+            .prepare_merge(
+                &*f.manager,
+                &f.manager.named("worker").await,
+                options,
+                Caller::user(),
+            )
             .await
             .is_err()
     };
@@ -1216,7 +1222,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
                 &*f.manager,
                 &f.manager.named("worker").await,
                 &options,
-                None
+                Caller::user()
             )
             .await
             .is_ok()
@@ -1237,7 +1243,7 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
             &*f.manager,
             &f.manager.named("worker").await,
             &confirmed().await,
-            None,
+            Caller::user(),
         )
         .await;
     assert!(plan.unwrap().push.is_some());

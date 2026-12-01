@@ -1,5 +1,6 @@
 //! What the gate needs of the rest of the daemon, which [`Manager`] gives
 //! it.
+use crate::daemon::scope::Caller;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
@@ -28,7 +29,7 @@ impl Links for Manager {
                 input: None,
             };
             self.links
-                .view_items(self, &target, &selection, false, None)
+                .view_items(self, &target, &selection, false, Caller::user())
                 .await
         })
     }

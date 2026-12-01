@@ -33,7 +33,7 @@ impl Spaces {
         launch: &Launch,
         creation: &mut Creation,
         copied: Option<&Repository>,
-        (state, fetches, caller): (&LaunchState, bool, Option<&Caller>),
+        (state, fetches, caller): (&LaunchState, bool, &Caller),
     ) -> Result<Target> {
         let issue = match &launch.issue {
             Some(ItemChoice::Pick) => {
@@ -99,7 +99,7 @@ impl Spaces {
         launch: &Launch,
         pull: &ItemChoice,
         creation: &mut Creation,
-        (state, fetches, caller): (&LaunchState, bool, Option<&Caller>),
+        (state, fetches, caller): (&LaunchState, bool, &Caller),
     ) -> Result<Target> {
         let Some(pull) = pull.named() else {
             anyhow::bail!("--pr needs a number or URL; a terminal picks one without it");
@@ -243,7 +243,7 @@ impl Spaces {
         repo: &Repository,
         pull: ItemInput,
         creation: &mut Creation,
-        (workspaces, fetches, caller): (&[Workspace], bool, Option<&Caller>),
+        (workspaces, fetches, caller): (&[Workspace], bool, &Caller),
     ) -> Result<()> {
         let context = self.launch_read_context(&repo.id, caller).await?;
         let pull = daemon.items().pull_request(&context, &pull, caller).await?;

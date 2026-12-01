@@ -38,7 +38,7 @@ impl Coordination {
     pub(crate) async fn new_code(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         code: Vec<NewCodeRef>,
     ) -> Result<Vec<NewCode>> {
         if code.is_empty() {
@@ -58,10 +58,10 @@ impl Coordination {
     async fn references_into(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         id: &SpaceId,
     ) -> Result<bool> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(true);
         };
         if self.reaches(daemon, caller, id).await? {
@@ -74,7 +74,7 @@ impl Coordination {
     async fn code_ref(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         workspaces: &[Workspace],
         new: NewCodeRef,
     ) -> Result<NewCode> {

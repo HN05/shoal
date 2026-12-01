@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
@@ -171,7 +172,7 @@ async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> R
             workspace.id.as_str(),
             None,
             ExecutionKind::Setup,
-            None,
+            Caller::user(),
         )
         .await;
     assert!(setup.is_err());
@@ -450,7 +451,7 @@ async fn messages_and_files_follow_their_copies_to_the_new_root() -> Result<()> 
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "See the log".into(),
             vec![file.clone().into()],
@@ -564,7 +565,7 @@ async fn a_move_waits_for_a_send_keeping_attached_files() -> Result<()> {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "See the log".into(),
             vec![file.into()],
@@ -597,7 +598,7 @@ async fn a_plan_lists_running_executions_that_the_move_refuses() -> Result<()> {
             workspace.id.as_str(),
             Some(identity),
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await?;
 

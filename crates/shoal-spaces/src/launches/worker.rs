@@ -25,12 +25,12 @@ impl Spaces {
         launch: Launch,
         shape: Shape,
         source: LaunchSource,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Launched> {
         let mut selector = worker_selector(&launch)?;
         let workspace = self.workspace(&selector).await?;
         let request = agent_request(&launch, &shape.mode, source);
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let allowed = self
                 .ensure_worker_allowed(daemon, caller, &mut selector, &request)
                 .await;
@@ -53,10 +53,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         shape: &Shape,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Workspace> {
         let mut selector = worker_selector(launch)?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let (mode, given) = (Some(&shape.mode), &launch.permissions);
             daemon
                 .agents()

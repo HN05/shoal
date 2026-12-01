@@ -144,7 +144,7 @@ async fn a_move_through_the_hub_whose_claim_the_hub_cannot_take_records_nothing(
     let input = crate::daemon::restore::packages::PackageInput::File(file);
     let refused = (importing
         .spaces
-        .import_package(&*importing, &import, input, None)
+        .import_package(&*importing, &import, input, Caller::user())
         .await)
         .unwrap_err();
 
@@ -226,7 +226,7 @@ async fn a_scoped_import_records_no_space_outside_its_own_repository() {
     let caller = Caller::of_space(here.id);
 
     let bytes = fs::read(file).unwrap();
-    let refused = (import_file_as(&importing, None, &bytes, Some(&caller)).await).unwrap_err();
+    let refused = (import_file_as(&importing, None, &bytes, &caller).await).unwrap_err();
 
     assert_eq!(Reason::of(&refused), Some(Reason::NotImported));
     assert!(

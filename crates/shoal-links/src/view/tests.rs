@@ -55,7 +55,10 @@ async fn seen_from(from: From) -> Vec<String> {
         From::Caller => Some(ItemContext::Checkout(RepositoryId::from("repo".to_owned()))),
         From::User => None,
     };
-    let caller = matches!(from, From::Caller).then(|| Caller::of_space(id.clone()));
+    let caller = match from {
+        From::Caller => Caller::of_space(id.clone()),
+        From::Context | From::User => Caller::user().clone(),
+    };
     let target = RepoTarget {
         context,
         repository: None,
@@ -65,9 +68,7 @@ async fn seen_from(from: From) -> Vec<String> {
         relations: Vec::new(),
     }];
 
-    let viewer = viewing_space(&daemon, &target, caller.as_ref())
-        .await
-        .unwrap();
+    let viewer = viewing_space(&daemon, &target, &caller).await.unwrap();
     let viewed = links.viewed_workers(&daemon, viewer.as_ref(), &items).await;
 
     (viewed.unwrap().into_iter())

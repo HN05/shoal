@@ -16,7 +16,7 @@ use crate::daemon::Permissions;
 impl Permissions for Recorded {
     fn ensure_change_held<'a>(
         &'a self,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
         _: &'a Space,
         _: &'a PermissionChange,
         _: Option<&'a RepositoryId>,
@@ -26,7 +26,7 @@ impl Permissions for Recorded {
 
     fn ensure_agent_held<'a>(
         &'a self,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
         _: &'a SpaceSelector,
         _: &'a ModeName,
         _: &'a PermissionsConfig,

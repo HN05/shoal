@@ -128,7 +128,7 @@ impl Leases {
         selector: &SpaceSelector,
         name: String,
         request: PortRequest,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Acquisition> {
         let workspace = daemon.spaces().workspace(selector).await?;
         let ports = (self.settings(daemon, &workspace).await?)
@@ -244,7 +244,7 @@ impl PortClaim {
         name: String,
         request: PortRequest,
         ports: Ports,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Self> {
         validate::lowercase_name("port", &name)?;
         let definition = ports.definitions.get(&name).cloned().unwrap_or_default();

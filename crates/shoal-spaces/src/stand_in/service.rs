@@ -92,7 +92,7 @@ impl shoal_coordination::daemon::Files for StandIn {
         source: FileSource,
         message: &'a str,
         files: Vec<NewFile>,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Attaching>> {
         Box::pin(async move {
             let (space, attacher) = (
@@ -114,7 +114,7 @@ impl shoal_coordination::daemon::Files for StandIn {
         space: Space,
         alert: NewAlert,
         attachments: Vec<NewFile>,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<i64>> {
         shoal_coordination::daemon::Files::queue_with_files(
             &Absent,

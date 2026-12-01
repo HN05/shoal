@@ -275,7 +275,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         number: CheckpointNumber,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RestoredCheckpoint> {
         let workspace = self.workspace(selector).await?;
         let checkpoint = self.numbered_checkpoint(&workspace, number).await?;
@@ -287,7 +287,7 @@ impl Spaces {
                 daemon,
                 &workspace,
                 &checkpoint,
-                caller.and_then(Caller::execution_id),
+                caller.scoped().and_then(Caller::execution_id),
             )
             .await;
         self.release_lifecycle(

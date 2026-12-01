@@ -125,7 +125,7 @@ pub trait Items: Send + Sync {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>>;
 
     /// Refuses a closed issue unless `closed` is set.
@@ -134,7 +134,7 @@ pub trait Items: Send + Sync {
         context: &'a ItemContext,
         item: &'a ItemInput,
         closed: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<IssueDetails>>;
 
     fn issue_forge<'a>(
@@ -147,7 +147,7 @@ pub trait Items: Send + Sync {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<PullRequest>>;
 
     /// `run` is a URL or the number in it, read as `caller` may link it.
@@ -155,7 +155,7 @@ pub trait Items: Send + Sync {
         &'a self,
         context: &'a ItemContext,
         run: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>>;
 
     /// Reads the issue with the user's logins and refuses a closed or
@@ -173,7 +173,7 @@ pub trait Items: Send + Sync {
         target: &'a RepoTarget,
         selection: &'a Selection,
         elsewhere: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Selected>>;
 
     /// The explicitly selected item, or else the space's linked items of the
@@ -204,7 +204,7 @@ pub trait Links: Send + Sync {
         &'a self,
         selector: &'a SpaceSelector,
         run: &'a ItemRef,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Each failure becomes a warning.
@@ -212,7 +212,7 @@ pub trait Links: Send + Sync {
         &'a self,
         id: &'a SpaceId,
         links: &'a SpaceLinks,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Vec<String>>;
 
     /// Assigns it on the forge where no assignee is recorded for it. A scoped
@@ -223,7 +223,7 @@ pub trait Links: Send + Sync {
         selector: &'a SpaceSelector,
         input: &'a ItemInput,
         title_and_claim: (Option<String>, Claim),
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>>;
 
     /// Refuses where other spaces work the issue `url` that a new space
@@ -415,7 +415,7 @@ pub trait Agents: Send + Sync {
     /// Records nothing unless `caller` is the user.
     fn record_user_interaction<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, ()>;
 
@@ -818,8 +818,7 @@ pub trait Hub: Send + Sync {
         parent: &'a SpaceId,
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn hub_view<'a>(&'a self, caller: Option<&'a Caller>)
-    -> BoxFuture<'a, Result<Option<HubView>>>;
+    fn hub_view<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>>;
 
     /// The hub keeps a package of a space whose machine is offline.
     fn kept_package<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<KeptPackage>>>;
@@ -901,14 +900,14 @@ pub trait Machines: Send + Sync {
 #[interface]
 pub trait Relay: Send + Sync {
     /// What this machine vouches for `caller` in the requests it sends.
-    fn vouch<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Result<Vouched>>;
+    fn vouch<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vouched>>;
 
     /// Returns the answer `machine` gives once it took the file.
     fn deliver_file<'a>(
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         file: &'a Path,
     ) -> BoxFuture<'a, Result<Body>>;
 
@@ -944,7 +943,7 @@ pub trait Relay: Send + Sync {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
 }
 
@@ -1011,7 +1010,7 @@ pub trait Reviews: Send + Sync {
         workspace: &'a Workspace,
         gate: ReviewGate,
         head: &'a CommitId,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// [`Self::check_review`], and queues the missing review.
@@ -1020,7 +1019,7 @@ pub trait Reviews: Send + Sync {
         workspace: &'a Workspace,
         gate: ReviewGate,
         head: &'a CommitId,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Queues a review of the workspace when `error` refuses for want of

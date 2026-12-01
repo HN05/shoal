@@ -100,10 +100,10 @@ impl Spaces {
     async fn marked_turn(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: &Space,
     ) -> Result<ExecutionId> {
-        let execution = caller.and_then(Caller::execution_id);
+        let execution = caller.scoped().and_then(Caller::execution_id);
         let (execution, agent) = daemon.callers().agent_turn(space, execution).await?;
         let settings = daemon.settings().space_settings(space).await?;
         ensure!(
@@ -126,7 +126,7 @@ impl Spaces {
     pub async fn mark_chat_post(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         number: ThreadNumber,
     ) -> Result<ChatMarked> {

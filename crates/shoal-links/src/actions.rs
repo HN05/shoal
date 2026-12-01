@@ -69,8 +69,8 @@ pub struct Proposer {
 
 /// A scoped `caller` as a proposer, naming the agent it runs for; unscoped
 /// callers open directly.
-pub async fn proposer(daemon: &dyn Daemon, caller: Option<&Caller>) -> Option<Proposer> {
-    let caller = caller?;
+pub async fn proposer(daemon: &dyn Daemon, caller: &Caller) -> Option<Proposer> {
+    let caller = caller.scoped()?;
     let agent = match caller.execution_id() {
         Some(execution) => daemon.agents().agent_of(execution).await,
         None => None,
@@ -88,7 +88,7 @@ impl Links {
         kind: ItemKind,
         input: Option<ItemInput>,
         action: Action,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Item> {
         action.validate(kind)?;
         let targeted = self.target_item(daemon, target, input, kind, Access::Change, caller);
@@ -126,7 +126,7 @@ impl Links {
         kind: ItemKind,
         item: &ItemRef,
         action: Action,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Item> {
         let (number, url) = (item.number().get(), item.to_string());
         let account = match caller.actor() {
@@ -217,8 +217,16 @@ impl Links {
                     number: number.get(),
                     url,
                 };
-                (self.apply_own(daemon, &space.id, &forge, &account, target, &action, None))
-                    .await?;
+                (self.apply_own(
+                    daemon,
+                    &space.id,
+                    &forge,
+                    &account,
+                    target,
+                    &action,
+                    Caller::user(),
+                ))
+                .await?;
             }
         }
         Ok(())
@@ -265,7 +273,7 @@ impl Links {
         account: &Account,
         target: Target,
         action: &Action,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Item> {
         let acted = match forge
             .apply(account, target.kind, target.number, action)
@@ -302,7 +310,7 @@ impl Links {
         id: &SpaceId,
         target: Target,
         action: &Action,
-        caller: Option<&Caller>,
+        caller: &Caller,
         error: anyhow::Error,
     ) -> anyhow::Error {
         let Some(authored) = error
@@ -439,7 +447,7 @@ fn has_verdict(action: &Action) -> bool {
 /// the agent's own, so its watches do not report them back: none of the
 /// user's decisions, which the agent still hears about, but a scoped
 /// caller's verdict.
-fn own_posts(action: &Action, caller: Option<&Caller>, authored: Vec<String>) -> Vec<String> {
+fn own_posts(action: &Action, caller: &Caller, authored: Vec<String>) -> Vec<String> {
     if !caller.decides_as_agent() && users_decision(action) {
         Vec::new()
     } else {

@@ -56,10 +56,7 @@ impl shoal_spaces::daemon::Hub for Manager {
         )
     }
 
-    fn hub_view<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Option<HubView>>> {
+    fn hub_view<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<HubView>>> {
         Box::pin(self.hub.hub_view(self, caller))
     }
 
@@ -162,7 +159,7 @@ impl shoal_spaces::daemon::Machines for Manager {
 }
 
 impl shoal_spaces::daemon::Relay for Manager {
-    fn vouch<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Result<Vouched>> {
+    fn vouch<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vouched>> {
         Box::pin(self.hub.vouch(self, caller))
     }
 
@@ -170,7 +167,7 @@ impl shoal_spaces::daemon::Relay for Manager {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         file: &'a Path,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(async move {
@@ -217,7 +214,7 @@ impl shoal_spaces::daemon::Relay for Manager {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(self.hub.ask_machine(self, machine, operation, caller))
     }

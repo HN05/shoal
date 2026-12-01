@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::daemon::space_service::tests::launches_workspace::offline_machine;
 use crate::daemon::test_support::manager;
 use shoal_protocol::launches::{Launch, StartTarget};
@@ -30,7 +31,7 @@ async fn a_check_refuses_an_unknown_blocker_on_either_branch() {
     for branch in ["fix", "new"] {
         let checked = manager
             .spaces
-            .check_launch(&*manager, blocked(branch), None)
+            .check_launch(&*manager, blocked(branch), Caller::user())
             .await;
         let error = format!("{:#}", checked.unwrap_err());
         assert!(error.contains("missing"), "{branch}: {error}");

@@ -47,7 +47,7 @@ async fn a_scoped_removal_takes_the_user_s_holds_as_user_holds_allows() {
             above: None,
         };
         method.scope(&manager, &scoped).await.unwrap();
-        handle(&manager, method, Some(&scoped)).await.unwrap();
+        handle(&manager, method, &scoped).await.unwrap();
         assert!(manager.spaces.find_space(id).await.unwrap().is_none());
     }
 }

@@ -1,5 +1,6 @@
 use crate::daemon::Manager;
 use crate::daemon::links::issue::test_support::Fixture;
+use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 use shoal_protocol::space_names::SpaceSelector;
@@ -41,7 +42,7 @@ async fn a_creation_records_a_top_level_workspace_without_an_agent() {
         &manager.daemon(),
         on_branch(&repo, "fix"),
         (None, None),
-        None,
+        Caller::user(),
     ))
     .await
     .unwrap();
@@ -77,7 +78,7 @@ async fn a_creation_on_the_issue_its_parent_links_names_both() {
         &issue.manager.daemon(),
         launch,
         (below, None),
-        None,
+        Caller::user(),
     ))
     .await;
 
@@ -110,7 +111,7 @@ async fn a_creation_on_its_parent_s_issue_with_a_branch_creates_a_child() {
         &issue.manager.daemon(),
         launch,
         (below, None),
-        None,
+        Caller::user(),
     ))
     .await
     .unwrap();

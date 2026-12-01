@@ -15,7 +15,7 @@ use crate::scope::Caller;
 pub(crate) struct Alone;
 
 impl Hub for Alone {
-    fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>> {
+    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
         Absent.vouched_caller(token)
     }
 

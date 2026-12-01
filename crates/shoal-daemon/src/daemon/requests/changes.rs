@@ -16,11 +16,13 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ChangeMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         ChangeMethod::RecordChange { change } => {
-            let caller = caller.context("only an agent's hooks record its changes")?;
+            let caller = caller
+                .scoped()
+                .context("only an agent's hooks record its changes")?;
             Body::Changes(
                 manager
                     .coordination

@@ -3,6 +3,7 @@
 mod files;
 mod store;
 
+use shoal_daemon_base::callers::Caller;
 use std::path::PathBuf;
 
 use std::sync::Arc;
@@ -745,7 +746,7 @@ impl Links {
                     account,
                     target.clone(),
                     &comment,
-                    None,
+                    Caller::user(),
                 )
                 .await
                 .map(|_| ()),

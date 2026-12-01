@@ -101,10 +101,10 @@ impl Operations {
         workspace: SpaceId,
         spec: OperationSpec,
         env: Option<BTreeMap<String, String>>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<String> {
-        let token = caller.map(|caller| self.issue(caller));
-        let starter = caller.map(|caller| caller.space_id.clone());
+        let token = caller.scoped().map(|caller| self.issue(caller));
+        let starter = caller.scoped().map(|caller| caller.space_id.clone());
         let (id, entry) = self.register(workspace, spec.kind(), starter);
         let order = Order {
             id: id.clone(),

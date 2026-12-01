@@ -39,7 +39,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         order: MoveOrder,
         env: Option<BTreeMap<String, String>>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<MoveStart> {
         ensure!(!order.spaces.is_empty(), "a move takes at least one space");
         for ordered in &order.spaces {
@@ -48,7 +48,7 @@ impl Spaces {
         }
         if let MoveDestination::Machine(destination) = &order.destination {
             self.receiving_machine(daemon, &destination.machine).await?;
-            if let Some(caller) = caller
+            if let Some(caller) = caller.scoped()
                 && self.move_stops_caller(daemon, caller, &order).await?
             {
                 return Ok(MoveStart::AfterTurn(
@@ -141,7 +141,9 @@ impl Spaces {
             let spec = OperationSpec::FinishMove {
                 record: Box::new(record),
             };
-            self.operations.spawn(space, spec, None, None).await?;
+            self.operations
+                .spawn(space, spec, None, Caller::user())
+                .await?;
         }
         Ok(())
     }

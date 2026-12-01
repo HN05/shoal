@@ -199,7 +199,7 @@ impl Spaces {
         home: Home<'_>,
         new: NewSpace,
         agent: Option<&QueuedLaunch>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Recorded> {
         match home {
             Home::Opening(repository, mut opening) => {
@@ -309,7 +309,7 @@ impl Spaces {
             start, base, new, ..
         }: Opening<'_>,
         parent: Option<SpaceId>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenedWorkspace> {
         let placed = base.is_some() || new.path.is_some() || new.git_profile.is_some();
         // A new worktree waits for the preparation the start runs.

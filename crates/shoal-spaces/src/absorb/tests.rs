@@ -116,7 +116,7 @@ async fn a_hold_on_a_chat_in_the_absorbed_worktree_asks_a_scoped_caller_first() 
 
     let held = manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), Some(&scoped))
+        .absorb_space(&manager.daemon(), &absorb(&worker), &scoped)
         .await;
 
     assert!(held.is_err());
@@ -151,7 +151,7 @@ async fn a_chat_in_the_absorbed_worktree_goes_with_its_whole_removal_tree() {
 
     manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await
         .unwrap();
 

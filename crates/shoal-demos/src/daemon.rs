@@ -109,7 +109,7 @@ pub trait Ports: Send + Sync {
         workspace: &'a SpaceId,
         name: String,
         request: PortRequest,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Reserved>>;
 }
 

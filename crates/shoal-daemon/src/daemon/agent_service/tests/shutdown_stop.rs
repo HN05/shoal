@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::execution::recovery::{self, Saved, SavedExt as _};
 use crate::paths::StateFiles;
 use shoal_daemon_base::alerts::AlertKind;
@@ -60,7 +61,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
             demo: None,
             origin: None,
             merge: None,
-            caller: None,
+            caller: Caller::user().clone(),
         },
         manager.gates.owned_operation().await,
     ));

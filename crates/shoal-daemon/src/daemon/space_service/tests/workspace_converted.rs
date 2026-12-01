@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::{
     config::modes::ModeName,
     daemon::{
@@ -122,7 +123,7 @@ async fn the_chats_open_threads_stay_with_the_space() {
     let open = shoal_protocol::threads::ThreadState::Open;
     let listed = manager
         .coordination
-        .threads(&*manager, None, Some(&selector), open, false)
+        .threads(&*manager, Caller::user(), Some(&selector), open, false)
         .await
         .unwrap()
         .threads;

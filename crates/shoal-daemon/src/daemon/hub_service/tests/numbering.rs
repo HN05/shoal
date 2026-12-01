@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use anyhow::{Context as _, Result};
 use shoal_hub::daemon::SpaceRecords as _;
 use shoal_hub::numbering::{forget_unless_joined, keep_spares, next};
@@ -105,7 +106,7 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
         async move {
             manager
                 .coordination
-                .await_post(&*manager, None, &selector, item, after)
+                .await_post(&*manager, Caller::user(), &selector, item, after)
                 .await
         }
     });

@@ -50,7 +50,7 @@ impl Links {
         target: &RepoTarget,
         selection: &Selection,
         elsewhere: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Selected> {
         let account = self.forges.account(caller.actor());
         let target = (self.selection_target(daemon, target, selection, elsewhere, caller)).await?;
@@ -68,7 +68,7 @@ impl Links {
         target: &RepoTarget,
         selection: &Selection,
         elsewhere: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ForgeTarget> {
         let named = match (&selection.input, elsewhere) {
             (Some(input), true) => forges::of_input(&self.forges, input).await?,
@@ -108,7 +108,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         number: u64,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<LinkKind> {
         let account = self.forges.account(caller.actor());
         let target = (self.forge_target(daemon, target, None, Access::Read, caller)).await?;
@@ -143,7 +143,7 @@ impl Links {
         context: &ItemContext,
         item: &ItemInput,
         closed: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<IssueDetails> {
         let forge = self.context_forge(daemon, context).await?;
         let issue = ItemRef::in_repository(&forge, LinkKind::Issue, item)?;
@@ -159,7 +159,7 @@ impl Links {
         daemon: &dyn Daemon,
         context: &ItemContext,
         item: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Blocker>> {
         let forge = self.context_forge(daemon, context).await?;
         let issue = ItemRef::in_repository(&forge, LinkKind::Issue, item)?;
@@ -177,7 +177,7 @@ impl Links {
         daemon: &dyn Daemon,
         context: &ItemContext,
         item: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<PullRequest> {
         let forge = self.context_forge(daemon, context).await?;
         let pull = ItemRef::in_repository(&forge, LinkKind::Pr, item)?;
@@ -193,7 +193,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         item: Option<ItemInput>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Reviewer>> {
         let read = self.target_item(daemon, target, item, ItemKind::Pr, Access::Read, caller);
         let (target, pull) = read.await?;
@@ -212,7 +212,7 @@ impl Links {
         target: &RepoTarget,
         item: Option<ItemInput>,
         comment: CommentId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Thread> {
         let read = self.target_item(daemon, target, item, ItemKind::Pr, Access::Read, caller);
         let (target, pull) = read.await?;

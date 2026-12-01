@@ -131,7 +131,7 @@ impl Ports for Manager {
         workspace: &'a SpaceId,
         name: String,
         request: PortRequest,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Reserved>> {
         Box::pin(async move {
             let workspace = SpaceSelector::id(workspace);

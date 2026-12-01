@@ -35,14 +35,14 @@ async fn only_the_agent_of_a_space_marks_its_turn() {
         .await
         .unwrap();
     manager.run_agent(&parent.id).await;
-    let user = manager
-        .spaces
-        .mark_chat_alert(&*manager, None, AlertTarget::Up, Vec::new());
+    let user =
+        manager
+            .spaces
+            .mark_chat_alert(&*manager, Caller::user(), AlertTarget::Up, Vec::new());
     assert!(user.await.is_err());
     // A process of the space that runs no agent.
     let command = Caller::of_space(parent.id.clone());
-    let marked =
-        (manager.spaces).mark_chat_alert(&*manager, Some(&command), AlertTarget::Up, Vec::new());
+    let marked = (manager.spaces).mark_chat_alert(&*manager, &command, AlertTarget::Up, Vec::new());
     assert!(marked.await.is_err());
 }
 
@@ -74,7 +74,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
     let holder = SpaceSelector::id(&child.id);
     let thread = manager.coordination.open_thread(
         &*manager,
-        None,
+        Caller::user(),
         ThreadOpening::named("Which database?"),
         Some(ThreadKind::Question),
         Some(&holder),
@@ -88,7 +88,7 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
     (manager.coordination)
         .post_to_thread(
             &*manager,
-            None,
+            Caller::user(),
             number,
             post,
             Vec::new(),
@@ -107,6 +107,6 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
     };
     let marked = manager
         .spaces
-        .mark_chat_post(&*manager, Some(&agent), &selector, number);
+        .mark_chat_post(&*manager, &agent, &selector, number);
     assert!(marked.await.is_err());
 }

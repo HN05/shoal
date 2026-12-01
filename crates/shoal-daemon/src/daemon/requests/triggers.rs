@@ -16,7 +16,7 @@ use crate::protocol::{Body, TriggerMethod};
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: TriggerMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         TriggerMethod::ListTriggers { context } => {

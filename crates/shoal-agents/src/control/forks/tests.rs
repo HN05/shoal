@@ -3,6 +3,7 @@ use crate::executions::ExecutionKind;
 use crate::model::AgentSession;
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
@@ -22,7 +23,7 @@ async fn agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap()

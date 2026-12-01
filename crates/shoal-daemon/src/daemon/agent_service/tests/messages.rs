@@ -40,7 +40,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "Stop the dev server".into(),
                 Vec::new(),
@@ -53,7 +53,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -64,7 +64,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Move:\n\tabc123 to api".into(),
             Vec::new(),
@@ -80,7 +80,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
                 .coordination
                 .send_space_message(
                     &*manager,
-                    None,
+                    Caller::user(),
                     &SpaceSelector::id(&workspace.id),
                     rejected,
                     Vec::new(),
@@ -123,7 +123,7 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Stop the dev server".into(),
             Vec::new(),
@@ -207,7 +207,7 @@ async fn run_agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -252,7 +252,13 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
         async move {
             manager
                 .coordination
-                .send_space_message(&**manager, None, &selector, "Rebase".into(), Vec::new())
+                .send_space_message(
+                    &**manager,
+                    Caller::user(),
+                    &selector,
+                    "Rebase".into(),
+                    Vec::new(),
+                )
                 .await
                 .unwrap()
         }
@@ -343,7 +349,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     // The user reaches every space; a workspace's process only those below
     // its own, but its own.
     let send = |repository: Option<&RepositoryId>, below: Option<SpaceId>| {
-        let caller = below.map(scoped);
+        let caller = below.map_or_else(|| Caller::user().clone(), scoped);
         let manager = &manager;
         let repository = repository.cloned().map(Into::into);
         async move {
@@ -351,7 +357,7 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
                 .coordination
                 .send_all_message(
                     &**manager,
-                    caller.as_ref(),
+                    &caller,
                     repository.as_ref(),
                     "Rebase onto main".into(),
                     Vec::new(),
@@ -473,7 +479,7 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
         .coordination
         .send_all_message(
             &*manager,
-            Some(&scoped(parent.id.clone())),
+            &scoped(parent.id.clone()),
             None,
             "Rebase onto main".into(),
             Vec::new(),
@@ -507,7 +513,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
             reattaching.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -572,7 +578,13 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     crate::daemon::test_support::discard_agent(&manager, &chat("discarded").id).await;
     let reached = manager
         .coordination
-        .send_all_message(&*manager, None, None, "Rebase onto main".into(), Vec::new())
+        .send_all_message(
+            &*manager,
+            Caller::user(),
+            None,
+            "Rebase onto main".into(),
+            Vec::new(),
+        )
         .await
         .unwrap();
     let [refused] = reached.reached.refused.as_slice() else {
@@ -631,7 +643,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "See the log".into(),
                 vec![file.clone().into()],
@@ -643,7 +655,7 @@ async fn attached_files_are_copied_beside_the_workspaces_until_removal() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             String::new(),
             vec![file.clone().into()],
@@ -716,7 +728,7 @@ async fn a_refused_message_leaves_no_copies() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 format!("message {n}"),
                 Vec::new(),
@@ -731,7 +743,7 @@ async fn a_refused_message_leaves_no_copies() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "See the log".into(),
                 vec![file.into()],
@@ -767,7 +779,7 @@ async fn an_attached_send_waits_for_the_files_gate() {
                 .coordination
                 .send_space_message(
                     &*manager,
-                    None,
+                    Caller::user(),
                     &SpaceSelector::id(&id),
                     "See the log".into(),
                     vec![file.into()],
@@ -826,7 +838,7 @@ async fn a_send_waiting_through_removal_leaves_no_files() {
                 .coordination
                 .send_space_message(
                     &*manager,
-                    None,
+                    Caller::user(),
                     &SpaceSelector::id(&id),
                     "See the log".into(),
                     vec![file.into()],
@@ -881,7 +893,7 @@ async fn attachments_must_be_files() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "See".into(),
                 vec![refused.clone().into()],
@@ -894,7 +906,7 @@ async fn attachments_must_be_files() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 String::new(),
                 Vec::new(),
@@ -935,9 +947,13 @@ async fn queue_until_refused(
 ) -> usize {
     let to = SpaceSelector::id(&workspace.id);
     let mut sent = 0;
-    while (manager
-        .coordination
-        .send_space_message(manager, None, &to, text(sent), files.clone()))
+    while (manager.coordination.send_space_message(
+        manager,
+        Caller::user(),
+        &to,
+        text(sent),
+        files.clone(),
+    ))
     .await
     .is_ok()
     {
@@ -1005,10 +1021,13 @@ async fn an_alert_s_copied_files_count_toward_a_nearly_full_queue() {
     assert!(queue_until_refused(&manager, &workspace, text, Vec::new()).await > 0);
     let files = long_titled_files(&temp);
     let to = SpaceSelector::id(&workspace.id);
-    let attached =
-        manager
-            .coordination
-            .send_space_message(&*manager, None, &to, "logs".into(), files);
+    let attached = manager.coordination.send_space_message(
+        &*manager,
+        Caller::user(),
+        &to,
+        "logs".into(),
+        files,
+    );
     assert!(attached.await.is_err());
     assert_fits_one_delivery(&manager, &workspace).await;
 }
@@ -1019,9 +1038,13 @@ async fn a_repeated_alert_s_longer_titles_count_toward_a_nearly_full_queue() {
     let workspace = workspace(&temp, &manager, "receiver").await;
     let to = SpaceSelector::id(&workspace.id);
     let send = |files| {
-        manager
-            .coordination
-            .send_space_message(&*manager, None, &to, "logs".into(), files)
+        manager.coordination.send_space_message(
+            &*manager,
+            Caller::user(),
+            &to,
+            "logs".into(),
+            files,
+        )
     };
     send(titled_files(&temp, "log")).await.unwrap();
     let text = |n| format!("{n}{}", "x".repeat(1000));
@@ -1061,13 +1084,9 @@ async fn an_upward_alert_s_longer_titles_count_toward_its_coordinator_s_queue() 
     }
     let as_child = crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id));
     let up = |files| {
-        manager.coordination.send_alert(
-            &*manager,
-            Some(&as_child),
-            AlertTarget::Up,
-            "logs".into(),
-            files,
-        )
+        manager
+            .coordination
+            .send_alert(&*manager, &as_child, AlertTarget::Up, "logs".into(), files)
     };
     up(titled_files(&temp, "log")).await.unwrap();
     let text = |n| format!("{n}{}", "x".repeat(1000));

@@ -1,5 +1,6 @@
 use crate::daemon::conversions::relocation::fake::resumed;
 use crate::daemon::conversions::relocation::*;
+use crate::daemon::scope::Caller;
 
 /// Notified once a relocation pass has listed the pending conversions.
 use crate::{
@@ -611,7 +612,7 @@ async fn exit_before_reporting(
             recover: false,
             reattach: true,
             job: false,
-            caller: None,
+            caller: Caller::user().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -747,7 +748,7 @@ async fn record_preparation(
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, None)
+        .start_operation(spec, None, Caller::user())
         .await
         .unwrap();
     let (id, recorded) = (workspace.id.clone(), operation.clone());
@@ -804,14 +805,18 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
         &manager,
         &operation,
         Report::Ended(failed),
-        None,
+        Caller::user(),
     )
     .await
     .unwrap();
     worker.exit(1);
-    let entry = crate::daemon::requests::operations::entries::operation(&manager, &operation, None)
-        .await
-        .unwrap();
+    let entry = crate::daemon::requests::operations::entries::operation(
+        &manager,
+        &operation,
+        Caller::user(),
+    )
+    .await
+    .unwrap();
     let mut changed = entry.watch();
     while entry.events_from(0).1.is_none() {
         changed.changed().await.unwrap();

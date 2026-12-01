@@ -105,7 +105,7 @@ impl Hub {
         caller: &Caller,
         id: &SpaceId,
     ) -> Result<bool> {
-        let Some(root) = daemon.scopes().reach_root(Some(caller)).await? else {
+        let Some(root) = daemon.scopes().reach_root(caller).await? else {
             return Ok(true);
         };
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {

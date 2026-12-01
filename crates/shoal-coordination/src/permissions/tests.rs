@@ -212,7 +212,7 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
         crate::config::permissions::PermissionsConfig::assigned(&assignments).unwrap()
     };
     let worker = Caller::of_space(worker.id.clone());
-    let (giver, child) = (Some(&worker), SpaceSelector::id(&child.id));
+    let (giver, child) = (&worker, SpaceSelector::id(&child.id));
 
     // What the space recorded comes back, with what the giver holds.
     let recorded = assigned(&["merge=direct", "push=propose"]);
@@ -261,25 +261,29 @@ async fn a_scoped_process_gives_only_what_it_holds_or_was_recorded() {
             .ensure_change_held(&**fixture, giver, &talk, &change, Some(&repo));
     assert!(restarted.await.is_err());
     // The user gives any.
-    let registered = fixture
-        .coordination
-        .ensure_agent_held(&**fixture, None, &child, &WORKER, &wider);
+    let registered =
+        fixture
+            .coordination
+            .ensure_agent_held(&**fixture, Caller::user(), &child, &WORKER, &wider);
     registered.await.unwrap();
     fixture
         .coordination
         .ensure_agent_held(
             &**fixture,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&talk.id),
             &CHAT,
             &wider,
         )
         .await
         .unwrap();
-    let restarted =
-        fixture
-            .coordination
-            .ensure_change_held(&**fixture, None, &talk, &change, Some(&repo));
+    let restarted = fixture.coordination.ensure_change_held(
+        &**fixture,
+        Caller::user(),
+        &talk,
+        &change,
+        Some(&repo),
+    );
     restarted.await.unwrap();
 }
 
@@ -306,10 +310,10 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
     let check = |giver: Option<SpaceId>, change| {
         let (fixture, space, repository) = (fixture.clone(), space.clone(), repo.clone());
         async move {
-            let giver = giver.map(Caller::of_space);
+            let giver = Caller::of_space(SpaceId::or_root(giver.as_ref()));
             let held = fixture.coordination.ensure_change_held(
                 &**fixture,
-                giver.as_ref(),
+                &giver,
                 &space,
                 &change,
                 Some(&repository),
@@ -340,7 +344,7 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
     let talk = fixture.space_of(&talk.id);
     let none = crate::config::permissions::PermissionsConfig::default();
     let top = Caller::of_space(top.id.clone());
-    let (giver, child) = (Some(&top), SpaceSelector::id(&space.id));
+    let (giver, child) = (&top, SpaceSelector::id(&space.id));
     let registered = fixture
         .coordination
         .ensure_agent_held(&**fixture, giver, &child, &WORKER, &none);

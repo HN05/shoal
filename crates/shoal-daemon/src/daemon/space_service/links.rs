@@ -92,7 +92,7 @@ impl shoal_spaces::daemon::Items for Manager {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
         Box::pin(self.links.issue_blockers(self, context, item, caller))
     }
@@ -102,7 +102,7 @@ impl shoal_spaces::daemon::Items for Manager {
         context: &'a ItemContext,
         item: &'a ItemInput,
         closed: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<IssueDetails>> {
         Box::pin(
             self.links
@@ -122,7 +122,7 @@ impl shoal_spaces::daemon::Items for Manager {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<PullRequest>> {
         Box::pin(self.links.pull_request(self, context, item, caller))
     }
@@ -131,7 +131,7 @@ impl shoal_spaces::daemon::Items for Manager {
         &'a self,
         context: &'a ItemContext,
         run: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         let target = context.clone().into();
         Box::pin(async move { self.links.launch_run(self, &target, run, caller).await })
@@ -154,7 +154,7 @@ impl shoal_spaces::daemon::Items for Manager {
         target: &'a RepoTarget,
         selection: &'a Selection,
         elsewhere: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Selected>> {
         Box::pin(
             self.links
@@ -193,7 +193,7 @@ impl shoal_spaces::daemon::Links for Manager {
         &'a self,
         selector: &'a SpaceSelector,
         run: &'a ItemRef,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let input = ItemInput::Url(run.clone());
@@ -218,7 +218,7 @@ impl shoal_spaces::daemon::Links for Manager {
         &'a self,
         id: &'a SpaceId,
         links: &'a SpaceLinks,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Vec<String>> {
         Box::pin(self.links.relink_space(self, id, links, caller))
     }
@@ -228,7 +228,7 @@ impl shoal_spaces::daemon::Links for Manager {
         selector: &'a SpaceSelector,
         input: &'a ItemInput,
         (title, claim): (Option<String>, Claim),
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         let assignment = Assignment {
             title,
@@ -308,7 +308,7 @@ impl shoal_spaces::daemon::PullRequests for Manager {
         Box::pin(async move {
             (self
                 .links
-                .apply_own(self, id, forge, account, target, action, None))
+                .apply_own(self, id, forge, account, target, action, Caller::user()))
             .await?;
             Ok(())
         })

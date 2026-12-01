@@ -113,7 +113,7 @@ impl Spaces {
         base: Option<String>,
         new: NewWorkspace<'_>,
         parent: Option<SpaceId>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenedWorkspace> {
         self.ensure_parent_repository(daemon, &repository, parent.as_ref())
             .await?;
@@ -137,9 +137,9 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(());
         };
         let space = crate::model::Space::from(workspace.clone());

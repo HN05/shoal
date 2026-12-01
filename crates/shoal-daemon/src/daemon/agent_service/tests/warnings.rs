@@ -1,4 +1,5 @@
 use crate::config::overload::Overload;
+use crate::daemon::scope::Caller;
 use crate::daemon::warnings::*;
 use crate::daemon::{
     executions::ExecutionKind,
@@ -30,7 +31,7 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
                     workspace.id.as_str(),
                     None,
                     ExecutionKind::Command,
-                    None,
+                    Caller::user(),
                 )
                 .await
                 .unwrap();

@@ -19,11 +19,11 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<LocatedRemoved> {
         let missing = match self.restorable_space(daemon, selector).await {
             Ok(space) => {
-                if let Some(caller) = caller {
+                if let Some(caller) = caller.scoped() {
                     self.ensure_restorable_by(daemon, selector, caller).await?;
                 }
                 return Ok(LocatedRemoved::Here(Box::new(space)));
@@ -84,7 +84,7 @@ async fn record_kept_on(
     daemon: &dyn Daemon,
     machine: &Member,
     selector: &SpaceSelector,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<RemovedSpace> {
     let space = selector.clone();
     let asking = Operation::Removal(RemovalMethod::RemovedSpace { space });

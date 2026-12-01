@@ -1,6 +1,7 @@
 //! Daemon test fixtures: a [`Manager`] in a temporary state directory,
 //! beside the crate's own fixtures, which this module re-exports.
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::threads::ThreadOpening;
 use std::{fs, sync::Arc};
@@ -26,7 +27,7 @@ pub async fn import_file(
     repository: Option<&crate::model::Repository>,
     bytes: &[u8],
 ) -> anyhow::Result<crate::transfer::ImportedPackage> {
-    import_file_as(manager, repository, bytes, None).await
+    import_file_as(manager, repository, bytes, Caller::user()).await
 }
 
 /// [`import_file`] as `caller` asks for it.
@@ -34,7 +35,7 @@ pub async fn import_file_as(
     manager: &Manager,
     repository: Option<&crate::model::Repository>,
     bytes: &[u8],
-    caller: Option<&super::scope::Caller>,
+    caller: &super::scope::Caller,
 ) -> anyhow::Result<crate::transfer::ImportedPackage> {
     let directory = tempfile::tempdir()?;
     let file = directory.path().join("space.shoal");
@@ -154,7 +155,7 @@ pub(crate) async fn track_agent(
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -352,7 +353,11 @@ impl Manager {
         &self,
         selector: &shoal_protocol::space_names::SpaceSelector,
     ) -> anyhow::Result<crate::model::RestoredWorkspace> {
-        match self.spaces.restore_space(self, selector, None).await? {
+        match self
+            .spaces
+            .restore_space(self, selector, Caller::user())
+            .await?
+        {
             crate::model::RestoredSpace::Workspace(restored) => Ok(*restored),
             crate::model::RestoredSpace::Chat(_) => anyhow::bail!("restored a chat"),
         }
@@ -478,7 +483,7 @@ pub(crate) async fn ask(
     let caller = caller_in(&shoal_protocol::space_names::SpaceSelector::id(id));
     let thread = (manager.coordination.open_thread(
         manager,
-        Some(&caller),
+        &caller,
         ThreadOpening::named(text),
         Some(ThreadKind::Question),
         None,
@@ -492,7 +497,7 @@ pub(crate) async fn ask(
     let number = ThreadNumber::Full(thread.number);
     (manager.coordination.post_to_thread(
         manager,
-        Some(&caller),
+        &caller,
         number,
         post,
         Vec::new(),
@@ -516,7 +521,7 @@ pub(crate) async fn answer(
     };
     (manager.coordination.post_to_thread(
         manager,
-        None,
+        Caller::user(),
         ThreadNumber::Full(number),
         post,
         Vec::new(),

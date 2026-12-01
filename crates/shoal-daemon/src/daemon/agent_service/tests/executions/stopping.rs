@@ -1,6 +1,7 @@
 use super::fixture;
 use crate::daemon::executions::stopping::*;
 use crate::daemon::executions::{Completing, ExecutionKind};
+use crate::daemon::scope::Caller;
 use crate::{
     process::identity::{self as process},
     protocol::timing,
@@ -21,7 +22,7 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await?;
     let child = process::capture(std::process::id())?.context("test process identity")?;
@@ -34,7 +35,7 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Command,
-                None,
+                Caller::user(),
             )
             .await?;
         manager
@@ -106,7 +107,7 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await?;
     let id = starter.plan.id.clone();
@@ -121,7 +122,7 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
             workspace.id.as_str(),
             Some(identity.clone()),
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await?;
     let agent_id = agent.plan.id.clone();

@@ -92,7 +92,7 @@ impl Leases {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        caller: Option<&Caller>,
+        caller: &Caller,
         freeing: Vec<Vec<Acquired>>,
         device: Device,
     ) -> bool {

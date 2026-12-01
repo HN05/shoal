@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{away_on_offline_machine, held_calls, manager};
 use crate::daemon::workspace_files::{FileSource, NewFile};
 use shoal_coordination::alerts::*;
@@ -30,9 +31,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
                 .coordination
                 .send_alert(
                     &*manager,
-                    Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                        &workspace.id
-                    ))),
+                    &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
                     crate::protocol::AlertTarget::Up,
                     invalid.into(),
                     Vec::new(),
@@ -47,9 +46,7 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
             .coordination
             .send_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &workspace.id,
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
                 crate::protocol::AlertTarget::Up,
                 "PR #12 is ready to merge".into(),
                 Vec::new(),
@@ -137,9 +134,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             .coordination
             .send_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &sender.id,
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&sender.id)),
                 crate::protocol::AlertTarget::Up,
                 message.into(),
                 Vec::new(),
@@ -167,9 +162,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
                 .coordination
                 .withdraw_alert(
                     &*manager,
-                    Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                        workspace
-                    ))),
+                    &crate::daemon::test_support::caller_in(&SpaceSelector::id(workspace)),
                     None,
                     id,
                     None
@@ -194,19 +187,13 @@ async fn senders_withdraw_their_own_messages_until_shown() {
     for stale in [shown_as(place + 1, None), shown_as(place, Some("desk"))] {
         let withdrawn = manager
             .coordination
-            .withdraw_alert(&*manager, Some(&caller), None, sent, Some(stale))
+            .withdraw_alert(&*manager, &caller, None, sent, Some(stale))
             .await;
         assert!(withdrawn.is_err());
     }
     let withdrawn = manager
         .coordination
-        .withdraw_alert(
-            &*manager,
-            Some(&caller),
-            None,
-            sent,
-            Some(shown_as(place, None)),
-        )
+        .withdraw_alert(&*manager, &caller, None, sent, Some(shown_as(place, None)))
         .await
         .unwrap();
     assert_eq!(withdrawn.message, "PR #12 is ready to merge");
@@ -222,9 +209,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             .coordination
             .withdraw_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &sender.id
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&sender.id)),
                 None,
                 shown,
                 None
@@ -252,9 +237,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &successor.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&successor.id)),
             crate::protocol::AlertTarget::Up,
             "PR #14 is ready to merge".into(),
             Vec::new(),
@@ -268,9 +251,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             .coordination
             .withdraw_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &successor.id
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&successor.id)),
                 None,
                 unread,
                 None
@@ -282,9 +263,7 @@ async fn senders_withdraw_their_own_messages_until_shown() {
         .coordination
         .withdraw_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &renamed.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&renamed.id)),
             None,
             unread,
             None,
@@ -334,9 +313,7 @@ async fn a_message_stays_its_sender_s_through_a_rename_while_it_is_recorded() {
             .coordination
             .withdraw_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &successor.id
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&successor.id)),
                 None,
                 id,
                 None
@@ -348,9 +325,7 @@ async fn a_message_stays_its_sender_s_through_a_rename_while_it_is_recorded() {
         .coordination
         .withdraw_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &sender.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&sender.id)),
             None,
             id,
             None,
@@ -397,9 +372,7 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
             .coordination
             .send_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &child.id,
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
                 crate::protocol::AlertTarget::Up,
                 "Which layout?".into(),
                 attach(),
@@ -463,9 +436,7 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &child.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
             "Done".into(),
             attach(),
@@ -529,9 +500,7 @@ async fn a_message_to_the_user_sends_a_limited_number_of_files() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &workspace.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
             crate::protocol::AlertTarget::Up,
             "Look".into(),
             files,
@@ -563,7 +532,7 @@ async fn a_message_to_another_machine_s_space_waits_at_the_hub_while_that_machin
     let to = SpaceSelector::Number(90.into());
     let sent = manager.coordination.send_space_message(
         &*manager,
-        None,
+        Caller::user(),
         &to,
         "Rebase onto main".into(),
         Vec::new(),
@@ -591,7 +560,7 @@ async fn a_message_to_another_machine_s_space_takes_no_files_of_this_one() {
     let attachments = vec![NewFile::from(file)];
     let sent = manager.coordination.send_space_message(
         &*manager,
-        None,
+        Caller::user(),
         &to,
         "See the report".into(),
         attachments,

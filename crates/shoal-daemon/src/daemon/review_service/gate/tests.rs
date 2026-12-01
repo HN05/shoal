@@ -121,7 +121,7 @@ impl Fixture {
         match (self
             .manager
             .links
-            .request_push(&*self.manager, &selector, push, Some(&self.caller)))
+            .request_push(&*self.manager, &selector, push, &self.caller))
         .await?
         {
             PushOutcome::Proposed(proposed) => Ok(*proposed.proposed),

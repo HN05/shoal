@@ -70,7 +70,7 @@ impl Links {
         target: &RepoTarget,
         named: Option<ForgeRepo>,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ForgeTarget> {
         let origin = match &target.context {
             Some(context) => self.origin(daemon, context, access).await?,
@@ -116,7 +116,7 @@ impl Links {
         input: Option<ItemInput>,
         kind: ItemKind,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(ForgeTarget, ItemRef)> {
         let named = match &input {
             Some(input) => forges::of_input(&self.forges, input).await?,
@@ -134,12 +134,7 @@ impl Links {
     /// in another.
     ///
     /// [`elsewhere_account`]: Self::elsewhere_account
-    pub fn target_account(
-        &self,
-        target: &ForgeTarget,
-        access: Access,
-        caller: Option<&Caller>,
-    ) -> Account {
+    pub fn target_account(&self, target: &ForgeTarget, access: Access, caller: &Caller) -> Account {
         match target.own_place() {
             Some(place) => self.place_account(place),
             None => self.elsewhere_account(access, caller),
@@ -149,7 +144,7 @@ impl Links {
     /// The account a request acts as in `target` when that is not its own
     /// repository: the caller's to read, and the user's own logins for a
     /// change, which only the user makes there.
-    pub fn elsewhere_account(&self, access: Access, caller: Option<&Caller>) -> Account {
+    pub fn elsewhere_account(&self, access: Access, caller: &Caller) -> Account {
         match access {
             Access::Read => self.forges.account(caller.actor()),
             Access::Change => self.forges.user_account(),

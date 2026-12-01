@@ -58,7 +58,7 @@ pub(super) async fn route(
     let Ok(Some(caller)) = scoped_caller(manager, routing.scope).await else {
         return Routed::Here;
     };
-    match ask_elsewhere(manager, routing, &space, caller.as_ref()).await {
+    match ask_elsewhere(manager, routing, &space, &caller).await {
         Some(answered) => Routed::Elsewhere(answered),
         None => Routed::NoMachine,
     }
@@ -83,7 +83,7 @@ async fn ask_elsewhere(
     manager: &Manager,
     routing: &Routing<'_>,
     space: &SpaceSelector,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Option<Result<Elsewhere>> {
     let unanswered = Unanswered {
         method: routing.method.clone(),
@@ -130,7 +130,7 @@ pub(super) struct Failed<'a> {
     /// How it goes to another machine; none once the hub was asked.
     pub routing: Option<Routing<'a>>,
     /// Its caller, when its scope accepted it.
-    pub caller: Option<Option<Caller>>,
+    pub caller: Option<Caller>,
     /// The daemon operation it holds while it is answered.
     pub operation: OperationGuard,
 }
@@ -162,7 +162,7 @@ pub(super) async fn answer(
             None => return reply(&mut stream, request_id, refused).await,
         },
     };
-    match ask_elsewhere(&server.manager, &routing, space, caller.as_ref()).await {
+    match ask_elsewhere(&server.manager, &routing, space, &caller).await {
         None => reply(&mut stream, request_id, refused).await,
         Some(answered) => {
             let request = (request_id, routing.scope);
@@ -212,15 +212,12 @@ pub(super) async fn write(
 }
 
 /// The caller `scope` stands for, which its refusal or the routing before
-/// it left unresolved, the user's none; none for a token this daemon does
-/// not know, such as an expired one.
-async fn scoped_caller(
-    manager: &Manager,
-    scope: Option<&ScopeToken>,
-) -> Result<Option<Option<Caller>>> {
+/// it left unresolved, the user's without one; none for a token this daemon
+/// does not know, such as an expired one.
+async fn scoped_caller(manager: &Manager, scope: Option<&ScopeToken>) -> Result<Option<Caller>> {
     match scope {
-        Some(token) => Ok(manager.coordination.caller(manager, token).await?.map(Some)),
-        None => Ok(Some(None)),
+        Some(token) => manager.coordination.caller(manager, token).await,
+        None => Ok(Some(Caller::user().clone())),
     }
 }
 

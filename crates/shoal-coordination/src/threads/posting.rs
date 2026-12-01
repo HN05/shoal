@@ -266,7 +266,7 @@ impl Coordination {
     pub async fn post_to_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
         post: NewPost,
         attachments: Vec<NewFile>,
@@ -357,11 +357,11 @@ impl Coordination {
     pub(super) async fn poster(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         side: Option<Side>,
         seen: &Holder,
     ) -> Result<Poster> {
-        let (sender, space) = match caller {
+        let (sender, space) = match caller.scoped() {
             Some(caller) if caller.access.answer().is_some() => (Sender::Shoal, None),
             Some(caller) => (Sender::Space, Some(self.speaker(daemon, caller).await?)),
             None => (Sender::User, None),

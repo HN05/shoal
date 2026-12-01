@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::time::UnixTime;
 use crate::{
     daemon::test_support::{manager, repository},
@@ -26,7 +27,7 @@ async fn a_reported_retry_shows_until_the_proxy_or_its_execution_ends() {
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

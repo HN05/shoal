@@ -98,7 +98,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         takeover: Takeover,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RestoredSpace> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
@@ -122,10 +122,10 @@ impl Spaces {
     pub async fn ensure_takeover_allowed(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<()> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(());
         };
         let request = RemovalMethod::RestoreSpace {

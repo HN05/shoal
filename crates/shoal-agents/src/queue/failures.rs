@@ -1,5 +1,6 @@
 //! Launches whose start failed. Each stays on its space as a failed entry until
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
+use shoal_daemon_base::callers::Caller;
 use shoal_store::Write;
 use shoal_store::narrowings::NarrowingRecord;
 use shoal_store::records::Json;
@@ -195,7 +196,9 @@ impl Agents {
         match start {
             RetryStart::Queued => {}
             RetryStart::Now => {
-                let entry = self.waiting_entry(daemon, id.as_str(), None, "").await?;
+                let entry = self
+                    .waiting_entry(daemon, id.as_str(), Caller::user(), "")
+                    .await?;
                 return self.start_waiting(daemon, entry, false).await;
             }
             RetryStart::Here => self.agent_queue.keep_for_attach(id),

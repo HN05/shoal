@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::Caller;
 use std::sync::Arc;
 
 use shoal_daemon_base::{
@@ -245,7 +246,9 @@ async fn a_waiting_command_is_listed_and_cancelled_in_the_queue() {
     assert_eq!(entry.kind, QueueKind::Command);
     assert_eq!(entry.command.as_deref(), Some("test"));
     assert_eq!(entry.space_id.as_ref(), Some(&workspace.id));
-    let removed = fixture.agents.queue_remove(daemon, entry.id.as_str(), None);
+    let removed = fixture
+        .agents
+        .queue_remove(daemon, entry.id.as_str(), Caller::user());
     removed.await.unwrap();
     assert!(matches!(wrapper.frame().await, AdmissionFrame::Stop { .. }));
 }

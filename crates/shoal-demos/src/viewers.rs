@@ -108,7 +108,7 @@ impl Demos {
         &self,
         daemon: &dyn Daemon,
         demo: &Running,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<u16> {
         let name = &demo.launch.name;
         if demo.launch.viewer_command.is_none() {
@@ -331,11 +331,7 @@ impl Demos {
 
 /// The port reserved for `demo`'s viewer, under the demo's name, as
 /// `caller` reserves it; refused while it waits for approval.
-async fn reserve_viewer_port(
-    daemon: &dyn Daemon,
-    demo: &Running,
-    caller: Option<&Caller>,
-) -> Result<u16> {
+async fn reserve_viewer_port(daemon: &dyn Daemon, demo: &Running, caller: &Caller) -> Result<u16> {
     let name = &demo.launch.name;
     let request = PortRequest {
         port: None,

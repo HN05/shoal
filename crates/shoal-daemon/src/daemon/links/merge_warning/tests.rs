@@ -222,7 +222,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
             Some("7".parse().unwrap()),
             merge,
             &confirmed,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -238,7 +238,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
             Some("7".parse().unwrap()),
             Action::Close,
             &confirmed,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -326,9 +326,14 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
     };
     let confirmed = ConfirmedWarning { warning };
     // Whatever the forge answers after the merge, it merged PR 1.
-    let _ = (manager
-        .links
-        .confirmed_merge(&*manager, &context, None, merge, &confirmed, None))
+    let _ = (manager.links.confirmed_merge(
+        &*manager,
+        &context,
+        None,
+        merge,
+        &confirmed,
+        Caller::user(),
+    ))
     .await;
     let merges: Vec<_> = (server.received().into_iter())
         .filter(|request| request.line.starts_with("POST"))

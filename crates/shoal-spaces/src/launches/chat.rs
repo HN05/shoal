@@ -25,7 +25,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         shape: &Shape,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Placement> {
         let (home, issue) = self
             .settle_chat(daemon, launch, shape, false, caller)
@@ -44,7 +44,7 @@ impl Spaces {
         launch: &Launch,
         shape: &Shape,
         picks: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(Home<'static>, Option<StartIssue>)> {
         ensure_chat_takes(launch, shape)?;
         let in_workspace = launch.in_workspace.is_some();
@@ -87,7 +87,7 @@ impl Spaces {
         launch: &Launch,
         shape: &Shape,
         (named, issue): (Option<String>, Option<&ItemInput>),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Home<'static>> {
         if let Some(workspace) = (launch.in_workspace.as_ref()).and_then(SpaceChoice::named) {
             return Ok(Home::Worktree(workspace.clone()));
@@ -109,7 +109,7 @@ impl Spaces {
         launch: &Launch,
         named: Option<String>,
         issue: Option<&ItemInput>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RepositoryId> {
         let repos = daemon.repositories().all().await?;
         if let Some(named) = named {

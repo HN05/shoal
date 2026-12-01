@@ -24,7 +24,7 @@ pub enum Route<'a> {
     /// To every space with an agent that `caller`'s scope reaches but
     /// its own, of `repository` when it names one.
     All {
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         repository: Option<&'a Selector>,
     },
 }
@@ -141,7 +141,7 @@ impl Coordination {
             }
             Route::All { caller, repository } => {
                 let below = self.reach_root(caller).await?;
-                let own = caller.map(|caller| &caller.space_id);
+                let own = caller.scoped().map(|caller| &caller.space_id);
                 let spaces = self
                     .agents_within(daemon, repository, below.as_ref(), own)
                     .await?;

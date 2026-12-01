@@ -19,10 +19,10 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: HoldMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     // A scoped process acts for its agent, anyone else for the user.
-    let placer = match caller {
+    let placer = match caller.scoped() {
         Some(_) => HoldPlacer::Agent,
         None => HoldPlacer::User,
     };
@@ -32,11 +32,16 @@ pub(super) async fn handle(
             space,
             name,
             reason,
-        } if caller.is_some_and(|caller| SpaceSelector::id(&caller.space_id) == space) => manager
-            .spaces
-            .request_hold(&**manager, &space, name, reason)
-            .await?
-            .into_body(Body::Hold),
+        } if caller
+            .scoped()
+            .is_some_and(|caller| SpaceSelector::id(&caller.space_id) == space) =>
+        {
+            manager
+                .spaces
+                .request_hold(&**manager, &space, name, reason)
+                .await?
+                .into_body(Body::Hold)
+        }
         HoldMethod::HoldAcquire {
             space,
             name,

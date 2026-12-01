@@ -41,34 +41,40 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
         vouched: None,
     };
     let selector = SpaceSelector::id(&child.id);
-    let urgent = |caller: Option<Caller>| {
+    let urgent = |caller: Caller| {
         let (manager, selector) = (manager.clone(), selector.clone());
         async move {
             (manager
                 .spaces
-                .set_priority(&*manager, caller.as_ref(), &selector, Priority::URGENT))
+                .set_priority(&*manager, &caller, &selector, Priority::URGENT))
             .await
         }
     };
 
     // The parent's own priority is the default, below urgent.
-    assert!(urgent(Some(caller(&top.id))).await.is_err());
+    assert!(urgent(caller(&top.id)).await.is_err());
     (manager
         .spaces
-        .set_priority(&*manager, Some(&caller(&top.id)), &selector, Priority::LOW))
+        .set_priority(&*manager, &caller(&top.id), &selector, Priority::LOW))
     .await
     .unwrap();
     // The user and a master session give any value.
-    assert_eq!(urgent(None).await.unwrap().priority, Priority::URGENT);
-    (manager
-        .spaces
-        .set_priority(&*manager, None, &SpaceSelector::id(&top.id), Priority::LOW))
+    assert_eq!(
+        urgent(Caller::user().clone()).await.unwrap().priority,
+        Priority::URGENT
+    );
+    (manager.spaces.set_priority(
+        &*manager,
+        Caller::user(),
+        &SpaceSelector::id(&top.id),
+        Priority::LOW,
+    ))
     .await
     .unwrap();
     let highest = Priority::try_from(100).unwrap();
     (manager
         .spaces
-        .set_priority(&*manager, Some(&caller(&master.id)), &selector, highest))
+        .set_priority(&*manager, &caller(&master.id), &selector, highest))
     .await
     .unwrap();
     let id = child.id.clone();
@@ -108,7 +114,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
             (&repo.id).into(),
             opening("started"),
             bare(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -130,7 +136,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
             &SpaceSelector::id(&parent.id),
             split,
             bare(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -155,7 +161,7 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
             (&repo.id).into(),
             opening("refused"),
             bare(),
-            Some(&caller),
+            &caller,
         )
         .await;
     let refused = refused.err().unwrap().to_string();
@@ -180,14 +186,17 @@ async fn a_scoped_caller_that_names_no_priority_gives_its_own_when_lower() {
         vouched: None,
     };
     let given = |caller| manager.spaces.given_priority(&*manager, caller, None);
-    assert_eq!(given(Some(&caller)).await.unwrap(), None);
-    (manager
-        .spaces
-        .set_priority(&*manager, None, &SpaceSelector::id(&top.id), Priority::LOW))
+    assert_eq!(given(&caller).await.unwrap(), None);
+    (manager.spaces.set_priority(
+        &*manager,
+        Caller::user(),
+        &SpaceSelector::id(&top.id),
+        Priority::LOW,
+    ))
     .await
     .unwrap();
-    assert_eq!(given(Some(&caller)).await.unwrap(), Some(Priority::LOW));
-    assert_eq!(given(None).await.unwrap(), None);
+    assert_eq!(given(&caller).await.unwrap(), Some(Priority::LOW));
+    assert_eq!(given(Caller::user()).await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -208,7 +217,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
         .unwrap();
     (manager.spaces.set_priority(
         &*manager,
-        None,
+        Caller::user(),
         &SpaceSelector::id(&parent.id),
         Priority::LOW,
     ))
@@ -237,7 +246,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
                 Some("HEAD"),
             ),
             bare(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -263,7 +272,7 @@ async fn a_reopened_workspace_keeps_its_priority_unless_one_is_asked_for() {
             (&repo.id).into(),
             opening(WorkspaceStart::Branch(branch.into()), None, None),
             bare(),
-            Some(&caller),
+            &caller,
         )
         .await
         .unwrap();

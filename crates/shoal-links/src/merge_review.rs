@@ -25,7 +25,7 @@ impl Links {
         target: &RepoTarget,
         input: Option<ItemInput>,
         action: &mut Action,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         if !action.merges() {
             return Ok(());
@@ -54,7 +54,7 @@ impl Links {
         input: Option<ItemInput>,
         head: Option<CommitId>,
         binding: Option<Capability>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<CommitId>> {
         let pull = self.target_item(daemon, target, input, ItemKind::Pr, Access::Read, caller);
         let (target, url) = pull.await?;

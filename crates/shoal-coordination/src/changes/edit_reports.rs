@@ -16,7 +16,7 @@ impl Coordination {
     pub async fn report_edits(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         paths: Vec<PathBuf>,
     ) -> Result<()> {
         let workspaces = daemon.spaces().list_workspaces().await?;
@@ -26,7 +26,7 @@ impl Coordination {
             let Some(workspace) = Workspace::innermost(&workspaces, &path) else {
                 continue;
             };
-            if let Some(caller) = caller {
+            if let Some(caller) = caller.scoped() {
                 ensure!(
                     self.reaches(daemon, caller, &workspace.id).await?,
                     "{} is in workspace {}, which your scope does not reach",

@@ -16,7 +16,7 @@ use crate::scope::Caller;
 pub(crate) struct Alone;
 
 impl Relay for Alone {
-    fn vouch<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Result<Vouched>> {
+    fn vouch<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vouched>> {
         Relay::vouch(&Absent, caller)
     }
 
@@ -24,7 +24,7 @@ impl Relay for Alone {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         file: &'a Path,
     ) -> BoxFuture<'a, Result<Body>> {
         Relay::deliver_file(&Absent, machine, operation, caller, file)
@@ -62,7 +62,7 @@ impl Relay for Alone {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Relay::ask_machine(&Absent, machine, operation, caller)
     }

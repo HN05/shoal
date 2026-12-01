@@ -21,7 +21,7 @@ use crate::{
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: HubMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     authorize(manager, &method, caller).await?;
     Ok(Answer::Body(match method {
@@ -88,8 +88,8 @@ async fn serve_placement(
 }
 
 /// Refuse `caller` what `method` does that its space may not.
-async fn authorize(manager: &Manager, method: &HubMethod, caller: Option<&Caller>) -> Result<()> {
-    let Some(caller) = caller else {
+async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Result<()> {
+    let Some(caller) = caller.scoped() else {
         return Ok(());
     };
     match method {
@@ -101,7 +101,7 @@ async fn authorize(manager: &Manager, method: &HubMethod, caller: Option<&Caller
         .into()),
         HubMethod::UpdateHub => {
             let action = Action::new(PermissionKey::Daemon, "shoal hub update");
-            manager.coordination.authorize_action(manager, Some(caller), action).await
+            manager.coordination.authorize_action(manager, caller, action).await
         }
         HubMethod::PairHub
         | HubMethod::JoinHub { .. }

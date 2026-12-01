@@ -1,4 +1,5 @@
 //! The forge's waiting jobs as the daemon's polls queue them.
+use crate::daemon::scope::Caller;
 use crate::forge::{
     ci::runner::{JobRun, Trigger},
     numbers::PullNumber,
@@ -157,7 +158,11 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     // A passed-over job stays with the forge for other runners.
     manager
         .agents
-        .queue_remove(&*manager, &manager.queued("ci-rust-4").await, None)
+        .queue_remove(
+            &*manager,
+            &manager.queued("ci-rust-4").await,
+            Caller::user(),
+        )
         .await
         .unwrap();
     refresh_waiting_jobs(&manager).await;

@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::time::Duration;
 
 use shoal_ids::space_ids::SpaceId;
@@ -44,7 +45,7 @@ async fn concurrent_forwarded_requests_of_one_space_are_each_decided_by_their_ow
     let first = manager.hub.hold_vouch(vouch("deny", Priority::LOW));
     let second = manager.hub.hold_vouch(vouch("direct", Priority::URGENT));
 
-    let caller = |token| manager.hub.vouched_caller(token).flatten().unwrap();
+    let caller = |token| manager.hub.vouched_caller(token).unwrap();
     let (earlier, later) = (caller(&first.token), caller(&second.token));
     let pushing = |caller| {
         manager
@@ -56,7 +57,7 @@ async fn concurrent_forwarded_requests_of_one_space_are_each_decided_by_their_ow
     let ranking = |caller| {
         manager
             .spaces
-            .given_priority(&**manager, Some(caller), Some(Priority::NORMAL))
+            .given_priority(&**manager, caller, Some(Priority::NORMAL))
     };
     assert!(ranking(&earlier).await.is_err());
     ranking(&later).await.unwrap();
@@ -76,7 +77,7 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap()

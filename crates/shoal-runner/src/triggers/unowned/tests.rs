@@ -1,5 +1,6 @@
 //! `unowned_issue` triggers firing through the daemon's launch for the
 //! issues a stand-in forge lists, once nobody has owned them for the delay.
+use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
 use shoal_forge::test_support::{Received, Server};
@@ -234,13 +235,13 @@ async fn a_paused_trigger_counts_its_delay_from_its_resume() {
     let start = UnixTime::now();
     pass(fixture, start).await;
     let runner = &fixture.runner;
-    (runner.pause_trigger(&*daemon, context.clone(), "fix-main", true, None))
+    (runner.pause_trigger(&*daemon, context.clone(), "fix-main", true, Caller::user()))
         .await
         .unwrap();
     pass(fixture, start + 11 * MINUTE).await;
     assert!(runs(fixture, "fix-main").await.is_empty());
 
-    (runner.pause_trigger(&*daemon, context, "fix-main", false, None))
+    (runner.pause_trigger(&*daemon, context, "fix-main", false, Caller::user()))
         .await
         .unwrap();
     pass(fixture, start + 12 * MINUTE).await;
@@ -260,7 +261,7 @@ async fn a_manual_run_fires_at_once_for_each_unowned_issue() {
     let daemon = fixture.daemon();
     let run = |request| {
         let context = fixture.context();
-        (fixture.runner).run_trigger(&daemon, context, "fix-main", request, None)
+        (fixture.runner).run_trigger(&daemon, context, "fix-main", request, Caller::user())
     };
 
     let fired = run(None).await.unwrap();
@@ -386,7 +387,7 @@ async fn a_manual_run_fires_for_no_issue_an_earlier_run_of_it_took() {
 
     let fired = (fixture
         .runner
-        .run_trigger(&daemon, context, "unblock", None, None))
+        .run_trigger(&daemon, context, "unblock", None, Caller::user()))
     .await
     .unwrap();
 

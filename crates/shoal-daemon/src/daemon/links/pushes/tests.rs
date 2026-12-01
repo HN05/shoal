@@ -85,7 +85,7 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             push.clone(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -98,7 +98,7 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 push.clone(),
-                Some(&caller),
+                &caller,
             )
             .await
             .unwrap(),
@@ -118,7 +118,7 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 push.clone(),
-                Some(&caller),
+                &caller,
             )
             .await
             .unwrap(),
@@ -143,7 +143,7 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 branch(&workspace).await,
-                Some(&caller),
+                &caller,
             )
             .await
             .unwrap(),
@@ -169,7 +169,7 @@ async fn a_pr_proposal_that_pushes_takes_the_place_of_its_push_request() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 push.clone(),
-                Some(&caller),
+                &caller,
             )
             .await
             .unwrap(),
@@ -210,12 +210,7 @@ async fn a_pr_proposal_that_pushes_takes_the_place_of_its_push_request() {
     let again = proposed(
         manager
             .links
-            .request_push(
-                &*manager,
-                &SpaceSelector::id(&workspace.id),
-                push,
-                Some(&caller),
-            )
+            .request_push(&*manager, &SpaceSelector::id(&workspace.id), push, &caller)
             .await
             .unwrap(),
     );
@@ -232,7 +227,7 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 branch(&workspace).await,
-                Some(&caller),
+                &caller,
             )
             .await
             .unwrap(),
@@ -270,12 +265,10 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
     std::fs::write(workspace.path.join("tracked"), "changed\n").unwrap();
     commit(&workspace.path, "tracked");
     let selected = SpaceSelector::id(&workspace.id);
-    let replaced = manager.links.request_push(
-        &*manager,
-        &selected,
-        branch(&workspace).await,
-        Some(&caller),
-    );
+    let replaced =
+        manager
+            .links
+            .request_push(&*manager, &selected, branch(&workspace).await, &caller);
     assert!(replaced.await.is_err());
 
     // A failed push leaves the request to approve again.
@@ -322,12 +315,10 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
 async fn an_exit_that_waits_keeps_an_approved_push_pending() {
     let (_root, manager, workspace, caller) = setup().await;
     let selected = SpaceSelector::id(&workspace.id);
-    let requested = manager.links.request_push(
-        &*manager,
-        &selected,
-        branch(&workspace).await,
-        Some(&caller),
-    );
+    let requested =
+        manager
+            .links
+            .request_push(&*manager, &selected, branch(&workspace).await, &caller);
     let request = proposed(requested.await.unwrap());
     let approve = || {
         manager.coordination.decide_approval(
@@ -368,7 +359,7 @@ async fn approving_a_push_of_a_branch_that_moved_outdates_it() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 branch(&workspace).await,
-                Some(&caller),
+                &caller,
             )
             .await
             .unwrap(),
@@ -419,23 +410,28 @@ async fn deny_refuses_scoped_pushes_and_lets_the_user_push() {
     let selected = SpaceSelector::id(&workspace.id);
     let requested = manager
         .links
-        .request_push(&*manager, &selected, push.clone(), Some(&caller));
+        .request_push(&*manager, &selected, push.clone(), &caller);
     assert!(requested.await.is_err());
     let selected = SpaceSelector::id(&workspace.id);
     let held = manager
         .links
-        .branch_push_held(&*manager, &selected, Some(&caller));
+        .branch_push_held(&*manager, &selected, &caller);
     assert!(held.await.is_err());
     let outcome = manager
         .links
-        .request_push(&*manager, &SpaceSelector::id(&workspace.id), push, None)
+        .request_push(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            push,
+            Caller::user(),
+        )
         .await
         .unwrap();
     assert!(matches!(outcome, PushOutcome::Direct));
     assert!(
         !manager
             .links
-            .branch_push_held(&*manager, &SpaceSelector::id(&workspace.id), None)
+            .branch_push_held(&*manager, &SpaceSelector::id(&workspace.id), Caller::user())
             .await
             .unwrap()
     );
@@ -473,10 +469,9 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
         vouched: None,
     };
     let selected = SpaceSelector::id(&child.id);
-    let outcome =
-        manager
-            .links
-            .request_push(&*manager, &selected, branch(&child).await, Some(&caller));
+    let outcome = manager
+        .links
+        .request_push(&*manager, &selected, branch(&child).await, &caller);
     let request = proposed(outcome.await.unwrap());
     let decider = |number| {
         let manager = manager.clone();
@@ -511,9 +506,13 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
         (Some(worker.id.clone()), DecisionStatus::Pending)
     );
     let selected = SpaceSelector::id(&worker.id);
-    (manager
-        .coordination
-        .escalate_approval(&*manager, None, &selected, request.number, None))
+    (manager.coordination.escalate_approval(
+        &*manager,
+        Caller::user(),
+        &selected,
+        request.number,
+        None,
+    ))
     .await
     .unwrap();
     assert_eq!(

@@ -26,7 +26,7 @@ impl Spaces {
         &self,
         daemon: &Arc<dyn Daemon>,
         request: &Absorb,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Absorbed> {
         let parties = self.absorb_parties(&**daemon, request, caller).await?;
         self.check_code(&**daemon, &parties, request).await?;

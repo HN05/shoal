@@ -72,7 +72,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Placed> {
         let unplaced = launch.clone();
         self.follow_blockers(daemon, launch, caller).await?;
@@ -125,7 +125,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(Option<Decision>, Option<Box<PoolPlan>>)> {
         if !placeable(launch, caller) {
             return Ok((None, None));
@@ -180,7 +180,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
         this: &MemberId,
     ) -> Result<Option<Request>> {
         self.select_launch_spaces(daemon, launch).await?;
@@ -214,7 +214,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
         repository: Option<&RepositoryId>,
     ) -> Result<AgentStart> {
         let labels = match (&launch.mode, repository) {
@@ -239,7 +239,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> bool {
         let opened = self.check_workspace_creation(daemon, launch, caller).await;
         !matches!(opened, Ok(None))
@@ -252,7 +252,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<PlacedIn> {
         let found = self.found_repository(daemon, launch, caller).await?;
         let url = match &found {
@@ -275,11 +275,11 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
         this: &MemberId,
     ) -> Result<Option<MemberId>> {
         let mut parent = launch.parent.clone();
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)
@@ -328,7 +328,7 @@ fn log_missing_agents(decision: &Decision) {
 /// which wait on its spaces and queue entries, do. Nor does a caller that
 /// runs its agent here: the user's terminal attaches to one on another
 /// machine, which a space's process cannot.
-pub fn placeable(launch: &Launch, caller: Option<&Caller>) -> bool {
+pub fn placeable(launch: &Launch, caller: &Caller) -> bool {
     launch.machine.is_none()
         && launch.forwarded.is_none()
         && !launch.needs_this_machine

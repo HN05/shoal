@@ -99,7 +99,7 @@ impl shoal_spaces::daemon::Agents for Manager {
 
     fn record_user_interaction<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, ()> {
         Box::pin(self.agents.record_user_interaction(self, caller, selector))

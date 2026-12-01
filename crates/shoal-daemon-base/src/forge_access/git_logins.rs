@@ -20,7 +20,7 @@ impl ForgeAccess {
     /// is read from the current configuration on each request.
     pub async fn agent_git_credential(
         &self,
-        caller: Option<&Caller>,
+        caller: &Caller,
         host: &str,
     ) -> Result<Option<GitCredential>> {
         let config = self.config.current();

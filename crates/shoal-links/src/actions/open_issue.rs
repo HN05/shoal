@@ -50,7 +50,7 @@ impl Links {
         target: &RepoTarget,
         issue: NewIssue,
         link: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenOutcome> {
         anyhow::ensure!(!issue.title.trim().is_empty(), "the issue needs a title");
         let repository = target.repository.clone();
@@ -129,7 +129,7 @@ impl Links {
         daemon: &dyn Daemon,
         issue: NewIssue,
         repository: Option<String>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenOutcome> {
         let named = repository.context("name the repository the issue opens in with --repo")?;
         let forge = (self.forges.forge(&named).await)
@@ -138,7 +138,7 @@ impl Links {
             forge,
             elsewhere: true,
         };
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             // No registered repository's config applies, so the global one does.
             let permissions = daemon
                 .permissions()
@@ -176,7 +176,7 @@ impl Links {
         issue: NewIssue,
         repository: Option<String>,
         link: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenOutcome> {
         anyhow::ensure!(!link || space.keeps_links(), "{LINK_NEEDS_REPOSITORY}");
         let proposer = proposer(daemon, caller).await;
@@ -192,7 +192,7 @@ impl Links {
             !link || !destination.elsewhere,
             "an issue in another repository cannot be linked; open it without --link"
         );
-        let opening = match caller {
+        let opening = match caller.scoped() {
             Some(caller) => {
                 let permissions = daemon
                     .permissions()
@@ -230,7 +230,7 @@ impl Links {
         item: Item,
         warnings: Vec<String>,
         link: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenOutcome> {
         let (linked, kept) = match space.keeps_links() {
             true => {

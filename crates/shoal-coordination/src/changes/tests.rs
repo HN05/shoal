@@ -56,7 +56,7 @@ impl Fixture {
     async fn thread(&self, name: &str) -> Thread {
         let opened = self.inner.coordination.open_thread(
             &*self.inner.daemon,
-            Some(&self.agent),
+            &self.agent,
             ThreadOpening::named(name),
             Some(ThreadKind::Request),
             None,
@@ -67,12 +67,8 @@ impl Fixture {
     async fn switch(&self, thread: Option<&Thread>) {
         let number = thread.map(|thread| ThreadNumber::Full(thread.number));
         let own = SpaceSelector::id(&self.workspace.id);
-        let switched = (self.inner.coordination).switch_thread(
-            &*self.inner.daemon,
-            Some(&self.agent),
-            &own,
-            number,
-        );
+        let switched =
+            (self.inner.coordination).switch_thread(&*self.inner.daemon, &self.agent, &own, number);
         switched.await.unwrap();
     }
 
@@ -81,7 +77,7 @@ impl Fixture {
     async fn resolve(&self, thread: &Thread) {
         let resolved = self.inner.coordination.resolve_thread(
             &*self.inner.daemon,
-            Some(&self.agent),
+            &self.agent,
             ThreadNumber::Full(thread.number),
             Resolving {
                 outcome: Some(OutcomeKind::Withdrawn),
@@ -107,7 +103,7 @@ impl Fixture {
             ..ChangeFilter::default()
         };
         let coordination = &self.inner.coordination;
-        let changes = coordination.changes(&*self.inner.daemon, Some(&self.agent), filter);
+        let changes = coordination.changes(&*self.inner.daemon, &self.agent, filter);
         let changes = changes.await.unwrap();
         changes.iter().map(|change| change.number).collect()
     }
@@ -120,7 +116,7 @@ fn own(numbers: &[u32]) -> Vec<ChangeNumber> {
 #[tokio::test]
 async fn changes_go_to_the_thread_switched_to_and_move_as_the_agent_says() {
     let fixture = fixture().await;
-    let (agent, coordination) = (Some(&fixture.agent), &fixture.inner.coordination);
+    let (agent, coordination) = (&fixture.agent, &fixture.inner.coordination);
     let daemon = &*fixture.inner.daemon;
     let first = fixture.thread("Parse it").await;
     let second = fixture.thread("Lex it").await;
@@ -195,7 +191,7 @@ async fn a_command_s_change_of_a_file_the_user_edited_meanwhile_is_mixed() {
     let inner = &fixture.inner;
     let reported = inner
         .coordination
-        .report_edits(&*inner.daemon, None, edited);
+        .report_edits(&*inner.daemon, Caller::user(), edited);
     reported.await.unwrap();
     fixture.write("lib.rs", "a\nb\n");
     fixture.write("main.rs", "fn main() { run() }\n");

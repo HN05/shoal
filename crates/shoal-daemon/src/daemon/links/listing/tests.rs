@@ -67,7 +67,7 @@ async fn a_scoped_chat_lists_items_as_the_agent_account() {
         access: Access::Full,
         vouched: None,
     };
-    for caller in [Some(&agent), None] {
+    for caller in [&agent, Caller::user()] {
         manager
             .links
             .list_items(

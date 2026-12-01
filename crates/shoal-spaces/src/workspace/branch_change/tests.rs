@@ -1,4 +1,5 @@
 use crate::forge::numbers::PullNumber;
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_protocol::space_names::SpaceSelector;
@@ -39,7 +40,7 @@ async fn pr_workspace(manager: &Fixture) -> anyhow::Result<Workspace> {
         .create_commit_workspace(
             &**manager,
             (&repo.id).into(),
-            (None, None),
+            (None, Caller::user()),
             start,
             Default::default(),
         )
@@ -59,7 +60,7 @@ async fn create(
             &selector,
             &NewBranch::Named(branch.into()),
             None,
-            None,
+            Caller::user(),
         )
         .await
 }
@@ -243,7 +244,13 @@ async fn create_at_head(manager: &Fixture, workspace: &Workspace) -> anyhow::Res
     let selector = SpaceSelector::id(&workspace.id);
     manager
         .spaces
-        .create_branch(&**manager, &selector, &NewBranch::PullHead, None, None)
+        .create_branch(
+            &**manager,
+            &selector,
+            &NewBranch::PullHead,
+            None,
+            Caller::user(),
+        )
         .await
 }
 
@@ -346,7 +353,7 @@ async fn opening_the_pr_again_records_its_head_where_the_branch_pushes() {
                 base: None,
             },
             Default::default(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -375,7 +382,7 @@ async fn a_refresh_fast_forwards_to_the_prs_head_through_origin() {
     let selector = SpaceSelector::id(&branched.id);
     manager
         .spaces
-        .refresh_workspace(&*manager, &selector, None)
+        .refresh_workspace(&*manager, &selector, Caller::user())
         .await
         .unwrap();
 

@@ -145,7 +145,7 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
         children.push(child);
     }
     add(&manager, &repo, "other").await;
-    let caller = Some(&caller);
+    let caller = &caller;
 
     // Every caller sees every entry, and what holds each waiting one back.
     let visible = manager.coordination.visible_queue(&*manager).await.unwrap();

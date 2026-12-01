@@ -72,11 +72,13 @@ impl Spaces {
     pub async fn mark_chat_alert(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         to: AlertTarget,
         attachments: Vec<NewFile>,
     ) -> Result<ChatMarked> {
-        let own = caller.context("only an agent Shoal runs writes in its chat")?;
+        let own = caller
+            .scoped()
+            .context("only an agent Shoal runs writes in its chat")?;
         let space = self.space(&SpaceSelector::id(&own.space_id)).await?;
         let turn = self.marked_turn(daemon, caller, &space).await?;
         crate::workspace_files::check_sent(&attachments)?;
@@ -181,13 +183,7 @@ impl Spaces {
         let sent = held_as_sent(
             daemon
                 .coordination()
-                .send_alert(
-                    daemon.coordination_daemon(),
-                    Some(&caller),
-                    to,
-                    text,
-                    attachments,
-                )
+                .send_alert(daemon.coordination_daemon(), &caller, to, text, attachments)
                 .await,
         )?;
         let here = recorded_here(&recipients, sent);

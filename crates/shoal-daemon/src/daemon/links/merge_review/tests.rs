@@ -109,11 +109,7 @@ impl Fixture {
 
     /// Gate a merge of PR 1 that names `head` for `caller`, returning the
     /// head it then names.
-    async fn gate(
-        &self,
-        head: Option<CommitId>,
-        caller: Option<&Caller>,
-    ) -> Result<Option<CommitId>> {
+    async fn gate(&self, head: Option<CommitId>, caller: &Caller) -> Result<Option<CommitId>> {
         let mut merge = merge(head);
         let pull = Some("1".parse().unwrap());
         (self.manager.links)
@@ -130,7 +126,7 @@ impl Fixture {
         let created = (self.manager).spaces.create_commit_workspace(
             &*self.manager,
             repository,
-            (None, None),
+            (None, Caller::user()),
             start,
             Default::default(),
         );
@@ -152,7 +148,7 @@ impl Fixture {
             relation,
             title,
             shoal_protocol::links::issue::Claim::Sole,
-            None,
+            Caller::user(),
         );
         linked.await.unwrap();
         workspace
@@ -197,17 +193,17 @@ fn merge(head: Option<CommitId>) -> Action {
 async fn an_agents_pr_merge_waits_for_its_owners_review_of_the_head_it_names() {
     let f = Fixture::new("agents", "topic").await;
     // "agents" leaves the user's merge, and the head it names, alone.
-    assert_eq!(f.gate(None, None).await.unwrap(), None);
+    assert_eq!(f.gate(None, Caller::user()).await.unwrap(), None);
     let agent = f.agent();
-    let refused = f.gate(None, Some(&agent)).await.unwrap_err().to_string();
+    let refused = f.gate(None, &agent).await.unwrap_err().to_string();
     assert!(refused.contains(f.head.short()), "{refused}");
 
     f.reviewed().await;
-    let bound = f.gate(None, Some(&agent)).await.unwrap();
+    let bound = f.gate(None, &agent).await.unwrap();
     assert_eq!(bound, Some(f.head.clone()));
     // The review covers only the head it reviewed.
     let other = CommitId::from("b".repeat(40));
-    f.gate(Some(other), Some(&agent)).await.unwrap_err();
+    f.gate(Some(other), &agent).await.unwrap_err();
 }
 
 #[tokio::test]
@@ -239,20 +235,27 @@ async fn all_holds_the_users_pr_merge_and_binds_it_to_the_reviewed_head() {
     let context = f.context();
     let pull = || Some("1".parse().unwrap());
     // The warning the question shows comes after the gate too.
-    let warning =
-        f.manager
-            .links
-            .require_pull_review(&*f.manager, &context, pull(), None, None, None);
+    let warning = f.manager.links.require_pull_review(
+        &*f.manager,
+        &context,
+        pull(),
+        None,
+        None,
+        Caller::user(),
+    );
     warning.await.unwrap_err();
-    f.gate(None, None).await.unwrap_err();
+    f.gate(None, Caller::user()).await.unwrap_err();
     f.reviewed().await;
-    assert_eq!(f.gate(None, None).await.unwrap(), Some(f.head.clone()));
+    assert_eq!(
+        f.gate(None, Caller::user()).await.unwrap(),
+        Some(f.head.clone())
+    );
 }
 
 #[tokio::test]
 async fn a_pr_whose_branch_no_workspace_owns_is_refused() {
     let f = Fixture::new("agents", "elsewhere").await;
-    let refused = f.gate(None, Some(&f.agent())).await.unwrap_err();
+    let refused = f.gate(None, &f.agent()).await.unwrap_err();
     let refused = refused.to_string();
     assert!(refused.contains("elsewhere"), "{refused}");
     assert!(refused.contains("shoal review run"), "{refused}");
@@ -263,13 +266,13 @@ async fn a_fork_prs_merge_reads_the_reviews_of_the_workspace_at_its_head() {
     let f = Fixture::serving("agents", "topic", "someone/repo").await;
     let agent = f.agent();
     // The fork's branch is not the workspace's own, whatever its name.
-    let refused = f.gate(None, Some(&agent)).await.unwrap_err().to_string();
+    let refused = f.gate(None, &agent).await.unwrap_err().to_string();
     assert!(refused.contains("shoal review run"), "{refused}");
 
     let at_head = f.at_pull_head().await;
-    f.gate(None, Some(&agent)).await.unwrap_err();
+    f.gate(None, &agent).await.unwrap_err();
     f.reviewed_in(&at_head).await;
-    let bound = f.gate(None, Some(&agent)).await.unwrap();
+    let bound = f.gate(None, &agent).await.unwrap();
     assert_eq!(bound, Some(f.head.clone()));
 }
 
@@ -278,14 +281,14 @@ async fn a_branchs_own_config_does_not_turn_its_merge_gate_off() {
     let f = Fixture::new("agents", "topic").await;
     let config = "[review]\nrequire_for_merge = 'off'\n";
     std::fs::write(f.workspace.path.join(".shoal.toml"), config).unwrap();
-    f.gate(None, Some(&f.agent())).await.unwrap_err();
+    f.gate(None, &f.agent()).await.unwrap_err();
 }
 
 #[tokio::test]
 async fn a_review_of_another_head_is_left_to_shoal_review_run() {
     let f = Fixture::new("agents", "topic").await;
     let other = CommitId::from("b".repeat(40));
-    let refused = f.gate(Some(other), Some(&f.agent())).await.unwrap_err();
+    let refused = f.gate(Some(other), &f.agent()).await.unwrap_err();
     let refused = refused.to_string();
     assert!(refused.contains("shoal review run"), "{refused}");
 }
@@ -306,7 +309,7 @@ async fn a_caller_outside_the_owners_tree_queues_no_review_there() {
         &context,
         Some("1".parse().unwrap()),
         &mut merge,
-        Some(&caller),
+        &caller,
     );
     let refused = gated.await.unwrap_err().to_string();
     assert!(refused.contains("shoal review run"), "{refused}");
@@ -332,17 +335,17 @@ async fn a_held_auto_merge_needs_a_forge_that_keeps_it_at_the_reviewed_head() {
     };
     let (context, agent) = (f.context(), f.agent());
     let pull = || Some("1".parse().unwrap());
-    let gated =
-        f.manager
-            .links
-            .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, Some(&agent));
-    // Forgejo's automatic merge merges whatever head the PR has later.
-    gated.await.unwrap_err();
-    // The user's, which the gate does not hold, goes ahead.
     let gated = f
         .manager
         .links
-        .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, None);
+        .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, &agent);
+    // Forgejo's automatic merge merges whatever head the PR has later.
+    gated.await.unwrap_err();
+    // The user's, which the gate does not hold, goes ahead.
+    let gated =
+        f.manager
+            .links
+            .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, Caller::user());
     gated.await.unwrap();
 }
 
@@ -358,7 +361,7 @@ async fn the_global_config_holds_a_pr_of_an_unregistered_repository() {
         Some(elsewhere),
         None,
         None,
-        None,
+        Caller::user(),
     );
     let refused = gated.await.unwrap_err().to_string();
     assert!(refused.contains("not registered"), "{refused}");

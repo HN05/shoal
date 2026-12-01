@@ -16,11 +16,7 @@ use crate::{Hub, daemon::Daemon};
 impl Hub {
     /// The other machines' spaces `caller` sees; none on a machine that is
     /// not the hub and joined none.
-    pub async fn hub_view(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<Option<HubView>> {
+    pub async fn hub_view(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Option<HubView>> {
         let Some((machine, mut directory)) = self.hub_directory(daemon).await? else {
             return Ok(None);
         };
@@ -51,11 +47,7 @@ impl Hub {
     /// The other machines that run a space `caller` sees, which keep what
     /// it does there; none on a machine that is not the hub and joined
     /// none.
-    pub async fn machines_seen(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<Vec<Member>> {
+    pub async fn machines_seen(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Member>> {
         let Some(view) = self.hub_view(daemon, caller).await? else {
             return Ok(Vec::new());
         };

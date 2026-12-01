@@ -177,11 +177,11 @@ impl Spaces {
     pub async fn release_hold_as(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         name: String,
     ) -> Result<()> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return self.release_hold(selector, name, HoldPlacer::User).await;
         };
         let space = self.space(selector).await?;
@@ -201,7 +201,7 @@ impl Spaces {
         };
         daemon
             .coordination()
-            .authorize_action(daemon.coordination_daemon(), Some(caller), action)
+            .authorize_action(daemon.coordination_daemon(), caller, action)
             .await?;
         self.release_hold(selector, name, HoldPlacer::User).await
     }

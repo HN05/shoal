@@ -1,5 +1,6 @@
 use crate::daemon::links::issue::test_support::{Fixture, Refuse, USER};
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use crate::{
     model::Workspace,
     removal::{InspectionPolicy, UnsavedWork},
@@ -139,7 +140,7 @@ async fn a_scoped_relink_checks_its_related_items_as_links_do() {
     let manager = &fixture.manager;
     let warnings = (manager
         .links
-        .relink_space(&**manager, &workspace.id, &links, Some(&caller)))
+        .relink_space(&**manager, &workspace.id, &links, &caller))
     .await;
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     let related = |workspace: Workspace| workspace.links.related.len();
@@ -151,7 +152,7 @@ async fn a_scoped_relink_checks_its_related_items_as_links_do() {
     assert!(
         (manager
             .links
-            .relink_space(&**manager, &workspace.id, &links, None))
+            .relink_space(&**manager, &workspace.id, &links, Caller::user()))
         .await
         .is_empty()
     );

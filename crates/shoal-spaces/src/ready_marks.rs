@@ -83,7 +83,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         selection: Selection,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ReadyMarks> {
         let id = self.space(selector).await?.id.to_owned();
         let _claim = daemon.pull_requests().claim_change_items(&id, &[]).await?;
@@ -146,7 +146,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         space: &Space,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<CommitId>> {
         let Some(workspace) = space.to_workspace() else {
             return Ok(None);

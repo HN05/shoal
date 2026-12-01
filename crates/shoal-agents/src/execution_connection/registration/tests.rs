@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::*;
@@ -21,7 +22,7 @@ fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> Execut
         demo: None,
         origin: None,
         merge: None,
-        caller: None,
+        caller: Caller::user().clone(),
     }
 }
 

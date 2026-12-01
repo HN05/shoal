@@ -17,7 +17,7 @@ use shoal_protocol::{
 pub(super) async fn handle(
     manager: &std::sync::Arc<Manager>,
     method: LaunchMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         LaunchMethod::Launch { launch } => {

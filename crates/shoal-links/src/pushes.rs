@@ -52,7 +52,7 @@ impl Links {
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<bool> {
         let workspace = daemon.spaces().workspace(selector).await?;
         let pushes = self.scoped_pushes(daemon, &workspace, caller).await?;
@@ -77,9 +77,9 @@ impl Links {
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Permission<Pushes>> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(Permission {
                 value: Pushes::Direct,
                 from: PermissionSource::Mode,
@@ -100,7 +100,7 @@ impl Links {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         proposer: Option<&Proposer>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<PushSpecification> {
         anyhow::ensure!(
             matches!(
@@ -119,7 +119,7 @@ impl Links {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         push: PushSpecification,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<PushOutcome> {
         let (workspace, _claim) = self.claim_workspace_items(daemon, selector).await?;
         let pushes = self.scoped_pushes(daemon, &workspace, caller).await?;
@@ -233,7 +233,7 @@ impl Links {
             approval: request.key.clone(),
             push,
         };
-        let operation = (self.operations).spawn(workspace.id.clone(), spec, env, None);
+        let operation = (self.operations).spawn(workspace.id.clone(), spec, env, Caller::user());
         request.operation = Some(operation.await?);
         self.save_proposal(request.clone()).await?;
         Ok(request)

@@ -1,4 +1,5 @@
 //! The configuration layers of the workspaces and chats of a repository.
+use crate::daemon::scope::Caller;
 use crate::daemon::test_support;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -121,7 +122,7 @@ async fn a_lease_is_kept_while_the_file_that_may_name_its_hooks_is_rejected() {
     };
     manager
         .leases
-        .acquire_resource(&*manager, &selector, request, None)
+        .acquire_resource(&*manager, &selector, request, Caller::user())
         .await
         .unwrap();
     std::fs::write(workspace.path.join(".shoal.toml"), "setup_cmd = \"x\"\n").unwrap();

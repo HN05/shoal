@@ -41,7 +41,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let Some(machine) = self.blockers_machine(daemon, launch, caller).await? else {
             return Ok(());
@@ -64,7 +64,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         if let Some(machine) = self.blockers_machine(daemon, launch, caller).await? {
             start_on(launch, &machine);
@@ -79,7 +79,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Member>> {
         if launch.forwarded.is_some() {
             return Ok(None);
@@ -99,7 +99,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<(String, Holder)>> {
         let mut held = Vec::new();
         for named in &launch.blockers {
@@ -127,7 +127,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Chosen> {
         if let Some(machine) = self.machine_elsewhere(daemon, launch).await? {
             return Ok(Chosen::Machine(Box::new(machine)));
@@ -153,7 +153,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         machine: &Member,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<bool> {
         let mut there = launch.clone();
         start_on(&mut there, machine);
@@ -184,8 +184,8 @@ fn start_on(launch: &mut Launch, machine: &Member) {
 }
 
 /// Whether `caller` reaches the space `id` of this machine.
-async fn reached_here(daemon: &dyn Daemon, id: &SpaceId, caller: Option<&Caller>) -> Result<bool> {
-    match caller {
+async fn reached_here(daemon: &dyn Daemon, id: &SpaceId, caller: &Caller) -> Result<bool> {
+    match caller.scoped() {
         Some(caller) => {
             (daemon.coordination())
                 .reaches(daemon.coordination_daemon(), caller, id)
@@ -201,12 +201,12 @@ async fn reached_here(daemon: &dyn Daemon, id: &SpaceId, caller: Option<&Caller>
 async fn reached_elsewhere(
     daemon: &dyn Daemon,
     selector: &SpaceSelector,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Option<Member>> {
     let Ok(Some((machine, listed))) = daemon.hub().machine_of(selector).await else {
         return Ok(None);
     };
-    let reached = match caller {
+    let reached = match caller.scoped() {
         Some(caller) => (daemon.hub().reaches_elsewhere(caller, &listed.space.id)).await?,
         None => true,
     };

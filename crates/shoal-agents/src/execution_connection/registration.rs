@@ -65,7 +65,7 @@ pub async fn register(
         return Err(Box::new(Body::error(exiting.code(), &exiting)));
     }
     let tracks_agent = kind == ExecutionKind::Command && agent.is_some();
-    let giver = caller.as_ref();
+    let giver = &caller;
     if let Some(agent) = &agent {
         (daemon
             .permissions()
@@ -102,14 +102,7 @@ pub async fn register(
         job,
     };
     let begun = agents
-        .begin_execution_placed(
-            daemon,
-            &space,
-            Some(wrapper),
-            kind,
-            caller.as_ref(),
-            request,
-        )
+        .begin_execution_placed(daemon, &space, Some(wrapper), kind, &caller, request)
         .await;
     let StartedExecution {
         plan,

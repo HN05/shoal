@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::test_support::{chat, global_config, manager, repository},
     protocol::ExecutionMethod,
@@ -51,15 +52,19 @@ async fn a_restore_the_user_runs_here_engages_them() {
     super::handle(
         &manager,
         restore(&SpaceSelector::id(&focused), manual),
-        None,
+        Caller::user(),
     )
     .await
     .map(drop)
     .unwrap();
-    super::handle(&manager, restore(&SpaceSelector::id(&other), None), None)
-        .await
-        .map(drop)
-        .unwrap();
+    super::handle(
+        &manager,
+        restore(&SpaceSelector::id(&other), None),
+        Caller::user(),
+    )
+    .await
+    .map(drop)
+    .unwrap();
 
     let interactions = manager.agents.interactions().await.unwrap();
     assert!(interactions.contains_key(&focused));

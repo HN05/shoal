@@ -20,7 +20,7 @@ impl Manager {
     /// `caller`'s scope reaches there.
     pub(super) async fn slow_units(
         &self,
-        caller: Option<&Caller>,
+        caller: &Caller,
         since: Option<UnixTime>,
         machine: Option<&str>,
     ) -> Result<Vec<SlowUnit>> {
@@ -44,7 +44,7 @@ impl Manager {
     /// the spaces it sees and those for none.
     async fn own_slow_units(
         &self,
-        caller: Option<&Caller>,
+        caller: &Caller,
         since: Option<UnixTime>,
     ) -> Result<Vec<SlowUnit>> {
         let record = slow_record::record();

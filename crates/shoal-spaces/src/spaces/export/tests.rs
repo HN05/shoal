@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::Result;
@@ -204,9 +205,11 @@ async fn import_package(manager: &Fixture, repo: &Repository, bytes: &[u8]) -> V
             panic!("a carried space was not recorded: {carried:?}");
         };
         let selector = SpaceSelector::id(&space);
-        (manager.spaces.restore_space(&**manager, &selector, None))
-            .await
-            .unwrap();
+        (manager
+            .spaces
+            .restore_space(&**manager, &selector, Caller::user()))
+        .await
+        .unwrap();
         opened.push(space);
     }
     opened
@@ -353,7 +356,7 @@ async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it()
     let selector = SpaceSelector::id(&chat.id);
     manager
         .spaces
-        .restore_space(&*manager, &selector, None)
+        .restore_space(&*manager, &selector, Caller::user())
         .await
         .unwrap();
     let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();

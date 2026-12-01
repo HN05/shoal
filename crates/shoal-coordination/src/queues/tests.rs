@@ -115,7 +115,7 @@ fn a_machine_in_no_hub_lists_its_own_entries_without_a_machine() {
 async fn an_offline_machine_is_unreachable_without_being_asked() {
     // `Absent` fails the test should the hub be asked.
     let fixture = Fixture::new().await;
-    let answer = other_queue(&*fixture.daemon, &member("mac", false), None).await;
+    let answer = other_queue(&*fixture.daemon, &member("mac", false), Caller::user()).await;
     let error = answer.unwrap_err();
     assert!(error.contains("machine mac is offline"), "{error}");
 }
@@ -137,7 +137,7 @@ impl Relay for Silent {
         &'a self,
         _: &'a Member,
         _: Operation,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(std::future::pending())
     }
@@ -146,7 +146,7 @@ impl Relay for Silent {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Absent.ask_machine_or_hold(machine, operation, caller)
     }
@@ -171,7 +171,7 @@ impl Relay for Silent {
         &'a self,
         machine: &'a MemberId,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Absent.ask_member(machine, operation, caller)
     }
@@ -181,7 +181,7 @@ impl Relay for Silent {
 async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
     let fixture = Fixture::supplying(|daemon| daemon.relay = Box::new(Silent)).await;
     tokio::time::pause();
-    let answer = other_queue(&*fixture.daemon, &member("fedora", true), None).await;
+    let answer = other_queue(&*fixture.daemon, &member("fedora", true), Caller::user()).await;
     let error = answer.unwrap_err();
     assert!(error.contains("fedora did not answer within 5"), "{error}");
 }
@@ -190,10 +190,7 @@ async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
 struct SilentHub;
 
 impl crate::daemon::Hub for SilentHub {
-    fn vouched_caller(
-        &self,
-        token: &shoal_protocol::scope_tokens::ScopeToken,
-    ) -> Option<Option<Caller>> {
+    fn vouched_caller(&self, token: &shoal_protocol::scope_tokens::ScopeToken) -> Option<Caller> {
         Alone.vouched_caller(token)
     }
 

@@ -17,7 +17,7 @@ impl Manager {
         &self,
         space: &SpaceSelector,
         key: ValueKey,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Resolved> {
         let (setting, value) = match key {
             ValueKey::Secret { name, source } => {

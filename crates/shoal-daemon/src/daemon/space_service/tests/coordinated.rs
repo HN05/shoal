@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_protocol::executions::TrackedAgent;
 use std::sync::Arc;
 
@@ -48,7 +49,7 @@ async fn start_agent(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -95,7 +96,11 @@ async fn kept(manager: &Manager, workspace: &Workspace) -> Option<CleanupReason>
 /// agent or command of its own, and the agent above it that does its work is
 /// working.
 async fn parent_working(manager: &Manager, workspace: &Workspace) -> bool {
-    let listed = manager.spaces.listed_spaces(manager, None).await.unwrap();
+    let listed = manager
+        .spaces
+        .listed_spaces(manager, Caller::user())
+        .await
+        .unwrap();
     let found = (listed.into_iter())
         .find_map(|space| space.into_workspace().ok().filter(|w| w.id == workspace.id))
         .unwrap();

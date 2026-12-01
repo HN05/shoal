@@ -1,4 +1,5 @@
 use shoal_daemon_base::callers::Access;
+use shoal_daemon_base::callers::Caller;
 use std::path::PathBuf;
 
 use shoal_ids::space_ids::SpaceId;
@@ -855,7 +856,7 @@ async fn a_gate_waits_for_a_review_of_head_with_every_finding_resolved() {
         access: Access::Full,
         vouched: None,
     };
-    let agent = Some(&caller);
+    let agent = &caller;
     let head = crate::daemon::Daemon::worktrees(daemon)
         .head(workspace)
         .await
@@ -863,7 +864,7 @@ async fn a_gate_waits_for_a_review_of_head_with_every_finding_resolved() {
     let require = |gate, caller| reviews.require(daemon, workspace, gate, &head, caller);
     require(Gate::Pr, agent).await.unwrap();
     // "agents" leaves the user's own commands alone.
-    require(Gate::Ready, None).await.unwrap();
+    require(Gate::Ready, Caller::user()).await.unwrap();
 
     let mut ended = reviews.ends();
     assert!(require(Gate::Ready, agent).await.is_err());

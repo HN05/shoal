@@ -43,7 +43,7 @@ fn starts_work(method: &OperationMethod) -> bool {
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: OperationMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     if starts_work(&method) {
@@ -281,12 +281,12 @@ impl Scoped for OperationMethod {
             | OperationMethod::CancelOperation { operation } => match &mut operation.space {
                 Some(space) if manager.operations.get(&operation.id).is_none() => Some(space),
                 _ => {
-                    entries::operation(manager, &operation.id, Some(caller)).await?;
+                    entries::operation(manager, &operation.id, caller).await?;
                     None
                 }
             },
             OperationMethod::ReportProgress { id, .. } => {
-                entries::operation(manager, id, Some(caller)).await?;
+                entries::operation(manager, id, caller).await?;
                 None
             }
         })

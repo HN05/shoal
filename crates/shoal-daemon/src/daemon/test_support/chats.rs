@@ -1,5 +1,6 @@
 //! Chats whose agents run in the test process, as their wrappers would
 //! register and track them.
+use crate::daemon::scope::Caller;
 use anyhow::{Context as _, Result};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_spaces::chats::NewChat;
@@ -84,9 +85,14 @@ impl Manager {
         };
         let selector = SpaceSelector::id(&chat.id);
         let kind = crate::daemon::executions::ExecutionKind::Command;
-        let mut started = (self
-            .agents
-            .begin_execution_placed(&**self, &selector, None, kind, None, request))
+        let mut started = (self.agents.begin_execution_placed(
+            &**self,
+            &selector,
+            None,
+            kind,
+            Caller::user(),
+            request,
+        ))
         .await?;
         let agent = shoal_protocol::executions::TrackedAgent {
             name: chat.agent.clone().context("the chat names no agent")?,

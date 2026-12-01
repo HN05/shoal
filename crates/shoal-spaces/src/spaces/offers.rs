@@ -24,7 +24,7 @@ impl Spaces {
     pub async fn offers_here(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         acting: &Operation,
     ) -> Result<Vec<SpaceOffer>> {
         let spaces = self.listed_spaces(daemon, caller).await?;
@@ -35,7 +35,7 @@ impl Spaces {
     pub async fn judged_here(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         acting: &Operation,
         spaces: &[Space],
     ) -> Vec<SpaceOffer> {
@@ -51,7 +51,7 @@ impl Spaces {
     pub async fn offers_elsewhere(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         acting: &Operation,
         view: &HubView,
     ) -> HashMap<SpaceId, Offer> {
@@ -72,7 +72,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         machine: &Member,
         acting: &Operation,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<SpaceOffer>> {
         let acting = Box::new(serde_json::from_value(serde_json::to_value(acting)?)?);
         let judging = Operation::Space(SpaceMethod::JudgeSpaces { acting });

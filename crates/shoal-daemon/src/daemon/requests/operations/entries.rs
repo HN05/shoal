@@ -14,13 +14,13 @@ use crate::refusal::{Reason, Refusal};
 pub(in crate::daemon) async fn operation(
     manager: &Manager,
     id: &str,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Arc<Entry>> {
     let entry = manager
         .operations
         .get(id)
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("operation {id} does not exist")))?;
-    if let Some(caller) = caller {
+    if let Some(caller) = caller.scoped() {
         ensure!(
             follows(manager, caller, &entry).await?,
             "scoped processes can only follow operations their space started or that work in their own space or one below it"
@@ -48,7 +48,7 @@ async fn follows(manager: &Manager, caller: &Caller, entry: &Entry) -> Result<bo
 pub(in crate::daemon) async fn named_operation(
     manager: &Manager,
     named: &OperationRef,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Arc<Entry>> {
     let Some(space) = &named.space else {
         return operation(manager, &named.id, caller).await;
@@ -76,7 +76,7 @@ pub(in crate::daemon) async fn report(
     manager: &Manager,
     id: &str,
     report: Report,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<()> {
     let entry = operation(manager, id, caller).await?;
     match report {

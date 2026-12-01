@@ -4,6 +4,7 @@ use crate::model::Space;
 use crate::paths::StateFiles;
 use crate::shutdown_stop::*;
 use crate::stand_in::Fixture;
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -169,7 +170,7 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

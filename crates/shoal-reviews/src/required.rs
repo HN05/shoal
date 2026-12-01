@@ -55,7 +55,7 @@ impl Reviews {
         workspace: &Workspace,
         gate: Gate,
         head: &CommitId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let checked = self.check(daemon, workspace, gate, head, caller).await;
         self.queue_unreviewed(daemon, checked).await
@@ -69,7 +69,7 @@ impl Reviews {
         workspace: &Workspace,
         gate: Gate,
         head: &CommitId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let settings = gate_settings(daemon, workspace, gate).await?;
         if !gate.holds(&settings, caller) {
@@ -156,7 +156,7 @@ impl Reviews {
 
 impl Gate {
     /// Whether `settings` hold `caller` to the gate.
-    pub fn holds(self, settings: &Effective, caller: Option<&Caller>) -> bool {
+    pub fn holds(self, settings: &Effective, caller: &Caller) -> bool {
         let required = match self {
             Self::Pr => settings.review.require_for_pr,
             Self::Ready => settings.review.require_for_ready,

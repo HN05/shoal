@@ -29,7 +29,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RestoredSpace> {
         let moving = self.ensure_not_moving(selector)?;
         let restored = self.restore_unmoving(daemon, selector, caller).await;
@@ -42,7 +42,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RestoredSpace> {
         if let Some(takeover) = self.takeover(daemon, selector).await? {
             self.ensure_takeover_allowed(daemon, caller, selector)
@@ -84,7 +84,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RestoredSpace> {
         // Held until the record goes, so its move to another machine waits.
         let _record = match selector.given_id() {
@@ -181,10 +181,10 @@ impl Spaces {
     pub async fn restorable_spaces(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<RemovedSpace>> {
         let removed = self.removed_spaces().await?;
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(removed);
         };
         let mut restorable = Vec::new();
@@ -297,7 +297,7 @@ impl Spaces {
         let repository = removed.repository_id.as_ref();
         let held = (daemon.coordination().ensure_caller_holds(
             daemon.coordination_daemon(),
-            Some(caller),
+            caller,
             &kept.narrowing,
             repository,
         ))
@@ -402,7 +402,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         removed: &RemovedSpace,
-        caller: Option<&Caller>,
+        caller: &Caller,
         warnings: &mut Vec<String>,
     ) -> Result<Option<SpaceId>> {
         let Some(parent) = removed.parent.clone() else {

@@ -58,7 +58,7 @@ fn carries_other_work(method: &Method) -> bool {
 /// A vouch is read at once, since it ends with its request's answer.
 pub(super) fn owner(manager: Arc<Manager>, token: ScopeToken) -> Owner {
     if let Some(vouched) = manager.hub.vouched_caller(&token) {
-        let space = vouched.map(|caller| caller.space_id);
+        let space = vouched.space_id.unless_root();
         return Box::pin(async move { space });
     }
     Box::pin(async move {
@@ -69,9 +69,9 @@ pub(super) fn owner(manager: Arc<Manager>, token: ScopeToken) -> Owner {
 
 /// The space `operation` acts for: the space it names by ID, else its
 /// caller's own, none for the user's request that names none by ID.
-pub(super) fn acted_for(operation: &Operation, caller: Option<&Caller>) -> Option<SpaceId> {
+pub(super) fn acted_for(operation: &Operation, caller: &Caller) -> Option<SpaceId> {
     let named = operation.named_space().cloned();
-    named.or_else(|| caller.map(|caller| caller.space_id.clone()))
+    named.or_else(|| caller.scoped().map(|caller| caller.space_id.clone()))
 }
 
 #[cfg(test)]

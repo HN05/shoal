@@ -35,7 +35,7 @@ impl Spaces {
         daemon: &Arc<dyn Daemon>,
         mut launch: Launch,
         source: LaunchSource,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Launched> {
         let mut placement = match self
             .launch_where_placed(&**daemon, &mut launch, caller)
@@ -74,7 +74,7 @@ impl Spaces {
         daemon: &Arc<dyn Daemon>,
         mut launch: Launch,
         source: LaunchSource,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Launched> {
         self.take_carried(&**daemon, &mut launch).await?;
         launches::ensure_copy_fits(&launch)?;
@@ -114,7 +114,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launched: &Launched,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) {
         let space = SpaceSelector::id(&launched.space.id);
         daemon
@@ -129,7 +129,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         mut launch: Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         if self.launches_elsewhere(daemon, &launch).await? {
             return Ok(());

@@ -56,7 +56,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         merged: Option<bool>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<ListedBranch>> {
         let read = (self.read_branches(daemon, target, Access::Read, caller)).await?;
         let wanted = |branch: &ListedBranch| merged.is_none() || branch.merged == merged;
@@ -70,7 +70,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         access: Access,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ReadBranches> {
         let target = (self.forge_target(daemon, target, None, access, caller)).await?;
         let checkout = target_checkout(daemon, &target).await?;

@@ -39,7 +39,7 @@ impl Runner {
         context: Option<ItemContext>,
         name: &str,
         paused: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<TriggerStatus> {
         let action = match paused {
             true => TriggerAction::Pause,
@@ -64,7 +64,7 @@ impl Runner {
         context: Option<ItemContext>,
         name: &str,
         request: Option<WebhookRequest>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Fired>> {
         let action = TriggerAction::Run;
         let trigger = (self.acted_on_trigger(&**daemon, context, name, action, caller)).await?;
@@ -97,7 +97,7 @@ impl Runner {
         context: Option<ItemContext>,
         name: &str,
         action: TriggerAction,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Configured> {
         let repository = daemon.repositories().context_repository(context).await?;
         let trigger = (self.named_trigger(daemon, repository.as_ref(), name)).await?;

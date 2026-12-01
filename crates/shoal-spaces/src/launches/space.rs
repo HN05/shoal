@@ -63,7 +63,7 @@ impl Spaces {
         launch: Launch,
         shape: Shape,
         source: LaunchSource,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Launched> {
         let placed = match shape.kind {
             SpaceKind::Chat => Placed::New(
@@ -100,7 +100,7 @@ impl Spaces {
         launch: &Launch,
         (shape, source): (&Shape, LaunchSource),
         placement: &Placement,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Follows> {
         let repository = match &placement.home {
             PlacedHome::Chat(home) => self.home_repository(daemon, home).await?,
@@ -120,12 +120,12 @@ impl Spaces {
         launch: Launch,
         placement: Placement,
         follows: Follows,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedSpace> {
         let mut profile = None;
         let start = self.launch_start(&**daemon, launch, placement, follows, &mut profile);
         let mut start = start.await?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             ScopeRefusal::of(self.confine_launch(&**daemon, caller, &mut start).await)?;
         }
         self.gates.admit()?;
@@ -217,7 +217,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         input: &ItemInput,
         (repository, by_url): (&RepositoryId, bool),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartIssue> {
         let context = self.launch_read_context(repository, caller).await?;
         let error = match daemon

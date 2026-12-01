@@ -14,7 +14,7 @@ use crate::{
 
 impl Scope for Manager {
     fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(self.coordination.reach_root(Some(caller)))
+        Box::pin(self.coordination.reach_root(caller))
     }
 
     fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
@@ -25,7 +25,7 @@ impl Scope for Manager {
 impl Permissions for Manager {
     fn authorize_action<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         action: Action,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.coordination.authorize_action(self, caller, action))
@@ -33,7 +33,7 @@ impl Permissions for Manager {
 
     fn authorize_actions<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         actions: Vec<Action>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.coordination.authorize_actions(self, caller, actions))

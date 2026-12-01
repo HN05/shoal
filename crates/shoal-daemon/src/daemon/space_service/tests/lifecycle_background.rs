@@ -21,7 +21,7 @@ async fn a_failure_reaches_the_requesting_agent() {
             &manager.daemon(),
             &SpaceSelector::id(&workspace.id),
             NOTHING.clone(),
-            Some(&caller_in(&requester.id)),
+            &caller_in(&requester.id),
             false,
         )
         .await
@@ -68,7 +68,7 @@ async fn a_failure_outlives_the_requesting_chat() {
             &manager.daemon(),
             &SpaceSelector::id(&workspace.id),
             NOTHING.clone(),
-            Some(&caller_in(&chat.id)),
+            &caller_in(&chat.id),
             false,
         )
         .await

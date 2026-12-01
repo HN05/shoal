@@ -56,9 +56,7 @@ async fn status_counts_only_the_spaces_own_unread_notifications() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(
-                &manager.named("planning").await,
-            )),
+            &crate::daemon::test_support::caller_in(&manager.named("planning").await),
             crate::protocol::AlertTarget::Up,
             "chat".into(),
             Vec::new(),

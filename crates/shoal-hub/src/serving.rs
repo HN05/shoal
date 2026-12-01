@@ -145,13 +145,13 @@ impl Hub {
             .await;
     }
 
-    /// The caller a forwarded request's `token` stands for: none for the
-    /// user's, else the vouched space's process; `None` for a token no
+    /// The caller a forwarded request's `token` stands for: the user's at
+    /// space 0, else the vouched space's process; `None` for a token no
     /// forwarded request holds.
-    pub fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>> {
+    pub fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
         Some(match self.vouches.caller(token)? {
-            Vouched::User => None,
-            Vouched::Space(space) => Some(Caller {
+            Vouched::User => Caller::user().clone(),
+            Vouched::Space(space) => Caller {
                 space_id: space.space.clone(),
                 execution: None,
                 granted: space.granted,
@@ -160,7 +160,7 @@ impl Hub {
                     false => Access::Full,
                 },
                 vouched: Some(Arc::new(space)),
-            }),
+            },
         })
     }
 }

@@ -20,11 +20,11 @@ use shoal_reviews::written::Writer;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ReviewMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     let (reviews, daemon) = (&manager.reviews, &**manager);
-    let viewer = Writer::of(caller.map(|caller| &caller.space_id));
+    let viewer = Writer::of(caller.scoped().map(|caller| &caller.space_id));
     let forwarded = super::forwarded::from_elsewhere(manager, scope);
     let pending = Pending::new(&manager.reviews, &**manager, caller, forwarded);
     let shown = match method {
@@ -63,7 +63,10 @@ pub(super) async fn handle(
             approve,
             summary,
         } => pieces(
-            match (caller.and_then(|caller| caller.access.review()), workspace) {
+            match (
+                caller.scoped().and_then(|caller| caller.access.review()),
+                workspace,
+            ) {
                 // A review run submits the review it runs.
                 (Some(id), workspace) => {
                     let submitted =
@@ -82,7 +85,7 @@ pub(super) async fn handle(
             id,
             here,
         } => {
-            let by = caller.map(|caller| caller.space_id.clone());
+            let by = caller.scoped().map(|caller| caller.space_id.clone());
             pieces(match (workspace, id, here) {
                 (Some(workspace), None, true) => pending.cancel_here(&workspace).await,
                 (workspace, id, _) => reviews.cancel(daemon, workspace.as_ref(), id, by).await,
@@ -130,7 +133,7 @@ fn pieces<T: serde::Serialize>(shown: Result<T>) -> Result<Vec<ReviewPiece>> {
 /// pending comments `caller` reads as threads.
 pub(in crate::daemon) async fn seen_by(
     manager: &Manager,
-    caller: Option<&Caller>,
+    caller: &Caller,
     mut review: Review,
 ) -> Result<Review> {
     let mut read = Vec::new();

@@ -12,7 +12,7 @@ use shoal_protocol::alerts::AlertKind;
 async fn sleep_with_leases(sleep: &str, asleep: Duration) -> Fixture {
     let fixture = Fixture::new(&format!("{POOL}[sleep]\n{sleep}\n")).await;
     let (execution, caller) = fixture.agent().await;
-    fixture.acquire("permit", Some(&caller)).await;
+    fixture.acquire("permit", &caller).await;
     fixture.lease_simulator("sim", fixture.its_agent()).await;
     let since = UnixTime::now() - asleep;
     fixture.sleep_since(&execution, since).await;
@@ -78,7 +78,7 @@ async fn an_agent_asleep_within_its_limit_keeps_its_simulator() {
 async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
     let fixture = Fixture::new("[resources.lock]\ncapacity = 1\n").await;
     let (execution, caller) = fixture.agent().await;
-    fixture.acquire("asleep", Some(&caller)).await;
+    fixture.acquire("asleep", &caller).await;
     fixture.sleep(&execution).await;
     let manager = &fixture.manager;
     let id = fixture.workspace.id.clone();
@@ -98,10 +98,12 @@ async fn busy_request(priority: u8, from_space: bool) -> (Fixture, bool) {
         name: "mine".into(),
         ..Default::default()
     };
-    let caller = from_space.then(|| crate::daemon::scope::Caller::of_space(other.id.clone()));
+    let caller = match from_space {
+        true => crate::daemon::scope::Caller::of_space(other.id.clone()),
+        false => crate::daemon::scope::Caller::user().clone(),
+    };
     let selector = shoal_protocol::space_names::SpaceSelector::id(&other.id);
-    let acquired =
-        (manager.leases).acquire_resource(&**manager, &selector, request, caller.as_ref());
+    let acquired = (manager.leases).acquire_resource(&**manager, &selector, request, &caller);
     let granted = matches!(
         acquired.await.unwrap(),
         crate::daemon::allocation::Allocation::Granted(_)

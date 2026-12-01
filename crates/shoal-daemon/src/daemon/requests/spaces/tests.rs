@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_protocol::transcripts::{FollowStart, ReadTo};
 
 use crate::{
@@ -37,7 +38,7 @@ async fn follow_engages(again: bool) -> bool {
         },
         again,
     };
-    super::handle(&manager, follow, None, None)
+    super::handle(&manager, follow, Caller::user(), None)
         .await
         .map(drop)
         .unwrap();

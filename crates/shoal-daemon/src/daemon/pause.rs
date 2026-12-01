@@ -1,5 +1,6 @@
 //! Pausing and unpausing this machine, or another joined machine where the
 //! hub carries the request. `docs/design/hub.md` says what a pause stops.
+use crate::daemon::scope::Caller;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -72,6 +73,9 @@ impl Manager {
         method: MachineMethod,
     ) -> Result<Body> {
         let operation = Operation::Machine(method);
-        (self.hub.ask_machine(self, machine, operation, None)).await
+        (self
+            .hub
+            .ask_machine(self, machine, operation, Caller::user()))
+        .await
     }
 }

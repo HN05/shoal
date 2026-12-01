@@ -1,4 +1,5 @@
 use crate::daemon::Manager;
+use crate::daemon::scope::Caller;
 use crate::model::Space;
 use crate::model::Workspace;
 use crate::state::WorkspaceState;
@@ -101,7 +102,7 @@ async fn links_cannot_change_while_a_checkpoint_is_restored() {
             Relation::Related,
             None,
             shoal_protocol::links::issue::Claim::Sole,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();

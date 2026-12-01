@@ -1,4 +1,5 @@
 use shoal_core::sessions::{HostName, Origin};
+use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::{Stage, TrackedAgent};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -39,12 +40,24 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
         ..Default::default()
     };
     let kind = ExecutionKind::Command;
-    let _nested =
-        (agents.begin_execution_placed(daemon, &selector, None, kind, None, at("busy", false)))
-            .await
-            .unwrap();
-    let restored =
-        agents.begin_execution_placed(daemon, &selector, None, kind, None, at("resumed", true));
+    let _nested = (agents.begin_execution_placed(
+        daemon,
+        &selector,
+        None,
+        kind,
+        Caller::user(),
+        at("busy", false),
+    ))
+    .await
+    .unwrap();
+    let restored = agents.begin_execution_placed(
+        daemon,
+        &selector,
+        None,
+        kind,
+        Caller::user(),
+        at("resumed", true),
+    );
     let restored = restored.await.unwrap();
 
     let left = (agents.left_places(&workspace.id, &restored.plan.id, &records)).await;

@@ -25,7 +25,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         self.check_starting(daemon, launch, Starts::Agent, caller)
             .await
@@ -38,7 +38,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         self.check_starting(daemon, launch, Starts::Nothing, caller)
             .await
@@ -50,7 +50,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         mut launch: Launch,
         starts: Starts,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         // That machine checks a launch that follows its blockers there.
         self.route_to_blockers(daemon, &mut launch, caller).await?;
@@ -92,7 +92,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         (shape, starts): (&Shape, Starts),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         launches::ensure_fits(launch, shape.kind, Some(&shape.mode))?;
         if shape.starts_worker(launch) {
@@ -123,7 +123,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         repository: Option<&RepositoryId>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         (self.check_launch_parent(daemon, launch, repository, caller)).await?;
         let issue = match repository {
@@ -151,7 +151,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         repository: &RepositoryId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<StartIssue>> {
         let Some(issue) = launches::named_issue(launch)? else {
             return Ok(None);
@@ -169,12 +169,12 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         repository: Option<&RepositoryId>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let parent = launch.parent.as_ref();
         (self.ensure_parent_not_host(daemon, named_workspace(launch), parent)).await?;
         let mut parent = parent.cloned();
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)
@@ -193,7 +193,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
         if let Some(workspace) = named_workspace(launch) {
             return Ok(Some(self.workspace(workspace).await?.repository().clone()));

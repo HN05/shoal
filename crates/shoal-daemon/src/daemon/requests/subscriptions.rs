@@ -18,7 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) fn handle(
     manager: &Arc<Manager>,
     method: SubscriptionMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     let SubscriptionMethod::Subscribe {
@@ -33,7 +33,7 @@ pub(super) fn handle(
     };
     let subscriber = subscriptions::Subscriber {
         manager: manager.clone(),
-        caller: caller.cloned(),
+        caller: caller.clone(),
         scope: scope.cloned(),
     };
     Ok(Answer::connection(move |stream, request_id, guard| {

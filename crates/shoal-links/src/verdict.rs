@@ -39,7 +39,7 @@ impl Links {
         repository: RepositoryId,
         caller: &Caller,
     ) -> Result<Action> {
-        let pull = self.context_pull(daemon, target, input, Access::Change, Some(caller));
+        let pull = self.context_pull(daemon, target, input, Access::Change, caller);
         let (forge, url) = pull.await?;
         let account = self.forges.review_account();
         let head = forge.verdict_head(&account, url.pull()?).await;

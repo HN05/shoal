@@ -3,6 +3,7 @@ use crate::{
     protocol::operations::QueuedLaunch,
     queue::worker::{HasAgent, HasStoppedAgent},
 };
+use shoal_daemon_base::callers::Caller;
 
 use super::*;
 
@@ -346,8 +347,10 @@ async fn an_agent_without_a_launch_waits_out_one_queued_in_its_workspace() {
         "{refused:?}"
     );
     // Once it leaves the queue, the restore may go ahead.
-    (fixture.agents.queue_remove(daemon, entry.id.as_str(), None))
-        .await
-        .unwrap();
+    (fixture
+        .agents
+        .queue_remove(daemon, entry.id.as_str(), Caller::user()))
+    .await
+    .unwrap();
     reserve().await.unwrap();
 }

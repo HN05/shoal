@@ -1,4 +1,5 @@
 use crate::model::RemovedSpace;
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_ids::space_ids::SpaceId;
@@ -75,16 +76,17 @@ async fn a_converted_workspace_keeps_its_record_beside_the_chat_it_became() {
 
     let restored = manager
         .spaces
-        .restore_space(&*manager, &chat, None)
+        .restore_space(&*manager, &chat, Caller::user())
         .await
         .unwrap();
     assert!(matches!(restored, crate::model::RestoredSpace::Chat(_)));
     // The workspace restores beside the chat, under its record's ID.
-    let restored = (manager
-        .spaces
-        .restore_space(&*manager, &SpaceSelector::id(&record), None))
-    .await
-    .unwrap();
+    let restored =
+        (manager
+            .spaces
+            .restore_space(&*manager, &SpaceSelector::id(&record), Caller::user()))
+        .await
+        .unwrap();
     let crate::model::RestoredSpace::Workspace(restored) = restored else {
         panic!("{restored:?}");
     };
@@ -203,7 +205,7 @@ async fn a_removed_space_s_threads_lose_its_number_until_a_restore_and_follow_it
 
     (manager
         .spaces
-        .restore_space(&*manager, &SpaceSelector::id(&chat), None))
+        .restore_space(&*manager, &SpaceSelector::id(&chat), Caller::user()))
     .await
     .unwrap();
     let number = space_number(&manager, &chat).await;

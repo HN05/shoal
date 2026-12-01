@@ -1,4 +1,5 @@
 use crate::daemon::Manager;
+use crate::daemon::scope::Caller;
 use crate::launches;
 use shoal_protocol::launches::LabelledMode;
 use shoal_protocol::launches::Launch;
@@ -71,7 +72,7 @@ async fn a_launch_without_a_mode_takes_the_one_its_issues_labels_call_for() {
         async move {
             manager
                 .spaces
-                .launch_shape(&*manager, &launch, None)
+                .launch_shape(&*manager, &launch, Caller::user())
                 .await
                 .unwrap()
         }
@@ -97,7 +98,7 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     let launch = on_issue(&repository, "8");
     let error = manager
         .spaces
-        .launch_shape(&*manager, &launch, None)
+        .launch_shape(&*manager, &launch, Caller::user())
         .await
         .err()
         .unwrap();
@@ -107,7 +108,7 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     assert_eq!(modes, [&ModeName::PLAN, &ModeName::DEFAULT]);
     let answered = manager
         .spaces
-        .launch_labelled_mode(&*manager, launch, None)
+        .launch_labelled_mode(&*manager, launch, Caller::user())
         .await
         .unwrap();
     assert_eq!(answered, LabelledMode::Several(several.clone()));
@@ -124,7 +125,7 @@ async fn a_named_mode_reads_no_labels() {
     };
     let shape = manager
         .spaces
-        .launch_shape(&*manager, &launch, None)
+        .launch_shape(&*manager, &launch, Caller::user())
         .await
         .unwrap();
     assert_eq!(shape.mode, ModeName::DEFAULT);
@@ -145,13 +146,13 @@ async fn a_check_leaves_several_labelled_modes_to_a_picker() {
     assert!(launches::decides_kind(&launch));
     let labelled = manager
         .spaces
-        .labelled_launch_mode(&*manager, &launch, None)
+        .labelled_launch_mode(&*manager, &launch, Caller::user())
         .await
         .unwrap();
     assert!(matches!(labelled, LabelledMode::Several(_)), "{labelled:?}");
     manager
         .spaces
-        .check_launch(&*manager, launch, None)
+        .check_launch(&*manager, launch, Caller::user())
         .await
         .unwrap();
 }

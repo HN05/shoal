@@ -1,5 +1,6 @@
 use crate::daemon::Manager;
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use crate::model::Repository;
 use crate::model::Space;
 use crate::model::Workspace;
@@ -731,7 +732,7 @@ async fn a_chat_being_removed_takes_no_new_space() {
         .create_commit_workspace(
             &*manager,
             repo.id.clone().into(),
-            (Some(chat.id.clone()), None),
+            (Some(chat.id.clone()), Caller::user()),
             crate::protocol::CommitStart::Revision(None),
             Default::default(),
         )
@@ -794,7 +795,7 @@ async fn a_chat_reads_the_workspace_it_runs_in_but_does_not_change_it() {
         .await;
     let listed = manager
         .coordination
-        .visible_spaces(&*manager, Some(&caller))
+        .visible_spaces(&*manager, &caller)
         .await
         .unwrap();
     let names: Vec<_> = listed.into_iter().map(|listed| listed.name).collect();

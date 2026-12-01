@@ -20,7 +20,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ApprovalMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         ApprovalMethod::WithdrawApproval { space, number } => Body::ApprovalRequest(Box::new(
@@ -140,7 +140,7 @@ impl Scoped for ApprovalMethod {
         Ok(match self {
             ApprovalMethod::ListApprovals { space } => Some(caller.own_by_default(space)),
             ApprovalMethod::ShowApproval { number } => {
-                show_approval(manager, Some(caller), *number).await?;
+                show_approval(manager, caller, *number).await?;
                 None
             }
             ApprovalMethod::DecideApproval { number, shown, .. } => {
@@ -170,7 +170,7 @@ impl Scoped for ApprovalMethod {
 /// Return the snapshot whose owner was checked, including after authorization.
 async fn show_approval(
     manager: &Manager,
-    caller: Option<&Caller>,
+    caller: &Caller,
     number: ItemNumber,
 ) -> Result<ApprovalRequest> {
     let request = manager.coordination.show_approval(number).await?;

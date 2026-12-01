@@ -19,7 +19,7 @@ impl Reviews for Unreviewed {
         _: &'a Workspace,
         _: ReviewGate,
         _: &'a CommitId,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
@@ -29,7 +29,7 @@ impl Reviews for Unreviewed {
         _: &'a Workspace,
         _: ReviewGate,
         _: &'a CommitId,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }

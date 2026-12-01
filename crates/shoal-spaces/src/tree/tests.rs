@@ -1,4 +1,5 @@
 use crate::model::EventCause;
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::{
     events::{EventItem, EventKind},
@@ -242,7 +243,7 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
         names(
             manager
                 .coordination
-                .visible_spaces(&*manager, None)
+                .visible_spaces(&*manager, Caller::user())
                 .await
                 .unwrap()
         ),
@@ -259,7 +260,7 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
         names(
             manager
                 .coordination
-                .visible_spaces(&*manager, Some(&caller))
+                .visible_spaces(&*manager, &caller)
                 .await
                 .unwrap()
         ),

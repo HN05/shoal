@@ -19,7 +19,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         request: &RawRequest,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Value> {
         let write = (request.method != HttpMethod::Get).then_some(request);
         let (forge, account) = self.api_forge(daemon, target, write, caller).await?;
@@ -32,7 +32,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         url: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Download> {
         let (forge, account) = self.api_forge(daemon, target, None, caller).await?;
         forge.download(&account, url).await
@@ -47,7 +47,7 @@ impl Links {
         daemon: &dyn Daemon,
         target: &RepoTarget,
         write: Option<&RawRequest>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(ForgeRepo, Account)> {
         let access = match write {
             Some(_) => Access::Change,
@@ -56,7 +56,7 @@ impl Links {
         let target = self
             .forge_target(daemon, target, None, access, caller)
             .await?;
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok((target.into_forge()?, self.forges.user_account()));
         };
         if let (Some(write), Some(place)) = (write, target.own_place()) {
@@ -64,7 +64,7 @@ impl Links {
             let action = Action::request(PermissionKey::ApiWrites, write, repository);
             daemon
                 .permissions()
-                .authorize_action(Some(caller), action)
+                .authorize_action(caller, action)
                 .await?;
         }
         Ok((target.into_forge()?, self.forges.agent_account()))

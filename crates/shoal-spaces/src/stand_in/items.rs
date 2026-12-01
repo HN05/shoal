@@ -73,7 +73,7 @@ impl Items for Recorded {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
         Items::issue_blockers(&Absent, context, item, caller)
     }
@@ -83,7 +83,7 @@ impl Items for Recorded {
         context: &'a ItemContext,
         item: &'a ItemInput,
         closed: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<IssueDetails>> {
         Items::issue_details(&Absent, context, item, closed, caller)
     }
@@ -100,7 +100,7 @@ impl Items for Recorded {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<PullRequest>> {
         Items::pull_request(&Absent, context, item, caller)
     }
@@ -109,7 +109,7 @@ impl Items for Recorded {
         &'a self,
         context: &'a ItemContext,
         run: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         Items::launch_run(&Absent, context, run, caller)
     }
@@ -127,7 +127,7 @@ impl Items for Recorded {
         target: &'a RepoTarget,
         selection: &'a Selection,
         elsewhere: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Selected>> {
         Items::select_context_items(&Absent, target, selection, elsewhere, caller)
     }
@@ -188,7 +188,7 @@ impl Items for Offline {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
         Items::issue_blockers(&Absent, context, item, caller)
     }
@@ -198,7 +198,7 @@ impl Items for Offline {
         _: &'a ItemContext,
         _: &'a ItemInput,
         _: bool,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<IssueDetails>> {
         Box::pin(async { bail!("the issue cannot be read") })
     }
@@ -215,7 +215,7 @@ impl Items for Offline {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<PullRequest>> {
         Items::pull_request(&Absent, context, item, caller)
     }
@@ -224,7 +224,7 @@ impl Items for Offline {
         &'a self,
         context: &'a ItemContext,
         run: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         Items::launch_run(&Absent, context, run, caller)
     }
@@ -242,7 +242,7 @@ impl Items for Offline {
         target: &'a RepoTarget,
         selection: &'a Selection,
         elsewhere: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Selected>> {
         Items::select_context_items(&Absent, target, selection, elsewhere, caller)
     }
@@ -305,7 +305,7 @@ impl Items for OnePull {
         &'a self,
         context: &'a ItemContext,
         item: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<Blocker>>> {
         Items::issue_blockers(&self.0, context, item, caller)
     }
@@ -315,7 +315,7 @@ impl Items for OnePull {
         context: &'a ItemContext,
         item: &'a ItemInput,
         closed: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<IssueDetails>> {
         Items::issue_details(&self.0, context, item, closed, caller)
     }
@@ -332,7 +332,7 @@ impl Items for OnePull {
         &'a self,
         _: &'a ItemContext,
         _: &'a ItemInput,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<PullRequest>> {
         let pull = match self.1.lock() {
             Ok(pull) => Ok(pull.clone()),
@@ -345,7 +345,7 @@ impl Items for OnePull {
         &'a self,
         context: &'a ItemContext,
         run: &'a ItemInput,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         Items::launch_run(&self.0, context, run, caller)
     }
@@ -363,7 +363,7 @@ impl Items for OnePull {
         target: &'a RepoTarget,
         selection: &'a Selection,
         elsewhere: bool,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Selected>> {
         Items::select_context_items(&self.0, target, selection, elsewhere, caller)
     }

@@ -1,6 +1,7 @@
 //! A chat's agent waits for its blockers as a workspace's does: what the
 //! launch names, and the open issues its forge records as blocking the
 //! issue it starts on.
+use crate::daemon::scope::Caller;
 use std::sync::Arc;
 
 use shoal_protocol::assignments::Done;
@@ -76,7 +77,7 @@ impl Forge {
         change(&mut launch);
         let daemon = self.manager.daemon();
         (self.manager.spaces)
-            .launch(&daemon, launch, LaunchSource::Manual, None)
+            .launch(&daemon, launch, LaunchSource::Manual, Caller::user())
             .await
     }
 
@@ -214,7 +215,7 @@ async fn a_chat_without_a_repository_starts_once_a_workspace_linking_its_issue_i
             Relation::Assigned,
             None,
             shoal_protocol::links::issue::Claim::Sole,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -255,7 +256,7 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
     };
     let daemon = manager.daemon();
     let launched = (manager.spaces)
-        .launch(&daemon, launch, LaunchSource::Manual, None)
+        .launch(&daemon, launch, LaunchSource::Manual, Caller::user())
         .await
         .unwrap();
     let entry = launched.entry.unwrap();
@@ -293,7 +294,9 @@ async fn a_check_leaves_a_numbered_blocker_to_the_repository_a_picker_chooses() 
         ..Launch::default()
     };
 
-    let checked = (manager.spaces).check_launch(&*manager, launch, None).await;
+    let checked = (manager.spaces)
+        .check_launch(&*manager, launch, Caller::user())
+        .await;
 
     assert!(checked.unwrap().is_none());
 }

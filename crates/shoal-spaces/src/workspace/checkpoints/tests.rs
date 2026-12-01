@@ -182,7 +182,7 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
             &**manager,
             &manager.named("topic").await,
             requested.number,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -314,7 +314,7 @@ async fn numbers_are_never_reused_after_checkpoints_expire() {
             &**manager,
             &manager.named("topic").await,
             second.number,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -347,7 +347,7 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
             &**manager,
             &manager.named("topic").await,
             checkpoint.number,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -367,7 +367,7 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
             &**manager,
             &manager.named("topic").await,
             restored.replaced.number,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -377,7 +377,12 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
 
     manager
         .spaces
-        .restore_checkpoint(&**manager, &manager.named("topic").await, 99.into(), None)
+        .restore_checkpoint(
+            &**manager,
+            &manager.named("topic").await,
+            99.into(),
+            Caller::user(),
+        )
         .await
         .unwrap_err();
 }
@@ -550,7 +555,7 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
         .take_checkpoint(&**manager, &manager.named("topic").await, None)
         .await
         .unwrap();
-    let refused = async |own: Option<&crate::scope::Caller>| {
+    let refused = async |own: &crate::scope::Caller| {
         manager
             .spaces
             .restore_checkpoint(
@@ -571,7 +576,7 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
 
     // Another execution runs; the caller's own does not count.
     let agent = manager.run_agent(&f.workspace.id).await;
-    refused(None).await;
+    refused(crate::scope::Caller::user()).await;
     let own = crate::scope::Caller {
         space_id: f.workspace.id.clone(),
         execution: Some(shoal_coordination::scope::ScopedExecution {
@@ -589,26 +594,26 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
             &**manager,
             &manager.named("topic").await,
             checkpoint.number,
-            Some(&own),
+            &own,
         )
         .await
         .unwrap();
 
     // Unsaved files no checkpoint can keep.
     repository(&f.workspace.path, "nested");
-    refused(Some(&own)).await;
+    refused(&own).await;
     fs::remove_dir_all(f.workspace.path.join("nested")).unwrap();
 
     // A Git operation under way.
     let git_dir = f.git(&["rev-parse", "--absolute-git-dir"]);
     let merge_head = std::path::Path::new(git_dir.trim()).join("MERGE_HEAD");
     fs::write(&merge_head, format!("{}\n", checkpoint.head)).unwrap();
-    refused(Some(&own)).await;
+    refused(&own).await;
     fs::remove_file(merge_head).unwrap();
 
     // Another branch.
     f.git(&["switch", "-q", "-c", "other"]);
-    refused(Some(&own)).await;
+    refused(&own).await;
 }
 
 /// The changes the agent of `f`'s workspace makes, as its tools report
@@ -624,7 +629,7 @@ impl Changes<'_> {
         use shoal_protocol::threads::{ThreadKind, ThreadOpening};
         let opened = (self.f.manager).coordination.open_thread(
             &*self.f.manager,
-            Some(&self.agent),
+            &self.agent,
             ThreadOpening::named(name),
             Some(ThreadKind::Request),
             None,
@@ -637,12 +642,11 @@ impl Changes<'_> {
         use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
         let number = thread.map(|thread| ThreadNumber::Full(thread.number));
         let own = SpaceSelector::id(&self.f.workspace.id);
-        let switched = self.f.manager.coordination.switch_thread(
-            &*self.f.manager,
-            Some(&self.agent),
-            &own,
-            number,
-        );
+        let switched =
+            self.f
+                .manager
+                .coordination
+                .switch_thread(&*self.f.manager, &self.agent, &own, number);
         switched.await.unwrap();
     }
 

@@ -103,7 +103,7 @@ impl Spaces {
         &self,
         daemon: &Arc<dyn Daemon>,
         start: SpaceStart<'_>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedSpace> {
         let SpaceStart {
             home,
@@ -152,7 +152,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         (kind, repository): (crate::model::SpaceKind, Option<&RepositoryId>),
         preparing: &Preparing,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         ensure!(
             preparing.blockers.is_empty() || preparing.agent.is_some(),
@@ -176,7 +176,7 @@ impl Spaces {
         recorded: Recorded,
         issue: Option<StartIssue>,
         mut preparing: Preparing,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedSpace> {
         (self.ensure_start_agent_held(&**daemon, &recorded.space, &preparing, caller)).await?;
         self.ensure_start_may_replace(&**daemon, &recorded.space, &preparing, caller)
@@ -206,10 +206,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
         preparing: &Preparing,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let replaces = (preparing.agent.as_ref()).is_some_and(|agent| agent.replace);
-        let Some(caller) = caller.filter(|_| replaces) else {
+        let Some(caller) = caller.scoped().filter(|_| replaces) else {
             return Ok(());
         };
         let mut selector = SpaceSelector::id(&space.id);
@@ -227,7 +227,7 @@ impl Spaces {
         repository: Selector,
         mut opening: Opening<'_>,
         preparing: Preparing<LaunchRequest>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let issue = (self.read_start_issue(&**daemon, &repository, &preparing)).await?;
         let new = NewSpace {
@@ -257,7 +257,7 @@ impl Spaces {
         parent: &SpaceSelector,
         mut child: Child,
         preparing: Preparing<LaunchRequest>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let (parent, repo) = self
             .child_parent(&**daemon, parent, child.copy.as_ref())

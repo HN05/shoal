@@ -47,7 +47,7 @@ impl Agents {
     pub async fn saved_summaries(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<SavedSummary>> {
         let spaces = daemon.scope().visible_spaces(caller).await?;
         let summary = |space: Space| {
@@ -162,7 +162,7 @@ impl Agents {
         daemon: &dyn Daemon,
         targets: PermissionTargets<'_>,
         change: &crate::config::permissions::PermissionChange,
-        giver: Option<&Caller>,
+        giver: &Caller,
     ) -> Result<()> {
         let mut changed = Vec::new();
         for agent in targets.agents {
@@ -195,7 +195,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         change: &crate::config::permissions::PermissionChange,
-        giver: Option<&Caller>,
+        giver: &Caller,
     ) -> Result<crate::model::QueueEntry> {
         let space = daemon.spaces().space(selector).await?;
         let repository = space.repository_id.clone();
@@ -224,7 +224,7 @@ impl Agents {
         daemon: &dyn Daemon,
         agent: &SavedAgent,
         change: &crate::config::permissions::PermissionChange,
-        giver: Option<&Caller>,
+        giver: &Caller,
     ) -> Result<Saved> {
         let (space, execution) = (
             daemon.spaces().space(&agent.workspace).await?,

@@ -585,7 +585,7 @@ async fn files_from_outside_any_agent_are_the_users() {
     let temp = &manager.root;
     let workspace = workspace(temp, &manager).await;
     assert_eq!(
-        manager.spaces.attacher(&*manager, None).await,
+        manager.spaces.attacher(&*manager, Caller::user()).await,
         Attacher::User
     );
     // A workspace terminal or a command, scoped without an agent.
@@ -597,7 +597,7 @@ async fn files_from_outside_any_agent_are_the_users() {
         vouched: None,
     };
     assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&terminal)).await,
+        manager.spaces.attacher(&*manager, &terminal).await,
         Attacher::User
     );
     let command = Caller {
@@ -609,13 +609,13 @@ async fn files_from_outside_any_agent_are_the_users() {
         ..terminal.clone()
     };
     assert_eq!(
-        manager.spaces.attacher(&*manager, Some(&command)).await,
+        manager.spaces.attacher(&*manager, &command).await,
         Attacher::User
     );
 
     let file = temp.path().join("notes.md");
     std::fs::write(&file, "plan").unwrap();
-    let attacher = manager.spaces.attacher(&*manager, None).await;
+    let attacher = manager.spaces.attacher(&*manager, Caller::user()).await;
     let [added] = manager
         .spaces
         .add_attached_files(
@@ -649,7 +649,7 @@ async fn results_name_the_agent_that_handed_them_back() {
         }),
         ..Caller::of_space(workspace.id.clone())
     };
-    let attacher = manager.spaces.attacher(&*manager, Some(&caller)).await;
+    let attacher = manager.spaces.attacher(&*manager, &caller).await;
     let report = temp.path().join("report.md");
     std::fs::write(&report, "done").unwrap();
     manager

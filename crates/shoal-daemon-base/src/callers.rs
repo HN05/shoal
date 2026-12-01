@@ -1,5 +1,6 @@
 //! Who sends the daemon a request: the space, and the tracked execution if
-//! any, that its scope token belongs to. `None` in its place is the user.
+//! any, that its scope token belongs to. A request without a token comes
+//! from the user, a caller at space 0.
 mod requester;
 
 pub use requester::Requester;
@@ -11,7 +12,7 @@ use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::space_names::SpaceSelector;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// The space and optional tracked execution a scope token belongs to.
 #[derive(Debug, Clone)]
@@ -87,6 +88,21 @@ impl Caller {
             access: Access::Full,
             vouched: None,
         }
+    }
+
+    /// The user's own process, such as their terminal, which sends its
+    /// requests without a scope token: a caller at space 0, whose scope
+    /// reaches every space.
+    pub fn user() -> &'static Self {
+        static USER: LazyLock<Caller> = LazyLock::new(|| Caller::of_space(SpaceId::root()));
+        &USER
+    }
+
+    /// This caller where it is not the user's: none for the user's.
+    // Transitional while code moves from `Option<&Caller>`, which named the
+    // user as none, to the caller at space 0.
+    pub fn scoped(&self) -> Option<&Self> {
+        (!self.space_id.is_root()).then_some(self)
     }
 
     pub fn execution_id(&self) -> Option<&ExecutionId> {

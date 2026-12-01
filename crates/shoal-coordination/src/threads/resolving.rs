@@ -23,7 +23,7 @@ impl Coordination {
     pub async fn resolve_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
         resolving: Resolving,
     ) -> Result<Thread> {
@@ -44,7 +44,7 @@ impl Coordination {
                     .await?,
             ),
         };
-        let by = match caller {
+        let by = match caller.scoped() {
             Some(caller) => self.speaker(daemon, caller).await?.label(),
             None => "the user".to_owned(),
         };
@@ -104,7 +104,7 @@ impl Coordination {
     async fn resolution(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         thread: &Thread,
         kind: OutcomeKind,
         resolving: Resolving,
@@ -128,11 +128,11 @@ impl Coordination {
         let outcome = Outcome::new(thread.kind, kind, of, reason, issue)?;
         Ok(Resolution {
             outcome,
-            by: match caller {
+            by: match caller.scoped() {
                 Some(_) => Sender::Space,
                 None => Sender::User,
             },
-            by_space: caller.map(|caller| caller.space_id.clone()),
+            by_space: caller.scoped().map(|caller| caller.space_id.clone()),
             resolved_at: crate::time::UnixTime::now(),
         })
     }

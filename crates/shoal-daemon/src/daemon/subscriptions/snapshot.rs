@@ -45,7 +45,7 @@ impl Topics {
 /// `caller` may read.
 pub(super) async fn take(
     manager: &Manager,
-    caller: Option<&Caller>,
+    caller: &Caller,
     topics: &Topics,
     follows: &OpenItemFollows,
 ) -> Result<Records> {
@@ -103,7 +103,7 @@ struct Visible {
 impl Visible {
     async fn load(
         manager: &Manager,
-        caller: Option<&Caller>,
+        caller: &Caller,
         topics: &Topics,
         follows: &OpenItemFollows,
     ) -> Result<Self> {
@@ -133,7 +133,7 @@ impl Visible {
 }
 
 /// Every repository, or a scoped caller's own, as listing them shows.
-async fn repositories(manager: &Manager, caller: Option<&Caller>) -> Result<Vec<Record>> {
+async fn repositories(manager: &Manager, caller: &Caller) -> Result<Vec<Record>> {
     Ok(manager
         .coordination
         .visible_repositories(manager, caller)
@@ -248,11 +248,7 @@ async fn sessions(manager: &Manager, spaces: &[Space]) -> Result<Vec<Record>> {
 
 /// The open threads with a post of the visible spaces, but a pending
 /// review's comments that `caller` does not read.
-async fn threads(
-    manager: &Manager,
-    caller: Option<&Caller>,
-    visible: &Visible,
-) -> Result<Vec<Record>> {
+async fn threads(manager: &Manager, caller: &Caller, visible: &Visible) -> Result<Vec<Record>> {
     let mut found = Vec::new();
     for thread in manager.coordination.open_threads().await? {
         if visible.contains(&thread.space_id)
@@ -270,11 +266,7 @@ async fn threads(
 /// Pending approval requests: all of them for the user, including issue
 /// proposals that outlive their space, and for a scoped caller those its
 /// visible spaces made.
-async fn approvals(
-    manager: &Manager,
-    caller: Option<&Caller>,
-    visible: &Visible,
-) -> Result<Vec<Record>> {
+async fn approvals(manager: &Manager, caller: &Caller, visible: &Visible) -> Result<Vec<Record>> {
     Ok(manager
         .coordination
         .approval_requests(manager, None)
@@ -290,11 +282,7 @@ async fn approvals(
 
 /// Unread alerts to the agents of the visible spaces, and every alert to
 /// the user for a caller that may read them.
-async fn alerts(
-    manager: &Manager,
-    caller: Option<&Caller>,
-    visible: &Visible,
-) -> Result<Vec<Record>> {
+async fn alerts(manager: &Manager, caller: &Caller, visible: &Visible) -> Result<Vec<Record>> {
     let mut alerts: Vec<Record> = (manager.store)
         .read(crate::daemon::messages::every_unread)
         .await?

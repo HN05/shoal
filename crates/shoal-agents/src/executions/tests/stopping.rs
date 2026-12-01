@@ -22,7 +22,7 @@ async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await?;
     // Pause only after fixture setup, which uses real subprocesses.
@@ -78,7 +78,7 @@ async fn shutdown_stops_connected_executions_and_refuses_new_ones() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
     };
     let mut running = begin().await.unwrap();

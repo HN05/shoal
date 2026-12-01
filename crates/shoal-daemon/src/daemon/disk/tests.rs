@@ -1,4 +1,5 @@
 use super::*;
+use crate::daemon::scope::Caller;
 use crate::daemon::{
     test_support::{manager, repository},
     workspace_files::Attacher,
@@ -408,7 +409,7 @@ async fn failed_cleanup_still_stops_executions_on_critical_space() {
             busy.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -486,7 +487,7 @@ async fn low_space_warns_running_agents_before_cleanup_starts() {
             workspace.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

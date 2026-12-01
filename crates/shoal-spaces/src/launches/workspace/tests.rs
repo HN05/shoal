@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{global_config, repository};
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, SpaceChoice, StartTarget};
@@ -67,7 +68,12 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
     ] {
         let refused = manager
             .spaces
-            .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+            .launch(
+                &manager.daemon(),
+                launch,
+                LaunchSource::Manual,
+                Caller::user(),
+            )
             .await;
         let error = format!("{:#}", refused.unwrap_err());
         assert!(error.contains(refusal), "{error}");

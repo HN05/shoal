@@ -74,7 +74,7 @@ async fn ask(manager: &shoal_daemon::test_daemon::Manager, id: &SpaceId) -> Thre
     let name = "Which database?".to_owned();
     let thread = (manager.coordination.open_thread(
         manager,
-        Some(&caller),
+        &caller,
         ThreadOpening::named(name),
         Some(ThreadKind::Question),
         None,
@@ -87,7 +87,7 @@ async fn ask(manager: &shoal_daemon::test_daemon::Manager, id: &SpaceId) -> Thre
     };
     (manager.coordination.post_to_thread(
         manager,
-        Some(&caller),
+        &caller,
         ThreadNumber::Full(thread.number),
         post,
         Vec::new(),
@@ -174,7 +174,7 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
         .coordination
         .send_space_message(
             &**manager,
-            None,
+            shoal_daemon::test_daemon::Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase on main".into(),
             Vec::new(),
@@ -189,13 +189,13 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
         .coordination
         .send_alert(
             &**manager,
-            Some(&shoal_daemon::test_daemon::Caller {
+            &shoal_daemon::test_daemon::Caller {
                 space_id: workspace.id.clone(),
                 execution: None,
                 granted: None,
                 access: Access::Full,
                 vouched: None,
-            }),
+            },
             shoal_protocol::protocol::AlertTarget::Up,
             "Ready for review".into(),
             Vec::new(),
@@ -215,7 +215,7 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
         .coordination
         .resolve_thread(
             &**manager,
-            Some(&caller(&workspace.id)),
+            &caller(&workspace.id),
             ThreadNumber::Full(question.number),
             answered,
         )
@@ -383,7 +383,13 @@ async fn a_chat_reaches_a_subscription_with_its_agent_links_and_messages() {
     .unwrap();
     manager
         .coordination
-        .send_space_message(&**manager, None, &selector, "Plan it".into(), Vec::new())
+        .send_space_message(
+            &**manager,
+            shoal_daemon::test_daemon::Caller::user(),
+            &selector,
+            "Plan it".into(),
+            Vec::new(),
+        )
         .await
         .unwrap();
     let topics = [Topic::Spaces, Topic::Links, Topic::Alerts];
@@ -446,7 +452,7 @@ async fn a_session_an_agent_reports_reaches_a_subscription() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            shoal_daemon::test_daemon::Caller::user(),
         )
         .await
         .unwrap()
@@ -626,7 +632,7 @@ async fn a_scoped_subscription_without_space_records_names_its_tree() {
             .coordination
             .send_space_message(
                 &*daemon.manager,
-                None,
+                shoal_daemon::test_daemon::Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "Rebase on main".into(),
                 Vec::new(),

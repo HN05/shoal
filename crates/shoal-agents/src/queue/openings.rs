@@ -20,7 +20,7 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         id: &QueueEntryId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<QueuedPlan> {
         let queued = self.queued_plan(id).await?;
         let space = (queued.entry.space()).context("the starting launch names no space")?;
@@ -42,7 +42,7 @@ impl Agents {
         id: &QueueEntryId,
         workspace: &Workspace,
         pr: Option<ItemInput>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let selector = SpaceSelector::id(&workspace.id);
         let workspace = daemon
@@ -66,7 +66,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: Workspace,
         pr: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) {
         let selector = SpaceSelector::id(&workspace.id);
         let (kind, relation) = (LinkKind::Pr, Relation::Assigned);

@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_ids::space_ids::SpaceId;
 use std::os::unix::fs::PermissionsExt;
 
@@ -42,7 +43,7 @@ async fn a_workspace_has_its_own_tmpdir_until_it_is_removed() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

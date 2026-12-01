@@ -34,7 +34,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Shape> {
         let mode = self.launch_mode(daemon, launch, caller).await??;
         self.shape_in(daemon, launch, mode, caller).await
@@ -46,7 +46,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Shape>> {
         match self.launch_mode(daemon, launch, caller).await? {
             Ok(mode) => self.shape_in(daemon, launch, mode, caller).await.map(Some),
@@ -61,7 +61,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Result<ModeName, SeveralModes>> {
         if let Some(mode) = &launch.mode {
             return Ok(Ok(mode.clone()));
@@ -80,7 +80,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         mode: ModeName,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Shape> {
         launches::ensure_mode_fits(launch, &mode)?;
         let (kind, repository) = self.launch_kind(daemon, launch, &mode, caller).await?;
@@ -99,7 +99,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         mode: &ModeName,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(SpaceKind, bool)> {
         match launches::shape::kind_source(launch, mode) {
             KindSource::Decided(kind, repository) => Ok((kind, repository)),
@@ -121,7 +121,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
         self.route_to_blockers(daemon, &mut launch, caller).await?;
@@ -136,7 +136,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ModeShapes> {
         if let Some(machine) = self.machine_elsewhere(daemon, launch).await? {
             return self
@@ -165,7 +165,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ModeShapes> {
         let state = self.launch_state(daemon, launch, caller).await?;
         let target = launches::shape::settings_target(&state, launch).await?;

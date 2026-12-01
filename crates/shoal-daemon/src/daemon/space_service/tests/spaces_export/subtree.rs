@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::fs;
 
 use super::Import;
@@ -53,7 +54,7 @@ async fn import_package(manager: &Manager, repo: &Repository, bytes: &[u8]) -> V
         let selector = SpaceSelector::id(&space);
         manager
             .spaces
-            .restore_space(manager, &selector, None)
+            .restore_space(manager, &selector, Caller::user())
             .await
             .unwrap();
         opened.push(space);

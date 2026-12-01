@@ -27,7 +27,7 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         target: &RepoTarget,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ForgeRepo> {
         let target = self.forge_target(daemon, target, None, Access::Read, caller);
         target.await?.into_forge()

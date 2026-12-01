@@ -62,11 +62,7 @@ impl Spaces {
 
     /// With what each workspace's processes use, the turn state of the
     /// coordinator that does its work, and the job the runner runs there.
-    pub async fn listed_spaces(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<Vec<Space>> {
+    pub async fn listed_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
         let mut spaces = daemon
             .coordination()
             .visible_spaces(daemon.coordination_daemon(), caller)

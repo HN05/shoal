@@ -11,8 +11,8 @@ impl Coordination {
     /// The space whose subtree `caller`'s scope reaches; none when it
     /// reaches every space, as the user's and a chat's without a repository
     /// do.
-    pub async fn reach_root(&self, caller: Option<&Caller>) -> Result<Option<SpaceId>> {
-        let Some(caller) = caller.filter(|_| !caller.reaches_every_space()) else {
+    pub async fn reach_root(&self, caller: &Caller) -> Result<Option<SpaceId>> {
+        let Some(caller) = caller.scoped().filter(|_| !caller.reaches_every_space()) else {
             return Ok(None);
         };
         if let Some(vouched) = &caller.vouched {
@@ -39,7 +39,7 @@ impl Coordination {
         caller: &Caller,
         id: &SpaceId,
     ) -> Result<bool> {
-        match self.reach_root(Some(caller)).await? {
+        match self.reach_root(caller).await? {
             Some(root) if self.within_subtree(&root, id).await? => Ok(true),
             Some(root) => Ok(daemon.hub().ancestors_elsewhere(id).await.contains(&root)),
             None => Ok(true),
@@ -83,7 +83,7 @@ impl Coordination {
     pub async fn reached_spaces(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Vec<SpaceId>>> {
         let Some(root) = self.reach_root(caller).await? else {
             return Ok(None);

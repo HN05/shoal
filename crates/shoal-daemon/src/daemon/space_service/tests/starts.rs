@@ -65,7 +65,7 @@ async fn start_opening(
             (&repository.id).into(),
             opening,
             without_agent(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap()
@@ -166,7 +166,7 @@ async fn reported_for(
         manager,
         started.operation.as_deref().unwrap(),
         failed,
-        None,
+        Caller::user(),
     )
     .await
     .unwrap();
@@ -221,12 +221,15 @@ async fn a_split_reports_its_failed_preparation_too() {
         options: Default::default(),
     };
     let selector = SpaceSelector::id(&parent.id);
-    let started =
-        (manager
-            .spaces
-            .start_child(&manager.daemon(), &selector, split, without_agent(), None))
-        .await
-        .unwrap();
+    let started = (manager.spaces.start_child(
+        &manager.daemon(),
+        &selector,
+        split,
+        without_agent(),
+        Caller::user(),
+    ))
+    .await
+    .unwrap();
     let message = "setup exited with status 1".to_owned();
     let (notification, number) =
         reported_for(&manager, started, Failure::SetupFailed { message }).await;
@@ -269,10 +272,13 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
     };
     // A branch split names no repository for the child.
     let daemon = manager.daemon();
-    let refused =
-        manager
-            .spaces
-            .start_child(&daemon, &selector, split(None), without_agent(), None);
+    let refused = manager.spaces.start_child(
+        &daemon,
+        &selector,
+        split(None),
+        without_agent(),
+        Caller::user(),
+    );
     assert!(refused.await.is_err());
     let copy = CopySource {
         workspace: SpaceSelector::id(&copied.id),
@@ -295,7 +301,7 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         &selector,
         split(Some(copy)),
         preparing,
-        None,
+        Caller::user(),
     ))
     .await
     .unwrap();
@@ -433,7 +439,7 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
             (&repository.id).into(),
             opening,
             preparing,
-            Some(&scoped(&top)),
+            &scoped(&top),
         )
         .await;
     assert!(refused.is_err(), "{refused:?}");

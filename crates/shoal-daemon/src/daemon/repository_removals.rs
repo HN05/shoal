@@ -25,7 +25,7 @@ impl Manager {
         &self,
         selector: Selector,
         machine: Option<&str>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RepositoryRemoval> {
         if let Some(machine) = self.hub.other_machine(self, machine).await? {
             let method = RepositoryMethod::RemoveRepository {
@@ -52,7 +52,7 @@ impl Manager {
         &self,
         selector: Selector,
         machine: Option<&str>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RepositoryRemovalPreview> {
         if let Some(machine) = self.hub.other_machine(self, machine).await? {
             let method = RepositoryMethod::PreviewRepositoryRemoval {
@@ -79,7 +79,7 @@ impl Manager {
         &self,
         machine: &Member,
         method: RepositoryMethod,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Body> {
         let operation = Operation::Repository(method);
         (self.hub.ask_machine(self, machine, operation, caller)).await

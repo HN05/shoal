@@ -130,7 +130,7 @@ pub trait Files: Send + Sync {
         source: FileSource,
         message: &'a str,
         files: Vec<NewFile>,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Attaching>>;
 
     /// The records of the copies at `paths`, as an alert sends them.
@@ -144,7 +144,7 @@ pub trait Files: Send + Sync {
         space: Space,
         alert: NewAlert,
         attachments: Vec<NewFile>,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<i64>>;
 }
 
@@ -217,9 +217,9 @@ pub trait Callers: Send + Sync {
 /// there.
 #[interface]
 pub trait Hub: Send + Sync {
-    /// The caller another machine vouches for with `token`: `Some(None)`
-    /// for the user.
-    fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>>;
+    /// The caller another machine vouches for with `token`, the user's at
+    /// space 0 for the user's request.
+    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller>;
 
     /// Whether the space `id` runs on another machine.
     fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
@@ -283,7 +283,7 @@ pub trait Relay: Send + Sync {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
 
     /// Send `operation` from `caller` to `machine`, or hold it until that
@@ -292,7 +292,7 @@ pub trait Relay: Send + Sync {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
 
     /// Pass `event` up to the space `above`, which another machine runs.
@@ -313,7 +313,7 @@ pub trait Relay: Send + Sync {
         &'a self,
         machine: &'a MemberId,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
 }
 

@@ -1,5 +1,6 @@
 //! The agents a trigger's launch meets and starts, the agent queue the
 //! runner's jobs wait in, and the load they count for at admission.
+use crate::daemon::scope::Caller;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -79,7 +80,7 @@ impl Launches for Manager {
         Box::pin(async move {
             let launched = self
                 .spaces
-                .launch(&self.daemon(), launch, source, None)
+                .launch(&self.daemon(), launch, source, Caller::user())
                 .await?;
             Ok(launched.space.id)
         })

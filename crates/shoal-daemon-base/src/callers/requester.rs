@@ -5,7 +5,7 @@ use shoal_protocol::model::Actor;
 
 use super::Caller;
 
-/// The sender of a request, a scoped caller or the user, as the questions
+/// The sender of a request, a scoped caller or the user at space 0, as the questions
 /// that decide its request see it.
 pub trait Requester: Copy {
     /// Whether a configured approval holds its requests: a scoped caller's
@@ -76,60 +76,60 @@ pub trait Requester: Copy {
     fn outranks_asleep_agents(self) -> bool;
 }
 
-impl Requester for Option<&Caller> {
+impl Requester for &Caller {
     fn takes_approvals(self) -> bool {
-        self.is_some()
+        !self.space_id.is_root()
     }
 
     fn actor(self) -> Actor {
-        match self {
-            Some(_) => Actor::Agent,
-            None => Actor::User,
+        match self.space_id.is_root() {
+            true => Actor::User,
+            false => Actor::Agent,
         }
     }
 
     fn reaches_every_space(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn confirms_on_terminal(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn removes_over_holds(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn restores_at_top_level(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn interacts_as_user(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn attaches_elsewhere(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn changes_other_repositories(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn gates_merge_at_request(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn decides_as_agent(self) -> bool {
-        self.is_some()
+        !self.space_id.is_root()
     }
 
     fn resolves_any_thread(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 
     fn outranks_asleep_agents(self) -> bool {
-        self.is_none()
+        self.space_id.is_root()
     }
 }
 

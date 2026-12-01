@@ -50,7 +50,7 @@ impl Links for Recorded {
         kind: LinkKind,
         item: &'a ItemInput,
         relation: Relation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Absent.link_item(selector, kind, item, relation, caller)
     }

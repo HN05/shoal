@@ -1,4 +1,5 @@
 use super::{connected_agent, create, limit_globally, queue, register, started};
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::{Manager, agents},
     execution::recovery,
@@ -211,7 +212,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &manager.named("idle").await,
             "Review requested".into(),
             Vec::new(),
@@ -257,7 +258,7 @@ async fn a_queued_restore_of_an_idle_agent_keeps_its_workspace_from_no_cleanup()
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &manager.named("idle").await,
             "Review requested".into(),
             Vec::new(),

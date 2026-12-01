@@ -382,7 +382,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
             Relation::Related,
             None,
             shoal_protocol::links::issue::Claim::Sole,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -396,7 +396,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
             Relation::Related,
             None,
             shoal_protocol::links::issue::Claim::Sole,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -421,7 +421,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
             Relation::Assigned,
             Some("Report".into()),
             shoal_protocol::links::issue::Claim::Sole,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -454,7 +454,7 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
                 Relation::Related,
                 None,
                 shoal_protocol::links::issue::Claim::Sole,
-                None
+                Caller::user()
             )
             .await
             .is_err()
@@ -655,7 +655,7 @@ async fn a_scoped_caller_cannot_restore_a_chat_into_a_worktree_outside_its_scope
     assert!(
         manager
             .spaces
-            .restorable_spaces(&*manager, Some(&caller))
+            .restorable_spaces(&*manager, &caller)
             .await
             .unwrap()
             .is_empty()

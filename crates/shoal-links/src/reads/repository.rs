@@ -20,7 +20,7 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         target: &RepoTarget,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Capabilities> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge
@@ -33,7 +33,7 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         target: &RepoTarget,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<AllowedReactions> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge
@@ -45,7 +45,7 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         target: &RepoTarget,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Label>> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge.labels(&self.forges.account(caller.actor())).await

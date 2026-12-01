@@ -2,6 +2,7 @@
 //! here, then restoring it as `shoal restore` does.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::repository::Selector;
 use shoal_protocol::transcripts::CarriedSessionFile;
@@ -65,7 +66,7 @@ impl Spaces {
     ) -> Result<RestoredSpace> {
         let (removed, warnings) = self.record_import(daemon, import).await?;
         let id = removed.space_id;
-        let mut restored = (self.reopen_space(daemon, &SpaceSelector::id(&id), None))
+        let mut restored = (self.reopen_space(daemon, &SpaceSelector::id(&id), Caller::user()))
             .await
             .with_context(|| {
                 format!("the imported space is recorded as removed; shoal restore {id} retries")

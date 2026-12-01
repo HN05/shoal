@@ -35,7 +35,7 @@ impl Links {
         target: &RepoTarget,
         run: Option<ItemInput>,
         pr: Option<ItemInput>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<RunsApproved> {
         let named = match run.as_ref().or(pr.as_ref()) {
             Some(input) => forges::of_input(&self.forges, input).await?,
@@ -74,7 +74,7 @@ impl Links {
         target: &ForgeTarget,
         account: &Account,
         pr: Option<ItemInput>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<String>> {
         let (forge, place) = (target.forge()?, target.own_place());
         let space = place.and_then(Place::space_id);
@@ -125,7 +125,7 @@ impl Links {
 /// runs of another.
 async fn authorize_approval(
     daemon: &dyn Daemon,
-    caller: Option<&Caller>,
+    caller: &Caller,
     target: &ForgeTarget,
     approval: String,
 ) -> Result<()> {

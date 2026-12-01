@@ -40,7 +40,7 @@ pub(super) struct Asked {
 /// stay valid for as long as the subscription runs.
 pub(super) struct Subscriber {
     pub manager: Arc<Manager>,
-    pub caller: Option<Caller>,
+    pub caller: Caller,
     pub scope: Option<ScopeToken>,
 }
 
@@ -71,7 +71,7 @@ impl Subscriber {
             };
             let topics = Topics::new(&topics, log);
             let follows = OpenItemFollows::start(manager, &open_items).await?;
-            let records = snapshot::take(manager, self.caller.as_ref(), &topics, &follows).await?;
+            let records = snapshot::take(manager, &self.caller, &topics, &follows).await?;
             anyhow::Ok((topics, follows, records))
         };
         let (topics, mut follows, mut sent) = match taken.await {
@@ -103,7 +103,7 @@ impl Subscriber {
                     Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope");
                 return self.refuse(&mut writer, id, body).await;
             }
-            let taken = snapshot::take(manager, self.caller.as_ref(), &topics, &follows);
+            let taken = snapshot::take(manager, &self.caller, &topics, &follows);
             let current = match slow_record::timed(self.refresh_unit(), &None, taken).await {
                 Ok(records) => records,
                 // The next change compares again.
@@ -126,7 +126,7 @@ impl Subscriber {
 
     /// A refresh of the subscription, as a unit of work of its caller.
     fn refresh_unit(&self) -> Unit {
-        let space = self.caller.as_ref().map(|caller| caller.space_id.clone());
+        let space = self.caller.scoped().map(|caller| caller.space_id.clone());
         Unit::new(UnitKind::Refresh, "subscribe").acting_for(space)
     }
 

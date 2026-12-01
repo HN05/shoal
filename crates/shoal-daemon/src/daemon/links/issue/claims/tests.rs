@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::sync::Arc;
 
 use shoal_core::refusal::Reason;
@@ -130,7 +131,7 @@ async fn a_restore_links_the_issue_again_and_tells_both() {
 
     let manager = &fixture.manager;
     let warnings = (manager.links)
-        .relink_space(&**manager, &second.id, &links, None)
+        .relink_space(&**manager, &second.id, &links, Caller::user())
         .await;
 
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -168,7 +169,7 @@ async fn a_refused_start_records_no_space() {
         (&fixture.repository.id).into(),
         opening,
         preparing,
-        None,
+        Caller::user(),
     );
 
     let error = started.await.unwrap_err();

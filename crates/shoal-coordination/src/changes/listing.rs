@@ -21,7 +21,7 @@ impl Coordination {
     pub async fn changes(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         filter: ChangeFilter,
     ) -> Result<Vec<Change>> {
         let source = self.change_source(daemon, caller, filter).await?;
@@ -37,7 +37,7 @@ impl Coordination {
     pub async fn change_diffs(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         filter: ChangeFilter,
     ) -> Result<Vec<ChangeDiff>> {
         let source = self.change_source(daemon, caller, filter).await?;
@@ -57,11 +57,11 @@ impl Coordination {
     async fn change_source(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         filter: ChangeFilter,
     ) -> Result<Source> {
         let Some(number) = filter.thread else {
-            let space = match (filter.space, caller) {
+            let space = match (filter.space, caller.scoped()) {
                 (Some(selector), _) => daemon.spaces().space(&selector).await?.id,
                 (None, Some(caller)) => caller.space_id.clone(),
                 (None, None) => anyhow::bail!("name the space whose changes to read"),

@@ -28,7 +28,7 @@ impl Coordination {
     pub async fn authorize_action(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         action: Action,
     ) -> Result<()> {
         self.take_action(daemon, caller, action, Use::Take)
@@ -42,15 +42,15 @@ impl Coordination {
     pub async fn authorize_actions(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         actions: Vec<Action>,
     ) -> Result<()> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(());
         };
         let mut undecided = None;
         for action in actions.iter().cloned() {
-            match self.check_action(daemon, Some(caller), action).await {
+            match self.check_action(daemon, caller, action).await {
                 Ok(()) => {}
                 Err(error) if error.is::<Undecided>() => {
                     undecided.get_or_insert(error);
@@ -62,7 +62,7 @@ impl Coordination {
             return Err(undecided);
         }
         for action in actions {
-            self.authorize_action(daemon, Some(caller), action).await?;
+            self.authorize_action(daemon, caller, action).await?;
         }
         Ok(())
     }
@@ -81,7 +81,7 @@ impl Coordination {
             repository,
             ..Action::new(PermissionKey::Limits, start)
         };
-        self.authorize_action(daemon, Some(caller), action).await
+        self.authorize_action(daemon, caller, action).await
     }
 
     /// [`Self::authorize_beyond_limits`] for `starting` the agent of the
@@ -141,7 +141,7 @@ impl Coordination {
         repository: Option<RepositoryId>,
     ) -> Result<()> {
         let action = Action::request(PermissionKey::Admin, request, repository);
-        self.authorize_action(daemon, Some(caller), action).await
+        self.authorize_action(daemon, caller, action).await
     }
 
     /// [`Self::authorize_action`] for a command the caller runs itself,
@@ -151,13 +151,13 @@ impl Coordination {
     pub async fn grant_action(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         action: Action,
     ) -> Result<Option<ScopeToken>> {
         let key = action.key;
         Ok(
             match (
-                caller,
+                caller.scoped(),
                 self.take_action(daemon, caller, action, Use::Take).await?,
             ) {
                 (Some(caller), Taken::Approved) => Some(self.grants.issue(caller, key)),
@@ -206,7 +206,7 @@ impl Coordination {
     pub async fn check_action(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         action: Action,
     ) -> Result<()> {
         self.take_action(daemon, caller, action, Use::Leave)
@@ -219,11 +219,11 @@ impl Coordination {
     async fn take_action(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         action: Action,
         using: Use,
     ) -> Result<Taken> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(Taken::AtOnce);
         };
         let permissions = self

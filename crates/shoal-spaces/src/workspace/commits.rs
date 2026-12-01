@@ -64,7 +64,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         repository: crate::repository::Selector,
-        (parent, caller): (Option<SpaceId>, Option<&Caller>),
+        (parent, caller): (Option<SpaceId>, &Caller),
         start: CommitStart,
         options: CreationOptions,
     ) -> Result<Workspace> {
@@ -113,7 +113,7 @@ impl Spaces {
         url: crate::forge::items::reference::ItemRef,
         head: PullHead,
         new: NewWorkspace<'_>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenedWorkspace> {
         self.ensure_parent_repository(daemon, &repository, new.parent.as_ref())
             .await?;

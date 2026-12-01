@@ -63,7 +63,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         options: &MergeOptions,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<MergePreview> {
         let merge = self.validate_merge(daemon, selector, options, caller).await;
         let merge = match merge {
@@ -91,7 +91,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         options: &MergeOptions,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<MergePlan> {
         let merge = self
             .validate_merge(daemon, selector, options, caller)
@@ -158,7 +158,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         options: &MergeOptions,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<MergeSource> {
         let workspace = self.workspace(selector).await?;
         let settings = self.merge_settings(daemon, &workspace).await?;
@@ -333,7 +333,7 @@ async fn merge_push(
     repo: &Repository,
     default: &BranchName,
     (options, settings): (&MergeOptions, &Merge),
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<(Option<MergePush>, bool)> {
     if !options.push.unwrap_or(settings.push) {
         return Ok((None, false));

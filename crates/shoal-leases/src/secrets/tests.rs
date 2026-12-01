@@ -13,7 +13,7 @@ fn secrets(command: &str) -> String {
 
 async fn acquire(
     fixture: &Fixture,
-    caller: Option<&Caller>,
+    caller: &Caller,
     name: &str,
     request: SecretRequest,
 ) -> Result<Allocation<SecretGrant>> {
@@ -24,7 +24,7 @@ async fn acquire(
 /// A request for `name` as `caller`, giving `reason`.
 async fn request(
     fixture: &Fixture,
-    caller: Option<&Caller>,
+    caller: &Caller,
     name: &str,
     reason: Option<&str>,
 ) -> Result<Allocation<SecretGrant>> {
@@ -53,14 +53,14 @@ fn pending(outcome: Allocation<SecretGrant>) -> ApprovalRequest {
 async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
     let fixture = Fixture::new("", &secrets("token")).await;
     let caller = Caller::of_space(fixture.workspace.id.clone());
-    let scoped = Some(&caller);
+    let scoped = &caller;
     assert!(request(&fixture, scoped, "MISSING", None).await.is_err());
     assert_eq!(
         granted(request(&fixture, scoped, "OPEN", None).await?),
         Some(false)
     );
     assert_eq!(
-        granted(request(&fixture, None, "GATED", None).await?),
+        granted(request(&fixture, Caller::user(), "GATED", None).await?),
         Some(false)
     );
     let Err(unexplained) = request(&fixture, scoped, "GATED", None).await else {
@@ -118,12 +118,7 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
 
 /// What `caller` reads for the secret `name`, as a launch resolved
 /// `value`.
-async fn readable(
-    fixture: &Fixture,
-    caller: Option<&Caller>,
-    name: &str,
-    value: &Value,
-) -> Result<Value> {
+async fn readable(fixture: &Fixture, caller: &Caller, name: &str, value: &Value) -> Result<Value> {
     let source = SecretSpecification {
         value: value.recorded(),
         tools: vec!["agent-browser".into()],
@@ -139,7 +134,7 @@ async fn a_written_secret_reaches_a_process_that_may_fetch_it() -> Result<()> {
          [secrets.OPEN]\nvalue = 's3cret'\ntools = ['agent-browser']\n";
     let fixture = Fixture::new("", written).await;
     let caller = Caller::of_space(fixture.workspace.id.clone());
-    let (scoped, value) = (Some(&caller), Value::Written("s3cret".into()));
+    let (scoped, value) = (&caller, Value::Written("s3cret".into()));
 
     assert_eq!(readable(&fixture, scoped, "OPEN", &value).await?, value);
     assert!(readable(&fixture, scoped, "GATED", &value).await.is_err());

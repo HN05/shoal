@@ -199,10 +199,10 @@ async fn a_space_s_log_names_each_alert_it_sent_up_or_down() {
     let parent = fixture.workspace("parent", None).await;
     let child = fixture.workspace("child", Some(&parent.id)).await;
     let send = async |from: Option<&SpaceId>, to: AlertTarget, text: &str| {
-        let caller = from.map(|from| Caller::of_space(from.clone()));
+        let caller = Caller::of_space(SpaceId::or_root(from));
         let sent = (fixture.coordination).send_alert(
             &*fixture.daemon,
-            caller.as_ref(),
+            &caller,
             to,
             text.into(),
             Vec::new(),
@@ -261,17 +261,20 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
     let to = AlertTarget::Space {
         space: space.clone(),
     };
-    let sent = coordination.send_alert(daemon, None, to, "listed".into(), Vec::new());
+    let sent = coordination.send_alert(daemon, Caller::user(), to, "listed".into(), Vec::new());
     sent.await.unwrap();
     let to = AlertsFor::Space { space };
-    let listed = coordination.alerts_for(daemon, None, to, false, 10).await;
+    let listed = coordination
+        .alerts_for(daemon, Caller::user(), to, false, 10)
+        .await;
     let on = MarkedOn::Listed(ListedOn {
         space: work.id.clone(),
         machine: None,
     });
 
     let marks = listed.unwrap().iter().map(MarkedAlert::of).collect();
-    let marked = coordination.mark_alerts_read(daemon, None, marks, Default::default(), Some(on));
+    let marked =
+        coordination.mark_alerts_read(daemon, Caller::user(), marks, Default::default(), Some(on));
     let refused = marked.await.unwrap_err();
 
     // A refusal that named it would send the mark on to the machine it

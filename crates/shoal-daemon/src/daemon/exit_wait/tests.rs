@@ -1,5 +1,6 @@
 use super::*;
 use crate::daemon::operations::fake;
+use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{manager, repository};
 use crate::model::{Repository, Workspace};
 use crate::protocol::operations::{OperationKind, OperationSpec, Preparation};
@@ -80,11 +81,11 @@ async fn an_exit_names_each_workspace_it_would_cut_off_once() {
     };
     let preparing = manager
         .spaces
-        .start_operation(prepare(&merging), None, None);
+        .start_operation(prepare(&merging), None, Caller::user());
     let preparing = preparing.await.unwrap();
     let before_removal = manager
         .spaces
-        .start_operation(prepare(&removing), None, None);
+        .start_operation(prepare(&removing), None, Caller::user());
     let before_removal = before_removal.await.unwrap();
     let state = WorkspaceState::Removing;
     manager

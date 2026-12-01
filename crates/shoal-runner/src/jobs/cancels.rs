@@ -72,10 +72,10 @@ impl Runner {
     /// such as a step's command, cancels nothing.
     pub async fn cancel_job_for_signal(
         &self,
-        caller: Option<&Caller>,
+        caller: &Caller,
         signal: SessionSignal,
     ) -> Result<()> {
-        let caller = caller
+        let caller = Some(caller)
             .filter(|caller| caller.execution_id().is_some())
             .context("only an execution's wrapper reports the signal that ends its session")?;
         let Some(job) = self.workspace_claim(&caller.space_id).await? else {

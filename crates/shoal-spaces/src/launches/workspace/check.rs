@@ -23,7 +23,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         let settling = self.settle_workspace(daemon, launch, false, caller).await?;
         (self.launch_blockers(daemon, launch, settling.agent_work(), caller)).await?;
@@ -42,7 +42,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         let settling = self.settle_workspace(daemon, launch, false, caller).await?;
         self.check_settling(daemon, launch, settling, caller).await
@@ -55,7 +55,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         match self.settle_workspace(daemon, launch, false, caller).await? {
             Settling::New(settled) => self.reopened_workspace(daemon, &settled).await,
@@ -69,7 +69,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         settling: Settling,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Workspace>> {
         match settling {
             Settling::New(settled) => {
@@ -103,9 +103,9 @@ impl Spaces {
         Settled {
             repo, mut creation, ..
         }: Settled,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
-        if let (Some(caller), Some(copy)) = (caller, &mut creation.copy) {
+        if let (Some(caller), Some(copy)) = (caller.scoped(), &mut creation.copy) {
             daemon
                 .coordination()
                 .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)

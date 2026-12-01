@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::forge::updates::SnapshotState;
 use shoal_forge::updates::{Snapshot, WatchRecord};
 use shoal_links::wait::{background::save_observation, cursor::save_cursor_record};
@@ -284,7 +285,7 @@ async fn queued_launches_rank_with_the_priority_set_on_their_spaces() {
         let selector = SpaceSelector::id(&workspace.id);
         (manager
             .spaces
-            .set_priority(&*manager, None, &selector, priority)
+            .set_priority(&*manager, Caller::user(), &selector, priority)
             .await)
             .unwrap();
         workspace
@@ -379,7 +380,7 @@ async fn a_space_without_a_priority_set_takes_the_highest_its_issues_labels_map_
     let set = queue_labelled(&manager, &repo, ("set", 3), Seen::Polled).await;
     manager
         .spaces
-        .set_priority(&*manager, None, &set, Priority::LOW)
+        .set_priority(&*manager, Caller::user(), &set, Priority::LOW)
         .await
         .unwrap();
     add(&manager, &repo, "unlabelled").await;
@@ -476,7 +477,7 @@ async fn a_launch_in_a_space_without_a_priority_ranks_with_the_highest_its_issue
     let given = labelled("given").await;
     (manager
         .spaces
-        .set_priority(&*manager, None, &given.space, Priority::LOW)
+        .set_priority(&*manager, Caller::user(), &given.space, Priority::LOW)
         .await)
         .unwrap();
     manager.agents.queue_add(&*manager, given).await.unwrap();

@@ -17,13 +17,12 @@ pub(crate) use shoal_coordination::scope::ScopedExecution;
 pub use shoal_coordination::scope::{Access, Caller, ScopeRefusal, outside_scope};
 
 /// The caller `token` stands for: a process of a space here, or one
-/// another machine vouches for, or `None` for the user's request another
-/// machine forwarded. An unknown token fails.
-pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<Option<Caller>> {
+/// another machine vouches for, the user's among them. An unknown token
+/// fails.
+pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<Caller> {
     match manager.hub.vouched_caller(token) {
         Some(vouched) => Ok(vouched),
         None => (manager.coordination.caller(manager, token).await?)
-            .map(Some)
             .ok_or_else(|| anyhow::anyhow!("expired or unknown workspace scope")),
     }
 }
@@ -31,24 +30,26 @@ pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<O
 /// Resolve `token`, which may stand for a caller another machine vouches
 /// for, and confine `method` to the spaces the caller's scope reaches, as
 /// `docs/design/spaces.md` defines it. Optional space filters default
-/// to the caller's own; other targets must name one of them.
+/// to the caller's own; other targets must name one of them. A request
+/// without a token is the user's.
 pub(crate) async fn authorize(
     manager: &Manager,
     token: Option<&ScopeToken>,
     method: &mut impl Scoped,
-) -> Result<Option<Caller>> {
-    let Some(token) = token else {
-        return Ok(None);
+) -> Result<Caller> {
+    let caller = match token {
+        Some(token) => caller_of(manager, token).await?,
+        None => Caller::user().clone(),
     };
-    let Some(caller) = caller_of(manager, token).await? else {
-        return Ok(None);
-    };
+    if caller.scoped().is_none() {
+        return Ok(caller);
+    }
     permitted(caller.access, method)?;
     let reads_only = method.reads_space();
     if let Some(target) = method.scope(manager, &caller).await? {
         confine_target(manager, &caller, target, reads_only).await?;
     }
-    Ok(Some(caller))
+    Ok(caller)
 }
 
 /// Refuse `method` to a caller of `access` that may not change what it
@@ -225,11 +226,11 @@ pub(super) fn denied() -> anyhow::Error {
 /// Refuse a scoped caller a record of a workspace outside its tree.
 pub(super) async fn inspect_owner(
     manager: &Manager,
-    caller: Option<&Caller>,
+    caller: &Caller,
     workspace: &SpaceId,
     kind: &str,
 ) -> Result<()> {
-    if let Some(caller) = caller {
+    if let Some(caller) = caller.scoped() {
         ensure!(
             manager
                 .coordination

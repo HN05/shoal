@@ -136,14 +136,14 @@ impl Spaces {
     pub(super) async fn authorize_start_agent(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         preparing: &Preparing,
         (kind, repository): (SpaceKind, Option<&RepositoryId>),
     ) -> Result<()> {
-        let (Some(caller), Some(agent)) = (caller, &preparing.agent) else {
+        let (Some(caller), Some(agent)) = (caller.scoped(), &preparing.agent) else {
             return Ok(());
         };
-        let (giver, given) = (Some(caller), &agent.narrowing);
+        let (giver, given) = (caller, &agent.narrowing);
         (daemon.coordination().ensure_caller_holds(
             daemon.coordination_daemon(),
             giver,
@@ -172,13 +172,14 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
         preparing: &Preparing,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
-        let (Some(caller), Some(agent), Some(mode)) = (caller, &preparing.agent, preparing.mode())
+        let (Some(caller), Some(agent), Some(mode)) =
+            (caller.scoped(), &preparing.agent, preparing.mode())
         else {
             return Ok(());
         };
-        let (giver, space) = (Some(caller), SpaceSelector::id(&space.id));
+        let (giver, space) = (caller, SpaceSelector::id(&space.id));
         (daemon.coordination().ensure_agent_held(
             daemon.coordination_daemon(),
             giver,

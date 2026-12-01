@@ -25,7 +25,7 @@ mod tests;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ItemMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         ItemMethod::PrWait {
@@ -170,7 +170,7 @@ pub(super) async fn handle(
                     &target,
                     item.clone(),
                     &mut action,
-                    None,
+                    Caller::user(),
                 ))
                 .await?;
             }
@@ -376,19 +376,15 @@ impl Scoped for ItemMethod {
                         .links
                         .bind_merge(manager, target, item.clone(), action, caller);
                 let subject = subject.await?;
-                (manager.links.gate_pull_merge(
-                    manager,
-                    target,
-                    item.clone(),
-                    action,
-                    Some(caller),
-                ))
+                (manager
+                    .links
+                    .gate_pull_merge(manager, target, item.clone(), action, caller))
                 .await?;
                 let merge = permitted_actions::Action::new(PermissionKey::Merge, subject)
                     .in_repository(repository);
                 manager
                     .coordination
-                    .authorize_action(manager, Some(caller), merge)
+                    .authorize_action(manager, caller, merge)
                     .await?;
                 Some(target_selector(target)?)
             }
@@ -418,7 +414,7 @@ impl Scoped for ItemMethod {
                     );
                     manager
                         .coordination
-                        .authorize_action(manager, Some(caller), verdict.await?)
+                        .authorize_action(manager, caller, verdict.await?)
                         .await?;
                 }
                 let context = own_context(caller, target);
@@ -519,11 +515,7 @@ pub(super) async fn change_context_space<'a>(
     context: &'a mut ItemContext,
 ) -> Result<&'a mut SpaceSelector> {
     if let ItemContext::Checkout(repository) = context
-        && manager
-            .coordination
-            .reach_root(Some(caller))
-            .await?
-            .is_none()
+        && manager.coordination.reach_root(caller).await?.is_none()
     {
         *context = ItemContext::Space {
             space: SpaceSelector::id(&caller.space_id),
@@ -561,11 +553,7 @@ pub(super) async fn read_context_space<'a>(
     context: &'a mut ItemContext,
 ) -> Result<Option<&'a mut SpaceSelector>> {
     if let ItemContext::Checkout(_) = context
-        && manager
-            .coordination
-            .reach_root(Some(caller))
-            .await?
-            .is_none()
+        && manager.coordination.reach_root(caller).await?.is_none()
     {
         return Ok(None);
     }

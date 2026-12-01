@@ -75,7 +75,7 @@ impl Agents for Unsaved {
 
     fn record_user_interaction<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, ()> {
         Agents::record_user_interaction(&Absent, caller, selector)

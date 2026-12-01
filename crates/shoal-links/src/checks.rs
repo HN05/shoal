@@ -66,7 +66,8 @@ impl Links {
                 kind: Some(LinkKind::Pr),
                 input: Some(pull.into()),
             };
-            let log = (self.check_log(daemon, &target, &selection, &check.name, None)).await;
+            let log =
+                (self.check_log(daemon, &target, &selection, &check.name, Caller::user())).await;
             let Some(summary) = failed_log_summary(log) else {
                 continue;
             };
@@ -93,7 +94,7 @@ impl Links {
         target: &RepoTarget,
         selection: &Selection,
         name: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<CheckLog> {
         validate_check_name(name)?;
         let target = (self.selection_target(daemon, target, selection, true, caller)).await?;

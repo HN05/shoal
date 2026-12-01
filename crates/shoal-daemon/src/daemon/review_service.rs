@@ -275,10 +275,7 @@ impl Alerts for Manager {
 }
 
 impl Machines for Manager {
-    fn machines_seen<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<Member>>> {
+    fn machines_seen<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Member>>> {
         Box::pin(self.hub.machines_seen(self, caller))
     }
 
@@ -286,7 +283,7 @@ impl Machines for Manager {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(self.hub.ask_machine(self, machine, operation, caller))
     }
@@ -317,7 +314,7 @@ impl Threads for Manager {
             let number = ThreadNumber::Full(thread);
             let posted = (self.coordination).post_to_thread(
                 self,
-                Some(caller),
+                caller,
                 number,
                 post,
                 Vec::new(),
@@ -362,7 +359,7 @@ impl Forge for Manager {
             let action = Action::Review(review);
             (self
                 .links
-                .item_action(self, &target, ItemKind::Pr, pull, action, None))
+                .item_action(self, &target, ItemKind::Pr, pull, action, Caller::user()))
             .await?;
             Ok(())
         })

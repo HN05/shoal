@@ -27,7 +27,7 @@ impl Spaces {
     pub async fn spaces_everywhere(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         here: bool,
         acting: Option<&Operation>,
     ) -> Result<Everywhere> {
@@ -70,7 +70,7 @@ impl Spaces {
     pub async fn locate_space(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<Located> {
         if let Some(space) = self.seen_here(daemon, caller, selector).await? {
@@ -93,7 +93,7 @@ impl Spaces {
     pub async fn select_spaces(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selectors: &[SpaceSelector],
         machines: &[MachineSelector],
         below: bool,
@@ -122,7 +122,7 @@ impl Spaces {
     async fn located(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selectors: &[SpaceSelector],
     ) -> Result<Vec<Located>> {
         let mut located = Vec::new();
@@ -137,7 +137,7 @@ impl Spaces {
     async fn spaces_on(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         machines: &[MachineSelector],
     ) -> Result<Vec<Located>> {
         let view = match machines
@@ -160,11 +160,7 @@ impl Spaces {
     }
 
     /// Leaves out the caller's own, as it may restart or stop these.
-    pub async fn reached_here(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<Vec<Located>> {
+    pub async fn reached_here(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Located>> {
         let visible = daemon
             .coordination()
             .visible_spaces(daemon.coordination_daemon(), caller)
@@ -181,7 +177,7 @@ impl Spaces {
     async fn seen_here(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<Option<Space>> {
         let spaces = daemon
@@ -193,7 +189,7 @@ impl Spaces {
 
     /// A walk down the tree crosses into it. None, logged, while the hub
     /// cannot be asked.
-    async fn view_below(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> Option<HubView> {
+    async fn view_below(&self, daemon: &dyn Daemon, caller: &Caller) -> Option<HubView> {
         match daemon.hub().hub_view(caller).await {
             Ok(view) => view,
             Err(error) => {

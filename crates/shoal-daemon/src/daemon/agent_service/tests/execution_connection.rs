@@ -57,13 +57,13 @@ async fn scoped_merge_answers_with_its_approval_request() {
             demo: None,
             origin: None,
             merge: None,
-            caller: Some(Caller {
+            caller: Caller {
                 space_id: workspace.id.clone(),
                 execution: None,
                 granted: None,
                 access: Access::Full,
                 vouched: None,
-            }),
+            },
         },
         manager.gates.owned_operation().await,
     ));
@@ -106,7 +106,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
             workspace.id.as_str(),
             Some(wrapper.clone()),
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -164,7 +164,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
             demo: None,
             origin: None,
             merge: None,
-            caller: None,
+            caller: Caller::user().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -260,7 +260,7 @@ async fn running_executions_leave_daemon_operations_idle() {
             recover: false,
             reattach: true,
             job: false,
-            caller: None,
+            caller: Caller::user().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -347,7 +347,7 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
             recover: false,
             reattach: true,
             job: false,
-            caller: None,
+            caller: Caller::user().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -431,7 +431,7 @@ async fn refused_agent(manager: &Arc<Manager>, workspace: &crate::model::Workspa
             recover: true,
             reattach: false,
             job: false,
-            caller: None,
+            caller: Caller::user().clone(),
             queue_entry: None,
             demo: None,
             origin: None,
@@ -558,7 +558,7 @@ async fn register_unattachable(
             demo: None,
             origin: None,
             merge: None,
-            caller: None,
+            caller: Caller::user().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -596,7 +596,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, None)
+        .start_operation(spec, None, Caller::user())
         .await
         .unwrap();
     let (body, _client, executing) = register_unattachable(&manager, &workspace).await;
@@ -655,7 +655,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             demo: None,
             origin: None,
             merge: None,
-            caller: None,
+            caller: Caller::user().clone(),
         },
         manager.gates.owned_operation().await,
     ));
@@ -685,7 +685,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         .coordination
         .open_thread(
             &*manager,
-            Some(&asking),
+            &asking,
             ThreadOpening::named("Database"),
             Some(shoal_protocol::threads::ThreadKind::Question),
             None,
@@ -700,7 +700,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         .coordination
         .post_to_thread(
             &*manager,
-            Some(&asking),
+            &asking,
             shoal_protocol::threads::ThreadNumber::Full(thread.number),
             question,
             Vec::new(),
@@ -787,7 +787,7 @@ async fn running_agent_from(
             recover: false,
             reattach: true,
             job: false,
-            caller: None,
+            caller: Caller::user().clone(),
             queue_entry: None,
             demo: None,
             origin: None,

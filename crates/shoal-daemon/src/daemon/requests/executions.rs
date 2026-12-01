@@ -18,7 +18,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: ExecutionMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         ExecutionMethod::Execute {
@@ -66,7 +66,7 @@ pub(super) async fn handle(
                 demo: demo.map(|demo| *demo),
                 origin: origin.map(|origin| *origin),
                 merge: merge.map(|merge| *merge),
-                caller: caller.cloned(),
+                caller: caller.clone(),
             };
             return Ok(Answer::connection(move |stream, request_id, guard| {
                 execution_connection::execute(
@@ -119,7 +119,7 @@ impl Scoped for ExecutionMethod {
         Ok(match self {
             ExecutionMethod::CheckMerge => {
                 require_kind(
-                    Some(caller),
+                    caller,
                     ExecutionKind::Merge,
                     "only an authorized merge execution may run the merge worker",
                 )?;
@@ -127,7 +127,7 @@ impl Scoped for ExecutionMethod {
             }
             ExecutionMethod::CheckUnmerge => {
                 require_kind(
-                    Some(caller),
+                    caller,
                     ExecutionKind::Unmerge,
                     "only an authorized unmerge execution may run the unmerge worker",
                 )?;
@@ -153,11 +153,8 @@ impl Scoped for ExecutionMethod {
 }
 
 /// Refuse a caller other than an execution of `kind`; `refusal` says why.
-fn require_kind(caller: Option<&Caller>, kind: ExecutionKind, refusal: &str) -> Result<()> {
-    ensure!(
-        caller.is_some_and(|caller| caller.kind() == Some(kind)),
-        "{refusal}"
-    );
+fn require_kind(caller: &Caller, kind: ExecutionKind, refusal: &str) -> Result<()> {
+    ensure!(caller.kind() == Some(kind), "{refusal}");
     Ok(())
 }
 

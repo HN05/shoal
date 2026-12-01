@@ -32,7 +32,7 @@ use crate::{
 pub struct Unanswered<'a> {
     pub method: serde_json::Value,
     pub forwarding: Forwarding,
-    pub caller: Option<&'a Caller>,
+    pub caller: &'a Caller,
 }
 
 /// How another machine answered a forwarded request.
@@ -243,7 +243,7 @@ impl Hub {
         daemon: &dyn Daemon,
         machine: &MemberId,
         operation: Operation,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Body> {
         let directory = self.hub_directory(daemon).await?;
         let member = (directory.as_ref())
@@ -260,7 +260,7 @@ impl Hub {
         daemon: &dyn Daemon,
         machine: &Member,
         operation: Operation,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Body> {
         let request = self
             .forwarded_to(daemon, machine, operation, caller)
@@ -285,7 +285,7 @@ impl Hub {
         daemon: &dyn Daemon,
         machine: &Member,
         operation: Operation,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Body> {
         let request = self
             .forwarded_to(daemon, machine, operation, caller)
@@ -313,7 +313,9 @@ impl Hub {
     ) -> Result<()> {
         let request = Forwarded {
             unheard: true,
-            ..self.forwarded_to(daemon, machine, operation, None).await?
+            ..self
+                .forwarded_to(daemon, machine, operation, Caller::user())
+                .await?
         };
         let reply = if self.is_hub(daemon) {
             let own = self.own_machine(daemon).await?;
@@ -343,7 +345,7 @@ impl Hub {
         daemon: &dyn Daemon,
         machine: &Member,
         operation: Operation,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(Incoming, Outgoing)> {
         let request = self
             .forwarded_to(daemon, machine, operation, caller)
@@ -364,7 +366,7 @@ impl Hub {
         daemon: &dyn Daemon,
         machine: &Member,
         mut operation: Operation,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Forwarded> {
         operation.leave_caller_machine();
         let method = serde_json::to_value(operation)?;
@@ -448,11 +450,11 @@ impl Hub {
 
     /// What this machine vouches for `caller`: the user, or a space's
     /// process with the reach of its scope and its effective permissions.
-    pub async fn vouch(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> Result<Vouched> {
-        let Some(caller) = caller else {
+    pub async fn vouch(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vouched> {
+        let Some(caller) = caller.scoped() else {
             return Ok(Vouched::User);
         };
-        let everywhere = daemon.scopes().reach_root(Some(caller)).await?.is_none();
+        let everywhere = daemon.scopes().reach_root(caller).await?.is_none();
         let space = daemon.spaces().space(&caller.space_id).await?;
         let repository = space.repository_id.as_ref();
         let permissions = daemon

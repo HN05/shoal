@@ -1,6 +1,7 @@
 //! The webhook listener over HTTP: which requests fire their trigger, and
 //! that a daemon without `listen` opens no port; and `shoal trigger run`
 //! with a sample request.
+use shoal_daemon_base::callers::Caller;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -164,9 +165,13 @@ async fn a_request_no_active_trigger_takes_is_refused_without_a_run() {
     );
     // A paused trigger.
     let daemon = fixture.daemon();
-    (fixture
-        .runner
-        .pause_trigger(&*daemon, fixture.context(), "labelled", true, None))
+    (fixture.runner.pause_trigger(
+        &*daemon,
+        fixture.context(),
+        "labelled",
+        true,
+        Caller::user(),
+    ))
     .await
     .unwrap();
     assert_eq!(deliver(address, "d-2", SECRET, ISSUE).await, 404);
@@ -204,9 +209,13 @@ async fn a_delivery_accepted_before_a_pause_never_fires() {
         query: Vec::new(),
         body: ISSUE.to_owned(),
     };
-    (fixture
-        .runner
-        .pause_trigger(&*daemon, fixture.context(), "labelled", true, None))
+    (fixture.runner.pause_trigger(
+        &*daemon,
+        fixture.context(),
+        "labelled",
+        true,
+        Caller::user(),
+    ))
     .await
     .unwrap();
 
@@ -256,9 +265,13 @@ async fn a_sample_request_fires_unsigned_and_names_the_condition_that_drops_it()
     let fixture = Fixture::new(LABELLED).await;
     let daemon = fixture.daemon();
     let run = |request| {
-        fixture
-            .runner
-            .run_trigger(&daemon, fixture.context(), "labelled", Some(request), None)
+        fixture.runner.run_trigger(
+            &daemon,
+            fixture.context(),
+            "labelled",
+            Some(request),
+            Caller::user(),
+        )
     };
     let sample = |body: &str| WebhookRequest {
         headers: vec![("X-Forgejo-Event".into(), "issues".into())],

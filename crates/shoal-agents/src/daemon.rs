@@ -326,7 +326,7 @@ pub trait Merges: Send + Sync {
         &'a self,
         selector: &'a SpaceSelector,
         options: &'a MergeOptions,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<MergePlan>>;
 
     /// The unmerge of the space `selector` names.
@@ -462,10 +462,7 @@ pub trait Approvals: Send + Sync {
 #[interface]
 pub trait Scope: Send + Sync {
     /// The spaces `caller`'s scope reaches, every space for the user.
-    fn visible_spaces<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>>;
+    fn visible_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>>;
 
     /// Refuse `caller` unless `space` names a space below its own, which
     /// it then names by ID; `refusal` says why otherwise.
@@ -477,10 +474,7 @@ pub trait Scope: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 
     /// The queue entries `caller`'s scope reaches, every entry for the user.
-    fn reachable_queue<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<QueueEntry>>>;
+    fn reachable_queue<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<QueueEntry>>>;
 }
 
 /// The permissions a caller gives the agents it starts.
@@ -490,7 +484,7 @@ pub trait Permissions: Send + Sync {
     /// `space` beyond what its own space holds.
     fn ensure_change_held<'a>(
         &'a self,
-        giver: Option<&'a Caller>,
+        giver: &'a Caller,
         space: &'a Space,
         change: &'a PermissionChange,
         repository: Option<&'a RepositoryId>,
@@ -500,7 +494,7 @@ pub trait Permissions: Send + Sync {
     /// `mode` and `given` permissions exceed what its own space holds.
     fn ensure_agent_held<'a>(
         &'a self,
-        giver: Option<&'a Caller>,
+        giver: &'a Caller,
         space: &'a SpaceSelector,
         mode: &'a ModeName,
         given: &'a PermissionsConfig,
@@ -589,7 +583,7 @@ pub trait Links: Send + Sync {
         kind: LinkKind,
         item: &'a ItemInput,
         relation: Relation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>>;
 }
 

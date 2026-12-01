@@ -16,7 +16,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: PermissionMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         PermissionMethod::LaunchPermissions {
@@ -33,7 +33,7 @@ pub(super) async fn handle(
             )
         }
         PermissionMethod::HeldPermissions { repository } => {
-            let caller = caller.context("the user holds every permission")?;
+            let caller = caller.scoped().context("the user holds every permission")?;
             let repository = match repository {
                 Some(repository) => Some(manager.repositories.repository(repository).await?.id),
                 None => None,

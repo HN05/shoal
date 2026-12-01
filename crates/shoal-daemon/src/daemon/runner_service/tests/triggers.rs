@@ -79,7 +79,7 @@ async fn a_scoped_run_follows_the_triggers_permission() {
 
     // The built-in modes propose it: an approval request, and no run.
     let error = (manager.runner)
-        .run_trigger(&daemon, context(), "check", None, Some(&caller))
+        .run_trigger(&daemon, context(), "check", None, &caller)
         .await
         .unwrap_err();
     assert!(error.downcast_ref::<Undecided>().is_some(), "{error:#}");
@@ -90,7 +90,7 @@ async fn a_scoped_run_follows_the_triggers_permission() {
         .await
         .unwrap();
     let fired = (manager.runner)
-        .run_trigger(&daemon, context(), "check", None, Some(&caller))
+        .run_trigger(&daemon, context(), "check", None, &caller)
         .await
         .unwrap();
     let [Fired::Ran { run }] = &fired[..] else {

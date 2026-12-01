@@ -56,7 +56,7 @@ use crate::protocol::Operation;
 pub(super) async fn operation(
     server: &Server,
     operation: Operation,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     // Looked up first, so a request that ran is never reported failed.
@@ -76,7 +76,7 @@ pub(super) async fn operation(
 pub(super) async fn handle(
     server: &Server,
     operation: Operation,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     let check = (operation.target_check(), operation.target());

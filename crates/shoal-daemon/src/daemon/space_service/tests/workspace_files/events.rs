@@ -1,4 +1,5 @@
 use super::{Attacher, FileSource, chat, workspace};
+use crate::daemon::scope::Caller;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::{
     daemon::{Manager, test_support::manager},
@@ -58,7 +59,7 @@ async fn every_route_records_one_added_event_per_file() {
             .coordination
             .send_space_message(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&workspace.id),
                 "See".into(),
                 vec![log.clone().into(), shot.clone().into()],

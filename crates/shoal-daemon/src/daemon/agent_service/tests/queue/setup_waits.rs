@@ -1,4 +1,5 @@
 use crate::daemon::agent_service::tests::queue::{create, limit_globally, queued_in, register};
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::{Manager, test_support::manager},
     model::{QueueEntry, QueueRequest, Repository, Workspace},
@@ -64,7 +65,7 @@ async fn a_start_whose_setup_failed_keeps_its_entry_while_its_preparation_runs()
     };
     let operation = manager
         .spaces
-        .start_operation(spec, None, None)
+        .start_operation(spec, None, Caller::user())
         .await
         .unwrap();
     let _worker = crate::daemon::operations::fake::take(&operation);

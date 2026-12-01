@@ -49,7 +49,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         import: &PackageImport,
         input: PackageInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ImportedPackage> {
         let package = (self.read_package(daemon, import, input, caller).await)
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
@@ -82,7 +82,9 @@ impl Spaces {
             sessions: None,
             claim: Claim::Move(ticket),
         };
-        let package = (self.read_package(daemon, &import, input, None).await)
+        let package = (self
+            .read_package(daemon, &import, input, Caller::user())
+            .await)
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
         let Package {
             own,
@@ -107,7 +109,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         import: &PackageImport,
         input: PackageInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Package> {
         let (manifest, input) = input.read_manifest().await?;
         let warnings = copy_warnings(&manifest, import.sessions)?;

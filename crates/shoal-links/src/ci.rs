@@ -25,7 +25,7 @@ impl Links {
         item: Option<ItemInput>,
         action: CiAction,
         checks: Vec<String>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<CiActed> {
         for check in &checks {
             validate_check_name(check)?;

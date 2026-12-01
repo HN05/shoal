@@ -1,5 +1,6 @@
 //! What a machine reports to the hub of each of its spaces.
 use crate::log;
+use shoal_daemon_base::callers::Caller;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -63,8 +64,8 @@ impl Hub {
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<HashMap<SpaceId, SpaceSummary>> {
-        let spaces = daemon.spaces().listed_spaces(None).await?;
-        let saved = daemon.saved().saved_summaries(None).await?;
+        let spaces = daemon.spaces().listed_spaces(Caller::user()).await?;
+        let saved = daemon.saved().saved_summaries(Caller::user()).await?;
         let stopped = (saved.iter())
             .filter(|saved| saved.unfinished)
             .map(|saved| saved.space.clone())

@@ -1,5 +1,6 @@
 //! A machine's announcement to the hub that it goes dark, as it sleeps or
 //! shuts down, with the packages of the spaces that changed.
+use shoal_daemon_base::callers::Caller;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
@@ -126,7 +127,7 @@ impl Hub {
     ) -> Result<Vec<Space>> {
         // Before the hub returns this machine's claims.
         self.settle_claims_before_dark(daemon).await;
-        let spaces = daemon.spaces().listed_spaces(None).await?;
+        let spaces = daemon.spaces().listed_spaces(Caller::user()).await?;
         // The hub returns the pooled starts to its pool instead.
         let pooled = self.pooled_here(daemon).await;
         let spaces: Vec<Space> = (spaces.into_iter())

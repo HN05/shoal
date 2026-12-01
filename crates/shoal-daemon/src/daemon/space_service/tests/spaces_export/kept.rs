@@ -2,6 +2,7 @@
 //! running while its package is written, and another machine continues it
 //! from the package under its ID; the machine then retires its copy.
 use super::transfer::{exporter, importer};
+use crate::daemon::scope::Caller;
 use crate::reviews::ReviewTarget;
 use crate::{
     daemon::{restore::PackageInput, test_support},
@@ -42,7 +43,7 @@ async fn another_machine_continues_a_kept_package_under_its_id() {
     let input = PackageInput::File(file);
     let imported = importing
         .spaces
-        .import_package(&*importing, &import, input, None)
+        .import_package(&*importing, &import, input, Caller::user())
         .await
         .unwrap();
     assert_eq!(imported.restored.id(), &plan.id);
@@ -90,9 +91,12 @@ async fn a_kept_package_carries_a_workspace_s_queued_review() {
         sessions: None,
         claim: crate::transfer::Claim::Plain,
     };
-    (importing
-        .spaces
-        .import_package(&*importing, &import, PackageInput::File(file), None))
+    (importing.spaces.import_package(
+        &*importing,
+        &import,
+        PackageInput::File(file),
+        Caller::user(),
+    ))
     .await
     .unwrap();
     let queued = importing.reviews.pending(&fix.id).await.unwrap().unwrap();

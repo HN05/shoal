@@ -23,7 +23,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: QueueMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     if let Some(machine) = entry_elsewhere(manager, &method).await? {
         return on_entry_machine(manager, &machine, method, caller).await;
@@ -162,7 +162,7 @@ async fn on_entry_machine(
     manager: &Manager,
     machine: &Member,
     method: QueueMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     ensure!(
         !matches!(method, QueueMethod::QueueStart { here: true, .. }),

@@ -16,7 +16,7 @@ impl Spaces {
         &self,
         mut spec: OperationSpec,
         env: Option<BTreeMap<String, String>>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<String> {
         let unmerge = matches!(spec, OperationSpec::Unmerge { .. });
         let selector = (spec.workspace_mut())

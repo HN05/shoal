@@ -1,5 +1,6 @@
 //! A daemon serving the protocol on the socket of a temporary state
 //! directory, for tests that connect to it the way the CLI and apps do.
+use crate::daemon::scope::Caller;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
     sync::Arc,
@@ -96,7 +97,7 @@ impl TestDaemon {
     /// Record a worker's `report` of operation `id`, as its request from
     /// the user does.
     pub async fn report_operation(&self, id: &str, report: Report) {
-        super::requests::operations::entries::report(&self.manager, id, report, None)
+        super::requests::operations::entries::report(&self.manager, id, report, Caller::user())
             .await
             .unwrap();
     }
@@ -112,7 +113,7 @@ impl TestDaemon {
                 workspace.id.as_str(),
                 None,
                 kind,
-                None,
+                Caller::user(),
                 Some(launch),
             )
             .await

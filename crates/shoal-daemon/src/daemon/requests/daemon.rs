@@ -26,7 +26,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     server: &Server,
     method: DaemonMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         DaemonMethod::Status => Body::Status(status(server).await?),
@@ -74,7 +74,7 @@ impl Scoped for ExitRequest {
         let action = Action::new(PermissionKey::Daemon, exit_command(self));
         manager
             .coordination
-            .authorize_action(manager, Some(caller), action)
+            .authorize_action(manager, caller, action)
             .await?;
         Ok(None)
     }

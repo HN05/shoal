@@ -39,7 +39,7 @@ impl Links {
         selector: &SpaceSelector,
         options: PullOptions,
         push_held: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenOutcome> {
         let proposer = proposer(daemon, caller).await;
         // Cleanup claims the workspace's items, so it cannot remove the
@@ -146,7 +146,7 @@ impl Links {
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let workspace = daemon.spaces().workspace(selector).await?;
         let Some(branch) = workspace.branch().cloned() else {
@@ -246,9 +246,9 @@ impl Links {
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<bool> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return Ok(false);
         };
         let permissions = daemon

@@ -96,9 +96,7 @@ async fn a_workspace_process_refreshes_a_copy_only_from_a_source_it_reaches() {
     add_commit(&source.path, "later");
     let own = super::caller(&copy.id, "agent");
 
-    let refused = (f.refresh_as(&copy, Some(&own)).await)
-        .unwrap_err()
-        .to_string();
+    let refused = (f.refresh_as(&copy, &own).await).unwrap_err().to_string();
     assert!(refused.contains("outside this one's scope"), "{refused}");
     assert!(!f.refresh(&copy).await.unwrap().up_to_date);
 }

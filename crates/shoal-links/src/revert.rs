@@ -30,7 +30,7 @@ impl Links {
         selector: &SpaceSelector,
         input: Option<ItemInput>,
         options: PullOptions,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<OpenOutcome> {
         ensure!(
             options.base.is_none(),
@@ -49,7 +49,7 @@ impl Links {
             );
         }
         let settings = daemon.settings().acting_settings(&space).await?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let permissions = daemon
                 .permissions()
                 .caller_permissions(caller, Some(space.repository_id()))

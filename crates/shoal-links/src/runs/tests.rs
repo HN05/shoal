@@ -73,9 +73,15 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
         limit: 20,
     };
 
-    let listed = (links.list_ci_runs(&daemon, &target, RunsOf::EveryBranch, filter, None))
-        .await
-        .unwrap();
+    let listed = (links.list_ci_runs(
+        &daemon,
+        &target,
+        RunsOf::EveryBranch,
+        filter,
+        Caller::user(),
+    ))
+    .await
+    .unwrap();
 
     assert!(listed.is_empty());
     let lines: Vec<_> = server.received().into_iter().map(|r| r.line).collect();

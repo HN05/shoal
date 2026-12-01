@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_links::pull_head::{PullHead, pull_head};
 use shoal_protocol::{model::Actor, space_names::SpaceSelector};
 
@@ -155,7 +156,13 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
     for context in contexts {
         let error = manager
             .links
-            .open_issue(&*manager, &context.into(), issue.clone(), false, None)
+            .open_issue(
+                &*manager,
+                &context.into(),
+                issue.clone(),
+                false,
+                Caller::user(),
+            )
             .await
             .unwrap_err();
         assert!(
@@ -170,7 +177,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
             &SpaceSelector::id(&workspace.id),
             PullOptions::default(),
             false,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();

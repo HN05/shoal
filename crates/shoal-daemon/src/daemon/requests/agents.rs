@@ -22,7 +22,7 @@ use shoal_protocol::{executions::FailedTurn, space_names::SpaceSelector};
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: AgentMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         AgentMethod::AwaitAgentWake {
@@ -264,7 +264,11 @@ pub(super) async fn handle(
         AgentMethod::AgentSession { space } => Body::AgentSession(
             manager
                 .agents
-                .agent_session(&**manager, &space, caller.and_then(Caller::execution_id))
+                .agent_session(
+                    &**manager,
+                    &space,
+                    caller.scoped().and_then(Caller::execution_id),
+                )
                 .await?,
         ),
         AgentMethod::GitCredential { host } => {
@@ -429,6 +433,6 @@ impl Scoped for AgentMethod {
 }
 
 /// The tracked execution a report comes from.
-fn execution(caller: Option<&Caller>) -> Option<ExecutionId> {
-    caller.and_then(Caller::execution_id).cloned()
+fn execution(caller: &Caller) -> Option<ExecutionId> {
+    caller.scoped().and_then(Caller::execution_id).cloned()
 }

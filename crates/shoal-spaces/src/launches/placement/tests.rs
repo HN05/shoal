@@ -16,8 +16,8 @@ fn here() -> Launch {
 
 #[test]
 fn the_users_start_is_placed_whether_its_agent_runs_detached_or_in_its_terminal() {
-    assert!(placeable(&Launch::default(), None));
-    assert!(placeable(&here(), None));
+    assert!(placeable(&Launch::default(), Caller::user()));
+    assert!(placeable(&here(), Caller::user()));
 }
 
 #[test]
@@ -26,11 +26,11 @@ fn a_start_whose_caller_cannot_attach_elsewhere_stays_here() {
         needs_this_machine: true,
         ..here()
     };
-    assert!(!placeable(&needs_this_machine, None));
+    assert!(!placeable(&needs_this_machine, Caller::user()));
     let process = Caller::of_space("s1".into());
-    assert!(!placeable(&here(), Some(&process)));
+    assert!(!placeable(&here(), &process));
     // A space's process starts detached children anywhere.
-    assert!(placeable(&Launch::default(), Some(&process)));
+    assert!(placeable(&Launch::default(), &process));
 }
 
 #[test]
@@ -78,12 +78,12 @@ fn a_start_that_needs_this_machine_stays_here_whoever_runs_its_agent() {
         },
     ];
     for launch in needs_this_machine {
-        assert!(!placeable(&launch, None), "{launch:#?}");
+        assert!(!placeable(&launch, Caller::user()), "{launch:#?}");
         let detached = Launch {
             here: false,
             ..launch
         };
-        assert!(!placeable(&detached, None), "{detached:#?}");
+        assert!(!placeable(&detached, Caller::user()), "{detached:#?}");
     }
 }
 

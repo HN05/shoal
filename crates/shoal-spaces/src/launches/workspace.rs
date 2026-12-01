@@ -62,7 +62,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         shape: &Shape,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Placed> {
         let settled = match self.settle_workspace(daemon, launch, true, caller).await? {
             Settling::New(settled) => *settled,
@@ -92,7 +92,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         fetches: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Settling> {
         let state = self.launch_state(daemon, launch, caller).await?;
         let (mut creation, copied) = self.launch_creation(daemon, launch, caller).await?;
@@ -148,7 +148,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(Creation, Option<Repository>)> {
         let Some(copied) = self.launch_copy(daemon, launch, caller).await? else {
             return Ok((named_creation(launch, None), None));

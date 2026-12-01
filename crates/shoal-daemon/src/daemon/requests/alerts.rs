@@ -21,7 +21,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: AlertMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
         AlertMethod::WatchAlerts { keep_unread, after } => {
@@ -59,14 +59,11 @@ pub(super) async fn handle(
                     .await;
             }
             let acting = acting(manager, caller, from).await?;
-            let sent = (manager.coordination.send_alert(
-                &**manager,
-                acting.as_ref(),
-                to,
-                message,
-                attachments,
-            ))
-            .await?;
+            let sent =
+                (manager
+                    .coordination
+                    .send_alert(&**manager, &acting, to, message, attachments))
+                .await?;
             if to_all {
                 manager
                     .agents
@@ -88,13 +85,10 @@ pub(super) async fn handle(
             from,
         } => {
             let acting = acting(manager, caller, from).await?;
-            let withdrawn = manager.coordination.withdraw_alert(
-                &**manager,
-                acting.as_ref(),
-                space.as_ref(),
-                id,
-                shown,
-            );
+            let withdrawn =
+                manager
+                    .coordination
+                    .withdraw_alert(&**manager, &acting, space.as_ref(), id, shown);
             Body::Alert(withdrawn.await?)
         }
         AlertMethod::MarkAlertsRead {
@@ -156,7 +150,7 @@ impl Scoped for AlertMethod {
             | AlertMethod::WatchAlerts { .. } => {
                 manager
                     .coordination
-                    .authorize_action(manager, Some(caller), users_alerts())
+                    .authorize_action(manager, caller, users_alerts())
                     .await?;
                 None
             }

@@ -1,6 +1,7 @@
 //! Conflicts between the branches of a repository's unfinished workspaces,
 //! which tell that work as soon as it collides. See `docs/design/git.md`
 //! (Conflicts between spaces).
+use crate::scope::Caller;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -121,15 +122,15 @@ impl Pass {
     /// The other machines' unfinished workspaces, as the hub's directory
     /// lists them; none without a hub or while it cannot be reached.
     async fn elsewhere(&self, daemon: &dyn Daemon) -> &[Listed] {
-        let listed = self
-            .elsewhere
-            .get_or_init(async || match daemon.hub().hub_view(None).await {
+        let listed = self.elsewhere.get_or_init(async || {
+            match daemon.hub().hub_view(Caller::user()).await {
                 Ok(view) => Some(sides::listed(view)),
                 Err(error) => {
                     log!("conflicts between spaces check this machine's alone: {error:#}");
                     None
                 }
-            });
+            }
+        });
         listed.await.as_deref().unwrap_or_default()
     }
 

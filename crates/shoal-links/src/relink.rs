@@ -28,7 +28,7 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
         links: &SpaceLinks,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Vec<String> {
         let mut warnings = Vec::new();
         let actor = caller.actor();
@@ -66,9 +66,9 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
         links: &SpaceLinks,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Vec<String> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.scoped() else {
             return match self.record_items(id, recorded(links)).await {
                 Ok(()) => Vec::new(),
                 Err(error) => vec![format!("cannot link opened and related items: {error:#}")],
@@ -85,7 +85,7 @@ impl Links {
                 relation,
                 item.title,
                 Claim::Shared,
-                Some(caller),
+                caller,
             );
             if let Err(error) = linked.await {
                 warnings.push(format!("cannot link {}: {error:#}", item.url));

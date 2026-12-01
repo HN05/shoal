@@ -44,7 +44,7 @@ impl OpenItemFollows {
             return Ok(Self::default());
         }
         let registered = (manager.coordination)
-            .visible_repositories(&**manager, None)
+            .visible_repositories(&**manager, Caller::user())
             .await?;
         let mut follows = Vec::new();
         for id in repositories {
@@ -100,7 +100,7 @@ impl OpenItemFollows {
     pub(super) async fn records(
         &self,
         manager: &Manager,
-        caller: Option<&Caller>,
+        caller: &Caller,
         spaces: &[Space],
     ) -> Result<Vec<Record>> {
         let entries = manager.coordination.visible_queue(manager).await?;
@@ -109,7 +109,7 @@ impl OpenItemFollows {
             queued: manager.agents.queued_items().await?,
             entries: &entries,
             blocking: manager.spaces.blocking_items().await?,
-            every_space: caller.is_none(),
+            every_space: caller.scoped().is_none(),
         };
         Ok(records(&self.current(), &state))
     }

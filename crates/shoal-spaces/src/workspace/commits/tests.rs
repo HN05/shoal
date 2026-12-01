@@ -1,4 +1,5 @@
 use crate::forge::numbers::PullNumber;
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::time::UnixTime;
 use shoal_core::test_support::{commit, git, repository};
@@ -24,7 +25,7 @@ async fn create(
         .create_commit_workspace(
             &**manager,
             repo.into(),
-            (parent.cloned(), None),
+            (parent.cloned(), Caller::user()),
             start,
             Default::default(),
         )
@@ -379,7 +380,7 @@ async fn a_prs_workspace_is_reused_and_moved_to_its_new_head_unless_it_has_work(
                 base: Some("refs/remotes/origin/main".into()),
             },
             Default::default(),
-            None,
+            Caller::user(),
         )
     };
     let first = push_head("first");
@@ -525,7 +526,7 @@ async fn reopening_a_prs_workspace_records_the_prs_base() {
                 base: base.map(str::to_owned),
             },
             Default::default(),
-            None,
+            Caller::user(),
         )
     };
     let opened = open(None).await.unwrap();
@@ -585,7 +586,7 @@ async fn a_restored_prs_workspace_drops_a_base_that_is_gone() {
                 base: Some("refs/remotes/origin/release".into()),
             },
             Default::default(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

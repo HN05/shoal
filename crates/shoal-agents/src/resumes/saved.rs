@@ -19,7 +19,7 @@ impl Agents {
     pub(super) async fn restore_saved(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         space: &Space,
         resume: AgentResume,
     ) -> Result<ResumeOutcome> {

@@ -197,7 +197,7 @@ impl Files for Manager {
         source: FileSource,
         message: &'a str,
         files: Vec<NewFile>,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Attaching>> {
         Box::pin(async move {
             let (space, attacher) = (
@@ -219,7 +219,7 @@ impl Files for Manager {
         space: Space,
         alert: NewAlert,
         attachments: Vec<NewFile>,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(async move {
             let (id, text) = (space.id.clone(), alert.message.clone());
@@ -298,7 +298,7 @@ impl Callers for Manager {
 }
 
 impl Hub for Manager {
-    fn vouched_caller(&self, token: &ScopeToken) -> Option<Option<Caller>> {
+    fn vouched_caller(&self, token: &ScopeToken) -> Option<Caller> {
         self.hub.vouched_caller(token)
     }
 
@@ -364,7 +364,7 @@ impl Relay for Manager {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(self.hub.ask_machine(self, machine, operation, caller))
     }
@@ -373,7 +373,7 @@ impl Relay for Manager {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(
             self.hub
@@ -406,7 +406,7 @@ impl Relay for Manager {
         &'a self,
         machine: &'a MemberId,
         operation: Operation,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Box::pin(self.hub.ask_member(self, machine, operation, caller))
     }

@@ -17,7 +17,7 @@ impl Links {
         target: &RepoTarget,
         kind: ItemKind,
         search: &Search,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<Item>> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge

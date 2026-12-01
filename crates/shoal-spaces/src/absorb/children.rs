@@ -29,7 +29,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         parties: &Parties,
         folded: &Folded,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<SpaceRef>> {
         let account = self.forges.account(caller.actor());
         // Base changes claim these items, so the stack stays as planned.

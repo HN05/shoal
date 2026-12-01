@@ -25,7 +25,7 @@ fn conversion() -> WorkspaceConversion {
 }
 
 /// The refusal of converting the space `selector` names for `caller`.
-async fn refusal(manager: &Fixture, selector: SpaceSelector, caller: Option<&Caller>) -> String {
+async fn refusal(manager: &Fixture, selector: SpaceSelector, caller: &Caller) -> String {
     let refused = manager
         .spaces
         .convert_to_workspace(&manager.daemon(), &selector, conversion(), None, caller)
@@ -44,7 +44,7 @@ async fn a_workspace_is_a_workspace_already() {
         .await
         .unwrap();
 
-    let refused = refusal(&manager, SpaceSelector::id(&workspace.id), None).await;
+    let refused = refusal(&manager, SpaceSelector::id(&workspace.id), Caller::user()).await;
 
     assert!(refused.contains("is a workspace already"), "{refused}");
 }
@@ -67,7 +67,7 @@ async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
             &SpaceSelector::id(&talk.id),
             conversion,
             None,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();

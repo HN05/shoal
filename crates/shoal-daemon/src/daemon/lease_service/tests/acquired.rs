@@ -85,7 +85,7 @@ impl Fixture {
     }
 
     /// Acquire a permit of the pool `lock` named `name` as `caller`.
-    pub(super) async fn acquire(&self, name: &str, caller: Option<&Caller>) {
+    pub(super) async fn acquire(&self, name: &str, caller: &Caller) {
         let request = ResourceRequest {
             mode: None,
             kind: None,
@@ -172,8 +172,8 @@ async fn an_agents_permit_is_its_spaces_agents_and_the_users_the_users() {
     let fixture = Fixture::new(POOL).await;
     let (_, caller) = fixture.agent().await;
 
-    fixture.acquire("agent", Some(&caller)).await;
-    fixture.acquire("user", None).await;
+    fixture.acquire("agent", &caller).await;
+    fixture.acquire("user", Caller::user()).await;
 
     let agent = fixture.its_agent();
     assert_eq!(
@@ -229,8 +229,8 @@ impl Fixture {
 async fn an_agents_leases_end_when_it_quits_and_the_users_stay() {
     let fixture = Fixture::new(POOL).await;
     let (execution_id, caller) = fixture.agent().await;
-    fixture.acquire("agent", Some(&caller)).await;
-    fixture.acquire("user", None).await;
+    fixture.acquire("agent", &caller).await;
+    fixture.acquire("user", Caller::user()).await;
     fixture.lease_simulator("agent", fixture.its_agent()).await;
     fixture.lease_simulator("user", Acquirer::User).await;
 
@@ -250,7 +250,7 @@ async fn an_agents_leases_end_when_it_quits_and_the_users_stay() {
 async fn an_asleep_agent_keeps_its_leases_until_its_restore_is_cancelled() {
     let fixture = Fixture::new(POOL).await;
     let (asleep, caller) = fixture.agent().await;
-    fixture.acquire("permit", Some(&caller)).await;
+    fixture.acquire("permit", &caller).await;
     fixture.lease_simulator("sim", fixture.its_agent()).await;
 
     fixture.sleep(&asleep).await;
@@ -285,9 +285,9 @@ async fn an_asleep_agent_keeps_its_leases_until_its_restore_is_cancelled() {
 async fn the_users_acquire_keeps_an_agents_permit_past_its_exit() {
     let fixture = Fixture::new(POOL).await;
     let (execution_id, caller) = fixture.agent().await;
-    fixture.acquire("shared", Some(&caller)).await;
+    fixture.acquire("shared", &caller).await;
 
-    fixture.acquire("shared", None).await;
+    fixture.acquire("shared", Caller::user()).await;
     fixture
         .manager
         .agents
@@ -309,7 +309,7 @@ async fn leases_of_ended_agents_are_released_and_running_ones_kept() {
         fixture.workspace.id.as_str(),
         None,
         crate::daemon::executions::ExecutionKind::Command,
-        None,
+        Caller::user(),
     );
     let demo = demo.await.unwrap().plan.id;
     let ended = Acquirer::Agent {
@@ -358,7 +358,7 @@ impl Fixture {
             self.workspace.id.as_str(),
             None,
             kind,
-            Some(caller),
+            caller,
             Some(launch),
         );
         let started = started.await.unwrap();
@@ -422,7 +422,7 @@ async fn a_demos_command_acquires_for_the_demo() {
     let (_, caller) = fixture.agent().await;
     let (demo, demo_caller) = fixture.simulator_demo("app", "DEMO", &caller).await;
 
-    fixture.acquire("demo", Some(&demo_caller)).await;
+    fixture.acquire("demo", &demo_caller).await;
 
     let demo = Acquirer::Demo { execution_id: demo };
     assert_eq!(fixture.permits().await, [permit("demo", &demo)]);
@@ -434,7 +434,7 @@ async fn a_demos_command_acquires_for_the_demo() {
 async fn an_agent_ending_during_a_stop_releases_its_leases_once_the_stop_ends() {
     let fixture = Fixture::new(POOL).await;
     let (execution_id, caller) = fixture.agent().await;
-    fixture.acquire("agent", Some(&caller)).await;
+    fixture.acquire("agent", &caller).await;
     let manager = &fixture.manager;
     let stopping = crate::state::WorkspaceState::Stopping;
     let reserved = (manager
@@ -467,7 +467,7 @@ async fn an_agent_ending_during_a_stop_releases_its_leases_once_the_stop_ends() 
 async fn a_release_a_busy_resource_operation_holds_off_waits_for_the_next_pass() {
     let fixture = Fixture::new(POOL).await;
     let (execution_id, caller) = fixture.agent().await;
-    fixture.acquire("agent", Some(&caller)).await;
+    fixture.acquire("agent", &caller).await;
     let manager = &fixture.manager;
     let hook = crate::daemon::claims::ClaimMode::Exclusive;
     let hook = (manager.claims).space_resources([&fixture.workspace.id], hook);
@@ -525,7 +525,7 @@ async fn a_simulator_release_a_lifecycle_operation_holds_off_waits() {
 async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
     let fixture = Fixture::new(POOL).await;
     let (execution_id, caller) = fixture.agent().await;
-    fixture.acquire("agent", Some(&caller)).await;
+    fixture.acquire("agent", &caller).await;
     fixture.lease_simulator("agent", fixture.its_agent()).await;
     let manager = &fixture.manager;
     let id = fixture.workspace.id.clone();

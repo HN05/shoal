@@ -1,5 +1,6 @@
 //! A machine's side of its hand-over as its user walks away or pauses it,
 //! or as it sleeps once they walked away.
+use shoal_daemon_base::callers::Caller;
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -65,7 +66,7 @@ impl Hub {
         if !hands_over && leaving == Leaving::Away {
             return None;
         }
-        let spaces = match daemon.spaces().listed_spaces(None).await {
+        let spaces = match daemon.spaces().listed_spaces(Caller::user()).await {
             Ok(spaces) => spaces,
             Err(error) => {
                 log!("hub: could not list the spaces to hand over: {error:#}");

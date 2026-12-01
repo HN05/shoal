@@ -5,6 +5,7 @@ use crate::overload::Pressure;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
 use crate::time::UnixTime;
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{executions::TrackedAgent, space_names::SpaceSelector};
 use shoal_schedule::stopping::Stop;
@@ -115,7 +116,7 @@ async fn agent_in(
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

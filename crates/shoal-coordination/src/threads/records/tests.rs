@@ -26,7 +26,7 @@ async fn space_number(fixture: &Fixture, id: i64) -> Option<Option<u32>> {
 #[tokio::test]
 async fn a_space_s_threads_follow_its_number_and_lose_it_with_none() {
     let tree = tree().await;
-    let thread = open(&tree.fixture, Some(&caller(&tree.child)), None).await;
+    let thread = open(&tree.fixture, &caller(&tree.child), None).await;
     for (number, numbered) in [(40, Some(40)), (0, None)] {
         let space = tree.child.id.clone();
         tree.fixture
@@ -41,8 +41,8 @@ async fn a_space_s_threads_follow_its_number_and_lose_it_with_none() {
 #[tokio::test]
 async fn forgetting_a_space_deletes_its_threads_alone() {
     let tree = tree().await;
-    let forgotten = open(&tree.fixture, Some(&caller(&tree.child)), None).await;
-    let kept = open(&tree.fixture, Some(&caller(&tree.sibling)), None).await;
+    let forgotten = open(&tree.fixture, &caller(&tree.child), None).await;
+    let kept = open(&tree.fixture, &caller(&tree.sibling), None).await;
     let space = tree.child.id.clone();
     tree.fixture
         .store()

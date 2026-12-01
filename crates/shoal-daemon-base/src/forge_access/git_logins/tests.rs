@@ -31,15 +31,15 @@ async fn only_scoped_callers_get_the_agent_token_of_a_host_with_one() {
     };
 
     let scoped = access
-        .agent_git_credential(Some(&caller), "git.example.com")
+        .agent_git_credential(&caller, "git.example.com")
         .await
         .unwrap();
     let unscoped = access
-        .agent_git_credential(None, "git.example.com")
+        .agent_git_credential(Caller::user(), "git.example.com")
         .await
         .unwrap();
     let user_token_only = access
-        .agent_git_credential(Some(&caller), "code.example.com")
+        .agent_git_credential(&caller, "code.example.com")
         .await
         .unwrap();
 

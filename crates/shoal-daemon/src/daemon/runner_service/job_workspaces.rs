@@ -1,5 +1,6 @@
 //! What the runner's claims need of the daemon's workspaces and leases.
 
+use crate::daemon::scope::Caller;
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -79,7 +80,11 @@ impl Leases for Manager {
                 queue: false,
             };
             let selector = SpaceSelector::id(id);
-            match (self.leases.acquire_resource(self, &selector, request, None)).await? {
+            match (self
+                .leases
+                .acquire_resource(self, &selector, request, Caller::user()))
+            .await?
+            {
                 Allocation::Granted(_) => Ok(true),
                 Allocation::Busy(_) => Ok(false),
                 Allocation::Approval(_) => {

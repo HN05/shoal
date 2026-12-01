@@ -5,6 +5,7 @@
 //! reader.
 use crate::Spaces;
 use crate::fsutil::off_runtime;
+use crate::scope::Caller;
 use std::{
     fs::File,
     io::Read as _,
@@ -120,7 +121,7 @@ impl Spaces {
             record: Box::new(record),
         };
         self.operations
-            .spawn(space, spec, None, None)
+            .spawn(space, spec, None, Caller::user())
             .await
             .map(drop)
     }

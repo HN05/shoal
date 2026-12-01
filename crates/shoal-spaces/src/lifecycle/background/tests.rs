@@ -1,4 +1,5 @@
 use crate::lifecycle::tests::{fixture, fixture_with_hook, fixture_with_removal_hook};
+use crate::scope::Caller;
 use crate::{
     notifications::AlertKind,
     removal::{NOTHING, UnsavedWork},
@@ -27,7 +28,13 @@ async fn returns_before_the_removal_finishes() {
     let selector = SpaceSelector::id(&workspace.id);
     manager
         .spaces
-        .start_removal(&manager.daemon(), &selector, NOTHING.clone(), None, true)
+        .start_removal(
+            &manager.daemon(),
+            &selector,
+            NOTHING.clone(),
+            Caller::user(),
+            true,
+        )
         .await
         .unwrap();
     let reserved = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
@@ -47,7 +54,13 @@ async fn refuses_unconfirmed_work_before_returning() {
     let selector = SpaceSelector::id(&workspace.id);
     let error = manager
         .spaces
-        .start_removal(&manager.daemon(), &selector, NOTHING.clone(), None, true)
+        .start_removal(
+            &manager.daemon(),
+            &selector,
+            NOTHING.clone(),
+            Caller::user(),
+            true,
+        )
         .await
         .unwrap_err();
     assert!(
@@ -59,7 +72,13 @@ async fn refuses_unconfirmed_work_before_returning() {
 
     manager
         .spaces
-        .start_removal(&manager.daemon(), &selector, everything(), None, true)
+        .start_removal(
+            &manager.daemon(),
+            &selector,
+            everything(),
+            Caller::user(),
+            true,
+        )
         .await
         .unwrap();
     drop(manager.gates.quiesce().await);
@@ -72,7 +91,13 @@ async fn a_failure_retains_the_workspace_and_tells_the_user() {
     let selector = SpaceSelector::id(&workspace.id);
     manager
         .spaces
-        .start_removal(&manager.daemon(), &selector, NOTHING.clone(), None, true)
+        .start_removal(
+            &manager.daemon(),
+            &selector,
+            NOTHING.clone(),
+            Caller::user(),
+            true,
+        )
         .await
         .unwrap();
     drop(manager.gates.quiesce().await);

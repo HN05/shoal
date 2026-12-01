@@ -24,7 +24,7 @@ async fn a_space_here_is_located_here_and_one_outside_the_caller_s_scope_is_not(
     let selector = SpaceSelector::id(&other.id);
     let located = manager
         .spaces
-        .locate_space(&**manager, None, &selector)
+        .locate_space(&**manager, Caller::user(), &selector)
         .await
         .unwrap();
     assert!(matches!(&located, Located::Here(space) if space.id == other.id));
@@ -32,7 +32,7 @@ async fn a_space_here_is_located_here_and_one_outside_the_caller_s_scope_is_not(
     let caller = Caller::of_space(own.id.clone());
     let refused = manager
         .spaces
-        .locate_space(&**manager, Some(&caller), &selector)
+        .locate_space(&**manager, &caller, &selector)
         .await;
     assert_eq!(Reason::of(&refused.unwrap_err()), Some(Reason::NotFound));
 }
@@ -41,7 +41,10 @@ async fn a_space_here_is_located_here_and_one_outside_the_caller_s_scope_is_not(
 async fn a_space_no_machine_has_is_refused_as_not_found() {
     let manager = Fixture::new().await;
     let unknown = SpaceSelector::Number(99.into());
-    let refused = manager.spaces.locate_space(&*manager, None, &unknown).await;
+    let refused = manager
+        .spaces
+        .locate_space(&*manager, Caller::user(), &unknown)
+        .await;
     assert_eq!(Reason::of(&refused.unwrap_err()), Some(Reason::NotFound));
 }
 
@@ -68,13 +71,13 @@ async fn a_stop_s_selection_takes_the_spaces_below_after_the_one_above_only_when
     ];
     let alone = manager
         .spaces
-        .select_spaces(&**manager, None, &twice, &[], false)
+        .select_spaces(&**manager, Caller::user(), &twice, &[], false)
         .await
         .unwrap();
     assert_eq!(ids(alone), std::slice::from_ref(&top.id));
     let tree = manager
         .spaces
-        .select_spaces(&**manager, None, &selected, &[], true)
+        .select_spaces(&**manager, Caller::user(), &selected, &[], true)
         .await
         .unwrap();
     assert_eq!(ids(tree), [top.id.clone(), child.id.clone()]);
@@ -91,7 +94,7 @@ async fn a_chat_in_a_worktree_reaches_neither_its_workspace_nor_itself_on_its_ma
     let caller = Caller::of_space(chat.id.clone());
     let reached = manager
         .spaces
-        .reached_here(&**manager, Some(&caller))
+        .reached_here(&**manager, &caller)
         .await
         .unwrap();
     let ids: Vec<_> = (reached.iter())
@@ -110,7 +113,7 @@ async fn this_machine_s_spaces_need_no_hub() {
     let this = [shoal_protocol::hub::MachineSelector::This];
     let selected = manager
         .spaces
-        .select_spaces(&**manager, None, &[], &this, false)
+        .select_spaces(&**manager, Caller::user(), &[], &this, false)
         .await
         .unwrap();
     assert!(

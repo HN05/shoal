@@ -10,10 +10,7 @@ use crate::daemon::Saved;
 pub(super) struct NothingSaved;
 
 impl Saved for NothingSaved {
-    fn saved_summaries<'a>(
-        &'a self,
-        _: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<SavedSummary>>> {
+    fn saved_summaries<'a>(&'a self, _: &'a Caller) -> BoxFuture<'a, Result<Vec<SavedSummary>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }

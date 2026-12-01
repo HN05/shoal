@@ -75,8 +75,7 @@ pub trait Spaces: Send + Sync {
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 
     /// The spaces `caller` lists, every space for the user.
-    fn listed_spaces<'a>(&'a self, caller: Option<&'a Caller>)
-    -> BoxFuture<'a, Result<Vec<Space>>>;
+    fn listed_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>>;
 
     /// The spaces at and below `root`, or every space without one.
     fn spaces_within<'a>(&'a self, root: Option<&'a SpaceId>) -> BoxFuture<'a, Result<Vec<Space>>>;
@@ -122,10 +121,7 @@ pub trait Signals: Send + Sync {
 #[interface]
 pub trait Scopes: Send + Sync {
     /// The space whose tree `caller`'s scope covers, none for the user.
-    fn reach_root<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Option<SpaceId>>>;
+    fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 }
 
 /// The agents of this machine.
@@ -290,7 +286,7 @@ pub trait Saved: Send + Sync {
     /// The stopped work `caller` sees.
     fn saved_summaries<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<SavedSummary>>>;
 }
 

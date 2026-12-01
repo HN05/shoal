@@ -2,6 +2,7 @@
 //! space that changed while the machine is intermittent, at once while it
 //! is at risk.
 use rusqlite::Connection;
+use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::{
     claims::{Claim, ClaimKind},
     slow_record,
@@ -153,7 +154,7 @@ impl Hub {
         every_space: bool,
         turns: &mut HashMap<SpaceId, UnixTime>,
     ) -> Result<Vec<Space>> {
-        let spaces = daemon.spaces().listed_spaces(None).await?;
+        let spaces = daemon.spaces().listed_spaces(Caller::user()).await?;
         Ok((spaces.into_iter())
             .filter(packageable)
             .filter(|space| {

@@ -8,20 +8,17 @@ use super::super::{Manager, scope::Caller};
 
 /// Who acts: a scoped caller, or the user acting as the space `from`
 /// names, as a session in it that Shoal did not start does, or else the
-/// user.
+/// user at space 0.
 pub(super) async fn acting(
     manager: &Manager,
-    caller: Option<&Caller>,
+    caller: &Caller,
     from: Option<SpaceSelector>,
-) -> Result<Option<Caller>> {
-    if let Some(caller) = caller {
-        return Ok(Some(caller.clone()));
-    }
-    let Some(from) = from else {
-        return Ok(None);
+) -> Result<Caller> {
+    let (None, Some(from)) = (caller.scoped(), from) else {
+        return Ok(caller.clone());
     };
     // One the hub lists on another machine, as the chat of a request that
     // machine forwarded here, which only it has.
     let id = manager.spaces.space_id_anywhere(manager, &from).await?;
-    Ok(Some(Caller::of_space(id)))
+    Ok(Caller::of_space(id))
 }

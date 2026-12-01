@@ -80,7 +80,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         recorded: &Recorded,
         issue: Option<StartIssue>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<String>> {
         let Some(StartIssue {
             url, title, claim, ..

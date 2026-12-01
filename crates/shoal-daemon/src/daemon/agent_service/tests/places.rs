@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::{
         executions::ExecutionKind,
@@ -30,7 +31,7 @@ async fn an_execution_reports_where_it_runs() -> Result<()> {
             &SpaceSelector::id(&workspace.id),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
             crate::daemon::executions::ExecutionRequest {
                 place: Some(crate::daemon::places::ExecutionPlace {
                     origin: origin.clone(),

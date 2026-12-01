@@ -24,7 +24,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Launched>> {
         let Some(machine) = self.machine_elsewhere(daemon, launch).await? else {
             launch.machine = None;
@@ -60,12 +60,12 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<SpaceSelector>> {
         let Some(mut copied) = self.launch_copy(daemon, launch, caller).await? else {
             return Ok(None);
         };
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             daemon
                 .coordination()
                 .copy_within(
@@ -94,7 +94,7 @@ impl Spaces {
         (copied, session): (Option<&SpaceSelector>, &AgentSessionId),
         machine: &Member,
         origin: Option<&str>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let forked = copied.or(launch.parent.as_ref()).context(
             "a start that forks a session goes below the space whose agent it forks, or copies its workspace",
@@ -110,7 +110,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         machine: &Member,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
@@ -137,10 +137,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         self.select_launch_spaces(daemon, launch).await?;
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
@@ -191,7 +191,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         machine: &Member,
         launch: Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Launched> {
         let launch = LaunchMethod::Launch {
             launch: Box::new(launch),
@@ -263,7 +263,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let Some(SpaceSelector::Id(parent)) = launch.parent.clone() else {
             return Ok(());
@@ -271,7 +271,7 @@ impl Spaces {
         if !self.inherits_unregistered(daemon, launch).await? {
             return Ok(());
         }
-        if let Some(caller) = caller {
+        if let Some(caller) = caller.scoped() {
             let mut named = launch.parent.clone();
             daemon
                 .coordination()
@@ -305,7 +305,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<String>> {
         let Some(parent) = launch.parent.as_ref() else {
             return Ok(None);
@@ -334,7 +334,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let tracked = self
             .inherited_tracked_config(daemon, launch, caller)
@@ -357,7 +357,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Carried>> {
         let Some(tracked) = self
             .inherited_tracked_config(daemon, launch, caller)
@@ -403,7 +403,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &mut Launch,
         machine: &Member,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Carried> {
         if !self.launch_shape(daemon, launch, caller).await?.repository {
             self.ensure_launches(daemon, launch, machine, None).await?;
@@ -459,7 +459,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         (machine, repository, origin): (&Member, &Repository, &str),
         base: &str,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<(CloneBase, Option<CommitId>)> {
         let path = &repository.path;
         if let Some(base) = crate::git::clone_base::for_clone(path, base).await? {
@@ -485,7 +485,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         (machine, repository, origin): (&Member, &Repository, &str),
         files: &CommitId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let lookup = crate::git::default_branch::DefaultBranchLookup::Cached;
         let branch = crate::git::default_branch::resolve(&repository.path, lookup).await?;
@@ -502,7 +502,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<Repository>> {
         if let Some(named) = named_repository(launch) {
             let repositories = daemon.repositories().all().await?;

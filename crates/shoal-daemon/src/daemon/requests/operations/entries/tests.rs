@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
@@ -82,7 +83,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         .unwrap();
     let id = manager
         .spaces
-        .start_operation(setup(&own), None, Some(&caller))
+        .start_operation(setup(&own), None, &caller)
         .await
         .unwrap();
     // The worker gets a token of its own for the caller's workspace, which
@@ -102,7 +103,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         .unwrap()
         .unwrap();
     assert_eq!(acting.space_id, own.id);
-    let entry = operation(&manager, &id, Some(&caller)).await.unwrap();
+    let entry = operation(&manager, &id, &caller).await.unwrap();
     worker.exit(0);
     until(&entry, |_, ended| ended).await;
     assert!(
@@ -128,7 +129,7 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
     };
     let from_execution = manager
         .spaces
-        .start_operation(setup(&own), None, Some(&ended))
+        .start_operation(setup(&own), None, &ended)
         .await
         .unwrap();
     let worker = fake::take(&from_execution);
@@ -145,16 +146,19 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
     worker.exit(0);
     let theirs = manager
         .spaces
-        .start_operation(setup(&other), None, None)
+        .start_operation(setup(&other), None, Caller::user())
         .await
         .unwrap();
     fake::take(&theirs);
-    let refused = operation(&manager, &theirs, Some(&caller)).await;
+    let refused = operation(&manager, &theirs, &caller).await;
     assert!(
         refused.is_err(),
         "another workspace's operation was followed"
     );
-    let missing = operation(&manager, "missing", None).await.err().unwrap();
+    let missing = operation(&manager, "missing", Caller::user())
+        .await
+        .err()
+        .unwrap();
     assert_eq!(
         crate::refusal::Reason::of(&missing),
         Some(crate::refusal::Reason::NotFound)
@@ -169,23 +173,27 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
     // A move's operation outlives the space it moved away.
     let gone = SpaceId::generate();
     let spec = setup(&other);
-    let id = (manager.operations.spawn(gone.clone(), spec, None, None))
-        .await
-        .unwrap();
+    let id = (manager
+        .operations
+        .spawn(gone.clone(), spec, None, Caller::user()))
+    .await
+    .unwrap();
     fake::take(&id);
     let named = OperationRef::in_space(id.clone(), SpaceSelector::id(&gone));
-    let entry = named_operation(&manager, &named, None).await.unwrap();
+    let entry = named_operation(&manager, &named, Caller::user())
+        .await
+        .unwrap();
     assert_eq!(entry.workspace, gone);
     // Named with another space, it is not that space's.
     let elsewhere = OperationRef::in_space(id, SpaceSelector::id(&other.id));
-    let Err(refused) = named_operation(&manager, &elsewhere, None).await else {
+    let Err(refused) = named_operation(&manager, &elsewhere, Caller::user()).await else {
         panic!("another space's operation was found");
     };
     assert_eq!(Reason::of(&refused), Some(Reason::NotFound), "{refused:#}");
     // One this machine does not run is refused as the absent space's, which
     // that space's machine answers instead.
     let there = OperationRef::in_space("unknown".into(), SpaceSelector::id(&gone));
-    let Err(refused) = named_operation(&manager, &there, None).await else {
+    let Err(refused) = named_operation(&manager, &there, Caller::user()).await else {
         panic!("an unknown operation was found");
     };
     let absent = Refusal::absent_space(&refused);
@@ -217,7 +225,7 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
     let gone = SpaceId::generate();
     let id = manager
         .operations
-        .spawn(gone, setup(&own), None, Some(&starter))
+        .spawn(gone, setup(&own), None, &starter)
         .await
         .unwrap();
     let worker = fake::take(&id);
@@ -228,15 +236,9 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
         .unwrap()
         .unwrap();
 
-    let followed = operation(&manager, &id, Some(&starter)).await;
-    let reported = report(
-        &manager,
-        &id,
-        Report::Step(Step::SetupStarted),
-        Some(&acting),
-    )
-    .await;
-    let refused = operation(&manager, &id, Some(&outsider)).await;
+    let followed = operation(&manager, &id, &starter).await;
+    let reported = report(&manager, &id, Report::Step(Step::SetupStarted), &acting).await;
+    let refused = operation(&manager, &id, &outsider).await;
 
     followed.unwrap();
     reported.unwrap();

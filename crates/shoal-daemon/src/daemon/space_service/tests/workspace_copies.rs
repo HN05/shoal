@@ -1,4 +1,5 @@
 use crate::daemon::Manager;
+use crate::daemon::scope::Caller;
 use crate::daemon::target_checks::Checked;
 use crate::model::Workspace;
 use crate::protocol::CopySource;
@@ -88,14 +89,19 @@ async fn a_copy_takes_a_ready_workspace_s_files_or_any_one_s_checkpoint_even_rem
             &*f.manager,
             copying(None).target_check(),
             copying(None).target(),
-            None,
+            Caller::user(),
         )
         .await;
     assert_eq!(Reason::of(&files.unwrap_err()), Some(Reason::NotReady));
     let kept = copying(Some(checkpoint));
     f.manager
         .spaces
-        .check_target(&*f.manager, kept.target_check(), kept.target(), None)
+        .check_target(
+            &*f.manager,
+            kept.target_check(),
+            kept.target(),
+            Caller::user(),
+        )
         .await
         .unwrap();
 

@@ -24,7 +24,7 @@ impl Links {
         target: &RepoTarget,
         names: &[BranchName],
         force: bool,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<DeletedBranch>> {
         let read = (self.read_branches(daemon, target, Access::Change, caller)).await?;
         let doomed = deletable(daemon, &read, names, force, caller).await?;
@@ -40,7 +40,7 @@ async fn deletable<'a>(
     read: &'a ReadBranches,
     names: &[BranchName],
     force: bool,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Vec<&'a ListedBranch>> {
     let mut doomed: Vec<&ListedBranch> = Vec::new();
     let mut refusals = Vec::new();
@@ -76,7 +76,7 @@ async fn refusal(
     read: &ReadBranches,
     branch: &ListedBranch,
     force: bool,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Option<String>> {
     let name = &branch.branch.name;
     if branch.default {
@@ -91,7 +91,7 @@ async fn refusal(
             "it is the head or base of open PR #{number}; merge or close the PR first"
         )));
     }
-    if let (Some(space), Some(caller)) = (&branch.space, caller)
+    if let (Some(space), Some(caller)) = (&branch.space, caller.scoped())
         && space.state == SpaceWork::Active
         && !daemon.scope().reaches(caller, &space.id).await?
     {
@@ -121,9 +121,9 @@ async fn authorize_deletions(
     daemon: &dyn Daemon,
     read: &ReadBranches,
     doomed: &[&ListedBranch],
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<()> {
-    let Some(caller) = caller else {
+    let Some(caller) = caller.scoped() else {
         return Ok(());
     };
     let repository = read.checkout.as_ref().map(|checkout| checkout.id.clone());
@@ -136,7 +136,7 @@ async fn authorize_deletions(
         .collect();
     daemon
         .permissions()
-        .authorize_actions(Some(caller), actions)
+        .authorize_actions(caller, actions)
         .await
 }
 

@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, SpaceChoice, StartTarget};
 use shoal_protocol::space_names::SpaceSelector;
@@ -73,14 +74,14 @@ async fn a_chat_check_answers_its_host_and_refuses_it_as_parent() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, hosted, None)
+        .check_launch(&*manager, hosted, Caller::user())
         .await
         .unwrap();
 
     assert_eq!(checked.map(|workspace| workspace.id), Some(fix.id));
     let refused = manager
         .spaces
-        .check_launch(&*manager, below_host, None)
+        .check_launch(&*manager, below_host, Caller::user())
         .await
         .unwrap_err();
     assert!(
@@ -105,13 +106,18 @@ async fn a_chat_check_leaves_a_plan_issue_to_a_picker() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch.clone(), None)
+        .check_launch(&*manager, launch.clone(), Caller::user())
         .await;
 
     assert!(checked.unwrap().is_none());
     let started = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
     let error = format!("{:#}", started.unwrap_err());
     assert!(error.contains("missing issue"), "{error}");
@@ -133,10 +139,11 @@ async fn a_check_answers_the_workspace_that_has_the_branch() {
         ..launch_on_branch(&repo, Some("fix"))
     };
 
-    let checked =
-        manager
-            .spaces
-            .check_launch(&*manager, launch_on_branch(&repo, Some("fix")), None);
+    let checked = manager.spaces.check_launch(
+        &*manager,
+        launch_on_branch(&repo, Some("fix")),
+        Caller::user(),
+    );
 
     assert_eq!(
         checked.await.unwrap().map(|workspace| workspace.id),
@@ -145,7 +152,7 @@ async fn a_check_answers_the_workspace_that_has_the_branch() {
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, named, None)
+            .check_launch(&*manager, named, Caller::user())
             .await
             .is_err()
     );
@@ -165,7 +172,7 @@ async fn a_check_refuses_what_creation_would_and_creates_nothing() {
     assert!(
         manager
             .spaces
-            .check_launch(&*manager, launch, None)
+            .check_launch(&*manager, launch, Caller::user())
             .await
             .is_err()
     );
@@ -187,13 +194,18 @@ async fn a_check_leaves_the_branch_to_a_picker() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch.clone(), None)
+        .check_launch(&*manager, launch.clone(), Caller::user())
         .await;
 
     assert!(checked.unwrap().is_none());
     let started = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
     let error = format!("{:#}", started.unwrap_err());
     assert!(error.contains("--base"), "{error}");

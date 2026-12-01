@@ -28,7 +28,7 @@ async fn a_preview_lists_each_space_with_the_work_its_removal_loses() {
     }
     fs::write(worked.path.join("notes.txt"), "draft").unwrap();
     let preview = manager
-        .preview_repository_removal((&repo.id).into(), None, None)
+        .preview_repository_removal((&repo.id).into(), None, Caller::user())
         .await
         .unwrap();
     assert_eq!(preview.repository.id, repo.id);

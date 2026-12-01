@@ -145,11 +145,11 @@ impl Coordination {
     pub async fn ensure_caller_holds(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         given: &PermissionsConfig,
         repository: Option<&RepositoryId>,
     ) -> Result<()> {
-        match caller {
+        match caller.scoped() {
             Some(caller) if !given.is_empty() => {
                 given.ensure_held(&self.caller_permissions(daemon, caller, repository).await?)
             }
@@ -164,12 +164,12 @@ impl Coordination {
     pub async fn ensure_change_held(
         &self,
         daemon: &dyn Daemon,
-        giver: Option<&Caller>,
+        giver: &Caller,
         space: &Space,
         change: &PermissionChange,
         repository: Option<&RepositoryId>,
     ) -> Result<()> {
-        let Some(giver) = giver else {
+        let Some(giver) = giver.scoped() else {
             return Ok(());
         };
         let held = self.caller_permissions(daemon, giver, repository).await?;
@@ -193,12 +193,12 @@ impl Coordination {
     pub async fn ensure_agent_held(
         &self,
         daemon: &dyn Daemon,
-        giver: Option<&Caller>,
+        giver: &Caller,
         space: &SpaceSelector,
         mode: &crate::config::modes::ModeName,
         given: &PermissionsConfig,
     ) -> Result<()> {
-        if giver.is_none() {
+        if giver.scoped().is_none() {
             return Ok(());
         }
         let mut space = daemon.spaces().space(space).await?;

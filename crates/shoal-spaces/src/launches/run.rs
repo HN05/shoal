@@ -35,7 +35,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let Some(input) = named_run(launch)? else {
             return Ok(());
@@ -60,7 +60,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         input: &ItemInput,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Repository> {
         let repos = daemon.repositories().all().await?;
         if let Some(named) = named_repository(launch) {
@@ -87,8 +87,8 @@ impl Spaces {
     /// From the caller's own space, whose repository decides whether the run
     /// is its own to link, acting in `repo` where that space has none. For
     /// the user, from `repo`'s checkout.
-    async fn run_context(&self, repo: &Repository, caller: Option<&Caller>) -> Result<ItemContext> {
-        let Some(caller) = caller else {
+    async fn run_context(&self, repo: &Repository, caller: &Caller) -> Result<ItemContext> {
+        let Some(caller) = caller.scoped() else {
             return Ok(ItemContext::Checkout(repo.id.clone()));
         };
         let own = self.find_space(&caller.space_id).await?;
@@ -104,7 +104,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<bool> {
         let Some(mode) = &launch.mode else {
             return Ok(false);
@@ -120,7 +120,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         run: Option<ItemRef>,
         (id, warnings): (&SpaceId, &mut Vec<String>),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) {
         let Some(run) = run else {
             return;

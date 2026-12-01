@@ -18,7 +18,7 @@ fn agent(space: &SpaceId) -> Caller {
 }
 
 /// Acquire a permit of the pool `lock` named `name` as `caller`.
-async fn acquire(fixture: &Fixture, name: &str, caller: Option<&Caller>) {
+async fn acquire(fixture: &Fixture, name: &str, caller: &Caller) {
     let request = ResourceRequest {
         mode: None,
         kind: None,
@@ -52,9 +52,9 @@ async fn permits(fixture: &Fixture) -> Vec<(String, Acquirer)> {
 async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
     let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
     let [ended, live] = [(); 2].map(|()| SpaceId::generate());
-    acquire(&fixture, "ended", Some(&agent(&ended))).await;
-    acquire(&fixture, "live", Some(&agent(&live))).await;
-    acquire(&fixture, "user", None).await;
+    acquire(&fixture, "ended", &agent(&ended)).await;
+    acquire(&fixture, "live", &agent(&live)).await;
+    acquire(&fixture, "user", Caller::user()).await;
     *fixture.recorded.agents.lock().unwrap() = [live.clone()].into();
 
     (fixture
@@ -76,7 +76,7 @@ async fn the_sweep_releases_the_permits_of_ended_agents_alone() {
 async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user() {
     let fixture = Fixture::supplying(POOL, "", stand_in::no_demos).await;
     let space = SpaceId::generate();
-    acquire(&fixture, "agent", Some(&agent(&space))).await;
+    acquire(&fixture, "agent", &agent(&space)).await;
     let hook = StandInHook {
         executable: "release.sh".into(),
         fails: true,
@@ -120,9 +120,9 @@ async fn a_release_decided_for_an_agent_leaves_a_lease_the_user_took_over_since(
     let its_agent = Acquirer::Agent {
         space_id: space.clone(),
     };
-    acquire(&fixture, "permit", Some(&agent(&space))).await;
+    acquire(&fixture, "permit", &agent(&space)).await;
     fixture.lease_simulator("sim", its_agent.clone()).await;
-    acquire(&fixture, "permit", None).await;
+    acquire(&fixture, "permit", Caller::user()).await;
     let leases = &fixture.leases;
     leases
         .give_simulator_lease_to_user(&space, "sim")

@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
@@ -23,7 +24,7 @@ async fn agent(manager: &Manager, workspace: &Workspace, name: &str) -> Executio
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap()
@@ -77,7 +78,7 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&workspace.id),
             "Rebase onto main".into(),
             Vec::new(),
@@ -136,7 +137,7 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &selected,
             "Rebase onto main".into(),
             Vec::new(),

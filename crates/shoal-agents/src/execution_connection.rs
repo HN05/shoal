@@ -63,8 +63,8 @@ pub struct ExecutionContext {
     pub origin: Option<shoal_core::sessions::Origin>,
     /// How a merge runs.
     pub merge: Option<crate::model::MergeOptions>,
-    /// The scoped caller starting the execution.
-    pub caller: Option<Caller>,
+    /// The caller starting the execution.
+    pub caller: Caller,
 }
 
 /// An execution whose wrapper holds this connection.

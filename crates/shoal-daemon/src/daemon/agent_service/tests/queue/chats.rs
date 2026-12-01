@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::{
     daemon::{
         Manager,
@@ -54,9 +55,12 @@ async fn a_launched_chat_whose_agent_waits_is_recorded_with_its_entry() {
     full_machine(&manager, &repo).await;
 
     let launch = heavy_chat(&repo, "queued talk", false);
-    let started = (manager
-        .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None))
+    let started = (manager.spaces.launch(
+        &manager.daemon(),
+        launch,
+        LaunchSource::Manual,
+        Caller::user(),
+    ))
     .await
     .unwrap();
 
@@ -82,9 +86,12 @@ async fn a_launched_chat_started_now_runs_past_the_limits() {
     full_machine(&manager, &repo).await;
 
     let launch = heavy_chat(&repo, "urgent talk", true);
-    let started = (manager
-        .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None))
+    let started = (manager.spaces.launch(
+        &manager.daemon(),
+        launch,
+        LaunchSource::Manual,
+        Caller::user(),
+    ))
     .await
     .unwrap();
 

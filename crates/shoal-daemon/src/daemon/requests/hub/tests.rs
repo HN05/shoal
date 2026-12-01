@@ -38,7 +38,7 @@ async fn a_space_updates_the_hub_as_its_daemon_permission_allows() {
         let manager = manager.clone();
         async move {
             let caller = caller(space);
-            match handle(&manager, HubMethod::UpdateHub, Some(&caller)).await {
+            match handle(&manager, HubMethod::UpdateHub, &caller).await {
                 Ok(_) => String::new(),
                 Err(error) => format!("{error:#}"),
             }
@@ -59,7 +59,7 @@ async fn only_the_user_renames_the_hub_s_machines() {
         member: "laptop".into(),
         name: "desk".into(),
     };
-    let Err(refused) = handle(&manager, rename, Some(&caller(&space.id))).await else {
+    let Err(refused) = handle(&manager, rename, &caller(&space.id)).await else {
         panic!("a scoped caller renamed a machine");
     };
     assert!(

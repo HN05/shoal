@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::model::EventCause;
 use crate::time::UnixTime;
 
@@ -102,13 +103,17 @@ async fn a_chat_a_conversion_removed_restores_in_the_workspace_restored_beside()
     };
     manager
         .spaces
-        .restore_space(&*manager, &SpaceSelector::id(&record.space_id), None)
+        .restore_space(
+            &*manager,
+            &SpaceSelector::id(&record.space_id),
+            Caller::user(),
+        )
         .await
         .unwrap();
     let restored =
         (manager
             .spaces
-            .restore_space(&*manager, &SpaceSelector::id(&resident.id), None))
+            .restore_space(&*manager, &SpaceSelector::id(&resident.id), Caller::user()))
         .await
         .unwrap();
     let crate::model::RestoredSpace::Chat(restored) = restored else {

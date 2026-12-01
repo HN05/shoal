@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::{
     daemon::{
@@ -82,9 +83,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "first".into(),
             Vec::new(),
@@ -117,9 +116,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "second".into(),
             Vec::new(),
@@ -131,9 +128,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &helper.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&helper.id)),
             crate::protocol::AlertTarget::Up,
             "to the worker".into(),
             Vec::new(),
@@ -173,9 +168,7 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &helper.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&helper.id)),
             crate::protocol::AlertTarget::Up,
             "to the chat".into(),
             Vec::new(),
@@ -221,9 +214,7 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
         .coordination
         .send_alert(
             &**manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "done with the tests".into(),
             Vec::new(),
@@ -283,9 +274,7 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
         .coordination
         .send_alert(
             &**manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "next".into(),
             Vec::new(),
@@ -321,7 +310,7 @@ async fn the_user_messages_a_chat_without_naming_a_workspace() {
         .coordination
         .send_space_message(
             &**manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&chat.id),
             "Pick a new name".into(),
             Vec::new(),
@@ -336,7 +325,7 @@ async fn the_user_messages_a_chat_without_naming_a_workspace() {
         .coordination
         .send_space_message(
             &**manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&chat.id),
             "Pick a new name".into(),
             Vec::new(),
@@ -349,7 +338,7 @@ async fn the_user_messages_a_chat_without_naming_a_workspace() {
         .coordination
         .send_space_message(
             &**manager,
-            None,
+            Caller::user(),
             &"missing".into(),
             "Pick a new name".into(),
             Vec::new(),
@@ -391,9 +380,7 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "unread".into(),
             Vec::new(),
@@ -504,9 +491,7 @@ async fn a_removed_workspace_gives_the_user_the_events_it_had_not_received() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &child.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
             "unread".into(),
             Vec::new(),
@@ -579,9 +564,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "unread".into(),
             Vec::new(),
@@ -632,9 +615,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
             .coordination
             .withdraw_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &successor.id
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&successor.id)),
                 None,
                 id,
                 None
@@ -646,9 +627,7 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
         .coordination
         .withdraw_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             None,
             id,
             None,
@@ -692,9 +671,7 @@ async fn an_ended_chat_hands_over_the_files_sent_with_its_events_where_they_move
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &worker.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&worker.id)),
             crate::protocol::AlertTarget::Up,
             "Which layout?".into(),
             vec![shot.into()],
@@ -820,9 +797,7 @@ async fn same_named_spaces_reach_their_own_coordinators() {
             .coordination
             .send_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &workspace.id,
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
                 crate::protocol::AlertTarget::Up,
                 message.into(),
                 Vec::new(),
@@ -872,9 +847,7 @@ async fn same_named_siblings_send_the_same_message_apart() {
             .coordination
             .send_alert(
                 &*manager,
-                Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                    &workspace.id,
-                ))),
+                &crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id)),
                 crate::protocol::AlertTarget::Up,
                 "tests pass".into(),
                 Vec::new(),

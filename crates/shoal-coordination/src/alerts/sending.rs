@@ -30,15 +30,16 @@ impl Coordination {
     pub async fn send_alert(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         to: AlertTarget,
         message: String,
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
         match to {
             AlertTarget::Up => {
-                let caller =
-                    caller.context("the user has no space above; name a space to send to")?;
+                let caller = caller
+                    .scoped()
+                    .context("the user has no space above; name a space to send to")?;
                 self.send_up(daemon, caller, message, attachments).await
             }
             AlertTarget::Space { space } => {
@@ -85,7 +86,7 @@ impl Coordination {
             FileSource::Alert,
             &text,
             attachments,
-            Some(caller),
+            caller,
             |files| async move {
                 self.record_sent(daemon, sent_alert(about, message, &files))
                     .await
@@ -102,7 +103,7 @@ impl Coordination {
     pub async fn send_space_message(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         message: String,
         attachments: Vec<NewFile>,
@@ -131,7 +132,7 @@ impl Coordination {
     async fn send_elsewhere(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         alert: AlertElsewhere<'_>,
     ) -> Result<Sent> {
         let operation = Operation::Alert(AlertMethod::SendAlert {
@@ -161,7 +162,7 @@ impl Coordination {
     pub async fn send_all_message(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         repository: Option<&Selector>,
         message: String,
         attachments: Vec<NewFile>,
@@ -178,7 +179,7 @@ impl Coordination {
     async fn send_down(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         route: Route<'_>,
         message: String,
         attachments: Vec<NewFile>,
@@ -203,7 +204,7 @@ impl Coordination {
             }
             outcome(&mut sent.reached, reader, queued.map(drop)).space(&space);
         }
-        if let Some(caller) = caller
+        if let Some(caller) = caller.scoped()
             && !sent.alerts.is_empty()
         {
             let (id, alerts) = (&caller.space_id, sent.alerts.clone());
@@ -223,7 +224,7 @@ impl Coordination {
         sender: &(Sender, About),
         message: String,
         attachments: Vec<NewFile>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<i64> {
         if !message.is_empty() || attachments.is_empty() {
             crate::validate::agent_message(&message)?;
@@ -277,12 +278,8 @@ impl Coordination {
     /// Who an alert from `caller` comes from: its space, which it names,
     /// else the user. A caller another machine vouches for names its space
     /// by its ID alone, since this machine does not keep that space.
-    pub async fn sender(
-        &self,
-        daemon: &dyn Daemon,
-        caller: Option<&Caller>,
-    ) -> Result<(Sender, About)> {
-        let Some(caller) = caller else {
+    pub async fn sender(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<(Sender, About)> {
+        let Some(caller) = caller.scoped() else {
             return Ok((Sender::User, About::default()));
         };
         let about = match daemon.spaces().find_space(&caller.space_id).await? {
@@ -302,7 +299,7 @@ impl Coordination {
     pub async fn withdraw_alert(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         recipient: Option<&SpaceSelector>,
         id: i64,
         shown: Option<ShownAlert>,
@@ -319,7 +316,7 @@ impl Coordination {
     async fn withdraw_shown(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         id: i64,
         shown: ShownAlert,
     ) -> Result<Alert> {
@@ -337,7 +334,7 @@ impl Coordination {
         let withdrawn = Withdrawn {
             id,
             seq: Some(shown.seq),
-            sender: caller.map(|caller| caller.space_id.clone()),
+            sender: caller.scoped().map(|caller| caller.space_id.clone()),
             recipient: shown.space,
         };
         self.store.write(move |tx| withdrawn.delete(tx)).await
@@ -350,7 +347,7 @@ impl Coordination {
     async fn withdraw_numbered(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         recipient: Option<&SpaceSelector>,
         id: i64,
     ) -> Result<Alert> {
@@ -366,7 +363,7 @@ impl Coordination {
         let withdrawn = Withdrawn {
             id,
             seq: None,
-            sender: caller.map(|caller| caller.space_id.clone()),
+            sender: caller.scoped().map(|caller| caller.space_id.clone()),
             recipient,
         };
         self.store.write(move |tx| withdrawn.delete(tx)).await
@@ -381,7 +378,7 @@ async fn withdraw_elsewhere(
     machine: &MemberId,
     id: i64,
     shown: Option<ShownAlert>,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Alert> {
     let withdraw = AlertMethod::WithdrawAlert {
         id,
@@ -416,7 +413,7 @@ impl Coordination {
     async fn withdraw_kept_elsewhere(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         id: i64,
     ) -> Result<Option<Alert>> {
         if self
@@ -550,7 +547,7 @@ pub async fn send_with_files<T, Send, Sending>(
     source: FileSource,
     message: &str,
     files: Vec<NewFile>,
-    caller: Option<&Caller>,
+    caller: &Caller,
     send: Send,
 ) -> Result<T>
 where

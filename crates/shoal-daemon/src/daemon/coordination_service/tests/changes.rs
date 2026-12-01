@@ -264,12 +264,10 @@ impl Fixture {
     pub(crate) async fn switch(&self, thread: Option<&Thread>) {
         let number = thread.map(|thread| ThreadNumber::Full(thread.number));
         let own = SpaceSelector::id(&self.workspace.id);
-        let switched = self.manager.coordination.switch_thread(
-            &*self.manager,
-            Some(&self.agent),
-            &own,
-            number,
-        );
+        let switched =
+            self.manager
+                .coordination
+                .switch_thread(&*self.manager, &self.agent, &own, number);
         switched.await.unwrap();
     }
 }
@@ -294,7 +292,7 @@ async fn a_space_that_forwards_a_thread_works_for_it_no_longer() {
     );
     let opened = manager.coordination.open_thread(
         &**manager,
-        Some(&fixture.agent),
+        &fixture.agent,
         ThreadOpening::named("Lex it"),
         Some(ThreadKind::Request),
         Some(&to),
@@ -302,17 +300,12 @@ async fn a_space_that_forwards_a_thread_works_for_it_no_longer() {
     let number = ThreadNumber::Full(opened.await.unwrap().number);
     (manager
         .coordination
-        .switch_thread(&**manager, Some(&child_agent), &to, Some(number)))
+        .switch_thread(&**manager, &child_agent, &to, Some(number)))
     .await
     .unwrap();
-    (manager.coordination.forward_thread(
-        &**manager,
-        Some(&child_agent),
-        number,
-        None,
-        None,
-        false,
-    ))
+    (manager
+        .coordination
+        .forward_thread(&**manager, &child_agent, number, None, None, false))
     .await
     .unwrap();
     assert_eq!(
@@ -328,11 +321,11 @@ async fn a_space_that_forwards_a_thread_works_for_it_no_longer() {
 #[tokio::test]
 async fn a_thread_shows_its_changes_and_whether_its_holder_works_for_it() {
     let fixture = fixture().await;
-    let (manager, agent) = (&fixture.manager, Some(&fixture.agent));
+    let (manager, agent) = (&fixture.manager, &fixture.agent);
     let to = SpaceSelector::id(&fixture.workspace.id);
     let opened = manager.coordination.open_thread(
         &**manager,
-        None,
+        Caller::user(),
         ThreadOpening::named("Fix the parser"),
         Some(ThreadKind::Request),
         Some(&to),
@@ -345,7 +338,7 @@ async fn a_thread_shows_its_changes_and_whether_its_holder_works_for_it() {
     };
     (manager.coordination.post_to_thread(
         &**manager,
-        None,
+        Caller::user(),
         number,
         asked,
         Vec::new(),
@@ -382,7 +375,7 @@ async fn a_thread_shows_its_changes_and_whether_its_holder_works_for_it() {
     .unwrap();
     let shown = manager
         .coordination
-        .thread(&**manager, None, number)
+        .thread(&**manager, Caller::user(), number)
         .await
         .unwrap();
     assert_eq!(shown.status(), ThreadStatus::Working);
@@ -410,7 +403,7 @@ async fn a_change_s_lines_follow_its_code_and_its_version_stays_kept() {
     let changes = fixture
         .manager
         .coordination
-        .changes(&*fixture.manager, Some(&fixture.agent), filter())
+        .changes(&*fixture.manager, &fixture.agent, filter())
         .await
         .unwrap();
     assert_eq!(lines(changes), "lib.rs:4");

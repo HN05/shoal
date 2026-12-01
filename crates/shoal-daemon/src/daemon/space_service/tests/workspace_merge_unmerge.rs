@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use shoal_agents::execution_connection::RecordChange;
 use shoal_ids::repository_ids::RepositoryId;
 use std::{fs, path::PathBuf, sync::Arc};
@@ -69,7 +70,7 @@ impl Fixture {
         let plan = self
             .manager
             .spaces
-            .prepare_merge(&*self.manager, &selector, &options, None)
+            .prepare_merge(&*self.manager, &selector, &options, Caller::user())
             .await?;
         let merged = crate::git::repo::finish_merge(plan.clone()).await;
         let change = RecordChange::Merge(Box::new(plan));
@@ -500,7 +501,7 @@ async fn an_agents_unmerge_waits_for_approval_of_the_merge_it_undoes() {
                 &SpaceSelector::id(&worker.id),
                 None,
                 ExecutionKind::Unmerge,
-                Some(&caller),
+                &caller,
                 ExecutionRequest::default(),
             )
             .await

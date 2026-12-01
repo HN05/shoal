@@ -63,9 +63,12 @@ async fn the_users_start_of_a_workspaces_agent_engages_them() {
         ..Launch::default()
     };
 
-    (manager
-        .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None))
+    (manager.spaces.launch(
+        &manager.daemon(),
+        launch,
+        LaunchSource::Manual,
+        Caller::user(),
+    ))
     .await
     .unwrap();
 
@@ -83,7 +86,7 @@ async fn the_users_new_chat_engages_them() {
         &manager.daemon(),
         chat_launch(&repo),
         LaunchSource::Manual,
-        None,
+        Caller::user(),
     ))
     .await
     .unwrap();
@@ -112,13 +115,18 @@ async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
 
     let triggered = manager
         .spaces
-        .launch(&manager.daemon(), chat_launch(&repo), trigger, None)
+        .launch(
+            &manager.daemon(),
+            chat_launch(&repo),
+            trigger,
+            Caller::user(),
+        )
         .await;
     let scoped = (manager.spaces.launch(
         &manager.daemon(),
         chat_launch(&repo),
         LaunchSource::Manual,
-        Some(&caller),
+        &caller,
     ))
     .await;
 
@@ -158,9 +166,7 @@ async fn another_machine_s_caller_reads_a_launch_s_items_through_the_checkout() 
         access: Access::Full,
         vouched: Some(std::sync::Arc::new(vouched)),
     };
-    let context = manager
-        .spaces
-        .launch_read_context(repository, Some(&caller));
+    let context = manager.spaces.launch_read_context(repository, &caller);
     let context = context.await.unwrap();
     assert!(
         matches!(&context, crate::protocol::ItemContext::Checkout(id) if id == repository),

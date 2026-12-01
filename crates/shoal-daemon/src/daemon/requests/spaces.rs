@@ -19,7 +19,7 @@ use shoal_protocol::{
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: SpaceMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {

@@ -54,19 +54,19 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     // The user and a direct permission act at once; deny refuses.
     fixture
         .coordination
-        .authorize_action(&**fixture, None, restart())
+        .authorize_action(&**fixture, Caller::user(), restart())
         .await
         .unwrap();
     let direct = Caller::of_space(parent.id.clone());
     fixture
         .coordination
-        .authorize_action(&**fixture, Some(&direct), restart())
+        .authorize_action(&**fixture, &direct, restart())
         .await
         .unwrap();
     let denying = Caller::of_space(worker.id.clone());
     let error = (fixture
         .coordination
-        .authorize_action(&**fixture, Some(&denying), restart()))
+        .authorize_action(&**fixture, &denying, restart()))
     .await
     .unwrap_err();
     assert!(error.downcast_ref::<Undecided>().is_none(), "{error:#}");
@@ -78,7 +78,7 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     let request = undecided(
         fixture
             .coordination
-            .authorize_action(&**fixture, Some(&proposing), restart())
+            .authorize_action(&**fixture, &proposing, restart())
             .await,
     );
     assert_eq!(request.target, Target::Action(PermissionKey::Daemon));
@@ -86,7 +86,7 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     let again = undecided(
         fixture
             .coordination
-            .authorize_action(&**fixture, Some(&proposing), restart())
+            .authorize_action(&**fixture, &proposing, restart())
             .await,
     );
     assert_eq!(again.key, request.key);
@@ -111,13 +111,13 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
     // The approval lets the same action proceed once.
     (fixture
         .coordination
-        .authorize_action(&**fixture, Some(&proposing), restart()))
+        .authorize_action(&**fixture, &proposing, restart()))
     .await
     .unwrap();
     let next = undecided(
         fixture
             .coordination
-            .authorize_action(&**fixture, Some(&proposing), restart())
+            .authorize_action(&**fixture, &proposing, restart())
             .await,
     );
     assert_ne!(next.key, request.key);
@@ -135,7 +135,7 @@ async fn a_parent_without_the_key_at_direct_cannot_approve() {
     let request = undecided(
         (fixture.coordination.authorize_action(
             &**fixture,
-            Some(&Caller::of_space(child.id.clone())),
+            &Caller::of_space(child.id.clone()),
             restart(),
         ))
         .await,
@@ -164,11 +164,7 @@ async fn a_parent_without_the_key_at_direct_cannot_approve() {
     let denied = undecided(
         fixture
             .coordination
-            .authorize_action(
-                &**fixture,
-                Some(&Caller::of_space(child.id.clone())),
-                restart(),
-            )
+            .authorize_action(&**fixture, &Caller::of_space(child.id.clone()), restart())
             .await,
     );
     assert_eq!(denied.status, DecisionStatus::Denied);
@@ -192,7 +188,7 @@ async fn an_approved_command_takes_its_permission_s_actions_without_asking_again
     let request = undecided(
         fixture
             .coordination
-            .grant_action(&**fixture, Some(&asking), command())
+            .grant_action(&**fixture, &asking, command())
             .await
             .map(drop),
     );
@@ -208,7 +204,7 @@ async fn an_approved_command_takes_its_permission_s_actions_without_asking_again
     .unwrap();
     let token = (fixture
         .coordination
-        .grant_action(&**fixture, Some(&asking), command())
+        .grant_action(&**fixture, &asking, command())
         .await)
         .unwrap()
         .expect("an approval grants a token");
@@ -225,14 +221,14 @@ async fn an_approved_command_takes_its_permission_s_actions_without_asking_again
     for _ in 0..2 {
         (fixture
             .coordination
-            .authorize_action(&**fixture, Some(&granted), restart()))
+            .authorize_action(&**fixture, &granted, restart()))
         .await
         .unwrap();
     }
     undecided(
         fixture
             .coordination
-            .authorize_action(&**fixture, Some(&asking), restart())
+            .authorize_action(&**fixture, &asking, restart())
             .await,
     );
 }
@@ -249,11 +245,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     let request = undecided(
         fixture
             .coordination
-            .authorize_action(
-                &**fixture,
-                Some(&Caller::of_space(worker.id.clone())),
-                setup(),
-            )
+            .authorize_action(&**fixture, &Caller::of_space(worker.id.clone()), setup())
             .await,
     );
     let routed = fixture
@@ -271,7 +263,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     );
     let refused = fixture.coordination.decide_approval_as(
         &**fixture,
-        Some(&leading),
+        &leading,
         request.number,
         true,
         None,
@@ -281,7 +273,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     assert!(refused.await.is_err());
     let decided = fixture.coordination.decide_approval_as(
         &**fixture,
-        Some(&mastering),
+        &mastering,
         request.number,
         true,
         None,
@@ -291,7 +283,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     assert_eq!(decided.await.unwrap().status, DecisionStatus::Approved);
     (fixture.coordination.authorize_action(
         &**fixture,
-        Some(&Caller::of_space(worker.id.clone())),
+        &Caller::of_space(worker.id.clone()),
         setup(),
     ))
     .await
@@ -303,16 +295,12 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     let below = undecided(
         fixture
             .coordination
-            .authorize_action(
-                &**fixture,
-                Some(&Caller::of_space(worker.id.clone())),
-                restart(),
-            )
+            .authorize_action(&**fixture, &Caller::of_space(worker.id.clone()), restart())
             .await,
     );
     let approving = fixture.coordination.decide_approval_as(
         &**fixture,
-        Some(&mastering),
+        &mastering,
         below.number,
         true,
         None,
@@ -323,7 +311,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     assert!(refused.contains("daemon"), "{refused}");
     let denied = fixture.coordination.decide_approval_as(
         &**fixture,
-        Some(&mastering),
+        &mastering,
         below.number,
         false,
         None,
@@ -337,7 +325,7 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     let own = undecided(
         fixture
             .coordination
-            .authorize_action(&**fixture, Some(&mastering), own)
+            .authorize_action(&**fixture, &mastering, own)
             .await,
     );
     assert!(
@@ -385,7 +373,7 @@ async fn a_decider_without_a_repository_decides_as_the_action_s_repository_allow
     let request = undecided(
         fixture
             .coordination
-            .authorize_action(&**fixture, Some(&Caller::of_space(below.id.clone())), setup)
+            .authorize_action(&**fixture, &Caller::of_space(below.id.clone()), setup)
             .await,
     );
     // The repository holds the master session's admin to propose, so it
@@ -393,7 +381,7 @@ async fn a_decider_without_a_repository_decides_as_the_action_s_repository_allow
     let mastering = Caller::of_space(master.id.clone());
     let approving = fixture.coordination.decide_approval_as(
         &**fixture,
-        Some(&mastering),
+        &mastering,
         request.number,
         true,
         None,

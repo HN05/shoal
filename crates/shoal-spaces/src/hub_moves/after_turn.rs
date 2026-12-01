@@ -81,11 +81,7 @@ impl Spaces {
             let spec = OperationSpec::Move {
                 order: Box::new(order),
             };
-            match self
-                .operations
-                .spawn(first, spec, None, Some(&caller))
-                .await
-            {
+            match self.operations.spawn(first, spec, None, &caller).await {
                 Ok(id) => {
                     // The move runs: a record left waiting would start it
                     // again.

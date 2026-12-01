@@ -17,7 +17,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         mut launch: Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<LabelledMode> {
         self.select_launch_spaces(daemon, &mut launch).await?;
         self.route_to_blockers(daemon, &mut launch, caller).await?;
@@ -32,7 +32,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<LabelledMode> {
         if !labels::names_item(launch)? {
             return Ok(LabelledMode::Unlabelled);
@@ -63,7 +63,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         repository: &RepositoryId,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Option<(String, Vec<String>)>> {
         let context = self.launch_read_context(repository, caller).await?;
         if let Some(pull) = launches::named_pull(launch) {

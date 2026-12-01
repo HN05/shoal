@@ -25,7 +25,7 @@ impl shoal_spaces::daemon::Reviews for Manager {
         workspace: &'a Workspace,
         gate: ReviewGate,
         head: &'a CommitId,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.reviews
@@ -38,7 +38,7 @@ impl shoal_spaces::daemon::Reviews for Manager {
         workspace: &'a Workspace,
         gate: ReviewGate,
         head: &'a CommitId,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.reviews

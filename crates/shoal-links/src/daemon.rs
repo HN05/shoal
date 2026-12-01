@@ -306,7 +306,7 @@ pub trait Permissions: Send + Sync {
     /// action's key allows; the user takes every action.
     fn authorize_action<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         action: Action,
     ) -> BoxFuture<'a, Result<()>>;
 
@@ -314,7 +314,7 @@ pub trait Permissions: Send + Sync {
     /// all may be.
     fn authorize_actions<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
         actions: Vec<Action>,
     ) -> BoxFuture<'a, Result<()>>;
 
@@ -373,7 +373,7 @@ pub trait Gate: Send + Sync {
 #[interface]
 pub trait Reviews: Send + Sync {
     /// Whether `settings` require a review of a PR merge from `caller`.
-    fn merge_review_required(&self, settings: &Effective, caller: Option<&Caller>) -> bool;
+    fn merge_review_required(&self, settings: &Effective, caller: &Caller) -> bool;
 
     /// Refuse merging the PR `url`, which `owner` reviews, at `head` for
     /// `caller` until a finished review of `owner` covers it with every
@@ -384,11 +384,11 @@ pub trait Reviews: Send + Sync {
         owner: &'a Workspace,
         head: &'a CommitId,
         url: &'a ItemRef,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 
     /// Whether `settings` require a review of a new PR from `caller`.
-    fn pr_review_required(&self, settings: &Effective, caller: Option<&Caller>) -> bool;
+    fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool;
 
     /// Refuse a new PR of `workspace` at `head` from `caller` until a
     /// finished review covers it with every finding resolved, starting a
@@ -397,7 +397,7 @@ pub trait Reviews: Send + Sync {
         &'a self,
         workspace: &'a Workspace,
         head: &'a CommitId,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>>;
 }
 

@@ -103,7 +103,7 @@ async fn fixture(port: u16, requires_approval: bool) -> Fixture {
 }
 
 /// Reserve the port `web` as `caller`.
-async fn acquire(fixture: &Fixture, caller: Option<&Caller>) -> Acquisition {
+async fn acquire(fixture: &Fixture, caller: &Caller) -> Acquisition {
     let request = PortRequest {
         reason: Some("serve the app".into()),
         ..PortRequest::default()
@@ -138,8 +138,8 @@ async fn a_reservation_takes_its_preferred_port_and_repeating_it_returns_the_sam
     let port = free_port();
     let fixture = fixture(port, false).await;
 
-    let first = granted(acquire(&fixture, None).await);
-    let again = granted(acquire(&fixture, None).await);
+    let first = granted(acquire(&fixture, Caller::user()).await);
+    let again = granted(acquire(&fixture, Caller::user()).await);
 
     assert_eq!(
         (first.port, first.env_var.as_str()),
@@ -158,7 +158,7 @@ async fn a_taken_preferred_port_is_only_suggested_and_the_conflict_notified() {
     let port = listener.local_addr().unwrap().port();
     let fixture = fixture(port, false).await;
 
-    let Acquisition::Suggested(suggestion) = acquire(&fixture, None).await else {
+    let Acquisition::Suggested(suggestion) = acquire(&fixture, Caller::user()).await else {
         panic!("a taken port was reserved");
     };
 
@@ -183,8 +183,7 @@ async fn a_scoped_reservation_waits_for_its_approval_and_the_user_needs_none() {
     let fixture = fixture(port, true).await;
     let caller = Caller::of_space(fixture.workspace.id.clone());
 
-    let Acquisition::Allocation(Allocation::Approval(request)) =
-        acquire(&fixture, Some(&caller)).await
+    let Acquisition::Allocation(Allocation::Approval(request)) = acquire(&fixture, &caller).await
     else {
         panic!("a scoped reservation did not ask for approval");
     };
@@ -196,7 +195,7 @@ async fn a_scoped_reservation_waits_for_its_approval_and_the_user_needs_none() {
     fixture
         .records
         .decide(&target, "web", DecisionStatus::Approved);
-    assert_eq!(granted(acquire(&fixture, Some(&caller)).await).port, port);
+    assert_eq!(granted(acquire(&fixture, &caller).await).port, port);
     release(&fixture).await;
-    assert_eq!(granted(acquire(&fixture, None).await).port, port);
+    assert_eq!(granted(acquire(&fixture, Caller::user()).await).port, port);
 }

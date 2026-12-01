@@ -70,11 +70,16 @@ async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch.clone(), None)
+        .check_launch(&*manager, launch.clone(), Caller::user())
         .await;
     let launched = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
 
     for refused in [checked.map(drop), launched.map(drop)] {
@@ -96,13 +101,18 @@ async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
 
     let checked = manager
         .spaces
-        .check_launch(&*manager, launch.clone(), None)
+        .check_launch(&*manager, launch.clone(), Caller::user())
         .await
         .unwrap();
     assert!(record.exists(), "the check discarded the stopped agent");
     let launched = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
 
     assert_eq!(checked.map(|checked| checked.id), Some(workspace.id));
@@ -121,7 +131,12 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
 
     let refused = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
 
     assert!(refused.is_err(), "an unknown agent started");
@@ -144,9 +159,12 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
 
     let created = manager
         .spaces
-        .check_creation_launch(&*manager, launch.clone(), None)
+        .check_creation_launch(&*manager, launch.clone(), Caller::user())
         .await;
-    let started = manager.spaces.check_launch(&*manager, launch, None).await;
+    let started = manager
+        .spaces
+        .check_launch(&*manager, launch, Caller::user())
+        .await;
 
     let created = created.unwrap().map(|workspace| workspace.id);
     assert_eq!(created, Some(workspace.id));
@@ -169,7 +187,12 @@ async fn a_chat_in_the_worktree_replaces_nothing() {
 
     let refused = manager
         .spaces
-        .launch(&manager.daemon(), launch, LaunchSource::Manual, None)
+        .launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        )
         .await;
 
     let refused = format!("{:#}", refused.expect_err("a chat replaced the agent"));
@@ -193,7 +216,7 @@ async fn a_scoped_caller_replaces_no_stopped_agent_of_its_own_space() {
     let daemon = manager.daemon();
     let refused = manager
         .spaces
-        .launch(&daemon, launched, LaunchSource::Manual, Some(&caller));
+        .launch(&daemon, launched, LaunchSource::Manual, &caller);
 
     assert!(refused.await.is_err());
     assert!(record.exists());

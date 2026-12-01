@@ -52,7 +52,7 @@ async fn a_scoped_repository_setup_asks_the_admin_permission() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Some(&caller(&starter)),
+        &caller(&starter),
     ))
     .await
     .unwrap_err();
@@ -84,7 +84,7 @@ async fn a_scoped_config_setup_asks_the_admin_permission() {
         &manager.daemon(),
         launch,
         LaunchSource::Manual,
-        Some(&caller(&starter)),
+        &caller(&starter),
     ))
     .await
     .unwrap_err();

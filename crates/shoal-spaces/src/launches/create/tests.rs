@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{global_config, repository};
 use shoal_protocol::launches::{Launch, StartTarget};
@@ -44,7 +45,7 @@ async fn a_creation_refuses_an_agent_and_a_start_without_a_branch() {
         assert!(
             manager
                 .spaces
-                .create_placed_workspace(&manager.daemon(), launch, (None, None), None)
+                .create_placed_workspace(&manager.daemon(), launch, (None, None), Caller::user())
                 .await
                 .is_err()
         );
@@ -69,12 +70,14 @@ async fn a_creation_goes_below_where_it_was_made_in_that_repository() {
     };
     let below = Some(SpaceSelector::id(&parent.id));
 
-    let started =
-        (manager
-            .spaces
-            .create_placed_workspace(&manager.daemon(), launch, (below, None), None))
-        .await
-        .unwrap();
+    let started = (manager.spaces.create_placed_workspace(
+        &manager.daemon(),
+        launch,
+        (below, None),
+        Caller::user(),
+    ))
+    .await
+    .unwrap();
 
     let child = &started.workspace;
     assert_eq!(

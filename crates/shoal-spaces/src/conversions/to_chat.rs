@@ -25,7 +25,7 @@ impl Spaces {
         selector: &SpaceSelector,
         mode: ModeName,
         change: AgentChange,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Workspace> {
         let workspace = self.convertible_workspace(daemon, selector).await?;
         // The chat runs in the checkout, under its settings, not the

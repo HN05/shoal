@@ -133,10 +133,7 @@ impl Spaces for Manager {
         Box::pin(self.spaces.find_space(id))
     }
 
-    fn listed_spaces<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Vec<Space>>> {
+    fn listed_spaces<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<Space>>> {
         Box::pin(self.spaces.listed_spaces(self, caller))
     }
 
@@ -195,10 +192,7 @@ impl Signals for Manager {
 }
 
 impl Scopes for Manager {
-    fn reach_root<'a>(
-        &'a self,
-        caller: Option<&'a Caller>,
-    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+    fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Box::pin(self.coordination.reach_root(caller))
     }
 }
@@ -331,7 +325,7 @@ impl Threads for Manager {
 impl Saved for Manager {
     fn saved_summaries<'a>(
         &'a self,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<SavedSummary>>> {
         Box::pin(self.agents.saved_summaries(self, caller))
     }

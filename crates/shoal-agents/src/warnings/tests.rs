@@ -2,6 +2,7 @@ use crate::config::overload::Overload;
 use crate::executions::ExecutionKind;
 use crate::stand_in::Fixture;
 use crate::warnings::*;
+use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +19,7 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -53,7 +54,7 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
             workspace.id.as_str(),
             None,
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();

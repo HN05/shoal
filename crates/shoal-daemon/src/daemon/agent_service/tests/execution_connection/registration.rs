@@ -1,6 +1,7 @@
 use crate::daemon::execution_connection::ExecutionContext;
 use crate::daemon::execution_connection::execute;
 use crate::daemon::execution_connection::registration::*;
+use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{manager, repository};
 use crate::daemon::{Manager, executions::ExecutionKind};
 use crate::state::WorkspaceState;
@@ -49,7 +50,7 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
         demo: None,
         origin: None,
         merge: None,
-        caller: None,
+        caller: Caller::user().clone(),
     };
     let operation = manager.gates.owned_operation().await;
     bounded(execute(
@@ -115,7 +116,7 @@ fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> Execut
         demo: None,
         origin: None,
         merge: None,
-        caller: None,
+        caller: Caller::user().clone(),
     }
 }
 

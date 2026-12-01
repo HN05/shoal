@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use shoal_protocol::progress::Blocker;
 use std::sync::Arc;
 
@@ -67,7 +68,7 @@ async fn start(
             (&repository.id).into(),
             opening,
             preparing,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap()
@@ -388,7 +389,7 @@ async fn a_cancelled_queue_entry_leaves_its_preparation_to_a_restore() {
     let entry = started.entry.as_ref().unwrap().id.clone();
     manager
         .agents
-        .queue_remove(&*manager, entry.as_str(), None)
+        .queue_remove(&*manager, entry.as_str(), Caller::user())
         .await
         .unwrap();
     let waits = read(&manager, &started.workspace)
@@ -428,7 +429,7 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
             (&repo.id).into(),
             opening,
             preparing,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -500,7 +501,7 @@ async fn start_copy(
             (&repo.id).into(),
             opening,
             preparing,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -578,7 +579,7 @@ async fn a_start_waiting_for_no_such_space_records_nothing() {
             (&repo.id).into(),
             opening,
             preparing,
-            None,
+            Caller::user(),
         )
         .await;
     assert!(refused.is_err(), "{refused:?}");

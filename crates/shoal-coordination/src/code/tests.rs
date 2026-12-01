@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use std::{fs, path::PathBuf};
 
 use shoal_protocol::{
@@ -28,11 +29,11 @@ fn at(path: PathBuf, lines: &str) -> NewCodeRef {
 /// Open a thread from the child about `lines` of its parser; its number.
 async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
     let (fixture, child) = (&tree.fixture, caller(&tree.child));
-    let thread = open(fixture, Some(&child), None).await;
+    let thread = open(fixture, &child, None).await;
     let code = vec![at(parser(&tree.child), lines)];
     (fixture.coordination.post_to_thread(
         &**fixture,
-        Some(&child),
+        &child,
         full(&thread),
         post("Here"),
         Vec::new(),
@@ -47,7 +48,8 @@ async fn about_parser(tree: &Tree, lines: &str) -> ThreadNumber {
 /// Where the first reference of the thread `number` is now, and its state.
 async fn followed(tree: &Tree, number: ThreadNumber) -> (String, CodeState) {
     let fixture = &tree.fixture;
-    let thread = fixture.coordination.thread(&**fixture, None, number);
+    let user = Caller::user();
+    let thread = fixture.coordination.thread(&**fixture, user, number);
     let thread = thread.await.unwrap();
     let code = &thread.posts[0].code[0];
     (code.latest.to_string(), code.state)
@@ -57,13 +59,13 @@ async fn followed(tree: &Tree, number: ThreadNumber) -> (String, CodeState) {
 async fn code_outside_the_caller_s_scope_is_refused() {
     let tree = tree().await;
     let (fixture, child) = (&tree.fixture, caller(&tree.child));
-    let thread = open(fixture, Some(&child), None).await;
+    let thread = open(fixture, &child, None).await;
     let elsewhere = vec![at(parser(&tree.beside), "1-3")];
     let posted = fixture
         .coordination
         .post_to_thread(
             &**fixture,
-            Some(&child),
+            &child,
             full(&thread),
             post("Look"),
             Vec::new(),
@@ -78,7 +80,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
         .coordination
         .post_to_thread(
             &**fixture,
-            Some(&child),
+            &child,
             full(&thread),
             post("Look"),
             Vec::new(),
@@ -97,7 +99,7 @@ async fn code_outside_the_caller_s_scope_is_refused() {
         .coordination
         .post_to_thread(
             &**fixture,
-            Some(&child),
+            &child,
             full(&thread),
             post("Look"),
             Vec::new(),
@@ -123,7 +125,7 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
         .coordination
         .open_thread(
             &**fixture,
-            Some(&parent),
+            &parent,
             ThreadOpening {
                 code: vec![unsaved],
                 ..ThreadOpening::named("Implement lex")
@@ -141,9 +143,11 @@ async fn a_thread_opened_about_code_posts_it_at_once_from_a_buffer() {
     // The holder's own worktree needs no space named.
     let received = alerts(fixture, &tree.child).await;
     assert!(received[0].contains("Code: lexer.rs:2\n"), "{received:?}");
-    let shown = fixture
-        .coordination
-        .thread(&**fixture, None, ThreadNumber::Full(opened.number));
+    let shown = fixture.coordination.thread(
+        &**fixture,
+        Caller::user(),
+        ThreadNumber::Full(opened.number),
+    );
     assert_eq!(shown.await.unwrap().posts[0].code.len(), 1);
 }
 
@@ -170,7 +174,7 @@ async fn a_reference_follows_its_code_through_edits_step_by_step() {
     let thread = tree
         .fixture
         .coordination
-        .thread(&*tree.fixture, None, number)
+        .thread(&*tree.fixture, Caller::user(), number)
         .await
         .unwrap();
     assert_eq!(
@@ -183,7 +187,7 @@ async fn a_reference_follows_its_code_through_edits_step_by_step() {
 async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
     let tree = tree().await;
     let (fixture, child) = (&tree.fixture, caller(&tree.child));
-    let thread = open(fixture, Some(&child), None).await;
+    let thread = open(fixture, &child, None).await;
     let lexer = tree.child.path.join("lexer.rs");
     fs::write(&lexer, "fn lex() {}\n").unwrap();
     let code = vec![at(lexer.clone(), "1"), at(parser(&tree.child), "5")];
@@ -191,7 +195,7 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
         .coordination
         .post_to_thread(
             &**fixture,
-            Some(&child),
+            &child,
             full(&thread),
             post("Here"),
             Vec::new(),
@@ -217,7 +221,7 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
 
     let thread = fixture
         .coordination
-        .thread(&**fixture, None, full(&thread))
+        .thread(&**fixture, Caller::user(), full(&thread))
         .await
         .unwrap();
     let [lexed, parsed] = &thread.posts[0].code[..] else {
@@ -239,7 +243,7 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
         .coordination
         .open_thread(
             &**fixture,
-            Some(&child),
+            &child,
             ThreadOpening {
                 code,
                 ..ThreadOpening::named("Too much")
@@ -254,7 +258,7 @@ async fn a_thread_whose_opening_post_is_refused_is_never_opened() {
     let state = shoal_protocol::threads::ThreadState::All;
     let listed = fixture
         .coordination
-        .threads(&**fixture, None, Some(&selector), state, false)
+        .threads(&**fixture, Caller::user(), Some(&selector), state, false)
         .await
         .unwrap();
     assert!(listed.threads.is_empty(), "{:?}", listed.threads);
@@ -271,7 +275,7 @@ async fn a_listing_follows_only_the_threads_it_returns() {
     let for_user = tree
         .fixture
         .coordination
-        .threads(&*tree.fixture, None, None, state, true)
+        .threads(&*tree.fixture, Caller::user(), None, state, true)
         .await
         .unwrap();
     assert!(for_user.threads.is_empty());
@@ -283,7 +287,7 @@ async fn a_listing_follows_only_the_threads_it_returns() {
     let listed = tree
         .fixture
         .coordination
-        .threads(&*tree.fixture, None, None, state, false)
+        .threads(&*tree.fixture, Caller::user(), None, state, false)
         .await
         .unwrap();
     assert_eq!(

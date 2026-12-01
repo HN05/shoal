@@ -1,3 +1,4 @@
+use crate::callers::Caller;
 use std::{sync::Arc, time::Duration};
 
 use shoal_ids::space_ids::SpaceId;
@@ -37,7 +38,7 @@ async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) 
     let workspace = SpaceId::generate();
     let spec = setup(&workspace);
     let id = operations
-        .spawn(workspace.clone(), spec, None, None)
+        .spawn(workspace.clone(), spec, None, Caller::user())
         .await
         .unwrap();
     let entry = operations.get(&id).unwrap();

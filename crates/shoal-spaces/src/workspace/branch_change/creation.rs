@@ -32,7 +32,7 @@ impl Spaces {
         selector: &SpaceSelector,
         branch: &NewBranch,
         caller_execution: Option<&ExecutionId>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Workspace> {
         match branch {
             NewBranch::Named(name) => {
@@ -140,7 +140,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<PullHeadBranch> {
         let number = pull_head_number(workspace)?;
         let context = ItemContext::space(SpaceSelector::id(&workspace.id));

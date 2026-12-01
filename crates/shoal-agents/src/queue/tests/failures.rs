@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::Caller;
 use shoal_protocol::protocol::RetryStart;
 
 use super::*;
@@ -58,7 +59,7 @@ async fn a_failed_launch_takes_a_permission_change() {
 
     (fixture
         .agents
-        .change_stopped_permissions(daemon, targets, &change, None))
+        .change_stopped_permissions(daemon, targets, &change, Caller::user()))
     .await
     .unwrap();
 

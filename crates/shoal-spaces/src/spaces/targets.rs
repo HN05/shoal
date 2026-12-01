@@ -22,7 +22,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         check: Option<TargetCheck>,
         target: Option<Target<'_>>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let Some(check) = check else {
             return Ok(());
@@ -50,11 +50,11 @@ impl Spaces {
     pub async fn facts(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         check: TargetCheck,
         spaces: &[Space],
     ) -> Facts {
-        let own = caller.and_then(Caller::execution_id);
+        let own = caller.scoped().and_then(Caller::execution_id);
         Facts {
             busy: match check {
                 TargetCheck::SetupWorkspace => self.busy_spaces(own).await,

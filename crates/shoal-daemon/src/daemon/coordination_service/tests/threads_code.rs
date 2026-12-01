@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use std::{fs, path::PathBuf};
 
 use shoal_protocol::{
@@ -29,13 +30,13 @@ fn at(path: PathBuf, lines: &str) -> NewCodeRef {
 async fn a_post_s_code_reaches_the_other_side_at_its_lines_with_its_snippet() {
     let tree = tree().await;
     let (manager, child) = (&tree.manager, caller(&tree.child));
-    let thread = open(manager, Some(&child), None).await;
+    let thread = open(manager, &child, None).await;
     let code = vec![at(parser(&tree.child), "1-3")];
     let posted = manager
         .coordination
         .post_to_thread(
             &**manager,
-            Some(&child),
+            &child,
             full(&thread),
             post("Rename it"),
             Vec::new(),
@@ -72,11 +73,11 @@ async fn a_post_s_code_reaches_the_other_side_at_its_lines_with_its_snippet() {
 async fn expiry_lets_go_of_the_versions_of_threads_that_went() {
     let tree = tree().await;
     let (manager, child) = (&tree.manager, caller(&tree.child));
-    let thread = open(manager, Some(&child), None).await;
+    let thread = open(manager, &child, None).await;
     let code = vec![at(parser(&tree.child), "1-3")];
     (manager.coordination.post_to_thread(
         &**manager,
-        Some(&child),
+        &child,
         full(&thread),
         post("Here"),
         Vec::new(),
@@ -105,11 +106,11 @@ async fn expiry_lets_go_of_the_versions_of_threads_that_went() {
 /// `lines` of `parse.rs` in the child's worktree.
 async fn about_parser(tree: &super::threads::Tree, lines: &str) -> ThreadNumber {
     let (manager, child) = (&tree.manager, caller(&tree.child));
-    let thread = open(manager, Some(&child), None).await;
+    let thread = open(manager, &child, None).await;
     let code = vec![at(parser(&tree.child), lines)];
     (manager.coordination.post_to_thread(
         &**manager,
-        Some(&child),
+        &child,
         full(&thread),
         post("Here"),
         Vec::new(),
@@ -126,7 +127,7 @@ async fn followed(tree: &super::threads::Tree, number: ThreadNumber) -> (String,
     let thread = tree
         .manager
         .coordination
-        .thread(&*tree.manager, None, number)
+        .thread(&*tree.manager, Caller::user(), number)
         .await
         .unwrap();
     let code = &thread.posts[0].code[0];
@@ -169,13 +170,13 @@ async fn a_chat_points_at_code_in_the_worktree_it_runs_in() {
     let reader = crate::daemon::test_support::caller_in(
         &shoal_protocol::space_names::SpaceSelector::id(&chat.id),
     );
-    let thread = open(manager, Some(&reader), None).await;
+    let thread = open(manager, &reader, None).await;
     let code = vec![at(parser(&tree.beside), "1-3")];
     let posted = manager
         .coordination
         .post_to_thread(
             &**manager,
-            Some(&reader),
+            &reader,
             full(&thread),
             post("This?"),
             Vec::new(),

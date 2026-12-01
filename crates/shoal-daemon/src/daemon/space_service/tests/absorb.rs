@@ -150,7 +150,7 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
 
     let absorbed = manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await
         .unwrap();
 
@@ -224,7 +224,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
         .coordination
         .open_thread(
             &*manager,
-            Some(&caller),
+            &caller,
             ThreadOpening::named("Which database?"),
             Some(ThreadKind::Question),
             None,
@@ -239,7 +239,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
     let number = ThreadNumber::Full(thread.number);
     (manager.coordination.post_to_thread(
         &*manager,
-        Some(&caller),
+        &caller,
         number,
         post,
         attached,
@@ -252,7 +252,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
 
     let refused = manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await;
     let error = format!("{:#}", refused.unwrap_err());
     assert!(error.contains("not done"), "{error}");
@@ -265,7 +265,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
     };
     let absorbed = manager
         .spaces
-        .absorb_space(&manager.daemon(), &request, None)
+        .absorb_space(&manager.daemon(), &request, Caller::user())
         .await
         .unwrap();
 
@@ -274,7 +274,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
         .coordination
         .threads(
             &*manager,
-            None,
+            Caller::user(),
             Some(&SpaceSelector::id(&parent.id)),
             ThreadState::Open,
             false,
@@ -326,7 +326,7 @@ async fn refusals_fire_before_anything_changes() {
     };
     let below = manager
         .spaces
-        .absorb_space(&manager.daemon(), &into(&leaf), None)
+        .absorb_space(&manager.daemon(), &into(&leaf), Caller::user())
         .await
         .unwrap_err();
     assert!(format!("{below:#}").contains("--into"), "{below:#}");
@@ -339,7 +339,7 @@ async fn refusals_fire_before_anything_changes() {
     .unwrap();
     let busy = manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await;
     assert!(busy.is_err());
     (manager.spaces.release_lifecycle(reserved, None))
@@ -351,7 +351,7 @@ async fn refusals_fire_before_anything_changes() {
     let before = (head(&parent.path), head(&worker.path));
     let touched = manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await
         .unwrap_err();
     assert!(format!("{touched:#}").contains("feature"), "{touched:#}");
@@ -371,7 +371,7 @@ async fn refusals_fire_before_anything_changes() {
     };
     let refused = manager
         .spaces
-        .absorb_space(&manager.daemon(), &code, None)
+        .absorb_space(&manager.daemon(), &code, Caller::user())
         .await
         .unwrap_err();
     assert!(
@@ -384,7 +384,7 @@ async fn refusals_fire_before_anything_changes() {
     };
     let absorbed = manager
         .spaces
-        .absorb_space(&manager.daemon(), &discarded, None)
+        .absorb_space(&manager.daemon(), &discarded, Caller::user())
         .await
         .unwrap();
     assert!(absorbed.discarded && absorbed.merge.is_none());
@@ -436,7 +436,7 @@ async fn a_child_the_taking_branch_builds_on_goes_onto_what_the_absorbed_one_bui
 
     manager
         .spaces
-        .absorb_space(&manager.daemon(), &request, None)
+        .absorb_space(&manager.daemon(), &request, Caller::user())
         .await
         .unwrap();
 
@@ -476,7 +476,7 @@ async fn an_absorber_built_on_the_absorbed_branch_takes_its_base_instead() {
 
     manager
         .spaces
-        .absorb_space(&manager.daemon(), &request, None)
+        .absorb_space(&manager.daemon(), &request, Caller::user())
         .await
         .unwrap();
 
@@ -508,7 +508,7 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
         .create_commit_workspace(
             &*manager,
             parent.repository().into(),
-            (Some(parent.id.clone()), None),
+            (Some(parent.id.clone()), Caller::user()),
             shoal_protocol::protocol::CommitStart::Revision(None),
             Default::default(),
         )
@@ -530,7 +530,7 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
 
     let absorbed = manager
         .spaces
-        .absorb_space(&manager.daemon(), &request, None)
+        .absorb_space(&manager.daemon(), &request, Caller::user())
         .await
         .unwrap();
 
@@ -575,7 +575,7 @@ async fn the_chats_in_the_absorbed_worktree_go_with_the_spaces_below_them() {
 
     manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await
         .unwrap();
 
@@ -627,7 +627,7 @@ async fn a_space_below_a_chat_in_the_absorbed_worktree_cannot_take_the_work() {
 
     let refused = manager
         .spaces
-        .absorb_space(&manager.daemon(), &request, None)
+        .absorb_space(&manager.daemon(), &request, Caller::user())
         .await
         .unwrap_err();
 
@@ -651,7 +651,7 @@ async fn a_workspace_built_on_the_absorbed_branch_elsewhere_follows_its_work() {
 
     manager
         .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), None)
+        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::user())
         .await
         .unwrap();
 

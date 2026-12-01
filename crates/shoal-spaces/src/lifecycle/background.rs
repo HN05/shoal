@@ -33,14 +33,14 @@ impl Spaces {
         daemon: &Arc<dyn Daemon>,
         selector: &SpaceSelector,
         unsaved: UnsavedWork,
-        caller: Option<&Caller>,
+        caller: &Caller,
         release_holds: bool,
     ) -> Result<Space> {
         let operation = self.gates.owned_operation().await;
         let id = self.space(selector).await?.id;
         let (checked, passed) = oneshot::channel();
         let daemon = daemon.clone();
-        let requester = caller.map(|caller| caller.space_id.clone());
+        let requester = caller.scoped().map(|caller| caller.space_id.clone());
         // The reservation lives in the task, which reports the first checks'
         // outcome and goes on after them.
         tokio::spawn(async move {

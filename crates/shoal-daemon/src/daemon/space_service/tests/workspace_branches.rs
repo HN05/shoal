@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use crate::daemon::scope::Caller;
 use shoal_ids::repository_ids::RepositoryId;
 use std::{fs, path::PathBuf, sync::Arc};
 
@@ -139,7 +140,7 @@ async fn begin_merge_by_agent(
             &SpaceSelector::id(&workspace.id),
             None,
             ExecutionKind::Merge,
-            Some(&caller),
+            &caller,
             request,
         )
         .await
@@ -193,7 +194,7 @@ impl Manager {
         };
         crate::git::repo::finish_merge(
             self.spaces
-                .prepare_merge(self, &selector, &options, None)
+                .prepare_merge(self, &selector, &options, Caller::user())
                 .await?,
         )
         .await
@@ -512,7 +513,13 @@ async fn execution_scope_preserves_role_authorization_and_expires() {
         let started = f
             .manager
             .agents
-            .begin_execution(&*f.manager, workspace.id.as_str(), None, kind, None)
+            .begin_execution(
+                &*f.manager,
+                workspace.id.as_str(),
+                None,
+                kind,
+                Caller::user(),
+            )
             .await
             .unwrap();
         let token = &started.plan.scope_token;
@@ -581,7 +588,7 @@ async fn execution_scope_preserves_role_authorization_and_expires() {
                 let result = scope::authorize(&f.manager, Some(token), &mut method).await;
                 assert_eq!(result.is_ok(), allowed, "{kind:?}: {method:?}: {result:?}");
                 if allowed {
-                    assert_eq!(result.unwrap().unwrap().kind(), Some(kind));
+                    assert_eq!(result.unwrap().kind(), Some(kind));
                     let ExecutionMethod::Execute { space: target, .. } = method else {
                         unreachable!()
                     };
@@ -664,7 +671,7 @@ async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failu
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Merge,
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -703,7 +710,7 @@ async fn merge_execution_holds_git_gate_through_completion_and_releases_on_failu
                 workspace.id.as_str(),
                 None,
                 ExecutionKind::Merge,
-                None
+                Caller::user()
             )
             .await
             .is_err()
@@ -1238,7 +1245,7 @@ async fn all_refuses_the_users_merge_before_asking_about_it() {
             push: Some(false),
             ..Default::default()
         },
-        None,
+        Caller::user(),
     ))
     .await
     .unwrap_err();
@@ -1462,7 +1469,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
                         push: Some(false),
                         ..Default::default()
                     },
-                    None,
+                    Caller::user(),
                 )
                 .await
                 .unwrap()
@@ -1483,7 +1490,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
             &*f.manager,
             &f.manager.named("worker").await,
             &options,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -1498,7 +1505,7 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
                 &*f.manager,
                 &f.manager.named("worker").await,
                 &options,
-                None
+                Caller::user()
             )
             .await
             .is_ok()

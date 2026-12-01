@@ -157,7 +157,7 @@ async fn workspace_processes_remove_the_workspaces_below_theirs_that_nothing_hol
         let (manager, server, scoped) = (&manager, &server, &scoped);
         async move {
             crate::daemon::scope::authorize(manager, Some(&"scope".into()), &mut method).await?;
-            crate::daemon::requests::handle(server, method.into(), Some(scoped), None).await
+            crate::daemon::requests::handle(server, method.into(), scoped, None).await
         }
     };
     // A check removes nothing, so it takes the caller's own space too.
@@ -462,7 +462,7 @@ async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
                     reason: None,
                     queue: false,
                 },
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -579,9 +579,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &child.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
             "first".into(),
             Vec::new(),
@@ -605,9 +603,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &child.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
             "second".into(),
             Vec::new(),
@@ -619,9 +615,7 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &helper.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&helper.id)),
             crate::protocol::AlertTarget::Up,
             "from the parent".into(),
             Vec::new(),
@@ -750,7 +744,7 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
             .coordination
             .post_to_thread(
                 &*manager,
-                Some(&scoped),
+                &scoped,
                 number,
                 post,
                 Vec::new(),
@@ -796,7 +790,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
                 workspace.id.as_str(),
                 None,
                 crate::daemon::executions::ExecutionKind::Command,
-                None,
+                Caller::user(),
             )
             .await
             .unwrap();
@@ -818,9 +812,7 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
         .coordination
         .send_alert(
             &*manager,
-            Some(&crate::daemon::test_support::caller_in(&SpaceSelector::id(
-                &child.id,
-            ))),
+            &crate::daemon::test_support::caller_in(&SpaceSelector::id(&child.id)),
             crate::protocol::AlertTarget::Up,
             "done with the API".into(),
             Vec::new(),
@@ -952,7 +944,7 @@ async fn a_stopped_agent_keeps_its_workspaces_activity() {
             child.id.as_str(),
             None,
             crate::daemon::executions::ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -1221,7 +1213,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .coordination
         .escalate_approval(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&parent.id),
             requested.number,
             None,
@@ -1234,7 +1226,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .coordination
         .escalate_approval(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&root.id),
             requested.number,
             None,
@@ -1249,7 +1241,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
             .coordination
             .escalate_approval(
                 &*manager,
-                None,
+                Caller::user(),
                 &SpaceSelector::id(&root.id),
                 requested.number,
                 None
@@ -1359,7 +1351,7 @@ async fn a_request_passed_up_to_a_full_inbox_reports_the_user_deciding() {
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&root.id),
             format!("note {n}"),
             Vec::new(),
@@ -1373,7 +1365,7 @@ async fn a_request_passed_up_to_a_full_inbox_reports_the_user_deciding() {
         .coordination
         .escalate_approval(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&parent.id),
             requested.number,
             None,
@@ -1991,7 +1983,7 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
         .coordination
         .send_space_message(
             &*manager,
-            None,
+            Caller::user(),
             &SpaceSelector::id(&parent.id),
             format!("note {n}"),
             Vec::new(),
@@ -2171,8 +2163,7 @@ async fn routed_decisions_preserve_the_displayed_and_authorized_request() {
             matches!(&method, ApprovalMethod::DecideApproval {shown: Some(bound), ..} if bound.key == shown.key)
         );
         let server = crate::daemon::tests::server(manager.clone());
-        let decided =
-            crate::daemon::requests::handle(&server, method.into(), Some(&caller), None).await;
+        let decided = crate::daemon::requests::handle(&server, method.into(), &caller, None).await;
         assert!(decided.is_err(), "a changed request must not be decided");
         assert_eq!(
             manager
@@ -2278,7 +2269,7 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             }
             let caller = caller.unwrap();
             let server = crate::daemon::tests::server(manager.clone());
-            let shown = crate::daemon::requests::handle(&server, read(), caller.as_ref(), None);
+            let shown = crate::daemon::requests::handle(&server, read(), &caller, None);
             assert_eq!(shown.await.is_ok(), allowed);
             if !allowed {
                 continue;
@@ -2296,8 +2287,7 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
                 }
                 Ok(())
             }).await.unwrap();
-            let shown =
-                crate::daemon::requests::handle(&server, read(), caller.as_ref(), None).await;
+            let shown = crate::daemon::requests::handle(&server, read(), &caller, None).await;
             assert!(
                 shown.is_err(),
                 "a record of another workspace must not be shown"

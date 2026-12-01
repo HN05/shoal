@@ -16,7 +16,7 @@ use shoal_protocol::{demos::Running, scope_tokens::ScopeToken, space_names::Spac
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: DemoMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {

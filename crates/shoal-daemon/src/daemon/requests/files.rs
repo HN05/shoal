@@ -19,7 +19,7 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: FileMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
 ) -> Result<Answer> {
     let files = match method {
         FileMethod::ListFiles { space } => manager.spaces.attached_files(&space).await,
@@ -140,11 +140,7 @@ async fn narrow_to_removed(
                 .reaches(manager, caller, parent)
                 .await?
         }
-        None => manager
-            .coordination
-            .reach_root(Some(caller))
-            .await?
-            .is_none(),
+        None => manager.coordination.reach_root(caller).await?.is_none(),
     };
     ensure!(below, "space {} is outside this space's scope", space.id);
     *workspace = SpaceSelector::id(&space.id);

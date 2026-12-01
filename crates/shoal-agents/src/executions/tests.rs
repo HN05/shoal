@@ -53,7 +53,7 @@ async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
             workspace.id.as_str(),
             Some(wrapper.clone()),
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -101,7 +101,7 @@ async fn setup_executions_cannot_reattach() {
             workspace.id.as_str(),
             Some(wrapper.clone()),
             ExecutionKind::Setup,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -128,7 +128,7 @@ async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
             workspace.id.as_str(),
             process::capture(std::process::id()).unwrap(),
             ExecutionKind::Command,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap();
@@ -180,7 +180,7 @@ async fn setup_releases_git_gate_after_registration_and_on_preparation_failure()
             workspace.id.as_str(),
             None,
             ExecutionKind::Setup,
-            None,
+            Caller::user(),
         )
     };
     // Nothing is set up, so its preparation fails.

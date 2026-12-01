@@ -1,3 +1,4 @@
+use crate::scope::Caller;
 use crate::stand_in;
 use crate::{
     forge::items::action::MergeMethod,
@@ -52,7 +53,7 @@ impl Fixture {
         };
         let selector = self.manager.named(name).await;
         let plan = (self.manager.spaces)
-            .prepare_merge(&*self.manager, &selector, &options, None)
+            .prepare_merge(&*self.manager, &selector, &options, Caller::user())
             .await
             .unwrap();
         let merged = crate::git::repo::finish_merge(plan.clone()).await;

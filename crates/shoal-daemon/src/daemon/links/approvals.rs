@@ -49,7 +49,7 @@ impl Gate for Manager {
 }
 
 impl Reviews for Manager {
-    fn merge_review_required(&self, settings: &Effective, caller: Option<&Caller>) -> bool {
+    fn merge_review_required(&self, settings: &Effective, caller: &Caller) -> bool {
         required::Gate::Merge.holds(settings, caller)
     }
 
@@ -58,7 +58,7 @@ impl Reviews for Manager {
         owner: &'a Workspace,
         head: &'a CommitId,
         url: &'a ItemRef,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let checked = (self.reviews)
@@ -69,7 +69,7 @@ impl Reviews for Manager {
         })
     }
 
-    fn pr_review_required(&self, settings: &Effective, caller: Option<&Caller>) -> bool {
+    fn pr_review_required(&self, settings: &Effective, caller: &Caller) -> bool {
         required::Gate::Pr.holds(settings, caller)
     }
 
@@ -77,7 +77,7 @@ impl Reviews for Manager {
         &'a self,
         workspace: &'a Workspace,
         head: &'a CommitId,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(
             self.reviews
@@ -97,7 +97,7 @@ impl Manager {
         owner: &Workspace,
         head: &CommitId,
         url: &ItemRef,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let Err(error) = checked else {
             return Ok(());
@@ -106,7 +106,7 @@ impl Manager {
             return Err(error);
         }
         let at_head = current_head(owner).await.ok().as_ref() == Some(head);
-        let reached = match caller {
+        let reached = match caller.scoped() {
             Some(caller) => self.coordination.reaches(self, caller, &owner.id).await?,
             None => true,
         };

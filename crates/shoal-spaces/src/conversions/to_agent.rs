@@ -23,7 +23,7 @@ impl Spaces {
         selector: &SpaceSelector,
         mode: Option<ModeName>,
         change: AgentChange,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<AgentSwitch> {
         let space = self.space(selector).await?;
         self.ensure_not_converting(&space.id, &space.name).await?;
@@ -72,7 +72,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         taking: &Taking,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         let selector = SpaceSelector::id(id);
         (daemon.coordination().ensure_agent_held(
@@ -93,7 +93,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         (taking, change): (Option<&Taking>, &AgentChange),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<()> {
         if let Some(taking) = taking {
             return self.ensure_taking_held(daemon, id, taking, caller).await;

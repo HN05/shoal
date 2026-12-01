@@ -1,4 +1,5 @@
 use crate::daemon::Manager;
+use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
 
@@ -47,11 +48,13 @@ async fn a_workspace_on_an_unread_issue_is_refused() {
 
     for branch in [Some("fix-316"), None] {
         let launch = launch_on_issue(&repo, branch);
-        let refused =
-            (manager
-                .spaces
-                .launch(&manager.daemon(), launch, LaunchSource::Manual, None))
-            .await;
+        let refused = (manager.spaces.launch(
+            &manager.daemon(),
+            launch,
+            LaunchSource::Manual,
+            Caller::user(),
+        ))
+        .await;
 
         assert!(refused.is_err());
     }

@@ -1,3 +1,4 @@
+use crate::daemon::scope::Caller;
 use crate::forge::items::create::PullOptions;
 use crate::{
     daemon::test_support::{manager, repository},
@@ -29,7 +30,7 @@ async fn reverts_keep_the_reverted_base_and_skip_workspaces_being_removed() {
             &SpaceSelector::id(&workspace.id),
             Some("7".parse().unwrap()),
             elsewhere,
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -48,7 +49,7 @@ async fn reverts_keep_the_reverted_base_and_skip_workspaces_being_removed() {
             &SpaceSelector::id(&workspace.id),
             Some("7".parse().unwrap()),
             PullOptions::default(),
-            None,
+            Caller::user(),
         )
         .await
         .unwrap_err();
@@ -85,7 +86,7 @@ async fn a_chat_reverts_from_its_repositorys_checkout() {
             &SpaceSelector::id(&chat.id),
             Some("7".parse().unwrap()),
             PullOptions::default(),
-            None,
+            Caller::user(),
         )
         .await;
     let merged = manager

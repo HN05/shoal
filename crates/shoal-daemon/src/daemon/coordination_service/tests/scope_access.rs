@@ -65,7 +65,7 @@ async fn job(manager: &Manager, repository: &Repository, name: &str, for_spaces:
 async fn reached(manager: &Manager, caller: &Caller) -> Vec<String> {
     let entries = manager
         .coordination
-        .reachable_queue(manager, Some(caller))
+        .reachable_queue(manager, caller)
         .await
         .unwrap();
     let mut names: Vec<String> = entries.into_iter().map(|entry| entry.name.into()).collect();
@@ -132,7 +132,7 @@ async fn a_scope_stops_every_space_it_reaches_but_its_own() {
     let stopped = async |caller: &Caller| {
         let below = manager
             .coordination
-            .spaces_below(&*manager, Some(caller), spaces.clone())
+            .spaces_below(&*manager, caller, spaces.clone())
             .await;
         let mut names: Vec<String> = (below.unwrap().iter())
             .map(|space| space.name.to_string())

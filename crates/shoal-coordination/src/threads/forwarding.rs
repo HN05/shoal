@@ -186,7 +186,7 @@ impl Coordination {
     pub async fn forward_thread(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         number: ThreadNumber,
         to: Option<&SpaceSelector>,
         note: Option<String>,

@@ -1,5 +1,6 @@
 use crate::daemon::Manager;
 use crate::daemon::progress::publish::*;
+use crate::daemon::scope::Caller;
 use crate::forge::items::{link::LinkKind, reference::ItemRef};
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::{Arc, Mutex};
@@ -254,7 +255,7 @@ async fn draft_prs_show_the_progress_until_they_leave_draft() {
     assigned.requested();
     manager
         .spaces
-        .mark_ready(&**manager, &selector, Selection::default(), None)
+        .mark_ready(&**manager, &selector, Selection::default(), Caller::user())
         .await
         .unwrap();
     assert!(assigned.requested());

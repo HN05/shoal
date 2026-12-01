@@ -45,7 +45,7 @@ impl Spaces {
         selector: &SpaceSelector,
         conversion: WorkspaceConversion,
         env: Option<BTreeMap<String, String>>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let chat = self.convertible_chat(selector).await?;
         let repository = (chat.repository_id.clone()).context("the chat has no repository")?;
@@ -88,7 +88,7 @@ impl Spaces {
         chat: Space,
         settings: &crate::config::Effective,
         conversion: &WorkspaceConversion,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Converting> {
         let current = self.agent_of(&chat.id).await?;
         let place = (settings, ModeSpace::WORKSPACE);
@@ -125,7 +125,7 @@ impl Spaces {
         converting: Converting,
         conversion: WorkspaceConversion,
         env: Option<BTreeMap<String, String>>,
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let WorkspaceConversion {
             branch,
@@ -200,7 +200,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         chat: &Space,
         (input, claim): (&ItemInput, shoal_protocol::links::issue::Claim),
-        caller: Option<&Caller>,
+        caller: &Caller,
     ) -> Result<Vec<String>> {
         let checkout = self.chat_checkout_path(daemon, chat).await?;
         let OpenIssue { url, title, .. } = daemon.items().read_open_issue(&checkout, input).await?;

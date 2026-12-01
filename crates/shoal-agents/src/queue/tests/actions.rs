@@ -1,3 +1,4 @@
+use shoal_daemon_base::callers::Caller;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::progress::Blocker;
 
@@ -23,7 +24,10 @@ async fn start(fixture: &Fixture, name: &str, here: bool) -> Result<QueueEntry> 
 /// Cancel the waiting entry `name`.
 async fn remove(fixture: &Fixture, name: &str) -> Result<QueueEntry> {
     let entry = queued(fixture, name).await;
-    (fixture.agents.queue_remove(&*fixture.daemon, &entry, None)).await
+    (fixture
+        .agents
+        .queue_remove(&*fixture.daemon, &entry, Caller::user()))
+    .await
 }
 
 #[tokio::test]

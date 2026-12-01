@@ -19,7 +19,7 @@ use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: WorkspaceMethod,
-    caller: Option<&Caller>,
+    caller: &Caller,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
@@ -156,7 +156,7 @@ pub(super) async fn handle(
                     &**manager,
                     &workspace,
                     &branch,
-                    caller.and_then(|c| c.execution_id()),
+                    caller.scoped().and_then(|c| c.execution_id()),
                 )
                 .await?,
         ),
@@ -167,7 +167,7 @@ pub(super) async fn handle(
                     &**manager,
                     &workspace,
                     &branch,
-                    caller.and_then(|c| c.execution_id()),
+                    caller.scoped().and_then(|c| c.execution_id()),
                     caller,
                 )
                 .await?,
@@ -328,7 +328,7 @@ impl Scoped for WorkspaceMethod {
                 let action = Action::new(PermissionKey::Notifications, "the untracked worktrees");
                 manager
                     .coordination
-                    .authorize_action(manager, Some(caller), action)
+                    .authorize_action(manager, caller, action)
                     .await?;
                 None
             }
