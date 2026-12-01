@@ -244,3 +244,6 @@ async fn ensure_branch_unused(repo: &Repository, name: &BranchName) -> Result<()
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
