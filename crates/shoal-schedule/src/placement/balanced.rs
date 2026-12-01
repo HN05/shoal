@@ -205,7 +205,7 @@ fn waits(weight: Weight, machine: &Machine) -> Stage<bool> {
 }
 
 /// Whether `machine` may go dark soon, so it takes no lasting work.
-fn at_risk(machine: &Machine) -> bool {
+pub(super) fn at_risk(machine: &Machine) -> bool {
     (machine.capacity.as_ref()).is_some_and(|capacity| capacity.at_risk)
 }
 
@@ -217,7 +217,7 @@ fn lasts(machine: &Machine) -> bool {
 
 /// Whether `machine` starts a start of `weight` now: a heavy start where it
 /// admits a heavy agent now, a light one where it admits a light agent.
-fn admits_now(weight: Weight, machine: &Machine) -> bool {
+pub(super) fn admits_now(weight: Weight, machine: &Machine) -> bool {
     let capacity = machine.capacity.as_ref();
     match weight {
         Weight::Heavy => capacity.is_some_and(admits_heavy_now),

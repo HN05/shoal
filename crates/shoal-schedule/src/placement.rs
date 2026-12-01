@@ -7,6 +7,7 @@ use shoal_states::states;
 
 mod balanced;
 pub mod fitting;
+pub mod pool;
 pub mod snapshot;
 pub mod speeds;
 
