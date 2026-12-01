@@ -81,6 +81,9 @@ shoal_states::states! {
         RestartAction => "restart_action",
         /// Joining a hub against leaving it, under one subject.
         Membership => "membership",
+        /// Renaming a member of the hub against telling the member its
+        /// name, until it answers, by member ID.
+        MemberName => "member_name",
     }
 }
 

@@ -100,10 +100,6 @@ pub struct Hub {
     /// As the hub: held while a member is admitted and its link registered,
     /// and while a member is revoked and its link ended.
     admissions: tokio::sync::Mutex<()>,
-    /// As the hub: held while a member is renamed or told its name, until
-    /// the machine answers, so a machine applies its names in the order
-    /// the hub recorded them.
-    renames: tokio::sync::Mutex<()>,
     /// As the hub: the revision of the last name it told a machine.
     name_revisions: std::sync::atomic::AtomicU64,
     /// As the hub: when it last alerted the user to each refused member.
@@ -188,7 +184,6 @@ impl Hub {
             codes: Default::default(),
             links: Default::default(),
             admissions: Default::default(),
-            renames: Default::default(),
             name_revisions: Default::default(),
             refusal_alerts: Default::default(),
             listener: Default::default(),

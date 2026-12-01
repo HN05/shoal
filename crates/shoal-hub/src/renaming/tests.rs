@@ -316,3 +316,24 @@ async fn the_hub_tells_a_machine_its_name_again_until_it_keeps_it() {
     }
     assert_eq!(names, ["desk", "desk"]);
 }
+
+#[tokio::test]
+async fn telling_a_name_is_tried_again_while_its_claim_cannot_be_recorded() {
+    let (_root, hub) = hub().await;
+    let laptop = named(&hub, "laptop").await;
+    let link = answering(|_| Reply::Delivered);
+    let registration = hub.links.register(&laptop.id, "laptop").unwrap();
+    registration.serve_calls(link.opener.clone());
+    // As when the store fails to write.
+    let moved = |from: &'static str, to: &'static str| {
+        let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+        (hub.store).write(move |tx| Ok(tx.execute_batch(&sql)?))
+    };
+    moved("claims", "claims_away").await.unwrap();
+
+    let failed = hub.told_recorded_name(&laptop.id).await;
+    moved("claims_away", "claims").await.unwrap();
+    let recovered = hub.told_recorded_name(&laptop.id).await;
+
+    assert_eq!((failed, recovered), (false, true));
+}

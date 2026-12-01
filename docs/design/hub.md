@@ -967,6 +967,9 @@ another machine records its claim first:
 
 - A join or a leave claims the machine's membership, so neither overwrites
   what the other recorded.
+- A rename claims the member's name until the machine answers with the new
+  one, as each later telling of the name does. So a machine hears its names
+  in the order the hub records them.
 
 ## The crate's boundary
 

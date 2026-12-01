@@ -7,9 +7,10 @@ use std::{
 
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
+use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{
-    Member, MemberKind, Renamed,
+    Member, MemberKind, PublicKey, Renamed,
     link::{Call, Reply},
 };
 
@@ -55,8 +56,8 @@ impl Hub {
 
     /// As the hub: rename the member `selector` names to `name`, then tell
     /// it while its link is open. The reply names the settings other
-    /// machines fetched from it. Renames take turns until the machine
-    /// answers, since it applies each call it hears at once.
+    /// machines fetched from it. A rename claims the member's name until
+    /// the machine answers, since it applies each call it hears at once.
     pub(super) async fn rename_member(
         self: &Arc<Self>,
         selector: &str,
@@ -64,11 +65,12 @@ impl Hub {
     ) -> Result<Renamed> {
         self.own_member().await?;
         let own = self.hub_identity().await?.public.clone();
-        let (selector, name) = (selector.to_owned(), checked_name(name)?);
-        let _ordered = self.renames.lock().await;
+        let name = checked_name(name)?;
+        let id = self.selected_member(selector, &own).await?;
+        let _telling = self.claim(ClaimKind::MemberName, id.as_str()).await?;
         let renamed = (self.store)
             .write(move |tx| {
-                let mut member = members::select(tx, &selector, &own)?;
+                let mut member = members::select(tx, id.as_str(), &own)?;
                 ensure_free(tx, &name, &member.id)?;
                 members::rename(tx, &member.id, &name)?;
                 let fetched_from = value_fetches::from(tx, &member.id)?;
@@ -84,11 +86,22 @@ impl Hub {
         Ok(renamed)
     }
 
+    /// The ID of the member `selector` names.
+    async fn selected_member(&self, selector: &str, own: &PublicKey) -> Result<MemberId> {
+        let (selector, own) = (selector.to_owned(), own.clone());
+        (self.store)
+            .read(move |tx| Ok(members::select(tx, &selector, &own)?.id))
+            .await
+    }
+
     /// As the hub: tell the machine `welcomed`, whose link now serves the
     /// hub's calls, the name it has when a rename changed it after its
     /// welcome. A rename either finds those calls or wrote before this reads.
     pub(super) async fn tell_name_since_welcome(self: Arc<Self>, welcomed: Member) {
-        let _ordered = self.renames.lock().await;
+        let Some(_telling) = self.name_claimed(&welcomed.id).await else {
+            tokio::spawn(self.keep_telling_name(welcomed.id));
+            return;
+        };
         let Some(recorded) = self.recorded_member(&welcomed.id).await else {
             return;
         };
@@ -106,20 +119,41 @@ impl Hub {
     }
 
     /// Tell the member `id` the name the hub records for it again, after
-    /// each failure, until it keeps one. Each try reads the name in turn
-    /// with renames, so it never sends a name a later rename replaced.
+    /// each failure, until it keeps one.
     async fn keep_telling_name(self: Arc<Self>, id: MemberId) {
         let mut wait = FIRST_RETRY;
         loop {
             tokio::time::sleep(wait).await;
-            let _ordered = self.renames.lock().await;
-            let Some(member) = self.recorded_member(&id).await else {
-                return;
-            };
-            if self.told_name(&member).await {
+            if self.told_recorded_name(&id).await {
                 return;
             }
             wait = (wait * 2).min(MAX_RETRY);
+        }
+    }
+
+    /// Whether the member `id` has the name the hub records for it, once
+    /// told under the claim of its name, so it never hears a name a later
+    /// rename replaced; or whether it is gone. False when that is to be
+    /// tried again, as when the claim cannot be recorded.
+    async fn told_recorded_name(&self, id: &MemberId) -> bool {
+        let Some(_telling) = self.name_claimed(id).await else {
+            return false;
+        };
+        match self.recorded_member(id).await {
+            Some(member) => self.told_name(&member).await,
+            None => true,
+        }
+    }
+
+    /// The claim of the name of the member `id`, none when the store
+    /// cannot record it, which the log says.
+    async fn name_claimed(&self, id: &MemberId) -> Option<Claim> {
+        match self.claim(ClaimKind::MemberName, id.as_str()).await {
+            Ok(claim) => Some(claim),
+            Err(error) => {
+                log!("hub: could not claim {id}'s name: {error:#}");
+                None
+            }
         }
     }
 
