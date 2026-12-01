@@ -172,6 +172,9 @@ pub struct TakenOver {
     pub record: Option<PathBuf>,
     /// The log a detached agent writes to.
     pub log: Option<PathBuf>,
+    /// The command of the agent's launch that began its session, which a
+    /// restore runs again once the session it saved is gone.
+    pub first_launch: Option<Vec<OsString>>,
 }
 
 /// Continue an agent's wrapper whose binary an upgrade replaced with this

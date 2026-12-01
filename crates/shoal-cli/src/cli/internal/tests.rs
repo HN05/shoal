@@ -490,7 +490,14 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         },
         new_session: false,
     };
-    for (record, log) in [(None, None), (Some(record), Some(log))] {
+    let launched: Vec<std::ffi::OsString> =
+        ["claude", "--append-system-prompt", "rules", "Issue #1"]
+            .map(Into::into)
+            .into();
+    for (record, log, first_launch) in [
+        (None, None, None),
+        (Some(record), Some(log), Some(launched.as_slice())),
+    ] {
         let InternalCommand::TakeOver(TakeOverArgs {
             workspace,
             agent: parsed_agent,
@@ -500,6 +507,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
             connection,
             record: parsed_record,
             log: parsed_log,
+            first_launch: parsed_first_launch,
         }) = parse(
             Worker::TakeOver {
                 workspace: &SpaceId::from("workspace-id"),
@@ -507,6 +515,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
                 connection: 7,
                 record,
                 log,
+                first_launch,
             },
             false,
         )
@@ -521,5 +530,6 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         assert_eq!(connection, 7);
         assert_eq!(parsed_record.as_deref(), record);
         assert_eq!(parsed_log.as_deref(), log);
+        assert_eq!(parsed_first_launch, first_launch.unwrap_or_default());
     }
 }

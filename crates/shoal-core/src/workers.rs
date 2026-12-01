@@ -200,6 +200,9 @@ pub enum Worker<'a> {
         connection: i32,
         record: Option<&'a Path>,
         log: Option<&'a Path>,
+        /// The command of the agent's launch that began its session, which
+        /// a restore runs again once the session it saved is gone.
+        first_launch: Option<&'a [OsString]>,
     },
 }
 
@@ -515,6 +518,7 @@ pub(crate) fn internal_command_for(
             connection,
             record,
             log,
+            first_launch,
         } => {
             args.extend([
                 TAKE_OVER.into(),
@@ -531,6 +535,10 @@ pub(crate) fn internal_command_for(
             }
             if let Some(log) = log {
                 args.extend(["--log".into(), log.as_os_str().to_owned()]);
+            }
+            if let Some(first_launch) = first_launch {
+                args.push("--".into());
+                args.extend(first_launch.iter().cloned());
             }
         }
     }

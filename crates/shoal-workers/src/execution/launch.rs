@@ -387,6 +387,7 @@ impl TrackedLaunch {
             workspace,
             agent: &agent,
             record,
+            first_launch: self.first_launch.as_deref(),
         };
         takeover::exec(paths, installed, &self.link, mode, handover)
     }
@@ -489,6 +490,7 @@ async fn prepare_taken_over_launch(
         agent,
         connection,
         record,
+        first_launch,
         ..
     } = taken;
     let mut link = takeover::connection(connection)?;
@@ -514,7 +516,7 @@ async fn prepare_taken_over_launch(
         recovery: &recovery,
         plan: &plan,
         record: record.as_deref(),
-        first_launch: None,
+        first_launch: first_launch.as_deref(),
     };
     let (command, proxy) = super::restore::restore_command(restoring, paths).await;
     // The restore command was resolved to go through `proxy`, from the same
@@ -534,7 +536,7 @@ async fn prepare_taken_over_launch(
         recovery: Some(recovery),
         record,
         agent: Some(agent),
-        first_launch: None,
+        first_launch,
         memory: None,
     })
 }

@@ -167,6 +167,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             connection,
             record,
             log,
+            first_launch,
         }) => {
             let taken = shoal_workers::execution::TakenOver {
                 workspace,
@@ -181,6 +182,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 connection,
                 record,
                 log,
+                first_launch: (!first_launch.is_empty()).then_some(first_launch),
             };
             shoal_workers::execution::take_over(&ctx.paths, taken).await
         }

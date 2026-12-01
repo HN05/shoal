@@ -491,6 +491,9 @@ pub struct TakeOverArgs {
     /// The log a detached agent writes to.
     #[arg(long)]
     pub log: Option<PathBuf>,
+    /// The command of the agent's launch that began its session, if any.
+    #[arg(last = true)]
+    pub first_launch: Vec<std::ffi::OsString>,
 }
 
 #[derive(Debug, Args)]

@@ -82,6 +82,8 @@ pub(super) struct Handover<'a> {
     pub(crate) agent: &'a super::TrackedAgent,
     /// The recovery record the agent resumes from.
     pub(crate) record: Option<&'a Path>,
+    /// As [`super::TakenOver::first_launch`].
+    pub(crate) first_launch: Option<&'a [std::ffi::OsString]>,
 }
 
 /// Replace this wrapper with `installed`, handing it `link` and the agent.
@@ -125,6 +127,7 @@ fn continue_with(
             connection,
             record: handover.record,
             log,
+            first_launch: handover.first_launch,
         },
     )?;
     // The replacement holds the new copy's lock open until the exec.
