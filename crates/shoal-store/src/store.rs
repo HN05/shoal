@@ -69,6 +69,24 @@ impl Store {
         self.timed(Location::caller(), |db| write_transaction(db, operation))
     }
 
+    /// [`Self::write`], queued before this returns, so it runs after every
+    /// operation queued before and before every one queued after, as a
+    /// `Drop` that cannot wait needs. None when the queue is full or shut
+    /// down; the result arrives once the write ran.
+    #[track_caller]
+    pub fn try_queue_write<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    ) -> Option<impl Future<Output = Result<T>> + Send + 'static> {
+        let caller = Location::caller();
+        let receive = (self.worker).try_run(|db| write_transaction(db, operation))?;
+        Some(async move {
+            let (result, timing) = receive.await.context("database worker failed")?;
+            count(caller, timing);
+            result
+        })
+    }
+
     /// Run once in an immediate transaction that the operation owns, for one
     /// that decides its own outcome: [`Write::commit`] keeps its changes, and
     /// dropping the transaction rolls them back, even when it succeeds.
@@ -104,8 +122,7 @@ impl Store {
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let (result, timing) = self.worker.run(operation).await?;
-        profile::step(Kind::StoreQueue, timing.queue, || Source::Line(caller));
-        profile::step(Kind::StoreRun, timing.run, || Source::Line(caller));
+        count(caller, timing);
         result
     }
 
@@ -123,6 +140,13 @@ impl Store {
     pub async fn shutdown(&self) {
         self.worker.shutdown().await;
     }
+}
+
+/// Count how long an operation of `caller` waited for the worker and ran
+/// there as steps of the unit of work this task does.
+fn count(caller: &'static Location<'static>, timing: worker::Timing) {
+    profile::step(Kind::StoreQueue, timing.queue, || Source::Line(caller));
+    profile::step(Kind::StoreRun, timing.run, || Source::Line(caller));
 }
 
 /// Run `operation` in an immediate transaction on `db`, committing when it

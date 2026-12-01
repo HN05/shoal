@@ -68,6 +68,41 @@ impl Worker {
         &self,
         operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<(Result<T>, Timing)> {
+        let (job, receive) = self.job(operation);
+        // Callers are bounded by the daemon's client limit, so waiting for queue
+        // space applies backpressure instead of failing ordinary requests.
+        let sender = self
+            .sender
+            .lock()
+            .unwrap()
+            .clone()
+            .context("database worker is shut down")?;
+        sender
+            .send(job)
+            .await
+            .map_err(|_| anyhow::anyhow!("database worker failed"))?;
+        receive.await.context("database worker failed")
+    }
+
+    /// Queue `operation` without waiting for room, so it runs after every
+    /// operation queued before and before every one queued after. None when
+    /// the queue is full or shut down.
+    pub(super) fn try_run<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+    ) -> Option<oneshot::Receiver<(Result<T>, Timing)>> {
+        let (job, receive) = self.job(operation);
+        let sender = self.sender.lock().unwrap().clone()?;
+        sender.try_send(job).ok()?;
+        Some(receive)
+    }
+
+    /// The job that runs `operation` on the worker, and where its result
+    /// arrives with how long it waited and ran.
+    fn job<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+    ) -> (Job, oneshot::Receiver<(Result<T>, Timing)>) {
         let (send, receive) = oneshot::channel();
         let changed = self.changed.clone();
         #[cfg(test)]
@@ -92,19 +127,7 @@ impl Worker {
                 let _ = send.send((result, timing));
             },
         );
-        // Callers are bounded by the daemon's client limit, so waiting for queue
-        // space applies backpressure instead of failing ordinary requests.
-        let sender = self
-            .sender
-            .lock()
-            .unwrap()
-            .clone()
-            .context("database worker is shut down")?;
-        sender
-            .send(job)
-            .await
-            .map_err(|_| anyhow::anyhow!("database worker failed"))?;
-        receive.await.context("database worker failed")
+        (job, receive)
     }
 
     /// Stop accepting work and wait for admitted operations and connection close.

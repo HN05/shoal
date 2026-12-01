@@ -289,19 +289,29 @@ impl Claim {
 }
 
 impl Drop for Claim {
+    /// Queues the release before it returns, where the store's queue has
+    /// room, so whatever the dropping code writes next finds it released.
     fn drop(&mut self) {
-        let Some(release) = self.release.take() else {
+        let Some(Release { store, signals }) = self.release.take() else {
             return;
         };
         let id = self.id;
-        // Without a runtime, the next daemon run releases it at startup.
+        let queued = store.try_queue_write(move |tx| records::release(tx, id));
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            log!("claim {id:?} left for the next daemon run to release");
+            // Without a runtime, no wait needs waking.
+            if queued.is_none() {
+                log!("claim {id:?} left for the next daemon run to release");
+            }
             return;
         };
         runtime.spawn(async move {
-            if let Err(error) = release.run(id).await {
-                log!("claim {id:?} not released: {error:#}");
+            let released = match queued {
+                Some(queued) => queued.await,
+                None => (store.write(move |tx| records::release(tx, id))).await,
+            };
+            match released {
+                Ok(wakes) => signals.wake(wakes),
+                Err(error) => log!("claim {id:?} not released: {error:#}"),
             }
         });
     }

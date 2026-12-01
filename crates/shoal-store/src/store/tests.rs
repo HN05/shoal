@@ -127,6 +127,18 @@ async fn a_read_refuses_writes_and_leaves_the_connection_writable() {
 }
 
 #[tokio::test]
+async fn a_queued_write_runs_before_what_is_queued_after_it() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db")).await.unwrap();
+
+    let queued = (store.try_queue_write(|tx| Ok(insert_repository(tx, "queued")?))).unwrap();
+    let later = store.read(repositories).await.unwrap();
+
+    assert_eq!(later, ["queued"]);
+    assert_eq!(queued.await.unwrap(), 1);
+}
+
+#[tokio::test]
 async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
     let root = tempfile::tempdir().unwrap();
     let store = Store::open(root.path().join("state.db")).await.unwrap();

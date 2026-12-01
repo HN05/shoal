@@ -79,11 +79,11 @@ async fn a_release_wakes_the_wait_for_the_claim() {
 }
 
 #[tokio::test]
-async fn a_dropped_claim_is_released() {
+async fn a_dropped_claim_is_released_before_what_follows_its_drop() {
     let (_dir, claims) = claims().await;
     drop(claims.try_take(items(&["a"])).await.unwrap().unwrap());
 
-    drop(claims.take(items(&["a"])).await.unwrap());
+    assert!(claims.try_take(items(&["a"])).await.unwrap().is_some());
 }
 
 #[tokio::test]
