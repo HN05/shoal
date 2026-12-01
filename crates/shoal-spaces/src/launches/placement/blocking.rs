@@ -111,7 +111,9 @@ impl Spaces {
     }
 
     /// Whether the launch goes into a workspace here, the one with the
-    /// branch it names or that its issue reopens, as placement finds it.
+    /// branch it names, its CI run's or the one its issue reopens, as
+    /// placement finds it. Not yet for one whose mode a terminal has yet to
+    /// pick, which the launch decides once it is picked.
     async fn opens_existing_here(
         &self,
         daemon: &dyn Daemon,
@@ -120,7 +122,10 @@ impl Spaces {
     ) -> Result<bool> {
         let mut launch = launch.clone();
         self.select_launch_spaces(daemon, &mut launch).await?;
-        let shape = self.launch_shape(daemon, &launch, caller).await?;
+        self.settle_launch_run(daemon, &mut launch, caller).await?;
+        let Some(shape) = self.checked_shape(daemon, &launch, caller).await? else {
+            return Ok(false);
+        };
         Ok(shape.kind == SpaceKind::Workspace
             && self.opens_workspace_here(daemon, &launch, caller).await)
     }
