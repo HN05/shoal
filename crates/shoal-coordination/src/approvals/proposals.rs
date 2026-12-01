@@ -50,24 +50,13 @@ pub fn propose_issue(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Rec
     Ok((insert(tx, request)?, true))
 }
 
-/// Record the workspace's PR proposal. A pending one for the same branch,
-/// commit and head repository is returned with the user's edits; any other
-/// is outdated.
+/// Record the workspace's PR proposal. A pending one from the same
+/// workspace branch, for the same head, commit and head repository, is
+/// returned with the user's edits; any other is outdated.
 pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded> {
     store::require_ready(tx, &request.space_id)?;
     if let Some(existing) = current(tx, &request.space_id, &Target::PrOpen, PR)? {
-        let source = |r: &ApprovalRequest| {
-            r.proposed_pull().map(|p| {
-                let pull = &p.pull;
-                (
-                    pull.head.clone(),
-                    pull.head_repository.clone(),
-                    p.commit.clone(),
-                    p.push.is_some(),
-                )
-            })
-        };
-        if existing.status == DecisionStatus::Pending && source(&existing) == source(&request) {
+        if existing.status == DecisionStatus::Pending && same_pull(&existing, &request) {
             return Ok((existing, false));
         }
         retire(tx, &existing.key)?;
@@ -80,6 +69,25 @@ pub fn propose_pull(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
         retire(tx, &separate.key)?;
     }
     Ok((insert(tx, request)?, true))
+}
+
+/// Whether two PR proposals open the same PR from the same work: the same
+/// head and head repository, workspace branch and commit, and whether
+/// approval pushes first.
+pub(super) fn same_pull(one: &ApprovalRequest, other: &ApprovalRequest) -> bool {
+    let key = |request: &ApprovalRequest| {
+        request.proposed_pull().map(|proposed| {
+            let pull = &proposed.pull;
+            (
+                pull.head.clone(),
+                pull.head_repository.clone(),
+                proposed.branch.clone(),
+                proposed.commit.clone(),
+                proposed.push.is_some(),
+            )
+        })
+    };
+    key(one) == key(other)
 }
 
 /// Record the workspace's push of one ref. A pending request for the same

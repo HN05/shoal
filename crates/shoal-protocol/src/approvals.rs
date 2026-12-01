@@ -651,6 +651,7 @@ impl PushSpecification {
             && self.destination == other.destination
             && self.commit == other.commit
             && self.replaces == other.replaces
+            && self.source == other.source
     }
 
     /// Where the push goes: its one push URL, else the remote.

@@ -237,3 +237,12 @@ fn forced_pushes_over_different_commits_are_different_pushes() {
     assert!(forced("old").is_same_push(&forced("old")));
     assert!(!forced("old").is_same_push(&forced("")));
 }
+
+#[test]
+fn a_push_from_another_workspace_branch_is_another_push() {
+    let from = |branch: &str| PushSpecification {
+        source: Some(branch.into()),
+        ..push()
+    };
+    assert!(!from("topic").is_same_push(&from("fix")));
+}

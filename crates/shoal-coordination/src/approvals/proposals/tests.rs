@@ -24,3 +24,34 @@ fn decisions_take_only_the_details_that_apply() {
     };
     assert!(blank.validate(&Target::IssueOpen, true).is_err());
 }
+
+fn pull_from(branch: &str) -> ApprovalRequest {
+    use crate::approvals::ApprovalRequestExt;
+    use shoal_protocol::approvals::{PullSpecification, Specification};
+    use shoal_protocol::config::repo::Lifetime;
+    let pull = PullSpecification {
+        pull: Box::new(shoal_forge_types::items::create::NewPull {
+            head: "review-topic".into(),
+            ..Default::default()
+        }),
+        commit: "a".repeat(40).into(),
+        branch: Some(branch.into()),
+        agent: None,
+        follow_up: None,
+        push: None,
+    };
+    ApprovalRequest::new(
+        &"space".into(),
+        Target::PrOpen,
+        PR,
+        Specification::Pull(pull),
+        Lifetime::Lease,
+        None,
+    )
+}
+
+#[test]
+fn a_pr_proposal_from_a_renamed_branch_is_a_new_one() {
+    assert!(same_pull(&pull_from("topic"), &pull_from("topic")));
+    assert!(!same_pull(&pull_from("topic"), &pull_from("fix")));
+}
