@@ -171,6 +171,14 @@ names its responsibility.
   such as parsing, prompting and printing, stays in `shoal-cli`. Parsing and
   resolving config, which the protocol carries without reading, lives in
   `shoal-core`.
+- The CLI decides nothing a daemon request can decide. It parses, prompts,
+  picks among the options the daemon sends, prints, and adds what only its
+  process or terminal holds, such as its directory, its environment, a forked
+  session, a copy's files and its terminal host. It never reads config, the
+  store or Git state to decide what a command does. CI's
+  `scripts/check_cli_decisions.py` refuses CLI code that names config
+  resolution, the store or the `git` module, outside the files
+  `scripts/cli_decisions.toml` lists with their reasons.
 - A subsystem of the daemon is a crate of its own. Its service, a field of
   `Manager`, holds what the subsystem keeps in memory and offers its
   operations. What it needs of other subsystems is an interface it declares,

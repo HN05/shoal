@@ -1,9 +1,11 @@
 # Command line
 
 This file covers how the CLI groups commands, selects targets, prompts, prints,
-completes and shows problems. [Workspaces](../reference/workspaces.md) says how
-commands select a space and what `list`, `inbox` and `status` show.
-[Output](../reference/output.md) says how commands print, and
+completes and shows problems. The CLI decides nothing a daemon request can
+decide, as [AGENTS.md](../../AGENTS.md#crates) says.
+[Workspaces](../reference/workspaces.md) says how commands select a space and
+what `list`, `inbox` and `status` show. [Output](../reference/output.md) says
+how commands print, and
 [Installation](../reference/install.md#shell-integration) covers shell
 integration and tab completion.
 

@@ -1,0 +1,57 @@
+# The `shoal-cli` files that name config resolution, the store or the `git`
+# module, which `scripts/check_cli_decisions.py` otherwise refuses. AGENTS.md,
+# under Crates, states the rule. The listing only shrinks: the check fails on
+# an entry whose file names none of these.
+
+# Files that read what only the CLI's process or terminal holds, each with
+# what that is.
+[process]
+"crates/shoal-cli/src/cli/entry.rs" = "clears the Git repository variables its own process inherited"
+"crates/shoal-cli/src/cli/completion.rs" = "completes the arguments the shell is typing, from this machine's config and the current directory's branches"
+"crates/shoal-cli/src/cli/commands/diff.rs" = "runs `git diff` in its terminal, through the user's own pager"
+"crates/shoal-cli/src/cli/commands/diff/elsewhere.rs" = "shows another machine's diff with this terminal's Git pager and colors"
+"crates/shoal-cli/src/cli/commands/service/install/notes.rs" = "reports what this machine lacks before the daemon it installs runs"
+"crates/shoal-cli/src/cli/commands/skill.rs" = "installs the skill into the AI tools of the user who runs it"
+"crates/shoal-cli/src/cli/commands/spaces/status.rs" = "shows which terminal host sessions show the space"
+"crates/shoal-cli/src/cli/commands/spaces/rename.rs" = "relabels the terminal host tabs and windows that show the space"
+"crates/shoal-cli/src/cli/commands/spaces/open.rs" = "opens the space in a desktop app installed on this machine"
+
+# Files whose decisions an issue moves into the daemon, under its number.
+[moves]
+# Let the daemon settle a start and the CLI only pick.
+4340 = [
+    "crates/shoal-cli/src/cli/commands/start/attach.rs",
+    "crates/shoal-cli/src/cli/commands/start/detached.rs",
+    "crates/shoal-cli/src/cli/commands/start/placement.rs",
+    "crates/shoal-cli/src/cli/commands/start/reads.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/arguments.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/check.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/located.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/pickers/agent.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/pickers/item.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/pickers/source.rs",
+    "crates/shoal-cli/src/cli/commands/start/settle/repository.rs",
+    "crates/shoal-cli/src/cli/commands/start/shown.rs",
+]
+# Move the CLI's remaining decisions into the daemon.
+4343 = [
+    "crates/shoal-cli/src/cli/agents/mod.rs",
+    "crates/shoal-cli/src/cli/context.rs",
+    "crates/shoal-cli/src/cli/commands/adopt.rs",
+    "crates/shoal-cli/src/cli/commands/config_setup.rs",
+    "crates/shoal-cli/src/cli/commands/configuration.rs",
+    "crates/shoal-cli/src/cli/commands/configured.rs",
+    "crates/shoal-cli/src/cli/commands/contribute.rs",
+    "crates/shoal-cli/src/cli/commands/convert.rs",
+    "crates/shoal-cli/src/cli/commands/demo/list.rs",
+    "crates/shoal-cli/src/cli/commands/demo/start.rs",
+    "crates/shoal-cli/src/cli/commands/edit.rs",
+    "crates/shoal-cli/src/cli/commands/items/revert.rs",
+    "crates/shoal-cli/src/cli/commands/menu/execute.rs",
+    "crates/shoal-cli/src/cli/commands/preparation/reports.rs",
+    "crates/shoal-cli/src/cli/commands/resume/changed.rs",
+    "crates/shoal-cli/src/cli/commands/resume/space.rs",
+    "crates/shoal-cli/src/cli/commands/review/start.rs",
+    "crates/shoal-cli/src/cli/commands/turns.rs",
+]

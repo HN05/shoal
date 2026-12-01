@@ -186,6 +186,10 @@ jobs:
       - name: Assertions over contains show the searched text
         run: python3 scripts/check_assert_messages.py
 
+      # Reads only the Rust sources, so it runs whatever the change affects.
+      - name: The CLI leaves decisions to the daemon
+        run: python3 scripts/check_cli_decisions.py
+
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 

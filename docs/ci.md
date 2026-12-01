@@ -45,6 +45,12 @@ It also runs `scripts/check_assert_messages.py`, whatever the change affects.
 It refuses an `assert!` over `.contains(` that passes no message, in every
 package's `src/` and `tests/`, and names each one's file and line.
 
+It also runs `scripts/check_cli_decisions.py`, whatever the change affects. It
+refuses `shoal-cli` production code that names config resolution, the store or
+the `git` module, as AGENTS.md's [Crates](../AGENTS.md#crates) rules say, and
+names each file and line. It skips the files `scripts/cli_decisions.toml`
+lists, and refuses an entry there whose file names none of these.
+
 A PR's jobs build, lint and test only when it changes a package or a file
 every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
