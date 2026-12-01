@@ -54,6 +54,7 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
                 overrides,
                 args.queue,
                 args.command,
+                args.launch,
             ))
             .await
         }

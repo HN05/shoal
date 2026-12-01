@@ -14,6 +14,7 @@ use crate::{
     },
     client::{demos, output::demo::DemoStart},
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Overrides, Start};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -29,6 +30,7 @@ pub(super) async fn start(
     overrides: Overrides,
     queue: bool,
     command: Vec<OsString>,
+    launch: Option<String>,
 ) -> Result<i32> {
     // Before a picker opens; the daemon checks them again.
     overrides.validate()?;
@@ -38,12 +40,18 @@ pub(super) async fn start(
         .send(&ctx.paths)
         .await?
         .workspace;
+    let launch = launch.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let (resumed, resumed_launch) = (workspace.id.clone(), launch.clone());
+    crate::installed::resume_with(move || {
+        let arguments = crate::installed::arguments::arguments();
+        resume_arguments(arguments, &resumed, &resumed_launch)
+    });
     let start = Start {
         name,
         command,
         overrides,
         queue,
-        launch: uuid::Uuid::new_v4().to_string(),
+        launch,
         env: Some(crate::terminal::start_environment()),
     };
     let starting = demos::start(&ctx.paths, SpaceSelector::id(&workspace.id), start);
@@ -63,6 +71,26 @@ pub(super) async fn start(
     )
 }
 
+/// `arguments`, the start's own, naming the workspace `workspace` it chose
+/// and its launch `launch`, so the release an update installs sends the same
+/// start again; both go before the demo's command, which follows `--`.
+fn resume_arguments(arguments: Vec<OsString>, workspace: &SpaceId, launch: &str) -> Vec<OsString> {
+    use crate::installed::arguments::without_option;
+    let kept = without_option(without_option(arguments, "--workspace"), "-w");
+    let kept = without_option(kept, "--launch");
+    let end = kept
+        .iter()
+        .position(|argument| argument == "--")
+        .unwrap_or(kept.len());
+    let named = [
+        "--workspace".into(),
+        workspace.as_str().into(),
+        "--launch".into(),
+        launch.into(),
+    ];
+    [&kept[..end], &named, &kept[end..]].concat()
+}
+
 /// The demo's command, which the daemon receives as text.
 fn arguments(command: Vec<OsString>) -> Result<Vec<String>> {
     (command.into_iter())
@@ -76,3 +104,6 @@ fn arguments(command: Vec<OsString>) -> Result<Vec<String>> {
 pub(super) fn starting() -> Acting {
     Acting::here(crate::client::executions::command_run)
 }
+
+#[cfg(test)]
+mod tests;

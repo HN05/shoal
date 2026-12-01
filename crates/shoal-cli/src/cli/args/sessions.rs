@@ -475,6 +475,10 @@ pub struct DemoStartArgs {
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
     pub workspace: Option<SpaceSelector>,
+    /// The launch ID of a start that an update handed over, which the
+    /// installed release sends again.
+    #[arg(long, hide = true)]
+    pub launch: Option<String>,
     /// The command to run instead of the configured one.
     #[arg(last = true)]
     pub command: Vec<OsString>,
