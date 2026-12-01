@@ -18,7 +18,7 @@ use tokio::sync::Notify;
 
 use super::{
     identity::Identity,
-    membership::{self, Joined},
+    membership::{self, Joined, LinkNumber},
     session::{self, Calls, End},
     shown,
 };
@@ -60,9 +60,9 @@ pub(super) struct Link {
     /// Whether the daemon restarts on a replaced binary, as a managed one
     /// does.
     restarts_on_update: std::sync::atomic::AtomicBool,
-    /// The newest name the hub told this machine on its link. Held while
-    /// the machine writes a name, from a welcome or a rename.
-    pub(crate) names: tokio::sync::Mutex<crate::renaming::Told>,
+    /// Numbers this daemon run's links to the hub, so the names a link
+    /// brings name it.
+    links: std::sync::atomic::AtomicI64,
     /// Whether the machine sleeps, from its announcement until it fully
     /// wakes, while the link stays closed.
     asleep: std::sync::atomic::AtomicBool,
@@ -92,8 +92,9 @@ impl UnsealedAlert {
 
 #[derive(Default)]
 struct State {
-    /// The calls to the hub, while the link is open.
-    calls: Option<Arc<Calls>>,
+    /// The calls to the hub, while the link is open, with the link's
+    /// number.
+    calls: Option<(Arc<Calls>, LinkNumber)>,
     /// Why the link is down.
     problem: Option<String>,
 }
@@ -125,7 +126,21 @@ impl Link {
     }
 
     pub(super) fn calls(&self) -> Option<Arc<Calls>> {
-        self.state.lock().unwrap().calls.clone()
+        let state = self.state.lock().unwrap();
+        state.calls.as_ref().map(|(calls, _)| calls.clone())
+    }
+
+    /// The number of the link whose calls `calls` are, while it is open.
+    pub(super) fn link_of(&self, calls: &Arc<Calls>) -> Option<LinkNumber> {
+        let state = self.state.lock().unwrap();
+        let (current, link) = state.calls.as_ref()?;
+        Arc::ptr_eq(current, calls).then_some(*link)
+    }
+
+    /// The number of the next link this daemon run opens.
+    pub(super) fn next_link(&self) -> LinkNumber {
+        let opened = (self.links).fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        LinkNumber(opened + 1)
     }
 
     /// Whether the hub last told this machine it has `availability`.
@@ -148,11 +163,22 @@ impl Link {
         (self.availability_changes).load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// Keep the link's `calls` and its `problem`, which may quote what the
-    /// other side sent, as [`shown`] bounds it.
-    pub(super) fn set(&self, calls: Option<Arc<Calls>>, problem: Option<String>) {
+    /// Keep the calls of the open link `link`.
+    pub(super) fn serve(&self, calls: Arc<Calls>, link: LinkNumber) {
+        *self.state.lock().unwrap() = State {
+            calls: Some((calls, link)),
+            problem: None,
+        };
+    }
+
+    /// Keep that the link is down, with its `problem`, which may quote what
+    /// the other side sent, as [`shown`] bounds it.
+    pub(super) fn down(&self, problem: Option<String>) {
         let problem = problem.as_deref().map(shown);
-        *self.state.lock().unwrap() = State { calls, problem };
+        *self.state.lock().unwrap() = State {
+            calls: None,
+            problem,
+        };
     }
 }
 
@@ -173,7 +199,7 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
         let attempt = hub.link_attempt(&*daemon).await;
         let retry = match attempt {
             Ok(Attempt::Idle(problem)) => {
-                hub.member.set(None, problem);
+                hub.member.down(problem);
                 None
             }
             Ok(attempt) => match hub.keep_link(&daemon, attempt).await {
@@ -185,13 +211,13 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
                 // What the link reads changed, and the notice that said so
                 // is spent: read it again at once.
                 Kept::Stopped => {
-                    hub.member.set(None, None);
+                    hub.member.down(None);
                     continue;
                 }
             },
             Err(error) => {
                 log!("hub: {error:#}");
-                hub.member.set(None, Some(format!("{error:#}")));
+                hub.member.down(Some(format!("{error:#}")));
                 Some(backoff)
             }
         };
@@ -274,8 +300,8 @@ impl Hub {
             Err(error) => return self.link_failed(&error),
         };
         let route = plan.route.clone();
-        let transport = match self.open_attempt(plan).await {
-            Ok(Ok(transport)) => transport,
+        let (transport, link) = match self.open_attempt(plan).await {
+            Ok(Ok(opened)) => opened,
             Ok(Err(refused)) => {
                 let refused = HubRefusal {
                     refused,
@@ -285,7 +311,7 @@ impl Hub {
             }
             Err(error) => return self.link_failed(&error),
         };
-        self.serve_hub(daemon, transport, &route, stop).await
+        self.serve_hub(daemon, transport, link, &route, stop).await
     }
 
     /// How to open the link `attempt` names, none for an idle one.
@@ -305,8 +331,11 @@ impl Hub {
         }))
     }
 
-    /// Open the link `plan` names, or the hub's refusal.
-    async fn open_attempt(&self, plan: Plan) -> Result<Result<Transport, LinkRefused>> {
+    /// Open the link `plan` names, with its number, or the hub's refusal.
+    async fn open_attempt(
+        &self,
+        plan: Plan,
+    ) -> Result<Result<(Transport, LinkNumber), LinkRefused>> {
         let route = plan.route.clone();
         let (transport, opened) = self.open_link(plan).await?;
         let welcomed = match opened {
@@ -321,12 +350,12 @@ impl Hub {
             ..
         } = welcomed;
         // A rename a call of the link before told this machine never lands
-        // after its welcome's name.
-        let _names = self.member.names.lock().await;
+        // after its welcome's name, since the welcome names this link.
+        let link = self.member.next_link();
         (self.store)
-            .write(move |tx| membership::welcomed(tx, &member, number, &name))
+            .write(move |tx| membership::welcomed(tx, &member, number, &name, link))
             .await?;
-        Ok(Ok(transport))
+        Ok(Ok((transport, link)))
     }
 
     /// Serve the open link on `transport` until it ends or `stop` resolves. It
@@ -337,12 +366,13 @@ impl Hub {
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         mut transport: Transport,
+        link: LinkNumber,
         route: &Route,
         stop: impl Future<Output = ()>,
     ) -> Kept {
         let channel = transport.take_channel();
         let calls = Calls::new(channel.sender(), "the hub");
-        self.member.set(Some(calls.clone()), None);
+        self.member.serve(calls.clone(), link);
         let answer = |call| {
             self.clone()
                 .answer_from_hub(daemon.clone(), call, calls.clone())
@@ -375,7 +405,7 @@ impl Hub {
         // The error may quote a frame no one authenticated.
         let problem = shown(&problem);
         log!("hub: {problem}");
-        self.member.set(None, Some(problem));
+        self.member.down(Some(problem));
         Kept::Served
     }
 
@@ -414,7 +444,7 @@ impl Hub {
     fn link_failed(&self, error: &anyhow::Error) -> Kept {
         let problem = shown(&format!("{error:#}"));
         log!("hub: {problem}");
-        self.member.set(None, Some(problem));
+        self.member.down(Some(problem));
         Kept::Failed
     }
 
@@ -445,7 +475,7 @@ impl Hub {
         {
             log!("hub: could not record the revoked membership: {error:#}");
         }
-        self.member.set(None, Some(text));
+        self.member.down(Some(text));
         if let Some(hub) = hub_version {
             self.follow_hub(daemon, &shown(&hub.version), hub.schema)
                 .await;

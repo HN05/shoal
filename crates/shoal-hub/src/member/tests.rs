@@ -8,7 +8,7 @@ fn a_link_keeps_its_problem_bounded_whatever_the_other_side_sent() {
         "expected the hub's welcome, not Welcome {{ name: {:?} }}",
         "x".repeat(1 << 20)
     );
-    link.set(None, Some(welcome));
+    link.down(Some(welcome));
     let problem = link.state.lock().unwrap().problem.clone().unwrap();
     assert!(problem.len() <= SHOWN_TEXT, "{}", problem.len());
 }

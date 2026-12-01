@@ -38,7 +38,7 @@ fn a_welcome_gives_the_membership_the_hub_s_number_and_name() {
     let mut db = joined();
     let laptop = MemberId::from("laptop".to_owned());
     let welcomed = after(&mut db, |tx| {
-        welcomed(tx, &laptop, MemberNumber::new(2), "desk").unwrap();
+        welcomed(tx, &laptop, MemberNumber::new(2), "desk", LinkNumber(1)).unwrap();
     });
     assert_eq!(welcomed, (2, "desk".into()));
 }
@@ -49,8 +49,10 @@ fn a_rename_changes_only_the_membership_it_names() {
     let laptop = MemberId::from("laptop".to_owned());
     let other = MemberId::from("other".to_owned());
     let renamed = after(&mut db, |tx| {
-        named(tx, &laptop, "desk").unwrap();
-        named(tx, &other, "phone").unwrap();
+        let link = LinkNumber(1);
+        welcomed(tx, &laptop, MemberNumber::default(), "laptop", link).unwrap();
+        named(tx, &laptop, "desk", link, 1).unwrap();
+        named(tx, &other, "phone", link, 1).unwrap();
     });
     assert_eq!(renamed, (0, "desk".into()));
 }

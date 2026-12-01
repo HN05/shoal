@@ -985,6 +985,9 @@ A transaction orders the hub's other conflicts, so they need no claim:
   record again. A revocation records itself before it ends the member's
   links, and the end of the hub role changes the config before it ends them
   all. So either refuses an admission under way or ends its link.
+- A joined machine keeps, with its name, the link that brought the name and
+  its revision there. A welcome records its own link. A name from a link a
+  later welcome replaced, or older than the one kept, changes nothing.
 
 ## The crate's boundary
 

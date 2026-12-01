@@ -219,11 +219,30 @@ async fn a_joined_machine_ignores_a_name_from_a_link_another_replaced() {
     let (_root, machine, old) = joined_machine().await;
     // A reconnect: the welcome of the new link gave the newest name.
     let new = linked();
-    machine.member.set(Some(new.opener.clone()), None);
+    crate::test_support::serve_welcomed(&machine, new.opener.clone()).await;
 
     told(&machine, &old.opener, "desk", 9).await;
     assert_eq!(own_name(&machine).await, "laptop");
     told(&machine, &new.opener, "studio", 1).await;
+    assert_eq!(own_name(&machine).await, "studio");
+}
+
+#[tokio::test]
+async fn a_name_from_a_replaced_link_written_after_the_new_welcome_changes_nothing() {
+    let (_root, machine, link) = joined_machine().await;
+    let old = machine.member.link_of(&link.opener).unwrap();
+    // The new link's welcome lands after the old link's call checked that
+    // its link was open, and before its write.
+    let new = machine.member.next_link();
+    let member = MemberId::from("laptop".to_owned());
+    (machine.store)
+        .write(move |tx| {
+            membership::welcomed(tx, &member, MemberNumber::default(), "studio", new)?;
+            membership::named(tx, &member, "desk", old, 9)
+        })
+        .await
+        .unwrap();
+
     assert_eq!(own_name(&machine).await, "studio");
 }
 

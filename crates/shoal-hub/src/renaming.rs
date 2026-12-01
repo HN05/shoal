@@ -1,7 +1,7 @@
 //! Renaming a member of the hub, and a joined machine's copy of its own
 //! name.
 use std::{
-    sync::{Arc, Weak, atomic::Ordering},
+    sync::{Arc, atomic::Ordering},
     time::Duration,
 };
 
@@ -206,22 +206,20 @@ impl Hub {
     }
 
     /// As a joined machine: keep the name `told` brought on the link
-    /// `calls`, unless another link replaced it or a newer name came first.
+    /// `calls`, unless another link replaced it or a newer name came first,
+    /// which the write reads in its own transaction.
     pub(super) async fn take_name(&self, calls: &Arc<Calls>, told: Named) -> Result<()> {
-        let mut names = self.member.names.lock().await;
-        let current = (self.member.calls()).is_some_and(|current| Arc::ptr_eq(&current, calls));
-        if !current || !names.older_than(calls, told.revision) {
+        let Some(link) = self.member.link_of(calls) else {
             return Ok(());
-        }
-        let Named { member, name, .. } = told;
-        (self.store)
-            .write(move |tx| membership::named(tx, &member, &name))
-            .await?;
-        *names = Told {
-            link: Arc::downgrade(calls),
-            revision: told.revision,
         };
-        Ok(())
+        let Named {
+            member,
+            name,
+            revision,
+        } = told;
+        (self.store)
+            .write(move |tx| membership::named(tx, &member, &name, link, revision))
+            .await
     }
 }
 
@@ -230,20 +228,6 @@ pub(super) struct Named {
     pub(super) member: MemberId,
     pub(super) name: String,
     pub(super) revision: u64,
-}
-
-/// The newest name a link brought this machine, by its revision.
-#[derive(Default)]
-pub(crate) struct Told {
-    link: Weak<Calls>,
-    revision: u64,
-}
-
-impl Told {
-    /// Whether a name of `revision` on the link `calls` is newer than this.
-    fn older_than(&self, calls: &Arc<Calls>, revision: u64) -> bool {
-        !Weak::ptr_eq(&self.link, &Arc::downgrade(calls)) || revision > self.revision
-    }
 }
 
 /// `name` with its surrounding whitespace trimmed, refused when it is

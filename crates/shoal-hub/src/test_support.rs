@@ -85,8 +85,26 @@ pub async fn join_stand_in(
         .await
         .unwrap();
     let link = answering(answer);
-    hub.member.set(Some(link.opener.clone()), None);
+    serve_welcomed(hub, link.opener.clone()).await;
     link
+}
+
+/// Have `hub`, which joined a hub, serve `calls` as the calls of a link
+/// the hub welcomed it on, under the name it has.
+pub(crate) async fn serve_welcomed(hub: &Hub, calls: Arc<Calls>) {
+    let joined = hub.store.read(membership::load).await.unwrap().unwrap();
+    let Membership {
+        member,
+        number,
+        name,
+        ..
+    } = joined.membership;
+    let link = hub.member.next_link();
+    (hub.store)
+        .write(move |tx| membership::welcomed(tx, &member, number, &name, link))
+        .await
+        .unwrap();
+    hub.member.serve(calls, link);
 }
 
 impl Linked {

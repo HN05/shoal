@@ -92,24 +92,43 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
 }
 
 /// Record the `number` and `name` the hub welcomed the membership of
-/// `member` with, which a later join may have replaced.
-pub fn welcomed(tx: &Write<'_>, member: &MemberId, number: MemberNumber, name: &str) -> Result<()> {
+/// `member` with on the link `link`, which a later join may have replaced.
+pub fn welcomed(
+    tx: &Write<'_>,
+    member: &MemberId,
+    number: MemberNumber,
+    name: &str,
+    link: LinkNumber,
+) -> Result<()> {
     tx.execute(
-        "UPDATE hub_membership SET number=?2, name=?3 WHERE id=1 AND member_id=?1",
-        params![member, number, name],
+        "UPDATE hub_membership SET number=?2, name=?3, name_link=?4, name_revision=0
+         WHERE id=1 AND member_id=?1",
+        params![member, number, name, link.0],
     )?;
     Ok(())
 }
 
-/// Record the `name` the hub renamed the membership of `member` to, which
-/// a later join may have replaced.
-pub fn named(tx: &Write<'_>, member: &MemberId, name: &str) -> Result<()> {
+/// Record the `name` the hub renamed the membership of `member` to, in a
+/// call of `revision` on the link `link`, unless a later join, a later
+/// link's welcome or a newer name on the same link replaced it.
+pub fn named(
+    tx: &Write<'_>,
+    member: &MemberId,
+    name: &str,
+    link: LinkNumber,
+    revision: u64,
+) -> Result<()> {
     tx.execute(
-        "UPDATE hub_membership SET name=?2 WHERE id=1 AND member_id=?1",
-        params![member, name],
+        "UPDATE hub_membership SET name=?2, name_revision=?4
+         WHERE id=1 AND member_id=?1 AND name_link=?3 AND name_revision < ?4",
+        params![member, name, link.0, i64::try_from(revision)?],
     )?;
     Ok(())
 }
+
+/// Which link of its daemon run brought this machine a name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkNumber(pub i64);
 
 /// Record that the hub revoked the membership of `member`, which a later
 /// join may have replaced.

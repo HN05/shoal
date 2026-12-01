@@ -583,7 +583,7 @@ CREATE TABLE "hub_membership" (
     url TEXT,
     connect TEXT CHECK (json_valid(connect)),
     joined_at INTEGER NOT NULL,
-    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)), number INTEGER NOT NULL DEFAULT 0,
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)), number INTEGER NOT NULL DEFAULT 0, name_link INTEGER, name_revision INTEGER NOT NULL DEFAULT 0,
     CHECK((url IS NULL) <> (connect IS NULL))
 );
 
