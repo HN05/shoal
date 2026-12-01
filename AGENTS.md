@@ -364,6 +364,10 @@ branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs
 only their tests. Unlike `-p`, it builds with the workspace's features, so the
 build's dependencies do not rebuild.
 
+Dev and test builds keep only line tables, which give backtraces file and
+line. A debugger session that needs local variables builds with
+`CARGO_PROFILE_DEV_DEBUG=full`.
+
 ### Isolation
 
 - Test in temporary state directories and repositories. Leave out the

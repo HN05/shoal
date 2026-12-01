@@ -110,6 +110,13 @@ toml.workspace = true
 toml_edit.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 
+# Full debug info makes a rebuild after an edit take about three times as long.
+# Line tables keep file and line for backtraces and profilers.
+# CARGO_PROFILE_DEV_DEBUG=full restores variables for one build that a debugger
+# needs.
+[profile.dev]
+debug = "line-tables-only"
+
 # Dependencies build optimized in dev and test builds, so tests spend less CPU
 # time in their code. "*" leaves out the workspace's own crates, so a rebuild
 # after an edit costs what it did.
