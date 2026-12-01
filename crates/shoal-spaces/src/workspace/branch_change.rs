@@ -239,6 +239,9 @@ impl Spaces {
             };
             git::branch::settle_push_refspecs(&workspace.path, kept, dropped).await?;
         }
+        if let (false, ChangeKind::PullHead) = (moved, intent.kind) {
+            git::fork_head::forget_uncreated(&workspace.path, &intent.branch).await?;
+        }
         match (moved, intent.kind) {
             (true, ChangeKind::Rename) => self.commit_rename(workspace, intent).await?,
             (true, ChangeKind::Create | ChangeKind::PullHead) => {

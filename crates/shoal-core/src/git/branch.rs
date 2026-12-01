@@ -121,7 +121,8 @@ pub async fn delete_at(repo: &Path, name: &BranchName, commit: &CommitId) -> Res
     remove_config(repo, name).await
 }
 
-async fn remove_config(repo: &Path, name: &BranchName) -> Result<()> {
+/// Remove the local branch `name`'s own config section, if it has one.
+pub(crate) async fn remove_config(repo: &Path, name: &BranchName) -> Result<()> {
     let prefix = format!("branch.{name}.");
     let keys = git::run_isolated(repo, &["config", "--local", "--list", "--name-only"]).await?;
     // A longer branch name with this one as a dotted prefix has its own section.

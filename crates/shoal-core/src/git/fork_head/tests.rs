@@ -209,3 +209,21 @@ async fn a_head_is_recorded_only_for_a_branch_that_pushes_to_that_prs_fork() -> 
     record_head(&repo, &"fix-7".into(), pull, &head.commit).await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_cancelled_creation_leaves_the_name_free_of_the_forks_settings() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    forget_uncreated(&repo, &branch).await?;
+    git::branch::create_at_head(&repo, &branch).await?;
+    let target = git::push_target(&repo, &branch).await?;
+    assert_eq!(
+        (target.remote.as_str(), target.branch.as_str()),
+        ("origin", "pr-7")
+    );
+    // A created branch keeps its settings.
+    assert!(forget_uncreated(&repo, &branch).await.is_err());
+    Ok(())
+}

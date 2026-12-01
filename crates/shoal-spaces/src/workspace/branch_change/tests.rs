@@ -430,3 +430,40 @@ async fn a_head_branch_cut_off_after_git_finishes_on_retry_without_the_forge() {
         .unwrap();
     assert_eq!(pushed_to, Some(PullNumber::new(9)));
 }
+
+#[tokio::test]
+async fn a_head_branch_cut_off_before_git_leaves_the_name_to_a_branch_of_its_own() {
+    let manager = Fixture::new().await;
+    let at_pr = pr_workspace(&manager).await.unwrap();
+    let fork = crate::git::fork_head::ForkHead {
+        remote: "pr-9".into(),
+        url: "https://forge.example/someone/repo.git".into(),
+        branch: "main".into(),
+        commit: at_pr.at().unwrap().commit.clone(),
+    };
+    let branch = BranchName::from("pr-9");
+    crate::git::fork_head::track_fork_head(&at_pr.path, &branch, &fork)
+        .await
+        .unwrap();
+    let id = at_pr.id.clone();
+    manager
+        .store
+        .write(move |db| {
+            db.execute(
+                "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,'pr-9','pull_head')",
+                [&id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let own = create(&manager, &at_pr, "pr-9").await.unwrap();
+
+    assert_eq!(own.head, Head::Branch(branch.clone()));
+    let target = crate::git::push_target(&own.path, &branch).await.unwrap();
+    assert_eq!(
+        (target.remote.as_str(), target.branch.as_str()),
+        ("origin", "pr-9")
+    );
+}

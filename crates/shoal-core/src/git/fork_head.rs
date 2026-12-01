@@ -66,6 +66,18 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
     Ok(())
 }
 
+/// Drop the settings [`track_fork_head`] gave `branch` when a creation of it
+/// is cancelled before Git created it, so a later branch of that name
+/// pushes as any other. The fork's remote stays, since only that branch
+/// pushes through it.
+pub async fn forget_uncreated(repo: &Path, branch: &BranchName) -> Result<()> {
+    ensure!(
+        !git::ref_exists(repo, &git::local_ref(branch)).await?,
+        "branch {branch} exists, so its settings stay"
+    );
+    git::branch::remove_config(repo, branch).await
+}
+
 /// The remote that stands for PR `pull`'s fork.
 pub fn remote_name(pull: PullNumber) -> String {
     format!("pr-{pull}")
