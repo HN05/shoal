@@ -14,7 +14,7 @@ fn migrated_record(table: &str, record: &Value) -> Result<Value> {
         &format!("INSERT INTO {table}(space_id,url,record) VALUES ('space','url',?1)"),
         [record.to_string()],
     )?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, 302)?;
     let text: String =
         db.query_row(&format!("SELECT record FROM {table}"), [], |row| row.get(0))?;
     Ok(serde_json::from_str(&text)?)

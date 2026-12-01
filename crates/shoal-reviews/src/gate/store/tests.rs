@@ -11,6 +11,7 @@ async fn sessions_replace_each_other_and_denials_leave_failures_out() {
     store
         .write(|tx| {
             let space = SpaceId::from("space");
+            shoal_store::test_support::seeds::bare_space(tx, &space)?;
             let session = |id: &str| Session {
                 agent: Agent::unchecked("claude".into()),
                 rules: Rules::of(&GateRules::default()),

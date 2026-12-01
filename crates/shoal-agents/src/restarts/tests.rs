@@ -742,6 +742,7 @@ async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
         .agents
         .store
         .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
             record::put(tx, &old)?;
             record::follow(tx, &"old".into(), &"new".into())
         })

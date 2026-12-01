@@ -21,7 +21,7 @@ fn a_plan_s_blockers_move_into_rows_in_their_order() -> Result<()> {
                 {"kind":"space","target":"id","name":"api","reason":"needs it",
                     "step":{"name":"build"}}]}"#,
     )?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, 334)?;
     let record: String = db.query_row("SELECT record FROM space_progress", [], |row| row.get(0))?;
     assert_eq!(
         record,

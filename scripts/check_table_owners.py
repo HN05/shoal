@@ -9,8 +9,8 @@ for tests or test support. An `INSERT`, `REPLACE`, upsert, `UPDATE` or
 declaration the table its transition moves. Each counts against the crate
 whose directory holds the file. A trigger of the schema counts as code of the
 crate that owns the table it fires on. The listing's exceptions accept a
-crate's writes to a table, or a trigger's writes, that break the rule today,
-and each must still match one."""
+crate's writes to a table that break the rule today, and each must still
+match one; no exception accepts a trigger's."""
 import re
 import sqlite3
 import sys
@@ -213,7 +213,7 @@ def violations(found, owners):
 def excepted(write, exceptions):
     """Whether the *exceptions* of the listing accept the *write*."""
     if write.trigger:
-        return write.writer in exceptions.get("triggers", [])
+        return False
     return write.table in map(str.lower, exceptions.get("crates", {}).get(write.writer, []))
 
 
@@ -228,15 +228,10 @@ def stale_exceptions(exceptions, broken):
     """Each entry of the listing's *exceptions* that none of the *broken*
     writes matches."""
     crates = {(write.writer, write.table) for write in broken if not write.trigger}
-    triggers = {write.writer for write in broken if write.trigger}
-    found = [Problem(LISTING, 0, f"{crate}: {table}", "is listed as an exception, but the "
-                     "crate writes no such table of another owner: remove its entry")
-             for crate, written in sorted(exceptions.get("crates", {}).items())
-             for table in sorted(map(str.lower, written)) if (crate, table) not in crates]
-    found += [Problem(LISTING, 0, trigger, "is listed as an exception, but no such trigger "
-                      "writes another owner's table: remove its entry")
-              for trigger in sorted(exceptions.get("triggers", [])) if trigger not in triggers]
-    return found
+    return [Problem(LISTING, 0, f"{crate}: {table}", "is listed as an exception, but the "
+                    "crate writes no such table of another owner: remove its entry")
+            for crate, written in sorted(exceptions.get("crates", {}).items())
+            for table in sorted(map(str.lower, written)) if (crate, table) not in crates]
 
 
 def problems(root, directories, listing):

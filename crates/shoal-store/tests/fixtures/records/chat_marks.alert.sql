@@ -1,4 +1,5 @@
 -- Rows as v0.21.0, the floor, wrote them: the shape they keep.
+INSERT INTO spaces(id,kind,name) VALUES ('chat','chat','chat');
 INSERT INTO executions(id,space_id,state)
     VALUES ('run-0','chat','running');
 INSERT INTO chat_marks(execution_id,alert)

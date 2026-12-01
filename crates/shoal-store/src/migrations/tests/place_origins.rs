@@ -46,7 +46,7 @@ fn a_place_keeps_its_host_id_and_instance_in_columns() -> Result<()> {
         [owned_pane().to_string()],
     )?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 339)?;
 
     let executions = texts(
         &db,

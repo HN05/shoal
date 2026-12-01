@@ -60,36 +60,6 @@ CREATE TABLE execution_unretried_turns (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE
 , failure TEXT NOT NULL DEFAULT 'other');
 
-CREATE TABLE space_items (
-    space_id TEXT NOT NULL,
-    relation TEXT NOT NULL CHECK(relation IN ('opened','related')),
-    kind TEXT NOT NULL CHECK(kind IN ('issue','pr','ci')),
-    url TEXT NOT NULL,
-    title TEXT,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    PRIMARY KEY(space_id,relation,url)
-);
-
-CREATE TABLE space_review (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    kind TEXT CHECK(kind IN ('issue','pr')),
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    PRIMARY KEY(space_id,url),
-    CHECK((url='') = (kind IS NULL))
-);
-
-CREATE TABLE cleanup_grace (
-    space_id TEXT PRIMARY KEY,
-    cleanup_at INTEGER NOT NULL,
-    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1))
-);
-
-CREATE TABLE space_parents (
-    space_id TEXT PRIMARY KEY,
-    parent_id TEXT NOT NULL
-);
-
 CREATE TABLE ci_passed_jobs (
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     handle TEXT NOT NULL,
@@ -119,14 +89,6 @@ CREATE TABLE merges (
 , method TEXT NOT NULL DEFAULT 'merge'
     CHECK(method IN ('merge','rebase','squash')));
 
-CREATE TABLE space_agent_state (
-    space_id TEXT PRIMARY KEY,
-    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
-    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
-    since INTEGER NOT NULL,
-    prompt_cache_expires_at INTEGER
-, turn INTEGER NOT NULL DEFAULT 0, interrupted INTEGER NOT NULL DEFAULT 0);
-
 CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
 CREATE TABLE "workspace_renames" (
@@ -140,11 +102,6 @@ CREATE TABLE started_launches (
     started_at INTEGER NOT NULL
 );
 
-CREATE TABLE space_sleep (
-    space_id TEXT PRIMARY KEY,
-    sleep TEXT NOT NULL CHECK(sleep IN ('turn','permanent'))
-);
-
 CREATE TABLE "agent_queue_blockers" (
     entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK(kind IN ('space','launch','issue','pr','ci_run','setup')),
@@ -152,36 +109,11 @@ CREATE TABLE "agent_queue_blockers" (
     PRIMARY KEY(entry_id, kind, target)
 );
 
-CREATE TABLE space_turns (
-    space_id TEXT PRIMARY KEY,
-    turn INTEGER NOT NULL
-);
-
 CREATE TABLE agent_stops (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     reason TEXT NOT NULL,
     resumes_when TEXT NOT NULL,
     turn INTEGER);
-
-CREATE TABLE space_priority (
-    space_id TEXT PRIMARY KEY,
-    priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100)
-);
-
-CREATE TABLE space_issue (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    error TEXT,
-    title TEXT, assignee TEXT, linked_by TEXT,
-    PRIMARY KEY(space_id,url)
-);
-
-CREATE TABLE space_pr_titles (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    title TEXT NOT NULL,
-    PRIMARY KEY(space_id,url)
-);
 
 CREATE TABLE issue_assignments (
     url TEXT NOT NULL,
@@ -193,15 +125,6 @@ CREATE TABLE removed_space_files (
     space_id TEXT PRIMARY KEY,
     chat INTEGER NOT NULL CHECK(chat IN (0,1)),
     expires_at INTEGER NOT NULL
-);
-
-CREATE TABLE gate_verdicts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    action TEXT NOT NULL,
-    verdict TEXT NOT NULL CHECK(verdict IN ('allow','deny','escalate','failed')),
-    reason TEXT NOT NULL,
-    created_at INTEGER NOT NULL
 );
 
 CREATE TABLE space_holds (
@@ -251,12 +174,6 @@ CREATE TABLE container_projects (
 
 CREATE TABLE agent_assigned_issues (url TEXT PRIMARY KEY);
 
-CREATE TABLE space_wake_timers (
-    space_id TEXT PRIMARY KEY,
-    due_at INTEGER NOT NULL,
-    message TEXT
-);
-
 CREATE TABLE execution_subagents (
     execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
     agent_id TEXT NOT NULL,
@@ -269,13 +186,6 @@ CREATE TABLE execution_subagents (
 CREATE TABLE execution_subagent_requests (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     at INTEGER NOT NULL
-);
-
-CREATE TABLE space_engagement (
-    space_id TEXT PRIMARY KEY,
-    interacted_at INTEGER,
-    turn_ended_at INTEGER,
-    previous_turn_ended_at INTEGER
 );
 
 CREATE TABLE reply_times (
@@ -421,13 +331,6 @@ CREATE TABLE thread_code (
         AND (start IS NULL) = (latest_start IS NULL))
 );
 
-CREATE TABLE hub_package_states (
-    space_id TEXT PRIMARY KEY,
-    sent TEXT,
-    tried_at INTEGER,
-    unsent_since INTEGER
-);
-
 CREATE TABLE hub_takeovers (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -468,15 +371,6 @@ CREATE TABLE thread_post_changes (
     change_id INTEGER NOT NULL REFERENCES space_changes(id) ON DELETE CASCADE,
     PRIMARY KEY(post_id, change_id)
 );
-
-CREATE TABLE "space_turn_retries" (
-    space_id TEXT PRIMARY KEY,
-    execution_id TEXT NOT NULL,
-    failure TEXT NOT NULL CHECK(failure IN ('rate_limited','overloaded','server_error')),
-    attempt INTEGER NOT NULL CHECK(attempt > 0),
-    due_at INTEGER NOT NULL,
-    delivered INTEGER NOT NULL CHECK(delivered IN (0,1))
-, resets_at INTEGER);
 
 CREATE TABLE review_reopens (
     review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
@@ -558,13 +452,6 @@ CREATE TABLE thread_post_files (
     PRIMARY KEY(post_id, position)
 );
 
-CREATE TABLE agent_oom_kills (
-    space_id TEXT PRIMARY KEY,
-    kills INTEGER NOT NULL CHECK(kills > 0),
-    killed_at INTEGER NOT NULL,
-    execution_id TEXT NOT NULL
-) WITHOUT ROWID;
-
 CREATE TABLE space_blockers (
     space_id TEXT NOT NULL REFERENCES space_progress(space_id) ON DELETE CASCADE,
     position INTEGER NOT NULL,
@@ -603,32 +490,6 @@ CREATE TABLE "agent_handoffs" (
     agent TEXT NOT NULL,
     session TEXT,
     record TEXT NOT NULL CHECK (json_valid(record))
-);
-
-CREATE TABLE "agent_restarts" (
-    space_id TEXT PRIMARY KEY,
-    restart TEXT NOT NULL CHECK (json_valid(restart)),
-    asked_by TEXT,
-    recorded_at INTEGER NOT NULL,
-    generation TEXT NOT NULL,
-    execution TEXT NOT NULL,
-    begun INTEGER NOT NULL DEFAULT 0 CHECK(begun IN (0,1))
-);
-
-CREATE TABLE "alerts" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
-    recipient_id TEXT,
-    space TEXT,
-    space_id TEXT,
-    subject TEXT,
-    message TEXT NOT NULL,
-    wakes INTEGER NOT NULL DEFAULT 1 CHECK(wakes IN (0,1)),
-    for_user INTEGER NOT NULL DEFAULT 0 CHECK(for_user IN (0,1)),
-    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)), in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)), relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)), seq INTEGER,
-    CHECK(sender <> 'space' OR space_id IS NOT NULL)
 );
 
 CREATE TABLE "changed_on_both_sides" (
@@ -688,10 +549,6 @@ CREATE TABLE "demos" (
     UNIQUE(workspace_id,name)
 );
 
-CREATE TABLE "executions" (
-            id TEXT PRIMARY KEY, space_id TEXT NOT NULL, state TEXT NOT NULL
-        , wrapper TEXT CHECK (json_valid(wrapper)), child TEXT CHECK (json_valid(child)), group_id INTEGER, scope_token TEXT, origin TEXT CHECK (json_valid(origin)), agent TEXT, agent_execution TEXT, model TEXT, effort TEXT, mode TEXT, narrowing TEXT CHECK (json_valid(narrowing)), origin_host TEXT, origin_place TEXT, origin_instance TEXT);
-
 CREATE TABLE "failed_launches" (
     id TEXT PRIMARY KEY,
     space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
@@ -710,18 +567,6 @@ CREATE TABLE "failed_launches" (
     source TEXT CHECK (json_valid(source)),
     error TEXT NOT NULL,
     failed_at INTEGER NOT NULL
-);
-
-CREATE TABLE "gate_sessions" (
-    space_id TEXT NOT NULL,
-    subject TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    -- The JSON rules the session's opening gave it.
-    rules TEXT NOT NULL CHECK (json_valid(rules)),
-    session TEXT NOT NULL,
-    seen TEXT,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY(space_id, subject)
 );
 
 CREATE TABLE "hub_known_tree" (
@@ -838,25 +683,6 @@ CREATE TABLE "pending_moves" (
     move_order TEXT NOT NULL CHECK (json_valid(move_order)),
     operation_id TEXT,
     created_at INTEGER NOT NULL
-);
-
-CREATE TABLE "pending_updates" (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    updates TEXT NOT NULL CHECK (json_valid(updates)),
-    PRIMARY KEY(space_id,url)
-);
-
-CREATE TABLE "pr_activity" (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)), state TEXT,
-    PRIMARY KEY(space_id,url)
-);
-
-CREATE TABLE "pr_cleanup" (
-    space_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE TABLE "removed_spaces" (
@@ -1005,19 +831,6 @@ CREATE TABLE "space_changes" (
         AND (start IS NULL) = (latest_start IS NULL))
 );
 
-CREATE TABLE "space_completion" (
-    space_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    cause TEXT NOT NULL DEFAULT 'manual'
-, error TEXT);
-
-CREATE TABLE "space_conversions" (
-    space_id TEXT PRIMARY KEY,
-    target TEXT NOT NULL,
-    preparation TEXT,
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "space_events" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
@@ -1042,13 +855,6 @@ CREATE TABLE "space_files" (
     created_at INTEGER NOT NULL
 , attached_by TEXT CHECK (json_valid(attached_by)), title TEXT, root_dir TEXT, session TEXT CHECK (json_valid(session)));
 
-CREATE TABLE "space_item_activity" (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)), state TEXT,
-    PRIMARY KEY(space_id,url)
-);
-
 CREATE TABLE "space_moves" (
     space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
     destination TEXT NOT NULL CHECK (json_valid(destination)),
@@ -1061,13 +867,6 @@ CREATE TABLE "space_moves" (
     saved_before TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(saved_before)),
     created_at INTEGER NOT NULL,
     held_until INTEGER
-);
-
-CREATE TABLE "space_progress" (
-    space_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    updated_at INTEGER NOT NULL,
-    published_at INTEGER
 );
 
 CREATE TABLE "thread_posts" (
@@ -1183,44 +982,6 @@ CREATE TABLE "spaces" (
     CHECK(within_id IS NULL OR root_dir IS NULL)
 );
 
-CREATE TABLE "agent_queue" (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    issue_title TEXT,
-    plan TEXT CHECK (json_valid(plan)),
-    env TEXT CHECK (json_valid(env)),
-    execution_id TEXT UNIQUE,
-    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
-    created_at INTEGER NOT NULL,
-    seen_at INTEGER,
-    space_id TEXT,
-    base_branch TEXT,
-    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
-    job TEXT CHECK (json_valid(job)),
-    handle TEXT,
-    mode TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    scope_space_id TEXT,
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    stop_reason TEXT,
-    wakes_when TEXT,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    source TEXT CHECK (json_valid(source)),
-    starts_at_once INTEGER NOT NULL DEFAULT 0,
-    CHECK(CASE kind
-        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
-            AND job IS NULL AND handle IS NULL
-        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
-            AND job IS NULL AND handle IS NULL
-        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
-            AND handle IS NOT NULL
-    END)
-);
-
 CREATE TABLE hub_dark_busy (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id)
@@ -1293,21 +1054,318 @@ CREATE TABLE moving_spaces (
     PRIMARY KEY(space_id, move_id)
 );
 
+CREATE TABLE "space_parents" (
+    space_id TEXT PRIMARY KEY,
+    parent_id TEXT NOT NULL,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_issue" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    error TEXT,
+    title TEXT, assignee TEXT, linked_by TEXT,
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "pr_cleanup" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_items" (
+    space_id TEXT NOT NULL,
+    relation TEXT NOT NULL CHECK(relation IN ('opened','related')),
+    kind TEXT NOT NULL CHECK(kind IN ('issue','pr','ci')),
+    url TEXT NOT NULL,
+    title TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY(space_id,relation,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "pr_activity" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)), state TEXT,
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_item_activity" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)), state TEXT,
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_review" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    kind TEXT CHECK(kind IN ('issue','pr')),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY(space_id,url),
+    CHECK((url='') = (kind IS NULL)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "pending_updates" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    updates TEXT NOT NULL CHECK (json_valid(updates)),
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "cleanup_grace" (
+    space_id TEXT PRIMARY KEY,
+    cleanup_at INTEGER NOT NULL,
+    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_agent_state" (
+    space_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
+    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
+    since INTEGER NOT NULL,
+    prompt_cache_expires_at INTEGER
+, turn INTEGER NOT NULL DEFAULT 0, interrupted INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_progress" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    updated_at INTEGER NOT NULL,
+    published_at INTEGER,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_conversions" (
+    space_id TEXT PRIMARY KEY,
+    target TEXT NOT NULL,
+    preparation TEXT,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_completion" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    cause TEXT NOT NULL DEFAULT 'manual'
+, error TEXT,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_turns" (
+    space_id TEXT PRIMARY KEY,
+    turn INTEGER NOT NULL,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_priority" (
+    space_id TEXT PRIMARY KEY,
+    priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_sleep" (
+    space_id TEXT PRIMARY KEY,
+    sleep TEXT NOT NULL CHECK(sleep IN ('turn','permanent')),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "alerts" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
+    recipient_id TEXT,
+    space TEXT,
+    space_id TEXT,
+    subject TEXT,
+    message TEXT NOT NULL,
+    wakes INTEGER NOT NULL DEFAULT 1 CHECK(wakes IN (0,1)),
+    for_user INTEGER NOT NULL DEFAULT 0 CHECK(for_user IN (0,1)),
+    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)), in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)), relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)), seq INTEGER,
+    CHECK(sender <> 'space' OR space_id IS NOT NULL),
+    FOREIGN KEY(recipient_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_pr_titles" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_turn_retries" (
+    space_id TEXT PRIMARY KEY,
+    execution_id TEXT NOT NULL,
+    failure TEXT NOT NULL CHECK(failure IN ('rate_limited','overloaded','server_error')),
+    attempt INTEGER NOT NULL CHECK(attempt > 0),
+    due_at INTEGER NOT NULL,
+    delivered INTEGER NOT NULL CHECK(delivered IN (0,1))
+, resets_at INTEGER,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "gate_sessions" (
+    space_id TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    -- The JSON rules the session's opening gave it.
+    rules TEXT NOT NULL CHECK (json_valid(rules)),
+    session TEXT NOT NULL,
+    seen TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(space_id, subject),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "gate_verdicts" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK(verdict IN ('allow','deny','escalate','failed')),
+    reason TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "executions" (
+            id TEXT PRIMARY KEY, space_id TEXT NOT NULL, state TEXT NOT NULL
+        , wrapper TEXT CHECK (json_valid(wrapper)), child TEXT CHECK (json_valid(child)), group_id INTEGER, scope_token TEXT, origin TEXT CHECK (json_valid(origin)), agent TEXT, agent_execution TEXT, model TEXT, effort TEXT, mode TEXT, narrowing TEXT CHECK (json_valid(narrowing)), origin_host TEXT, origin_place TEXT, origin_instance TEXT,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "agent_queue" (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    issue_title TEXT,
+    plan TEXT CHECK (json_valid(plan)),
+    env TEXT CHECK (json_valid(env)),
+    execution_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
+    created_at INTEGER NOT NULL,
+    seen_at INTEGER,
+    space_id TEXT,
+    base_branch TEXT,
+    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
+    job TEXT CHECK (json_valid(job)),
+    handle TEXT,
+    mode TEXT,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    scope_space_id TEXT,
+    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
+    stop_reason TEXT,
+    wakes_when TEXT,
+    issue_labels TEXT CHECK (json_valid(issue_labels)),
+    source TEXT CHECK (json_valid(source)),
+    starts_at_once INTEGER NOT NULL DEFAULT 0,
+    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
+        VIRTUAL,
+    CHECK(CASE kind
+        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
+            AND job IS NULL AND handle IS NULL
+        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
+            AND job IS NULL AND handle IS NULL
+        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
+            AND handle IS NOT NULL
+    END),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED,
+    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "agent_restarts" (
+    space_id TEXT PRIMARY KEY,
+    restart TEXT NOT NULL CHECK (json_valid(restart)),
+    asked_by TEXT,
+    recorded_at INTEGER NOT NULL,
+    generation TEXT NOT NULL,
+    execution TEXT NOT NULL,
+    begun INTEGER NOT NULL DEFAULT 0 CHECK(begun IN (0,1)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_wake_timers" (
+    space_id TEXT PRIMARY KEY,
+    due_at INTEGER NOT NULL,
+    message TEXT,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_engagement" (
+    space_id TEXT PRIMARY KEY,
+    interacted_at INTEGER,
+    turn_ended_at INTEGER,
+    previous_turn_ended_at INTEGER,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "agent_oom_kills" (
+    space_id TEXT PRIMARY KEY,
+    kills INTEGER NOT NULL CHECK(kills > 0),
+    killed_at INTEGER NOT NULL,
+    execution_id TEXT NOT NULL,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+) WITHOUT ROWID;
+
+CREATE TABLE "hub_package_states" (
+    space_id TEXT PRIMARY KEY,
+    sent TEXT,
+    tried_at INTEGER,
+    unsent_since INTEGER,
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
 
-CREATE INDEX space_parents_parent ON space_parents(parent_id);
-
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);
 
-CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
-
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
-
-CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
 
 CREATE INDEX space_scopes_space ON space_scopes(space_id);
 
@@ -1330,8 +1388,6 @@ CREATE INDEX space_current_thread_thread ON space_current_thread(thread_id);
 
 CREATE INDEX thread_post_changes_change ON thread_post_changes(change_id);
 
-CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
-
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);
 
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
@@ -1353,10 +1409,6 @@ CREATE INDEX access_request_proposer ON access_requests(proposer_id)
     WHERE proposer_id IS NOT NULL;
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
-
-CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
-
-CREATE INDEX executions_space ON executions(space_id);
 
 CREATE INDEX hub_packages_member ON hub_packages(member_id);
 
@@ -1413,18 +1465,9 @@ CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 
 CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
 
-CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
-
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
 CREATE INDEX spaces_within ON spaces(within_id);
-
-CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
-    WHERE kind = 'job';
-
-CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
-
-CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
@@ -1434,6 +1477,27 @@ CREATE UNIQUE INDEX hub_numbers_reserved ON hub_numbers(member_id, reserved)
     WHERE reserved IS NOT NULL;
 
 CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
+
+CREATE INDEX space_parents_parent ON space_parents(parent_id);
+
+CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
+
+CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
+
+CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
+
+CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
+
+CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
+
+CREATE INDEX executions_space ON executions(space_id);
+
+CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
+    WHERE kind = 'job';
+
+CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
+
+CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -1449,13 +1513,13 @@ CREATE VIEW hub_held_numbers AS
 
 INSERT INTO "sqlite_sequence" VALUES ('thread_code', 0);
 
-INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
-
 INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('space_events', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
@@ -1464,55 +1528,6 @@ INSERT INTO "journal_pruned" VALUES (0);
 INSERT INTO "app_revisions" VALUES (1, 0);
 
 INSERT INTO "alert_sequence" VALUES (1, 0);
-
-CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
-WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
-    INSERT INTO space_turns(space_id,turn) VALUES (OLD.space_id,OLD.turn)
-        ON CONFLICT(space_id) DO UPDATE SET turn=max(turn,excluded.turn);
-END;
-
-CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents BEGIN
-    SELECT journal_append('parent_changed', NEW.space_id,
-        json_object('parent_id', NEW.parent_id));
-END;
-
-CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
-WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
-    SELECT journal_append('parent_changed', NEW.space_id,
-        json_object('parent_id', NEW.parent_id));
-END;
-
-CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents BEGIN
-    SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
-END;
-
-CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
-    SELECT journal_append('review_ready', NEW.space_id,
-        json_object('kind', NEW.kind, 'url', NEW.url));
-END;
-
-CREATE TRIGGER space_review_ready_again AFTER UPDATE ON space_review BEGIN
-    SELECT journal_append('review_ready', NEW.space_id,
-        json_object('kind', NEW.kind, 'url', NEW.url));
-END;
-
-CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
-    SELECT journal_append('review_cleared', OLD.space_id,
-        json_object('kind', OLD.kind, 'url', OLD.url));
-END;
-
-CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
-    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
-END;
-
-CREATE TRIGGER space_agent_state_changed AFTER UPDATE OF state ON space_agent_state
-WHEN OLD.state IS NOT NEW.state BEGIN
-    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
-END;
-
-CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
-    SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
-END;
 
 CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
@@ -1529,11 +1544,6 @@ END;
 CREATE TRIGGER demo_stopped AFTER DELETE ON demos WHEN OLD.has_run BEGIN
     SELECT journal_append('demo_stopped', OLD.workspace_id,
         json_object('name', OLD.name, 'record', json(OLD.record)));
-END;
-
-CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.id
-        AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
 END;
 
 CREATE TRIGGER hub_packages_ended AFTER DELETE ON hub_spaces BEGIN
@@ -1563,19 +1573,6 @@ CREATE TRIGGER simulator_deleted AFTER DELETE ON simulators
 WHEN OLD.state='leased' BEGIN
     SELECT journal_append('simulator_released', OLD.workspace_id,
         json_object('record', json(OLD.record)));
-END;
-
-CREATE TRIGGER space_completed AFTER INSERT ON space_completion BEGIN
-    SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
-END;
-
-CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
-    SELECT journal_append('undone', OLD.space_id, json_object());
-END;
-
-CREATE TRIGGER space_completed_again AFTER UPDATE OF record ON space_completion
-WHEN NEW.error IS NULL BEGIN
-    SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
 END;
 
 CREATE TRIGGER space_events_retention AFTER INSERT ON space_events
@@ -1698,54 +1695,6 @@ WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
     SELECT journal_append('setup_failed', NEW.id, json_object('error', NEW.error));
 END;
 
-CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
-    UPDATE alert_sequence SET last=last+1;
-    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
-END;
-
-CREATE TRIGGER space_restart_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM agent_restarts WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER space_wake_timer_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM space_wake_timers WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER space_engagement_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM space_engagement WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER space_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM space_parents WHERE space_id=OLD.id OR parent_id=OLD.id;
-    DELETE FROM space_issue WHERE space_id=OLD.id;
-    DELETE FROM pr_cleanup WHERE space_id=OLD.id;
-    DELETE FROM space_items WHERE space_id=OLD.id;
-    DELETE FROM pr_activity WHERE space_id=OLD.id;
-    DELETE FROM space_item_activity WHERE space_id=OLD.id;
-    DELETE FROM space_review WHERE space_id=OLD.id;
-    DELETE FROM pending_updates WHERE space_id=OLD.id;
-    DELETE FROM cleanup_grace WHERE space_id=OLD.id;
-    DELETE FROM space_agent_state WHERE space_id=OLD.id;
-    DELETE FROM space_progress WHERE space_id=OLD.id;
-    DELETE FROM space_conversions WHERE space_id=OLD.id;
-    DELETE FROM space_completion WHERE space_id=OLD.id;
-    DELETE FROM space_turns WHERE space_id=OLD.id;
-    DELETE FROM space_priority WHERE space_id=OLD.id;
-    DELETE FROM space_sleep WHERE space_id=OLD.id;
-    DELETE FROM alerts WHERE recipient_id=OLD.id;
-    DELETE FROM space_pr_titles WHERE space_id=OLD.id;
-    DELETE FROM space_turn_retries WHERE space_id=OLD.id;
-    DELETE FROM gate_sessions WHERE space_id=OLD.id;
-    DELETE FROM gate_verdicts WHERE space_id=OLD.id;
-    DELETE FROM executions WHERE space_id=OLD.id;
-    DELETE FROM agent_queue WHERE space_id=OLD.id;
-    DELETE FROM agent_queue WHERE scope_space_id=OLD.id AND space_id IS NULL;
-END;
-
-CREATE TRIGGER hub_package_states_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM hub_package_states WHERE space_id=OLD.id;
-END;
-
 CREATE TRIGGER space_renamed AFTER UPDATE OF name ON spaces
 WHEN NEW.name IS NOT OLD.name BEGIN
     SELECT journal_append('renamed', NEW.id, json_object());
@@ -1766,8 +1715,76 @@ CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
         FROM space_parents WHERE space_id=NEW.id;
 END;
 
-CREATE TRIGGER space_oom_kills_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM agent_oom_kills WHERE space_id=OLD.id;
+CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents BEGIN
+    SELECT journal_append('parent_changed', NEW.space_id,
+        json_object('parent_id', NEW.parent_id));
+END;
+
+CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
+WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
+    SELECT journal_append('parent_changed', NEW.space_id,
+        json_object('parent_id', NEW.parent_id));
+END;
+
+CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents BEGIN
+    SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
+END;
+
+CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
+    SELECT journal_append('review_ready', NEW.space_id,
+        json_object('kind', NEW.kind, 'url', NEW.url));
+END;
+
+CREATE TRIGGER space_review_ready_again AFTER UPDATE ON space_review BEGIN
+    SELECT journal_append('review_ready', NEW.space_id,
+        json_object('kind', NEW.kind, 'url', NEW.url));
+END;
+
+CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
+    SELECT journal_append('review_cleared', OLD.space_id,
+        json_object('kind', OLD.kind, 'url', OLD.url));
+END;
+
+CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
+WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
+    INSERT INTO space_turns(space_id,turn) VALUES (OLD.space_id,OLD.turn)
+        ON CONFLICT(space_id) DO UPDATE SET turn=max(turn,excluded.turn);
+END;
+
+CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
+    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
+END;
+
+CREATE TRIGGER space_agent_state_changed AFTER UPDATE OF state ON space_agent_state
+WHEN OLD.state IS NOT NEW.state BEGIN
+    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
+END;
+
+CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
+    SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
+END;
+
+CREATE TRIGGER space_completed AFTER INSERT ON space_completion BEGIN
+    SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
+END;
+
+CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
+    SELECT journal_append('undone', OLD.space_id, json_object());
+END;
+
+CREATE TRIGGER space_completed_again AFTER UPDATE OF record ON space_completion
+WHEN NEW.error IS NULL BEGIN
+    SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
+END;
+
+CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
+    UPDATE alert_sequence SET last=last+1;
+    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.id
+        AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
 END;
 
 CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue

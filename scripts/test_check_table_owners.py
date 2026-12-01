@@ -6,14 +6,18 @@ import check_table_owners as check
 
 SCHEMA = """CREATE TABLE jobs (id TEXT PRIMARY KEY);
 CREATE TABLE notes (id TEXT PRIMARY KEY, job_id TEXT);
-CREATE TRIGGER job_removed AFTER DELETE ON jobs BEGIN
+"""
+# A trigger on `jobs` that writes `notes`, then one that writes `jobs`.
+TRIGGERS = """CREATE TRIGGER job_removed AFTER DELETE ON jobs BEGIN
     DELETE FROM notes WHERE job_id=OLD.id;
+END;
+CREATE TRIGGER job_renamed AFTER UPDATE OF id ON jobs BEGIN
+    DELETE FROM jobs WHERE id=OLD.id;
 END;
 """
 DIRECTORIES = {"shoal-store": ("crates/shoal-store/",), "jobs": ("crates/jobs/",),
                "notes": ("crates/notes/",)}
-LISTING = {"owners": {"jobs": ["jobs"], "notes": ["notes"]},
-           "exceptions": {"triggers": ["job_removed"]}}
+LISTING = {"owners": {"jobs": ["jobs"], "notes": ["notes"]}}
 
 
 class CheckTableOwnersTests(unittest.TestCase):
@@ -53,8 +57,8 @@ class CheckTableOwnersTests(unittest.TestCase):
         self.assertEqual(self.found(), [("crates/jobs/src/lifecycle.rs", 2, "notes")])
 
     def test_a_trigger_that_writes_another_owners_table_is_refused(self):
-        listing = {"owners": LISTING["owners"]}
-        self.assertEqual(self.found(listing), [(check.SCHEMA, 4, "notes")])
+        self.write(check.SCHEMA, SCHEMA + TRIGGERS)
+        self.assertEqual(self.found(), [(check.SCHEMA, 4, "notes")])
 
     def test_writes_in_test_code_and_comments_are_skipped(self):
         write = 'const A: &str = "DELETE FROM notes";\n'
@@ -71,16 +75,12 @@ class CheckTableOwnersTests(unittest.TestCase):
 
     def test_a_listed_exception_accepts_the_crates_writes(self):
         self.write("crates/jobs/src/store.rs", 'const A: &str = "DELETE FROM notes";\n')
-        listing = {**LISTING, "exceptions": {**LISTING["exceptions"],
-                                             "crates": {"jobs": ["notes"]}}}
+        listing = {**LISTING, "exceptions": {"crates": {"jobs": ["notes"]}}}
         self.assertEqual(self.found(listing), [])
 
     def test_an_exception_that_matches_no_write_is_refused(self):
-        self.write(check.SCHEMA, SCHEMA.replace("DELETE FROM notes", "SELECT 1 FROM notes"))
-        listing = {**LISTING, "exceptions": {**LISTING["exceptions"],
-                                             "crates": {"jobs": ["notes"]}}}
-        self.assertEqual(self.found(listing), [(check.LISTING, 0, "job_removed"),
-                                               (check.LISTING, 0, "jobs: notes")])
+        listing = {**LISTING, "exceptions": {"crates": {"jobs": ["notes"]}}}
+        self.assertEqual(self.found(listing), [(check.LISTING, 0, "jobs: notes")])
 
     def test_an_unlisted_missing_or_twice_listed_table_is_refused(self):
         listing = {"owners": {"jobs": ["jobs", "gone"], "notes": ["jobs"],

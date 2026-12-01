@@ -320,9 +320,10 @@ table through its owner's operations, reached directly, through an
 its parent row leaves through an `ON DELETE CASCADE` foreign key.
 
 `scripts/table_owners.toml` names each table's owner. It lists as exceptions
-the writes that break the rule today, each of which a later change moves to
-the owner. CI's `scripts/check_table_owners.py` refuses any other write from
-production code, and an exception that no longer matches a write.
+the crates' writes that break the rule today, each of which a later change
+moves to the owner, and no trigger's. CI's `scripts/check_table_owners.py`
+refuses any other write from production code, and an exception that no
+longer matches a write.
 
 ### Stored JSON
 

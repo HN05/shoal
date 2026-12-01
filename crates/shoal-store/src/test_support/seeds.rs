@@ -108,6 +108,13 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
     })
 }
 
+/// Record a chat `id`, named by its ID, with nothing besides its row in
+/// `spaces`, for a test whose rows in other tables name it.
+pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
+    db.execute("INSERT INTO spaces(id,name) VALUES (?1,?1)", [id])?;
+    Ok(())
+}
+
 /// Record that the space `space` links the issue at `url` as assigned.
 pub fn assigned_issue(db: &Connection, space: &SpaceId, url: &str) -> Result<()> {
     db.execute(

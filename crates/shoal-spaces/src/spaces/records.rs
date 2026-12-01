@@ -159,14 +159,21 @@ fn ensure_worktree_has_repository(
 /// Its threads, changes and handoffs stay while it has a removal record,
 /// though its threads lose its number. Returns whether it was recorded.
 pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    if tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 0 {
+    if !delete(tx, id)? {
         return Ok(false);
     }
+    crate::tree::unlink_children(tx, id)?;
     threads::number_space(tx, id, SpaceNumber::default())?;
     if !restore::records::kept(tx, id)? {
         restore::records::forget_kept(tx, id)?;
     }
     Ok(true)
+}
+
+/// Deletes the row of the space `id`, which its rows in other tables
+/// follow. Returns whether it had one.
+fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
+    Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
 }
 
 /// Whether the space `id` has its record here.

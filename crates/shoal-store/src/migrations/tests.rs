@@ -24,6 +24,13 @@ fn migrated() -> Result<Connection> {
     Ok(db)
 }
 
+/// Apply the migrations of `db` up to `version`, with what their triggers
+/// call, as [`migrate`] applies them all.
+fn migrate_to(db: &mut Connection, version: i64) -> Result<()> {
+    crate::journal::register(db)?;
+    migrate_until(db, version)
+}
+
 /// The statements that made `db`'s schema objects of `kind`, in the order
 /// it made them.
 fn statements(db: &Connection, kind: &str) -> Result<Vec<String>> {
@@ -276,6 +283,7 @@ mod run_usage_families;
 mod schema;
 mod simulator_columns;
 mod space_blockers;
+mod space_cascades;
 mod thread_outcomes;
 
 /// A thread at the floor where the holder offered choices twice, the user

@@ -1,5 +1,14 @@
 -- Rows as v0.21.0, the floor, wrote them:
 -- restarts in the shape they have now.
+INSERT INTO spaces(id,kind,name)
+    VALUES ('space-0','chat','space-0'),
+        ('space-1','chat','space-1'),
+        ('space-2','chat','space-2'),
+        ('space-3','chat','space-3'),
+        ('space-4','chat','space-4'),
+        ('space-5','chat','space-5'),
+        ('space-6','chat','space-6'),
+        ('space-7','chat','space-7');
 INSERT INTO agent_restarts(space_id,restart,recorded_at,generation,execution)
     VALUES ('space-0','{"change":{"dropped":["issue_open","pr_open","issue_other_repositories","merge","push","api_writes","daemon","admin","limits","user_holds","notifications","decide","ci_approve","pr_review","triggers"]},"in_place":true,"sequential":true,"wait":true}',1,'generation-0','run-0');
 INSERT INTO agent_restarts(space_id,restart,recorded_at,generation,execution)

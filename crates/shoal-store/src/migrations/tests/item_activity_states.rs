@@ -31,7 +31,7 @@ fn each_record_s_state_moves_into_its_column() -> Result<()> {
             json!({"comments": {}, "checks": {}}),
         ];
         let mut db = with_records(table, &records)?;
-        migrate(&mut db)?;
+        migrate_to(&mut db, 312)?;
         let mut reading = db.prepare(&format!("SELECT state,record FROM {table} ORDER BY url"))?;
         let rows = reading
             .query_map([], |row| {

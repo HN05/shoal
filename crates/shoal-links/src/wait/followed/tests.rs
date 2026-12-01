@@ -30,6 +30,7 @@ async fn reported(reads: Vec<(&'static str, Snapshot)>) -> bool {
     store
         .write(move |tx| {
             for (space, read) in &reads {
+                shoal_store::test_support::seeds::bare_space(tx, &(*space).into())?;
                 save_observation(tx, &(*space).into(), PR, read)?;
             }
             conflict_reported(tx, PR, &CommitId::from(HEAD))

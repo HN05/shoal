@@ -13,7 +13,8 @@ fn a_completion_s_error_moves_into_its_column_and_journals_nothing() -> Result<(
         db.query_row("SELECT COUNT(*) FROM space_events", [], |row| row.get(0))
     };
     let before = events(&db)?;
-    migrate(&mut db)?;
+    // Later migrations drop the rows of spaces never recorded.
+    migrate_to(&mut db, 333)?;
     let mut statement =
         db.prepare("SELECT space_id,record,error FROM space_completion ORDER BY space_id")?;
     let rows = statement

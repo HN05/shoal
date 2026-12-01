@@ -272,6 +272,7 @@ async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
     fixture.recorded.spaces.lock().unwrap().push(chat);
     (fixture.agents.store)
         .write(|db| {
+            shoal_store::test_support::seeds::bare_space(db, &"chat".into())?;
             db.execute(
                 "INSERT INTO space_agent_state(space_id,state,since) VALUES ('chat','working',1)",
                 [],

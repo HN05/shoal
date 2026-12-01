@@ -182,18 +182,7 @@ shoal-store = [
     "space_events",
 ]
 
-# Writes that break the rule today. Each entry must still match a write, so the
-# change that moves a writer to the table's owner removes its entry.
-[exceptions]
-# The triggers that write a table another crate owns.
-triggers = [
-    "hub_package_states_removed",
-    "space_engagement_removed",
-    "space_oom_kills_removed",
-    "space_removed",
-    "space_restart_removed",
-    "space_wake_timer_removed",
-]
-
-# The tables each crate writes that another crate owns.
+# The tables each crate writes that another crate owns, which break the rule
+# today. Each entry must still match a write, so the change that moves a
+# writer to the table's owner removes its entry.
 [exceptions.crates]

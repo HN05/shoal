@@ -191,6 +191,14 @@ pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&SpaceId>) -> 
     Ok(())
 }
 
+/// Forgets that the spaces below `parent`, which goes, are below it. Their
+/// links name it without a foreign key, since a parent may run on another
+/// machine.
+pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
+    db.execute("DELETE FROM space_parents WHERE parent_id=?1", [parent])?;
+    Ok(())
+}
+
 /// Call once [`ensure_parent`] finds that the parent takes the space. A
 /// parent this machine does not have runs on another joined machine, as a
 /// restore found, and that machine decides what it takes.

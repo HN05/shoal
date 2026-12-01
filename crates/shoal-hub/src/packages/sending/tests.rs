@@ -46,6 +46,17 @@ fn a_machine_at_risk_sends_a_changed_space_without_waiting() {
     assert_eq!(look(&lately, "a".into(), now, false), Look::Current);
 }
 
+/// The space `id`, recorded in `hub`'s store.
+async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
+    let id = SpaceId::from(id.to_owned());
+    let recorded = id.clone();
+    (hub.store)
+        .write(move |tx| shoal_store::test_support::seeds::bare_space(tx, &recorded))
+        .await
+        .unwrap();
+    id
+}
+
 /// What the machine recorded of the packages of the space `id`.
 async fn recorded_of(hub: &Hub, id: &SpaceId) -> Recorded {
     let id = id.clone();
@@ -56,7 +67,7 @@ async fn recorded_of(hub: &Hub, id: &SpaceId) -> Recorded {
 async fn an_unchanged_space_needs_no_package_and_a_change_records_since_when() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
-    let id = SpaceId::from("plan".to_owned());
+    let id = recorded_space(&hub, "plan").await;
     let first = UnixTime::now();
     let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
     assert_eq!(look, Look::Send("a".into()));
@@ -80,7 +91,7 @@ async fn only_an_intermittent_machine_reports_since_when_a_package_lacks_changes
     use shoal_protocol::hub::availability::{AvailabilityReason, Classified};
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
-    let id = SpaceId::from("plan".to_owned());
+    let id = recorded_space(&hub, "plan").await;
     let now = UnixTime::now();
     hub.record_look(&id, "a".into(), now, true).await.unwrap();
     assert!(hub.unsent_changes().await.unwrap().is_empty());
@@ -97,7 +108,7 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
     let root = tempfile::tempdir().unwrap();
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
     for id in ["kept", "dropped"] {
-        let id = SpaceId::from(id.to_owned());
+        let id = recorded_space(&hub, id).await;
         (hub.store)
             .write(move |tx| record_sent(tx, &id, "a"))
             .await

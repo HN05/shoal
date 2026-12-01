@@ -155,6 +155,7 @@ async fn stored_in(
     let id = SpaceId::from(id);
     store
         .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &id)?;
             record(tx, &id, &pending)?;
             edit(tx, &id)?;
             let columns = tx.query_row(
