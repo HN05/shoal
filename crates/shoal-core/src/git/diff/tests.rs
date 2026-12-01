@@ -17,11 +17,12 @@ async fn shown(repo: &std::path::Path, patch: bool) -> String {
 }
 
 #[tokio::test]
-async fn a_patch_leaves_out_the_repositorys_external_diff_tool() {
+async fn a_patch_leaves_out_the_repositorys_external_diff_tool_and_prefixes() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");
     std::fs::write(repo.join("tracked"), "changed\n").unwrap();
     git(&repo, &["config", "diff.external", "echo external tool"]);
+    git(&repo, &["config", "diff.mnemonicPrefix", "true"]);
     let shown_by_tool = shown(&repo, false).await;
     assert!(
         shown_by_tool.starts_with("external tool"),
@@ -32,4 +33,5 @@ async fn a_patch_leaves_out_the_repositorys_external_diff_tool() {
         patch.starts_with("diff --git a/tracked b/tracked"),
         "{patch}"
     );
+    assert!(patch.contains("\n+++ b/tracked\n"), "{patch}");
 }

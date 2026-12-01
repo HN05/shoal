@@ -46,7 +46,8 @@ pub fn shown_elsewhere(repo: &Path, rev: &str, display: DiffDisplay) -> Command 
     };
     command.args(["--no-pager", "diff", color]);
     if display.patch {
-        command.arg("--no-ext-diff");
+        // A parser reads Git's own patch, whatever the config prefers.
+        command.args(["--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]);
     }
     command.args([rev, "--"]);
     if let Some(columns) = display.columns {

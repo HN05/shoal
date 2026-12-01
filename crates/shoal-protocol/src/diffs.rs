@@ -15,7 +15,8 @@ pub struct DiffDisplay {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<u16>,
     /// Whether the caller reads the diff as a unified patch, which leaves
-    /// out the repository's external diff tool, such as Difftastic.
+    /// out the repository's external diff tool, such as Difftastic, and
+    /// names paths with Git's default `a/` and `b/` prefixes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patch: bool,
 }
