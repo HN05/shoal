@@ -138,7 +138,10 @@ impl Agents {
         let entry = QueueEntryId::generate();
         // The queue gate keeps dispatch from reading the entry as lost
         // between its publication here and its insertion.
-        let gate = self.agent_queue.lock_admission().await;
+        let gate = match self.claim_admission().await {
+            Ok(gate) => gate,
+            Err(error) => return self.fail_renewal(execution, format!("{error:#}")).await,
+        };
         if !self.follow_start(execution, &entry).await {
             return;
         }

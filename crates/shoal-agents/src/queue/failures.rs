@@ -184,7 +184,7 @@ impl Agents {
         id: &QueueEntryId,
         start: RetryStart,
     ) -> Result<QueueEntry> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let (owned, records, removals) =
             (id.to_owned(), self.records.clone(), self.removals.clone());
         let space = (self.store)

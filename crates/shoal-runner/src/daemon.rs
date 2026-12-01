@@ -10,6 +10,7 @@ use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_core::config::{Config, Effective, repo::ConfigLayers};
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::claims::Claim;
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_forge::ci::runner::JobCommand;
 use shoal_forge_types::items::reference::ItemRef;
@@ -124,9 +125,9 @@ pub trait Queue: Send + Sync {
     /// down or the machine sleeps.
     fn queue_suspended(&self) -> bool;
 
-    /// Hold the agent queue's admission until the guard drops, so a
-    /// suspension waits for what admission records meanwhile.
-    fn lock_admission(&self) -> BoxFuture<'_, Box<dyn Send + '_>>;
+    /// Claim the agent queue's gate until the claim drops, so a suspension
+    /// waits for what admission records meanwhile.
+    fn claim_admission(&self) -> BoxFuture<'_, Result<Claim>>;
 }
 
 /// The agents the daemon tracks.

@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::model::QueueEntry;
@@ -49,7 +50,7 @@ impl Queue for Recorded {
         Absent.queue_suspended()
     }
 
-    fn lock_admission(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
-        Absent.lock_admission()
+    fn claim_admission(&self) -> BoxFuture<'_, Result<Claim>> {
+        Absent.claim_admission()
     }
 }

@@ -479,7 +479,7 @@ impl Agents {
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
         // Read the entry before dispatch can start it and its agent take it.
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         self.store.write(move |tx| insert(tx, &restore)).await?;
         let entry = self
             .queue_entries(daemon)
@@ -545,7 +545,7 @@ impl Agents {
                 &env,
                 Some(asleep(&record)),
             )?;
-            let _gate = self.agent_queue.lock_admission().await;
+            let _gate = self.claim_admission().await?;
             self.store.write(move |tx| insert(tx, &restore)).await
         };
         if let Err(error) = queued.await {
@@ -717,7 +717,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace_id: &SpaceId,
     ) -> Result<()> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         self.cancel_renewals(workspace_id).await;
         self.clear_restore_requests(workspace_id)?;
         let id = workspace_id.to_owned();

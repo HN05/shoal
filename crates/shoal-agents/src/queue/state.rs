@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::{Mutex, MutexGuard, Notify, futures::Notified, watch};
+use tokio::sync::{Notify, futures::Notified, watch};
 
 use super::Grant;
 use crate::model::HeldBy;
@@ -23,7 +23,6 @@ const ATTACH_KEEP: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct AgentQueue {
-    admission: Mutex<()>,
     /// Open holds per starting queue entry.
     holds: StdMutex<HashMap<QueueEntryId, usize>>,
     /// Waiting chat launches kept out of admission until their caller
@@ -198,11 +197,6 @@ fn oneshot_number(id: &QueueEntryId) -> Option<u64> {
 }
 
 impl AgentQueue {
-    /// Serialize admission, so two passes cannot fill one slot.
-    pub async fn lock_admission(&self) -> MutexGuard<'_, ()> {
-        self.admission.lock().await
-    }
-
     pub fn hold(&self, id: &QueueEntryId) {
         *self.holds.lock().unwrap().entry(id.clone()).or_default() += 1;
     }
@@ -573,12 +567,12 @@ impl AgentQueue {
         Some(true)
     }
 
-    /// Hold back admission while the system shuts down, so nothing the
-    /// shutdown stopped starts again before it; resuming wakes the dispatcher.
-    /// Takes the admission gate, so an admission pass already past its
-    /// check finishes first.
-    pub async fn suspend(&self, suspended: bool) {
-        let _gate = self.lock_admission().await;
+    /// Hold back admission while the system shuts down, or admit again,
+    /// which wakes the dispatcher. [`Agents::suspend_queue`] calls it under
+    /// the queue's gate.
+    ///
+    /// [`Agents::suspend_queue`]: crate::Agents::suspend_queue
+    pub(crate) fn set_suspended(&self, suspended: bool) {
         self.suspended.store(suspended, Ordering::SeqCst);
         if !suspended {
             self.wake();

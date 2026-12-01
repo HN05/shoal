@@ -794,7 +794,7 @@ impl Agents {
         id: &ExecutionId,
         grant: Option<Grant>,
     ) -> anyhow::Result<bool> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         anyhow::ensure!(!self.agent_queue.suspended(), "the system is shutting down");
         // A stop of the execution, which cancels its restore, takes this lock
         // too, so the restore it finds stays decided.

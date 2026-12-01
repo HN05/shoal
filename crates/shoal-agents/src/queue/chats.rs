@@ -21,7 +21,7 @@ impl Agents {
 
     /// Record `chat` on the launch `id`'s row as [`Self::attach_chat`] does.
     async fn attach_chat_row(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<()> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let (id, chat) = (id.to_owned(), chat.to_owned());
         let attached = self
             .store

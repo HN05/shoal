@@ -265,7 +265,7 @@ impl Agents {
     /// copies.
     pub async fn stay(&self, daemon: &dyn Daemon) {
         *self.shutdown_stopped.lock().await = false;
-        self.agent_queue.suspend(false).await;
+        self.suspend_queue(false).await;
         self.retire_handed_over(daemon).await;
     }
 
@@ -279,7 +279,7 @@ impl Agents {
             if *finished {
                 return;
             }
-            self.agent_queue.suspend(false).await;
+            self.suspend_queue(false).await;
         }
         self.retire_handed_over(daemon).await;
     }
@@ -306,7 +306,7 @@ impl Agents {
         Fut: Future<Output = Result<()>>,
     {
         let _operation = self.gates.operation().await;
-        self.agent_queue.suspend(true).await;
+        self.suspend_queue(true).await;
         let targets = match self.stop_targets(daemon, QueuedLaunches::Keep).await {
             Ok(targets) => targets,
             Err(error) => {

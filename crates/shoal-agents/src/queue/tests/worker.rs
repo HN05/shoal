@@ -24,7 +24,7 @@ fn refusal(result: anyhow::Result<()>) -> String {
 /// does, under the queue gate.
 async fn replace(fixture: &Fixture, space: &Space) -> anyhow::Result<()> {
     let agents = &fixture.agents;
-    let _gate = agents.agent_queue.lock_admission().await;
+    let _gate = agents.claim_admission().await.unwrap();
     let replacement = agents.plan_replacement(space).await?;
     (agents.replace_stopped_worker(&*fixture.daemon, replacement)).await
 }

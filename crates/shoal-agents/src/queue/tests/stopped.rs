@@ -840,7 +840,7 @@ async fn a_shutdown_returns_an_admitted_restore_to_the_queue_when_its_agent_regi
             .unwrap()
     );
     // The shutdown begins after admission, before the agent registers.
-    fixture.agents.agent_queue().suspend(true).await;
+    fixture.agents.suspend_queue(true).await;
     fixture
         .agents
         .reserve_queue_entry(&entry.id)
@@ -849,7 +849,7 @@ async fn a_shutdown_returns_an_admitted_restore_to_the_queue_when_its_agent_regi
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await[0].2, Queued);
     // Once the queue admits again, the restore starts again.
-    fixture.agents.agent_queue().suspend(false).await;
+    fixture.agents.suspend_queue(false).await;
     dispatch(&fixture).await;
     drop(fixture.agents.reserve_queue_entry(&entry.id).await.unwrap());
 }

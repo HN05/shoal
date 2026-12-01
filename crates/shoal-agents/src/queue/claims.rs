@@ -17,7 +17,7 @@ impl Agents {
     /// the limits do not admit waits for the queue, which starts it once the
     /// caller lets go.
     pub async fn queue_claim(&self, daemon: &dyn Daemon, id: &QueueEntryId) -> Result<QueueEntry> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         // The caller holds it now, and once it lets go the queue takes it.
         self.agent_queue.end_attach_keep(id);
         let entry = self.selected_entry(daemon, id.as_str(), None).await?;

@@ -92,7 +92,7 @@ impl Agents {
         daemon: &dyn Daemon,
         execution: &ExecutionId,
     ) -> Result<bool> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         if !self.agent_queue.restore_links().contains(execution) {
             return Ok(false);
         }
@@ -118,7 +118,7 @@ impl Agents {
         selector: &str,
         here: bool,
     ) -> Result<QueueEntry> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let entry = self.waiting_entry(daemon, selector, None, "").await?;
         ensure!(
             !here || entry.kind == QueueKind::Launch,
@@ -204,7 +204,7 @@ impl Agents {
         selector: &str,
         caller: Option<&Caller>,
     ) -> Result<QueueEntry> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let selected = self.selected_entry(daemon, selector, caller).await?;
         if selected.state == QueueState::Failed {
             let dropped = self.drop_failed_launch(&selected.id).await?;
@@ -252,7 +252,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace_id: &SpaceId,
     ) -> Result<Vec<QueueEntry>> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let id = workspace_id.to_owned();
         let cancelled = (self.store)
             .write(move |tx| delete_waiting_launches(tx, &id))
@@ -273,7 +273,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace_id: &SpaceId,
     ) -> Result<Option<Vec<QueueEntry>>> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let (id, records) = (workspace_id.to_owned(), self.records.clone());
         let cancelled = (self.store)
             .write(move |tx| {

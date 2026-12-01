@@ -1171,7 +1171,7 @@ async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue()
 
     // Dispatch, which queues a requested restore once its execution ends and
     // forgets the request, waits while the request is read.
-    let gate = manager.agents.agent_queue().lock_admission().await;
+    let gate = manager.agents.claim_admission().await.unwrap();
     let wrapper = execution.wrapper.clone().unwrap();
     crate::process::identity::signal(&wrapper, libc::SIGHUP).unwrap();
 

@@ -101,7 +101,7 @@ impl Agents {
         if replace {
             self.prepare_replacement(daemon, &space, &launch).await?;
         }
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         self.take_worker(daemon, &space, &launch, replace).await?;
         let (records, removals) = (self.records.clone(), self.removals.clone());
         self.store
@@ -311,13 +311,13 @@ impl Agents {
     /// entry no longer starting, whose start a stop or completion cancelled.
     /// Returns one to the queue while the system shuts down or the machine
     /// sleeps, or once a stop, reload or unsafe reading withdrew the healthy
-    /// readings that admitted it. The guard keeps cancellation out until the
+    /// readings that admitted it. The gate's claim keeps cancellation out until the
     /// agent has taken the slot.
     pub async fn reserve_queue_entry(
         &self,
         entry: &QueueEntryId,
-    ) -> Result<tokio::sync::MutexGuard<'_, ()>> {
-        let gate = self.agent_queue.lock_admission().await;
+    ) -> Result<shoal_daemon_base::claims::Claim> {
+        let gate = self.claim_admission().await?;
         if self.agent_queue.holds_admission() {
             self.return_start(entry).await?;
             bail!(

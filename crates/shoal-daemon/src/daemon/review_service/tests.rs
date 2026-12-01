@@ -959,7 +959,7 @@ async fn a_pr_review_reads_the_head_its_workspace_moved_to_while_it_waited() {
     ));
     // No admission pass runs while the test holds the gate, so the review
     // waits for one.
-    let gate = manager.agents.agent_queue().lock_admission().await;
+    let gate = manager.agents.claim_admission().await.unwrap();
     let mut ended = manager.reviews.ends();
     let target = ReviewTarget::Pr {
         url: "https://forge.example/team/repo/pulls/8".parse().unwrap(),

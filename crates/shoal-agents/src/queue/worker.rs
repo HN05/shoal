@@ -66,7 +66,7 @@ impl Agents {
     /// wait to restore it, then hold the queue gate while it goes.
     pub async fn discard_replaced_worker(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
         self.stop_asleep_wrappers(daemon, space).await?;
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let replacement = self.plan_replacement(space).await?;
         self.replace_stopped_worker(daemon, replacement).await
     }
@@ -163,14 +163,14 @@ impl Agents {
     /// Take the queue gate for an agent that registers in `space` without a
     /// queue entry, such as a restored one or a resumed last session. Refuses
     /// it while a launch waits or starts there, which holds the workspace's one
-    /// agent. The gate, held until the agent is tracked, keeps a launch from
+    /// agent. The gate's claim, held until the agent is tracked, keeps a launch from
     /// being admitted there meanwhile.
     pub async fn reserve_worker(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceSelector,
-    ) -> Result<tokio::sync::MutexGuard<'_, ()>> {
-        let gate = self.agent_queue.lock_admission().await;
+    ) -> Result<shoal_daemon_base::claims::Claim> {
+        let gate = self.claim_admission().await?;
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
         if self

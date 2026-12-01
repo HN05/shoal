@@ -198,7 +198,7 @@ impl Runner {
         // Held until the launch is recorded, so a system shutdown, which
         // suspends the queue under the same gate, either stops the job with
         // the rest or finds it not started.
-        let _admission = daemon.queue().lock_admission().await;
+        let _admission = daemon.queue().claim_admission().await?;
         if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }

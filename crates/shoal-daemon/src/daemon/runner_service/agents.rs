@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::launches::{Launch, LaunchSource};
@@ -64,12 +65,8 @@ impl Queue for Manager {
         self.agents.agent_queue().holds_admission()
     }
 
-    fn lock_admission(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
-        Box::pin(async move {
-            let guard: Box<dyn Send + '_> =
-                Box::new(self.agents.agent_queue().lock_admission().await);
-            guard
-        })
+    fn claim_admission(&self) -> BoxFuture<'_, Result<Claim>> {
+        Box::pin(self.agents.claim_admission())
     }
 }
 

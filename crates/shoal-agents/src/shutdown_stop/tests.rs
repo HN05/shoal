@@ -9,19 +9,6 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-#[tokio::test]
-async fn suspending_waits_for_an_admission_pass_in_progress() {
-    use futures_util::FutureExt;
-    let queue = crate::queue::AgentQueue::default();
-    let admitting = queue.lock_admission().await;
-    let mut suspending = Box::pin(queue.suspend(true));
-    assert!(suspending.as_mut().now_or_never().is_none());
-    assert!(!queue.suspended());
-    drop(admitting);
-    suspending.await;
-    assert!(queue.suspended());
-}
-
 fn workspace(root: &std::path::Path, name: &str, done: bool) -> Space {
     let mut workspace = crate::model::Workspace::new_record(
         "repo".into(),
@@ -215,7 +202,7 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
 
     let mut stop = execution.stop.clone();
     assert!(*stop.borrow_and_update());
-    fixture.agents.agent_queue().suspend(true).await;
+    fixture.agents.suspend_queue(true).await;
     assert!(
         fixture
             .agents
@@ -224,7 +211,7 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
             .is_err()
     );
     assert!(*stop.borrow());
-    fixture.agents.agent_queue().suspend(false).await;
+    fixture.agents.suspend_queue(false).await;
     assert!(
         fixture
             .agents

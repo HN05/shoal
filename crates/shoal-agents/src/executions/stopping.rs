@@ -139,7 +139,7 @@ impl Agents {
         daemon: &dyn Daemon,
         launches: QueuedLaunches,
     ) -> Result<Vec<Space>> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         self.stop_targets_now(daemon, launches).await
     }
 

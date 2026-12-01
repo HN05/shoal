@@ -167,7 +167,7 @@ impl Agents {
     /// One dispatcher pass: settle the starting and stopped entries, then start
     /// the waiting entries that fit.
     pub async fn dispatch_queue(&self, daemon: &dyn Daemon) -> Result<()> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         self.expire_starting_entries(daemon).await?;
         self.return_failed_starts().await?;
         self.adopt_orphaned_restores().await?;

@@ -1754,7 +1754,7 @@ async fn a_job_admitted_as_the_system_shuts_down_waits_in_the_queue() {
     manager.agents.dispatch_queue(&**manager).await.unwrap();
     let admitted = admitted_jobs(manager).await;
     assert_eq!(admitted.len(), 1);
-    manager.agents.agent_queue().suspend(true).await;
+    manager.agents.suspend_queue(true).await;
     claim_job(manager, &admitted[0]).await;
     let waiting = job_entries(manager).await;
     assert_eq!(waiting.len(), 1);
@@ -1767,7 +1767,7 @@ async fn a_job_admitted_as_the_system_shuts_down_waits_in_the_queue() {
             .await
             .is_err()
     );
-    manager.agents.agent_queue().suspend(false).await;
+    manager.agents.suspend_queue(false).await;
 }
 
 #[tokio::test]

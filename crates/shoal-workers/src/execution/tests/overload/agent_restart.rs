@@ -153,7 +153,7 @@ async fn restart_starts_the_agent_in_a_new_wrapper_in_the_slot_it_kept() {
     // The old wrapper finishes with the agent's record. Dispatch, which
     // ends restarts whose start left the queue, waits while the restore is
     // recorded.
-    let gate = manager.agents.agent_queue().lock_admission().await;
+    let gate = manager.agents.claim_admission().await.unwrap();
     bounded(launched).await.unwrap().unwrap();
     manager.agents.fail_lost_renewals().await.unwrap();
     drop(gate);

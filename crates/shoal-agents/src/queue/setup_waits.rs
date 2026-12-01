@@ -40,7 +40,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &SpaceId,
     ) -> Result<()> {
-        let _gate = self.agent_queue.lock_admission().await;
+        let _gate = self.claim_admission().await?;
         let workspace = workspace.to_owned();
         let released = (self.store)
             .read(move |db| released_at_once(db, &workspace))
