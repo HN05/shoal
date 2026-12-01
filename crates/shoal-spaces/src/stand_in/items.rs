@@ -7,7 +7,9 @@ use shoal_daemon_base::Absent;
 use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::issue::IssueDetails;
-use shoal_forge_types::items::link::Selection;
+use shoal_forge_types::items::item::Item;
+use shoal_forge_types::items::link::{ItemKind, Selection};
+use shoal_forge_types::items::list::Search;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_forge_types::{ForgeRepo, PullRequest};
 use shoal_ids::repository_ids::RepositoryId;
@@ -112,6 +114,24 @@ impl Items for Recorded {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         Items::launch_run(&Absent, context, run, caller)
+    }
+
+    fn list_items<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        kind: ItemKind,
+        search: &'a Search,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+        Items::list_items(&Absent, context, kind, search, caller)
+    }
+
+    fn list_runs<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+        Items::list_runs(&Absent, context, caller)
     }
 
     fn read_open_issue<'a>(
@@ -227,6 +247,24 @@ impl Items for Offline {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         Items::launch_run(&Absent, context, run, caller)
+    }
+
+    fn list_items<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        kind: ItemKind,
+        search: &'a Search,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+        Items::list_items(&Absent, context, kind, search, caller)
+    }
+
+    fn list_runs<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+        Items::list_runs(&Absent, context, caller)
     }
 
     fn read_open_issue<'a>(
@@ -348,6 +386,24 @@ impl Items for OnePull {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
         Items::launch_run(&self.0, context, run, caller)
+    }
+
+    fn list_items<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        kind: ItemKind,
+        search: &'a Search,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+        Items::list_items(&self.0, context, kind, search, caller)
+    }
+
+    fn list_runs<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+        Items::list_runs(&self.0, context, caller)
     }
 
     fn read_open_issue<'a>(

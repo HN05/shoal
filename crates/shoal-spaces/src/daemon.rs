@@ -18,7 +18,9 @@ use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::action::Action;
 use shoal_forge_types::items::issue::IssueDetails;
-use shoal_forge_types::items::link::{LinkKind, Selection};
+use shoal_forge_types::items::item::Item;
+use shoal_forge_types::items::link::{ItemKind, LinkKind, Selection};
+use shoal_forge_types::items::list::Search;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_forge_types::{ForgeRepo, PullRequest};
 use shoal_ids::execution_ids::ExecutionId;
@@ -157,6 +159,24 @@ pub trait Items: Send + Sync {
         run: &'a ItemInput,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>>;
+
+    /// The issues or PRs `search` finds in the repository of `context`, as
+    /// `caller` reads them.
+    fn list_items<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        kind: ItemKind,
+        search: &'a Search,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Item>>>;
+
+    /// The latest CI runs of every branch of the repository of `context`,
+    /// as many as one listing reads.
+    fn list_runs<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Run>>>;
 
     /// Reads the issue with the user's logins and refuses a closed or
     /// unknown one.
