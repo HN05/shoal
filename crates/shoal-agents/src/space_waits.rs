@@ -30,21 +30,11 @@ impl Agents {
             .read(move |db| recorded_waits(db, &*records, &id, &own, &working))
             .await
     }
-
-    /// The spaces whose agent can still report on its own besides those
-    /// that run: one whose execution is recorded, or that waits in the agent
-    /// queue. An agent saved for `shoal resume` and a failed launch report
-    /// nothing until someone acts.
-    async fn working_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let mut working = self.recorded_agent_spaces().await?;
-        working.extend(self.admissible_agent_workspaces().await?);
-        Ok(working)
-    }
 }
 
 /// Whether what the store records keeps the space `id` waiting, the spaces
-/// `own` having agents of their own, of which those that run and those
-/// `working` can still report on their own.
+/// `own` having agents of their own and those `working` agents that can
+/// still report on their own.
 fn recorded_waits(
     db: &Connection,
     records: &dyn Records,
@@ -55,7 +45,7 @@ fn recorded_waits(
     let below = shoal_store::tree::subtree(db, id)?;
     Ok(below
         .iter()
-        .any(|space| space != id && (own.runs(space) || working.contains(space)))
+        .any(|space| space != id && working.contains(space))
         || records.links().awaits_item_activity(db, id, own)?
         || records.threads().waits_for_holder(db, id)?
         || records.approvals().waits_for_decision(db, id)?)

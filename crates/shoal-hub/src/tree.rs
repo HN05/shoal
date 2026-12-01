@@ -82,10 +82,10 @@ impl Hub {
         }
     }
 
-    /// Whether a space below the space `root` on another machine runs an
-    /// execution or waits to start or restore an agent there, whose reports
-    /// reach `root` through the hub. While the hub cannot be asked, the tree
-    /// this machine last learned decides.
+    /// Whether a space below the space `root` on another machine has an
+    /// agent that can still report on its own, which reaches `root` through
+    /// the hub. While the hub cannot be asked, the tree this machine last
+    /// learned decides, which keeps no agents.
     pub async fn works_below_elsewhere(&self, daemon: &dyn Daemon, root: &SpaceId) -> bool {
         match self.directory_or_known(daemon).await {
             Ok(Some((machine, directory))) => works_below(&directory, &machine, root),
@@ -442,10 +442,10 @@ pub(super) fn reaches_in(directory: &Directory, root: &SpaceId, id: &SpaceId) ->
 }
 
 /// Whether `directory` lists a space below `root` on a machine other than
-/// `here` that runs an execution or waits to start or restore an agent.
+/// `here` whose agent can still report on its own.
 fn works_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool {
     (directory.spaces.iter())
-        .filter(|listed| &listed.machine != here && listed.space.stoppable)
+        .filter(|listed| &listed.machine != here && listed.space.works)
         .any(|listed| chain_from(directory, listed.space.id.clone())[1..].contains(root))
 }
 

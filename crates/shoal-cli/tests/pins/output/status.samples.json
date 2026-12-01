@@ -5198,7 +5198,8 @@
       "number": 9,
       "reported_at": 1795900360,
       "status": "process-running",
-      "stoppable": true
+      "stoppable": true,
+      "works": true
     }
   },
   {

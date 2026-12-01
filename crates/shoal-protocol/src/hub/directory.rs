@@ -65,6 +65,10 @@ pub struct SpaceSummary {
     /// launch waits to start in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stoppable: bool,
+    /// Whether its agent can still report on its own to the space above:
+    /// it runs, its execution is recorded, or it waits in the agent queue.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub works: bool,
     /// What `shoal resume` brings back in it; none when nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumable: Option<Resumable>,
@@ -320,6 +324,7 @@ impl Listed {
                 agent: space.agent,
                 running: space.running.clone(),
                 stoppable: space.stoppable,
+                works: space.works,
                 resumable: space.resumable,
                 permissions: space.permissions,
                 chat_modes: space.chat_modes.clone(),

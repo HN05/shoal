@@ -134,6 +134,10 @@ pub trait Agents: Send + Sync {
     /// execution, an agent whose restore is queued or requested, or an
     /// agent launch waiting to start.
     fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+
+    /// The spaces here whose agent can still report on its own: it runs,
+    /// its execution is recorded, or it waits in the agent queue.
+    fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 }
 
 /// The settings of the repositories launches start in.

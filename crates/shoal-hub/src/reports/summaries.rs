@@ -89,6 +89,7 @@ impl Hub {
             stopped,
             saved: saved.into_iter().map(|saved| saved.space).collect(),
             stoppable: daemon.agents().stoppable().await?,
+            working: daemon.agents().working_agent_spaces().await?,
             queued: daemon.queue_view().visible_queue().await?,
             threads,
             approvals,
@@ -169,7 +170,8 @@ impl Hub {
 
 /// What a summary reads besides a space's record. It holds the spaces whose
 /// stop saved work to restore, those with any stopped work or last
-/// sessions, and those `shoal stop --all` stops. It holds the agents queued
+/// sessions, those `shoal stop --all` stops, and those whose agent can still
+/// report on its own. It holds the agents queued
 /// to start or whose launch failed, every space's open threads and pending
 /// approval requests, and the space above each, which may run elsewhere.
 /// It holds the spaces with an agent, and the agent that runs in each.
@@ -177,6 +179,7 @@ struct Around {
     stopped: HashSet<SpaceId>,
     saved: HashSet<SpaceId>,
     stoppable: HashSet<SpaceId>,
+    working: HashSet<SpaceId>,
     queued: Vec<QueueEntry>,
     threads: Vec<Thread>,
     approvals: Vec<ApprovalRequest>,
@@ -227,6 +230,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         .collect();
     SpaceSummary {
         stoppable: around.stoppable.contains(&id),
+        works: around.working.contains(&id),
         resumable,
         id,
         number,

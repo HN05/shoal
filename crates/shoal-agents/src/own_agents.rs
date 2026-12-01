@@ -1,5 +1,5 @@
 //! Which spaces have an agent of their own, by the one rule
-//! `docs/design/spaces.md` states.
+//! `docs/design/spaces.md` states, and which of those can still report.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -20,6 +20,19 @@ impl Agents {
         waiting.extend(self.queued_agent_workspaces().await?);
         waiting.extend(self.saved_agent_spaces()?);
         Ok(OwnAgents::new(running, waiting))
+    }
+
+    /// The spaces whose agent can still report on its own: one that runs,
+    /// including one Shoal did not launch that reports its turn state, one
+    /// whose execution is recorded, or one that waits in the agent queue.
+    /// An agent saved for `shoal resume` and a failed launch report nothing
+    /// until someone acts.
+    pub async fn working_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
+        let mut working = (self.store).read(turn_state::reported_untracked).await?;
+        working.extend(self.running_agent_workspaces().await);
+        working.extend(self.recorded_agent_spaces().await?);
+        working.extend(self.admissible_agent_workspaces().await?);
+        Ok(working)
     }
 
     /// The spaces a stop saved an agent of, as [`Self::has_saved_agent`]

@@ -3122,6 +3122,9 @@
               "type": "null"
             }
           ]
+        },
+        "works": {
+          "type": "boolean"
         }
       },
       "required": [

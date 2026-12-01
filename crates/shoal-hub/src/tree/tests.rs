@@ -44,13 +44,13 @@ fn the_spaces_above_end_on_a_cycle() {
     assert_eq!(chain(spaces, "one").len(), 3);
 }
 
-/// A space `id` below `parent` on `machine`, which works there as
-/// `stoppable` says.
-fn on(machine: &str, id: &str, parent: Option<&str>, stoppable: bool) -> Listed {
+/// A space `id` below `parent` on `machine`, whose agent can still report
+/// as `works` says.
+fn on(machine: &str, id: &str, parent: Option<&str>, works: bool) -> Listed {
     serde_json::from_value(json!({
         "machine": machine, "id": id, "number": 1, "name": id, "kind": "chat",
         "status": "working", "parent": parent, "reported_at": 0,
-        "stoppable": stoppable,
+        "works": works,
     }))
     .unwrap()
 }

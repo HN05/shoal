@@ -1035,7 +1035,8 @@
       "number": 5,
       "reported_at": 1795900120,
       "status": "process-running",
-      "stoppable": true
+      "stoppable": true,
+      "works": true
     },
     {
       "at": {

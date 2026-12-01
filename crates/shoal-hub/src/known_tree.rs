@@ -143,6 +143,7 @@ fn listed(space: KnownSpace) -> Listed {
             agent: false,
             running: None,
             stoppable: false,
+            works: false,
             resumable: None,
             permissions: None,
             chat_modes: Vec::new(),

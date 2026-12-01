@@ -209,6 +209,10 @@ impl Agents for Manager {
             Ok(targets.into_iter().map(|space| space.id).collect())
         })
     }
+
+    fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+        Box::pin(self.agents.working_agent_spaces())
+    }
 }
 
 impl Settings for Manager {
