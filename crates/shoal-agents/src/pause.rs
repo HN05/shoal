@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
 use shoal_protocol::time::UnixTime;
 
 use crate::{
@@ -37,8 +38,8 @@ impl Agents {
     /// its work to run, which refuses an unpause until it ends. The stop is
     /// none while an earlier pause's stop runs, which this one leaves to it.
     pub async fn pause(&self) -> Result<(UnixTime, Option<PauseStop>)> {
-        let stop = self.pause_stop.clone().try_lock_owned();
-        let stop = stop.ok().map(|held| PauseStop { _held: held });
+        let stop = self.claims.try_take(Wanted::sole(ClaimKind::PauseStop));
+        let stop = stop.await?.map(|claim| PauseStop { _claim: claim });
         let since = self
             .store
             .write(|tx| record_pause(tx, UnixTime::now()))
@@ -62,14 +63,7 @@ impl Agents {
     /// refused while the pause still stops work and hands spaces over,
     /// since a space it sends may then run here as well.
     pub async fn unpause(&self, daemon: &dyn Daemon) -> Result<Option<UnixTime>> {
-        let Ok(_stopped) = self.pause_stop.try_lock() else {
-            return Err(Refusal::new(
-                Reason::NotReady,
-                "this machine's pause still stops its work and hands its spaces over; shoal unpause works once the handed_over alert says where they went",
-            )
-            .into());
-        };
-        let was = self.store.write(clear_pause).await?;
+        let was = self.store.write(clear_stopped_pause).await?;
         self.agent_queue.pause(None);
         if was.is_some() {
             self.stay_unless_shut_down(daemon).await;
@@ -78,10 +72,10 @@ impl Agents {
     }
 }
 
-/// The stop of a paused machine's work, held from the pause until it
+/// The stop of a paused machine's work, claimed from the pause until it
 /// ends, through which an unpause is refused.
 pub struct PauseStop {
-    _held: tokio::sync::OwnedMutexGuard<()>,
+    _claim: Claim,
 }
 
 /// Since when the store records this machine paused.
@@ -98,6 +92,19 @@ fn record_pause(tx: &Write<'_>, now: UnixTime) -> Result<UnixTime> {
         params![now],
     )?;
     Ok(paused_at(tx)?.unwrap_or(now))
+}
+
+/// Forget this machine's pause, refused while its stop still claims this
+/// machine's work; since when it was paused.
+fn clear_stopped_pause(tx: &Write<'_>) -> Result<Option<UnixTime>> {
+    if records::conflicts(tx, &Wanted::sole(ClaimKind::PauseStop))? {
+        return Err(Refusal::new(
+            Reason::NotReady,
+            "this machine's pause still stops its work and hands its spaces over; shoal unpause works once the handed_over alert says where they went",
+        )
+        .into());
+    }
+    clear_pause(tx)
 }
 
 /// Forget this machine's pause; since when it was paused.

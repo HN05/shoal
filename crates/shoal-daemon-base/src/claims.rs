@@ -54,6 +54,9 @@ shoal_states::states! {
         /// Claiming an admitted CI job, from its workspace's creation to
         /// its runner's launch, by queue entry ID.
         JobClaim => "job_claim",
+        /// A pause's stop of this machine's work and hand-over of its
+        /// spaces, which refuses an unpause, under one subject.
+        PauseStop => "pause_stop",
     }
 }
 
