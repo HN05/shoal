@@ -44,9 +44,16 @@ pub fn shown_elsewhere(repo: &Path, rev: &str, display: DiffDisplay) -> Command 
         true => "--color=always",
         false => "--color=never",
     };
-    command.args(["--no-pager", "diff", color, rev, "--"]);
+    command.args(["--no-pager", "diff", color]);
+    if display.patch {
+        command.arg("--no-ext-diff");
+    }
+    command.args([rev, "--"]);
     if let Some(columns) = display.columns {
         command.env("COLUMNS", columns.to_string());
     }
     command
 }
+
+#[cfg(test)]
+mod tests;

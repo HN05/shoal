@@ -14,6 +14,10 @@ pub struct DiffDisplay {
     /// read as `COLUMNS`; none off a terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub columns: Option<u16>,
+    /// Whether the caller reads the diff as a unified patch, which leaves
+    /// out the repository's external diff tool, such as Difftastic.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patch: bool,
 }
 
 /// A frame of a streamed diff: what Git wrote, then how it exited.

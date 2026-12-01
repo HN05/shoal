@@ -50,6 +50,7 @@ async fn display(here: &Path, terminal: bool) -> Result<DiffDisplay> {
     Ok(DiffDisplay {
         color: git::display::colors_diff(here, terminal).await?,
         columns: columns.map(|columns| u16::try_from(columns).unwrap_or(u16::MAX)),
+        patch: false,
     })
 }
 

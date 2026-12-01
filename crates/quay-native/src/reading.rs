@@ -19,9 +19,11 @@ pub(crate) async fn diff(connector: &Connector, space: &SpaceId) -> Result<Strin
 }
 
 async fn read_diff(connector: &Connector, space: &SpaceId) -> Result<String> {
+    // Quay parses the diff, so it takes a plain patch.
     let display = DiffDisplay {
         color: false,
         columns: None,
+        patch: true,
     };
     let mut diff = diffs::diff(connector, SpaceSelector::from(space), display).await?;
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
