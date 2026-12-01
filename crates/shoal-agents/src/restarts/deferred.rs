@@ -5,6 +5,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use tokio::sync::oneshot;
 
@@ -32,6 +33,10 @@ pub enum Standing {
     /// It stopped or exited, which ends the restart.
     Gone,
 }
+
+/// The recorded restart of a space that the daemon began carrying out,
+/// with its action claim, which ends with it.
+type Acting = (Recorded, String, Vec<Waiter>, Begun, Claim);
 
 /// What acting on a recorded restart began.
 enum Begun {
@@ -66,7 +71,10 @@ impl Agents {
     /// Where the agent of `recorded` stands among `agents`.
     pub async fn standing(&self, recorded: &Recorded, agents: &[RunningAgent]) -> Result<Standing> {
         let id = &recorded.space_id;
-        if self.restarts.acting(id) {
+        let acting = self
+            .claims
+            .is_claimed(ClaimKind::RestartAction, id.as_str());
+        if acting.await? {
             return Ok(Standing::Waits);
         }
         // The record ends with the agent it is for, which a newer agent of
@@ -104,7 +112,7 @@ impl Agents {
     /// until the agent's restore applies its options. Whether the agent runs
     /// again.
     pub async fn act_on_restart(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
-        let (recorded, generation, waiting, begun) =
+        let (recorded, generation, waiting, begun, acting) =
             match self.begin_recorded_restart(daemon, id).await {
                 Ok(Some(begun)) => begun,
                 Ok(None) => return false,
@@ -120,7 +128,7 @@ impl Agents {
             Begun::Ended(outcome) => outcome,
         };
         let ended = super::ended(&outcome).then_some(generation.as_str());
-        self.end_recorded_restart(id, ended).await;
+        self.end_recorded_restart(id, ended, acting).await;
         let ran = matches!(outcome, Ok(RestartOutcome::Restarted { .. }));
         if !answer_all(waiting, &outcome)
             && let Err(error) = &outcome
@@ -131,20 +139,23 @@ impl Agents {
     }
 
     /// Begin the restart recorded for the space `id`, with the requests that
-    /// wait for it, holding the decisions so no request decides on the space
-    /// meanwhile. Begins none when nothing is recorded, when the daemon carries
-    /// it out already or began it, while the turn it waits for goes on, or
-    /// while the agent is still to run after the restart under way. A newer
-    /// request may record after the line took the space.
+    /// wait for it, under the space's decision claim so no request decides on
+    /// the space meanwhile. Begins none when nothing is recorded, when the
+    /// daemon carries it out already or began it, while the turn it waits for
+    /// goes on, or while the agent is still to run after the restart under
+    /// way. A newer request may record after the line took the space. The
+    /// action claim it returns stays until the restart ends; a daemon that
+    /// exits meanwhile leaves the record to the next.
     async fn begin_recorded_restart(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-    ) -> Result<Option<(Recorded, String, Vec<Waiter>, Begun)>> {
-        let mut waiters = self.restarts.decisions.lock().await;
-        if self.restarts.acting(id) {
+    ) -> Result<Option<Acting>> {
+        let _deciding = self.claim_restart_decision(id).await?;
+        let acting = Wanted::exclusive(ClaimKind::RestartAction, [id]);
+        let Some(acting) = self.claims.try_take(acting).await? else {
             return Ok(None);
-        }
+        };
         let space = id.to_owned();
         let found = (self.store).read(move |tx| super::record::find_generation(tx, &space));
         let Some((recorded, generation)) = found.await? else {
@@ -177,13 +188,12 @@ impl Agents {
                 }
             }
         };
-        self.restarts.set_acting(id, true);
         let (space, begun_generation) = (id.to_owned(), generation.clone());
         (self.store)
             .write(move |tx| super::record::begin(tx, &space, &begun_generation))
             .await?;
-        let waiting = waiters.remove(id).unwrap_or_default();
-        Ok(Some((recorded, generation, waiting, begun)))
+        let waiting = self.restarts.take_waiters(id);
+        Ok(Some((recorded, generation, waiting, begun, acting)))
     }
 
     /// Whether `execution`, which a restart of the space of `recorded` picks
@@ -199,36 +209,44 @@ impl Agents {
     }
 
     /// Answer the requests that wait for a restart no longer recorded, which
-    /// went with its space.
+    /// went with its space. Each space's record is read again under its
+    /// decision claim, which a request that records one holds.
     async fn answer_orphaned_waiters(&self) -> Result<()> {
-        let mut waiters = self.restarts.decisions.lock().await;
         let recorded: HashSet<SpaceId> = (self.store.read(super::record::all).await?)
             .into_iter()
             .map(|recorded| recorded.space_id)
             .collect();
-        let orphaned: Vec<SpaceId> = (waiters.keys())
-            .filter(|id| !recorded.contains(*id))
-            .cloned()
-            .collect();
+        let orphaned =
+            (self.restarts.waiting_spaces().into_iter()).filter(|id| !recorded.contains(id));
         for id in orphaned {
+            let _deciding = self.claim_restart_decision(&id).await?;
+            let space = id.clone();
+            let found = (self.store).read(move |db| super::record::find_generation(db, &space));
+            if found.await?.is_some() {
+                continue;
+            }
             let skipped = RestartOutcome::Skipped {
                 agent: None,
                 reason: "the restart went with its space".into(),
             };
-            answer_all(waiters.remove(&id).unwrap_or_default(), &Ok(skipped));
+            answer_all(self.restarts.take_waiters(&id), &Ok(skipped));
         }
         Ok(())
     }
 
-    /// Let the daemon act on the restarts of the space `id` again,
-    /// forgetting the one recorded of the `ended` generation, unless a newer
-    /// request replaced it.
-    async fn end_recorded_restart(&self, id: &SpaceId, ended: Option<&str>) {
-        let _decisions = self.restarts.decisions.lock().await;
+    /// Let the daemon act on the restarts of the space `id` again, releasing
+    /// its `acting` claim, after forgetting the one recorded of the `ended`
+    /// generation, unless a newer request replaced it.
+    async fn end_recorded_restart(&self, id: &SpaceId, ended: Option<&str>, acting: Claim) {
         if let Some(ended) = ended {
-            self.forget_ended_restart(id, ended).await;
+            match self.claim_restart_decision(id).await {
+                Ok(_deciding) => self.forget_ended_restart(id, ended).await,
+                Err(error) => log!("ended restart of {id} not forgotten: {error:#}"),
+            }
         }
-        self.restarts.set_acting(id, false);
+        if let Err(error) = acting.release().await {
+            log!("restart of {id} still claimed: {error:#}");
+        }
         // A newer restart recorded meanwhile waits for the watcher.
         self.signals.agent_changed();
     }

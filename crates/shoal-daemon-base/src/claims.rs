@@ -66,6 +66,12 @@ shoal_states::states! {
         /// Admitting an agent to a space, until it is tracked, against
         /// recording the space's conversion, by space ID.
         AgentAdmission => "agent_admission",
+        /// Deciding on a space's restart, by a request or the daemon, by
+        /// space ID.
+        RestartDecision => "restart_decision",
+        /// Carrying out the restart recorded for a space, until it ends,
+        /// by space ID.
+        RestartAction => "restart_action",
     }
 }
 

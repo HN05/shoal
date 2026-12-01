@@ -674,9 +674,13 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
     .await
     .unwrap();
     run_again(&fixture, &id).await;
-    while fixture.agents.restarts().acting(&workspace.id) {
-        tokio::task::yield_now().await;
-    }
+    let action = shoal_daemon_base::claims::ClaimKind::RestartAction;
+    (fixture
+        .agents
+        .claims
+        .released(action, workspace.id.as_str()))
+    .await
+    .unwrap();
     assert_eq!(recorded(&fixture).await.len(), 1);
 }
 
@@ -1103,4 +1107,65 @@ async fn a_wrapper_that_reattaches_without_the_restarts_stop_lets_it_begin_again
     };
     take_over(&fixture, &running).await;
     assert!(!recorded(&fixture).await[0].begun);
+}
+
+#[tokio::test]
+async fn a_cancel_waits_for_the_decision_that_claims_the_space() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, _execution) = working(&fixture).await;
+    let space = SpaceSelector::id(&workspace.id);
+    (fixture
+        .agents
+        .restart_space(&*fixture.daemon, None, &space, waiting()))
+    .await
+    .unwrap();
+    let deciding = (fixture.agents.claim_restart_decision(&workspace.id))
+        .await
+        .unwrap();
+
+    let cancelling = fixture.agents.cancel_restart(&*fixture.daemon, &space);
+    tokio::pin!(cancelling);
+    tokio::select! {
+        _ = &mut cancelling => panic!("cancelled while another decision claimed the space"),
+        () = fixture.agents.claims.refused.notified() => {}
+    }
+    assert_eq!(recorded(&fixture).await.len(), 1);
+    deciding.release().await.unwrap();
+
+    assert!(cancelling.await.unwrap().is_some());
+    assert!(recorded(&fixture).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_recorded_restart_the_daemon_carries_out_waits() {
+    let fixture = Arc::new(Fixture::new().await);
+    let (workspace, _execution) = working(&fixture).await;
+    let space = SpaceSelector::id(&workspace.id);
+    (fixture
+        .agents
+        .restart_space(&*fixture.daemon, None, &space, waiting()))
+    .await
+    .unwrap();
+    // Its turn ended, so only the daemon carrying it out keeps it waiting.
+    (fixture
+        .agents
+        .set_agent_state(&*fixture.daemon, &space, AgentState::Idle, None, None))
+    .await
+    .unwrap();
+    let action = shoal_daemon_base::claims::Wanted::exclusive(
+        shoal_daemon_base::claims::ClaimKind::RestartAction,
+        [&workspace.id],
+    );
+    let acting = fixture.agents.claims.try_take(action).await.unwrap();
+    let standing = async || {
+        let recorded = recorded(&fixture).await;
+        let agents = fixture.agents.running_agents().await.unwrap();
+        (fixture.agents.standing(&recorded[0], &agents))
+            .await
+            .unwrap()
+    };
+
+    assert!(matches!(standing().await, super::deferred::Standing::Waits));
+    drop(acting);
+    assert!(matches!(standing().await, super::deferred::Standing::Due));
 }

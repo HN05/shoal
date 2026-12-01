@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use tokio::sync::oneshot;
 
@@ -30,34 +31,39 @@ pub mod record;
 
 pub use line::run as run_line;
 
-/// What the daemon keeps of the restarts it took.
+/// What the daemon keeps of the restarts it took. A space's restart
+/// decisions take its [`ClaimKind::RestartDecision`] claim, and carrying
+/// out its recorded restart its [`ClaimKind::RestartAction`] one.
 #[derive(Default)]
 pub struct Restarts {
-    /// Held while a request or the daemon decides on a space's restart,
-    /// with the requests that wait for the restart recorded for each space.
-    decisions: tokio::sync::Mutex<HashMap<SpaceId, Vec<Waiter>>>,
+    /// The requests that wait for the restart recorded for each space,
+    /// which only the holder of the space's decision claim changes.
+    waiters: std::sync::Mutex<HashMap<SpaceId, Vec<Waiter>>>,
     line: line::Line,
-    /// The spaces whose recorded restart the daemon carries out now, which
-    /// stays recorded until it ends, so a daemon that exits meanwhile leaves
-    /// it to the next.
-    acting: std::sync::Mutex<std::collections::HashSet<SpaceId>>,
 }
 
 impl Restarts {
-    /// Whether the daemon carries out the restart recorded for the space
-    /// `id` now.
-    pub fn acting(&self, id: &SpaceId) -> bool {
-        (self.acting.lock().unwrap_or_else(|e| e.into_inner())).contains(id)
+    /// Take the requests that wait for the restart recorded for the space
+    /// `id`.
+    fn take_waiters(&self, id: &SpaceId) -> Vec<Waiter> {
+        let mut waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
+        waiters.remove(id).unwrap_or_default()
     }
 
-    /// Mark the restart recorded for the space `id` as carried out now, or
-    /// as no longer when `acting` is false.
-    fn set_acting(&self, id: &SpaceId, acting: bool) {
-        let mut spaces = self.acting.lock().unwrap_or_else(|e| e.into_inner());
-        match acting {
-            true => spaces.insert(id.clone()),
-            false => spaces.remove(id),
-        };
+    /// Have the request wait for the restart recorded for the space `id`,
+    /// with `waiting`, those that waited for the one it superseded.
+    fn wait_for_recorded(&self, id: &SpaceId, waiting: Vec<Waiter>) -> Decision {
+        let (waiter, answer) = oneshot::channel();
+        let mut waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
+        let waiting = waiting.into_iter().chain([waiter]);
+        waiters.entry(id.clone()).or_default().extend(waiting);
+        Decision::Recorded(answer)
+    }
+
+    /// The spaces whose restart requests wait.
+    fn waiting_spaces(&self) -> Vec<SpaceId> {
+        let waiters = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
+        waiters.keys().cloned().collect()
     }
 }
 
@@ -115,7 +121,7 @@ impl Agents {
 
     /// Decide what becomes of `restart` of the agent of `space`, which
     /// `asked_by` asks for and which supersedes the restart recorded for it,
-    /// while holding the decisions. It may skip the restart, record it until
+    /// under the space's decision claim. It may skip the restart, record it until
     /// the agent's turn ends or in the line, begin it now or with the restart
     /// under way, or record it until the agent that restart started runs. A
     /// restart recorded until the turn ends or in the line answers at once,
@@ -126,8 +132,8 @@ impl Agents {
         restart: AgentRestart,
         asked_by: Option<SpaceId>,
     ) -> Result<Decision> {
-        let mut waiters = self.restarts.decisions.lock().await;
-        let waiting = waiters.remove(&space.id).unwrap_or_default();
+        let _deciding = self.claim_restart_decision(&space.id).await?;
+        let waiting = self.restarts.take_waiters(&space.id);
         let earlier = self.forget_restart(&space.id).await?;
         let (agent, execution) = match self.restartable_agent(space).await? {
             Ok(found) => found,
@@ -164,7 +170,7 @@ impl Agents {
                 self.record_restart(&recorded).await?;
                 Ok(match recorded.restart.wait {
                     true => answered(waiting, waits(agent, RestartWait::Turn)),
-                    false => wait_for_recorded(&mut waiters, &space.id, waiting),
+                    false => self.restarts.wait_for_recorded(&space.id, waiting),
                 })
             }
         }
@@ -179,18 +185,26 @@ impl Agents {
         space: &SpaceSelector,
     ) -> Result<Option<AgentRestart>> {
         let space = daemon.spaces().space(space).await?;
-        let mut waiters = self.restarts.decisions.lock().await;
+        let _deciding = self.claim_restart_decision(&space.id).await?;
         let id = space.id.clone();
         let cancelled = (self.store)
             .write(move |tx| record::take_kept(tx, &id))
             .await?;
-        let waiting = waiters.remove(&space.id).unwrap_or_default();
+        let waiting = self.restarts.take_waiters(&space.id);
         let skipped = RestartOutcome::Skipped {
             agent: None,
             reason: "the restart was cancelled".into(),
         };
         answer_all(waiting, &Ok(skipped));
         Ok(cancelled.map(|recorded| recorded.restart))
+    }
+
+    /// Claim the decisions on the restart of the space `id`, which a
+    /// request or the daemon makes across the agent's stop and the
+    /// records it reads.
+    async fn claim_restart_decision(&self, id: &SpaceId) -> Result<Claim> {
+        let deciding = Wanted::exclusive(ClaimKind::RestartDecision, [id]);
+        self.claims.take(deciding).await
     }
 
     /// `earlier`, if it is a restart of the agent that runs as `execution`;
@@ -319,19 +333,6 @@ fn superseding(earlier: Option<Recorded>, restart: AgentRestart) -> AgentRestart
 /// That the restart of `agent` waits for what `waits` names.
 fn waits(agent: Agent, waits: RestartWait) -> RestartOutcome {
     RestartOutcome::Waits { agent, waits }
-}
-
-/// Have the request wait for the restart recorded for the space `id`, with
-/// `waiting`, those that waited for the one it superseded.
-fn wait_for_recorded(
-    waiters: &mut HashMap<SpaceId, Vec<Waiter>>,
-    id: &SpaceId,
-    waiting: Vec<Waiter>,
-) -> Decision {
-    let (waiter, answer) = oneshot::channel();
-    let waiting = waiting.into_iter().chain([waiter]);
-    waiters.entry(id.clone()).or_default().extend(waiting);
-    Decision::Recorded(answer)
 }
 
 /// Answer `waiting` and the request with `outcome`.

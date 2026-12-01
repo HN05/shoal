@@ -204,12 +204,6 @@ impl Agents {
         &self.upstream_limits
     }
 
-    /// The restarts under way.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn restarts(&self) -> &restarts::Restarts {
-        &self.restarts
-    }
-
     /// Replace the hosts whose sessions agents run in, as a test injects.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_session_hosts(&mut self, hosts: Vec<Arc<dyn shoal_core::sessions::Host>>) {
