@@ -386,7 +386,7 @@ pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<
 /// pushes to goes, which its request names besides the remote and ref; empty
 /// for any other push.
 async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> String {
-    let Some(pull) = workspace.pushes_to_pull() else {
+    let Ok(Some(pull)) = git::fork_head::pull_pushed_to(workspace).await else {
         return String::new();
     };
     let Some(branch) = workspace.branch() else {
@@ -410,10 +410,12 @@ async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> St
 /// branch pushes to a fork PR's head: how its agent goes on.
 async fn refused_hint(daemon: &dyn Daemon, request: &ApprovalRequest) -> String {
     let selector = SpaceSelector::id(&request.space_id);
-    let workspace = daemon.spaces().workspace(&selector).await.ok();
-    match workspace.and_then(|workspace| workspace.pushes_to_pull()) {
-        Some(pull) => format!("; {}", git::fork_head::refused_push_hint(pull)),
-        None => String::new(),
+    let Ok(workspace) = daemon.spaces().workspace(&selector).await else {
+        return String::new();
+    };
+    match git::fork_head::pull_pushed_to(&workspace).await {
+        Ok(Some(pull)) => format!("; {}", git::fork_head::refused_push_hint(pull)),
+        _ => String::new(),
     }
 }
 

@@ -52,7 +52,7 @@ async fn push(paths: &CommandPaths, workspace: &Workspace) -> Result<()> {
             "git push of {branch} to {} on {} failed (exit {code})",
             target.branch, target.remote
         );
-        if let Some(pull) = workspace.pushes_to_pull() {
+        if let Ok(Some(pull)) = git::fork_head::pull_pushed_to(workspace).await {
             message = format!("{message}; {}", git::fork_head::refused_push_hint(pull));
         }
         return Err(Failed(Failure::PushFailed { message }).into());

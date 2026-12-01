@@ -172,6 +172,11 @@ taking its pushes.
 The stored intent names which change it is, since a creation from such a
 branch moves a workspace that has a branch already, as a rename does.
 
+Whether a branch pushes to a fork PR's head is read from Git, not recorded: it
+does while it builds on an assigned PR and pushes through the remote Shoal
+added for that PR's fork. Recording a head the forge reports moves only that
+remote's own tracking ref.
+
 A branch switched outside Shoal, such as with `git switch` in the worktree,
 shows in the daemon's sweeps as a `branch_changed` event. It changes no
 recorded ownership.

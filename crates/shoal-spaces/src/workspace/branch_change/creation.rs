@@ -40,7 +40,7 @@ impl Spaces {
             }
             NewBranch::PullHead => {
                 let workspace = self.workspace(selector).await?;
-                if workspace.pushes_to_pull().is_some() {
+                if pushes_to_fork_head(&workspace).await? {
                     let locked = self.lock_branch_change(daemon, selector, caller_execution);
                     return Ok(locked.await?.0);
                 }
@@ -91,7 +91,7 @@ impl Spaces {
             .lock_branch_change(daemon, selector, caller_execution)
             .await?;
         let name = head.branch.clone();
-        if workspace.pushes_to_pull().is_some() {
+        if pushes_to_fork_head(&workspace).await? {
             return Ok(workspace);
         }
         ensure!(
@@ -127,7 +127,7 @@ impl Spaces {
         let context = ItemContext::space(SpaceSelector::id(&workspace.id));
         let pull = ItemInput::Number(number.get());
         let pull = daemon.items().pull_request(&context, &pull, caller).await?;
-        let branch = BranchName::from(format!("pr-{number}"));
+        let branch = BranchName::from(git::fork_head::remote_name(number));
         let commit = (workspace.at())
             .map(|at| at.commit.clone())
             .context("workspace records no starting commit")?;
@@ -146,7 +146,7 @@ impl Spaces {
         workspace: &Workspace,
     ) -> Result<()> {
         if let Head::Branch(current) = &workspace.head
-            && workspace.pushes_to_pull().is_none()
+            && !pushes_to_fork_head(workspace).await?
         {
             bail!(
                 "workspace {} has the branch {current}; shoal branch create gives a branch to a workspace at a commit, or to one whose branch pushes to a fork PR's head",
@@ -163,6 +163,11 @@ impl Spaces {
         }
         Ok(())
     }
+}
+
+/// Whether the workspace's branch pushes to the head of a fork's PR.
+async fn pushes_to_fork_head(workspace: &Workspace) -> Result<bool> {
+    Ok(git::fork_head::pull_pushed_to(workspace).await?.is_some())
 }
 
 /// The branch `pr-<number>` that pushes to a fork PR's head.

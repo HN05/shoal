@@ -33,7 +33,7 @@ fn a_workspace_serializes_its_head_as_one_of_branch_and_at() {
 }
 
 #[test]
-fn a_branch_pushes_to_the_pr_it_builds_on_while_that_pr_is_assigned() {
+fn the_pr_a_branch_builds_on_counts_while_it_is_assigned() {
     let mut workspace = Workspace::new_record(
         "repo".into(),
         "work".into(),
@@ -48,9 +48,9 @@ fn a_branch_pushes_to_the_pr_it_builds_on_while_that_pr_is_assigned() {
         title: None,
     };
     workspace.builds_on = Some(crate::forge::numbers::PullNumber::new(7));
-    assert_eq!(workspace.pushes_to_pull(), None);
+    assert_eq!(workspace.assigned_base_pull(), None);
     workspace.links.prs.push(pull(8));
-    assert_eq!(workspace.pushes_to_pull(), None);
+    assert_eq!(workspace.assigned_base_pull(), None);
     workspace.links.prs.push(pull(7));
-    assert_eq!(workspace.pushes_to_pull(), workspace.builds_on);
+    assert_eq!(workspace.assigned_base_pull(), workspace.builds_on);
 }

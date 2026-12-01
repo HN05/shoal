@@ -85,3 +85,30 @@ async fn a_renamed_branch_still_pushes_to_the_fork_head() -> Result<()> {
     assert_eq!(refspecs.trim(), "refs/heads/fix-7:refs/heads/main");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_head_is_recorded_only_in_the_fork_remotes_own_refs() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    git::branch::create_at_head(&repo, &branch).await?;
+    // A fetch refspec that stores the fork's head in a local branch.
+    git(
+        &repo,
+        &[
+            "config",
+            "remote.pr-7.fetch",
+            "+refs/heads/main:refs/heads/main",
+        ],
+    );
+    let main = git(&repo, &["rev-parse", "refs/heads/main"]);
+    std::fs::write(repo.join("change"), "change\n")?;
+    commit(&repo, "change");
+    let moved = git(&repo, &["rev-parse", "HEAD"]).trim().into();
+    let error = record_head(&repo, &branch, &moved).await.unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("into no ref of its own"), "{message}");
+    assert_eq!(git(&repo, &["rev-parse", "refs/heads/main"]), main);
+    Ok(())
+}

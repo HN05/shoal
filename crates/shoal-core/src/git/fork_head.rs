@@ -2,10 +2,10 @@
 //! of its own for the fork.
 use std::path::Path;
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use shoal_refs::{BranchName, CommitId};
 
-use crate::git;
+use crate::{forge::numbers::PullNumber, git, model::Workspace};
 
 /// Where a fork PR's head is, and the commit the fork had there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,17 +62,37 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
     Ok(())
 }
 
-/// The ref that tracks the fork's head for `branch`, which pushes there.
+/// The remote that stands for PR `pull`'s fork.
+pub fn remote_name(pull: PullNumber) -> String {
+    format!("pr-{pull}")
+}
+
+/// The fork PR whose head `workspace`'s branch pushes to: the assigned PR
+/// it builds on, while the branch pushes through the remote that stands
+/// for that PR's fork.
+pub async fn pull_pushed_to(workspace: &Workspace) -> Result<Option<PullNumber>> {
+    let (Some(pull), Some(branch)) = (workspace.assigned_base_pull(), workspace.branch()) else {
+        return Ok(None);
+    };
+    let target = git::push_target(&workspace.path, branch).await?;
+    Ok((target.remote == remote_name(pull)).then_some(pull))
+}
+
+/// The ref that tracks the fork's head where `branch` pushes: where its
+/// push remote's fetch refspec stores that branch, which must be that
+/// remote's own, so recording a head never moves another ref.
 pub async fn tracking_ref(repo: &Path, branch: &BranchName) -> Result<String> {
-    let upstream = git::upstream(repo, &git::local_ref(branch)).await?;
-    let tracking = upstream
-        .map(|upstream| upstream.tracking)
-        .unwrap_or_default();
-    ensure!(
-        !tracking.is_empty(),
-        "branch {branch} tracks no fork head; shoal branch create --head sets it up"
-    );
-    Ok(tracking)
+    let target = git::push_target(repo, branch).await?;
+    let fetched = git::fetched_into(repo, &target.remote, &git::local_ref(&target.branch)).await?;
+    let own = format!("refs/remotes/{}/", target.remote);
+    match fetched {
+        Some(tracking) if tracking.starts_with(&own) => Ok(tracking),
+        _ => bail!(
+            "remote {} fetches {} into no ref of its own; shoal branch create --head sets it up",
+            target.remote,
+            target.branch
+        ),
+    }
 }
 
 /// Record `commit`, which the forge reports as the fork's head and which is
@@ -85,7 +105,7 @@ pub async fn record_head(repo: &Path, branch: &BranchName, commit: &CommitId) ->
 
 /// What a failed push of a branch that pushes to PR `pull`'s head in a fork
 /// adds to Git's own reason, which the forge's refusal gives.
-pub fn refused_push_hint(pull: crate::forge::numbers::PullNumber) -> String {
+pub fn refused_push_hint(pull: PullNumber) -> String {
     format!(
         "if the fork no longer lets maintainers push to PR #{pull}'s head, shoal branch create <name> gives the workspace a branch of its own, for a new PR"
     )

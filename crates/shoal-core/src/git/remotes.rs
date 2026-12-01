@@ -307,6 +307,17 @@ pub(crate) async fn push_refspecs_of(
         .collect())
 }
 
+/// Where a fetch from `remote` stores its ref `reference`, as the first of
+/// its fetch refspecs that fetches it maps it; `None` where none does.
+pub(crate) async fn fetched_into(
+    repo: &Path,
+    remote: &str,
+    reference: &str,
+) -> Result<Option<String>> {
+    let refspecs = config_values(repo, &format!("remote.{remote}.fetch")).await?;
+    Ok((refspecs.iter()).find_map(|refspec| mapped(refspec, reference)))
+}
+
 /// Git's exit status for a key `git config --get-all` finds unset.
 const UNSET: i32 = 1;
 

@@ -73,7 +73,8 @@ pub(super) async fn pull_review_head(workspace: &Workspace, head: &BranchName) -
     if let Some(at) = workspace.at() {
         return Ok(at.commit.clone().into());
     }
-    let head_ref = match (workspace.pushes_to_pull(), workspace.branch()) {
+    let pushed_to = git::fork_head::pull_pushed_to(workspace).await?;
+    let head_ref = match (pushed_to, workspace.branch()) {
         (Some(_), Some(branch)) => git::fork_head::tracking_ref(&workspace.path, branch).await?,
         _ => git::remote_ref("origin", head.as_str()),
     };

@@ -237,7 +237,10 @@ async fn a_fork_prs_workspace_takes_a_branch_that_pushes_to_the_prs_head() {
     let branched = create_at_head(&manager, &at_pr).await.unwrap();
 
     assert_eq!(branched.head, Head::Branch(BranchName::from("pr-9")));
-    assert_eq!(branched.pushes_to_pull(), Some(PullNumber::new(9)));
+    let pushed_to = crate::git::fork_head::pull_pushed_to(&branched)
+        .await
+        .unwrap();
+    assert_eq!(pushed_to, Some(PullNumber::new(9)));
     assert!(!related.load(std::sync::atomic::Ordering::SeqCst));
     assert_eq!(checked_out(&branched), "pr-9");
     let target = crate::git::push_target(&branched.path, &"pr-9".into())
@@ -286,7 +289,8 @@ async fn a_branch_that_pushes_to_a_prs_head_gives_way_to_one_of_its_own() {
 
     assert_eq!(own.head, Head::Branch(BranchName::from("fix-9")));
     assert_eq!(own.builds_on, Some(PullNumber::new(9)));
-    assert_eq!(own.pushes_to_pull(), None);
+    let pushed_to = crate::git::fork_head::pull_pushed_to(&own).await.unwrap();
+    assert_eq!(pushed_to, None);
     assert!(related.load(std::sync::atomic::Ordering::SeqCst));
     let target = crate::git::push_target(&own.path, &"fix-9".into())
         .await

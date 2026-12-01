@@ -315,9 +315,10 @@ pub struct WorkspaceRef {
 }
 
 impl Workspace {
-    /// The fork PR whose head its branch pushes to, as `shoal branch create
-    /// --head` leaves it: the PR it builds on, while that PR stays assigned.
-    pub fn pushes_to_pull(&self) -> Option<crate::forge::numbers::PullNumber> {
+    /// The PR its branch builds on, while that PR is assigned, as `shoal
+    /// branch create --head` leaves it. Whether the branch pushes to that
+    /// PR's head is Git's to say.
+    pub fn assigned_base_pull(&self) -> Option<crate::forge::numbers::PullNumber> {
         let number = self.builds_on?;
         let assigned = (self.links.prs.iter()).any(|pr| pr.url.pull().ok() == Some(number));
         assigned.then_some(number)

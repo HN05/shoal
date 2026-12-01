@@ -122,7 +122,13 @@ impl Spaces {
             (self.ensure_takes_over(daemon, &workspace, caller)).await?;
             // A branch workspace pushes to the PR's head, which it keeps.
             match workspace.branch() {
-                Some(branch) => record_fork_head(&repo, &workspace.path, branch, &head).await?,
+                Some(branch) => {
+                    // Writes refs through the worktree only once it is the
+                    // workspace's own, on its recorded branch.
+                    self.reopen_owned_workspace(daemon, &workspace, Some(branch.as_str()))
+                        .await?;
+                    record_fork_head(&repo, &workspace.path, branch, &head).await?
+                }
                 None => {
                     self.move_to_pull_head(daemon, &repo, &workspace, &head)
                         .await?;
@@ -267,14 +273,28 @@ impl Spaces {
         number: PullNumber,
     ) -> Result<Option<Workspace>> {
         let made_for = Some(MadeFor::Pr(number));
-        Ok(self.list_workspaces().await?.into_iter().find(|workspace| {
+        for workspace in self.list_workspaces().await? {
+            if workspace.repository() != repository_id {
+                continue;
+            }
             let linked = workspace.links.prs.iter().any(|pr| pr.url == *url);
-            workspace.repository() == repository_id
-                && match workspace.at() {
-                    Some(at) => at.made_for == made_for || linked,
-                    None => workspace.pushes_to_pull() == Some(number),
+            let found = match workspace.at() {
+                Some(at) => at.made_for == made_for || linked,
+                // A branch Git cannot read takes no PR's head.
+                None => {
+                    workspace.assigned_base_pull() == Some(number)
+                        && git::fork_head::pull_pushed_to(&workspace)
+                            .await
+                            .ok()
+                            .flatten()
+                            == Some(number)
                 }
-        }))
+            };
+            if found {
+                return Ok(Some(workspace));
+            }
+        }
+        Ok(None)
     }
 
     /// The caller holds the Git gate. Does nothing when the workspace is
