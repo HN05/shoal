@@ -80,19 +80,17 @@ pub(crate) fn inherited() -> Option<&'static Invoked> {
 /// A process started from a release copy was started through the path the
 /// process it replaced handed it, while the file there is the one it was then.
 pub(crate) fn invoked_executable() -> io::Result<PathBuf> {
-    let current = running_executable()?;
     if let Some(invoked) = inherited() {
-        return Ok(if invoked.unchanged() {
-            invoked.path.clone()
-        } else {
-            current
-        });
+        return match invoked.unchanged() {
+            true => Ok(invoked.path.clone()),
+            false => running_executable(),
+        };
     }
     Ok(invoked_path(
         std::env::args_os().next(),
         &std::env::var_os("PATH").unwrap_or_default(),
         &std::env::current_dir()?,
-        current,
+        running_executable()?,
     ))
 }
 
@@ -100,9 +98,25 @@ pub(crate) fn invoked_executable() -> io::Result<PathBuf> {
 /// started, so it would follow a replaced symlink too; the kernel's path for
 /// the image does not.
 pub(crate) fn running_executable() -> io::Result<PathBuf> {
-    match super::identity::executable(std::process::id()) {
-        Some(path) => Ok(path),
-        None => std::env::current_exe(),
+    let path = match super::identity::executable(std::process::id()) {
+        Some(path) => path,
+        None => std::env::current_exe()?,
+    };
+    still_there(path)
+}
+
+/// `path`, the file this process runs, unless an update removed or replaced
+/// it, which leaves Linux naming it `<path> (deleted)`: nothing could run it.
+fn still_there(path: PathBuf) -> io::Result<PathBuf> {
+    match path.try_exists()? {
+        true => Ok(path),
+        false => Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "the shoal executable this process runs, {}, is gone: an update replaced or removed it, and this process runs the installed release only once it restarts",
+                path.display()
+            ),
+        )),
     }
 }
 

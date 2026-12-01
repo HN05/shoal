@@ -74,3 +74,18 @@ fn an_invoked_path_missing_at_the_handover_is_never_unchanged() {
     fs::write(&path, "installed later").unwrap();
     assert!(!invoked.unchanged());
 }
+
+#[test]
+fn a_running_executable_an_update_removed_names_the_cause() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("shoal");
+    fs::write(&path, "").unwrap();
+    assert_eq!(still_there(path.clone()).unwrap(), path);
+
+    let deleted = temp.path().join("shoal (deleted)");
+    let error = still_there(deleted).unwrap_err().to_string();
+    assert!(
+        error.contains("an update replaced or removed it"),
+        "{error}"
+    );
+}
