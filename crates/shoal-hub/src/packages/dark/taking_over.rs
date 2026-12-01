@@ -110,23 +110,32 @@ pub(super) fn due(
 }
 
 /// The groups of the machines dark their wait by `now`, their links down
-/// as `connected` says, that go to other machines as `directory` lists
-/// their spaces, each with its machine, recorded as tried. One
-/// transaction reads what decides them and records the tries, so a
-/// machine that came back meanwhile has none.
+/// as `connected` says, that go to other machines, each with its machine
+/// and the labels the user knows its spaces by, recorded as tried. One
+/// transaction reads what decides them, the directory's spaces included,
+/// and records the tries, so a machine that came back or a report that
+/// arrived meanwhile counts.
 fn try_takeovers(
     tx: &Write<'_>,
-    directory: &Directory,
     connected: &HashSet<MemberId>,
     now: UnixTime,
-) -> Result<Vec<(DarkMachine, Group)>> {
+) -> Result<Vec<(DarkMachine, Group, Vec<String>)>> {
+    let directory = Directory {
+        spaces: crate::directory::listed_spaces(tx)?,
+        ..Directory::default()
+    };
     let mut taking = Vec::new();
     for machine in due(dark_machines(tx)?, connected, now) {
         let kept = kept_starts(tx, &machine.member)?;
         let held = drops::held(tx, &machine.member, machine.dark_at)?.spaces;
-        let groups = movable(directory, &machine, &kept, &held);
+        let groups = movable(&directory, &machine, &kept, &held);
         record_tried(tx, &machine.member, &group_spaces(&groups))?;
-        taking.extend(groups.into_iter().map(|group| (machine.clone(), group)));
+        for group in groups {
+            let labels = (group.spaces.iter())
+                .map(|id| label(&directory, id))
+                .collect();
+            taking.push((machine.clone(), group, labels));
+        }
     }
     Ok(taking)
 }
@@ -194,15 +203,10 @@ impl Hub {
         if due(dark, &connected, now).is_empty() {
             return Ok(());
         }
-        let directory = Arc::new(self.local_directory(&**daemon).await?);
-        let listed = directory.clone();
         let taking = (self.store)
-            .write(move |tx| try_takeovers(tx, &listed, &connected, now))
+            .write(move |tx| try_takeovers(tx, &connected, now))
             .await?;
-        for (machine, group) in taking {
-            let labels = (group.spaces.iter())
-                .map(|id| label(&directory, id))
-                .collect();
+        for (machine, group, labels) in taking {
             let (hub, daemon) = (self.clone(), daemon.clone());
             tokio::spawn(async move {
                 let from = (&machine.member, machine.dark_at);

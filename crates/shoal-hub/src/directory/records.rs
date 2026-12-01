@@ -52,6 +52,11 @@ pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     Ok(())
 }
 
+/// The spaces the directory lists, as the store keeps them.
+pub(crate) fn listed_spaces(tx: &Connection) -> Result<Vec<Listed>> {
+    Ok(read(tx)?.0)
+}
+
 /// Every space in the directory, by machine and number, and every copy
 /// the directory leaves out.
 pub(super) fn read(tx: &Connection) -> Result<(Vec<Listed>, Vec<Conflict>)> {
