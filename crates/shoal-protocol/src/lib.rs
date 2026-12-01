@@ -34,6 +34,7 @@ pub mod links;
 pub mod list_status;
 pub mod log;
 pub mod model;
+pub mod open_items;
 pub mod paths;
 pub mod pause;
 pub mod priority;

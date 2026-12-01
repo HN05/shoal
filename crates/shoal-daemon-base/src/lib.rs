@@ -30,6 +30,7 @@ pub mod jobs;
 pub mod log;
 pub mod merges;
 pub mod notifications;
+pub mod open_items;
 pub mod operations;
 pub mod ownership;
 pub mod permitted_actions;
