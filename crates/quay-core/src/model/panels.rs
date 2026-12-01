@@ -24,16 +24,19 @@ impl Model {
             (self.replica.space(&space)).is_some_and(|record| record.space.worktree.is_some());
         let effect = match tab {
             PanelTab::Diff if has_worktree => {
-                self.ui.loads.diffs.start(space.clone());
-                DaemonEffect::LoadDiff { space }
+                let load = self.ui.loads.next_id();
+                self.ui.loads.diffs.start(space.clone(), load);
+                DaemonEffect::LoadDiff { space, load }
             }
             PanelTab::Files => {
-                self.ui.loads.files.start(space.clone());
-                DaemonEffect::LoadFiles { space }
+                let load = self.ui.loads.next_id();
+                self.ui.loads.files.start(space.clone(), load);
+                DaemonEffect::LoadFiles { space, load }
             }
             PanelTab::Preview if has_worktree => {
-                self.ui.loads.demos.start(space.clone());
-                DaemonEffect::LoadDemos { space }
+                let load = self.ui.loads.next_id();
+                self.ui.loads.demos.start(space.clone(), load);
+                DaemonEffect::LoadDemos { space, load }
             }
             PanelTab::Diff | PanelTab::Preview | PanelTab::Pr => return Vec::new(),
         };
@@ -80,9 +83,10 @@ impl Model {
                 space: space.clone(),
             });
         self.ui.drawer.active = Some(target.clone());
-        self.ui.loads.demos.start(space.clone());
+        let load = self.ui.loads.next_id();
+        self.ui.loads.demos.start(space.clone(), load);
         vec![
-            Effect::Daemon(DaemonEffect::LoadDemos { space }),
+            Effect::Daemon(DaemonEffect::LoadDemos { space, load }),
             Effect::Shell(ShellEffect::OpenTerminal(target)),
         ]
     }

@@ -76,22 +76,34 @@ impl Runtime {
                 // The writer runs as long as the runtime does.
                 let _ = self.writes.send((id, write));
             }
-            DaemonEffect::LoadDiff { space } => {
+            DaemonEffect::LoadDiff { space, load } => {
                 tokio::spawn(async move {
                     let result = reading::diff(&connector, &space).await;
-                    let _ = messages.send(Msg::DiffLoaded { space, result });
+                    let _ = messages.send(Msg::DiffLoaded {
+                        space,
+                        load,
+                        result,
+                    });
                 });
             }
-            DaemonEffect::LoadFiles { space } => {
+            DaemonEffect::LoadFiles { space, load } => {
                 tokio::spawn(async move {
                     let result = reading::files(&connector, &space).await;
-                    let _ = messages.send(Msg::FilesLoaded { space, result });
+                    let _ = messages.send(Msg::FilesLoaded {
+                        space,
+                        load,
+                        result,
+                    });
                 });
             }
-            DaemonEffect::LoadDemos { space } => {
+            DaemonEffect::LoadDemos { space, load } => {
                 tokio::spawn(async move {
                     let result = reading::demos(&connector, &space).await;
-                    let _ = messages.send(Msg::DemosLoaded { space, result });
+                    let _ = messages.send(Msg::DemosLoaded {
+                        space,
+                        load,
+                        result,
+                    });
                 });
             }
         }

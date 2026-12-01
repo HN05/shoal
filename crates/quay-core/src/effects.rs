@@ -28,13 +28,24 @@ pub enum DaemonEffect {
     Write { id: WriteId, write: Write },
     /// Read the diff of `space`'s workspace, answering with
     /// `Msg::DiffLoaded`.
-    LoadDiff { space: SpaceId },
+    LoadDiff { space: SpaceId, load: LoadId },
     /// List the files attached to `space`, answering with
     /// `Msg::FilesLoaded`.
-    LoadFiles { space: SpaceId },
+    LoadFiles { space: SpaceId, load: LoadId },
     /// List the demos running in `space`, answering with
     /// `Msg::DemosLoaded`.
-    LoadDemos { space: SpaceId },
+    LoadDemos { space: SpaceId, load: LoadId },
+}
+
+/// What tells one read of a panel apart from another of the same space,
+/// whose answer may come first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LoadId(u64);
+
+impl LoadId {
+    pub(crate) fn new(id: u64) -> Self {
+        Self(id)
+    }
 }
 
 #[derive(Debug, Clone)]

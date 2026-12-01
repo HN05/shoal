@@ -264,17 +264,15 @@ fn the_right_panel_reads_what_its_tab_shows_of_the_selected_space() {
     let talk = chat("c1", 2, 0);
     let mut model = model_with(vec![space(work.clone()), space(talk.clone())]);
     model.update(Msg::SelectSpace(work.space.id.clone()));
-    assert_eq!(
-        daemon(&model.update(Msg::OpenPanel(PanelTab::Diff))),
-        [DaemonEffect::LoadDiff {
-            space: work.space.id.clone()
-        }]
+    let effects = daemon(&model.update(Msg::OpenPanel(PanelTab::Diff)));
+    assert!(
+        matches!(&effects[..], [DaemonEffect::LoadDiff { space, .. }] if *space == work.space.id),
+        "{effects:?}"
     );
-    assert_eq!(
-        daemon(&model.update(Msg::OpenPanel(PanelTab::Files))),
-        [DaemonEffect::LoadFiles {
-            space: work.space.id.clone()
-        }]
+    let effects = daemon(&model.update(Msg::OpenPanel(PanelTab::Files)));
+    assert!(
+        matches!(&effects[..], [DaemonEffect::LoadFiles { space, .. }] if *space == work.space.id),
+        "{effects:?}"
     );
     assert!(model.update(Msg::OpenPanel(PanelTab::Pr)).is_empty());
     model.update(Msg::OpenPanel(PanelTab::Diff));
@@ -372,13 +370,13 @@ fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
         "{effects:?}"
     );
     // Its diff waits for its record, which tells whether it has a worktree.
-    let load = DaemonEffect::LoadDiff { space: "w9".into() };
-    assert!(!daemon(&effects).contains(&load), "{effects:?}");
-    let effects = model.update(changed(space(workspace("w9", 9, "fix-login", NOW))));
-    assert_eq!(
-        daemon(&effects),
-        [DaemonEffect::LoadDiff { space: "w9".into() }]
-    );
+    let reads_diff = |effects: &[DaemonEffect]| {
+        (effects.iter())
+            .any(|effect| matches!(effect, DaemonEffect::LoadDiff { space, .. } if *space == "w9"))
+    };
+    assert!(!reads_diff(&daemon(&effects)), "{effects:?}");
+    let effects = daemon(&model.update(changed(space(workspace("w9", 9, "fix-login", NOW)))));
+    assert!(reads_diff(&effects) && effects.len() == 1, "{effects:?}");
     assert!(
         model
             .update(changed(space(workspace("w9", 9, "fix-login", NOW))))

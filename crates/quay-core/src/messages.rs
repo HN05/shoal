@@ -7,7 +7,7 @@ use shoal_protocol::{
 };
 
 use crate::{
-    effects::TerminalTarget,
+    effects::{LoadId, TerminalTarget},
     replica::Source,
     settings::{Change, Settings},
     writes::{Accepted, ShownRequest, WriteId},
@@ -39,14 +39,17 @@ pub enum Msg {
     },
     DiffLoaded {
         space: SpaceId,
+        load: LoadId,
         result: Result<String, String>,
     },
     FilesLoaded {
         space: SpaceId,
+        load: LoadId,
         result: Result<Vec<AttachedFile>, String>,
     },
     DemosLoaded {
         space: SpaceId,
+        load: LoadId,
         result: Result<Vec<Running>, String>,
     },
     /// The settings the shell stored.

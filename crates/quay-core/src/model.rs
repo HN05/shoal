@@ -66,16 +66,28 @@ impl Model {
             Msg::Tick(now) => self.tick(now),
             Msg::WriteAccepted { id, accepted } => self.accept_write(id, accepted),
             Msg::WriteRefused { id, reason } => self.refuse_write(id, reason),
-            Msg::DiffLoaded { space, result } => {
-                self.ui.loads.diffs.finish(space, result);
+            Msg::DiffLoaded {
+                space,
+                load,
+                result,
+            } => {
+                self.ui.loads.diffs.finish(space, load, result);
                 Vec::new()
             }
-            Msg::FilesLoaded { space, result } => {
-                self.ui.loads.files.finish(space, result);
+            Msg::FilesLoaded {
+                space,
+                load,
+                result,
+            } => {
+                self.ui.loads.files.finish(space, load, result);
                 Vec::new()
             }
-            Msg::DemosLoaded { space, result } => {
-                self.ui.loads.demos.finish(space, result);
+            Msg::DemosLoaded {
+                space,
+                load,
+                result,
+            } => {
+                self.ui.loads.demos.finish(space, load, result);
                 Vec::new()
             }
             Msg::SettingsLoaded(settings) => self.load_settings(settings),

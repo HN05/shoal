@@ -2,6 +2,7 @@ use serde_json::json;
 use shoal_protocol::{demos::Running, subscriptions::records::Record};
 
 use super::{Content, Loadable, preview_row, size};
+use crate::effects::{DaemonEffect, Effect, LoadId};
 use crate::{
     Msg,
     fixtures::{chat, model_with, pr, space, workspace},
@@ -22,28 +23,58 @@ fn a_chat_has_no_diff() {
     assert!(matches!(content(&model), Content::Unavailable(_)));
 }
 
+/// The read of the selected space's diff that opening its tab starts.
+fn read_diff(model: &mut Model) -> LoadId {
+    let effects = model.update(Msg::ReloadPanel);
+    match &effects[..] {
+        [Effect::Daemon(DaemonEffect::LoadDiff { load, .. })] => *load,
+        effects => panic!("expected a diff read: {effects:?}"),
+    }
+}
+
+fn diff_of(model: &mut Model, load: LoadId, result: Result<&str, &str>) {
+    model.update(Msg::DiffLoaded {
+        space: "w1".into(),
+        load,
+        result: result.map(str::to_owned).map_err(str::to_owned),
+    });
+}
+
 #[test]
 fn the_diff_tab_shows_what_was_read() {
     let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
     model.update(Msg::SelectSpace("w1".into()));
     model.update(Msg::OpenPanel(PanelTab::Diff));
+    let load = read_diff(&mut model);
     assert!(matches!(content(&model), Content::Diff(Loadable::Loading)));
-    let diff = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n".to_owned();
-    model.update(Msg::DiffLoaded {
-        space: "w1".into(),
-        result: Ok(diff),
-    });
+    diff_of(
+        &mut model,
+        load,
+        Ok("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n"),
+    );
     let Content::Diff(Loadable::Loaded(view)) = content(&model) else {
         panic!("expected a diff");
     };
     assert_eq!(view.summary, "1 file, +1 −1");
-    model.update(Msg::DiffLoaded {
-        space: "w1".into(),
-        result: Err("offline".to_owned()),
-    });
+    let load = read_diff(&mut model);
+    diff_of(&mut model, load, Err("offline"));
     assert!(
         matches!(content(&model), Content::Diff(Loadable::Failed(reason)) if reason == "offline")
     );
+}
+
+#[test]
+fn an_earlier_read_answering_last_does_not_replace_a_later_one() {
+    let mut model = model_with(vec![space(workspace("w1", 1, "fix", 0))]);
+    model.update(Msg::SelectSpace("w1".into()));
+    model.update(Msg::OpenPanel(PanelTab::Diff));
+    let (earlier, later) = (read_diff(&mut model), read_diff(&mut model));
+    diff_of(&mut model, later, Ok("diff --git a/new b/new\n"));
+    diff_of(&mut model, earlier, Ok("diff --git a/old b/old\n"));
+    let Content::Diff(Loadable::Loaded(view)) = content(&model) else {
+        panic!("expected a diff");
+    };
+    assert_eq!(view.files[0].path, "new");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{demos::Running, files::AttachedFile, item_numbers::ItemNumber};
 
 use crate::{
-    effects::TerminalTarget,
+    effects::{LoadId, TerminalTarget},
     messages::{PanelTab, ProjectKey},
     writes::WriteId,
 };
@@ -55,11 +55,21 @@ pub(crate) struct Loads {
     pub(crate) diffs: Loaded<String>,
     pub(crate) files: Loaded<Vec<AttachedFile>>,
     pub(crate) demos: Loaded<Vec<Running>>,
+    next: u64,
 }
 
-/// What a panel read of each space, or is reading.
+impl Loads {
+    /// A read no other read shares.
+    pub(crate) fn next_id(&mut self) -> LoadId {
+        self.next += 1;
+        LoadId::new(self.next)
+    }
+}
+
+/// What a panel read of each space, or is reading, with the read whose
+/// answer it takes.
 #[derive(Debug, Clone)]
-pub(crate) struct Loaded<T>(BTreeMap<SpaceId, Load<T>>);
+pub(crate) struct Loaded<T>(BTreeMap<SpaceId, (LoadId, Load<T>)>);
 
 impl<T> Default for Loaded<T> {
     fn default() -> Self {
@@ -75,20 +85,26 @@ pub(crate) enum Load<T> {
 }
 
 impl<T> Loaded<T> {
-    pub(crate) fn start(&mut self, space: SpaceId) {
-        self.0.insert(space, Load::Loading);
+    pub(crate) fn start(&mut self, space: SpaceId, id: LoadId) {
+        self.0.insert(space, (id, Load::Loading));
     }
 
-    pub(crate) fn finish(&mut self, space: SpaceId, result: Result<T, String>) {
-        let load = match result {
-            Ok(value) => Load::Loaded(value),
-            Err(reason) => Load::Failed(reason),
+    /// Take the answer of the read `id`, unless a later read of the space
+    /// started since, whose answer it waits for instead.
+    pub(crate) fn finish(&mut self, space: SpaceId, id: LoadId, result: Result<T, String>) {
+        let Some((current, load)) = self.0.get_mut(&space) else {
+            return;
         };
-        self.0.insert(space, load);
+        if *current == id {
+            *load = match result {
+                Ok(value) => Load::Loaded(value),
+                Err(reason) => Load::Failed(reason),
+            };
+        }
     }
 
     pub(crate) fn get(&self, space: &SpaceId) -> Option<&Load<T>> {
-        self.0.get(space)
+        self.0.get(space).map(|(_, load)| load)
     }
 }
 
