@@ -44,6 +44,10 @@ shoal_store::stored_record! {
 pub(crate) const START_POLL: Duration = Duration::from_millis(100);
 /// A hang guard for a viewer that never takes a connection.
 const START_LIMIT: Duration = Duration::from_secs(60);
+/// A hang guard for one check of a viewer's port. macOS drops a connection
+/// to a port bound without listening, which would hold the check for over a
+/// minute.
+const PROBE_LIMIT: Duration = Duration::from_secs(1);
 /// How many checks, [`START_POLL`] apart, a stopped viewer's group gets to
 /// end in.
 const GROUP_SETTLE_POLLS: u32 = 50;
@@ -439,10 +443,18 @@ pub async fn connect(port: u16) -> Result<TcpStream> {
     }
 }
 
+/// Whether `port` on loopback takes a connection within [`PROBE_LIMIT`].
+async fn takes_connection(port: u16) -> bool {
+    matches!(
+        tokio::time::timeout(PROBE_LIMIT, connect(port)).await,
+        Ok(Ok(_))
+    )
+}
+
 /// Refuse a viewer `port` another process already listens on, which a
 /// new viewer's readiness would take for its own.
 async fn refuse_occupied(port: u16, demo: &str) -> Result<()> {
-    if connect(port).await.is_err() {
+    if !takes_connection(port).await {
         return Ok(());
     }
     let message = format!(
@@ -580,7 +592,7 @@ async fn await_port(
             let message = format!("viewer {program} {how}");
             return Err(Refusal::new(Reason::NotReady, message).into());
         }
-        if connect(port).await.is_ok() {
+        if takes_connection(port).await {
             return Ok(());
         }
         if Instant::now() >= deadline {
