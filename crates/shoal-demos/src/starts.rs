@@ -51,21 +51,26 @@ impl Demos {
         if !self.started(daemon, &space.id, &asked.launch).await? {
             let settings = daemon.settings().space_settings(&space).await?;
             let chosen = choice::chosen(&settings.demos, &asked)?;
-            (self.replace_running(daemon, &space.id, &chosen.name, &asked.launch, &client)).await?;
-            let provider = Provider {
-                daemon,
-                caller,
-                gates: &self.gates,
-                workspace: &space.id,
-                client: client.clone(),
-            };
-            let environment = match provider.provide(&chosen, asked.queue).await? {
-                Allocation::Granted(environment) => environment,
-                Allocation::Busy(message) => return Ok(Allocation::Busy(message)),
-                Allocation::Approval(request) => return Ok(Allocation::Approval(request)),
-            };
-            let placed = placed(caller, chosen, &asked, environment);
-            self.begin(daemon, &space.id, placed).await?;
+            loop {
+                (self.replace_running(daemon, &space.id, &chosen.name, &asked.launch, &client))
+                    .await?;
+                let provider = Provider {
+                    daemon,
+                    caller,
+                    gates: &self.gates,
+                    workspace: &space.id,
+                    client: client.clone(),
+                };
+                let environment = match provider.provide(&chosen, asked.queue).await? {
+                    Allocation::Granted(environment) => environment,
+                    Allocation::Busy(message) => return Ok(Allocation::Busy(message)),
+                    Allocation::Approval(request) => return Ok(Allocation::Approval(request)),
+                };
+                let placed = placed(caller, &chosen, &asked, environment);
+                if self.begin(daemon, &space.id, placed).await? != Begun::Raced {
+                    break;
+                }
+            }
         }
         let demo = self
             .outcome(daemon, &space.id, &asked.launch, client)
@@ -171,26 +176,34 @@ impl Demos {
     }
 
     /// Record the start of what `placed` places, in place of an earlier
-    /// start of its name, and start its first effect; a start of its launch
-    /// recorded before stays as it is.
-    async fn begin(&self, daemon: &dyn Daemon, workspace: &SpaceId, placed: Placed) -> Result<()> {
+    /// start of its name, and start its first effect, holding the operation
+    /// guard from before the record until the effect starts; a start of its
+    /// launch recorded before stays as it is.
+    async fn begin(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceId,
+        placed: Placed,
+    ) -> Result<Begun> {
+        let _operation = self.gates.operation().await;
         let workspace = workspace.clone();
         let begun = (self.store)
             .write(move |tx| {
                 let launch = placed.demo.id.clone();
                 if records::find(tx, &launch)?.is_some() {
-                    return Ok(None);
+                    return Ok(Err(Begun::Before));
                 }
                 let name = placed.demo.name.clone();
+                let running = (crate::records::list(tx, Some(&workspace))?.iter())
+                    .any(|demo| demo.launch.name == name);
+                let Some((state, effect)) = decide::begin(running) else {
+                    return Ok(Err(Begun::Raced));
+                };
                 let now = UnixTime::now();
                 if let Some(earlier) = records::claim(tx, &workspace, &name)? {
                     let error = State::Failed(Failure::Superseded.message(&name, ""));
                     records::transition(tx, &earlier.launch, earlier.state.step(), &error, now)?;
                 }
-                let running = (crate::records::list(tx, Some(&workspace))?.into_iter())
-                    .find(|demo| demo.launch.name == name)
-                    .map(|demo| demo.execution_id);
-                let (state, effect) = decide::begin(running);
                 let start = Start {
                     launch,
                     workspace,
@@ -200,13 +213,16 @@ impl Demos {
                     placed,
                 };
                 records::begin(tx, &start)?;
-                Ok(Some((start, effect)))
+                Ok(Ok((start, effect)))
             })
             .await?;
-        if let Some((start, effect)) = begun {
-            self.apply(daemon, &start, effect).await;
+        match begun {
+            Ok((start, effect)) => {
+                self.apply(daemon, &start, effect).await;
+                Ok(Begun::Recorded)
+            }
+            Err(begun) => Ok(begun),
         }
-        Ok(())
     }
 
     /// Wait until the start of `launch` runs its demo, which it answers
@@ -223,7 +239,7 @@ impl Demos {
             changes.mark_seen();
             let state = self.find(launch).await?.map(|start| start.state);
             match state {
-                Some(State::Replacing(_) | State::Placing) => changes.wait().await?,
+                Some(State::Placing) => changes.wait().await?,
                 Some(State::Failed(error)) => bail!(error),
                 // A start forgotten after it ran answers with its demo too.
                 Some(State::Running) | None => {
@@ -236,15 +252,12 @@ impl Demos {
         }
     }
 
-    /// Start `effect` of `start`, which a transition just recorded. A
-    /// failure to place the demo fails the start; others are logged.
+    /// Start `effect` of `start`, which a transition just recorded, under
+    /// the operation guard the caller holds since before it recorded the
+    /// transition. A failure to place the demo fails the start; others are
+    /// logged.
     async fn apply(&self, daemon: &dyn Daemon, start: &Start, effect: Effect) {
-        let _operation = self.gates.operation().await;
         let applied = match effect {
-            Effect::Stop(execution) => {
-                let reason = format!("replaced by another start of demo {}", start.name);
-                self.stop_executions(daemon, vec![execution], reason).await
-            }
             Effect::Place => {
                 if let Err(error) = daemon.hosts().place_demo(placement(start)) {
                     let error = format!("demo {} did not start: {error:#}", start.name);
@@ -310,27 +323,38 @@ impl Demos {
     }
 }
 
+/// How a request's attempt to record its start went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Begun {
+    /// It recorded the start and started its first effect.
+    Recorded,
+    /// A request for its launch recorded the start before.
+    Before,
+    /// A demo took its name since it replaced the earlier one.
+    Raced,
+}
+
 /// What the start of `chosen`, which `asked` asks for, places, its preset
 /// giving its command `environment`. A start from no terminal opens where a
 /// queued agent from no terminal does, and only a caller whose space above
 /// hears of what it starts names that space.
 fn placed(
     caller: Option<&Caller>,
-    chosen: Chosen,
+    chosen: &Chosen,
     asked: &Asked,
     environment: std::collections::BTreeMap<String, String>,
 ) -> Placed {
     Placed {
         demo: Unplaced {
             id: asked.launch.clone(),
-            name: chosen.name,
+            name: chosen.name.clone(),
             preset: chosen.demo.preset,
             open: chosen.demo.open.clone(),
             scheme: chosen.demo.scheme,
             viewer_command: chosen.demo.viewer_command(),
             environment,
         },
-        command: chosen.command,
+        command: chosen.command.clone(),
         env: (asked.env.clone())
             .unwrap_or_else(|| crate::terminal::detached_start_environment(None)),
         tells: caller

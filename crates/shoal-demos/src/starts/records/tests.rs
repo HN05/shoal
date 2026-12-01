@@ -61,30 +61,29 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
-    let replacing = start(
-        &workspace,
-        "first",
-        "site",
-        State::Replacing("old".into()),
-        at,
-    );
-    assert!(begin(&tx, &replacing).unwrap());
+    let placing = start(&workspace, "first", "site", State::Placing, at);
+    assert!(begin(&tx, &placing).unwrap());
     // A start of the same launch recorded before stays.
-    assert!(!begin(&tx, &start(&workspace, "first", "site", State::Placing, at)).unwrap());
-    assert_eq!(find(&tx, "first").unwrap(), Some(replacing.clone()));
-    let later = at + Duration::from_secs(5);
-    assert!(transition(&tx, "first", Step::Replacing, &State::Placing, later).unwrap());
-    // It left `replacing`, so a move out of it no longer applies.
-    let failed = State::Failed("still stopping".into());
-    assert!(!transition(&tx, "first", Step::Replacing, &failed, later).unwrap());
-    let placing = Start {
-        state: State::Placing,
-        changed_at: later,
-        ..replacing
-    };
+    let again = start(&workspace, "first", "site", State::Running, at);
+    assert!(!begin(&tx, &again).unwrap());
     assert_eq!(find(&tx, "first").unwrap(), Some(placing.clone()));
     assert_eq!(claiming(&tx).unwrap(), std::slice::from_ref(&placing));
-    assert_eq!(claim(&tx, &workspace, "site").unwrap(), Some(placing));
+    assert_eq!(
+        claim(&tx, &workspace, "site").unwrap(),
+        Some(placing.clone())
+    );
+    let later = at + Duration::from_secs(5);
+    assert!(transition(&tx, "first", Step::Placing, &State::Running, later).unwrap());
+    // It left `placing`, so a move out of it no longer applies.
+    let failed = State::Failed("timed out".into());
+    assert!(!transition(&tx, "first", Step::Placing, &failed, later).unwrap());
+    let running = Start {
+        state: State::Running,
+        changed_at: later,
+        ..placing
+    };
+    assert_eq!(find(&tx, "first").unwrap(), Some(running));
+    assert_eq!(claim(&tx, &workspace, "site").unwrap(), None);
 }
 
 #[test]

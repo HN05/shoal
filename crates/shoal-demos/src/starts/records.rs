@@ -5,7 +5,6 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Preset, Scheme, Unplaced};
 use shoal_states::states;
@@ -24,8 +23,6 @@ shoal_store::stored_record! {
 states!(
     /// How far a demo start got.
     Step {
-        /// It waits for the demo it replaces to end.
-        Replacing => "replacing",
         /// Its worker places its demo, or placed it and its wrapper has yet
         /// to run the command.
         Placing => "placing",
@@ -51,8 +48,6 @@ pub(crate) struct Start {
 /// A start's state, with what that state keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum State {
-    /// It waits for this execution's demo to end.
-    Replacing(ExecutionId),
     Placing,
     Running,
     Failed(String),
@@ -61,7 +56,6 @@ pub(crate) enum State {
 shoal_store::lifecycle! {
     /// Where a demo start stands. One that ran or failed stays so.
     pub(crate) StartLifecycle(Step) in demo_starts.state by launch_id: String {
-        Replacing => Placing, Failed;
         Placing => Running, Failed;
     }
 }
@@ -69,7 +63,6 @@ shoal_store::lifecycle! {
 impl State {
     pub(crate) fn step(&self) -> Step {
         match self {
-            Self::Replacing(_) => Step::Replacing,
             Self::Placing => Step::Placing,
             Self::Running => Step::Running,
             Self::Failed(_) => Step::Failed,
@@ -164,17 +157,15 @@ impl StoredStart {
 /// Record `start`, in the state it begins in; whether it was recorded,
 /// which a start of the same launch recorded before keeps it from.
 pub(crate) fn begin(tx: &Write<'_>, start: &Start) -> Result<bool> {
-    let (replaces, error) = columns(&start.state);
     let added = tx.execute(
-        "INSERT INTO demo_starts(launch_id,workspace_id,name,state,replaces,error,changed_at,record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(launch_id) DO NOTHING",
+        "INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,changed_at,record)
+         VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(launch_id) DO NOTHING",
         params![
             start.launch,
             start.workspace,
             start.name,
             start.state.step(),
-            replaces,
-            error,
+            error(&start.state),
             start.changed_at,
             Json::<StartRecord>::new(StoredStart::of(&start.placed)),
         ],
@@ -191,8 +182,8 @@ pub(crate) fn transition(
     to: &State,
     now: UnixTime,
 ) -> Result<bool> {
-    let (replaces, error) = columns(to);
-    let tied: [Tied<'_>; 2] = [("replaces", &replaces), ("error", &error)];
+    let error = error(to);
+    let tied: [Tied<'_>; 1] = [("error", &error)];
     let id = launch.to_owned();
     let moved = StartLifecycle::transition_with(tx, &id, &[from], to.step(), &tied)?;
     if moved != Transition::Moved {
@@ -205,11 +196,11 @@ pub(crate) fn transition(
     Ok(true)
 }
 
-fn columns(state: &State) -> (Option<&ExecutionId>, Option<&str>) {
+/// The error a start in `state` keeps.
+fn error(state: &State) -> Option<&str> {
     match state {
-        State::Replacing(execution) => (Some(execution), None),
-        State::Failed(error) => (None, Some(error.as_str())),
-        State::Placing | State::Running => (None, None),
+        State::Failed(error) => Some(error),
+        State::Placing | State::Running => None,
     }
 }
 
@@ -223,10 +214,8 @@ pub(crate) fn find(db: &Connection, launch: &str) -> Result<Option<Start>> {
 
 /// The starts that claim their demo's name, which the driver moves on.
 pub(crate) fn claiming(db: &Connection) -> Result<Vec<Start>> {
-    let mut statement = db.prepare(&format!(
-        "{SELECT} WHERE state IN (?1,?2) ORDER BY changed_at"
-    ))?;
-    let starts = statement.query_map(params![Step::Replacing, Step::Placing], start)?;
+    let mut statement = db.prepare(&format!("{SELECT} WHERE state=?1 ORDER BY changed_at"))?;
+    let starts = statement.query_map([Step::Placing], start)?;
     Ok(starts.collect::<rusqlite::Result<_>>()?)
 }
 
@@ -234,8 +223,8 @@ pub(crate) fn claiming(db: &Connection) -> Result<Vec<Start>> {
 pub(crate) fn claim(db: &Connection, workspace: &SpaceId, name: &str) -> Result<Option<Start>> {
     let start = db
         .query_row(
-            &format!("{SELECT} WHERE workspace_id=?1 AND name=?2 AND state IN (?3,?4)"),
-            params![workspace, name, Step::Replacing, Step::Placing],
+            &format!("{SELECT} WHERE workspace_id=?1 AND name=?2 AND state=?3"),
+            params![workspace, name, Step::Placing],
             start,
         )
         .optional()?;
@@ -252,13 +241,12 @@ pub(crate) fn forget_ended(tx: &Write<'_>, before: UnixTime) -> Result<()> {
 }
 
 const SELECT: &str =
-    "SELECT launch_id,workspace_id,name,state,replaces,error,changed_at,record FROM demo_starts";
+    "SELECT launch_id,workspace_id,name,state,error,changed_at,record FROM demo_starts";
 
 fn start(row: &Row<'_>) -> rusqlite::Result<Start> {
     let launch: String = row.get("launch_id")?;
     let name: String = row.get("name")?;
     let state = match row.get::<_, Step>("state")? {
-        Step::Replacing => State::Replacing(row.get("replaces")?),
         Step::Placing => State::Placing,
         Step::Running => State::Running,
         Step::Failed => State::Failed(row.get("error")?),

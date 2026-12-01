@@ -1032,8 +1032,7 @@ CREATE TABLE demo_starts (
     launch_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('replacing','placing','running','failed')),
-    replaces TEXT CHECK((state = 'replacing') = (replaces IS NOT NULL)),
+    state TEXT NOT NULL CHECK(state IN ('placing','running','failed')),
     error TEXT CHECK((state = 'failed') = (error IS NOT NULL)),
     changed_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record))
@@ -1160,7 +1159,7 @@ CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 CREATE INDEX space_files_space ON space_files(space_id, id);
 
 CREATE UNIQUE INDEX demo_start_claims ON demo_starts(workspace_id, name)
-    WHERE state IN ('replacing','placing');
+    WHERE state = 'placing';
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

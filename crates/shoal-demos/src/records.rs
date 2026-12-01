@@ -155,14 +155,8 @@ pub fn record(
     let claimed = shoal_store::exists(
         tx,
         "SELECT 1 FROM demo_starts
-         WHERE workspace_id=?1 AND name=?2 AND launch_id<>?3 AND state IN (?4,?5)",
-        params![
-            workspace,
-            launch.name,
-            launch.id,
-            Step::Replacing,
-            Step::Placing
-        ],
+         WHERE workspace_id=?1 AND name=?2 AND launch_id<>?3 AND state=?4",
+        params![workspace, launch.name, launch.id, Step::Placing],
     )?;
     ensure!(
         !claimed,

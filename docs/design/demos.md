@@ -50,8 +50,6 @@ the request as an acquisition does.
 A start is a record the daemon keeps by the launch ID its client picks, in
 one of these states:
 
-- `replacing`: a demo took its name after the request replaced the earlier
-  one; it waits for that demo, which it asked to stop, to end.
 - `placing`: its worker places its demo, and its wrapper has yet to run the
   command.
 - `running`: its demo ran its command.
@@ -60,13 +58,15 @@ one of these states:
 The request chooses the demo, then stops the running demo of its name and
 waits for it to end, since that demo releases what it leased, such as the
 workspace's simulator, only as it ends. It then reserves what its preset
-needs and records the start in the state it begins in. Nothing is recorded
-before then, so a request sent again repeats those steps safely. A driver in the daemon moves each start
+needs and records the start. Nothing is recorded before then, so a request
+sent again repeats those steps safely. A demo that took the name meanwhile
+may hold what the request reserved, so the request replaces it and reserves
+again instead of recording its start. A driver in the daemon moves each start
 on, as the agent queue's dispatcher moves its entries. On each change to the
 store, and at a start's deadline, the driver applies a transition decided
 from the start and the recorded demos in one transaction. It then starts that
-transition's effect: a stop, the worker that places the demo, or the alert to
-an agent's coordinator. Each event from elsewhere is a transition of the
+transition's effect: the worker that places the demo, or the alert to an
+agent's coordinator. Each event from elsewhere is a transition of the
 start too: the worker's failure, a wrapper that ends before its command runs,
 with what its place showed, and the forgetting of an execution in recovery.
 
@@ -77,14 +77,15 @@ a hangup ends only the wait. A start that ran or failed stays for an hour for
 such a request. One generous limit fails a start whose replaced demo never
 ends or whose demo never runs.
 
-A start in `replacing` or `placing` claims its demo's name. A later start of
+A start in `placing` claims its demo's name. A later start of
 that name takes over, failing the earlier one, as starting a demo replaces
 the one that runs. A wrapper records its demo only while its own start
 places it and no other start claims the name, so a worker whose start ended
-never runs.
+never runs while that start is kept.
 
-A start holds the daemon's operation guard only while it stops, reserves or
-places, so an update need not wait for its demo.
+A start holds the daemon's operation guard while it stops, reserves, or
+records a transition and starts its effect, so an update never quiesces
+between the two. It waits for its demo without the guard.
 
 A start that waits for a busy simulator asks for it again each second. That
 keeps its place in the simulators' queue, which drops a waiter that stops

@@ -1,6 +1,7 @@
-//! The transitions of a demo start: the state it begins in, and how the
-//! driver moves it on from what it read, with the effect each transition
-//! starts once it commits.
+//! The decisions of a demo start: what a request does about the running
+//! demo of its name, whether it records its start, and how the driver moves
+//! a start on from what it read, with the effect each move starts once it
+//! commits.
 use std::time::Duration;
 
 use shoal_ids::execution_ids::ExecutionId;
@@ -10,8 +11,8 @@ use super::records::{Start, State};
 use crate::records::Recorded;
 use crate::time::UnixTime;
 
-/// How long a start waits for the demo it replaces to end, and for its own
-/// to run once placing: a hang guard for a demo that never ends or a worker
+/// How long a request waits for the demo it replaces to end, and a start
+/// for its demo to run: a hang guard for a demo that never ends or a worker
 /// that never records it.
 pub(crate) const LIMIT: Duration = Duration::from_secs(120);
 
@@ -22,24 +23,13 @@ pub(crate) const KEPT: Duration = Duration::from_secs(60 * 60);
 /// How many of a failed demo's last lines its error shows.
 const SHOWN_LINES: usize = 20;
 
-/// What a transition starts once it commits.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a move starts once it commits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Effect {
-    /// Ask the demo this execution runs to stop.
-    Stop(ExecutionId),
     /// Start the worker that places the start's demo.
     Place,
     /// Tell the space above that the demo runs.
     Announce,
-}
-
-/// Where a start begins, given the execution of the running demo of its
-/// name, if any.
-pub(crate) fn begin(running: Option<ExecutionId>) -> (State, Effect) {
-    match running {
-        Some(execution) => (State::Replacing(execution.clone()), Effect::Stop(execution)),
-        None => (State::Placing, Effect::Place),
-    }
 }
 
 /// What a request does about the running demo of its name before it
@@ -56,8 +46,8 @@ pub(crate) enum Replacement {
     Fail,
 }
 
-/// What a request that began at `began` does about `running`, the running
-/// demo of its name, having asked `asked` to stop at `asked_at`.
+/// What a request does about `running`, the running demo of its name,
+/// having asked `asked` to stop at the time it gives.
 pub(crate) fn replacement(
     running: Option<&ExecutionId>,
     asked: Option<(&ExecutionId, UnixTime)>,
@@ -79,6 +69,14 @@ pub(crate) fn replacement(
     }
 }
 
+/// Whether a request records its start, given whether a demo of its name
+/// runs: one that took the name since the request replaced the earlier one
+/// sends the request back to replace it and reserve anew, since that demo
+/// may hold what the request reserved.
+pub(crate) fn begin(running: bool) -> Option<(State, Effect)> {
+    (!running).then_some((State::Placing, Effect::Place))
+}
+
 /// How the driver moves a start on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Move {
@@ -92,40 +90,24 @@ pub(crate) enum Move {
 /// How the driver moves `start` on at `now`, given the demos recorded in its
 /// workspace; none while it waits.
 pub(crate) fn advance(start: &Start, demos: &[Recorded], now: UnixTime) -> Option<Move> {
-    let expired = now >= start.changed_at + LIMIT;
-    match &start.state {
-        State::Replacing(execution) => {
-            if !demos.iter().any(|demo| demo.execution_id == *execution) {
-                Some(Move::To(State::Placing, Some(Effect::Place)))
-            } else if expired {
-                let error = Failure::StillStopping.message(&start.name, "");
-                Some(Move::To(State::Failed(error), None))
-            } else {
-                None
-            }
-        }
-        State::Placing => {
-            let own = demos.iter().find(|demo| demo.launch.id == start.launch);
-            if own.is_some_and(|demo| demo.has_run) {
-                Some(Move::To(State::Running, Some(Effect::Announce)))
-            } else if expired {
-                Some(Move::TimedOut(
-                    own.map(|demo| Box::new(demo.launch.clone())),
-                ))
-            } else {
-                None
-            }
-        }
-        State::Running | State::Failed(_) => None,
+    if start.state != State::Placing {
+        return None;
+    }
+    let own = demos.iter().find(|demo| demo.launch.id == start.launch);
+    if own.is_some_and(|demo| demo.has_run) {
+        Some(Move::To(State::Running, Some(Effect::Announce)))
+    } else if now >= start.changed_at + LIMIT {
+        Some(Move::TimedOut(
+            own.map(|demo| Box::new(demo.launch.clone())),
+        ))
+    } else {
+        None
     }
 }
 
 /// When the driver must look at `start` again though nothing changed.
 pub(crate) fn deadline(start: &Start) -> Option<UnixTime> {
-    match start.state {
-        State::Replacing(_) | State::Placing => Some(start.changed_at + LIMIT),
-        State::Running | State::Failed(_) => None,
-    }
+    (start.state == State::Placing).then(|| start.changed_at + LIMIT)
 }
 
 /// Why a start failed.

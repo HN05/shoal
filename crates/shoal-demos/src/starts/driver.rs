@@ -7,7 +7,7 @@ use futures_util::future::{Either, pending};
 use shoal_protocol::demos::Launch;
 
 use super::decide::{self, Effect, Failure, Move};
-use super::records::{self, Start, State, Step};
+use super::records::{self, Start, Step};
 use crate::{Demos, daemon::Daemon, log, time::UnixTime};
 
 /// What a pass leaves to do once its transaction commits.
@@ -20,22 +20,18 @@ enum FollowUp {
 }
 
 impl Demos {
-    /// Drive the demo starts for as long as the daemon runs. The first pass
-    /// asks again the demos that recorded starts replace to stop, since a
-    /// restart may have cut those requests off.
+    /// Drive the demo starts for as long as the daemon runs.
     pub async fn run_starts(&self, daemon: &dyn Daemon) {
         let mut changes = self.store.watch_changes();
-        let mut resuming = true;
         loop {
             changes.borrow_and_update();
-            let next = match self.drive_starts(daemon, resuming).await {
+            let next = match self.drive_starts(daemon).await {
                 Ok(next) => next,
                 Err(error) => {
                     log!("demo starts: {error:#}");
                     None
                 }
             };
-            resuming = false;
             let deadline = match next {
                 Some(at) => Either::Left(tokio::time::sleep(at.duration_since(UnixTime::now()))),
                 None => Either::Right(pending()),
@@ -47,9 +43,11 @@ impl Demos {
         }
     }
 
-    /// One pass; returns the earliest deadline of the starts that still
-    /// wait.
-    async fn drive_starts(&self, daemon: &dyn Daemon, resuming: bool) -> Result<Option<UnixTime>> {
+    /// One pass, under the operation guard from before its transaction
+    /// until its effects start; returns the earliest deadline of the starts
+    /// that still wait.
+    async fn drive_starts(&self, daemon: &dyn Daemon) -> Result<Option<UnixTime>> {
+        let _operation = self.gates.operation().await;
         let (follow_ups, next) = self
             .store
             .write(move |tx| {
@@ -58,10 +56,6 @@ impl Demos {
                 let mut follow_ups = Vec::new();
                 let mut next: Option<UnixTime> = None;
                 for start in records::claiming(tx)? {
-                    if resuming && let State::Replacing(execution) = &start.state {
-                        let stop = Effect::Stop(execution.clone());
-                        follow_ups.push(FollowUp::Apply(Box::new(start.clone()), stop));
-                    }
                     let demos = crate::records::list(tx, Some(&start.workspace))?;
                     match decide::advance(&start, &demos, now) {
                         Some(Move::To(state, effect)) => {

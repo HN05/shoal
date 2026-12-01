@@ -45,32 +45,9 @@ fn recorded(execution: &str, launch: &str, has_run: bool) -> Recorded {
 }
 
 #[test]
-fn a_start_replaces_the_running_demo_of_its_name_or_places_its_own() {
-    let old = ExecutionId::from("old");
-    assert_eq!(
-        begin(Some(old.clone())),
-        (State::Replacing(old.clone()), Effect::Stop(old))
-    );
-    assert_eq!(begin(None), (State::Placing, Effect::Place));
-}
-
-#[test]
-fn a_replacing_start_places_its_demo_once_the_replaced_one_goes() {
-    let now = UnixTime::now();
-    let replacing = start(State::Replacing(ExecutionId::from("old")), now);
-    let still = [recorded("old", "theirs", true)];
-    assert_eq!(advance(&replacing, &still, now), None);
-    assert_eq!(deadline(&replacing), Some(now + LIMIT));
-    let gone = [recorded("other", "another", true)];
-    assert_eq!(
-        advance(&replacing, &gone, now),
-        Some(Move::To(State::Placing, Some(Effect::Place)))
-    );
-    let late = advance(&replacing, &still, now + LIMIT);
-    assert!(
-        matches!(&late, Some(Move::To(State::Failed(error), None)) if error.contains("still stopping")),
-        "{late:?}"
-    );
+fn a_request_records_its_start_only_while_no_demo_has_its_name() {
+    assert_eq!(begin(false), Some((State::Placing, Effect::Place)));
+    assert_eq!(begin(true), None);
 }
 
 #[test]
