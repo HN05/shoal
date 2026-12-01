@@ -29,6 +29,10 @@ Every firing launches through the operation `shoal start` uses, as the user.
 The [agent queue](queue.md), `max_heavy_agents` and cleanup thus apply to a
 trigger's agent as to any other.
 
+Each firing, and each pass of the triggers' loop, claims the triggers'
+firings, one [claim](daemon.md#claims) for all of them. A trigger thus never
+fires twice for one time.
+
 ### An issue nobody works on is a source
 
 When `main` breaks, agents block on its issue, and nothing makes anyone fix
@@ -145,6 +149,12 @@ Each job runs as a tracked execution in a disposable workspace at its commit.
 The workspace goes once the forge's runner exits. The job runs at low CPU
 priority, so a build takes only the cores agents and the user leave idle.
 
+Claiming an admitted job records a [claim](daemon.md#claims) on its queue
+entry until its runner launches. The sweep of job directories keeps a
+directory that claim holds, and admission counts the job as starting. The
+job's record keeps whether the forge said this machine's runner took it, so a
+daemon restart does not ask again.
+
 The spaces that link a run's PR, and the workspace that owns its branch, list
 the job in their status. None of them owns the job, lends it a build or reaches
 it with its scope.
@@ -180,7 +190,8 @@ On GitHub, whose runner protocol Shoal does not speak, the forge fails the job
 once the runner reports the stopped step.
 
 The job reruns once its run has finished. Until then the PR's check shows the
-job stopped. The user hears of each cut-off job once it reruns.
+job stopped. The user hears of each cut-off job once it reruns. Rerunning
+jobs and handing them to the hub take one claim, so no job reruns twice.
 [Stopped CI jobs](../reference/load.md#stopped-ci-jobs) says how protection's
 stops rerun.
 

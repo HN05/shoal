@@ -331,6 +331,26 @@ the least time its OpenAI models keep a session's cache, which a resume in a
 new process reads too, though some models keep it for hours. Other tools'
 default is a guess.
 
+## What orders agents' work
+
+The agents' service orders what spans I/O with
+[claims](daemon.md#claims), each over one space or place:
+
+- A space's state reports claim its report order, so a report found the
+  newest stays so while it and what it changes, such as a turn's final
+  message, are recorded. A late report waits for the claim as a live one
+  does.
+- An agent's admission claims its space until the daemon tracks the agent. A
+  conversion claims it while it picks the agent that carries on and records
+  itself, so no agent starts in a workspace that becomes a chat.
+- A restart's decision claims its space across the agent's stop. Carrying out
+  a recorded restart claims it until the restart ends, so the daemon begins
+  each once.
+- A place's close claims the place while it reads the owner and closes it.
+  Recording who owns a place waits for that claim.
+- A pause claims this machine's stop until its hand-over ends, and an unpause
+  is refused meanwhile.
+
 ## The crate's boundary
 
 The `Agents` service owns the agents' records, the executions' and the

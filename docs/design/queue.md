@@ -18,6 +18,16 @@ The queue holds agents, not workspaces. A new workspace is prepared once its
 launch is recorded, before its agent is admitted. A waiting agent thus waits in
 a workspace that exists.
 
+### The queue's gate
+
+An admission pass takes the queue's gate, one [claim](daemon.md#claims) for
+the whole machine. So does each operation that changes the entries a pass
+reads, such as a start, a cancel, queueing a restore or suspending admission
+for a shutdown. Two passes thus never fill one slot, and an entry a pass
+admits stays admitted while its agent starts. A machine's sleep holds
+admission back without the gate, since a start may hold it for longer than
+the platform waits for a sleep.
+
 ## Weight
 
 A mode's `weight` alone decides how its agent takes capacity, whatever the
