@@ -109,14 +109,18 @@ fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
 }
 
 /// A chat prepares nothing, so its launch goes to admission at once rather
-/// than waiting, with a slot held, for a preparation that never ends.
+/// than waiting, with a slot held, for a preparation that never ends. A
+/// launch other work holds goes to admission too, once that work is done,
+/// since its admission then is not the claim's.
 fn release_placement(db: &Write<'_>, space: &SpaceId, admitted: bool) -> Result<()> {
     if admitted {
         db.execute(
             "UPDATE agent_queue SET starts_at_once=1 WHERE id IN
                 (SELECT entry_id FROM agent_queue_blockers WHERE kind=?1 AND target=?2)
-             AND space_id IN (SELECT id FROM workspaces)",
-            params![BlockerKind::Placement, space],
+             AND space_id IN (SELECT id FROM workspaces)
+             AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b
+                WHERE b.entry_id=agent_queue.id AND b.kind NOT IN (?1, ?3))",
+            params![BlockerKind::Placement, space, BlockerKind::Setup],
         )?;
     }
     db.execute(

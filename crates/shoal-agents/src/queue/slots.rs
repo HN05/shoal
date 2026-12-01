@@ -36,7 +36,7 @@ struct PersistedSlots {
     /// agents that may still run.
     unknown: Vec<UnknownExecution>,
     /// Queue entries that are starting, and launches admitted at once whose
-    /// workspace's preparation runs with nothing else holding them.
+    /// workspace's setup runs with nothing else holding them.
     starting: Vec<StartingEntry>,
 }
 
@@ -82,7 +82,9 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
         .prepare(
             "SELECT repository_id,space_id,seen_at,execution_id,mode FROM agent_queue
              WHERE (state=?1 OR (state=?3 AND kind=?4 AND starts_at_once=1
-                AND space_id IN (SELECT id FROM workspaces WHERE state=?5)
+                AND space_id IN (SELECT id FROM workspaces WHERE state!=?5)
+                AND EXISTS (SELECT 1 FROM agent_queue_blockers b
+                    WHERE b.entry_id=agent_queue.id AND b.kind=?6)
                 AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b
                     WHERE b.entry_id=agent_queue.id AND b.kind!=?6)))
                 AND kind!=?2",
@@ -93,7 +95,7 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
                 QueueKind::Job,
                 QueueState::Queued,
                 QueueKind::Launch,
-                WorkspaceState::Preparing,
+                WorkspaceState::Failed,
                 BlockerKind::Setup
             ],
             |row| {
@@ -119,9 +121,9 @@ impl Agents {
     /// runs, awaits reattachment or waits for resume, except the `dormant` ones
     /// whose restore waits for an update. Each starting launch uses one until
     /// its agent registers, and so does one a pool claim or `--now` admitted
-    /// at once while its workspace prepares, so no other work takes its slot
-    /// meanwhile. One whose setup failed, or that other work holds, holds
-    /// none, so it keeps nothing else from starting. An admitted restore starts in its agent's slot, and
+    /// at once until its workspace's setup and post-setup hook let it go, so
+    /// no other work takes its slot meanwhile. One whose setup failed, or that
+    /// other work holds, holds none, so it keeps nothing else from starting. An admitted restore starts in its agent's slot, and
     /// a last session's, which holds none, counts as a launch. Light agents and
     /// one-shot runs hold none.
     pub async fn occupied_slots(

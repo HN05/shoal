@@ -257,6 +257,15 @@ async fn a_claim_whose_setup_failed_or_that_other_work_holds_takes_no_room() {
         .unwrap();
     let room = fixture.agents.repository_has_room(daemon, &limited.id);
     assert!(room.await.unwrap(), "a held claim reserves nothing");
+    let id = held.id.clone();
+    let at_once: bool = (fixture.agents.store)
+        .read(move |db| {
+            let row = "SELECT starts_at_once FROM agent_queue WHERE space_id=?1";
+            Ok(db.query_row(row, [id], |row| row.get(0))?)
+        })
+        .await
+        .unwrap();
+    assert!(!at_once, "its admission waits for its blockers to clear");
     // A claim whose setup failed.
     let failed = fixture.workspace_in(&limited, "failed").await;
     fixture
@@ -265,6 +274,14 @@ async fn a_claim_whose_setup_failed_or_that_other_work_holds_takes_no_room() {
     pooled(&fixture, &failed, PooledRole::Claimed).await;
     let room = fixture.agents.repository_has_room(daemon, &limited.id);
     assert!(!room.await.unwrap(), "the preparing claim holds its slot");
+    // Ready before its post-setup hook lets it go.
+    let ready = WorkspaceState::Ready;
+    fixture.set_state(&failed.id, ready, None).await;
+    let room = fixture.agents.repository_has_room(daemon, &limited.id);
+    assert!(
+        !room.await.unwrap(),
+        "the claim holds its slot through the hook"
+    );
     let state = WorkspaceState::Failed;
     fixture
         .set_state(&failed.id, state, Some("setup failed"))
