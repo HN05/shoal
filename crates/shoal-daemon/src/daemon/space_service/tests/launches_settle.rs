@@ -645,3 +645,45 @@ async fn a_copy_takes_the_modes_of_the_copied_repository() {
     };
     assert_eq!(start.settled().await.mode, "custom");
 }
+
+/// A start in a workspace that links an issue prompts its agent with it, so
+/// a caller that answers nothing, as `--json` does, still queues it.
+#[tokio::test]
+async fn a_start_in_a_workspace_on_an_issue_queues_whatever_its_caller_answers() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let workspace =
+        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::assigned_issue(
+                tx,
+                &id,
+                "https://forge.example/team/repo/issues/1",
+            )
+        })
+        .await
+        .unwrap();
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
+            mode: Some(ModeName::DEFAULT),
+            agent: Some("claude".into()),
+            target: None,
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue {
+            terminal: shoal_protocol::launches::placing::Terminal {
+                here: true,
+                attended: true,
+                ..Default::default()
+            },
+            ..Dialogue::default()
+        },
+    };
+    let placing = start.settled().await.placing;
+    assert!(!placing.now, "{placing:?}");
+}

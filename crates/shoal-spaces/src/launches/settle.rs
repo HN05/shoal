@@ -172,10 +172,7 @@ impl Spaces {
             workspace: None,
         };
         self.check_agent(daemon, &launch, so_far, round).await?;
-        let workspace = match round.asks.prompts {
-            true => settled!(self.checked(daemon, &launch, round).await?),
-            false => None,
-        };
+        let workspace = settled!(self.checked(daemon, &launch, round).await?);
         let modes = match &workspace {
             Some(workspace) => self.workspace_modes(daemon, workspace).await?,
             None => modes,
