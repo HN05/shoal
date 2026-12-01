@@ -253,6 +253,7 @@ mod alert_number_reuse;
 mod alert_places;
 mod alert_recipients;
 mod approval_columns;
+mod approval_deciders;
 mod approval_record_fields;
 mod branch_change_kinds;
 mod checkpoint_columns;

@@ -332,9 +332,17 @@ pub fn access_request(
 ) -> Result<()> {
     db.execute(
         "INSERT INTO access_requests(id,space_id,target_key,name,status,record,space_number,
-                number)
-            VALUES (?1,?2,?3,?4,'pending','{}',?5,?6)",
-        params![key, space, target_key, name, number.space, number.item],
+                number,decider)
+            VALUES (?1,?2,?3,?4,'pending','{}',?5,?6,?7)",
+        params![
+            key,
+            space,
+            target_key,
+            name,
+            number.space,
+            number.item,
+            SpaceId::ROOT
+        ],
     )?;
     Ok(())
 }
@@ -350,9 +358,16 @@ pub fn issue_proposal(
 ) -> Result<()> {
     db.execute(
         "INSERT INTO access_requests(id,repository_id,proposer_id,target_key,name,status,record,
-                space_number,number)
-            VALUES (?1,?2,?3,'issue_open','issue','pending','{}',?4,?5)",
-        params![key, repository, proposer, number.space, number.item],
+                space_number,number,decider)
+            VALUES (?1,?2,?3,'issue_open','issue','pending','{}',?4,?5,?6)",
+        params![
+            key,
+            repository,
+            proposer,
+            number.space,
+            number.item,
+            SpaceId::ROOT
+        ],
     )?;
     Ok(())
 }

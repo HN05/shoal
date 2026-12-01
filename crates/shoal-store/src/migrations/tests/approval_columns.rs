@@ -65,7 +65,7 @@ fn approval_requests_keep_their_queried_fields_in_columns() -> Result<()> {
         ),
         stored("plain", 3, json!({"status": "withdrawn", "active": false})),
     ])?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, 320)?;
     let mut reading = db.prepare(
         "SELECT id,space_id,proposer_id,repository_id,status,decider,gate,operation,record
             FROM access_requests ORDER BY rowid",

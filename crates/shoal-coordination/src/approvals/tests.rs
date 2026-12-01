@@ -144,7 +144,7 @@ async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result
                 save(db, &request)?;
                 assert_eq!(current(db, owner, &target, "default")?.unwrap().key, id);
             }
-            db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number) VALUES ('history','owner',?1,'default','pending','\"invalid\"',0,100)", [&target])?;
+            db.execute("INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,decider) VALUES ('history','owner',?1,'default','pending','\"invalid\"',0,100,'00000000-0000-0000-0000-000000000000')", [&target])?;
             let listed = list(db, Some(&SpaceId::from("owner")))?;
             let keys: Vec<_> = listed.iter().map(|request| request.key.as_str()).collect();
             assert_eq!(keys, ["wanted", "other-target"]);
@@ -623,10 +623,11 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
 fn unrelated_history(db: &Connection, count: i64) -> Result<()> {
     db.execute(
         "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<?1)
-            INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number)
+            INSERT INTO access_requests(id,space_id,target_key,name,status,record,active,number,
+                decider)
             SELECT 'history-'||x, CASE WHEN x%2=0 THEN 'owner' ELSE 'other' END,
                 CASE WHEN x%2=0 THEN 'port/other' ELSE 'resource/global/lock' END,
-                'default', 'pending', '\"invalid\"', 0, 100000+x FROM n",
+                'default', 'pending', '\"invalid\"', 0, 100000+x, '00000000-0000-0000-0000-000000000000' FROM n",
         [count],
     )?;
     Ok(())
