@@ -8,11 +8,9 @@ use shoal_protocol::launches::SpaceChoice;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
-    daemon::{
-        agent_queue::HasStoppedAgent,
-        test_support::{global_config, manager, repository},
-    },
+    daemon::test_support::{global_config, manager, repository},
     execution::recovery,
+    refusal::Reason,
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::launches::StartTarget;
@@ -86,7 +84,7 @@ async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|error| error.is::<HasStoppedAgent>()),
+                .is_err_and(|error| Reason::of(error) == Some(Reason::StoppedAgent)),
             "{refused:?}"
         );
     }
@@ -171,7 +169,7 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
     assert!(
         started
             .as_ref()
-            .is_err_and(|error| error.is::<HasStoppedAgent>()),
+            .is_err_and(|error| Reason::of(error) == Some(Reason::StoppedAgent)),
         "{started:?}"
     );
 }

@@ -29,6 +29,9 @@ pub enum Reason {
     /// Another space works the issue the request assigns, and the caller
     /// did not confirm sharing it.
     IssueWorked,
+    /// The workspace a launch starts in has a stopped or asleep agent of its
+    /// own, which the launch does not replace.
+    StoppedAgent,
 }
 
 #[derive(Debug)]
@@ -130,6 +133,7 @@ impl Reason {
             Self::StaleRevision => ErrorCode::StaleRevision,
             Self::MoveInProgress => ErrorCode::MoveInProgress,
             Self::IssueWorked => ErrorCode::IssueWorked,
+            Self::StoppedAgent => ErrorCode::StoppedAgent,
         }
     }
 
