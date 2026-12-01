@@ -49,6 +49,8 @@ impl Spaces {
             moved: None,
             lives_on: true,
         };
+        // The machine that runs the start now owns the assignees this one added.
+        daemon.assignees().hand_over_assignees(&space.id).await?;
         self.remove_space(daemon, &space.id, removal).await?;
         let id = space.id.clone();
         (self.store)
