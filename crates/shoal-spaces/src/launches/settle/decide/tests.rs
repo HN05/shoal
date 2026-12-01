@@ -359,3 +359,20 @@ fn a_chat_mode_in_an_existing_workspace_hosts_a_chat_there() {
     };
     assert!(!hosts_chat(&new, &modes()));
 }
+
+/// A mode no config defines is refused once the launch's repository is
+/// known, and left to later rounds before then, while a known mode refuses
+/// what its kind cannot take either way.
+#[test]
+fn an_unknown_mode_waits_for_the_repository_that_may_define_it() {
+    let launch = Launch {
+        branch: Some("fix".into()),
+        ..Launch::default()
+    };
+    let unknown: ModeName = "custom".into();
+    named_mode_fits(&launch, &unknown, &modes(), false).unwrap();
+    let refused = named_mode_fits(&launch, &unknown, &modes(), true).unwrap_err();
+    assert!(refused.to_string().contains("no mode custom"), "{refused}");
+    let chat = named_mode_fits(&launch, &ModeName::CHAT, &modes(), false).unwrap_err();
+    assert!(chat.to_string().starts_with("--branch "), "{chat}");
+}

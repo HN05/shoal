@@ -98,18 +98,21 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Settling> {
         let found = self.settling_repository(daemon, &launch, caller).await?;
-        settled!(decide::registration(found, asks)?);
-        self.check_named_mode(daemon, &mut launch, caller).await?;
+        let found = settled!(decide::registration(found, asks)?);
+        self.check_named_mode(daemon, &mut launch, found.is_some(), caller)
+            .await?;
         Ok(Settling::Checked)
     }
 
-    /// Refuses a mode the launch names that the machine it goes to does not
-    /// define, or whose kind of space cannot take its arguments. A
-    /// repository it names that defines the mode is registered by then.
+    /// Refuses a mode the launch names whose kind of space cannot take its
+    /// arguments, or that the machine it goes to does not define once its
+    /// repository, `found`, is known. A repository it names that defines
+    /// the mode is registered by then.
     async fn check_named_mode(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
+        found: bool,
         caller: &Caller,
     ) -> Result<()> {
         let Some(mode) = launch.mode.clone() else {
@@ -125,7 +128,8 @@ impl Spaces {
         }
         self.route_to_blockers(daemon, launch, caller).await?;
         let modes = self.launch_modes(daemon, launch, caller).await?;
-        decide::ensure_fits(launch, &mode, &modes)
+        let known = found || launch.in_workspace.is_some();
+        decide::named_mode_fits(launch, &mode, &modes, known)
     }
 
     /// Where the launch goes before its steps read anything: the machine

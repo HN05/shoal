@@ -291,6 +291,23 @@ pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {
     workspace.is_some_and(|workspace| workspace.links.issue().is_some())
 }
 
+/// Refuse what the kind of space `mode` starts cannot take, and a mode
+/// `modes` lack once the launch's repository is `known`. Before then, as
+/// for a fork whose parent the caller has yet to pick, the repository that
+/// defines it may come later.
+pub(super) fn named_mode_fits(
+    launch: &Launch,
+    mode: &ModeName,
+    modes: &ModeShapes,
+    known: bool,
+) -> Result<()> {
+    match configured(launch, mode, modes) {
+        Err(_) if !known => Ok(()),
+        Err(error) => Err(error),
+        Ok(_) => ensure_fits(launch, mode, modes),
+    }
+}
+
 /// Refuse what the kind of space `mode` starts cannot take.
 pub(super) fn ensure_fits(launch: &Launch, mode: &ModeName, modes: &ModeShapes) -> Result<()> {
     match configured(launch, mode, modes)? {
