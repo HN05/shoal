@@ -52,7 +52,7 @@ impl Links {
         report: BranchReport,
         start: PollStart,
     ) -> Result<Vec<Update>> {
-        let _guard = self.gates.lock_prs([id]).await;
+        let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
         let stale = self.watch_starts().stale(id, urls, start.read());
@@ -86,7 +86,7 @@ impl Links {
     ) -> Result<()> {
         // A chat without a repository has no checkout, but its own deliveries.
         let id = daemon.spaces().space(selector).await?.id.to_owned();
-        // Without the PR gate: an agent's hook acknowledges within its timeout.
+        // Without the item claim: an agent's hook acknowledges within its timeout.
         // One transaction removes exactly the acknowledged deliveries, so
         // whatever a poll or a split queues meanwhile stays pending. A chat's
         // watch shares its delivery with the chat's hooks.

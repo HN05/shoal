@@ -7,7 +7,7 @@ mod opening;
 
 use anyhow::{Context, Result};
 use shoal_core::config::Effective;
-use shoal_daemon_base::{callers::Caller, events, gates::PrGuard};
+use shoal_daemon_base::{callers::Caller, claims::Claim, events};
 use shoal_forge::{
     conventions,
     items::{
@@ -133,7 +133,7 @@ impl Links {
         };
         // Held from before the change, so a poll that observes it records
         // it after the cursors that take it as the space's own know it.
-        let _gate = self.lock_change_gates(&space.id, &[]).await?;
+        let _claim = self.claim_change_items(&space.id, &[]).await?;
         let target = Target { kind, number, url };
         let item = self
             .apply_own(daemon, &space.id, forge, &account, target, &action, caller)
@@ -167,24 +167,24 @@ impl Links {
         Ok(changed)
     }
 
-    /// Hold the PR gates of the space `id`, of every space below it and of
+    /// Claim the items of the space `id`, of every space below it and of
     /// `others`. A change the space makes through Shoal is recorded on its
     /// cursor and on those of the spaces below it whose activity it receives
     /// when the change is recorded, so holding them all from before the
     /// change keeps a poll from recording it first, whichever agents start
     /// or stop meanwhile.
-    pub async fn lock_change_gates(&self, id: &SpaceId, others: &[&SpaceId]) -> Result<PrGuard> {
+    pub async fn claim_change_items(&self, id: &SpaceId, others: &[&SpaceId]) -> Result<Claim> {
         let owned = id.to_owned();
         let subtree = (self.store)
             .read(move |db| shoal_store::tree::subtree(db, &owned))
             .await?;
         let ids = subtree.iter().chain(others.iter().copied());
-        Ok(self.gates.lock_prs(ids).await)
+        self.claims.space_items(ids).await
     }
 
     /// Move the space's open PRs at `urls` into or out of draft as its
     /// agent account, leaving those already in that state unchanged. The
-    /// caller holds the gates [`Self::lock_change_gates`] takes for the
+    /// caller holds the claim [`Self::claim_change_items`] takes for the
     /// space.
     pub async fn set_draft(
         &self,
@@ -248,8 +248,8 @@ impl Links {
     /// Apply `action` and record it as the workspace's own change, as well as
     /// a comment it posted before failing; `caller` takes it, `None` for the
     /// user and for Shoal's own changes. A PR it moves into or out of draft
-    /// has its progress section published again. The caller holds the gates
-    /// [`Self::lock_change_gates`] takes for the workspace.
+    /// has its progress section published again. The caller holds the claim
+    /// [`Self::claim_change_items`] takes for the workspace.
     #[expect(
         clippy::too_many_arguments,
         reason = "the action, its item and its account, beside the daemon and its caller"

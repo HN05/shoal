@@ -7,7 +7,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
 use crate::{
-    daemon::{Manager, gates::PrGuard, spaces::removal_notices::Cleanup},
+    daemon::{Manager, claims::Claim, spaces::removal_notices::Cleanup},
     forge::{ForgeRepo, activity::status::PrStatus, items::reference::ItemRef},
     model::Workspace,
 };
@@ -22,7 +22,7 @@ const STACK_ERROR: &str = "could not move the workspaces stacked on it";
 impl Manager {
     /// Watches survive restarts. A failed lookup never counts as a merge and a
     /// failed removal keeps its registration and ownership records for retry.
-    /// Each workspace's PR gate, and those of the workspaces stacked on it,
+    /// Each workspace's item claim, and those of the workspaces stacked on it,
     /// are held only while that workspace is handled. A failure in one
     /// workspace does not skip the others.
     pub async fn sweep_prs(&self) -> Result<()> {
@@ -39,7 +39,7 @@ impl Manager {
         if self.pr_sweep_skips(listed).await? {
             return Ok(());
         }
-        match self.lock_for_pr_sweep(listed).await? {
+        match self.claim_for_pr_sweep(listed).await? {
             Some((workspace, _guard)) => self.sweep_workspace_prs(&workspace).await,
             None => Ok(()),
         }
@@ -78,13 +78,13 @@ impl Manager {
         Ok(false)
     }
 
-    /// The `listed` workspace, read again under its PR gate and those of the
+    /// The `listed` workspace, read again under its item claim and those of the
     /// workspaces stacked on it, while it is ready. One that had a workspace
     /// stacked on it since the listing waits for the next sweep.
-    async fn lock_for_pr_sweep(&self, listed: &Workspace) -> Result<Option<(Workspace, PrGuard)>> {
+    async fn claim_for_pr_sweep(&self, listed: &Workspace) -> Result<Option<(Workspace, Claim)>> {
         let locked = |id: &SpaceId| listed.stacked_workspaces.iter().any(|held| held.id == *id);
         let stacked = listed.stacked_workspaces.iter().map(|stacked| &stacked.id);
-        let guard = self.gates.lock_prs(stacked.chain([&listed.id])).await;
+        let guard = self.claims.space_items(stacked.chain([&listed.id])).await?;
         let Some(workspace) = self
             .spaces
             .find_space(&listed.id)
@@ -102,7 +102,7 @@ impl Manager {
     }
 
     /// Advance the workspace's stack and remove it once its watched PRs are
-    /// complete. The caller holds its PR gate and those of the workspaces
+    /// complete. The caller holds its item claim and those of the workspaces
     /// stacked on it.
     async fn sweep_workspace_prs(&self, workspace: &Workspace) -> Result<()> {
         let mut registration = match self.links.pr_registration(&workspace.id).await {

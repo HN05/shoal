@@ -34,6 +34,7 @@ pub(crate) struct State {
     /// The global config, which the service shares.
     pub(super) config: Arc<ConfigState>,
     pub(super) gates: Arc<Gates>,
+    pub(super) claims: Arc<shoal_daemon_base::claims::Claims>,
     pub(super) agents: Arc<RunningAgents>,
     /// Held while an execution registers or stops.
     pub(super) connections: tokio::sync::Mutex<()>,

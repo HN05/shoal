@@ -86,7 +86,7 @@ impl Manager {
 
     /// Whether messages that wake an idle agent or queued updates wait for
     /// the space's agent, unless [`Agents::wakes_held`] holds them back.
-    /// While cleanup or an item change holds the PR gates of the spaces
+    /// While cleanup or an item change holds the item claims of the spaces
     /// whose activity it receives, only messages count, as in a hook
     /// delivery.
     ///
@@ -103,7 +103,7 @@ impl Manager {
     }
 
     /// Whether messages that wake an idle agent or queued updates are
-    /// recorded for the space's agent, read without the PR gates, so a
+    /// recorded for the space's agent, read without the item claims, so a
     /// caller holding them, as cleanup does, sees every update their holders
     /// queued.
     pub(crate) async fn agent_updates_recorded(&self, id: &SpaceId) -> Result<bool> {

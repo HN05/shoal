@@ -1,6 +1,7 @@
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{commit, git, install_test_script, repository};
+use shoal_daemon_base::claims::ClaimKind;
 
 use crate::{model::CleanupReason, workspace_files::Attacher};
 use shoal_ids::space_ids::SpaceId;
@@ -240,7 +241,8 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
         }
     })
     .await;
-    assert!(manager.gates.try_lock_prs([&workspace.id]).is_none());
+    let claimed = (manager.spaces.claims).is_claimed(ClaimKind::SpaceItems, workspace.id.as_str());
+    assert!(claimed.await.unwrap(), "cleanup claims the space's items");
     // Another workspace's commands do not wait for the removal.
     bounded(manager.spaces.mark_space_done(
         &*manager,

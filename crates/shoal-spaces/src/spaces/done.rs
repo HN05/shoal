@@ -43,7 +43,7 @@ impl Spaces {
         done.check()?;
         // Serialize cleanup choices with the PR and completion sweeps, until
         // the hook has run.
-        let (space, _guard) = self.lock_space_gate(selector).await?;
+        let (space, _claim) = self.claim_space_items(selector).await?;
         let head = self
             .completion_head(daemon, &space, done.integrated)
             .await?;
@@ -59,7 +59,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Completion> {
-        let (space, _guard) = self.lock_space_gate(selector).await?;
+        let (space, _claim) = self.claim_space_items(selector).await?;
         self.verify_space(daemon, &space).await?;
         let records = self.records.clone();
         let undone = space.clone();
@@ -149,7 +149,7 @@ impl Spaces {
         Ok(head)
     }
 
-    /// The caller holds the space's PR gate and has verified ownership and
+    /// The caller holds the space's item claim and has verified ownership and
     /// the completion's HEAD.
     async fn record_done(
         &self,

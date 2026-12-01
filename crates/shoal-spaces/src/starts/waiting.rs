@@ -12,6 +12,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail};
 use rusqlite::{OptionalExtension, params};
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
@@ -196,7 +197,7 @@ impl Spaces {
     }
 
     /// Records the workspace that owns `base` as its base, in one
-    /// transaction under the gates of a base change. A base it cannot take,
+    /// transaction once no base change claims their items. A base it cannot take,
     /// such as one that builds on it, ends the wait all the same, so the
     /// release fails once.
     async fn claim_release(&self, id: &SpaceId, base: Option<String>) -> Result<Option<Claimed>> {
@@ -205,10 +206,10 @@ impl Spaces {
             Some(base) => self.branch_owner(id, base).await?,
             None => None,
         };
-        let _gate = self.gates.lock_prs(owner.iter().chain([id])).await;
+        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, owner.iter().chain([id]));
         let (claiming, records) = (id.clone(), self.records.clone());
-        let claimed = (self.store)
-            .write(move |tx| {
+        let claimed = (self.claims)
+            .write_unclaimed(wanted, move |tx| {
                 let claimed = claim_waiting(tx, &*records, &claiming)?;
                 if let (Some(_), Some(base)) = (&claimed, &base) {
                     build_pending_in(tx, &claiming, base, owner.as_ref())?;

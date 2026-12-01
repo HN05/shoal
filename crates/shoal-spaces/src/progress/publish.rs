@@ -141,7 +141,7 @@ impl Spaces {
         if !daemon.settings().acting_settings(&space).await?.pr.progress {
             return Ok(());
         }
-        let _gates = daemon.pull_requests().lock_change_gates(id, &[]).await?;
+        let _gates = daemon.pull_requests().claim_change_items(id, &[]).await?;
         let (query, records) = (id.to_owned(), self.records.clone());
         let (stored, urls) = (self.store)
             .read(move |db| {
@@ -169,7 +169,7 @@ impl Spaces {
 
     /// `None` removes the section from every PR. Logs each PR that fails
     /// without stopping at it, and returns whether every one succeeded. The
-    /// caller holds the gates [`crate::daemon::Links::lock_change_gates`]
+    /// caller holds the gates [`crate::daemon::Links::claim_change_items`]
     /// takes for the space.
     async fn write_sections(
         &self,
@@ -205,7 +205,7 @@ impl Spaces {
     /// Writes only to a draft, and removes the section for `None` or a PR out
     /// of draft, as the agent account. Skips a PR that is no longer open or
     /// already shows it. The caller holds the gates
-    /// [`crate::daemon::Links::lock_change_gates`] takes for the space.
+    /// [`crate::daemon::Links::claim_change_items`] takes for the space.
     async fn write_section(
         &self,
         daemon: &dyn Daemon,

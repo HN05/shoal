@@ -32,7 +32,7 @@ impl Spaces {
         Ok(true)
     }
 
-    /// Holds each space's PR gate only while it handles that space. A space
+    /// Holds each space's item claim only while it handles that space. A space
     /// below a completed one goes by that completion.
     pub async fn sweep_completed(&self, daemon: &dyn Daemon) -> Result<()> {
         // A failure in one space, such as an unreadable completion of its
@@ -56,10 +56,10 @@ impl Spaces {
             return Ok(());
         }
         // An ancestor's completion that takes the space changes under the
-        // ancestor's gate, so hold that one too.
+        // ancestor's claim, so claim that one too.
         let gated = self.completed_ancestor(&listed.id).await?;
         let gates = std::iter::once(&listed.id).chain(gated.as_ref().map(|a| &a.id));
-        let _guard = self.gates.lock_prs(gates).await;
+        let _claim = self.claims.space_items(gates).await?;
         let Some(space) = self.find_space(&listed.id).await? else {
             return Ok(());
         };

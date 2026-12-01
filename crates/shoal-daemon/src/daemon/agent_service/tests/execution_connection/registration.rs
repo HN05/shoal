@@ -233,7 +233,7 @@ async fn a_chat_without_a_repository_runs_with_the_global_env() {
 async fn a_stop_ends_a_new_sessions_wait_for_its_spaces_watches() {
     let (_root, manager, chat) = chat_fixture().await;
     // As a removal holds it while it waits for the space's agent to stop.
-    let gate = manager.gates.lock_prs([&chat.id]).await;
+    let gate = manager.claims.space_items([&chat.id]).await.unwrap();
     let mut starting = context(&chat.id, Some("claude"));
     if let Some(agent) = starting.agent.as_mut() {
         agent.new_session = true;

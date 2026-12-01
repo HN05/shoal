@@ -44,9 +44,9 @@ impl Links {
         caller: Option<&Caller>,
     ) -> Result<OpenOutcome> {
         let proposer = proposer(daemon, caller).await;
-        // Cleanup holds the workspace's gate, so it cannot remove the
+        // Cleanup claims the workspace's items, so it cannot remove the
         // workspace between opening the PR and linking it.
-        let (workspace, _gate) = self.lock_pr_gate(daemon, selector).await?;
+        let (workspace, _claim) = self.claim_workspace_items(daemon, selector).await?;
         let branch = workspace.require_branch("shoal pr open")?.clone();
         daemon.spaces().verify_worktree(&workspace).await?;
         let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;

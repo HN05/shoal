@@ -11,6 +11,7 @@ use std::path::Path;
 use crate::refusal::{Reason, Refusal};
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::ConversionTarget;
 
@@ -75,17 +76,16 @@ impl Spaces {
             ),
             None => None,
         };
-        // The PR sweep restacks under the gates of a base and the workspaces
-        // stacked on it, so a change cannot land between its retarget and
-        // its recorded move, nor stack a workspace on a base it is removing.
-        let _gate = self
-            .gates
-            .lock_prs(base.iter().chain([&workspace.id]))
-            .await;
-        let workspace = self.workspace_by_id(&workspace.id).await?;
+        // The PR sweep restacks under a claim on the items of a base and the
+        // workspaces stacked on it, so a change cannot land between its
+        // retarget and its recorded move, nor stack a workspace on a base it
+        // is removing.
+        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, base.iter().chain([&workspace.id]));
         let (id, repository_id) = (workspace.id.clone(), workspace.repository().clone());
-        self.store
-            .write(move |tx| change_base(tx, &repository_id, &id, base.as_ref()))
+        (self.claims)
+            .write_unclaimed(wanted, move |tx| {
+                change_base(tx, &repository_id, &id, base.as_ref())
+            })
             .await?;
         self.workspace_by_id(&workspace.id).await
     }
@@ -135,7 +135,7 @@ pub fn builds_on(db: &Connection, id: &SpaceId, base: &SpaceId) -> Result<bool> 
 }
 
 /// Refuses a base that would make the workspace build on itself. The
-/// caller holds the PR gates of both, as every base change takes them.
+/// caller holds the item claims of both, as every base change takes them.
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(tx, id, base)?;
     tx.execute(

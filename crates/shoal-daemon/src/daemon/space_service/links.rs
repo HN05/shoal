@@ -328,12 +328,12 @@ impl shoal_spaces::daemon::PullRequests for Manager {
         })
     }
 
-    fn lock_change_gates<'a>(
+    fn claim_change_items<'a>(
         &'a self,
         id: &'a SpaceId,
         others: &'a [&'a SpaceId],
-    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>> {
-        Box::pin(self.links.lock_change_gates(id, others))
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>> {
+        Box::pin(self.links.claim_change_items(id, others))
     }
 
     fn restack<'a>(

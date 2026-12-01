@@ -50,7 +50,7 @@ impl Links {
     }
 
     /// Pass up to the space `above` the updates queued for `space`, unless
-    /// cleanup or an item change holds its PR gate, as a delivery here
+    /// cleanup or an item change holds its item claim, as a delivery here
     /// waits for, or no space above there has an agent.
     async fn pass_up_space(
         &self,
@@ -59,7 +59,7 @@ impl Links {
         space: &SpaceRef,
         coordinated: &mut Coordinated<'_>,
     ) -> Result<()> {
-        let Some(_gate) = self.gates.try_lock_prs([&space.id]) else {
+        let Some(_claim) = self.claims.try_space_items([&space.id]).await? else {
             return Ok(());
         };
         let updates = self.activity_to_pass_up(space).await?;
@@ -70,7 +70,7 @@ impl Links {
     }
 
     /// The updates queued for `space` that fit one event. The caller holds
-    /// the space's PR gate.
+    /// the space's item claim.
     async fn activity_to_pass_up(&self, space: &SpaceRef) -> Result<Vec<Update>> {
         let batch = (self.delegated_pending(std::slice::from_ref(space), None)).await?;
         if batch.is_empty() {

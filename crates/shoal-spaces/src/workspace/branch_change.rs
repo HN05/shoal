@@ -18,16 +18,16 @@ use crate::{
 use anyhow::{Result, bail, ensure};
 use intent::BranchIntent;
 use shoal_daemon_base::claims::{Claim, ClaimMode};
-use shoal_daemon_base::gates::{Gate, PrGuard};
+use shoal_daemon_base::gates::Gate;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
 
-/// What a branch change holds while it runs: the workspace's PR gate, its
-/// repository's Git gate and its resource guard.
+/// What a branch change holds while it runs: the workspace's item claim, its
+/// repository's Git gate and its resources claim.
 struct Held {
-    _pr: PrGuard,
+    _pr: Claim,
     _git: Gate,
     _resources: Claim,
 }
@@ -35,14 +35,14 @@ struct Held {
 impl Spaces {
     /// The workspace `selector` names, with an unfinished change of its
     /// branch finished, its repository, and the gates the change holds. A
-    /// workspace process shares the resource guard with its own operations.
+    /// workspace process shares the resources claim with its own operations.
     async fn lock_branch_change(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         caller_execution: Option<&ExecutionId>,
     ) -> Result<(Workspace, Repository, Held)> {
-        let (initial, pr) = self.lock_pr_gate(selector).await?;
+        let (initial, pr) = self.claim_workspace_items(selector).await?;
         let (repo, git) = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(initial.repository()))
@@ -132,7 +132,7 @@ impl Spaces {
     }
 
     /// The caller holds the repository's Git gate and the workspace's
-    /// resource guard, so the lifecycle is reserved in the store directly.
+    /// resources claim, so the lifecycle is reserved in the store directly.
     async fn finish_pending_change(
         &self,
         daemon: &dyn Daemon,
@@ -158,7 +158,7 @@ impl Spaces {
         self.workspace_by_id(&workspace.id).await
     }
 
-    /// Reserves without the resource guard, which the caller already holds.
+    /// Reserves without the resources claim, which the caller already holds.
     async fn reserve_change_repair(
         &self,
         workspace: &Workspace,

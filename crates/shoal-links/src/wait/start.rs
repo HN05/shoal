@@ -40,7 +40,7 @@ pub enum Start {
 impl Links {
     /// Start the watches of `items`, which the space `id` just linked, from
     /// a read of each, unless one already read its item, for a caller
-    /// holding the space's PR gate. An item the forge does not read in full
+    /// holding the space's item claim. An item the forge does not read in full
     /// is left to the next poll.
     pub async fn start_linked_watches_gated(
         &self,
@@ -59,7 +59,7 @@ impl Links {
 
     /// Start each watch of the space `id` again from a read of its items, as
     /// for an agent that begins a new session there. It reads them holding
-    /// the space's PR gate, so no poll records them meanwhile and the read
+    /// the space's item claim, so no poll records them meanwhile and the read
     /// is the latest when recorded. A `stop` asked for while it waits for the
     /// gate or reads, as by a removal that holds the gate, ends it; once it
     /// has read, it records the read and the read's place among the polls in
@@ -71,7 +71,7 @@ impl Links {
         mut stop: watch::Receiver<bool>,
     ) -> Result<()> {
         let gated = async {
-            let gate = self.gates.lock_prs([id]).await;
+            let gate = self.claims.space_items([id]).await?;
             anyhow::Ok((gate, self.read_followed(id).await?))
         };
         let (_gate, read) = tokio::select! {

@@ -59,9 +59,9 @@ user. It does not claim that the work merged.
 A `done` that would change nothing fails, and so does an `--undo` without a
 completion. A misplaced signal is then reported instead of passing silently.
 
-`done` stops the space's demos after it records the completion, under the
-space's PR gate. Completion cleanup takes that gate too, so it cannot remove
-the space before the demos stop. A demo that does not stop leaves the
+`done` stops the space's demos after it records the completion, under a
+[claim](daemon.md#claims) on the space's items. Completion cleanup claims
+them too, so it cannot remove the space before the demos stop. A demo that does not stop leaves the
 completion in place, since the work is finished either way. `done` reports
 the failure and names `shoal demo stop`: running `done` again would change
 nothing, so it cannot retry the stop.
@@ -101,13 +101,13 @@ events nor replays them on restart.
 
 ### Serialization
 
-Completion and PR cleanup serialize per workspace through the workspace's gate.
-A cleanup sweep holds a workspace's gate only while it handles that workspace,
-its forge lookups and removal included, so commands for one workspace never
-wait for another's.
+Completion and PR cleanup serialize per workspace through a
+[claim](daemon.md#claims) on the workspace's items. A cleanup sweep holds a
+workspace's claim only while it handles that workspace, its forge lookups and
+removal included, so commands for one workspace never wait for another's.
 
-The gate covers the completion hook, so the hook must not call gated Shoal
-mutations for its own workspace. A completion without a hook takes no resource
+The claim covers the completion hook, so the hook must not call Shoal
+mutations of its own workspace's items. A completion without a hook takes no resource
 guard, so an agent-exit hook may run `done`. A configured completion hook
 cannot nest inside another guarded hook.
 

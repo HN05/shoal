@@ -445,7 +445,7 @@ impl Agents {
     /// starting it at once when `now`, and return its entry. Asking for it
     /// withdraws the workspace's completion, since the work is not finished.
     /// That waits until the queue's gate is released, since recording a
-    /// completion takes that gate under the workspace's PR gate.
+    /// completion takes that gate under the workspace's item claim.
     async fn add_stopped_restore(
         &self,
         daemon: &dyn Daemon,

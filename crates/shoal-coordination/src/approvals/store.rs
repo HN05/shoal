@@ -411,10 +411,10 @@ impl Coordination {
             .store
             .read(move |db| own_request(db, &space, number))
             .await?;
-        // Deciding a proposal opens its item under the space's gate before
+        // Deciding a proposal opens its item under the claim on the space's items before
         // forgetting the request, which withdrawal must not split.
         let _decision = match selected.target.is_proposal() {
-            true => Some(self.gates.lock_prs([space_id]).await),
+            true => Some(self.claims.space_items([space_id]).await?),
             false => None,
         };
         if let Some(current) = self.approval_by_key(&selected.key).await? {

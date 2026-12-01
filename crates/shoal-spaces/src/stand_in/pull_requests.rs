@@ -35,18 +35,18 @@ impl PullRequests for Recorded {
         PullRequests::check_conventions(&Absent, space, settings, marks)
     }
 
-    fn lock_change_gates<'a>(
+    fn claim_change_items<'a>(
         &'a self,
         id: &'a SpaceId,
         others: &'a [&'a SpaceId],
-    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>> {
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>> {
         Box::pin(async move {
             let owned = id.to_owned();
             let subtree = (self.store)
                 .read(move |db| shoal_store::tree::subtree(db, &owned))
                 .await?;
             let ids = subtree.iter().chain(others.iter().copied());
-            Ok(self.gates.lock_prs(ids).await)
+            self.claims.space_items(ids).await
         })
     }
 
@@ -73,12 +73,12 @@ impl PullRequests for Recorded {
 pub(crate) struct Unopened(pub(crate) Recorded);
 
 impl PullRequests for Unopened {
-    fn lock_change_gates<'a>(
+    fn claim_change_items<'a>(
         &'a self,
         id: &'a SpaceId,
         others: &'a [&'a SpaceId],
-    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>> {
-        PullRequests::lock_change_gates(&self.0, id, others)
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>> {
+        PullRequests::claim_change_items(&self.0, id, others)
     }
 
     fn apply_own<'a>(

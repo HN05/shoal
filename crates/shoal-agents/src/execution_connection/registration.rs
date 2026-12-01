@@ -149,7 +149,7 @@ pub async fn register(
             source = agents.consume_queue_entry(entry, &space.id).await;
         }
     }
-    // Released before the restart waits for the space's PR gate, which
+    // Released before the restart waits for the space's item claim, which
     // completion holds while it waits for queue admission.
     drop(reserved);
     drop(admitted);

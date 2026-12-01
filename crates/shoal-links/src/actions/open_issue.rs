@@ -183,10 +183,10 @@ impl Links {
     ) -> Result<OpenOutcome> {
         anyhow::ensure!(!link || space.keeps_links(), "{LINK_NEEDS_REPOSITORY}");
         let proposer = proposer(daemon, caller).await;
-        // Cleanup holds the space's gate, so it cannot remove the space
+        // Cleanup claims the space's items, so it cannot remove the space
         // between opening the issue and linking it, nor a link take its
         // issue's place meanwhile.
-        let _gate = self.gates.lock_prs([&space.id]).await;
+        let _claim = self.claims.space_items([&space.id]).await?;
         let directory = self.issue_directory(daemon, &space).await?;
         let settings = daemon.settings().acting_settings(&space).await?;
         let own = self.forges.origin_forge(&directory).await?;

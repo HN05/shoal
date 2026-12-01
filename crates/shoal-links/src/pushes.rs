@@ -9,7 +9,7 @@ use shoal_core::git;
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
     callers::Caller,
-    gates::PrGuard,
+    claims::Claim,
     log,
 };
 use shoal_protocol::{
@@ -124,7 +124,7 @@ impl Links {
         push: PushSpecification,
         caller: Option<&Caller>,
     ) -> Result<PushOutcome> {
-        let (workspace, _gate) = self.lock_pr_gate(daemon, selector).await?;
+        let (workspace, _claim) = self.claim_workspace_items(daemon, selector).await?;
         let pushes = self.scoped_pushes(daemon, &workspace, caller).await?;
         match pushes.value {
             Pushes::Direct => return Ok(PushOutcome::Direct),
@@ -162,7 +162,7 @@ impl Links {
     }
 
     /// Refuse a new proposal from the workspace, which could replace a
-    /// request whose push runs. The caller holds the workspace's PR gate,
+    /// request whose push runs. The caller holds the workspace's item claim,
     /// under which approved pushes start.
     pub async fn ensure_workspace_not_pushing(
         self: &Arc<Self>,
@@ -275,7 +275,7 @@ impl Links {
             .await?
             .context("the approval request no longer exists")?
             .space_id;
-        let _gate = self.gates.lock_prs([owner]).await;
+        let _claim = self.claims.space_items([owner]).await?;
         let request = self
             .approval_by_key(key)
             .await?
@@ -415,14 +415,14 @@ async fn track_pushed_branch(workspace: &Workspace, push: &PushSpecification) {
 }
 
 impl Links {
-    /// The workspace `selector` names, read again once its PR gate is held.
-    pub(crate) async fn lock_pr_gate(
+    /// The workspace `selector` names, read again once its item claim is held.
+    pub(crate) async fn claim_workspace_items(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-    ) -> Result<(Workspace, PrGuard)> {
+    ) -> Result<(Workspace, Claim)> {
         let id = daemon.spaces().workspace(selector).await?.id;
-        let guard = self.gates.lock_prs([&id]).await;
+        let guard = self.claims.space_items([&id]).await?;
         Ok((daemon.spaces().workspace_by_id(&id).await?, guard))
     }
 }

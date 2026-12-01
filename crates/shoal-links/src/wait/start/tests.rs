@@ -1,3 +1,4 @@
+use shoal_daemon_base::claims::ClaimKind;
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -300,13 +301,10 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
     .await
     .unwrap();
     // No poll records the issue while the restart reads it.
-    assert!(
-        served
-            .links
-            .gates
-            .try_lock_prs([&served.workspace])
-            .is_none()
-    );
+    let claimed = (served.links.claims)
+        .is_claimed(ClaimKind::SpaceItems, served.workspace.as_str())
+        .await;
+    assert!(claimed.unwrap(), "the restart claims the space's items");
     // A poll that begins afterwards reads the issue closed.
     closed.store(true, Ordering::SeqCst);
     let polling = {

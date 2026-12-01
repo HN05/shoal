@@ -15,6 +15,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
@@ -165,14 +166,17 @@ impl PendingWorktree {
 impl Spaces {
     /// `base` is the branch of the done work the agent waited for. Records
     /// the workspace that owns it as the base, as a start on `--base` does,
-    /// in one transaction under the gates of any base change. A workspace
-    /// that names a base of its own or opens an existing branch keeps it.
+    /// in one transaction once no base change claims their items. A
+    /// workspace that names a base of its own or opens an existing branch
+    /// keeps it.
     pub async fn build_pending_on(&self, id: &SpaceId, base: BranchName) -> Result<()> {
         let owner = self.branch_owner(id, &base).await?;
-        let _gate = self.gates.lock_prs(owner.iter().chain([id])).await;
+        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, owner.iter().chain([id]));
         let id = id.to_owned();
-        (self.store)
-            .write(move |tx| build_pending_in(tx, &id, &base, owner.as_ref()))
+        (self.claims)
+            .write_unclaimed(wanted, move |tx| {
+                build_pending_in(tx, &id, &base, owner.as_ref())
+            })
             .await
     }
 
@@ -467,7 +471,7 @@ pub fn pending_revisions(tx: &Connection, repository: &RepositoryId) -> Result<V
 }
 
 /// [`crate::Spaces::build_pending_on`] in `tx`. `gated` is the workspace
-/// that owned `base`, if any, when the caller took its PR gate and that of
+/// that owned `base`, if any, when the caller took its item claim and that of
 /// `id`. An owner that came to build on the workspace `id` meanwhile is not
 /// made its base, which would make a cycle, though the worktree still holds
 /// its work.
@@ -495,7 +499,7 @@ pub fn build_pending_in(
 
 /// The workspace that owns `base` in the repository of the workspace `id`
 /// now, which the caller read as `gated` before it took that workspace's
-/// PR gate: none once it is gone, and refused once another took the branch.
+/// item claim: none once it is gone, and refused once another took the branch.
 fn gated_owner(
     tx: &Write<'_>,
     id: &SpaceId,

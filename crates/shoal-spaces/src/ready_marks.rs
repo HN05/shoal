@@ -86,7 +86,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<ReadyMarks> {
         let id = self.space(selector).await?.id.to_owned();
-        let _guard = daemon.pull_requests().lock_change_gates(&id, &[]).await?;
+        let _claim = daemon.pull_requests().claim_change_items(&id, &[]).await?;
         let space = self.space(&SpaceSelector::id(&id)).await?;
         let head = self.ready_head(daemon, &space, caller).await?;
         let settings = daemon.settings().acting_settings(&space).await?;
@@ -257,7 +257,7 @@ impl Spaces {
         draft: Option<bool>,
     ) -> Result<Vec<ReviewMark>> {
         let id = self.space(selector).await?.id.to_owned();
-        let _guard = daemon.pull_requests().lock_change_gates(&id, &[]).await?;
+        let _claim = daemon.pull_requests().claim_change_items(&id, &[]).await?;
         let space = self.space(&SpaceSelector::id(&id)).await?;
         let kind = marked_kind(&selection)?;
         let origin = daemon.items().origin_path(&space).await?;

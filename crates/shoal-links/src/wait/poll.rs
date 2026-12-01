@@ -78,7 +78,7 @@ impl Links {
             Some(_) => Vec::new(),
             None => self.delegated_spaces(daemon, id).await?,
         };
-        let guard = self.gates.lock_prs(receiving(id, &children)).await;
+        let guard = self.claims.space_items(receiving(id, &children)).await?;
         let space = (self.find_link_space(daemon, id, repository).await?)
             .with_context(|| format!("space {id} no longer exists"))?;
         let items = self.watched_items(daemon, &space, selection).await?;

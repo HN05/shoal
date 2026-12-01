@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_store::Store;
+use shoal_store::{Store, Write};
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
@@ -184,11 +184,62 @@ impl Claims {
         Ok(taken)
     }
 
+    /// Run `operation` in a write transaction once no claim that conflicts
+    /// with `wanted` holds any of its subjects, for a decision that fits in
+    /// that one transaction and so needs no claim of its own. The
+    /// transaction reads the claims, and the wait subscribes to their
+    /// releases before each attempt.
+    pub async fn write_unclaimed<T: Send + 'static>(
+        &self,
+        wanted: Wanted,
+        operation: impl Fn(&Write<'_>) -> Result<T> + Send + Sync + 'static,
+    ) -> Result<T> {
+        let (wanted, operation) = (Arc::new(wanted), Arc::new(operation));
+        let mut released = self.signals.watch_claims();
+        loop {
+            released.borrow_and_update();
+            let (unclaimed, operation) = (wanted.clone(), operation.clone());
+            let written = (self.store)
+                .write(move |tx| match records::conflicts(tx, &unclaimed)? {
+                    true => Ok(None),
+                    false => operation(tx).map(Some),
+                })
+                .await?;
+            if let Some(written) = written {
+                return Ok(written);
+            }
+            #[cfg(any(test, feature = "test-support"))]
+            self.refused.notify_one();
+            // The sender lives as long as the signals this holds.
+            let _ = released.changed().await;
+        }
+    }
+
     fn release(&self) -> Release {
         Release {
             store: self.store.clone(),
             signals: self.signals.clone(),
         }
+    }
+
+    /// Claim the items of the spaces `ids`, once nothing else claims them:
+    /// their links, item changes, completion and polls, against their
+    /// cleanup.
+    pub async fn space_items<S: AsRef<str>>(
+        &self,
+        ids: impl IntoIterator<Item = S>,
+    ) -> Result<Claim> {
+        self.take(Wanted::exclusive(ClaimKind::SpaceItems, ids))
+            .await
+    }
+
+    /// [`Self::space_items`] when nothing else claims them.
+    pub async fn try_space_items<S: AsRef<str>>(
+        &self,
+        ids: impl IntoIterator<Item = S>,
+    ) -> Result<Option<Claim>> {
+        self.try_take(Wanted::exclusive(ClaimKind::SpaceItems, ids))
+            .await
     }
 
     /// Claim the resources of the spaces `ids`: a permit hook exclusively,

@@ -127,6 +127,27 @@ async fn a_wait_for_creation_ends_once_its_claim_is_released() {
 }
 
 #[tokio::test]
+async fn an_unclaimed_write_waits_for_a_conflicting_claim() {
+    let (_dir, claims) = claims().await;
+    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    let writing = claims.write_unclaimed(items(&["a"]), |tx| {
+        super::records::held(tx, ClaimKind::SpaceItems, "a")
+    });
+    tokio::pin!(writing);
+
+    tokio::select! {
+        _ = &mut writing => panic!("wrote while a conflicting claim held its subject"),
+        _ = claims.refused.notified() => {}
+    }
+    held.release().await.unwrap();
+
+    assert!(
+        !writing.await.unwrap(),
+        "the write ran once the claim was released"
+    );
+}
+
+#[tokio::test]
 async fn a_take_its_caller_stopped_waiting_for_leaves_nothing_claimed() {
     let (_dir, claims) = claims().await;
 

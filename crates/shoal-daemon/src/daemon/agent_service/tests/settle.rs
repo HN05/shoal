@@ -176,6 +176,6 @@ async fn a_wake_prompt_does_not_wait_for_the_pr_gate() {
     send(&manager, &workspace, &["Request 1 approved"]).await;
     age_messages(&manager, &workspace, 60).await;
     // Cleanup or an item change holds the gate for minutes.
-    let _held = manager.gates.lock_prs([&workspace.id]).await;
+    let _held = manager.claims.space_items([&workspace.id]).await.unwrap();
     wake_due(&manager, &workspace).await;
 }

@@ -221,6 +221,7 @@ impl StandIn {
             paths: paths.clone(),
             config: config.clone(),
             gates: gates.clone(),
+            claims: claims.clone(),
             agents: agents.clone(),
             connections: Default::default(),
             closed_places: Arc::clone(&closed_places),

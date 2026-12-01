@@ -10,11 +10,7 @@ use crate::signals::{Wake, Wakes};
 /// Record `wanted` for `run`, unless a claim that conflicts with it holds
 /// one of its subjects.
 pub fn take(tx: &Write, run: &DaemonRun, wanted: &Wanted) -> Result<Option<ClaimId>> {
-    let held = held_modes(tx, wanted.kind, &wanted.subjects)?;
-    if held
-        .into_iter()
-        .any(|mode| wanted.mode.conflicts_with(mode))
-    {
+    if conflicts(tx, wanted)? {
         return Ok(None);
     }
     tx.execute(
@@ -27,6 +23,14 @@ pub fn take(tx: &Write, run: &DaemonRun, wanted: &Wanted) -> Result<Option<Claim
         subject.execute(params![id, name])?;
     }
     Ok(Some(ClaimId(id)))
+}
+
+/// Whether a claim that conflicts with `wanted` holds any of its subjects.
+pub fn conflicts(db: &Connection, wanted: &Wanted) -> Result<bool> {
+    let held = held_modes(db, wanted.kind, &wanted.subjects)?;
+    Ok(held
+        .into_iter()
+        .any(|mode| wanted.mode.conflicts_with(mode)))
 }
 
 /// Release the claim `id`, waking the waits for it. A claim already

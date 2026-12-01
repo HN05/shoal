@@ -38,9 +38,9 @@ impl Links {
             "a revert targets the reverted PR's base branch"
         );
         let id = self.link_space(daemon, selector).await?.id.to_owned();
-        // Cleanup holds the workspace's gate, so it cannot remove the
+        // Cleanup claims the workspace's items, so it cannot remove the
         // workspace between opening the revert and recording it.
-        let _gate = self.gates.lock_prs([&id]).await;
+        let _claim = self.claims.space_items([&id]).await?;
         let space = self.link_space(daemon, &SpaceSelector::id(&id)).await?;
         daemon.spaces().verify_space(&space).await?;
         if let Some(workspace) = space.to_workspace() {

@@ -196,7 +196,7 @@ pub fn update_registration(
 
 impl Links {
     /// Change the PR registration of the space `selector` names under its
-    /// PR gate, as [`Self::set_pr_gated`] does.
+    /// item claim, as [`Self::set_pr_gated`] does.
     pub async fn set_pr(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -204,14 +204,14 @@ impl Links {
         action: Action,
     ) -> Result<()> {
         let id = self.link_space(daemon, selector).await?.id.to_owned();
-        let _guard = self.gates.lock_prs([&id]).await;
+        let _claim = self.claims.space_items([&id]).await?;
         let space = self.link_space(daemon, &SpaceSelector::id(&id)).await?;
         self.set_pr_gated(daemon, &space, action, WatchCheck::Lookup)
             .await
     }
 
     /// Change the PR registration of `space` by `action`, for a caller
-    /// already holding the space's PR gate.
+    /// already holding the space's item claim.
     pub async fn set_pr_gated(
         self: &Arc<Self>,
         daemon: &dyn Daemon,

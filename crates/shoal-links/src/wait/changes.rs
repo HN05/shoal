@@ -22,7 +22,7 @@ pub struct OwnChange<'a> {
 }
 
 /// Record `change` on the workspace's cursor. The caller holds the workspace's
-/// PR gate from before the change, so no poll that observed it can record it
+/// item claim from before the change, so no poll that observed it can record it
 /// first.
 pub fn record_own_change(
     db: &Write<'_>,

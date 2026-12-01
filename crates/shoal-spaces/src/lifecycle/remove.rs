@@ -245,9 +245,9 @@ impl Spaces {
         snapshot: Snapshot,
         cause: EventCause,
     ) -> Result<bool> {
-        // Under the PR gate link changes take, so no link appears while the
+        // Under the item claim link changes take, so no link appears while the
         // spaces below it go.
-        let _gate = self.gates.lock_prs([&space.id]).await;
+        let _claim = self.claims.space_items([&space.id]).await?;
         (self.remove_after_grace(daemon, space, Removal::Automatic { snapshot, cause })).await
     }
 
@@ -291,7 +291,7 @@ impl Spaces {
         space: &Space,
         ancestor: &CompletedAncestor,
     ) -> Result<bool> {
-        // The sweep holds the PR gates of the space and the ancestor. Hold
+        // The sweep holds the item claims of the space and the ancestor. Hold
         // the ancestor's own spaces too: a chat's workspaces could leave it,
         // and the space with them, after the rechecks found it below the
         // ancestor.

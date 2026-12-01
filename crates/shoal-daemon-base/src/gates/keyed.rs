@@ -21,18 +21,6 @@ impl<L: Default> Keyed<L> {
         share(&mut gates, key.to_owned())
     }
 
-    /// The gates of `keys` in key order, each once.
-    pub(super) fn gates<S: AsRef<str>>(&self, keys: impl IntoIterator<Item = S>) -> Vec<Arc<L>> {
-        let mut keys: Vec<String> = keys
-            .into_iter()
-            .map(|key| key.as_ref().to_owned())
-            .collect();
-        keys.sort();
-        keys.dedup();
-        let mut gates = self.live();
-        keys.into_iter().map(|key| share(&mut gates, key)).collect()
-    }
-
     /// The map, without the entries of gates nobody holds or awaits.
     fn live(&self) -> std::sync::MutexGuard<'_, HashMap<String, Weak<L>>> {
         let mut gates = self
@@ -44,7 +32,7 @@ impl<L: Default> Keyed<L> {
     }
 
     /// How many gates someone holds or awaits.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.live().len()
     }

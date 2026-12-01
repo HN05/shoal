@@ -93,12 +93,12 @@ impl Links {
         assignment: Assignment,
     ) -> Result<Vec<String>> {
         let id = self.link_space(daemon, selector).await?.id.to_owned();
-        let _guard = self.gates.lock_prs([&id]).await;
+        let _claim = self.claims.space_items([&id]).await?;
         self.set_issue_gated(daemon, &SpaceSelector::id(&id), input, assignment)
             .await
     }
 
-    /// [`Self::set_issue`] for a caller already holding the space's PR gate.
+    /// [`Self::set_issue`] for a caller already holding the space's item claim.
     /// Tells both sides where the space now shares the issue with others on
     /// this machine; the hub tells those of other machines.
     pub async fn set_issue_gated(
@@ -237,7 +237,7 @@ impl Links {
         input: Option<&ItemInput>,
     ) -> Result<Vec<String>> {
         let id = self.link_space(daemon, selector).await?.id.to_owned();
-        let _guard = self.gates.lock_prs([&id]).await;
+        let _claim = self.claims.space_items([&id]).await?;
         let space = self.link_space(daemon, &SpaceSelector::id(&id)).await?;
         let selected = match input {
             Some(input) => Some(self.issue_forge(space.origin_path(), input).await?.1),

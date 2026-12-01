@@ -142,7 +142,7 @@ impl Links {
     /// settled messages, its leftovers and the updates queued on its
     /// cursor, without waiting or polling the forge. Delivery replaces a
     /// running watch, which would otherwise deliver the same updates again.
-    /// While cleanup or an item change holds the space's PR gate, which can
+    /// While cleanup or an item change holds the space's item claim, which can
     /// outlast a hook's wait, the updates wait for a later delivery.
     pub async fn agent_updates(
         &self,
@@ -161,7 +161,7 @@ impl Links {
             .undelivered_leftovers(&id, RESPONSE_LIMIT.saturating_sub(messages_size))?;
         let reserved = messages_size + serde_json::to_vec(&leftovers)?.len();
         let children = self.delegated_spaces(daemon, &id).await?;
-        let updates = match self.gates.try_lock_prs(receiving(&id, &children)) {
+        let updates = match (self.claims.try_space_items(receiving(&id, &children))).await? {
             Some(_gate) => {
                 self.gated_agent_updates(&space, &children, None, reserved)
                     .await?
@@ -187,7 +187,8 @@ impl Links {
     /// for them for minutes.
     pub async fn updates_deliverable(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
-        let Some(_gate) = self.gates.try_lock_prs(receiving(&space.id, &children)) else {
+        let Some(_claim) = (self.claims.try_space_items(receiving(&space.id, &children))).await?
+        else {
             return Ok(false);
         };
         Ok(!self
@@ -197,7 +198,7 @@ impl Links {
     }
 
     /// Whether updates are queued for the agent of `space`, read without
-    /// the PR gates.
+    /// the item claims.
     pub async fn updates_recorded(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
         Ok(!self.queued_updates(space, None).await?.is_empty()
@@ -222,7 +223,7 @@ impl Links {
     }
 
     /// The updates of `kind`, or every kind, queued for the agent of
-    /// `space` that fit one response, once nothing holds the PR gates of
+    /// `space` that fit one response, once nothing holds the item claims of
     /// the space and the spaces below it whose activity it receives.
     pub(super) async fn queued_activity(
         &self,
@@ -231,7 +232,10 @@ impl Links {
         kind: Option<LinkKind>,
     ) -> Result<Vec<Update>> {
         let children = self.delegated_spaces(daemon, &space.id).await?;
-        let _gate = self.gates.lock_prs(receiving(&space.id, &children)).await;
+        let _gate = self
+            .claims
+            .space_items(receiving(&space.id, &children))
+            .await?;
         self.gated_agent_updates(space, &children, kind, 0).await
     }
 
@@ -347,7 +351,7 @@ pub async fn next_agent_messages(
 }
 
 /// The IDs of space `id` and of `children`, whose activity its agent
-/// receives: the PR gates a delivery to that agent holds.
+/// receives: the item claims a delivery to that agent holds.
 pub(super) fn receiving<'a>(
     id: &'a SpaceId,
     children: &'a [SpaceRef],

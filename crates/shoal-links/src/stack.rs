@@ -74,7 +74,7 @@ impl Links {
         };
         // A watched PR's head need not be the base workspace's branch.
         let merged_heads: Vec<BranchName> = pulls.into_iter().map(|pull| pull.head).collect();
-        // Reload: they may have moved since. The caller holds the PR gates of
+        // Reload: they may have moved since. The caller holds the item claims of
         // those stacked when it read `base`, so one stacked since waits.
         let stacked = daemon
             .spaces()

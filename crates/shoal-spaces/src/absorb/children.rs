@@ -15,8 +15,9 @@ use crate::daemon::{Onto, Restack};
 use crate::{
     git::default_branch::{self, DefaultBranchLookup},
     model::{EventCause, Space, SpaceRef, Workspace},
-    {gates::PrGuard, scope::Caller},
+    scope::Caller,
 };
+use shoal_daemon_base::claims::Claim;
 
 impl Spaces {
     /// Restacks every workspace built on the target's branch onto where its
@@ -31,8 +32,8 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<Vec<SpaceRef>> {
         let account = self.forges.read_account(caller);
-        // Base changes take these gates, so the stack stays as planned.
-        let _gates = self.lock_stack_gates(parties).await?;
+        // Base changes claim these items, so the stack stays as planned.
+        let _claim = self.claim_stack_items(parties).await?;
         let children = self.children(&parties.target.id).await?;
         let stack = self.absorbed_stack(daemon, parties, folded).await?;
         let restack =
@@ -59,23 +60,23 @@ impl Spaces {
         Ok(children)
     }
 
-    /// Holds the PR gates every change of a workspace's base takes: of the
+    /// Claims the items every change of a workspace's base claims: of the
     /// target, the space that takes its work, the spaces below the target
     /// and the workspaces built on its branch. Refused when another
     /// workspace came to build on its branch meanwhile.
-    async fn lock_stack_gates(&self, parties: &Parties) -> Result<PrGuard> {
-        let ids = self.stack_gate_ids(parties).await?;
-        let gates = self.gates.lock_prs(&ids).await;
-        let now = self.stack_gate_ids(parties).await?;
+    async fn claim_stack_items(&self, parties: &Parties) -> Result<Claim> {
+        let ids = self.stack_claim_ids(parties).await?;
+        let claim = self.claims.space_items(&ids).await?;
+        let now = self.stack_claim_ids(parties).await?;
         ensure!(
             now.iter().all(|id| ids.contains(id)),
             "a workspace came to build on {} meanwhile; absorb it again",
             parties.target.name
         );
-        Ok(gates)
+        Ok(claim)
     }
 
-    async fn stack_gate_ids(&self, parties: &Parties) -> Result<Vec<SpaceId>> {
+    async fn stack_claim_ids(&self, parties: &Parties) -> Result<Vec<SpaceId>> {
         let (target, into) = (&parties.target.id, &parties.into.id);
         let mut ids = vec![target.clone(), into.clone()];
         ids.extend(

@@ -1403,8 +1403,8 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat_and_its_workspaces
         .await
         .unwrap()
         .unwrap();
-    // A link under way holds the chat's PR gate when the removal starts...
-    let gate = manager.gates.lock_prs([&chat.id]).await;
+    // A link under way holds the chat's item claim when the removal starts...
+    let gate = manager.claims.space_items([&chat.id]).await.unwrap();
     let removal = tokio::spawn({
         let (manager, stopped) = (manager.clone(), stopped.clone());
         async move {

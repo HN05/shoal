@@ -13,8 +13,8 @@ use shoal_core::{
 };
 use shoal_daemon_base::{
     allocation, blockers, config_state::ConfigState, events, file_access, file_access::FileAccess,
-    frames, gates, gates::Gates, item_numbers, jobs, log, notifications,
-    notifications::Notifications, signals::Signals, stops,
+    frames, gates::Gates, item_numbers, jobs, log, notifications, notifications::Notifications,
+    signals::Signals, stops,
 };
 use shoal_forge_types as forge;
 use shoal_protocol::{agent, links, model, protocol, state, time, validate};
@@ -37,6 +37,7 @@ pub mod holds;
 pub mod hook_settings;
 pub mod hub_moves;
 pub mod imported_sessions;
+pub mod item_claims;
 pub mod launches;
 pub mod leftovers;
 pub mod lifecycle;
@@ -47,7 +48,6 @@ mod operations;
 pub mod ownership;
 #[cfg(any(test, feature = "test-support"))]
 mod per_daemon;
-pub mod pr_gate;
 pub mod progress;
 pub mod quarantine;
 pub mod ready_marks;

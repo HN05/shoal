@@ -234,7 +234,7 @@ pub trait Links: Send + Sync {
         claim: Claim,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Runs under the space's PR gate.
+    /// Runs under the space's item claim.
     fn set_pr<'a>(
         &'a self,
         selector: &'a SpaceSelector,
@@ -310,13 +310,13 @@ pub trait PullRequests: Send + Sync {
         marks: &'a mut [ReviewMark],
     ) -> BoxFuture<'a, ()>;
 
-    /// Locks the gates of the space, every space below it and `others`. Take
-    /// them before a change the space makes through Shoal.
-    fn lock_change_gates<'a>(
+    /// Claims the items of the space, every space below it and `others`.
+    /// Claim them before a change the space makes through Shoal.
+    fn claim_change_items<'a>(
         &'a self,
         id: &'a SpaceId,
         others: &'a [&'a SpaceId],
-    ) -> BoxFuture<'a, Result<shoal_daemon_base::gates::PrGuard>>;
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>>;
 
     /// Retargets the PRs that still target a merged head, records the new
     /// base and queues a `base_merged` update for the next watch.
@@ -326,8 +326,8 @@ pub trait PullRequests: Send + Sync {
         restack: &'a Restack<'_>,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Acts as the space's agent account. The caller holds the gates
-    /// [`Self::lock_change_gates`] takes for the space.
+    /// Acts as the space's agent account. The caller holds the claim
+    /// [`Self::claim_change_items`] takes for the space.
     fn set_draft<'a>(
         &'a self,
         space: &'a Space,

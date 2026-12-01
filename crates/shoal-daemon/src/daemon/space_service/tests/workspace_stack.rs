@@ -126,3 +126,40 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
     let stacked = set(upper, Some(&number)).await.unwrap();
     assert_eq!(stacked.base_workspace, Some(reference(lower)));
 }
+
+#[tokio::test]
+async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let lower = manager
+        .create_workspace(&repo.id, "lower".into(), None, None, None)
+        .await
+        .unwrap();
+    let upper = manager
+        .create_workspace(&repo.id, "upper".into(), None, None, None)
+        .await
+        .unwrap();
+    // As the PR sweep claims a base while it restacks what builds on it.
+    let sweep = manager.claims.space_items([&lower.id]).await.unwrap();
+
+    let selector = SpaceSelector::id(&upper.id);
+    let stacking = manager
+        .spaces
+        .set_base_workspace(&selector, Some("lower".into()));
+    tokio::pin!(stacking);
+    tokio::select! {
+        stacked = &mut stacking => panic!("stacked on a claimed base: {stacked:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    let unstacked = manager.spaces.workspace_by_id(&upper.id).await.unwrap();
+    assert_eq!(unstacked.base_workspace, None);
+    sweep.release().await.unwrap();
+
+    let stacked = stacking.await.unwrap();
+    assert_eq!(stacked.base_workspace, Some(reference(&lower)));
+}

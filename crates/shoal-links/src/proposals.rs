@@ -181,7 +181,7 @@ impl Links {
         let duplicated = self.duplicated_proposal(&decision).await?;
         let changed = duplicated.iter().map(|original| &original.space_id);
         let changed = changed.collect::<Vec<_>>();
-        let _gate = self.lock_change_gates(&request.space_id, &changed).await?;
+        let _claim = self.claim_change_items(&request.space_id, &changed).await?;
         let request = self.pending_proposal(request).await?;
         if let Some(workspace) = routed_to {
             ensure!(

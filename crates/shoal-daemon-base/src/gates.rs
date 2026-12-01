@@ -38,16 +38,6 @@ pub struct Gates {
     fetches: Keyed<Mutex<()>>,
     message_files: Keyed<Mutex<()>>,
     forge_hosts: Keyed<Mutex<()>>,
-    prs: Keyed<Mutex<()>>,
-    /// Signalled when [`Self::try_lock_prs`] finds a gate held, so a test
-    /// releases it only once a caller saw it held.
-    #[cfg(any(test, feature = "test-support"))]
-    pub pr_contention: tokio::sync::Notify,
-}
-
-/// The held PR gates of one or more workspaces.
-pub struct PrGuard {
-    _guards: Held<Vec<OwnedMutexGuard<()>>>,
 }
 
 pub type Gate = Held<OwnedMutexGuard<()>>;
@@ -328,47 +318,5 @@ impl Gates {
     #[cfg(any(test, feature = "test-support"))]
     pub fn forge_host_gate(&self, host: &str) -> Arc<Mutex<()>> {
         self.forge_hosts.gate(host)
-    }
-
-    /// Hold the PR gates of every workspace in `ids`, which order a
-    /// workspace's item changes, links, completion and polls against its
-    /// cleanup without making other workspaces wait. Callers lock them
-    /// together, in ID order, and never take another while they hold one, so
-    /// callers with overlapping sets cannot deadlock.
-    pub async fn lock_prs<S: AsRef<str>>(&self, ids: impl IntoIterator<Item = S>) -> PrGuard {
-        let gates = self.prs.gates(ids);
-        let locked = async {
-            let mut guards = Vec::new();
-            for gate in gates {
-                guards.push(gate.lock_owned().await);
-            }
-            guards
-        };
-        PrGuard {
-            _guards: held::wait("prs", locked).await,
-        }
-    }
-
-    /// [`Self::lock_prs`] when nothing holds any of the gates.
-    pub fn try_lock_prs<S: AsRef<str>>(&self, ids: impl IntoIterator<Item = S>) -> Option<PrGuard> {
-        let guards = self
-            .prs
-            .gates(ids)
-            .into_iter()
-            .map(|gate| gate.try_lock_owned().ok())
-            .collect::<Option<_>>();
-        #[cfg(any(test, feature = "test-support"))]
-        if guards.is_none() {
-            self.pr_contention.notify_one();
-        }
-        Some(PrGuard {
-            _guards: held::hold("prs", guards?),
-        })
-    }
-
-    /// How many PR gates someone holds or awaits.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn pr_gates_in_use(&self) -> usize {
-        self.prs.len()
     }
 }

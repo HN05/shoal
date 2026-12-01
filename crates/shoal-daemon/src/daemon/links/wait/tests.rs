@@ -1,3 +1,4 @@
+use crate::daemon::claims::ClaimKind;
 use crate::model::Space;
 use shoal_refs::BranchName;
 use std::{
@@ -888,7 +889,7 @@ async fn hook_delivery_does_not_wait_for_the_pr_gate() {
         .unwrap();
     let delivery = queued.updates[0].delivery.clone();
     // Cleanup holds the gate across forge requests and removals.
-    let gate = manager.gates.lock_prs([&workspace.id]).await;
+    let gate = manager.claims.space_items([&workspace.id]).await.unwrap();
     let delivered = manager
         .links
         .agent_updates(&*manager, &SpaceSelector::id(&workspace.id))
@@ -949,7 +950,7 @@ async fn hook_delivery_waits_only_for_the_workspaces_it_reads() {
         )
         .await
         .unwrap();
-    let unrelated = manager.gates.lock_prs([&other.id]).await;
+    let unrelated = manager.claims.space_items([&other.id]).await.unwrap();
     let delivered = manager
         .links
         .agent_updates(&*manager, &SpaceSelector::id(&parent.id))
@@ -960,7 +961,7 @@ async fn hook_delivery_waits_only_for_the_workspaces_it_reads() {
     drop(unrelated);
     // The parent's agent receives the child's updates, so delivery waits
     // for work on the child.
-    let read = manager.gates.lock_prs([&child.id]).await;
+    let read = manager.claims.space_items([&child.id]).await.unwrap();
     let delivered = manager
         .links
         .agent_updates(&*manager, &SpaceSelector::id(&parent.id))
@@ -2118,10 +2119,13 @@ async fn a_coordinators_own_edit_reaches_only_a_child_agent() {
     let child_gate_held = || async {
         let _gate = manager
             .links
-            .lock_change_gates(&parent.id, &[])
+            .claim_change_items(&parent.id, &[])
             .await
             .unwrap();
-        manager.gates.try_lock_prs([&child.id]).is_none()
+        (manager.claims)
+            .is_claimed(ClaimKind::SpaceItems, child.id.as_str())
+            .await
+            .unwrap()
     };
     assert!(child_gate_held().await);
     // The parent retargets the child's PR; the child's activity reaches the
@@ -2362,9 +2366,9 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
         kind: Some(LinkKind::Pr),
         input: None,
     };
-    // Holding the child's gate stops the wait's poll, which takes the
-    // parent's gate first, after the wait read its messages.
-    let held = manager.gates.lock_prs([&child.id]).await;
+    // Claiming the child's items stops the wait's poll, which claims the
+    // parent's with them, after the wait read its messages.
+    let held = manager.claims.space_items([&child.id]).await.unwrap();
     let wait = tokio::spawn({
         let manager = manager.clone();
         let id = parent.id.clone();
@@ -2375,13 +2379,9 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
                 .await
         }
     });
-    tokio::time::timeout(Duration::from_secs(60), async {
-        while manager.gates.pr_gates_in_use() < 2 {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("the wait polls");
+    tokio::time::timeout(Duration::from_secs(60), manager.claims.refused.notified())
+        .await
+        .expect("the wait polls");
     manager
         .agents
         .queue_agent_message_delivered(
@@ -2435,7 +2435,7 @@ async fn recorded_updates_count_while_the_pr_gate_is_held() {
         .await
         .unwrap();
     // Cleanup holds the gate while it decides whether updates wait.
-    let _gate = manager.gates.lock_prs([&workspace.id]).await;
+    let _claim = manager.claims.space_items([&workspace.id]).await.unwrap();
     assert!(
         !manager
             .updates_waiting(&SpaceSelector::id(&workspace.id))
@@ -3538,7 +3538,7 @@ async fn a_held_gate_delays_a_wake_but_keeps_an_issued_one_due() {
         )
         .await
         .unwrap();
-    let held = manager.gates.lock_prs([&workspace.id]).await;
+    let held = manager.claims.space_items([&workspace.id]).await.unwrap();
     let space = Space::from(workspace);
     assert!(
         !manager

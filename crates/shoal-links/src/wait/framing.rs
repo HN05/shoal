@@ -20,7 +20,7 @@ impl Links {
     /// a delivery are acknowledged together, so a delivery is cut only when
     /// it comes first and does not fit alone; its remainder then moves to a
     /// new delivery and stays pending once the sent part is acknowledged. The
-    /// caller holds the PR gates of the workspaces in `batch`.
+    /// caller holds the item claims of the workspaces in `batch`.
     pub async fn fit_response(&self, batch: Batch, reserved: usize) -> Result<Vec<Update>> {
         (self.fit_within(batch, RESPONSE_LIMIT.saturating_sub(reserved))).await
     }
