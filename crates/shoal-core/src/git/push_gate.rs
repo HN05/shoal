@@ -10,7 +10,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use shoal_protocol::env::UNGATED_GIT_CONFIG_SYSTEM;
+use shoal_protocol::env::{UNGATED_GIT_CONFIG_NOSYSTEM, UNGATED_GIT_CONFIG_SYSTEM};
 use shoal_refs::CommitId;
 use tokio::process::Command;
 
@@ -42,34 +42,133 @@ impl SystemConfig {
 
     /// Write the file to `path` and have `command`'s Git read it as its
     /// system config. It includes the file that `command`'s Git reads with
-    /// the environment it has at this point, which [`strip`] restores.
+    /// the environment it has at this point, whose selectors [`strip`]
+    /// restores.
     pub fn apply(&self, command: &mut Command, path: &Path) -> Result<()> {
-        let search_path = super::config_env::variable(command, "PATH").unwrap_or_default();
-        let ungated = ungated_system_config_of(
+        let directory = command_directory(command)?;
+        let selectors = Selectors::of(
             |name| super::config_env::set(command, name),
             |name| std::env::var_os(name),
-            &command_directory(command)?,
-            || super::reader::system_config_of_git_on(&search_path),
-        )?;
+        );
+        let search_path = super::config_env::variable(command, "PATH").unwrap_or_default();
+        let search_path = search_path_in(&directory, &search_path);
+        let ungated = selectors.file(&directory, || {
+            super::reader::system_config_of_git_on(&search_path)
+        })?;
         let contents = render(&self.rewrites, ungated.as_deref())?;
         std::fs::write(path, contents)
             .with_context(|| format!("write the push gate's {}", path.display()))?;
-        let ungated = ungated.as_deref().map(Path::as_os_str);
         command
-            .env("GIT_CONFIG_SYSTEM", path)
-            .env(UNGATED_GIT_CONFIG_SYSTEM, ungated.unwrap_or_default())
-            .env_remove("GIT_CONFIG_NOSYSTEM");
+            .env(SYSTEM, path)
+            .env_remove(NO_SYSTEM)
+            .env(
+                UNGATED_GIT_CONFIG_SYSTEM,
+                record(selectors.system.as_deref()),
+            )
+            .env(
+                UNGATED_GIT_CONFIG_NOSYSTEM,
+                record(selectors.no_system.as_deref()),
+            );
         Ok(())
     }
 }
 
+const SYSTEM: &str = "GIT_CONFIG_SYSTEM";
+const NO_SYSTEM: &str = "GIT_CONFIG_NOSYSTEM";
+
+/// Each variable that chooses Git's system config file, with the one in
+/// which a gate records its value.
+const SELECTORS: [(&str, &str); 2] = [
+    (SYSTEM, UNGATED_GIT_CONFIG_SYSTEM),
+    (NO_SYSTEM, UNGATED_GIT_CONFIG_NOSYSTEM),
+];
+
+/// The variables that choose Git's system config file, as a command's Git
+/// has them.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Selectors {
+    system: Option<OsString>,
+    no_system: Option<OsString>,
+}
+
+impl Selectors {
+    /// Those a command sets, which `set` gives, over those it inherits,
+    /// which `inherited` gives. An inherited gate gives way to the values
+    /// it recorded, so that the command's own replace them as they would
+    /// replace those of a Git without the gate.
+    fn of(
+        set: impl Fn(&str) -> Option<Option<OsString>>,
+        inherited: impl Fn(&str) -> Option<OsString>,
+    ) -> Self {
+        let selector = |name: &str, record: &str| {
+            set(name).unwrap_or_else(|| {
+                let recorded = inherited(record).and_then(|value| recorded(&value));
+                recorded.unwrap_or_else(|| inherited(name))
+            })
+        };
+        Self {
+            system: selector(SYSTEM, UNGATED_GIT_CONFIG_SYSTEM),
+            no_system: selector(NO_SYSTEM, UNGATED_GIT_CONFIG_NOSYSTEM),
+        }
+    }
+
+    /// The system config file Git reads with these in `directory`: none
+    /// under a true `GIT_CONFIG_NOSYSTEM` or an empty `GIT_CONFIG_SYSTEM`,
+    /// the one `GIT_CONFIG_SYSTEM` names, else Git's own, which `own` gives.
+    fn file(
+        &self,
+        directory: &Path,
+        own: impl FnOnce() -> Option<PathBuf>,
+    ) -> Result<Option<PathBuf>> {
+        if super::reader::disables_system_config(self.no_system.clone()) {
+            return Ok(None);
+        }
+        if let Some(named) = &self.system {
+            return Ok((!named.is_empty()).then(|| directory.join(named)));
+        }
+        let own = own().context("Git names no system config file")?;
+        Ok(Some(own))
+    }
+}
+
+/// A selector's `value` as a gate records it: `=` and the value, or `-`
+/// for none.
+fn record(value: Option<&OsStr>) -> OsString {
+    match value {
+        Some(value) => {
+            let mut record = OsString::from("=");
+            record.push(value);
+            record
+        }
+        None => "-".into(),
+    }
+}
+
+/// The selector value `record` holds, as [`record`] wrote it; none where
+/// it holds no such record.
+fn recorded(record: &OsStr) -> Option<Option<OsString>> {
+    use std::os::unix::ffi::OsStrExt as _;
+    match record.as_bytes().split_first()? {
+        (b'=', value) => Some(Some(OsStr::from_bytes(value).to_owned())),
+        (b'-', []) => Some(None),
+        _ => None,
+    }
+}
+
 /// The directory `command` runs in, which a relative `GIT_CONFIG_SYSTEM`
-/// starts from.
+/// or `PATH` entry starts from.
 fn command_directory(command: &Command) -> io::Result<PathBuf> {
     match command.as_std().get_current_dir() {
         Some(directory) => std::path::absolute(directory),
         None => std::env::current_dir(),
     }
+}
+
+/// `search_path` with each relative entry taken from `directory`, as a
+/// command that runs there finds its programs.
+fn search_path_in(directory: &Path, search_path: &OsStr) -> OsString {
+    let entries = std::env::split_paths(search_path).map(|entry| directory.join(entry));
+    std::env::join_paths(entries).unwrap_or_else(|_| search_path.to_owned())
 }
 
 /// A rewrite of the URLs that start with `url` to the same URLs through
@@ -156,50 +255,6 @@ fn competing_prefixes<'a>(
         .map(|(_, prefix)| prefix)
 }
 
-/// The system config file Git reads in `directory` with the variables a
-/// command sets, which `set` gives, over those it inherits, which
-/// `inherited` gives: none under `GIT_CONFIG_NOSYSTEM` or an empty
-/// `GIT_CONFIG_SYSTEM`, the one `GIT_CONFIG_SYSTEM` names, else Git's own,
-/// which `own` gives. An inherited gate gives way to the file it includes,
-/// so that the command's variables replace that file as they would
-/// replace the one a Git without the gate reads.
-fn ungated_system_config_of(
-    set: impl Fn(&str) -> Option<Option<OsString>>,
-    inherited: impl Fn(&str) -> Option<OsString>,
-    directory: &Path,
-    own: impl FnOnce() -> Option<PathBuf>,
-) -> Result<Option<PathBuf>> {
-    let inherited_gate = inherited(UNGATED_GIT_CONFIG_SYSTEM).map(|file| ungated_variables(&file));
-    let variable = |name: &str| match (set(name), &inherited_gate) {
-        (Some(value), _) => value,
-        (None, Some(ungated)) => (ungated.iter())
-            .find(|(variable, _)| *variable == name)
-            .map_or_else(|| inherited(name), |(_, value)| value.clone()),
-        (None, None) => inherited(name),
-    };
-    if super::reader::disables_system_config(variable("GIT_CONFIG_NOSYSTEM")) {
-        return Ok(None);
-    }
-    if let Some(named) = variable("GIT_CONFIG_SYSTEM") {
-        return Ok((!named.is_empty()).then(|| directory.join(named)));
-    }
-    let own = own().context("Git names no system config file")?;
-    Ok(Some(own))
-}
-
-/// The values of the variables that choose Git's system config file once a
-/// gate that includes `ungated`, empty for none, gives way to it.
-fn ungated_variables(ungated: &OsStr) -> [(&'static str, Option<OsString>); 2] {
-    let no_system = ungated.is_empty();
-    [
-        (
-            "GIT_CONFIG_SYSTEM",
-            (!no_system).then(|| ungated.to_owned()),
-        ),
-        ("GIT_CONFIG_NOSYSTEM", no_system.then(|| "1".into())),
-    ]
-}
-
 /// The text of a Git config file that sets `rewrites`, then includes
 /// `ungated`.
 fn render(rewrites: &[Rewrite], ungated: Option<&Path>) -> Result<String> {
@@ -278,19 +333,43 @@ pub fn strip(command: &mut Command) {
     restore_ungated_system_config(command);
 }
 
-/// Have `command`'s Git read the system config file the gate it inherits
-/// includes, in place of the gate's.
+/// Have `command`'s Git choose its system config file as it did before
+/// the gate, by [`ungating`].
 fn restore_ungated_system_config(command: &mut Command) {
-    let Some(ungated) = super::config_env::variable(command, UNGATED_GIT_CONFIG_SYSTEM) else {
-        return;
-    };
-    command.env_remove(UNGATED_GIT_CONFIG_SYSTEM);
-    for (name, value) in ungated_variables(&ungated) {
+    let changes = ungating(
+        |name| super::config_env::set(command, name),
+        |name| std::env::var_os(name),
+    );
+    for (name, value) in changes {
         match value {
             Some(value) => command.env(name, value),
             None => command.env_remove(name),
         };
     }
+}
+
+/// The variables to set, or remove as `None`, so that a command that sets
+/// those `set` gives over those `inherited` gives chooses its system config
+/// file by the selectors its gate recorded. A gate the command's own
+/// launch set, by [`SystemConfig::apply`], gives way entirely; one it
+/// inherits only where the command sets no selector of its own.
+fn ungating(
+    set: impl Fn(&str) -> Option<Option<OsString>>,
+    inherited: impl Fn(&str) -> Option<OsString>,
+) -> Vec<(&'static str, Option<OsString>)> {
+    let own_gate = set(UNGATED_GIT_CONFIG_SYSTEM).is_some();
+    let mut changes = Vec::new();
+    for (selector, record) in SELECTORS {
+        let value = set(record).unwrap_or_else(|| inherited(record));
+        let Some(recorded) = value.and_then(|value| recorded(&value)) else {
+            continue;
+        };
+        changes.push((record, None));
+        if own_gate || set(selector).is_none() {
+            changes.push((selector, recorded));
+        }
+    }
+    changes
 }
 
 /// Whether the Git setting `key` is one of the rewrites; Git compares the
