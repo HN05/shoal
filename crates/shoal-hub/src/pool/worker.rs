@@ -95,6 +95,28 @@ impl Hub {
         }
     }
 
+    /// Mark ended each pooled start this machine claimed whose agent started
+    /// since the last look, so the hub, which returns the other claims of a
+    /// machine that announces a sleep or a shutdown, keeps them here.
+    pub(crate) async fn settle_started_claims(&self, daemon: &dyn Daemon) {
+        let settled = async {
+            let Some(this) = self.this_machine(daemon).await? else {
+                return anyhow::Ok(());
+            };
+            for entry in self.pool_entries(daemon).await? {
+                let space = &entry.task.space;
+                let mine = (entry.claim.as_ref()).is_some_and(|claim| claim.machine == this.id);
+                if mine && daemon.queue().pooled_start(space).await? == Some(PooledStart::Started) {
+                    self.unpool(daemon, space).await?;
+                }
+            }
+            Ok(())
+        };
+        if let Err(error) = settled.await {
+            log!("hub: could not mark the started pooled starts before going dark: {error:#}");
+        }
+    }
+
     /// What this machine knows of the pooled start of `space`.
     async fn here(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<Here> {
         let start = daemon.queue().pooled_start(space).await?;
