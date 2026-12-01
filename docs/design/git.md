@@ -197,6 +197,10 @@ all follow that branch. A local branch named apart from the branch it
 updates, such as a fork PR's head, thus pushes and opens a PR as Git pushes
 it.
 
+Shoal follows every remote's push refspecs, not only those of the fork
+remotes it adds for PRs. Its own pushes thus agree with an agent's plain
+`git push`, which the push gate passes as Git sends it.
+
 Shoal reads no upstream to decide where a push goes. An upstream set by hand
 to another branch, such as the default branch, would otherwise send a
 workspace's commits there.
