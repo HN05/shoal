@@ -95,6 +95,11 @@ agent. Otherwise it is idle.
 The timeline and work log will take the agent's session events from
 `agent-sessions`, which the core does not read yet.
 
+Each project lists its repository's open issues and PRs, each beside the
+space that works it, a queued start of it and what blocks it, to start work
+from. Quay subscribes to a repository's open items while the list shows, and
+never reads the forge itself, as [open items](links.md#open-items) explains.
+
 A demo on another machine names that machine's ports, so its preview opens
 through a forward to this one, which [demos.md](demos.md) describes. The
 native runtime starts the forward when the user opens the preview, never for

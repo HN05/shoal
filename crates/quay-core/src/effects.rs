@@ -1,6 +1,6 @@
 //! What [`crate::Model::update`] asks a runtime or the shell to do. Each
 //! result comes back as a [`crate::Msg`].
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::subscriptions::records::Topic;
 
 use crate::{
@@ -23,6 +23,12 @@ pub enum DaemonEffect {
     /// lost connection as `Msg::SourceLost`, and subscribe again after a
     /// loss.
     Subscribe { topics: Vec<Topic> },
+    /// Subscribe to `repository`'s open items, reporting them as
+    /// `Msg::Records` from `Source::open_items` until `StopOpenItems`, and
+    /// subscribing again after a loss.
+    FollowOpenItems { repository: RepositoryId },
+    /// End the subscription to `repository`'s open items.
+    StopOpenItems { repository: RepositoryId },
     /// Send `write`, answering with `Msg::WriteAccepted` or
     /// `Msg::WriteRefused`.
     Write { id: WriteId, write: Write },

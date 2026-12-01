@@ -4,6 +4,7 @@
 //! back.
 pub mod alerts;
 pub mod drawer;
+pub mod items;
 pub mod palette;
 pub mod panel;
 pub mod settings;
@@ -76,6 +77,8 @@ pub enum Main {
     Empty,
     Thread(Box<thread::ThreadView>),
     Draft(Box<thread::DraftView>),
+    /// A repository's open issues and PRs.
+    Items(Box<items::ItemsView>),
 }
 
 #[derive(Debug, Clone)]
@@ -115,6 +118,7 @@ fn main(model: &Model) -> Main {
         Selection::Starting(id) => thread::starting(model, *id)
             .map(|view| Main::Draft(Box::new(view)))
             .unwrap_or(Main::Empty),
+        Selection::Items(repository) => Main::Items(Box::new(items::items(model, repository))),
     }
 }
 

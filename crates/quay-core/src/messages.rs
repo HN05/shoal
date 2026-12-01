@@ -67,6 +67,8 @@ pub enum Msg {
     FilterSidebar(String),
     /// Draft a new thread in a repository.
     NewThread(RepositoryId),
+    /// Show a repository's open issues and PRs.
+    ShowItems(RepositoryId),
     /// Set the branch a drafted thread's worktree starts on; none starts
     /// it without a worktree.
     EditBranch(String),

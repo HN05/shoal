@@ -21,7 +21,7 @@ impl Model {
         match self.ui.selection.clone() {
             Selection::Space(space) => self.send_message(space),
             Selection::Draft(repository) => self.start_thread(repository),
-            Selection::None | Selection::Starting(_) => Vec::new(),
+            Selection::None | Selection::Starting(_) | Selection::Items(_) => Vec::new(),
         }
     }
 

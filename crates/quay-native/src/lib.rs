@@ -16,7 +16,7 @@ use quay_core::{
 use shoal_client::connection::Connector;
 use std::collections::BTreeMap;
 
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use tokio::{sync::mpsc, task::AbortHandle};
 
 pub use app::App;
@@ -33,6 +33,8 @@ pub struct Runtime {
     writer: AbortHandle,
     /// The running forward of each demo, by its space and name.
     forwards: BTreeMap<(SpaceId, String), AbortHandle>,
+    /// The running subscription to each repository's open items.
+    open_items: BTreeMap<RepositoryId, AbortHandle>,
 }
 
 impl Runtime {
@@ -54,6 +56,7 @@ impl Runtime {
             writes,
             writer: writer.abort_handle(),
             forwards: BTreeMap::new(),
+            open_items: BTreeMap::new(),
         };
         (runtime, received)
     }
@@ -74,9 +77,22 @@ impl Runtime {
         let messages = self.messages.clone();
         match effect {
             DaemonEffect::Subscribe { topics } => {
-                let task = tokio::spawn(subscribing::follow(connector, topics, messages));
+                let followed = subscribing::Followed::Topics(topics);
+                let task = tokio::spawn(subscribing::follow(connector, followed, messages));
                 if let Some(previous) = self.subscription.replace(task.abort_handle()) {
                     previous.abort();
+                }
+            }
+            DaemonEffect::FollowOpenItems { repository } => {
+                let followed = subscribing::Followed::OpenItems(repository.clone());
+                let task = tokio::spawn(subscribing::follow(connector, followed, messages));
+                if let Some(previous) = self.open_items.insert(repository, task.abort_handle()) {
+                    previous.abort();
+                }
+            }
+            DaemonEffect::StopOpenItems { repository } => {
+                if let Some(following) = self.open_items.remove(&repository) {
+                    following.abort();
                 }
             }
             DaemonEffect::Write { id, write } => {
@@ -137,6 +153,9 @@ impl Drop for Runtime {
         self.writer.abort();
         for forward in self.forwards.values() {
             forward.abort();
+        }
+        for following in self.open_items.values() {
+            following.abort();
         }
     }
 }

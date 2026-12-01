@@ -28,6 +28,8 @@ pub(crate) struct Ui {
     pub(crate) settings_open: bool,
     pub(crate) notices: Vec<Notice>,
     next_notice: u64,
+    /// The repository whose open items the client subscribes to.
+    pub(crate) followed_items: Option<RepositoryId>,
 }
 
 /// What the main view shows.
@@ -40,6 +42,8 @@ pub(crate) enum Selection {
     Draft(RepositoryId),
     /// A new thread whose start the daemon has yet to answer.
     Starting(WriteId),
+    /// The open issues and PRs of a repository.
+    Items(RepositoryId),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,7 +190,7 @@ impl Ui {
                     draft.task = text;
                 }
             }
-            Selection::None | Selection::Starting(_) => {}
+            Selection::None | Selection::Starting(_) | Selection::Items(_) => {}
         }
     }
 

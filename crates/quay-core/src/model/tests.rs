@@ -516,3 +516,36 @@ fn opening_a_terminal_reads_the_spaces_terminal_demos() {
         "{effects:?}"
     );
 }
+
+#[test]
+fn showing_a_repositorys_items_follows_them_until_another_view_shows() {
+    let mut model = model_with(Vec::new());
+    let repository: shoal_ids::repository_ids::RepositoryId = REPOSITORY.parse().unwrap();
+    let effects = model.update(Msg::ShowItems(repository.clone()));
+    let follow = DaemonEffect::FollowOpenItems {
+        repository: repository.clone(),
+    };
+    assert_eq!(daemon(&effects), [follow]);
+    assert!(daemon(&model.update(Msg::ShowItems(repository.clone()))).is_empty());
+    model.update(crate::fixtures::open_items(Vec::new(), Some(NOW), None));
+
+    let effects = model.update(Msg::NewThread(repository.clone()));
+
+    let stop = DaemonEffect::StopOpenItems {
+        repository: repository.clone(),
+    };
+    assert_eq!(daemon(&effects), [stop]);
+    let source = model.replica.source_state(&Source::open_items(&repository));
+    assert!(source.is_some_and(|state| !state.reachable));
+}
+
+#[test]
+fn a_lost_subscription_to_open_items_adds_no_notice_of_its_own() {
+    let mut model = model_with(Vec::new());
+    let repository = REPOSITORY.parse().unwrap();
+    model.update(Msg::SourceLost {
+        source: Source::open_items(&repository),
+        reason: "the daemon closed the connection".into(),
+    });
+    assert!(notices(&model).is_empty());
+}

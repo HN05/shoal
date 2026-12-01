@@ -26,9 +26,10 @@ impl Model {
 
     pub(super) fn lose_source(&mut self, source: Source, reason: String) -> Vec<Effect> {
         // Tell the user once: when a source goes, or when it is first found
-        // unreachable.
+        // unreachable. Another subscription to the daemon goes with the
+        // local one, which tells it.
         let state = self.replica.source_state(&source);
-        if state.is_none_or(|state| state.reachable) {
+        if source.is_local() && state.is_none_or(|state| state.reachable) {
             self.ui.notify("Connection lost", reason, None);
         }
         self.apply_batch(ReplicaBatch::of_loss(source, state.unwrap_or_default()))
@@ -65,7 +66,7 @@ impl Model {
 
     /// Apply `batch`, confirm the writes it shows, and store it when the
     /// client keeps its own replica.
-    fn apply_batch(&mut self, batch: ReplicaBatch) -> Vec<Effect> {
+    pub(super) fn apply_batch(&mut self, batch: ReplicaBatch) -> Vec<Effect> {
         self.replica.apply(&batch);
         self.writes.confirm(&self.replica);
         match self.config.stores_replica {

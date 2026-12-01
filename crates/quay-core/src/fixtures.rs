@@ -11,7 +11,9 @@ use shoal_protocol::{
     space_names::SpaceName,
     subscriptions::{
         Update,
-        records::{ActivityState, AgentActivity, Link, Record, SpaceRecord},
+        records::{
+            ActivityState, AgentActivity, Link, OpenItem, Record, RepositoryItems, SpaceRecord,
+        },
     },
     test_support,
     threads::Thread,
@@ -223,4 +225,52 @@ pub(crate) fn demo(space: &str, name: &str, kind: &str, machine: Option<&str>) -
         "id": "l1", "name": name, "host": "zmx",
     }))
     .unwrap()
+}
+
+/// The open item `number` of [`REPOSITORY`], an issue or a PR, that Shoal
+/// does nothing about.
+pub(crate) fn open_item(kind: &str, number: u64, title: &str) -> OpenItem {
+    let path = match kind {
+        "issue" => "issues",
+        _ => "pull",
+    };
+    serde_json::from_value(json!({
+        "repository_id": REPOSITORY,
+        "item": {
+            "kind": kind,
+            "number": number,
+            "url": format!("https://forge.example/team/shoal/{path}/{number}"),
+            "title": title,
+            "state": "open",
+            "labels": [],
+        },
+        "spaces": [],
+        "queued": [],
+        "blocks": [],
+    }))
+    .unwrap()
+}
+
+/// The subscription to [`REPOSITORY`]'s open items reporting `items`, read
+/// at `read_at` with the latest read's `error`, at [`NOW`].
+pub(crate) fn open_items(items: Vec<OpenItem>, read_at: Option<i64>, error: Option<&str>) -> Msg {
+    let repository = REPOSITORY.parse().unwrap();
+    let mut records = vec![Record::OpenItems(RepositoryItems {
+        repository_id: REPOSITORY.parse().unwrap(),
+        read_at: read_at.map(at),
+        error: error.map(str::to_owned),
+    })];
+    records.extend(
+        items
+            .into_iter()
+            .map(|item| Record::OpenItem(Box::new(item))),
+    );
+    Msg::Records {
+        source: Source::open_items(&repository),
+        update: Update::Snapshot {
+            records,
+            resynced: false,
+        },
+        at: at(NOW),
+    }
 }

@@ -37,6 +37,9 @@ pub struct Project {
     pub toggle: Action,
     /// Drafts a new thread; none for the spaces of no repository.
     pub new_thread: Option<Action>,
+    /// Shows the repository's open issues and PRs; none for the spaces of
+    /// no repository.
+    pub items: Option<Action>,
 }
 
 #[derive(Debug, Clone)]
@@ -114,13 +117,16 @@ fn project(
     collapsible: bool,
 ) -> Project {
     let expanded = !collapsible || !model.ui.collapsed.contains(&key);
-    let new_thread = match &key {
-        ProjectKey::Repository(id) => Some(Action::with_role(
-            "New thread",
-            Msg::NewThread(id.clone()),
-            Role::Primary,
-        )),
-        ProjectKey::NoRepository => None,
+    let (new_thread, items) = match &key {
+        ProjectKey::Repository(id) => (
+            Some(Action::with_role(
+                "New thread",
+                Msg::NewThread(id.clone()),
+                Role::Primary,
+            )),
+            Some(Action::new("Issues and PRs", Msg::ShowItems(id.clone()))),
+        ),
+        ProjectKey::NoRepository => (None, None),
     };
     Project {
         toggle: Action::new(
@@ -132,6 +138,7 @@ fn project(
         name,
         expanded,
         new_thread,
+        items,
     }
 }
 

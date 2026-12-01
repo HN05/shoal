@@ -2,6 +2,7 @@
 //! message to it.
 mod composing;
 mod forwards;
+mod items;
 mod panels;
 mod syncing;
 mod ui;
@@ -65,6 +66,12 @@ impl Model {
     }
 
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
+        let mut effects = self.apply(msg);
+        effects.extend(self.follow_shown_items());
+        effects
+    }
+
+    fn apply(&mut self, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Records { source, update, at } => self.apply_records(source, update, at),
             Msg::SourceLost { source, reason } => self.lose_source(source, reason),
@@ -112,6 +119,10 @@ impl Model {
             }
             Msg::NewThread(repository) => {
                 self.ui.draft_thread(repository);
+                Vec::new()
+            }
+            Msg::ShowItems(repository) => {
+                self.ui.selection = Selection::Items(repository);
                 Vec::new()
             }
             Msg::EditBranch(branch) => {

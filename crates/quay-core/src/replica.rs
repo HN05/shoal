@@ -5,7 +5,7 @@ pub mod store;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Alert,
     approvals::ApprovalRequest,
@@ -13,7 +13,7 @@ use shoal_protocol::{
     model::Repository,
     subscriptions::{
         Update,
-        records::{Link, Record, RecordKey, RecordKind, SpaceRecord},
+        records::{Link, OpenItem, Record, RecordKey, RecordKind, RepositoryItems, SpaceRecord},
     },
     threads::Thread,
     time::UnixTime,
@@ -31,6 +31,16 @@ impl Source {
 
     pub fn new(name: impl Into<String>) -> Self {
         Self(name.into())
+    }
+
+    /// The local daemon's subscription to `repository`'s open items.
+    pub fn open_items(repository: &RepositoryId) -> Self {
+        Self(format!("open_items/{repository}"))
+    }
+
+    /// Whether it is the local daemon's subscription to its topics.
+    pub fn is_local(&self) -> bool {
+        *self == Self::local()
     }
 
     pub fn as_str(&self) -> &str {
@@ -248,6 +258,31 @@ impl Replica {
                 Record::Approval(approval) => Some(approval.as_ref()),
                 _ => None,
             })
+    }
+
+    /// When `repository`'s open items were read, while they are known.
+    pub fn repository_items(&self, repository: &RepositoryId) -> Option<&RepositoryItems> {
+        let key = RecordKey {
+            kind: RecordKind::OpenItems,
+            id: repository.to_string(),
+        };
+        match &self.records.get(&key)?.record {
+            Record::OpenItems(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// The open issues and PRs of `repository` that are known.
+    pub fn open_items_of<'a>(
+        &'a self,
+        repository: &'a RepositoryId,
+    ) -> impl Iterator<Item = &'a OpenItem> {
+        self.of_kind(RecordKind::OpenItem)
+            .filter_map(|record| match record {
+                Record::OpenItem(item) => Some(item.as_ref()),
+                _ => None,
+            })
+            .filter(move |item| item.repository_id == *repository)
     }
 
     pub fn alerts(&self) -> impl Iterator<Item = &Alert> {
