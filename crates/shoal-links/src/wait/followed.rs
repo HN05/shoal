@@ -75,6 +75,17 @@ pub fn watches_open_pr(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> 
     Ok(!open_prs(db, id)?.is_empty())
 }
 
+/// Whether the space links a CI run that no poll has seen finish, so its
+/// result is still to come.
+pub fn watches_unfinished_run(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
+    for url in linked_runs(db, id)? {
+        if observed_item(db, id, url.url())?.is_none_or(|snapshot| !snapshot.run_finished()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The PRs the workspace watches that no poll has seen merged or closed.
 fn open_prs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let mut open = Vec::new();

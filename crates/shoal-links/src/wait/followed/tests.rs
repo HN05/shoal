@@ -3,7 +3,7 @@ use shoal_forge::updates::Snapshot;
 use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
-use super::conflict_reported;
+use super::{conflict_reported, watches_unfinished_run};
 use crate::wait::background::save_observation;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
@@ -48,4 +48,60 @@ async fn an_open_prs_reported_conflict_counts_at_its_head() {
 async fn the_last_report_of_a_poll_that_saw_the_pr_close_no_longer_counts() {
     let reads = vec![("closed", conflicting(SnapshotState::Closed))];
     assert!(!reported(reads).await);
+}
+
+const RUN: &str = "https://forge.example/team/repo/actions/runs/7";
+
+/// A poll's read of the run in `state`.
+fn run(state: SnapshotState) -> Snapshot {
+    let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
+    serde_json::from_value::<Snapshot>(record)
+        .unwrap()
+        .with_state(Some(state))
+}
+
+/// Whether a space that links `RUN`, when `linked`, as the poll last read
+/// it, if it did, watches an unfinished run.
+async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    store
+        .write(move |tx| {
+            let space = "space".into();
+            shoal_store::test_support::seeds::bare_space(tx, &space)?;
+            if linked {
+                tx.execute(
+                    "INSERT INTO space_items(space_id,relation,kind,url) VALUES (?1,'related','ci',?2)",
+                    rusqlite::params![space, RUN],
+                )?;
+            }
+            if let Some(read) = &read {
+                save_observation(tx, &space, RUN, read)?;
+            }
+            watches_unfinished_run(tx, &space)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_space_without_runs_watches_no_unfinished_run() {
+    assert!(!unfinished(false, None).await);
+}
+
+#[tokio::test]
+async fn a_run_no_poll_read_yet_is_unfinished() {
+    assert!(unfinished(true, None).await);
+}
+
+#[tokio::test]
+async fn a_running_run_is_unfinished() {
+    assert!(unfinished(true, Some(run(SnapshotState::Running))).await);
+}
+
+#[tokio::test]
+async fn a_failed_run_is_finished() {
+    assert!(!unfinished(true, Some(run(SnapshotState::Failed))).await);
 }
