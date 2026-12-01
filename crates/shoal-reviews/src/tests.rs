@@ -641,7 +641,7 @@ async fn removing_the_workspace_stops_an_answer_being_made() {
 }
 
 #[tokio::test]
-async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
+async fn an_answer_that_cannot_be_posted_is_not_asked_for_again_after_a_restart() {
     // Asked to answer, it exits without posting; else it reviews.
     let script = "case \"$1\" in *'post your reply once'*) ;;\n*) {write};; esac";
     let fixture = fixture(&[("fake", script)], "agent = 'fake'").await;
@@ -661,24 +661,32 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again() {
             "The reviewer exited without answering.".to_owned()
         )]
     );
-    // The post still waits, but the reviewer ran for it.
-    let awaited = (fixture.reviews.store)
-        .write({
-            let records = fixture.records.clone();
-            move |db| crate::daemon::ThreadRecords::awaiting_answers(&*records, db)
+    // The post still waits, but the reviewer ran for it, which the store
+    // keeps across a restart.
+    let reopened =
+        shoal_store::test_support::unsynced_store(fixture.root.path().join("state.sqlite3"))
+            .await
+            .unwrap();
+    let records = fixture.records.clone();
+    let (awaited, unanswered) = reopened
+        .write(move |tx| {
+            let awaited = crate::daemon::ThreadRecords::awaiting_answers(&*records, tx)?;
+            Ok((awaited, crate::answer::answered::pending(tx, &*records)?))
         })
         .await
         .unwrap();
-    assert_eq!(awaited.len(), 1);
-    assert!(fixture.reviews.unanswered(&awaited).is_empty());
+    assert_eq!((awaited.len(), unanswered), (1, Vec::new()));
     // The holder's next post waits for an answer again.
     fixture.records.post_as_holder(thread.number, "Still?");
     let records = fixture.records.clone();
-    let awaited = (fixture.reviews.store)
-        .write(move |db| crate::daemon::ThreadRecords::awaiting_answers(&*records, db))
+    let (awaited, unanswered) = reopened
+        .write(move |tx| {
+            let awaited = crate::daemon::ThreadRecords::awaiting_answers(&*records, tx)?;
+            Ok((awaited, crate::answer::answered::pending(tx, &*records)?))
+        })
         .await
         .unwrap();
-    assert_eq!(fixture.reviews.unanswered(&awaited), awaited);
+    assert_eq!(unanswered, awaited);
 }
 
 #[tokio::test]

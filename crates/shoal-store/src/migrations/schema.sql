@@ -1376,6 +1376,11 @@ CREATE TABLE hub_dark_tried (
     PRIMARY KEY (member_id, space_id)
 );
 
+CREATE TABLE review_answered_posts (
+    post_id INTEGER PRIMARY KEY,
+    thread_id INTEGER NOT NULL
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);

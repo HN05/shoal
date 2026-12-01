@@ -21,6 +21,8 @@ use crate::{
     store,
 };
 
+pub(crate) mod answered;
+
 impl Reviews {
     /// Wake the scheduler for a post in a finding's thread, which may now
     /// wait for the reviewer's answer.
@@ -28,24 +30,15 @@ impl Reviews {
         self.queued.notify_one();
     }
 
-    /// Of the posts in findings' threads that wait for an answer,
-    /// `awaited`, those the reviewer has not run for, forgetting those that
-    /// no longer wait.
-    pub(crate) fn unanswered(&self, awaited: &[AwaitedPost]) -> Vec<AwaitedPost> {
-        let mut answered = self.answered.lock().unwrap();
-        answered.retain(|post| awaited.contains(post));
-        (awaited.iter())
-            .filter(|post| !answered.contains(post))
-            .copied()
-            .collect()
-    }
-
     /// Have the reviewer answer the post `awaited` in its thread, or post
     /// why it gave no answer there, running once for it whatever comes of
     /// it, as a thread too long for another post stays waiting. Its end,
     /// after that post, wakes what waits for the place its run held.
     pub(crate) async fn answer(&self, daemon: &dyn Daemon, awaited: AwaitedPost) {
-        self.answered.lock().unwrap().insert(awaited);
+        let recorded = (self.store).write(move |tx| answered::record(tx, awaited));
+        if let Err(error) = recorded.await {
+            log!("answering thread {}: {error:#}", awaited.thread);
+        }
         if let Some(unanswered) = self.answer_once(daemon, awaited).await {
             post_why(daemon, unanswered).await;
         }

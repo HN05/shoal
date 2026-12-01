@@ -78,7 +78,9 @@ under a scope that ends with the run and posts only there. A run that posts
 nothing fails as a review's run does, and Shoal posts why.
 
 Shoal reads from the thread's posts whether it waits for an answer. So a
-pending question outlives a daemon restart.
+pending question outlives a daemon restart. The reviewer runs once for each
+post, whatever comes of it. The store keeps the posts it ran for, so a
+restart does not run it again for a post it could not answer.
 
 ### False positives belong to the repository
 

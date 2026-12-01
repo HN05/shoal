@@ -7,6 +7,7 @@ use tokio::task::JoinSet;
 
 use crate::{
     Reviews,
+    answer::answered,
     daemon::{AwaitedPost, Daemon},
     log,
     reviews::ReviewId,
@@ -71,10 +72,9 @@ enum Job {
 /// an answer the reviewer has not yet run for.
 async fn waiting(reviews: &Reviews) -> Result<Vec<Job>> {
     let records = reviews.records.clone();
-    let (queued, awaited) = (reviews.store)
-        .read(move |db| Ok((store::queued(db)?, records.threads().awaiting_answers(db)?)))
+    let (queued, unanswered) = (reviews.store)
+        .write(move |tx| Ok((store::queued(tx)?, answered::pending(tx, &*records)?)))
         .await?;
-    let unanswered = reviews.unanswered(&awaited);
     let queued = queued.into_iter().map(Job::Review);
     Ok(queued
         .chain(unanswered.into_iter().map(Job::Answer))
