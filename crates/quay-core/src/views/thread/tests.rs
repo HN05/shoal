@@ -5,8 +5,8 @@ use super::{Author, PlanStep, Request, StepState, ThreadView, plan};
 use crate::{
     Msg,
     fixtures::{
-        NOW, REPOSITORY, approval, issue_proposal, message, model_with, post, space, thread,
-        workspace,
+        NOW, REPOSITORY, approval, changed, issue_proposal, message, model_with, post, space,
+        thread, workspace,
     },
     model::Model,
     views::Main,
@@ -247,28 +247,43 @@ fn an_approved_push_shows_while_it_runs_and_offers_its_decision_again_if_it_fail
         space(workspace("w1", 1, "fix", 0)),
         Record::Approval(Box::new(request.clone())),
     ]);
-    let approve = |model: &Model| match &thread_view(model).requests[..] {
+    let card = |model: &Model| match &thread_view(model).requests[..] {
         [Request::Approval(card)] => card.clone(),
         requests => panic!("expected one approval: {requests:?}"),
     };
-    model.update(approve(&model).actions[0].msg.clone());
-    let id = model.writes().pending().next().unwrap().id;
-    model.update(Msg::WriteAccepted {
-        id,
-        accepted: crate::writes::Accepted::default(),
-    });
     let mut pushing = request.clone();
     pushing.operation = Some("push-1".to_owned());
-    model.update(crate::fixtures::changed(Record::Approval(Box::new(
-        pushing,
-    ))));
-    assert_eq!(model.writes().pending().count(), 0);
-    let card = approve(&model);
-    assert!(card.running && card.actions.is_empty());
+    model.update(changed(Record::Approval(Box::new(pushing))));
+    let running = card(&model);
+    assert!(running.running && running.actions.is_empty());
     // The push failed: the request waits for another approval.
-    model.update(crate::fixtures::changed(Record::Approval(Box::new(
-        request,
-    ))));
-    let card = approve(&model);
-    assert!(!card.running && card.actions.len() == 2);
+    model.update(changed(Record::Approval(Box::new(request))));
+    let again = card(&model);
+    assert!(!again.running && again.actions.len() == 2);
+}
+
+#[test]
+fn a_decision_the_daemon_started_settles_though_no_update_showed_it_running() {
+    let request = approval("w1", 1, 2);
+    let mut model = selected(vec![
+        space(workspace("w1", 1, "fix", 0)),
+        Record::Approval(Box::new(request.clone())),
+    ]);
+    let [Request::Approval(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one approval");
+    };
+    model.update(card.actions[0].msg.clone());
+    let id = model.writes().pending().next().unwrap().id;
+    let accepted = crate::writes::Accepted {
+        started: true,
+        ..crate::writes::Accepted::default()
+    };
+    model.update(Msg::WriteAccepted { id, accepted });
+    // The push failed before any update showed it running.
+    model.update(changed(Record::Approval(Box::new(request))));
+    assert_eq!(model.writes().pending().count(), 0);
+    let [Request::Approval(card)] = &thread_view(&model).requests[..] else {
+        panic!("expected one approval");
+    };
+    assert_eq!(card.actions.len(), 2);
 }

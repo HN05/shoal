@@ -150,6 +150,7 @@ fn an_accepted_start_selects_the_space_it_created() {
     };
     let accepted = Accepted {
         created: Some("w9".into()),
+        ..Accepted::default()
     };
     model.update(Msg::WriteAccepted { id, accepted });
     assert_eq!(model.ui.selection, Selection::Space("w9".into()));
@@ -362,6 +363,7 @@ fn an_accepted_start_shows_the_new_space_in_the_open_drawer_and_panel() {
     let id = model.writes.pending().next().unwrap().id;
     let accepted = Accepted {
         created: Some("w9".into()),
+        ..Accepted::default()
     };
     let effects = model.update(Msg::WriteAccepted { id, accepted });
     let new_agent = TerminalTarget::Agent { space: "w9".into() };

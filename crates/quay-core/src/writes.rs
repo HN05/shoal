@@ -93,6 +93,10 @@ pub struct Start {
 pub struct Accepted {
     /// The space a start created.
     pub created: Option<SpaceId>,
+    /// Whether the daemon started what a decision approved, such as a push.
+    /// The request then stays pending until it ends, and again if it fails,
+    /// for the user to approve once more.
+    pub started: bool,
 }
 
 /// A write that no subscription has confirmed yet.
@@ -127,13 +131,14 @@ impl Pending {
                         && post.post.text == *text
                 })
             }
-            // An approved push stays pending while the daemon pushes, with
-            // its operation recorded, and again, without one, if it fails.
-            Write::Decide { shown, .. } => !replica.approvals().any(|request| {
-                shown.is(request)
-                    && request.status == DecisionStatus::Pending
-                    && request.operation.is_none()
-            }),
+            // A request whose approved push runs stays pending, and again if
+            // the push fails: the daemon's answer settles the decision.
+            Write::Decide { shown, .. } => {
+                accepted.started
+                    || !(replica.approvals()).any(|request| {
+                        shown.is(request) && request.status == DecisionStatus::Pending
+                    })
+            }
             // Its alert lasts only until the agent reads it, which can come
             // before any subscription reports it.
             Write::Message { .. } => true,

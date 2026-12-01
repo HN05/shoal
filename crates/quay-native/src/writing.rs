@@ -58,7 +58,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
         Write::Decide { shown, approve } => {
             let (number, shown) = (shown.number(), Box::new(shown.request().clone()));
             let details = ProposalDecision::default();
-            approvals::decide(
+            let decided = approvals::decide(
                 connector,
                 number,
                 approve,
@@ -67,6 +67,10 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
                 BTreeMap::new(),
             )
             .await?;
+            return Ok(Accepted {
+                started: decided.operation.is_some(),
+                ..Accepted::default()
+            });
         }
         Write::Message { space, text } => {
             let to = AlertTarget::Space {
@@ -85,6 +89,7 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
             let launched = launches::launch(connector, launch(start)).await?;
             return Ok(Accepted {
                 created: Some(launched.space.id),
+                ..Accepted::default()
             });
         }
     }

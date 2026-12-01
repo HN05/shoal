@@ -156,6 +156,7 @@ fn a_start_is_confirmed_once_the_space_it_created_arrives() {
     assert_eq!(pending_after(&mut writes, vec![space(created.clone())]), 1);
     let accepted = Accepted {
         created: Some(created.space.id.clone()),
+        ..Accepted::default()
     };
     writes.accept(id, accepted, &replica(Vec::new()));
     assert_eq!(writes.starts().count(), 1);
