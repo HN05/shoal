@@ -14,3 +14,9 @@ fn only_a_scoped_caller_waits_for_a_lease_that_requires_approval() {
     assert!(!USER.needs_approval(true));
     assert!(!USER.needs_approval(false));
 }
+
+#[test]
+fn a_scoped_caller_acts_as_an_agent_and_the_user_as_the_user() {
+    assert_eq!(Some(&agent()).actor(), Actor::Agent);
+    assert_eq!(USER.actor(), Actor::User);
+}

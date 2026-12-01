@@ -6,7 +6,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use shoal_core::config::Effective;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     conventions,
     items::{
@@ -27,12 +27,12 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     config::permissions::{Opening, OtherRepositories, Permissions},
     links::OpenOutcome,
-    model::{Actor, Space},
+    model::Space,
     protocol::{ItemContext, RepoTarget},
 };
 
 use super::{OpenOutcomeExt, Proposer, proposer};
-use crate::{Links, daemon::Daemon, forges, issue::assignees::AssignerOf, space::LinkSpace};
+use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
 
 /// Why `--link` is refused outside a workspace or chat.
 const LINK_NEEDS_SPACE: &str =
@@ -153,10 +153,7 @@ impl Links {
                     .cited("issue_other_repositories")
             );
         }
-        let account = match caller {
-            Some(_) => self.forges.agent_account(),
-            None => self.forges.user_account(),
-        };
+        let account = self.forges.account(caller.actor());
         let Created { item, unfinished } =
             (destination.forge).create_issue(&account, &issue).await?;
         Ok(OpenOutcome::opened(Opened {
@@ -237,7 +234,7 @@ impl Links {
     ) -> Result<OpenOutcome> {
         let (linked, kept) = match space.keeps_links() {
             true => {
-                let assigner = Actor::of(caller);
+                let assigner = caller.actor();
                 (self.keep_created(daemon, &space.id, ItemKind::Issue, &item, link, assigner))
                     .await?
             }

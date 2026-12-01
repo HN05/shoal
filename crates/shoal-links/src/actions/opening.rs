@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     conventions,
     items::{attach::AttachRequests, create::CreateRequests, item::ItemRequests},
@@ -18,14 +18,11 @@ use shoal_forge_types::{
     },
 };
 use shoal_protocol::{
-    config::permissions::Opening,
-    links::OpenOutcome,
-    model::{Actor, Workspace},
-    space_names::SpaceSelector,
+    config::permissions::Opening, links::OpenOutcome, model::Workspace, space_names::SpaceSelector,
 };
 
 use super::{OpenOutcomeExt, ensure_branch_head, head_repository, proposer};
-use crate::{Links, daemon::Daemon, issue::assignees::AssignerOf};
+use crate::{Links, daemon::Daemon};
 
 impl Links {
     /// Link the open PR of the workspace's branch, or open one as its agent
@@ -116,7 +113,7 @@ impl Links {
                 ItemKind::Pr,
                 &item,
                 true,
-                Actor::of(caller),
+                caller.actor(),
             ))
             .await?
         } else {

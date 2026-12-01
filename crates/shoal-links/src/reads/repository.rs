@@ -1,6 +1,6 @@
 //! What a repository's forge offers.
 use anyhow::Result;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     capability::CapabilityRequests, conventions::labels::LabelRequests,
     items::reaction::allowed::AllowedReactionRequests,
@@ -24,7 +24,7 @@ impl Links {
     ) -> Result<Capabilities> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge
-            .server_capabilities(&self.forges.read_account(caller))
+            .server_capabilities(&self.forges.account(caller.actor()))
             .await
     }
 
@@ -37,7 +37,7 @@ impl Links {
     ) -> Result<AllowedReactions> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge
-            .allowed_reactions(&self.forges.read_account(caller))
+            .allowed_reactions(&self.forges.account(caller.actor()))
             .await
     }
 
@@ -48,6 +48,6 @@ impl Links {
         caller: Option<&Caller>,
     ) -> Result<Vec<Label>> {
         let forge = self.read_forge(daemon, target, caller).await?;
-        forge.labels(&self.forges.read_account(caller)).await
+        forge.labels(&self.forges.account(caller.actor())).await
     }
 }

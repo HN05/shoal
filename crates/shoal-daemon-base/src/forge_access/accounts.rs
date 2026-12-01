@@ -4,7 +4,7 @@ use shoal_core::config::forges::{Forges, Whose};
 use shoal_forge::transport::account::Account;
 
 use super::ForgeAccess;
-use crate::callers::Caller;
+use crate::model::Actor;
 
 /// What names the account of the user's own tokens, `forges` sets, in
 /// forge memories.
@@ -53,12 +53,12 @@ impl ForgeAccess {
             .naming_missing(Whose::Review.missing())
     }
 
-    /// The account `caller`'s read goes out as: the agent account for a
-    /// scoped caller and the user's own logins for the user.
-    pub fn read_account(&self, caller: Option<&Caller>) -> Account {
-        match caller {
-            Some(_) => self.agent_account(),
-            None => self.user_account(),
+    /// The account `actor` acts as: the agent account for an agent and
+    /// the user's own logins for the user.
+    pub fn account(&self, actor: Actor) -> Account {
+        match actor {
+            Actor::Agent => self.agent_account(),
+            Actor::User => self.user_account(),
         }
     }
 }

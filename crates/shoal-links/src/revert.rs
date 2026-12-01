@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     conventions,
     items::revert::{NewRevert, RevertRequests, revert_options},
@@ -14,11 +14,10 @@ use shoal_forge_types::items::{
 use shoal_protocol::{
     config::permissions::{Opening, Pushes},
     links::OpenOutcome,
-    model::Actor,
     space_names::SpaceSelector,
 };
 
-use crate::{Links, actions::OpenOutcomeExt, daemon::Daemon, forges, issue::assignees::AssignerOf};
+use crate::{Links, actions::OpenOutcomeExt, daemon::Daemon, forges};
 
 impl Links {
     /// Have the forge open the revert of the merged PR `input` names, or of
@@ -86,7 +85,7 @@ impl Links {
                 ItemKind::Pr,
                 &created.item,
                 false,
-                Actor::of(caller),
+                caller.actor(),
             )
             .await?;
         let checked = conventions::warnings(

@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::Result;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use shoal_core::git;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     branches::BranchRequests, repo::default_branch::DefaultBranchRequests,
     transport::account::Account,
@@ -64,7 +64,7 @@ impl Links {
     }
 
     /// The branches on the forge of the `target` repository, read for
-    /// `access` as [`Self::read_account`] chooses.
+    /// `access` as the account `caller` acts as.
     pub async fn read_branches(
         &self,
         daemon: &dyn Daemon,
@@ -74,7 +74,7 @@ impl Links {
     ) -> Result<ReadBranches> {
         let target = (self.forge_target(daemon, target, None, access, caller)).await?;
         let checkout = target_checkout(daemon, &target).await?;
-        let (forge, account) = (target.into_forge()?, self.forges.read_account(caller));
+        let (forge, account) = (target.into_forge()?, self.forges.account(caller.actor()));
         let (branches, pulls, default) = tokio::try_join!(
             forge.branches(&account),
             forge.open_pulls(&account),

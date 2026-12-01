@@ -4,7 +4,6 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
-    callers::Caller,
     claims::{Claim, ClaimKind, Wanted},
     log,
 };
@@ -19,21 +18,6 @@ use shoal_protocol::model::{Actor, IssueAssignee};
 use shoal_store::Write;
 
 use crate::{Links, wait::changes::record_shoal_change};
-
-/// Who a caller assigns an issue to a space as.
-pub trait AssignerOf {
-    /// An agent for a scoped `caller`, else the user.
-    fn of(caller: Option<&Caller>) -> Self;
-}
-
-impl AssignerOf for Actor {
-    fn of(caller: Option<&Caller>) -> Self {
-        match caller {
-            Some(_) => Self::Agent,
-            None => Self::User,
-        }
-    }
-}
 
 /// The login a space stood for among an issue's assignees, until it
 /// dropped the issue's link.

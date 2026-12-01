@@ -1,6 +1,10 @@
 //! Approving the CI runs a forge holds for approval.
 use anyhow::{Context, Result};
-use shoal_daemon_base::{callers::Caller, events, permitted_actions::Action};
+use shoal_daemon_base::{
+    callers::{Caller, Requester},
+    events,
+    permitted_actions::Action,
+};
 use shoal_forge::{ci::approval::ApprovalRequests, transport::account::Account};
 use shoal_forge_types::{
     ci::approval::RunsApproved,
@@ -41,11 +45,7 @@ impl Links {
         let workspace = target.own_place().and_then(Place::workspace);
         let workspace = workspace.as_ref();
         let forge = target.forge()?;
-        // A scoped caller approves as the agent account.
-        let account = match caller {
-            Some(_) => self.forges.agent_account(),
-            None => self.forges.user_account(),
-        };
+        let account = self.forges.account(caller.actor());
         let approved = match run {
             Some(input) => {
                 let run = ItemRef::in_repository(forge, LinkKind::Ci, &input)?;

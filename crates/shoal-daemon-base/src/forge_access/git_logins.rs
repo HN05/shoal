@@ -6,7 +6,11 @@ use shoal_forge::transport::backend::SignIn;
 use shoal_protocol::agents::GitCredential;
 
 use super::ForgeAccess;
-use crate::{callers::Caller, config::forges::Whose};
+use crate::{
+    callers::{Caller, Requester},
+    config::forges::Whose,
+    model::Actor,
+};
 
 impl ForgeAccess {
     /// The agent token `[machine.forges]` sets for `host`, as Git names it,
@@ -21,7 +25,8 @@ impl ForgeAccess {
     ) -> Result<Option<GitCredential>> {
         let config = self.config.current();
         let forges = &config.machine.forges;
-        let Some(host) = forges.agent_token_host(host).filter(|_| caller.is_some()) else {
+        let agent = caller.actor() == Actor::Agent;
+        let Some(host) = forges.agent_token_host(host).filter(|_| agent) else {
             return Ok(None);
         };
         let username = self.host_type(host, "https").await?.kind().git_username();

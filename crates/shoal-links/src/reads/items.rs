@@ -1,7 +1,7 @@
 //! Reads of single issues and PRs, and of what a selection or a bare number
 //! names.
 use anyhow::{Context, Result};
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     RepoRequests,
     capability::CapabilityRequests,
@@ -52,7 +52,7 @@ impl Links {
         elsewhere: bool,
         caller: Option<&Caller>,
     ) -> Result<Selected> {
-        let account = self.forges.read_account(caller);
+        let account = self.forges.account(caller.actor());
         let target = (self.selection_target(daemon, target, selection, elsewhere, caller)).await?;
         let items =
             (self.target_selection(daemon, &target, selection, elsewhere, &account)).await?;
@@ -110,7 +110,7 @@ impl Links {
         number: u64,
         caller: Option<&Caller>,
     ) -> Result<LinkKind> {
-        let account = self.forges.read_account(caller);
+        let account = self.forges.account(caller.actor());
         let target = (self.forge_target(daemon, target, None, Access::Read, caller)).await?;
         match target.own_place().and_then(Place::space) {
             Some(space) => self.space_number_kind(space, number, &account).await,
@@ -148,7 +148,7 @@ impl Links {
         let forge = self.context_forge(daemon, context).await?;
         let issue = ItemRef::in_repository(&forge, LinkKind::Issue, item)?;
         forge
-            .read_issue(&self.forges.read_account(caller), &issue, closed)
+            .read_issue(&self.forges.account(caller.actor()), &issue, closed)
             .await
     }
 
@@ -163,7 +163,7 @@ impl Links {
     ) -> Result<Vec<Blocker>> {
         let forge = self.context_forge(daemon, context).await?;
         let issue = ItemRef::in_repository(&forge, LinkKind::Issue, item)?;
-        let account = self.forges.read_account(caller);
+        let account = self.forges.account(caller.actor());
         let blockers = forge.open_issue_blockers(&account, issue.issue()?).await?;
         Ok((blockers.into_iter())
             .map(|issue| Blocker::Issue(issue.into()))
@@ -182,7 +182,7 @@ impl Links {
         let forge = self.context_forge(daemon, context).await?;
         let pull = ItemRef::in_repository(&forge, LinkKind::Pr, item)?;
         forge
-            .pull_request(&self.forges.read_account(caller), &pull)
+            .pull_request(&self.forges.account(caller.actor()), &pull)
             .await
     }
 
@@ -199,7 +199,7 @@ impl Links {
         let (target, pull) = read.await?;
         let forge = target.forge()?;
         forge
-            .reviewers(&self.forges.read_account(caller), pull.pull()?)
+            .reviewers(&self.forges.account(caller.actor()), pull.pull()?)
             .await
     }
 
@@ -219,7 +219,7 @@ impl Links {
         let forge = target.forge()?;
         forge.require(Capability::ResolveThreads)?;
         forge
-            .thread(&self.forges.read_account(caller), pull.pull()?, comment)
+            .thread(&self.forges.account(caller.actor()), pull.pull()?, comment)
             .await
     }
 }

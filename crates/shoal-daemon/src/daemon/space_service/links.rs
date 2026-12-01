@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::callers::Requester;
 use shoal_forge::transport::account::Account;
 use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
@@ -13,10 +14,10 @@ use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_forge_types::{ForgeRepo, PullRequest};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_links::issue::{Assignment, Sharing, assignees::AssignerOf};
+use shoal_links::issue::{Assignment, Sharing};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{
-    Actor, MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks, WorkspaceRef,
+    MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks, WorkspaceRef,
 };
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::{ItemContext, RepoTarget};
@@ -231,7 +232,7 @@ impl shoal_spaces::daemon::Links for Manager {
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         let assignment = Assignment {
             title,
-            assigner: Actor::of(caller),
+            assigner: caller.actor(),
             sharing: Sharing::Asked(claim),
         };
         Box::pin(self.links.set_issue(self, selector, input, assignment))

@@ -17,7 +17,7 @@ use crate::{
     model::{EventCause, Space, SpaceRef, Workspace},
     scope::Caller,
 };
-use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::{callers::Requester, claims::Claim};
 
 impl Spaces {
     /// Restacks every workspace built on the target's branch onto where its
@@ -31,7 +31,7 @@ impl Spaces {
         folded: &Folded,
         caller: Option<&Caller>,
     ) -> Result<Vec<SpaceRef>> {
-        let account = self.forges.read_account(caller);
+        let account = self.forges.account(caller.actor());
         // Base changes claim these items, so the stack stays as planned.
         let _claim = self.claim_stack_items(parties).await?;
         let children = self.children(&parties.target.id).await?;

@@ -2,7 +2,7 @@
 use anyhow::{Result, bail, ensure};
 use shoal_daemon_base::forge_access::ForgeAccess;
 
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::transport::account::Account;
 use shoal_forge_types::{
     ForgeRepo,
@@ -148,7 +148,7 @@ impl Links {
     /// change, which only the user makes there.
     pub fn elsewhere_account(&self, access: Access, caller: Option<&Caller>) -> Account {
         match access {
-            Access::Read => self.forges.read_account(caller),
+            Access::Read => self.forges.account(caller.actor()),
             Access::Change => self.forges.user_account(),
         }
     }

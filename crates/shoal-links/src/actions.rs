@@ -7,7 +7,11 @@ mod opening;
 
 use anyhow::{Context, Result};
 use shoal_core::config::Effective;
-use shoal_daemon_base::{callers::Caller, claims::Claim, events};
+use shoal_daemon_base::{
+    callers::{Caller, Requester},
+    claims::Claim,
+    events,
+};
 use shoal_forge::{
     conventions,
     items::{
@@ -31,7 +35,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     agent::Agent,
     links::OpenOutcome,
-    model::{ReviewMark, Workspace},
+    model::{Actor, ReviewMark, Workspace},
     protocol::RepoTarget,
 };
 use shoal_refs::BranchName;
@@ -126,10 +130,10 @@ impl Links {
         caller: Option<&Caller>,
     ) -> Result<Item> {
         let (number, url) = (item.number().get(), item.to_string());
-        let account = match caller {
-            None if users_decision(&action) => self.forges.user_account(),
-            Some(_) if has_verdict(&action) => self.forges.review_account(),
-            _ => self.forges.agent_account(),
+        let account = match caller.actor() {
+            Actor::User if users_decision(&action) => self.forges.user_account(),
+            Actor::Agent if has_verdict(&action) => self.forges.review_account(),
+            Actor::User | Actor::Agent => self.forges.agent_account(),
         };
         // Held from before the change, so a poll that observes it records
         // it after the cursors that take it as the space's own know it.

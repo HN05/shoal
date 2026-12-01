@@ -1,6 +1,6 @@
 //! The issues and PRs `shoal view` shows, with the logs of failed checks.
 use anyhow::Result;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_forge::{
     activity::view::ViewRequests, ci::checks::CheckRequests, transport::account::Account,
@@ -15,7 +15,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    model::SelectedItem,
+    model::{Actor, SelectedItem},
     protocol::{ItemContext, RepoTarget},
     views::{IssueWorkers, Viewed},
 };
@@ -37,7 +37,7 @@ impl Links {
         comments: bool,
         caller: Option<&Caller>,
     ) -> Result<Viewed> {
-        let account = self.forges.read_account(caller);
+        let account = self.forges.account(caller.actor());
         let viewer = viewing_space(daemon, target, caller).await?;
         let target = (self.selection_target(daemon, target, selection, true, caller)).await?;
         let items = (self.view_selection(daemon, &target, selection, &account)).await?;
@@ -75,7 +75,7 @@ impl Links {
     /// a scoped caller and the user's without one of its own.
     fn log_account(&self, forge: &ForgeRepo, caller: Option<&Caller>) -> Option<Account> {
         let forges = &self.config.current().machine.forges;
-        let own_token = caller.is_none() && forges.has_agent_token(&forge.host);
+        let own_token = caller.actor() == Actor::User && forges.has_agent_token(&forge.host);
         own_token.then(|| self.forges.agent_account())
     }
 

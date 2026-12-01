@@ -14,8 +14,8 @@ use crate::{
     reviews::{Author, Review, ReviewId, ReviewState, ReviewTarget},
     store,
 };
-use shoal_daemon_base::callers::Caller;
-use shoal_protocol::{model::Actor, space_names::SpaceSelector};
+use shoal_daemon_base::callers::{Caller, Requester};
+use shoal_protocol::space_names::SpaceSelector;
 
 /// What a gate guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,7 +162,7 @@ impl Gate {
             Self::Ready => settings.review.require_for_ready,
             Self::Merge => settings.review.require_for_merge,
         };
-        required.holds(requester(caller))
+        required.holds(caller.actor())
     }
 
     fn command(self) -> &'static str {
@@ -190,14 +190,6 @@ async fn gate_settings(
                 .await
         }
         Gate::Pr | Gate::Ready => daemon.settings().settings(workspace).await,
-    }
-}
-
-/// Who `caller` stands for: an agent when scoped, else the user.
-fn requester(caller: Option<&Caller>) -> Actor {
-    match caller {
-        Some(_) => Actor::Agent,
-        None => Actor::User,
     }
 }
 

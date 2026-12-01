@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail, ensure};
 use shoal_core::refusal::{Reason, Refusal};
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::items::item::ItemRequests;
 use shoal_forge_types::items::{
     link::{ItemKind, LinkKind},
@@ -13,7 +13,7 @@ use shoal_forge_types::items::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::{Linked, Unlinked, issue::Claim, pr::Action},
-    model::{Actor, LinkedItem, Relation},
+    model::{LinkedItem, Relation},
     space_names::SpaceSelector,
 };
 
@@ -21,7 +21,7 @@ use crate::{
     Links,
     daemon::Daemon,
     forges,
-    issue::{Assignment, Sharing, assignees::AssignerOf},
+    issue::{Assignment, Sharing},
     space::LinkSpace,
 };
 
@@ -78,7 +78,7 @@ impl Links {
             (Relation::Assigned, LinkKind::Issue) => {
                 let assignment = Assignment {
                     title,
-                    assigner: Actor::of(caller),
+                    assigner: caller.actor(),
                     sharing: Sharing::Asked(claim),
                 };
                 return self.set_issue(daemon, selector, input, assignment).await;
@@ -118,7 +118,7 @@ impl Links {
             let context = self.link_space(daemon, selector).await?.item_context();
             let forge = self.context_forge(daemon, &context).await?;
             let item = ItemRef::in_repository(&forge, kind.into(), input)?;
-            let account = self.forges.read_account(caller);
+            let account = self.forges.account(caller.actor());
             let current = forge.read(&account, kind, item.number().get()).await?;
             anyhow::Ok(current.item.title)
         };

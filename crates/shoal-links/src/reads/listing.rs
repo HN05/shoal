@@ -1,6 +1,6 @@
 //! Listing the issues and PRs of a repository.
 use anyhow::Result;
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::items::list::ListRequests;
 use shoal_forge_types::items::{item::Item, link::ItemKind, list::Search};
 use shoal_protocol::protocol::RepoTarget;
@@ -21,7 +21,7 @@ impl Links {
     ) -> Result<Vec<Item>> {
         let forge = self.read_forge(daemon, target, caller).await?;
         forge
-            .list(&self.forges.read_account(caller), kind, search)
+            .list(&self.forges.account(caller.actor()), kind, search)
             .await
     }
 }

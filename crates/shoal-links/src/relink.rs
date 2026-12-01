@@ -2,7 +2,7 @@
 //! besides its PRs, which the caller links.
 use std::sync::Arc;
 
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -14,7 +14,7 @@ use shoal_protocol::{
 use crate::{
     Links,
     daemon::Daemon,
-    issue::{Assignment, Sharing, assignees::AssignerOf},
+    issue::{Assignment, Sharing},
 };
 
 impl Links {
@@ -31,15 +31,16 @@ impl Links {
         caller: Option<&Caller>,
     ) -> Vec<String> {
         let mut warnings = Vec::new();
-        let carried = match caller {
-            Some(_) => &[][..],
-            None => &links.assignees[..],
+        let actor = caller.actor();
+        let carried = match actor {
+            Actor::Agent => &[][..],
+            Actor::User => &links.assignees[..],
         };
         for issue in &links.issues {
             let (selector, input) = (SpaceSelector::id(id), issue.url.clone().into());
             let assignment = Assignment {
                 title: issue.title.clone(),
-                assigner: assigned_as(carried, &issue.url, caller),
+                assigner: assigned_as(carried, &issue.url, actor),
                 sharing: Sharing::Carried {
                     prs: (links.prs.iter()).map(|pr| pr.url.clone()).collect(),
                 },
@@ -95,13 +96,13 @@ impl Links {
 }
 
 /// An agent where `carried` records the agent account for the issue `url`,
-/// as an agent's assignment carries it, else who `caller` assigns as.
-fn assigned_as(carried: &[IssueAssignee], url: &ItemRef, caller: Option<&Caller>) -> Actor {
+/// as an agent's assignment carries it, else `actor`.
+fn assigned_as(carried: &[IssueAssignee], url: &ItemRef, actor: Actor) -> Actor {
     let agents =
         (carried.iter()).any(|assignee| assignee.url == *url && assignee.account == Actor::Agent);
     match agents {
         true => Actor::Agent,
-        false => Actor::of(caller),
+        false => actor,
     }
 }
 
