@@ -90,3 +90,31 @@ async fn a_pooled_chats_launch_waits_for_a_claim_too() {
     let stands = fixture.agents.pooled_start(&chat).await.unwrap();
     assert_eq!(stands, Some(PooledStart::Waits));
 }
+
+#[tokio::test]
+async fn a_repository_at_its_limit_has_no_room_for_a_claim() {
+    let fixture = Fixture::new().await;
+    let limited = fixture.repository_named("limited").await;
+    limit_globally(&fixture, 3);
+    fixture.configure_repository(&limited.id, "agent.max_heavy_running = 1\n");
+    let daemon = &*fixture.daemon;
+    assert!(
+        fixture
+            .agents
+            .repository_has_room(daemon, &limited.id)
+            .await
+            .unwrap()
+    );
+    let workspace = fixture.workspace_in(&limited, "one").await;
+    let admission = fixture
+        .agents
+        .queue_add(daemon, launch_in(&workspace, false));
+    assert!(admitted(&admission.await.unwrap()));
+    assert!(
+        !fixture
+            .agents
+            .repository_has_room(daemon, &limited.id)
+            .await
+            .unwrap()
+    );
+}

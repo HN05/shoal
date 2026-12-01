@@ -422,6 +422,11 @@ pub trait Queue: Send + Sync {
         admitted: bool,
     ) -> BoxFuture<'a, Result<()>>;
 
+    /// Whether admission here would start one more heavy agent in the
+    /// repository of `origin` by that repository's own limit; true for a
+    /// start outside a repository.
+    fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>>;
+
     /// The spaces whose launch waits for a claim of their pooled start,
     /// each with when the launch was queued.
     fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, crate::time::UnixTime)>>>;

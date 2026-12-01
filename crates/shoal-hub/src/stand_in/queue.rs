@@ -31,6 +31,10 @@ impl Queue for Idle {
         Box::pin(async { Ok(()) })
     }
 
+    fn repository_has_room<'a>(&'a self, _: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(true) })
+    }
+
     fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, UnixTime)>>> {
         Box::pin(async { Ok(Vec::new()) })
     }

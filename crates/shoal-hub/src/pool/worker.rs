@@ -112,10 +112,16 @@ impl Hub {
 
     /// Let each launch here that waits for a claim of a start the pool's
     /// `entries` have long not listed go on here, as a start the hub never
-    /// kept, or forgot, does.
+    /// kept, or forgot, does; one another machine runs, as one claimed
+    /// while this machine was away, goes from here instead.
     async fn start_unlisted(&self, daemon: &dyn Daemon, entries: &[PoolEntry]) -> Result<()> {
         let placeholders = daemon.queue().placeholders().await?;
         for space in tending::unlisted(&placeholders, entries, UnixTime::now()) {
+            if self.owner_elsewhere(daemon, &space).await?.is_some() {
+                log!("hub: another machine runs the start of space {space}, so its copy here goes");
+                self.retire_waiting(daemon, &space).await?;
+                continue;
+            }
             log!("hub: the pool does not list the start of space {space}, so it goes on here");
             daemon.queue().release_placement(&space, false).await?;
         }
@@ -130,7 +136,15 @@ impl Hub {
         me: &MemberId,
         seen: &mut Seen,
     ) -> Result<()> {
-        let claimable = self.claimable(&**daemon).await?;
+        let mut claimable = self.claimable(&**daemon).await?;
+        // A claim admits its start, so it keeps to the repository's limit.
+        let mut fits = Vec::new();
+        for task in &claimable {
+            let origin = task.task.request.origin.as_deref();
+            fits.push(daemon.queue().repository_has_room(origin).await?);
+        }
+        let mut fit = fits.into_iter();
+        claimable.retain(|_| fit.next().unwrap_or(false));
         let now = Instant::now();
         seen.retain(|space, _| claimable.iter().any(|c| &c.task.space == space));
         for claimable in &claimable {

@@ -3,11 +3,14 @@
 //! `docs/design/hub.md#the-pool` says why.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
-use shoal_ids::space_ids::SpaceId;
+use std::collections::HashSet;
+
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
 
 use crate::Agents;
+use crate::daemon::Daemon;
 use crate::state::{BlockerKind, QueueKind};
 
 /// Where the pooled start of a space stands on this machine.
@@ -47,6 +50,29 @@ impl Agents {
     /// each with when the launch was queued.
     pub async fn placeholders(&self) -> Result<Vec<(SpaceId, UnixTime)>> {
         self.store.read(placeholders).await
+    }
+
+    /// Whether `agent.max_heavy_running` of `repository` lets one more heavy
+    /// agent run beside those running there, as a claim it admits would.
+    pub async fn repository_has_room(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+    ) -> Result<bool> {
+        let light = self.light(daemon).await?;
+        let slots = self.occupied_slots(daemon, &HashSet::new(), &light).await?;
+        let jobs = daemon.jobs().job_activities().await?;
+        let repositories = vec![repository.clone()];
+        let limits = self
+            .agent_limits(daemon, repositories, &slots, &jobs)
+            .await?;
+        let Some(Some(limit)) = limits.repositories.get(repository) else {
+            return Ok(true);
+        };
+        let running = (slots.iter())
+            .filter(|slot| slot.repository.as_ref() == Some(repository))
+            .count();
+        Ok(running < usize::try_from(*limit).unwrap_or(usize::MAX))
     }
 }
 

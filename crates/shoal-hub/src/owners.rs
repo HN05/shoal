@@ -174,7 +174,7 @@ impl Hub {
     /// The other machine the hub lists the space `id` on; none while this
     /// machine claims the space, whose import it retries, and on a machine
     /// that is not the hub and joined none.
-    async fn owner_elsewhere(
+    pub(crate) async fn owner_elsewhere(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,

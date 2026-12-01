@@ -160,6 +160,16 @@ fn a_holder_records_a_start_waiting_again_once_the_hub_returned_its_claim() {
 }
 
 #[test]
+fn a_returned_claim_that_was_never_recorded_waits_again_rather_than_going() {
+    let returned = entry("server", None);
+    let lost = here(None, Some(Step::Claiming));
+    assert_eq!(
+        tend(&returned, &member("server"), lost, true),
+        Tending::Rewait
+    );
+}
+
+#[test]
 fn the_holder_keeps_a_waiting_task_at_the_priority_set_on_its_space() {
     let unclaimed = entry("laptop", None);
     let set = Here {

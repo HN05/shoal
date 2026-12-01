@@ -99,6 +99,9 @@ fn held(entry: &PoolEntry, here: Here) -> Tending {
     match (claimed, here.step, here.start) {
         (_, Some(Step::Returning), _) => Tending::Rewait,
         (false, _, Some(PooledStart::Preparing)) => Tending::Rewait,
+        // A claim the hub returned, as at a shutdown, before this machine
+        // recorded its start.
+        (false, Some(Step::Claiming), None) => Tending::Rewait,
         (false, _, Some(PooledStart::Waits)) => match here.priority {
             Some(set) if here.priority != entry.task.priority => Tending::Reprioritize(set),
             _ => Tending::Nothing,

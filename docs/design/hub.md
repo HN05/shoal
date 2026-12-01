@@ -830,7 +830,9 @@ The record and the publication are separate steps, so a crash or a lost
 answer between them must lose and duplicate nothing. A call that never
 reached the hub lets the launch go on here at once, as with no hub. Any
 other failure leaves it waiting: the hub may have kept it. A launch whose
-start the pool has not listed for a minute then goes on here.
+start the pool has not listed for a minute then goes on here, unless the
+hub's directory lists the space on another machine, which runs it, when the
+copy here goes.
 
 Once the holder's launch is gone, as after `rm` or `queue cancel`, the
 holder takes the task out of the pool. When another machine claimed it
@@ -845,7 +847,8 @@ Machines pull pooled tasks, as CI jobs are
 [claimed](runner.md#placement-delays-a-claim). Every few seconds, a machine
 whose admission would start a heavy agent beside the heavy work waiting
 there asks the hub for the tasks it may claim: those whose repository it has
-registered and whose agent it can launch, unless pinned to another machine.
+registered, with room under that repository's own limit, and whose agent it
+can launch, unless pinned to another machine.
 Each comes with a delay of 15 seconds for each machine `balanced` ranks ahead
 of it, counted from when this machine first could claim it, so the
 best-ranked machine with room takes it first. Of the tasks whose delay has
