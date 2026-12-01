@@ -41,13 +41,15 @@ impl SystemConfig {
     }
 
     /// Write the file to `path` and have `command`'s Git read it as its
-    /// system config. It includes the file `command`'s environment names
-    /// at this point, which [`strip`] restores.
+    /// system config. It includes the file that `command`'s Git reads with
+    /// the environment it has at this point, which [`strip`] restores.
     pub fn apply(&self, command: &mut Command, path: &Path) -> Result<()> {
+        let search_path = super::config_env::variable(command, "PATH").unwrap_or_default();
         let ungated = ungated_system_config_of(
-            |name| super::config_env::variable(command, name),
-            command_directory(command)?.as_path(),
-            super::reader::system_config,
+            |name| super::config_env::set(command, name),
+            |name| std::env::var_os(name),
+            &command_directory(command)?,
+            || super::reader::system_config_of_git_on(&search_path),
         )?;
         let contents = render(&self.rewrites, ungated.as_deref())?;
         std::fs::write(path, contents)
@@ -154,18 +156,27 @@ fn competing_prefixes<'a>(
         .map(|(_, prefix)| prefix)
 }
 
-/// The system config file Git reads with the variables `variable` gives,
-/// in `directory`: the one an enclosing gate includes, none under
-/// `GIT_CONFIG_NOSYSTEM` or an empty `GIT_CONFIG_SYSTEM`, the one
-/// `GIT_CONFIG_SYSTEM` names, else Git's own, which `own` gives.
+/// The system config file Git reads in `directory` with the variables a
+/// command sets, which `set` gives, over those it inherits, which
+/// `inherited` gives: none under `GIT_CONFIG_NOSYSTEM` or an empty
+/// `GIT_CONFIG_SYSTEM`, the one `GIT_CONFIG_SYSTEM` names, else Git's own,
+/// which `own` gives. An inherited gate gives way to the file it includes,
+/// so that the command's variables replace that file as they would
+/// replace the one a Git without the gate reads.
 fn ungated_system_config_of(
-    variable: impl Fn(&str) -> Option<OsString>,
+    set: impl Fn(&str) -> Option<Option<OsString>>,
+    inherited: impl Fn(&str) -> Option<OsString>,
     directory: &Path,
-    own: impl FnOnce() -> Option<&'static Path>,
+    own: impl FnOnce() -> Option<PathBuf>,
 ) -> Result<Option<PathBuf>> {
-    if let Some(ungated) = variable(UNGATED_GIT_CONFIG_SYSTEM) {
-        return Ok((!ungated.is_empty()).then(|| ungated.into()));
-    }
+    let inherited_gate = inherited(UNGATED_GIT_CONFIG_SYSTEM).map(|file| ungated_variables(&file));
+    let variable = |name: &str| match (set(name), &inherited_gate) {
+        (Some(value), _) => value,
+        (None, Some(ungated)) => (ungated.iter())
+            .find(|(variable, _)| *variable == name)
+            .map_or_else(|| inherited(name), |(_, value)| value.clone()),
+        (None, None) => inherited(name),
+    };
     if super::reader::disables_system_config(variable("GIT_CONFIG_NOSYSTEM")) {
         return Ok(None);
     }
@@ -173,7 +184,20 @@ fn ungated_system_config_of(
         return Ok((!named.is_empty()).then(|| directory.join(named)));
     }
     let own = own().context("Git names no system config file")?;
-    Ok(Some(own.to_owned()))
+    Ok(Some(own))
+}
+
+/// The values of the variables that choose Git's system config file once a
+/// gate that includes `ungated`, empty for none, gives way to it.
+fn ungated_variables(ungated: &OsStr) -> [(&'static str, Option<OsString>); 2] {
+    let no_system = ungated.is_empty();
+    [
+        (
+            "GIT_CONFIG_SYSTEM",
+            (!no_system).then(|| ungated.to_owned()),
+        ),
+        ("GIT_CONFIG_NOSYSTEM", no_system.then(|| "1".into())),
+    ]
 }
 
 /// The text of a Git config file that sets `rewrites`, then includes
@@ -261,14 +285,12 @@ fn restore_ungated_system_config(command: &mut Command) {
         return;
     };
     command.env_remove(UNGATED_GIT_CONFIG_SYSTEM);
-    match ungated.is_empty() {
-        true => command
-            .env_remove("GIT_CONFIG_SYSTEM")
-            .env("GIT_CONFIG_NOSYSTEM", "1"),
-        false => command
-            .env("GIT_CONFIG_SYSTEM", ungated)
-            .env_remove("GIT_CONFIG_NOSYSTEM"),
-    };
+    for (name, value) in ungated_variables(&ungated) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
 }
 
 /// Whether the Git setting `key` is one of the rewrites; Git compares the

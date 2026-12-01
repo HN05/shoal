@@ -84,9 +84,13 @@ pub fn passed_on(command: &tokio::process::Command) -> Vec<(OsString, OsString)>
 /// The value `command` passes on for the variable `name`: the one it sets,
 /// none where it removes it, else this process's.
 pub fn variable(command: &tokio::process::Command, name: &str) -> Option<OsString> {
+    set(command, name).unwrap_or_else(|| std::env::var_os(name))
+}
+
+/// What `command` itself does with the variable `name`: sets it, removes
+/// it as `None`, or, as `None` outside, leaves it as this process has it.
+pub fn set(command: &tokio::process::Command, name: &str) -> Option<Option<OsString>> {
     let mut set = command.as_std().get_envs();
-    match set.find(|(set, _)| *set == name) {
-        Some((_, value)) => value.map(OsStr::to_owned),
-        None => std::env::var_os(name),
-    }
+    set.find(|(set, _)| *set == name)
+        .map(|(_, value)| value.map(OsStr::to_owned))
 }
