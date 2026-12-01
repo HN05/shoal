@@ -9,4 +9,8 @@ impl Elsewhere for Manager {
     fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(self.hub.works_below_elsewhere(self, id))
     }
+
+    fn reached_through_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+        Box::pin(self.hub.reached_through_elsewhere(self, id))
+    }
 }

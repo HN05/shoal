@@ -20,35 +20,62 @@ impl Agents {
         if self.wake_timer_set(id).await? || self.waiting_turn_retry(id).await?.is_some() {
             return Ok(true);
         }
-        if daemon.elsewhere().works_below_elsewhere(id).await {
+        let elsewhere = daemon.elsewhere();
+        if elsewhere.works_below_elsewhere(id).await {
             return Ok(true);
         }
+        let reached = elsewhere.reached_through_elsewhere(id).await;
         let own = self.own_agents().await?;
         let working = self.working_agent_spaces().await?;
         let (id, records) = (id.to_owned(), self.records.clone());
         (self.store)
-            .read(move |db| recorded_waits(db, &*records, &id, &own, &working))
+            .read(move |db| {
+                let below = Below {
+                    reached: &reached,
+                    working: &working,
+                };
+                recorded_waits(db, &*records, &id, &own, below)
+            })
             .await
     }
 }
 
+/// What reads the spaces below a space here: those of this machine below
+/// it through spaces on other machines, and the spaces whose agent can
+/// still report on its own.
+struct Below<'a> {
+    reached: &'a [SpaceId],
+    working: &'a HashSet<SpaceId>,
+}
+
 /// Whether what the store records keeps the space `id` waiting, the spaces
-/// `own` having agents of their own and those `working` agents that can
-/// still report on their own.
+/// `own` having agents of their own.
 fn recorded_waits(
     db: &Connection,
     records: &dyn Records,
     id: &SpaceId,
     own: &OwnAgents,
-    working: &HashSet<SpaceId>,
+    below: Below<'_>,
 ) -> Result<bool> {
-    let below = shoal_store::tree::subtree(db, id)?;
-    Ok(below
-        .iter()
-        .any(|space| space != id && working.contains(space))
+    Ok(works_below(db, id, below)?
         || records.links().awaits_item_activity(db, id, own)?
         || records.threads().waits_for_holder(db, id)?
         || records.approvals().waits_for_decision(db, id)?)
+}
+
+/// Whether a space of this machine below the space `id`, directly or
+/// through spaces on other machines, has one of the `below` working agents.
+fn works_below(db: &Connection, id: &SpaceId, below: Below<'_>) -> Result<bool> {
+    for root in std::iter::once(id).chain(below.reached) {
+        let subtree = shoal_store::tree::subtree(db, root)?;
+        if subtree
+            .iter()
+            .any(|space| space != id && below.working.contains(space))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

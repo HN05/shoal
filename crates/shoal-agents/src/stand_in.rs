@@ -120,6 +120,8 @@ pub(crate) struct State {
     pub(crate) open_prs: Mutex<HashSet<SpaceId>>,
     /// The spaces with a space below them on another machine that works.
     pub(crate) working_elsewhere: Mutex<HashSet<SpaceId>>,
+    /// The spaces here below each space through spaces on other machines.
+    pub(crate) reached_elsewhere: Mutex<HashMap<SpaceId, Vec<SpaceId>>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
     /// The spaces with a request that waits for a decision.

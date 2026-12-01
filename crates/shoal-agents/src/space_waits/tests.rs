@@ -112,3 +112,12 @@ async fn a_space_waits_for_a_space_below_it_working_on_another_machine() {
     (fixture.recorded.working_elsewhere.lock().unwrap()).insert(id.clone());
     assert!(waits(&fixture, &id).await);
 }
+
+#[tokio::test]
+async fn a_space_waits_for_a_space_here_below_it_through_another_machine() {
+    let (fixture, id) = space().await;
+    let grandchild = fixture.chat("grandchild").await;
+    // Its parent runs on another machine, below `id` there.
+    (fixture.recorded.reached_elsewhere.lock().unwrap()).insert(id.clone(), vec![grandchild]);
+    assert!(waits(&fixture, &id).await);
+}

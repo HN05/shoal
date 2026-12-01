@@ -754,6 +754,10 @@ pub trait Elsewhere: Send + Sync {
     /// execution or waits to start or restore an agent there, whose reports
     /// reach `id` through the hub.
     fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
+
+    /// This machine's spaces below the space `id` through spaces on other
+    /// machines.
+    fn reached_through_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>>;
 }
 
 /// The snapshot the agent queue ranks.
