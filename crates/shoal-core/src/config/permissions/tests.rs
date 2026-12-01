@@ -285,3 +285,15 @@ fn a_narrowings_changes_and_a_changes_assignments_give_it_again() {
     let dropped = PermissionChange::assigned("merge=mode").unwrap();
     assert_eq!(dropped.assignments(), ["merge=mode"]);
 }
+
+#[test]
+fn only_a_dropped_key_held_below_its_widest_needs_the_fallback() {
+    let settings = settings("", "");
+    let root = resolve(&settings, mode(&modes::ModeName::ROOT)).unwrap();
+    let worker = resolve(&settings, mode(&"worker".into())).unwrap();
+    let drop_merge = PermissionChange::assigned("merge=mode").unwrap();
+    assert!(!drop_merge.needs_fallback(&root));
+    assert!(drop_merge.needs_fallback(&worker));
+    let set_merge = PermissionChange::assigned("merge=direct").unwrap();
+    assert!(!set_merge.needs_fallback(&worker));
+}

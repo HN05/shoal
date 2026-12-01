@@ -417,6 +417,18 @@ impl PermissionChange {
         (!changes.is_empty()).then(|| Self::combined(&changes))
     }
 
+    /// Whether checking it against `held` needs the fallback of a key it
+    /// drops: one that `held` does not hold at its widest, which a wider
+    /// fallback could pass.
+    pub fn needs_fallback(&self, held: &Permissions) -> bool {
+        (self.dropped.iter()).any(|&key| {
+            PermissionsConfig::ROOT
+                .only(&[key])
+                .ensure_held(held)
+                .is_err()
+        })
+    }
+
     /// Refuse a key this change sets wider than `held`, a scoped giver's
     /// own permissions, or drops to a wider value of `fallback`, those the
     /// agent has without what it was given.

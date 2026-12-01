@@ -182,6 +182,11 @@ impl Coordination {
         repository: Option<&RepositoryId>,
     ) -> Result<()> {
         let held = self.caller_permissions(daemon, giver, repository).await?;
+        // The fallback may take the hub, which a giver that holds each
+        // dropped key at its widest, as the root does, need not reach.
+        if !change.needs_fallback(&held) {
+            return change.set.ensure_held(&held);
+        }
         let mode = recorded_agent(space).map(|(mode, _)| (mode, PermissionsConfig::default()));
         let fallback = (self.permissions_below_parent(
             daemon,

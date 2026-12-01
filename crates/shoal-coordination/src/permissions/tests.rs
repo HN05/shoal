@@ -419,3 +419,21 @@ async fn the_root_holds_every_permission_through_space_0_s_mode() {
         OtherRepositories::Direct
     );
 }
+
+#[tokio::test]
+async fn the_root_changes_permissions_without_asking_the_hub() {
+    // The fixture's hub fails every call, as one that cannot be reached.
+    let fixture = Fixture::new().await;
+    let repo = fixture.repository("repo").await;
+    let worker = fixture
+        .workspace_in(repo.as_str(), "worker", None, Some("worker"))
+        .await;
+    let space = fixture.space_of(&worker.id);
+    for change in ["merge=mode", "push=direct"] {
+        let change = crate::config::permissions::PermissionChange::assigned(change).unwrap();
+        (fixture.coordination)
+            .ensure_change_held(&*fixture, Caller::root(), &space, &change, Some(&repo))
+            .await
+            .unwrap();
+    }
+}
