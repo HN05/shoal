@@ -232,6 +232,13 @@ impl Spaces {
             }
             self.reclaim_worktree(daemon, &candidate).await?;
         }
+        if let (ChangeKind::Rename, Some(recorded)) = (intent.kind, workspace.branch()) {
+            let (kept, dropped) = match moved {
+                true => (&intent.branch, recorded),
+                false => (recorded, &intent.branch),
+            };
+            git::branch::settle_push_refspecs(&workspace.path, kept, dropped).await?;
+        }
         match (moved, intent.kind) {
             (true, ChangeKind::Rename) => self.commit_rename(workspace, intent).await?,
             (true, ChangeKind::Create | ChangeKind::PullHead) => {

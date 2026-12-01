@@ -112,3 +112,40 @@ async fn a_head_is_recorded_only_in_the_fork_remotes_own_refs() -> Result<()> {
     assert_eq!(git(&repo, &["rev-parse", "refs/heads/main"]), main);
     Ok(())
 }
+
+/// The push refspecs of a fork head's branch `pr-7` once a rename to
+/// `fix-7` stopped after adding the new mapping, whichever way it ends.
+async fn settled_after_a_stopped_rename(renamed: bool) -> Result<String> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let (from, to) = (BranchName::from("pr-7"), BranchName::from("fix-7"));
+    track_fork_head(&repo, &from, &head).await?;
+    git::branch::create_at_head(&repo, &from).await?;
+    let mapped = "refs/heads/fix-7:refs/heads/main";
+    git(&repo, &["config", "--add", "remote.pr-7.push", mapped]);
+    let (kept, dropped) = match renamed {
+        true => {
+            git(&repo, &["branch", "-m", "pr-7", "fix-7"]);
+            (&to, &from)
+        }
+        false => (&from, &to),
+    };
+    git::branch::settle_push_refspecs(&repo, kept, dropped).await?;
+    // Settling again changes nothing.
+    git::branch::settle_push_refspecs(&repo, kept, dropped).await?;
+    Ok(git(&repo, &["config", "--get-all", "remote.pr-7.push"]))
+}
+
+#[tokio::test]
+async fn a_rename_stopped_before_git_ran_keeps_the_old_mapping_alone() -> Result<()> {
+    let refspecs = settled_after_a_stopped_rename(false).await?;
+    assert_eq!(refspecs.trim(), "refs/heads/pr-7:refs/heads/main");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_rename_stopped_after_git_ran_keeps_the_new_mapping_alone() -> Result<()> {
+    let refspecs = settled_after_a_stopped_rename(true).await?;
+    assert_eq!(refspecs.trim(), "refs/heads/fix-7:refs/heads/main");
+    Ok(())
+}

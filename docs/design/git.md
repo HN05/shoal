@@ -172,6 +172,12 @@ taking its pushes.
 The stored intent names which change it is, since a creation from such a
 branch moves a workspace that has a branch already, as a rename does.
 
+Git moves a branch's own settings on rename, but not a remote's push refspec
+that maps it, so a rename maps the new name before Git runs and drops the old
+mapping after. A retry of an interrupted rename settles those refspecs on
+whichever name the worktree has, since a refspec whose branch is gone fails
+every plain `git push`.
+
 Whether a branch pushes to a fork PR's head is read from Git, not recorded: it
 does while it builds on an assigned PR and pushes through the remote Shoal
 added for that PR's fork. Recording a head the forge reports moves only that
