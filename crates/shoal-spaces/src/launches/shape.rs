@@ -124,7 +124,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
-        self.follow_blockers(daemon, &mut launch, caller).await?;
+        self.route_to_blockers(daemon, &mut launch, caller).await?;
         self.launch_modes(daemon, &launch, caller).await
     }
 

@@ -36,36 +36,60 @@ pub(super) enum Holder {
 impl Spaces {
     /// Sends a launch that placement would choose a machine for to the one
     /// machine that runs the spaces it waits for. Refuses one whose spaces
-    /// run where it cannot start. A launch forwarded here waits for this
-    /// machine's spaces, as its blocker check reads them.
+    /// run where it cannot start, or that goes into a workspace here.
     pub(in crate::launches) async fn follow_blockers(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
         caller: Option<&Caller>,
     ) -> Result<()> {
-        if launch.forwarded.is_some() {
-            return Ok(());
-        }
-        let held = self.blocker_holders(daemon, launch, caller).await?;
-        let elsewhere = (held.iter()).any(|(_, holder)| matches!(holder, Holder::Elsewhere(_)));
-        if !elsewhere {
-            return Ok(());
-        }
-        let chosen = self.chosen_machine(daemon, launch, caller).await?;
-        let Some(machine) = machine_for_blockers(&chosen, &held)? else {
+        let Some(machine) = self.blockers_machine(daemon, launch, caller).await? else {
             return Ok(());
         };
         if self
             .opens_existing_here(daemon, launch, &machine, caller)
             .await?
         {
-            bail!(reopen_refusal(&held));
+            bail!(reopen_refusal(&machine));
         }
-        launch.machine = Some(machine.id.to_string());
-        // That machine starts the agent detached, as placement's would.
-        launch.here = false;
+        start_on(launch, &machine);
         Ok(())
+    }
+
+    /// Names in `launch` the machine its blockers send it to, as far as
+    /// what a terminal has yet to pick, such as its issue, lets it: whether
+    /// it goes into a workspace here waits for [`Self::follow_blockers`].
+    pub(in crate::launches) async fn route_to_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: Option<&Caller>,
+    ) -> Result<()> {
+        if let Some(machine) = self.blockers_machine(daemon, launch, caller).await? {
+            start_on(launch, &machine);
+        }
+        Ok(())
+    }
+
+    /// The other machine that runs the spaces the launch waits for, where
+    /// it can start there. A launch forwarded here waits for this machine's
+    /// spaces, as its blocker check reads them.
+    async fn blockers_machine(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: Option<&Caller>,
+    ) -> Result<Option<Member>> {
+        if launch.forwarded.is_some() {
+            return Ok(None);
+        }
+        let held = self.blocker_holders(daemon, launch, caller).await?;
+        let elsewhere = (held.iter()).any(|(_, holder)| matches!(holder, Holder::Elsewhere(_)));
+        if !elsewhere {
+            return Ok(None);
+        }
+        let chosen = self.chosen_machine(daemon, launch, caller).await?;
+        machine_for_blockers(&chosen, &held)
     }
 
     /// Each space the launch waits for, by the selector it names it with,
@@ -130,25 +154,32 @@ impl Spaces {
         machine: &Member,
         caller: Option<&Caller>,
     ) -> Result<bool> {
-        let mut launch = launch.clone();
-        self.select_launch_spaces(daemon, &mut launch).await?;
-        if self.inherits_unregistered(daemon, &launch).await? {
+        let mut there = launch.clone();
+        start_on(&mut there, machine);
+        self.select_launch_spaces(daemon, &mut there).await?;
+        if self.inherits_unregistered(daemon, &there).await? {
             return Ok(false);
         }
-        self.settle_launch_run(daemon, &mut launch, caller).await?;
-        let there = Launch {
-            machine: Some(machine.id.to_string()),
-            ..launch.clone()
-        };
+        self.settle_launch_run(daemon, &mut there, caller).await?;
         let Some(shape) = self.checked_shape(daemon, &there, caller).await? else {
             return Ok(false);
         };
         if shape.kind != SpaceKind::Workspace {
             return Ok(false);
         }
-        let existing = self.check_workspace_creation(daemon, &launch, caller);
+        let here = Launch {
+            machine: None,
+            ..there
+        };
+        let existing = self.check_workspace_creation(daemon, &here, caller);
         Ok(existing.await?.is_some())
     }
+}
+
+/// That machine starts the agent detached, as placement's would.
+fn start_on(launch: &mut Launch, machine: &Member) {
+    launch.machine = Some(machine.id.to_string());
+    launch.here = false;
 }
 
 /// Whether `caller` reaches the space `id` of this machine.
@@ -226,10 +257,10 @@ fn refusal(held: &[(String, Holder)], one: Option<&Member>) -> String {
 }
 
 /// For a start that goes into a workspace of this machine.
-fn reopen_refusal(held: &[(String, Holder)]) -> String {
+fn reopen_refusal(machine: &Member) -> String {
     format!(
-        "the start goes into a workspace of this machine, but {}, and a start waits only for the spaces of the machine it starts on",
-        wheres(held)
+        "the start goes into a workspace of this machine, but the spaces it waits for run on machine {}, and a start waits only for the spaces of the machine it starts on",
+        machine.name
     )
 }
 

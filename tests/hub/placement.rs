@@ -11,7 +11,7 @@ use shoal_client::{
 };
 use shoal_protocol::{
     agent::Agent,
-    launches::{Launch, StartTarget},
+    launches::{ItemChoice, Launch, StartTarget},
     paths::Paths,
     protocol::Launched,
 };
@@ -251,6 +251,15 @@ fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
+    // A terminal reads the modes before it picks the start's issue.
+    let unpicked = Launch {
+        issue: Some(ItemChoice::Pick),
+        blockers: vec![child.clone()],
+        ..terminal_launch(&machines, "later", false)
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let modes = runtime.block_on(launches::modes(&app(&machines), unpicked));
+    assert!(modes.unwrap().contains_key("remote"));
     let args = ["--branch", "later", "--mode", "remote"];
     placed(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     created_on_server(&machines, "later");

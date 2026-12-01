@@ -20,7 +20,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<LabelledMode> {
         self.select_launch_spaces(daemon, &mut launch).await?;
-        self.follow_blockers(daemon, &mut launch, caller).await?;
+        self.route_to_blockers(daemon, &mut launch, caller).await?;
         self.labelled_launch_mode(daemon, &launch, caller).await
     }
 
