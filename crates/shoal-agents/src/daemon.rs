@@ -770,6 +770,7 @@ pub trait Records: Send + Sync {
     fn changes(&self) -> &dyn ChangeRecords;
     fn scope(&self) -> &dyn ScopeRecords;
     fn approvals(&self) -> &dyn ApprovalRecords;
+    fn threads(&self) -> &dyn ThreadRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
 }
 
@@ -842,6 +843,12 @@ pub trait LinkRecords: Send + Sync {
         own: &OwnAgents,
     ) -> Result<bool>;
 
+    /// Whether the space `id`, or a space below it whose activity its agent
+    /// receives while the spaces `own` have agents of their own, watches an
+    /// open PR or a CI run that has not finished, whose activity is still
+    /// to come.
+    fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool>;
+
     /// Record that the agent of the space `id` ended, for the issues it was
     /// assigned.
     fn agent_ended(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
@@ -905,12 +912,23 @@ pub trait ScopeRecords: Send + Sync {
     ) -> Result<Option<shoal_protocol::scope_tokens::ScopeToken>>;
 }
 
-/// The approval requests spaces decide.
+/// The approval requests spaces make and decide.
 #[interface]
 pub trait ApprovalRecords: Send + Sync {
     /// Give the user back the requests the space `id` decides, which its
     /// agent leaves.
     fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>>;
+
+    /// Whether a request the space `id` made or proposed waits for a
+    /// decision.
+    fn waits_for_decision(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+}
+
+/// The threads spaces open.
+#[interface]
+pub trait ThreadRecords: Send + Sync {
+    /// Whether a thread the space `id` opened waits for its holder.
+    fn waits_for_holder(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
 }
 
 /// The registered repositories.

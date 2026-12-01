@@ -12,7 +12,7 @@ use crate::{
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_links::wait::followed::watches_open_pr;
+use shoal_links::wait::followed::{watches_open_pr, watches_unfinished_run};
 use shoal_store::WORKSPACE_COLUMNS;
 use shoal_store::Write;
 
@@ -23,11 +23,17 @@ impl LinkRecords for AgentRecords {
         id: &SpaceId,
         own: &OwnAgents,
     ) -> Result<bool> {
-        let children = tree::delegated(db, id, own)?
-            .into_iter()
-            .map(|child| child.id);
-        for space in std::iter::once(id.to_owned()).chain(children) {
+        for space in received(db, id, own)? {
             if watches_open_pr(db, &space)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
+        for space in received(db, id, own)? {
+            if watches_open_pr(db, &space)? || watches_unfinished_run(db, &space)? {
                 return Ok(true);
             }
         }
@@ -53,4 +59,13 @@ impl LinkRecords for AgentRecords {
             .query_map(params![repository, url], shoal_store::workspace)?
             .collect::<rusqlite::Result<_>>()?)
     }
+}
+
+/// The space `id` and the spaces below it whose activity its agent receives
+/// while the spaces `own` have agents of their own.
+fn received(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceId>> {
+    let children = tree::delegated(db, id, own)?.into_iter();
+    Ok(std::iter::once(id.to_owned())
+        .chain(children.map(|child| child.id))
+        .collect())
 }

@@ -55,6 +55,7 @@ pub mod resumes;
 pub mod sessions;
 pub mod shown_spaces;
 pub mod shutdown_stop;
+pub mod space_waits;
 #[cfg(test)]
 mod stand_in;
 pub mod stopped_work;

@@ -2,7 +2,7 @@
 //! transactions, which the daemon implements in one module per subsystem.
 use shoal_agents::daemon::{
     ApprovalRecords, ChangeRecords, DemoRecords, JobRecords, LinkRecords, Records,
-    RepositoryRecords, ScopeRecords, SetupRecords, SpaceRecords,
+    RepositoryRecords, ScopeRecords, SetupRecords, SpaceRecords, ThreadRecords,
 };
 
 pub(crate) struct AgentRecords;
@@ -37,6 +37,10 @@ impl Records for AgentRecords {
     }
 
     fn approvals(&self) -> &dyn ApprovalRecords {
+        self
+    }
+
+    fn threads(&self) -> &dyn ThreadRecords {
         self
     }
 

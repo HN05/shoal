@@ -31,6 +31,7 @@ mod settings;
 mod setup_records;
 mod space_records;
 mod spaces;
+mod thread_records;
 mod turns;
 mod viewers;
 
@@ -116,6 +117,10 @@ pub(crate) struct State {
     pub(crate) asleep_leases: std::sync::atomic::AtomicUsize,
     /// The spaces that watch an open PR.
     pub(crate) open_prs: Mutex<HashSet<SpaceId>>,
+    /// The spaces with a thread that waits for its holder.
+    pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
+    /// The spaces with a request that waits for a decision.
+    pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
     /// The workspaces a CI job runs in.
     pub(crate) job_workspaces: Mutex<HashSet<SpaceId>>,
     /// The scope tokens of the chats.
@@ -393,6 +398,7 @@ pub(crate) struct SuppliedRecords {
     changes: Box<dyn ChangeRecords>,
     scope: Box<dyn ScopeRecords>,
     approvals: Box<dyn ApprovalRecords>,
+    threads: Box<dyn ThreadRecords>,
     repositories: Box<dyn RepositoryRecords>,
 }
 
@@ -409,6 +415,7 @@ impl SuppliedRecords {
             changes: Box::new(recorded.clone()),
             scope: Box::new(recorded.clone()),
             approvals: Box::new(recorded.clone()),
+            threads: Box::new(recorded.clone()),
             repositories: Box::new(Absent),
         }
     }
@@ -445,6 +452,10 @@ impl Records for SuppliedRecords {
 
     fn approvals(&self) -> &dyn ApprovalRecords {
         &*self.approvals
+    }
+
+    fn threads(&self) -> &dyn ThreadRecords {
+        &*self.threads
     }
 
     fn repositories(&self) -> &dyn RepositoryRecords {

@@ -1,4 +1,5 @@
-//! The links' records: the spaces a test makes watch an open PR.
+//! The links' records: the spaces a test makes watch an open PR, which
+//! await its activity.
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
@@ -17,6 +18,10 @@ impl LinkRecords for Recorded {
         _: &OwnAgents,
     ) -> Result<bool> {
         Ok(self.open_prs.lock().unwrap().contains(id))
+    }
+
+    fn awaits_item_activity(&self, db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
+        self.receives_open_pr_activity(db, id, own)
     }
 
     fn agent_ended(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {

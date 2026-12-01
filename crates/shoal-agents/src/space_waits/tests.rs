@@ -1,0 +1,71 @@
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::sleep::WakeTimer;
+
+use crate::stand_in::Fixture;
+use crate::time::UnixTime;
+
+/// A fixture with a workspace `busy`, whose ID it returns.
+async fn space() -> (Fixture, SpaceId) {
+    let fixture = Fixture::new().await;
+    let id = fixture.workspace("busy").await.id;
+    (fixture, id)
+}
+
+async fn waits(fixture: &Fixture, id: &SpaceId) -> bool {
+    fixture.agents.space_waits(id).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_space_with_nothing_to_wait_on_does_not_wait() {
+    let (fixture, id) = space().await;
+    assert!(!waits(&fixture, &id).await);
+}
+
+#[tokio::test]
+async fn a_space_waits_for_its_timer() {
+    let (fixture, id) = space().await;
+    let (space, timer) = (
+        id.clone(),
+        WakeTimer {
+            at: UnixTime::now(),
+            message: None,
+        },
+    );
+    (fixture.agents.store)
+        .write(move |tx| crate::wake_timers::set(tx, &space, &timer))
+        .await
+        .unwrap();
+    assert!(waits(&fixture, &id).await);
+}
+
+#[tokio::test]
+async fn a_space_waits_for_the_activity_of_what_it_watches() {
+    let (fixture, id) = space().await;
+    fixture.recorded.open_prs.lock().unwrap().insert(id.clone());
+    assert!(waits(&fixture, &id).await);
+}
+
+#[tokio::test]
+async fn a_space_waits_for_the_holder_of_its_thread() {
+    let (fixture, id) = space().await;
+    (fixture.recorded.waiting_threads.lock().unwrap()).insert(id.clone());
+    assert!(waits(&fixture, &id).await);
+}
+
+#[tokio::test]
+async fn a_space_waits_for_the_decision_of_its_request() {
+    let (fixture, id) = space().await;
+    (fixture.recorded.pending_requests.lock().unwrap()).insert(id.clone());
+    assert!(waits(&fixture, &id).await);
+}
+
+#[tokio::test]
+async fn a_space_waits_for_a_space_below_it_with_an_agent() {
+    let (fixture, id) = space().await;
+    let quiet = fixture.stopped_chat("quiet", "chat", None).await;
+    fixture.place_below(&quiet, &id).await;
+    assert!(!waits(&fixture, &id).await);
+    let child = fixture.chat("child").await;
+    fixture.place_below(&child, &id).await;
+    assert!(waits(&fixture, &id).await);
+}
