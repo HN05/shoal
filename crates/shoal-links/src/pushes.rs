@@ -475,3 +475,6 @@ impl Links {
         Ok((daemon.spaces().workspace_by_id(&id).await?, guard))
     }
 }
+
+#[cfg(test)]
+mod tests;
