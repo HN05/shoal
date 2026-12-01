@@ -266,6 +266,21 @@ fn a_transcript_is_had_only_where_its_tool_kept_it() {
 }
 
 #[test]
+fn a_transcript_is_not_missing_where_its_tool_keeps_no_sessions() {
+    let home = tempfile::tempdir().unwrap();
+    let sessions = SpaceSessions {
+        sessions: Vec::new(),
+        integrations: BTreeMap::from([("claude".into(), IntegrationKind::Claude)]),
+        environments: Vec::new(),
+    };
+    // No session directory means Shoal looked in the wrong place, not that
+    // the session is gone.
+    let environments = [isolated(home.path())];
+    let had = has_transcript_in(&environments, &sessions, &"claude".into(), &"s1".into());
+    assert_eq!(had, None);
+}
+
+#[test]
 fn a_transcript_is_had_where_the_agents_own_environment_keeps_it() {
     let home = tempfile::tempdir().unwrap();
     // A chat without a repository records no environment, but its agent's
@@ -287,7 +302,7 @@ fn a_transcript_is_had_where_the_agents_own_environment_keeps_it() {
     let has = |environments: &[AgentEnvironment]| {
         has_transcript_in(environments, &sessions, &"claude".into(), &"s1".into())
     };
-    assert_eq!(has(&[isolated(home.path())]), Some(false));
+    assert_eq!(has(&[isolated(home.path())]), None);
     assert_eq!(has(&[isolated(home.path()), own]), Some(true));
 }
 
