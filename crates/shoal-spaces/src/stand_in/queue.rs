@@ -15,16 +15,12 @@ use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::BlockerKind;
-use tokio::sync::MutexGuard;
 
 use crate::daemon::Queue;
 
 /// An agent queue that holds nothing and holds back no start.
 #[derive(Default)]
-pub(crate) struct Empty {
-    /// Held while an agent is admitted, which this queue never does.
-    admissions: tokio::sync::Mutex<()>,
-}
+pub(crate) struct Empty;
 
 impl Queue for Empty {
     fn agents_suspended(&self) -> bool {
@@ -57,10 +53,6 @@ impl Queue for Empty {
 
     fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>> {
         Queue::disk_holds_back_starts(&Absent)
-    }
-
-    fn lock_agent_admissions(&self) -> BoxFuture<'_, MutexGuard<'_, ()>> {
-        Box::pin(self.admissions.lock())
     }
 
     fn cancel_stopped_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {

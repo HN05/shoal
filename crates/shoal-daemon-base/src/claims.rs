@@ -63,6 +63,9 @@ shoal_states::states! {
         /// Closing a terminal place against moving its ownership to
         /// another space, by the place's host, server and ID.
         Place => "place",
+        /// Admitting an agent to a space, until it is tracked, against
+        /// recording the space's conversion, by space ID.
+        AgentAdmission => "agent_admission",
     }
 }
 
@@ -278,6 +281,14 @@ impl Claims {
         ids: impl IntoIterator<Item = S>,
     ) -> Result<Option<Claim>> {
         self.try_take(Wanted::exclusive(ClaimKind::SpaceItems, ids))
+            .await
+    }
+
+    /// Claim the admission of agents to the space `id`: an agent's until
+    /// it is tracked, or a conversion's while it is recorded, so no agent
+    /// starts in a workspace that becomes a chat.
+    pub async fn agent_admission(&self, id: &SpaceId) -> Result<Claim> {
+        self.take(Wanted::exclusive(ClaimKind::AgentAdmission, [id]))
             .await
     }
 

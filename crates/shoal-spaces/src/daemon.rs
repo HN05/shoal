@@ -63,7 +63,6 @@ use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 use shoal_schedule::placement::snapshot::Request;
 use shoal_store::tree::OwnAgents;
-use tokio::sync::MutexGuard;
 
 use crate::Spaces;
 use crate::alerts::NewAlert;
@@ -482,9 +481,6 @@ pub trait Queue: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 
     fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>>;
-
-    /// Held while a workspace's conversion into a chat is recorded.
-    fn lock_agent_admissions(&self) -> BoxFuture<'_, MutexGuard<'_, ()>>;
 
     /// The stopped agents stay stopped until `shoal resume`.
     fn cancel_stopped_restores<'a>(

@@ -129,8 +129,9 @@ impl Spaces {
     }
 
     /// Call once the hand-overs are held. The switch of a stopped or asleep
-    /// agent is recorded first, so no agent starts there while its sessions
-    /// are copied. A switch that fails forgets it.
+    /// agent is recorded first, under the space's admission claim, so no
+    /// agent starts there while its sessions are copied. A switch that fails
+    /// forgets it.
     async fn switch_held(
         &self,
         daemon: &dyn Daemon,
@@ -138,7 +139,7 @@ impl Spaces {
         taking: Taking,
     ) -> Result<bool> {
         let id = space.id.clone();
-        let admissions = daemon.queue().lock_agent_admissions().await;
+        let admissions = self.claims.agent_admission(&id).await?;
         if let Some(execution) = self.running_agent(daemon, &id).await? {
             (self.store)
                 .write(move |tx| super::pending::record_agent_switch(tx, &id, execution, taking))

@@ -54,7 +54,7 @@ impl Spaces {
         };
         // No agent starts in the workspace from when the one that carries on
         // is chosen.
-        let _admissions = daemon.queue().lock_agent_admissions().await;
+        let _admissions = self.claims.agent_admission(&workspace.id).await?;
         let chat = (self.carrying_on(daemon, &workspace, mode, &change, &carrying)).await?;
         let id = workspace.id.clone();
         self.store
@@ -111,7 +111,7 @@ impl Spaces {
     /// whose agent carries on there; a chat that became it, whose agent's
     /// turn end, which another agent's reports would hide, moves it there;
     /// or a space whose work goes over to another agent tool. The caller
-    /// holds the agents' admissions.
+    /// claims the space's agent admission.
     pub async fn ensure_takes_agents(&self, selector: &SpaceSelector) -> Result<()> {
         let space = self.space(selector).await?;
         let id = space.id.clone();

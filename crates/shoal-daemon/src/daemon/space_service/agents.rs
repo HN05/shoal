@@ -22,7 +22,6 @@ use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::state::BlockerKind;
 use shoal_spaces::daemon::CallerAgent;
-use tokio::sync::MutexGuard;
 
 use crate::daemon::{Manager, alerts::AlertKind, scope::Caller};
 use shoal_agents::messages::Delivery;
@@ -189,10 +188,6 @@ impl shoal_spaces::daemon::Queue for Manager {
 
     fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>> {
         Box::pin(self.agents.disk_holds_back_starts(self))
-    }
-
-    fn lock_agent_admissions(&self) -> BoxFuture<'_, MutexGuard<'_, ()>> {
-        Box::pin(self.agents.agent_admissions().lock())
     }
 
     fn cancel_stopped_restores<'a>(

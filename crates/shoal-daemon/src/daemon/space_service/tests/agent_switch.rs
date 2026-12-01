@@ -434,3 +434,34 @@ async fn a_conversion_to_another_tool_waits_for_no_queued_agent() {
         .unwrap();
     assert!(kept.worktree().is_some(), "it stays a workspace");
 }
+
+/// A workspace's conversion into a chat waits while an agent's admission
+/// there claims the space, so it never meets an agent that starts after
+/// it chose the one that carries on.
+#[tokio::test]
+async fn a_conversion_into_a_chat_waits_for_an_agent_s_admission() {
+    let (root, manager) = manager().await;
+    let repo = repository_with_sessions(root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "fix-login".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let admitted = (manager.agents.admit_agent(&*manager, &selector))
+        .await
+        .unwrap();
+
+    let chat_mode = crate::model::chat_mode();
+    let converting =
+        (manager.spaces).convert_to_chat(&*manager, &selector, chat_mode, Default::default(), None);
+    tokio::pin!(converting);
+    tokio::select! {
+        _ = &mut converting => panic!("converted while an agent was admitted there"),
+        () = manager.claims.refused.notified() => {}
+    }
+    drop(admitted);
+
+    // No agent runs there to carry on.
+    let refused = format!("{:#}", converting.await.unwrap_err());
+    assert!(refused.contains("no agent runs"), "{refused}");
+}

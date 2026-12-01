@@ -146,7 +146,7 @@ impl Supplied {
         self.assignees = Box::new(assignees::Unassigned);
         self.merges = Box::new(merges::Unmerged);
         self.agents = Box::new(agents::Unsaved);
-        self.queue = Box::new(queue::Empty::default());
+        self.queue = Box::new(queue::Empty);
         self.stops = Box::new(stops::Stopped);
         self.syncs = Box::new(syncs::Unsynced);
         self.seeds = Box::new(seeds::Unseeded);

@@ -110,10 +110,6 @@ pub struct Agents {
     machine_sleep: machine_sleep::MachineSleep,
     /// When agents protection stopped may start again.
     overload_recovery: overload_recovery::OverloadRecovery,
-    /// Held while an agent is admitted to a workspace, until it is tracked,
-    /// and while a workspace's conversion into a chat is recorded, so no
-    /// agent starts in a workspace that becomes a chat.
-    agent_admissions: tokio::sync::Mutex<()>,
     /// The retry each proxied execution's proxy waits to make.
     proxy_retries: std::sync::Mutex<HashMap<ExecutionId, proxy_retries::ProxyRetry>>,
     /// The limit each proxied execution's proxy found its upstream under,
@@ -165,7 +161,6 @@ impl Agents {
             applied: Default::default(),
             machine_sleep: Default::default(),
             overload_recovery: Default::default(),
-            agent_admissions: Default::default(),
             proxy_retries: Default::default(),
             upstream_limits: Default::default(),
         }
@@ -242,23 +237,18 @@ impl Agents {
     }
 
     /// Admit an agent to the space `selector` names, unless it converts.
-    /// The guard, held until the agent is tracked, keeps a workspace from
+    /// The claim, held until the agent is tracked, keeps a workspace from
     /// becoming a chat, or another agent tool's switch from being recorded,
     /// meanwhile.
     pub async fn admit_agent(
         &self,
         daemon: &dyn daemon::Daemon,
         selector: &shoal_protocol::space_names::SpaceSelector,
-    ) -> anyhow::Result<tokio::sync::MutexGuard<'_, ()>> {
-        let admitted = self.agent_admissions.lock().await;
+    ) -> anyhow::Result<shoal_daemon_base::claims::Claim> {
+        let space = daemon.spaces().space(selector).await?;
+        let admitted = self.claims.agent_admission(&space.id).await?;
         daemon.conversions().ensure_takes_agents(selector).await?;
         Ok(admitted)
-    }
-
-    /// Held while an agent is admitted to a workspace, until it is tracked,
-    /// and while a workspace's conversion into a chat is recorded.
-    pub fn agent_admissions(&self) -> &tokio::sync::Mutex<()> {
-        &self.agent_admissions
     }
 
     /// The clock runs of agent messages settle by.
