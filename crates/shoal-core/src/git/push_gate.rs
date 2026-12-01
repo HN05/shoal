@@ -45,31 +45,18 @@ impl SystemConfig {
     /// the environment it has at this point, whose selectors [`strip`]
     /// restores.
     pub fn apply(&self, command: &mut Command, path: &Path) -> Result<()> {
-        let directory = command_directory(command)?;
-        let selectors = Selectors::of(
-            |name| super::config_env::set(command, name),
-            |name| std::env::var_os(name),
-        );
-        let search_path = super::config_env::variable(command, "PATH").unwrap_or_default();
-        let search_path = search_path_in(&directory, &search_path);
-        let ungated = selectors.file(&directory, || {
-            super::reader::system_config_of_git_on(&search_path)
-        })?;
-        let contents = render(&self.rewrites, ungated.as_deref())?;
-        std::fs::write(path, contents)
-            .with_context(|| format!("write the push gate's {}", path.display()))?;
-        command
-            .env(SYSTEM, path)
-            .env_remove(NO_SYSTEM)
-            .env(
-                UNGATED_GIT_CONFIG_SYSTEM,
-                record(selectors.system.as_deref()),
-            )
-            .env(
-                UNGATED_GIT_CONFIG_NOSYSTEM,
-                record(selectors.no_system.as_deref()),
-            );
+        let selectors = Selectors::of_command(command);
+        let ungated = selectors.file_for(command)?;
+        self.write(path, ungated.as_deref())?;
+        selectors.give_way_to(command, path);
         Ok(())
+    }
+
+    /// Write the file to `path`, including `ungated`.
+    fn write(&self, path: &Path, ungated: Option<&Path>) -> Result<()> {
+        let contents = render(&self.rewrites, ungated)?;
+        std::fs::write(path, contents)
+            .with_context(|| format!("write the push gate's {}", path.display()))
     }
 }
 
@@ -110,6 +97,38 @@ impl Selectors {
             system: selector(SYSTEM, UNGATED_GIT_CONFIG_SYSTEM),
             no_system: selector(NO_SYSTEM, UNGATED_GIT_CONFIG_NOSYSTEM),
         }
+    }
+
+    /// Those `command` passes its Git, by [`Self::of`].
+    fn of_command(command: &Command) -> Self {
+        Self::of(
+            |name| super::config_env::set(command, name),
+            |name| std::env::var_os(name),
+        )
+    }
+
+    /// The system config file `command`'s Git reads with these: from its
+    /// directory, and of the Git its `PATH` finds there, by [`Self::file`].
+    fn file_for(&self, command: &Command) -> Result<Option<PathBuf>> {
+        let directory = command_directory(command)?;
+        let search_path = super::config_env::variable(command, "PATH").unwrap_or_default();
+        let search_path = search_path_in(&directory, &search_path);
+        self.file(&directory, || {
+            super::reader::system_config_of_git_on(&search_path)
+        })
+    }
+
+    /// Have `command`'s Git read the system config file `gate` in place of
+    /// the one these choose, and record these for [`strip`].
+    fn give_way_to(&self, command: &mut Command, gate: &Path) {
+        command
+            .env(SYSTEM, gate)
+            .env_remove(NO_SYSTEM)
+            .env(UNGATED_GIT_CONFIG_SYSTEM, record(self.system.as_deref()))
+            .env(
+                UNGATED_GIT_CONFIG_NOSYSTEM,
+                record(self.no_system.as_deref()),
+            );
     }
 
     /// The system config file Git reads with these in `directory`: none

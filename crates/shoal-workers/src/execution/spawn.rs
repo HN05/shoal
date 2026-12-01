@@ -293,15 +293,26 @@ impl AgentLaunch {
     fn apply(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) -> Result<()> {
         self.git.apply(command.as_std_mut());
         self.secrets.apply(command);
+        self.apply_defaults(command, environment);
+        self.environment.apply(command.as_std_mut(), &self.home);
+        self.apply_proxy_key(command, environment);
+        self.push_gate.apply(command)
+    }
+
+    /// Give `command` what the agent's environment may replace: the output
+    /// default and, when its proxy runs, the defaults that go with it.
+    fn apply_defaults(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
         command.envs(self.output);
         if self.proxy.is_some() {
             command.envs(self.proxy_defaults(environment));
         }
-        self.environment.apply(command.as_std_mut(), &self.home);
+    }
+
+    /// Give `command` the key its running proxy wants.
+    fn apply_proxy_key(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) {
         if let Some(proxy) = &self.proxy {
             command.envs(self.proxy_environment(&proxy.key, environment));
         }
-        self.push_gate.apply(command)
     }
 
     /// The variables the agent gets through its proxy that its environment
