@@ -51,6 +51,9 @@ shoal_states::states! {
         /// Rerunning the CI jobs Shoal ended and handing those cut off to
         /// the hub, so no job reruns twice, under one subject.
         JobReruns => "job_reruns",
+        /// Claiming an admitted CI job, from its workspace's creation to
+        /// its runner's launch, by queue entry ID.
+        JobClaim => "job_claim",
     }
 }
 

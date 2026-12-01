@@ -27,7 +27,7 @@ impl Runner {
                         .job_execution_runs(&job.workspace_id, execution))
                     .await?
                 }
-                None if self.jobs.claiming(&job.id) => true,
+                None if self.claiming(&job.id).await? => true,
                 None => self.adopt_job_execution(daemon, &job).await?,
             };
             if running && !self.ended_overrun_job(daemon, &job).await {
@@ -136,7 +136,7 @@ impl Runner {
             // Checked for each directory, under the lock a claim writes its
             // files with, so a claim recorded or begun meanwhile keeps them.
             let _files = self.jobs.job_files().await;
-            if self.jobs.claiming(&id) || self.job_claimed(&id).await? {
+            if self.job_claimed(&id).await? {
                 continue;
             }
             if let Err(error) = std::fs::remove_dir_all(entry.path()) {
@@ -146,10 +146,14 @@ impl Runner {
         Ok(())
     }
 
+    /// Whether the job `id` is being claimed or its claim is recorded.
     async fn job_claimed(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         self.store
-            .read(move |db| exists(db, "SELECT 1 FROM ci_jobs WHERE id=?1", [id]))
+            .read(move |db| {
+                let recorded = exists(db, "SELECT 1 FROM ci_jobs WHERE id=?1", [&id])?;
+                Ok(recorded || super::claiming(db, &id)?)
+            })
             .await
     }
 }

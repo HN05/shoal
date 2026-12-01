@@ -71,15 +71,17 @@ async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
 /// that a daemon update waits for, and wake admission once it ends.
 async fn claim_admitted_jobs(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
     for entry in runner.admitted_jobs(&**daemon).await? {
-        if !runner.jobs.begin_claim(&entry.id) {
+        let Some(claiming) = runner.begin_claim(&entry.id).await? else {
             continue;
-        }
+        };
         let (runner, daemon) = (runner.clone(), daemon.clone());
         let operation = runner.gates.owned_operation().await;
         tokio::spawn(async move {
             let _operation = operation;
             slow_record::pass("job claim", runner.claim_job(&*daemon, &entry)).await;
-            runner.jobs.end_claim(&entry.id);
+            if let Err(error) = claiming.release().await {
+                log!("runner: {error:#}");
+            }
             daemon.queue().wake_admission();
         });
     }

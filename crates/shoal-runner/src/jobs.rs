@@ -8,7 +8,11 @@ use std::{
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use tokio::{sync::Notify, time::Instant};
 
+use anyhow::Result;
+use rusqlite::Connection;
+
 use crate::{Runner, log};
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
 use shoal_daemon_base::jobs::JobStop;
 
 mod cancels;
@@ -42,6 +46,18 @@ pub use registration::Registration;
 impl Runner {
     pub fn jobs(&self) -> &Runners {
         &self.jobs
+    }
+
+    /// Record the claiming of the admitted job `entry`, unless one runs.
+    pub async fn begin_claim(&self, entry: &QueueEntryId) -> Result<Option<Claim>> {
+        let claiming = Wanted::exclusive(ClaimKind::JobClaim, [entry]);
+        self.claims.try_take(claiming).await
+    }
+
+    /// Whether the job `entry` is being claimed.
+    pub async fn claiming(&self, entry: &QueueEntryId) -> Result<bool> {
+        let held = self.claims.is_claimed(ClaimKind::JobClaim, entry.as_str());
+        held.await
     }
 
     pub fn log_job_stop(&self, job: &ClaimedJob, cause: JobStop, outcome: &str) {
@@ -112,8 +128,6 @@ pub struct Runners {
     waiting_read: Mutex<Option<Instant>>,
     /// The claims held back while other machines rank ahead of this one.
     deferrals: Deferrals,
-    /// The queue entries of the jobs whose claim runs.
-    claiming: Mutex<HashSet<QueueEntryId>>,
     /// The runs of the running jobs, by queue entry.
     runs: Mutex<HashMap<QueueEntryId, RunCheck>>,
     /// The running jobs claimed by handle whose runner the forge says took
@@ -191,19 +205,6 @@ impl Runners {
     #[cfg(any(test, feature = "test-support"))]
     pub fn age_waiting_read(&self, age: Duration) {
         *lock(&self.waiting_read) = Instant::now().checked_sub(age);
-    }
-
-    /// Take the claim of the job `entry`, unless one runs.
-    pub fn begin_claim(&self, entry: &QueueEntryId) -> bool {
-        lock(&self.claiming).insert(entry.clone())
-    }
-
-    pub fn end_claim(&self, entry: &QueueEntryId) {
-        lock(&self.claiming).remove(entry);
-    }
-
-    pub fn claiming(&self, entry: &QueueEntryId) -> bool {
-        lock(&self.claiming).contains(entry)
     }
 
     /// Whether the runs of the jobs waiting to rerun are to be read, which
@@ -336,4 +337,10 @@ pub fn runner_labels(configured: &[String]) -> Vec<String> {
         labels.push(platform);
     }
     labels
+}
+
+/// Whether the job `entry` is being claimed, read in its reader's
+/// transaction.
+fn claiming(db: &Connection, entry: &QueueEntryId) -> Result<bool> {
+    records::held(db, ClaimKind::JobClaim, entry.as_str())
 }

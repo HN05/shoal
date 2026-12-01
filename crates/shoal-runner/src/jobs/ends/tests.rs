@@ -26,3 +26,25 @@ async fn the_sweep_keeps_the_directory_of_a_recorded_claim() {
     assert!(kept.exists());
     assert!(!stray.exists());
 }
+
+#[tokio::test]
+async fn the_sweep_keeps_the_directory_of_a_job_being_claimed() {
+    let fixture = Fixture::new("").await;
+    // Its claim writes its files before it records the job's claim.
+    let entry = "claiming".into();
+    let directory = fixture.runner.job_directory(&entry);
+    std::fs::create_dir_all(&directory).unwrap();
+    let claiming = fixture.runner.begin_claim(&entry).await.unwrap().unwrap();
+
+    assert!(fixture.runner.begin_claim(&entry).await.unwrap().is_none());
+    (fixture.runner.remove_unclaimed_job_directories())
+        .await
+        .unwrap();
+    assert!(directory.exists());
+
+    claiming.release().await.unwrap();
+    (fixture.runner.remove_unclaimed_job_directories())
+        .await
+        .unwrap();
+    assert!(!directory.exists());
+}

@@ -52,7 +52,7 @@ async fn a_job_counts_as_just_started_until_its_runner_starts() {
 
     // One whose runner has not started yet has just started.
     let starting = fixture.record_claim("starting", &job, None, None).await;
-    fixture.runner.jobs.begin_claim(&starting.id);
+    let _claiming = fixture.runner.begin_claim(&starting.id).await.unwrap();
     assert_eq!(ages(&fixture).await.len(), 2);
     let found = ages(&fixture).await;
     assert!(found.contains(&Duration::ZERO), "{found:?}");
@@ -72,9 +72,10 @@ async fn a_job_whose_runner_ended_reserves_nothing_while_its_workspace_remains()
     // A claim whose runner is not recorded counts only while it runs.
     let unrecorded = fixture.record_claim("unrecorded", &job, None, None).await;
     assert!(ages(&fixture).await.is_empty());
-    assert!(fixture.runner.jobs.begin_claim(&unrecorded.id));
+    let claiming = fixture.runner.begin_claim(&unrecorded.id).await.unwrap();
+    assert!(claiming.is_some());
     assert_eq!(ages(&fixture).await.len(), 1);
-    fixture.runner.jobs.end_claim(&unrecorded.id);
+    drop(claiming);
     // Or once its workspace runs an execution the next pass adopts.
     record_execution(&fixture, &ExecutionId::generate(), &unrecorded.workspace_id);
     assert_eq!(ages(&fixture).await.len(), 1);

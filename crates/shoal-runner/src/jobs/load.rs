@@ -58,11 +58,16 @@ impl Runner {
             .read(move |tx| {
                 let admitted = records.queue().admitted_jobs(tx)?;
                 let executions = records.executions().recorded_executions(tx)?;
-                Ok((admitted, super::claimed::claims(tx)?, executions))
+                let mut claimed = Vec::new();
+                for job in super::claimed::claims(tx)? {
+                    let claiming = super::claiming(tx, &job.id)?;
+                    claimed.push((job, claiming));
+                }
+                Ok((admitted, claimed, executions))
             })
             .await?;
         let claimed_ids: std::collections::HashSet<_> =
-            claimed.iter().map(|job| job.id.clone()).collect();
+            claimed.iter().map(|(job, _)| job.id.clone()).collect();
         let starting = (admitted.into_iter())
             .filter(|(id, _, _)| !claimed_ids.contains(id))
             .map(|(_, repository_id, job)| ActiveJob {
@@ -72,13 +77,15 @@ impl Runner {
                 job,
             });
         let running = (claimed.into_iter())
-            .filter(|job| (job.execution_id.as_ref()).is_none_or(|id| executions.ids.contains(id)))
-            .filter(|job| {
+            .filter(|(job, _)| {
+                (job.execution_id.as_ref()).is_none_or(|id| executions.ids.contains(id))
+            })
+            .filter(|(job, claiming)| {
                 let unlaunched =
                     job.execution_id.is_none() && !executions.spaces.contains(&job.workspace_id);
-                !unlaunched || self.jobs.claiming(&job.id)
+                !unlaunched || *claiming
             })
-            .map(|job| ActiveJob {
+            .map(|(job, _)| ActiveJob {
                 repository_id: job.repository_id,
                 workspace_id: Some(job.workspace_id),
                 launched_at: job.launched_at,
