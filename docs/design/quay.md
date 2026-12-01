@@ -148,7 +148,9 @@ routes a request, and writes never touch it.
 A client keeps the records its subscriptions report, by their keys, with the
 source each came through. When a source cannot be reached, its records stay
 and show as stale, with the time they were last current. Its next snapshot
-replaces them.
+replaces them. A new thread starts on this machine, whose
+daemon reports its records, until Quay follows the records of every
+machine.
 
 A client without a daemon, such as the iOS app or a browser, keeps its own
 replica in a store behind the core's storage trait: SQLite on iOS and iPadOS,

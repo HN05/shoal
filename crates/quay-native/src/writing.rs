@@ -96,12 +96,15 @@ async fn accepted(connector: &Connector, write: Write) -> Result<Accepted> {
     Ok(Accepted::default())
 }
 
-/// What `shoal start <repository> [--branch <branch>] -- <task>` sends.
+/// What `shoal start <repository> [--branch <branch>] -- <task>` sends. It
+/// stays on this machine: the local daemon's subscription reports only its
+/// own spaces, so Quay could not show a space placement put elsewhere.
 fn launch(start: Start) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(start.repository.to_string())),
         branch: start.branch,
         task: vec![start.task],
+        needs_this_machine: true,
         ..Launch::default()
     }
 }
