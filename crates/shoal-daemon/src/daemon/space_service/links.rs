@@ -7,9 +7,12 @@ use shoal_daemon_base::callers::Requester;
 use shoal_forge::transport::account::Account;
 use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
+use shoal_forge_types::ci::run_view::RunFilter;
 use shoal_forge_types::items::action::Action;
 use shoal_forge_types::items::issue::IssueDetails;
-use shoal_forge_types::items::link::{LinkKind, Selection};
+use shoal_forge_types::items::item::Item;
+use shoal_forge_types::items::link::{ItemKind, LinkKind, Selection};
+use shoal_forge_types::items::list::Search;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_forge_types::{ForgeRepo, PullRequest};
 use shoal_ids::repository_ids::RepositoryId;
@@ -20,7 +23,7 @@ use shoal_protocol::model::{
     MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks, WorkspaceRef,
 };
 use shoal_protocol::progress::Blocker;
-use shoal_protocol::protocol::{ItemContext, RepoTarget};
+use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::IssueStatus;
 use shoal_refs::BranchName;
@@ -135,6 +138,38 @@ impl shoal_spaces::daemon::Items for Manager {
     ) -> BoxFuture<'a, Result<Run>> {
         let target = context.clone().into();
         Box::pin(async move { self.links.launch_run(self, &target, run, caller).await })
+    }
+
+    fn list_items<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        kind: ItemKind,
+        search: &'a Search,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Item>>> {
+        let target = context.clone().into();
+        Box::pin(async move { (self.links.list_items(self, &target, kind, search, caller)).await })
+    }
+
+    fn list_runs<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<Run>>> {
+        let target = context.clone().into();
+        let filter = RunFilter {
+            branch: None,
+            workflow: None,
+            commit: None,
+            limit: shoal_forge::ci::run_view::MAX_RUNS,
+        };
+        let every = RunsOf::EveryBranch;
+        Box::pin(async move {
+            (self
+                .links
+                .list_ci_runs(self, &target, every, filter, caller))
+            .await
+        })
     }
 
     fn read_open_issue<'a>(
