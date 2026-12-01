@@ -13,11 +13,12 @@ use super::Writer;
 use crate::reviews::{ReviewId, ReviewState, ReviewTarget, Verdict};
 use crate::store::{Opener, ReviewLifecycle};
 
-/// The columns that name a writer: who writes, and the space that does.
-fn columns(writer: &Writer) -> (Sender, Option<&SpaceId>) {
+/// The columns that name a writer: who writes, and the space that does,
+/// space 0 for the user.
+fn columns(writer: &Writer) -> (Sender, SpaceId) {
     match writer {
-        Writer::User => (Sender::User, None),
-        Writer::Space(id) => (Sender::Space, Some(id)),
+        Writer::User => (Sender::User, SpaceId::root()),
+        Writer::Space(id) => (Sender::Space, id.clone()),
     }
 }
 
@@ -49,7 +50,7 @@ pub fn pending_of(
     let (opener, opener_id) = columns(writer);
     Ok(db
         .query_row(
-            "SELECT id FROM reviews WHERE workspace_id=?1 AND opener=?2 AND opener_id IS ?3
+            "SELECT id FROM reviews WHERE workspace_id=?1 AND opener=?2 AND opener_id=?3
                 AND state=?4",
             params![workspace, opener, opener_id, ReviewState::Pending],
             |row| row.get(0),
@@ -62,7 +63,7 @@ pub fn pending_by(db: &Connection, writer: &Writer) -> Result<Vec<ReviewId>> {
     let (opener, opener_id) = columns(writer);
     Ok(db
         .prepare(
-            "SELECT id FROM reviews WHERE opener=?1 AND opener_id IS ?2 AND state=?3 ORDER BY id",
+            "SELECT id FROM reviews WHERE opener=?1 AND opener_id=?2 AND state=?3 ORDER BY id",
         )?
         .query_map(params![opener, opener_id, ReviewState::Pending], |row| {
             row.get(0)

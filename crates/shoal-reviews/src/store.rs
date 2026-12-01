@@ -113,6 +113,7 @@ pub(crate) fn insert(
     now: UnixTime,
 ) -> Result<ReviewId> {
     let (url, target) = target::columns(target);
+    let root = SpaceId::root();
     let (sender, opener_id, agent, model) = match opener {
         Opener::Shoal { agent, model } => (
             Sender::Shoal,
@@ -120,7 +121,7 @@ pub(crate) fn insert(
             Some(*agent),
             records::model_column(model),
         ),
-        Opener::User => (Sender::User, None, None, None),
+        Opener::User => (Sender::User, Some(&root), None, None),
         Opener::Space(id) => (Sender::Space, Some(*id), None, None),
     };
     db.execute(

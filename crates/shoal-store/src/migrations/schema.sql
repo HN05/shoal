@@ -695,46 +695,6 @@ CREATE TABLE "resource_pools" (
             scope TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL CHECK (json_valid(definition)), PRIMARY KEY(scope,name)
         );
 
-CREATE TABLE "reviews" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    -- The JSON target: the workspace, or a PR and whether to post there.
-    target TEXT NOT NULL CHECK (json_valid(target)),
-    -- Who writes it, and the space that does.
-    opener TEXT NOT NULL CHECK(opener IN ('shoal','user','space')),
-    opener_id TEXT,
-    -- The agent Shoal's reviewer runs.
-    agent TEXT,
-    -- The JSON model and effort asked for the agent, when any.
-    model TEXT CHECK (json_valid(model)),
-    reviewer TEXT,
-    state TEXT NOT NULL
-        CHECK(state IN ('queued','running','pending','finished','failed','cancelled')),
-    failure TEXT CHECK(failure IN ('usage-limit','quota-exhausted','rate-limit',
-        'authentication-failed','execution-failed','invalid-output','timed-out',
-        'invalid-false-positives','not-submitted')),
-    head TEXT,
-    base TEXT,
-    created_at INTEGER NOT NULL,
-    started_at INTEGER,
-    ended_at INTEGER,
-    summary TEXT,
-    verdict TEXT CHECK(verdict IN ('approve','comment','request_changes')),
-    -- The JSON result of posting a PR review.
-    posted TEXT CHECK (json_valid(posted)),
-    -- The workspace whose process cancelled the review, whose agents are
-    -- not told about it.
-    cancelled_by TEXT,
-    -- Whether protection stopped its run, so it waits for healthy readings
-    -- before it runs again, through a daemon restart too.
-    waits_for_recovery INTEGER NOT NULL DEFAULT 0,
-    session TEXT, target_url TEXT,
-    CHECK((state='failed') = (failure IS NOT NULL)),
-    CHECK((opener='shoal') = (agent IS NOT NULL)),
-    CHECK((opener='space') = (opener_id IS NOT NULL)),
-    CHECK(opener='shoal' OR state IN ('pending','finished','cancelled'))
-);
-
 CREATE TABLE "run_usage" (
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK(kind IN ('ci_job','command','seed_build')),
@@ -1418,6 +1378,47 @@ CREATE TABLE "access_requests" (
     CHECK((repository_id IS NULL) = (proposer_id IS NULL))
 );
 
+CREATE TABLE "reviews" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    -- The JSON target: the workspace, or a PR and whether to post there.
+    target TEXT NOT NULL CHECK (json_valid(target)),
+    -- Who writes it, and the space that does.
+    opener TEXT NOT NULL CHECK(opener IN ('shoal','user','space')),
+    opener_id TEXT,
+    -- The agent Shoal's reviewer runs.
+    agent TEXT,
+    -- The JSON model and effort asked for the agent, when any.
+    model TEXT CHECK (json_valid(model)),
+    reviewer TEXT,
+    state TEXT NOT NULL
+        CHECK(state IN ('queued','running','pending','finished','failed','cancelled')),
+    failure TEXT CHECK(failure IN ('usage-limit','quota-exhausted','rate-limit',
+        'authentication-failed','execution-failed','invalid-output','timed-out',
+        'invalid-false-positives','not-submitted')),
+    head TEXT,
+    base TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    ended_at INTEGER,
+    summary TEXT,
+    verdict TEXT CHECK(verdict IN ('approve','comment','request_changes')),
+    -- The JSON result of posting a PR review.
+    posted TEXT CHECK (json_valid(posted)),
+    -- The workspace whose process cancelled the review, whose agents are
+    -- not told about it.
+    cancelled_by TEXT,
+    -- Whether protection stopped its run, so it waits for healthy readings
+    -- before it runs again, through a daemon restart too.
+    waits_for_recovery INTEGER NOT NULL DEFAULT 0,
+    session TEXT,
+    target_url TEXT,
+    CHECK((state='failed') = (failure IS NOT NULL)),
+    CHECK((opener='shoal') = (agent IS NOT NULL)),
+    CHECK((opener='shoal') = (opener_id IS NULL)),
+    CHECK(opener='shoal' OR state IN ('pending','finished','cancelled'))
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1460,14 +1461,6 @@ CREATE INDEX hub_packages_member ON hub_packages(member_id);
 CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 
 CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
-
-CREATE INDEX reviews_workspace ON reviews(workspace_id, id);
-
-CREATE UNIQUE INDEX reviews_active ON reviews(workspace_id)
-    WHERE state IN ('queued','running');
-
-CREATE UNIQUE INDEX reviews_pending ON reviews(workspace_id, opener, COALESCE(opener_id, ''))
-    WHERE state='pending';
 
 CREATE INDEX run_usage_runs ON run_usage(repository_id, kind, key, ended_at);
 
@@ -1563,6 +1556,14 @@ CREATE INDEX access_request_decider ON access_requests(decider);
 
 CREATE INDEX access_request_proposer ON access_requests(proposer_id)
     WHERE proposer_id IS NOT NULL;
+
+CREATE INDEX reviews_workspace ON reviews(workspace_id, id);
+
+CREATE UNIQUE INDEX reviews_active ON reviews(workspace_id)
+    WHERE state IN ('queued','running');
+
+CREATE UNIQUE INDEX reviews_pending ON reviews(workspace_id, opener, COALESCE(opener_id, ''))
+    WHERE state='pending';
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
