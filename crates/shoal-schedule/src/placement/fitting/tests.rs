@@ -232,3 +232,28 @@ fn a_named_mode_fits_only_where_it_starts_the_space_the_start_calls_for() {
     let outside = machine("outside", vec![worker(), review(false)]);
     assert_eq!(start.weight_on(&outside), Err(SkippedBy::NoMode));
 }
+
+#[test]
+fn the_repositorys_definition_decides_the_space_before_the_global_one_its_weight() {
+    let review = |repository, weight| Mode {
+        repository,
+        ..mode("review", Kind::Chat, weight, None)
+    };
+    // The repository's review starts without one; the global one in one.
+    let mut server = machine("server", vec![worker(), review(false, Weight::Heavy)]);
+    for capacity in server.capacity.iter_mut() {
+        capacity.launches.modes.push(review(true, Weight::Light));
+    }
+    let start = |repository| {
+        request(AgentStart {
+            mode: Some("review".into()),
+            fit: Fit {
+                kind: None,
+                repository: Some(repository),
+            },
+            ..AgentStart::default()
+        })
+    };
+    assert_eq!(start(true).weight_on(&server), Err(SkippedBy::NoMode));
+    assert_eq!(start(false).weight_on(&server), Ok(Weight::Light));
+}

@@ -87,9 +87,11 @@ impl Request {
     }
 
     /// How `start` runs on `machine` of `capacity`, in a mode that must
-    /// start the space the start calls for. A machine without the repository
-    /// resolves it outside one, so the start fits there only in a mode
-    /// without one.
+    /// start the space the start calls for. The mode as the start's settings
+    /// there define it decides that space, before a mode without a
+    /// repository goes by the global config. A machine without the
+    /// repository resolves it outside one, so the start fits there only in a
+    /// mode without one.
     fn agent_fitting(
         &self,
         start: &AgentStart,
@@ -97,12 +99,12 @@ impl Request {
         capacity: &Capacity,
     ) -> Result<Fitting<'_>, SkippedBy> {
         let launches = capacity.launches_in(self.origin.as_deref());
-        let (chosen, launches) = launched_under(start.mode_in(launches), launches, capacity);
-        let chosen = chosen.filter(|chosen| chosen.fits(start.fit));
+        let chosen = (start.mode_in(launches)).filter(|chosen| chosen.fits(start.fit));
         let in_repository = (chosen.as_ref()).map_or(self.origin.is_some(), Chosen::in_repository);
         if in_repository {
             self.repository_on(machine)?;
         }
+        let (chosen, launches) = launched_under(chosen, launches, capacity);
         let chosen = chosen.ok_or(SkippedBy::NoMode)?;
         let agent = start.agent_in(launches).ok_or(SkippedBy::NoAgent)?;
         if !launches.agents.iter().any(|launched| launched == agent) {
