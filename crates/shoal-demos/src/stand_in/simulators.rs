@@ -15,7 +15,7 @@ impl Simulators for Recorded {
         &'a self,
         workspace: &'a SpaceId,
         request: SimRequest,
-        _: Option<&'a Caller>,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<Allocation<Box<Simulator>>>> {
         *self.0.simulator_requests.lock().unwrap() += 1;
         let granted = *self.0.simulator_granted.lock().unwrap();

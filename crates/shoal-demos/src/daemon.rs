@@ -146,7 +146,7 @@ pub trait Simulators: Send + Sync {
         &'a self,
         workspace: &'a SpaceId,
         request: SimRequest,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Allocation<Box<Simulator>>>>;
 }
 

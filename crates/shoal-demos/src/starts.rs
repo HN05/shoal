@@ -46,7 +46,7 @@ impl Demos {
     pub async fn start(
         &self,
         daemon: &dyn Daemon,
-        caller: Option<&Caller>,
+        caller: &Caller,
         selector: &SpaceSelector,
         asked: Asked,
         client: Client,
@@ -360,7 +360,7 @@ enum Begun {
 /// queued agent from no terminal does, and only a caller whose space above
 /// hears of what it starts names that space.
 fn placed(
-    caller: Option<&Caller>,
+    caller: &Caller,
     chosen: &Chosen,
     asked: &Asked,
     environment: BTreeMap<String, String>,
@@ -377,9 +377,7 @@ fn placed(
         },
         command: chosen.command.clone(),
         env: terminal_env(asked.env.clone()),
-        tells: caller
-            .filter(|_| caller.tells_above_what_it_starts())
-            .map(|caller| caller.space_id.clone()),
+        tells: caller.has_space_above().then(|| caller.space_id.clone()),
     }
 }
 

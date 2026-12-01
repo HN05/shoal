@@ -32,7 +32,7 @@ const SIMULATOR_RETRY: Duration = Duration::from_secs(1);
 /// `caller` reserves it.
 pub(super) struct Provider<'a> {
     pub daemon: &'a dyn Daemon,
-    pub caller: Option<&'a Caller>,
+    pub caller: &'a Caller,
     /// What each reservation holds an operation of while it runs, and a
     /// queued wait for a simulator releases.
     pub gates: &'a Gates,

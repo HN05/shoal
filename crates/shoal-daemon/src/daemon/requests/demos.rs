@@ -29,10 +29,10 @@ pub(super) async fn handle(
             // once the answer, which holds `connected`, drops. It waits
             // without the operation guard, which those steps take.
             let (connected, client) = tokio::sync::watch::channel(());
-            let (manager, caller) = (manager.clone(), caller.cloned());
+            let (manager, caller) = (manager.clone(), caller.clone());
             let started = tokio::spawn(async move {
                 (manager.demos)
-                    .start(&*manager, caller.as_ref(), &workspace, start, client)
+                    .start(&*manager, &caller, &workspace, start, client)
                     .await
             });
             return Ok(Answer::wait(async move {

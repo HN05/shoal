@@ -32,7 +32,7 @@ impl Simulators for Manager {
         &'a self,
         workspace: &'a SpaceId,
         request: SimRequest,
-        caller: Option<&'a Caller>,
+        caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Allocation<Box<Simulator>>>> {
         Box::pin(async move {
             let workspace = SpaceSelector::id(workspace);
@@ -47,7 +47,7 @@ impl Alerts for Manager {
     fn send_up<'a>(&'a self, caller: &'a Caller, message: String) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             (self.coordination)
-                .send_alert(self, Some(caller), AlertTarget::Up, message, Vec::new())
+                .send_alert(self, caller, AlertTarget::Up, message, Vec::new())
                 .await?;
             Ok(())
         })
