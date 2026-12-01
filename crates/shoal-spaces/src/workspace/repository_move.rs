@@ -54,6 +54,18 @@ pub fn rebase_paths(
     source: &Path,
     destination: &Path,
 ) -> Result<()> {
+    rebase_worktrees(tx, id, source, destination)?;
+    crate::workspace_files::rebase(tx, id, source, destination)
+}
+
+/// Point the worktrees and Git directories the workspaces of the
+/// repository `id` record inside `source` at `destination`.
+fn rebase_worktrees(
+    tx: &Write<'_>,
+    id: &RepositoryId,
+    source: &Path,
+    destination: &Path,
+) -> Result<()> {
     let recorded = tx
         .prepare(
             "SELECT id,path,git_dir FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1",
@@ -70,7 +82,7 @@ pub fn rebase_paths(
             ],
         )?;
     }
-    crate::workspace_files::rebase(tx, id, source, destination)
+    Ok(())
 }
 
 /// `path` at the same place inside `destination` as it lies inside

@@ -63,7 +63,7 @@ fn a_failed_workspace_keeps_its_error_through_its_repository_s_move() {
 }
 
 /// Record the workspace `id` of `repository` with its worktree at `path`.
-fn worktree(db: &Connection, repository: &str, id: &str, path: &str) {
+fn worktree(db: &Write<'_>, repository: &str, id: &str, path: &str) {
     seeds::ready_workspace(db, repository, id, id).unwrap();
     let paths = "UPDATE workspaces SET path=?2,git_dir=?2||'/.git' WHERE id=?1";
     db.execute(paths, (id, path)).unwrap();
@@ -72,10 +72,10 @@ fn worktree(db: &Connection, repository: &str, id: &str, path: &str) {
 #[test]
 fn a_rebase_moves_only_the_repository_s_paths_inside_the_moved_directory() {
     let mut db = migrated().unwrap();
-    worktree(&db, "repo", "inside", "/work/inside");
-    worktree(&db, "repo", "beside", "/work/inside-not");
-    worktree(&db, "other", "foreign", "/work/inside/foreign");
     let tx = write(&mut db).unwrap();
+    worktree(&tx, "repo", "inside", "/work/inside");
+    worktree(&tx, "repo", "beside", "/work/inside-not");
+    worktree(&tx, "other", "foreign", "/work/inside/foreign");
     let (source, destination) = (Path::new("/work/inside"), Path::new("/moved"));
     rebase_paths(&tx, &"repo".into(), source, destination).unwrap();
     let recorded = |id: &str| -> (String, String) {
