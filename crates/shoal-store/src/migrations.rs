@@ -2,7 +2,7 @@
 //! tables reference, with the migrations that bring an older database to
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
-use crate::schema::{Floor, Migration, Schema, Step};
+use crate::schema::{Floor, HandedOver, Migration, Schema, Step};
 
 mod agent_modes;
 mod alert_attachments;
@@ -483,46 +483,52 @@ pub(super) const MIGRATIONS: &[Migration] = &[
 /// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[341, 344, 352, 353, 372, 383, 384, 386, 387];
 
-/// The hub's tables and views, which core's migrations up to 380 make.
-const HANDED_OVER: &[&str] = &[
-    "hub_alert_numbers",
-    "hub_ci_job_reruns",
-    "hub_dark_busy",
-    "hub_dark_lags",
-    "hub_dark_tried",
-    "hub_escalated_threads",
-    "hub_forward_nonces",
-    "hub_freed_alert_numbers",
-    "hub_held_numbers",
-    "hub_identity",
-    "hub_issue_overlap_deliveries",
-    "hub_issue_overlaps",
-    "hub_kept_numbers",
-    "hub_kept_removed",
-    "hub_known_tree",
-    "hub_members",
-    "hub_membership",
-    "hub_move_fences",
-    "hub_numbering",
-    "hub_numbering_spares",
-    "hub_numbers",
-    "hub_outbox",
-    "hub_package_states",
-    "hub_packages",
-    "hub_pool",
-    "hub_pool_steps",
-    "hub_presence",
-    "hub_queue",
-    "hub_repositories",
-    "hub_reserved_numbers",
-    "hub_shared_items",
-    "hub_space_claims",
-    "hub_space_copies",
-    "hub_spaces",
-    "hub_takeovers",
-    "hub_user_alerts",
-    "hub_value_fetches",
-    "shared_items",
+/// The tables and views of other schemas that core's migrations make.
+const HANDED_OVER: &[HandedOver] = &[
+    // Made by core's migrations up to 380.
+    HandedOver {
+        to: "hub",
+        tables: &[
+            "hub_alert_numbers",
+            "hub_ci_job_reruns",
+            "hub_dark_busy",
+            "hub_dark_lags",
+            "hub_dark_tried",
+            "hub_escalated_threads",
+            "hub_forward_nonces",
+            "hub_freed_alert_numbers",
+            "hub_held_numbers",
+            "hub_identity",
+            "hub_issue_overlap_deliveries",
+            "hub_issue_overlaps",
+            "hub_kept_numbers",
+            "hub_kept_removed",
+            "hub_known_tree",
+            "hub_members",
+            "hub_membership",
+            "hub_move_fences",
+            "hub_numbering",
+            "hub_numbering_spares",
+            "hub_numbers",
+            "hub_outbox",
+            "hub_package_states",
+            "hub_packages",
+            "hub_pool",
+            "hub_pool_steps",
+            "hub_presence",
+            "hub_queue",
+            "hub_repositories",
+            "hub_reserved_numbers",
+            "hub_shared_items",
+            "hub_space_claims",
+            "hub_space_copies",
+            "hub_spaces",
+            "hub_takeovers",
+            "hub_user_alerts",
+            "hub_value_fetches",
+            "shared_items",
+        ],
+    },
 ];
 
 #[cfg(test)]

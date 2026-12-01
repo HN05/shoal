@@ -39,7 +39,7 @@ pub fn check(schema: &'static Schema) -> Result<()> {
     // Core's migrations still make the tables it handed over, which only
     // the schema that owns them now compares.
     let made = objects(&created)?;
-    let compared = |table: &str| made.contains(table) || !CORE.handed_over.contains(&table);
+    let compared = |table: &str| made.contains(table) || CORE.handed_over_to(table).is_none();
     ensure!(
         contents(&created, compared)? == contents(&migrated, compared)?,
         "the generated {} schema is not what its migrations make; write it anew with {}",
@@ -76,10 +76,20 @@ fn write(schema: &'static Schema, migrated: &Connection) -> Result<()> {
     let mut core_only = at_floor()?;
     migrate(&mut core_only, &[&CORE])?;
     let core: BTreeSet<_> = (objects(&core_only)?.into_iter())
-        .filter(|table| !CORE.handed_over.contains(&table.as_str()))
+        .filter(|table| CORE.handed_over_to(table).is_none())
         .collect();
     let is_core = schema.name == CORE.name;
-    let owns = |table: &str| core.contains(table) == is_core;
+    // Core's migrations make the tables of every schema it handed them to,
+    // and `schema` owns only its own.
+    let owns = |table: &str| match is_core {
+        true => core.contains(table),
+        false => {
+            !core.contains(table)
+                && CORE
+                    .handed_over_to(table)
+                    .is_none_or(|to| to == schema.name)
+        }
+    };
     let path = package_dir(schema)?.join("src/migrations/schema.sql");
     std::fs::write(&path, schema_of(schema, migrated, owns)?)
         .with_context(|| format!("write {}", path.display()))

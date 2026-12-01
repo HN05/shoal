@@ -1,6 +1,6 @@
 //! What holds across the schemas: each table's references and each
 //! migration's writes stay within its own schema and core.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use anyhow::Result;
 use shoal_store::test_support::schemas::{created, generated, owned, writes};
@@ -59,12 +59,11 @@ fn a_table_references_only_its_own_schema_s_tables_and_core_s() -> Result<()> {
 #[test]
 fn a_migration_writes_only_its_own_schema_s_tables() -> Result<()> {
     let owners = owners()?;
-    let handed_over: BTreeSet<_> = CORE.handed_over.iter().copied().collect();
     let mut foreign = Vec::new();
     for written in writes::by_migration(&all())? {
         for table in &written.tables {
             let owner = owners.get(table).copied();
-            let handed = written.schema == CORE.name && handed_over.contains(table.as_str());
+            let handed = written.schema == CORE.name && CORE.handed_over_to(table).is_some();
             if owner.is_some_and(|owner| owner != written.schema) && !handed {
                 foreign.push(format!(
                     "{} migration {} writes {table} of the {} schema",

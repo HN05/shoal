@@ -79,10 +79,27 @@ pub struct Schema {
     /// applying each migration in turn takes a good part of a second on a
     /// busy machine.
     pub generated: &'static str,
-    /// The tables and views that its migrations make but another schema
-    /// owns, which they keep making until the floor rises past the
+    /// The tables and views that its migrations make but other schemas
+    /// own, which they keep making until the floor rises past the
     /// migrations.
-    pub handed_over: &'static [&'static str],
+    pub handed_over: &'static [HandedOver],
+}
+
+/// The tables and views one schema owns that another's migrations make.
+pub struct HandedOver {
+    /// The name of the schema that owns them.
+    pub to: &'static str,
+    pub tables: &'static [&'static str],
+}
+
+impl Schema {
+    /// The schema that owns `table`, which this schema's migrations make
+    /// for it, or none when it hands `table` over to none.
+    pub fn handed_over_to(&self, table: &str) -> Option<&'static str> {
+        (self.handed_over.iter())
+            .find(|handed| handed.tables.contains(&table))
+            .map(|handed| handed.to)
+    }
 }
 
 /// The version of a schema that [`FLOOR_RELEASE`] recorded.
