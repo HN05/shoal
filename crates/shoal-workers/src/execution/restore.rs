@@ -114,6 +114,48 @@ pub struct Restored<'a> {
     pub session: Option<&'a AgentSessionId>,
 }
 
+/// What a restore of an agent starts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestoreFrom {
+    /// The session it saved, or without one, what its tool resumes.
+    Saved,
+    /// A new session, as its first launch started one: this machine lacks
+    /// the transcript of the session it saved, which its tool cannot
+    /// resume.
+    FirstLaunch,
+}
+
+impl RestoreFrom {
+    /// From the saved `session`, unless `transcript` says this machine
+    /// lacks its transcript.
+    pub fn of(session: Option<&AgentSessionId>, transcript: Option<bool>) -> Self {
+        match (session, transcript) {
+            (Some(_), Some(false)) => Self::FirstLaunch,
+            _ => Self::Saved,
+        }
+    }
+
+    /// What a restore of `agent` of `space`, which saved `session`, starts
+    /// from, as this machine's files say.
+    pub async fn look_up(
+        paths: &CommandPaths,
+        space: &SpaceSelector,
+        agent: &Agent,
+        session: Option<&AgentSessionId>,
+    ) -> Self {
+        let Some(saved) = session else {
+            return Self::Saved;
+        };
+        let transcript =
+            crate::client::transcripts::session_transcript(paths, space.clone(), agent, saved);
+        let transcript = transcript.await.unwrap_or_else(|error| {
+            eprintln!("warning: cannot tell whether session {saved} remains: {error:#}");
+            None
+        });
+        Self::of(session, transcript)
+    }
+}
+
 /// The restore of `agent` as its launch in `workspace` resolves it, or one
 /// that restores nothing when that fails.
 pub(super) async fn for_launch(
@@ -312,3 +354,6 @@ pub(super) async fn restore_command(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

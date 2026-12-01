@@ -208,6 +208,32 @@ fn locate_in(environments: &Environments, sessions: &SpaceSessions) -> Vec<Trans
         .collect()
 }
 
+/// Whether this machine has the transcript of `agent`'s session `session`,
+/// which the space whose `sessions` these are reported, wherever
+/// [`locate`] looks for it under `home`. `None` when Shoal cannot tell: for
+/// an agent whose tool's files it cannot find, or when the lookup fails.
+pub fn has_transcript(
+    home: &Path,
+    sessions: &SpaceSessions,
+    agent: &crate::agent::Agent,
+    session: &AgentSessionId,
+) -> Option<bool> {
+    let environments = Environments::new(home, &sessions.environments);
+    has_transcript_in(&environments, sessions, agent, session)
+}
+
+/// [`has_transcript`] in `environments`.
+fn has_transcript_in(
+    environments: &Environments,
+    sessions: &SpaceSessions,
+    agent: &crate::agent::Agent,
+    session: &AgentSessionId,
+) -> Option<bool> {
+    let store = store(*sessions.integrations.get(agent)?)?;
+    let found = find(store, &environments.each(), session.as_str()).ok()?;
+    Some(found.is_some_and(|found| found.files.transcript.is_some()))
+}
+
 /// `session` with its files, kept as `store` keeps them, in the first of
 /// `environments` that has them.
 fn transcript(

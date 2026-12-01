@@ -3,7 +3,7 @@
 //! `agent-sessions`.
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::transcripts::{
-    FollowStart, FollowedSession, ReadTo, SpaceSessions, Transcript, locate,
+    FollowStart, FollowedSession, ReadTo, SpaceSessions, Transcript, has_transcript, locate,
 };
 
 use std::{
@@ -33,6 +33,22 @@ pub async fn space_transcripts(
     tokio::task::spawn_blocking(move || locate(&home, &sessions))
         .await
         .context("look for the sessions' files")
+}
+
+/// Whether this machine has the transcript of `agent`'s session `session`
+/// of `space`, as [`has_transcript`] tells it.
+pub async fn session_transcript(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    agent: &shoal_protocol::agent::Agent,
+    session: &AgentSessionId,
+) -> Result<Option<bool>> {
+    let sessions = space_sessions(daemon, space).await?;
+    let home = daemon.paths().home.clone();
+    let (agent, session) = (agent.clone(), session.clone());
+    tokio::task::spawn_blocking(move || has_transcript(&home, &sessions, &agent, &session))
+        .await
+        .context("look for the session's transcript")
 }
 
 /// A follow of an agent's session, on a connection of its own until it is

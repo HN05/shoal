@@ -242,6 +242,30 @@ fn each_session_comes_with_the_files_this_machine_has() {
 }
 
 #[test]
+fn a_transcript_is_had_only_where_its_tool_kept_it() {
+    let home = tempfile::tempdir().unwrap();
+    write(&home.path().join(".claude/projects/-work/s1.jsonl"));
+    let sessions = SpaceSessions {
+        sessions: Vec::new(),
+        integrations: BTreeMap::from([
+            ("claude".into(), IntegrationKind::Claude),
+            ("custom".into(), IntegrationKind::None),
+        ]),
+        environments: Vec::new(),
+    };
+    let environments = Environments::recorded(home.path(), &sessions.environments);
+    let has = |agent: &str, session: &str| {
+        has_transcript_in(&environments, &sessions, &agent.into(), &session.into())
+    };
+    assert_eq!(has("claude", "s1"), Some(true));
+    assert_eq!(has("claude", "gone"), Some(false));
+    // Shoal cannot find the files of a tool it does not know, nor of an
+    // agent with no reported session.
+    assert_eq!(has("custom", "s1"), None);
+    assert_eq!(has("codex", "s1"), None);
+}
+
+#[test]
 fn a_session_whose_directory_cannot_be_named_says_why() {
     let home = tempfile::tempdir().unwrap();
     let sessions = SpaceSessions {
