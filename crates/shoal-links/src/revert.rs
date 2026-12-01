@@ -14,7 +14,7 @@ use shoal_forge_types::items::{
 use shoal_protocol::{
     config::permissions::{Opening, Pushes},
     links::OpenOutcome,
-    model::Assigner,
+    model::Actor,
     space_names::SpaceSelector,
 };
 
@@ -86,7 +86,7 @@ impl Links {
                 ItemKind::Pr,
                 &created.item,
                 false,
-                Assigner::of(caller),
+                Actor::of(caller),
             )
             .await?;
         let checked = conventions::warnings(

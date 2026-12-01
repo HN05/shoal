@@ -1,6 +1,7 @@
 //! The `[review]` section, and the review gates it requires.
 use crate::agent::Agent;
 use crate::config::options::Options;
+use shoal_protocol::model::Actor;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -59,21 +60,12 @@ impl<'de> Deserialize<'de> for ReviewRequirement {
     }
 }
 
-/// Who runs a command a review gate guards.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Requester {
-    /// The user, from the user's own terminal.
-    User,
-    /// An agent or a command it runs, as a scoped caller.
-    Agent,
-}
-
 impl ReviewRequirement {
-    /// Whether it holds a command `requester` runs.
-    pub fn holds(self, requester: Requester) -> bool {
+    /// Whether it holds a command that `actor` runs.
+    pub fn holds(self, actor: Actor) -> bool {
         match self {
             Self::Off => false,
-            Self::Agents => requester == Requester::Agent,
+            Self::Agents => actor == Actor::Agent,
             Self::All => true,
         }
     }

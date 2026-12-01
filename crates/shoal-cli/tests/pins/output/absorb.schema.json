@@ -33,7 +33,7 @@
       ],
       "type": "object"
     },
-    "Assigner": {
+    "Actor": {
       "enum": [
         "user",
         "agent"
@@ -49,7 +49,7 @@
     "IssueAssignee": {
       "properties": {
         "account": {
-          "$ref": "#/$defs/Assigner"
+          "$ref": "#/$defs/Actor"
         },
         "added": {
           "type": "boolean"

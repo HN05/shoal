@@ -27,7 +27,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     config::permissions::{Opening, OtherRepositories, Permissions},
     links::OpenOutcome,
-    model::{Assigner, Space},
+    model::{Actor, Space},
     protocol::{ItemContext, RepoTarget},
 };
 
@@ -237,7 +237,7 @@ impl Links {
     ) -> Result<OpenOutcome> {
         let (linked, kept) = match space.keeps_links() {
             true => {
-                let assigner = Assigner::of(caller);
+                let assigner = Actor::of(caller);
                 (self.keep_created(daemon, &space.id, ItemKind::Issue, &item, link, assigner))
                     .await?
             }

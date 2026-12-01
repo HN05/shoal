@@ -15,7 +15,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
-use shoal_protocol::{model::Assigner, space_names::SpaceSelector, state::WorkspaceState};
+use shoal_protocol::{model::Actor, space_names::SpaceSelector, state::WorkspaceState};
 use shoal_store::Store;
 
 use crate::{
@@ -165,7 +165,7 @@ async fn linking_an_issue_takes_its_comments_as_seen() {
     served.set_state(WorkspaceState::Preparing).await;
     let space = SpaceSelector::id(&served.workspace);
     let input = served.issue.to_string().parse().unwrap();
-    let assignment = crate::issue::Assignment::sole(Assigner::Agent);
+    let assignment = crate::issue::Assignment::sole(Actor::Agent);
     let linked = (served.links).set_issue(&served.daemon, &space, &input, assignment);
     linked.await.unwrap();
     served.set_state(WorkspaceState::Ready).await;

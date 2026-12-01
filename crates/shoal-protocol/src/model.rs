@@ -1,4 +1,5 @@
 //! The records the daemon keeps and the protocol carries.
+mod actors;
 mod agents;
 mod chats;
 mod checkpoints;
@@ -21,6 +22,7 @@ mod spaces;
 mod sync;
 mod workspaces;
 
+pub use actors::Actor;
 pub use agents::{
     AgentSession, AgentStatus, Asleep, KeptKind, KeptLease, Protection, RunningAgent,
 };
@@ -33,9 +35,7 @@ pub use executions::{
     CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };
 pub use holds::{HoldPlacer, SpaceHold};
-pub use links::{
-    Assigner, IssueAssignee, LinkedItem, Relation, Selected, SelectedItem, SpaceLinks,
-};
+pub use links::{IssueAssignee, LinkedItem, Relation, Selected, SelectedItem, SpaceLinks};
 pub use merges::{
     MergeConfirmation, MergeOptions, MergePath, MergePlan, MergePreview, MergePush, MergedBranch,
     PulledBranch, UnmergePlan, Unmerged, message_subject,

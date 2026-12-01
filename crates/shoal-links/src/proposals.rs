@@ -40,7 +40,7 @@ use shoal_protocol::{
     },
     config::repo::Lifetime,
     links::Proposed,
-    model::{Assigner, Workspace},
+    model::{Actor, Workspace},
     time::UnixTime,
 };
 use shoal_refs::CommitId;
@@ -518,15 +518,8 @@ impl Links {
         };
         // Only a scoped caller proposes, and it acts as the agent account.
         let recorded = async {
-            self.keep_created(
-                daemon,
-                &space.id,
-                ItemKind::Issue,
-                item,
-                link,
-                Assigner::Agent,
-            )
-            .await
+            self.keep_created(daemon, &space.id, ItemKind::Issue, item, link, Actor::Agent)
+                .await
         };
         match recorded.await {
             Ok((linked, _)) => linked,
@@ -589,7 +582,7 @@ impl Links {
                 ItemKind::Pr,
                 &item,
                 true,
-                Assigner::Agent,
+                Actor::Agent,
             )
             .await?;
         Ok((item, linked))

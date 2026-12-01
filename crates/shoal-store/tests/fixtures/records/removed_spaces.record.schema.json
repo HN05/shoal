@@ -8,6 +8,13 @@
       ],
       "type": "string"
     },
+    "Actor": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
     "Agent": {
       "type": "string"
     },
@@ -26,13 +33,6 @@
       "enum": [
         "deny",
         "direct"
-      ],
-      "type": "string"
-    },
-    "Assigner": {
-      "enum": [
-        "user",
-        "agent"
       ],
       "type": "string"
     },
@@ -185,7 +185,7 @@
     "IssueAssignee": {
       "properties": {
         "account": {
-          "$ref": "#/$defs/Assigner"
+          "$ref": "#/$defs/Actor"
         },
         "added": {
           "type": "boolean"

@@ -16,8 +16,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_links::issue::{Assignment, Sharing, assignees::AssignerOf};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{
-    Assigner, MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks,
-    WorkspaceRef,
+    Actor, MergePath, MergeWarning, Relation, ReviewMark, Selected, Space, SpaceLinks, WorkspaceRef,
 };
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::{ItemContext, RepoTarget};
@@ -232,7 +231,7 @@ impl shoal_spaces::daemon::Links for Manager {
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         let assignment = Assignment {
             title,
-            assigner: Assigner::of(caller),
+            assigner: Actor::of(caller),
             sharing: Sharing::Asked(claim),
         };
         Box::pin(self.links.set_issue(self, selector, input, assignment))

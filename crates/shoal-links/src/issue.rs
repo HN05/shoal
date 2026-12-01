@@ -23,7 +23,7 @@ use shoal_forge_types::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::issue::{Claim, Registration, Worker},
-    model::{Assigner, Relation},
+    model::{Actor, Relation},
     space_names::SpaceSelector,
 };
 
@@ -36,7 +36,7 @@ use workers::Claimant;
 pub struct Assignment {
     /// The issue's title, where the caller knows it.
     pub title: Option<String>,
-    pub assigner: Assigner,
+    pub assigner: Actor,
     pub sharing: Sharing,
 }
 
@@ -52,7 +52,7 @@ pub enum Sharing {
 
 impl Assignment {
     /// An untitled assignment by `assigner` that refuses other workers.
-    pub fn sole(assigner: Assigner) -> Self {
+    pub fn sole(assigner: Actor) -> Self {
         Self {
             title: None,
             assigner,
@@ -319,7 +319,7 @@ impl Links {
              ON CONFLICT(space_id,url) DO UPDATE SET title=COALESCE(excluded.title,title),
                 linked_by=CASE WHEN excluded.linked_by=?5 THEN ?5 ELSE linked_by END
              RETURNING assignee",
-            rusqlite::params![id, url, title, assigner, Assigner::Agent],
+            rusqlite::params![id, url, title, assigner, Actor::Agent],
             |row| row.get(0),
         )?;
         if new {

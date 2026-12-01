@@ -5,7 +5,7 @@ use shoal_core::test_support::{git, global_config, repository};
 use shoal_forge::test_support::Server;
 use shoal_forge_types::backends::ForgeKind;
 use shoal_protocol::{
-    model::{Assigner, Workspace},
+    model::{Actor, Workspace},
     space_names::SpaceSelector,
 };
 
@@ -101,7 +101,7 @@ impl Fixture {
     }
 
     /// Link issue 7 to the workspace as assigned by `assigner`.
-    async fn link_as(&self, assigner: Assigner) -> Vec<String> {
+    async fn link_as(&self, assigner: Actor) -> Vec<String> {
         let selector = SpaceSelector::id(&self.workspace.id);
         let issue = "7".parse().unwrap();
         let linked =
@@ -112,7 +112,7 @@ impl Fixture {
 
     /// Link issue 7 to the workspace as the user's terminal does.
     async fn link(&self) -> Vec<String> {
-        self.link_as(Assigner::User).await
+        self.link_as(Actor::User).await
     }
 
     async fn unlink(&self) -> Vec<String> {
@@ -215,7 +215,7 @@ async fn a_refused_assignment_warns_and_keeps_the_link() {
 #[tokio::test]
 async fn an_agents_assignment_adds_the_users_login() {
     let fixture = Fixture::start(&[], USER, AGENT_TOKEN).await;
-    let warnings = fixture.link_as(Assigner::Agent).await;
+    let warnings = fixture.link_as(Actor::Agent).await;
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(fixture.change_tokens(), ["token user"]);
 }
@@ -252,7 +252,7 @@ async fn a_scoped_relink_takes_on_no_assignment() {
         }],
         assignees: vec![IssueAssignee {
             url,
-            account: Assigner::User,
+            account: Actor::User,
             added: true,
         }],
         ..Default::default()
@@ -280,7 +280,7 @@ async fn agents() -> Fixture {
 #[tokio::test]
 async fn the_agent_account_another_shoal_took_off_goes_back_on() {
     let fixture = agents().await;
-    fixture.link_as(Assigner::Agent).await;
+    fixture.link_as(Actor::Agent).await;
     let poll = || fixture.links.poll_linked_item_activity(&fixture.daemon);
     poll().await.unwrap();
     fixture.assign_elsewhere(&[]);
@@ -307,7 +307,7 @@ async fn a_relinked_agents_assignment_puts_the_agent_account_on_again() {
         }],
         assignees: vec![IssueAssignee {
             url,
-            account: Assigner::Agent,
+            account: Actor::Agent,
             added: false,
         }],
         ..Default::default()

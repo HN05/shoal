@@ -11,7 +11,7 @@ use shoal_forge_types::items::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::{issue::Claim, pr::Action},
-    model::{Assigner, Relation, Workspace},
+    model::{Actor, Relation, Workspace},
     space_names::SpaceSelector,
 };
 
@@ -56,7 +56,7 @@ impl Links {
         kind: ItemKind,
         item: &Item,
         link: bool,
-        assigner: Assigner,
+        assigner: Actor,
     ) -> Result<(bool, Vec<String>)> {
         self.journal_created(space, kind, item).await?;
         let failure = match link {
@@ -94,7 +94,7 @@ impl Links {
         space: &SpaceId,
         kind: ItemKind,
         item: &Item,
-        assigner: Assigner,
+        assigner: Actor,
     ) -> Result<Vec<String>> {
         let url = item.url.clone();
         let (selector, title) = (SpaceSelector::id(space), Some(item.title.clone()));

@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+use super::Actor;
 use crate::forge::items::{link::LinkKind, reference::ItemRef};
 
 /// Canonical issue and pull-request links associated with a space, a
@@ -24,23 +25,13 @@ pub struct SpaceLinks {
     pub assignees: Vec<IssueAssignee>,
 }
 
-shoal_states::states!(
-    /// Who assigns an issue to a space, and so whose account it stands for:
-    /// the user, from the user's terminal, or an agent, as a scoped caller,
-    /// whose agent then works it.
-    Assigner {
-        User => "user",
-        Agent => "agent",
-    }
-);
-
 /// The forge assignee an assigned issue stands for: the user's own login,
 /// with whether Shoal added it, or the agent account. Shoal takes back a
 /// login it added once no space links the issue.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 pub struct IssueAssignee {
     pub url: ItemRef,
-    pub account: Assigner,
+    pub account: Actor,
     pub added: bool,
 }
 

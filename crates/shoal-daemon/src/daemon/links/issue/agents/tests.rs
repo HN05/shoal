@@ -2,7 +2,7 @@ use super::*;
 use crate::daemon::links::issue::test_support::{AGENT_TOKEN, Fixture, run_agent};
 use crate::daemon::{executions::ExecutionKind, workspace_files::Attacher};
 use crate::execution::recovery::RecordExt;
-use crate::model::{Assigner, Workspace};
+use crate::model::{Actor, Workspace};
 use crate::paths::StateFiles;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use serde_json::json;
@@ -34,9 +34,7 @@ async fn remove(fixture: &Fixture, workspace: &Workspace) {
 #[tokio::test]
 async fn an_agents_assignment_puts_the_agent_account_on() {
     let fixture = agents(&["fix"], &["ann"], "").await;
-    let warnings = fixture
-        .link_as(&fixture.workspaces[0], Assigner::Agent)
-        .await;
+    let warnings = fixture.link_as(&fixture.workspaces[0], Actor::Agent).await;
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].contains("ann"), "{warnings:?}");
     assert_eq!(fixture.changes(), [json!(["ann", "shoal-agent"])]);
@@ -55,9 +53,7 @@ async fn the_users_assignment_names_the_other_assignees_before_an_agent_works_it
 #[tokio::test]
 async fn the_user_hears_nothing_of_their_own_assignment() {
     let fixture = agents(&["fix"], &["shoal-user"], "").await;
-    let warnings = fixture
-        .link_as(&fixture.workspaces[0], Assigner::Agent)
-        .await;
+    let warnings = fixture.link_as(&fixture.workspaces[0], Actor::Agent).await;
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(fixture.changes(), [json!(["shoal-user", "shoal-agent"])]);
 }
@@ -75,8 +71,8 @@ async fn the_agent_account_stays_while_another_agent_works_the_issue() {
     let [first, second] = &fixture.workspaces[..] else {
         unreachable!()
     };
-    fixture.link_as(first, Assigner::Agent).await;
-    fixture.link_shared_as(second, Assigner::Agent).await;
+    fixture.link_as(first, Actor::Agent).await;
+    fixture.link_shared_as(second, Actor::Agent).await;
     assert!(fixture.unlink(first).await.is_empty());
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
     // Removing the last space whose agent works it takes it off.
@@ -97,7 +93,7 @@ async fn the_agent_account_another_shoal_put_on_stays_once_no_agent_here_works_t
 async fn both_assigns_the_user_and_the_agent_and_takes_both_back() {
     let fixture = agents(&["fix"], &[], "[issue]\nassign = \"both\"\n").await;
     let workspace = &fixture.workspaces[0];
-    assert!(fixture.link_as(workspace, Assigner::Agent).await.is_empty());
+    assert!(fixture.link_as(workspace, Actor::Agent).await.is_empty());
     fixture.unlink(workspace).await;
     assert_eq!(
         fixture.changes(),
@@ -113,9 +109,7 @@ async fn both_assigns_the_user_and_the_agent_and_takes_both_back() {
 #[tokio::test]
 async fn under_user_the_agent_account_is_never_assigned() {
     let fixture = agents(&["fix"], &[], "[issue]\nassign = \"user\"\n").await;
-    fixture
-        .link_as(&fixture.workspaces[0], Assigner::Agent)
-        .await;
+    fixture.link_as(&fixture.workspaces[0], Actor::Agent).await;
     assert_eq!(fixture.change_tokens(), ["token user"]);
 }
 
@@ -123,7 +117,7 @@ async fn under_user_the_agent_account_is_never_assigned() {
 async fn a_moved_space_leaves_the_agent_account_to_the_other_machine() {
     let fixture = agents(&["fix"], &[], "").await;
     let workspace = &fixture.workspaces[0];
-    fixture.link_as(workspace, Assigner::Agent).await;
+    fixture.link_as(workspace, Actor::Agent).await;
     let manager = &fixture.manager;
     manager
         .links
@@ -166,7 +160,7 @@ async fn an_asleep_agent_keeps_the_agent_account() {
 async fn a_stopped_agent_gives_up_the_issue_an_agent_assigned_until_restored() {
     let fixture = agents(&["fix"], &[], "").await;
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
-    fixture.link_as(workspace, Assigner::Agent).await;
+    fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
     save_stop(manager, workspace, &execution, false);
     finish(manager, execution.clone()).await;
@@ -185,7 +179,7 @@ async fn a_stopped_agent_gives_up_the_issue_an_agent_assigned_until_restored() {
 async fn done_takes_the_agent_account_off_and_undoing_it_puts_it_back() {
     let fixture = agents(&["fix"], &[], "").await;
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
-    fixture.link_as(workspace, Assigner::Agent).await;
+    fixture.link_as(workspace, Actor::Agent).await;
     let selector = SpaceSelector::id(&workspace.id);
     let done = Done::default();
     (manager
@@ -212,7 +206,7 @@ async fn a_chats_agent_gives_up_its_issue_once_done() {
     let manager = &fixture.manager;
     let repository = Some(&fixture.repository);
     let chat = crate::daemon::test_support::chat(manager, "plan", "plan", repository, None).await;
-    fixture.link_space(&chat.id, Assigner::User).await;
+    fixture.link_space(&chat.id, Actor::User).await;
     let done = Done::default();
     (manager.spaces.mark_space_done(
         &**manager,
@@ -280,7 +274,7 @@ async fn a_queued_launch_puts_the_agent_account_on_until_cancelled() {
 async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
     let fixture = agents(&["fix", "other"], &[], "").await;
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
-    fixture.link_as(workspace, Assigner::Agent).await;
+    fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
     save_stop(manager, workspace, &execution, false);
     finish(manager, execution).await;
@@ -294,7 +288,7 @@ async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
 async fn a_forgotten_agent_execution_gives_up_the_issue() {
     let fixture = agents(&["fix"], &[], "").await;
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
-    fixture.link_as(workspace, Assigner::Agent).await;
+    fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
     // As after a reboot, whose processes ran in an earlier boot.
     manager

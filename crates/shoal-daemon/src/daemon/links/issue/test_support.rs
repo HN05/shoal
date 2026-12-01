@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use crate::daemon::test_support::{configure, git, manager, repository};
 use crate::{
     daemon::{Manager, executions::ExecutionKind},
-    model::{Assigner, Workspace},
+    model::{Actor, Workspace},
 };
 use serde_json::{Value, json};
 use shoal_forge::test_support::Server;
@@ -130,16 +130,16 @@ impl Fixture {
 
     /// Link issue 7 to `workspace` as assigned, as the user's terminal does.
     pub(crate) async fn link(&self, workspace: &Workspace) -> Vec<String> {
-        self.link_as(workspace, Assigner::User).await
+        self.link_as(workspace, Actor::User).await
     }
 
     /// Link issue 7 to `workspace` as assigned by `assigner`.
-    pub(crate) async fn link_as(&self, workspace: &Workspace, assigner: Assigner) -> Vec<String> {
+    pub(crate) async fn link_as(&self, workspace: &Workspace, assigner: Actor) -> Vec<String> {
         self.link_space(&workspace.id, assigner).await
     }
 
     /// Link issue 7 to the space `id` as assigned by `assigner`.
-    pub(crate) async fn link_space(&self, id: &SpaceId, assigner: Assigner) -> Vec<String> {
+    pub(crate) async fn link_space(&self, id: &SpaceId, assigner: Actor) -> Vec<String> {
         let assignment = shoal_links::issue::Assignment::sole(assigner);
         self.claim(id, assignment).await.unwrap()
     }
@@ -147,14 +147,14 @@ impl Fixture {
     /// Link issue 7 to `workspace` as the user's terminal does with `--yes`,
     /// beside the other spaces that work it.
     pub(crate) async fn link_shared(&self, workspace: &Workspace) -> Vec<String> {
-        self.link_shared_as(workspace, Assigner::User).await
+        self.link_shared_as(workspace, Actor::User).await
     }
 
     /// [`Self::link_shared`] as assigned by `assigner`.
     pub(crate) async fn link_shared_as(
         &self,
         workspace: &Workspace,
-        assigner: Assigner,
+        assigner: Actor,
     ) -> Vec<String> {
         let assignment = shoal_links::issue::Assignment {
             sharing: Sharing::Asked(Claim::Shared),

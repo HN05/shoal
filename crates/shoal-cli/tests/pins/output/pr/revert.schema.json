@@ -30,6 +30,13 @@
       ],
       "type": "object"
     },
+    "Actor": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
     "Agent": {
       "type": "string"
     },
@@ -268,13 +275,6 @@
         "wakes_when"
       ],
       "type": "object"
-    },
-    "Assigner": {
-      "enum": [
-        "user",
-        "agent"
-      ],
-      "type": "string"
     },
     "Attachment": {
       "properties": {
@@ -958,7 +958,7 @@
     "IssueAssignee": {
       "properties": {
         "account": {
-          "$ref": "#/$defs/Assigner"
+          "$ref": "#/$defs/Actor"
         },
         "added": {
           "type": "boolean"

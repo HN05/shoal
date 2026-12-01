@@ -2,7 +2,7 @@ use serde_json::json;
 use shoal_core::refusal::Reason;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::directory::Directory, links::issue::Claim, model::Assigner};
+use shoal_protocol::{hub::directory::Directory, links::issue::Claim, model::Actor};
 
 use super::super::{Assignment, Sharing, workers::Claimant};
 use crate::stand_in::{StandIn, service};
@@ -156,7 +156,7 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
     };
     let restored = Assignment {
         title: None,
-        assigner: Assigner::User,
+        assigner: Actor::User,
         sharing: Sharing::Carried { prs: Vec::new() },
     };
 

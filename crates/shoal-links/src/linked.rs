@@ -7,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_protocol::model::{Assigner, IssueAssignee, LinkedItem, Relation, SpaceLinks};
+use shoal_protocol::model::{Actor, IssueAssignee, LinkedItem, Relation, SpaceLinks};
 
 /// The space's links, as lists show them. An unreadable PR registration
 /// lists no PRs.
@@ -45,16 +45,13 @@ pub fn assignees_of(db: &Connection, id: &SpaceId) -> rusqlite::Result<Vec<Issue
          UNION ALL SELECT url,linked_by,0,rowid FROM space_issue
          WHERE space_id=?1 AND linked_by=?3 ORDER BY 4",
     )?
-    .query_map(
-        rusqlite::params![id, Assigner::User, Assigner::Agent],
-        |row| {
-            Ok(IssueAssignee {
-                url: row.get(0)?,
-                account: row.get(1)?,
-                added: row.get(2)?,
-            })
-        },
-    )?
+    .query_map(rusqlite::params![id, Actor::User, Actor::Agent], |row| {
+        Ok(IssueAssignee {
+            url: row.get(0)?,
+            account: row.get(1)?,
+            added: row.get(2)?,
+        })
+    })?
     .collect()
 }
 

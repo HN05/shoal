@@ -13,7 +13,7 @@ use shoal_forge_types::items::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::{Linked, Unlinked, issue::Claim, pr::Action},
-    model::{Assigner, LinkedItem, Relation},
+    model::{Actor, LinkedItem, Relation},
     space_names::SpaceSelector,
 };
 
@@ -78,7 +78,7 @@ impl Links {
             (Relation::Assigned, LinkKind::Issue) => {
                 let assignment = Assignment {
                     title,
-                    assigner: Assigner::of(caller),
+                    assigner: Actor::of(caller),
                     sharing: Sharing::Asked(claim),
                 };
                 return self.set_issue(daemon, selector, input, assignment).await;

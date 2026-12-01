@@ -15,7 +15,7 @@ use shoal_forge::{
 use shoal_forge_types::{ForgeRepo, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
-use shoal_protocol::model::{Assigner, IssueAssignee};
+use shoal_protocol::model::{Actor, IssueAssignee};
 use shoal_store::Write;
 
 use crate::{Links, wait::changes::record_shoal_change};
@@ -26,7 +26,7 @@ pub trait AssignerOf {
     fn of(caller: Option<&Caller>) -> Self;
 }
 
-impl AssignerOf for Assigner {
+impl AssignerOf for Actor {
     fn of(caller: Option<&Caller>) -> Self {
         match caller {
             Some(_) => Self::Agent,
@@ -233,7 +233,7 @@ pub fn dropped(db: &Connection, id: &SpaceId, urls: &[ItemRef]) -> Result<Vec<Dr
 /// for the issues the space links with an assignee again.
 pub fn claim(db: &Write<'_>, id: &SpaceId, assignees: &[IssueAssignee]) -> Result<()> {
     let added =
-        (assignees.iter()).filter(|assignee| assignee.added && assignee.account == Assigner::User);
+        (assignees.iter()).filter(|assignee| assignee.added && assignee.account == Actor::User);
     for assignee in added {
         db.execute(
             "INSERT OR IGNORE INTO issue_assignments(url,login)

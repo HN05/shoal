@@ -11,7 +11,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
-    model::{Assigner, Space},
+    model::{Actor, Space},
     space_names::SpaceSelector,
 };
 use shoal_store::Write;
@@ -21,7 +21,7 @@ use crate::{Links, daemon::Daemon, space::LinkSpace};
 /// A space that links an issue as assigned, and who assigned it there.
 pub struct Linker {
     pub id: SpaceId,
-    pub assigner: Assigner,
+    pub assigner: Actor,
 }
 
 impl Links {
@@ -225,7 +225,7 @@ impl Links {
         if agent.done {
             return Ok(false);
         }
-        Ok(agent.present || linker.assigner == Assigner::Agent)
+        Ok(agent.present || linker.assigner == Actor::Agent)
     }
 }
 
@@ -254,7 +254,7 @@ pub fn settled_here(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
 pub fn agent_ended(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     db.execute(
         "UPDATE space_issue SET linked_by=?2 WHERE space_id=?1 AND linked_by=?3",
-        params![id, Assigner::User, Assigner::Agent],
+        params![id, Actor::User, Actor::Agent],
     )?;
     Ok(())
 }

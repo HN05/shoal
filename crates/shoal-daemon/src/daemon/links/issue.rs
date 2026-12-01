@@ -1,6 +1,6 @@
 //! The issues spaces link.
 #[cfg(test)]
-pub(crate) use crate::model::Assigner;
+pub(crate) use crate::model::Actor;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 

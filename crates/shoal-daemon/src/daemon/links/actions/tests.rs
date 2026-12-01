@@ -1,5 +1,5 @@
 use shoal_links::actions::head_repository;
-use shoal_protocol::{model::Assigner, space_names::SpaceSelector};
+use shoal_protocol::{model::Actor, space_names::SpaceSelector};
 
 use crate::forge::items::item::{Item, ItemState};
 use crate::forge::{
@@ -86,7 +86,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
             ItemKind::Issue,
             &item(1),
             true,
-            Assigner::User,
+            Actor::User,
         )
         .await
         .unwrap_err();
@@ -153,7 +153,7 @@ async fn a_workspace_being_removed_opens_nothing_and_keeps_late_items_unlinked()
             ItemKind::Issue,
             &item(2),
             true,
-            Assigner::User,
+            Actor::User,
         )
         .await
         .unwrap();

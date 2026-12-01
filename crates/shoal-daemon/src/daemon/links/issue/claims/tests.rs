@@ -13,7 +13,7 @@ use crate::daemon::{
     links::issue::test_support::Fixture,
     starts::{Opening, Preparing},
 };
-use crate::model::{Assigner, Workspace};
+use crate::model::{Actor, Workspace};
 use crate::protocol::operations::WorkspaceStart;
 
 /// The fixture's workspaces of `names`, the first of which works issue 7.
@@ -50,7 +50,7 @@ async fn a_second_space_is_refused_naming_the_worker() {
     let fixture = worked(&["first", "second"]).await;
     let second = &fixture.workspaces[1];
 
-    let refused = (fixture.claim(&second.id, Assignment::sole(Assigner::Agent))).await;
+    let refused = (fixture.claim(&second.id, Assignment::sole(Actor::Agent))).await;
 
     let error = refused.unwrap_err();
     assert_eq!(Reason::of(&error), Some(Reason::IssueWorked));

@@ -31,7 +31,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             &url.parse().unwrap(),
-            shoal_links::issue::Assignment::sole(Assigner::User),
+            shoal_links::issue::Assignment::sole(Actor::User),
         )
         .await
         .unwrap();
@@ -43,7 +43,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             &"316".parse().unwrap(),
             shoal_links::issue::Assignment {
                 title: Some("Show titles".into()),
-                assigner: Assigner::User,
+                assigner: Actor::User,
                 sharing: shoal_links::issue::Sharing::Asked(
                     shoal_protocol::links::issue::Claim::Sole,
                 ),
@@ -57,7 +57,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             &"316".parse().unwrap(),
-            shoal_links::issue::Assignment::sole(Assigner::User),
+            shoal_links::issue::Assignment::sole(Actor::User),
         )
         .await
         .unwrap();
@@ -93,7 +93,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             &*manager,
             &SpaceSelector::id(&workspace.id),
             &"317".parse().unwrap(),
-            shoal_links::issue::Assignment::sole(Assigner::User),
+            shoal_links::issue::Assignment::sole(Actor::User),
         )
         .await
         .unwrap();
@@ -104,7 +104,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
                 &*manager,
                 &SpaceSelector::id(&workspace.id),
                 &"https://github.com/other/repo/issues/316".parse().unwrap(),
-                shoal_links::issue::Assignment::sole(Assigner::User),
+                shoal_links::issue::Assignment::sole(Actor::User),
             )
             .await
             .is_err()
@@ -175,7 +175,7 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             &*reopened,
             &SpaceSelector::id(&workspace.id),
             &"316".parse().unwrap(),
-            shoal_links::issue::Assignment::sole(Assigner::User),
+            shoal_links::issue::Assignment::sole(Actor::User),
         )
         .await
         .unwrap();

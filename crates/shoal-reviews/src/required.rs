@@ -8,14 +8,14 @@ use anyhow::{Result, bail};
 
 use crate::{
     Reviews,
-    config::{Effective, repo::Requester},
+    config::Effective,
     daemon::{Daemon, Records},
     model::Workspace,
     reviews::{Author, Review, ReviewId, ReviewState, ReviewTarget},
     store,
 };
 use shoal_daemon_base::callers::Caller;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{model::Actor, space_names::SpaceSelector};
 
 /// What a gate guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,10 +194,10 @@ async fn gate_settings(
 }
 
 /// Who `caller` stands for: an agent when scoped, else the user.
-fn requester(caller: Option<&Caller>) -> Requester {
+fn requester(caller: Option<&Caller>) -> Actor {
     match caller {
-        Some(_) => Requester::Agent,
-        None => Requester::User,
+        Some(_) => Actor::Agent,
+        None => Actor::User,
     }
 }
 

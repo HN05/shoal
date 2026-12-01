@@ -7,7 +7,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::issue::Claim,
-    model::{Assigner, IssueAssignee, LinkedItem, Relation, SpaceLinks},
+    model::{Actor, IssueAssignee, LinkedItem, Relation, SpaceLinks},
     space_names::SpaceSelector,
 };
 
@@ -96,12 +96,12 @@ impl Links {
 
 /// An agent where `carried` records the agent account for the issue `url`,
 /// as an agent's assignment carries it, else who `caller` assigns as.
-fn assigned_as(carried: &[IssueAssignee], url: &ItemRef, caller: Option<&Caller>) -> Assigner {
-    let agents = (carried.iter())
-        .any(|assignee| assignee.url == *url && assignee.account == Assigner::Agent);
+fn assigned_as(carried: &[IssueAssignee], url: &ItemRef, caller: Option<&Caller>) -> Actor {
+    let agents =
+        (carried.iter()).any(|assignee| assignee.url == *url && assignee.account == Actor::Agent);
     match agents {
-        true => Assigner::Agent,
-        false => Assigner::of(caller),
+        true => Actor::Agent,
+        false => Actor::of(caller),
     }
 }
 

@@ -59,6 +59,13 @@
       ],
       "type": "string"
     },
+    "Actor": {
+      "enum": [
+        "user",
+        "agent"
+      ],
+      "type": "string"
+    },
     "Agent": {
       "type": "string"
     },
@@ -156,13 +163,6 @@
         "wakes_when"
       ],
       "type": "object"
-    },
-    "Assigner": {
-      "enum": [
-        "user",
-        "agent"
-      ],
-      "type": "string"
     },
     "Base": {
       "properties": {
@@ -670,7 +670,7 @@
     "IssueAssignee": {
       "properties": {
         "account": {
-          "$ref": "#/$defs/Assigner"
+          "$ref": "#/$defs/Actor"
         },
         "added": {
           "type": "boolean"

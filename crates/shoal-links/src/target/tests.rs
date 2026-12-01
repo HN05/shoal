@@ -1,6 +1,6 @@
 use std::{collections::HashSet, sync::Arc};
 
-use shoal_protocol::model::Assigner;
+use shoal_protocol::model::Actor;
 
 use crate::issue::Assignment;
 
@@ -25,7 +25,7 @@ async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, Space
         .write(move |tx| {
             for url in &urls {
                 let issue = ItemRef::parse_kind(LinkKind::Issue, url)?;
-                let assignment = Assignment::sole(Assigner::User);
+                let assignment = Assignment::sole(Actor::User);
                 assigning.assign(tx, &id, &issue, (&assignment, &HashSet::new()))?;
             }
             Ok(())

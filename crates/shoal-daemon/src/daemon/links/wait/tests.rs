@@ -3688,7 +3688,7 @@ async fn the_background_poll_reads_spaces_together() {
                 &issue.parse().unwrap(),
                 shoal_links::issue::Assignment {
                     title: Some("Fix".into()),
-                    assigner: crate::daemon::links::issue::Assigner::Agent,
+                    assigner: crate::daemon::links::issue::Actor::Agent,
                     sharing: shoal_links::issue::Sharing::Asked(
                         shoal_protocol::links::issue::Claim::Sole,
                     ),

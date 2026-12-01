@@ -20,7 +20,7 @@ use shoal_forge_types::{
 use shoal_protocol::{
     config::permissions::Opening,
     links::OpenOutcome,
-    model::{Assigner, Workspace},
+    model::{Actor, Workspace},
     space_names::SpaceSelector,
 };
 
@@ -116,7 +116,7 @@ impl Links {
                 ItemKind::Pr,
                 &item,
                 true,
-                Assigner::of(caller),
+                Actor::of(caller),
             ))
             .await?
         } else {
