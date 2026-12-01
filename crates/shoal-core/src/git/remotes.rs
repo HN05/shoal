@@ -267,14 +267,23 @@ pub struct PushTarget {
     pub branch: BranchName,
 }
 
-/// Where a push of `branch` goes, as plain `git push` sends it. A push
-/// refspec that maps the branch outside `refs/heads/` is left out.
+/// Where a push of `branch` goes, as plain `git push` sends it from `repo`,
+/// whose checked-out branch a `HEAD` source names. A push refspec that maps
+/// the branch outside `refs/heads/` is left out.
 pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget> {
     let remote = push_remote(repo, branch).await?;
     let source = super::local_ref(branch);
+    let head = super::checked_out_branch(repo).await?;
     let refspecs = config_values(repo, &format!("remote.{remote}.push")).await?;
     let mapped = (refspecs.iter())
-        .filter_map(|refspec| mapped(&qualified_push_refspec(refspec), &source))
+        .map(|refspec| qualified_push_refspec(refspec))
+        .map(|refspec| match (refspec.split_once("HEAD:"), &head) {
+            (Some((force @ ("" | "+"), destination)), Some(head)) => {
+                format!("{force}{}:{destination}", super::local_ref(head))
+            }
+            _ => refspec,
+        })
+        .filter_map(|refspec| mapped(&refspec, &source))
         .find_map(|destination| super::strip_local(&destination).map(BranchName::from));
     Ok(PushTarget {
         remote,

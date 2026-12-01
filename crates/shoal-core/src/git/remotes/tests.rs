@@ -169,6 +169,18 @@ async fn push_target_reads(create: Create) {
         &["config", "--add", push, "refs/heads/pr-7:refs/heads/main"],
     );
     assert_eq!(read("pr-7").await, target("pr-7", "main"));
+    // HEAD stands for the branch checked out where the push runs.
+    git(&repo, &["switch", "-q", "-c", "topic"]);
+    git(
+        &repo,
+        &[
+            "config",
+            "remote.origin.push",
+            "HEAD:refs/heads/review-head",
+        ],
+    );
+    assert_eq!(read("topic").await, target("origin", "review-head"));
+    assert_eq!(read("other").await, target("origin", "other"));
     // A short name stands for a branch, as Git reads it.
     git(
         &repo,
