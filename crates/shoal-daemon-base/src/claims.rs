@@ -79,6 +79,8 @@ shoal_states::states! {
         /// Carrying out the restart recorded for a space, until it ends,
         /// by space ID.
         RestartAction => "restart_action",
+        /// Joining a hub against leaving it, under one subject.
+        Membership => "membership",
     }
 }
 

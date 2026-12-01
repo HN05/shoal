@@ -959,6 +959,15 @@ the claims of those ranked behind, as
 as the placer. A start waits for it only briefly, and otherwise places by
 `balanced`, so a slow or absent app never holds starts up.
 
+## Claims
+
+The hub and each joined machine order their conflicting operations through
+[claims](daemon.md#claims) in their own store. An operation that waits on
+another machine records its claim first:
+
+- A join or a leave claims the machine's membership, so neither overwrites
+  what the other recorded.
+
 ## The crate's boundary
 
 The `Hub` service keeps the links, pairing codes, vouches and outbox. It reads

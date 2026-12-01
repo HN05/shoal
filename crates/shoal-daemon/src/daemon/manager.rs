@@ -41,6 +41,7 @@ impl Manager {
         let hub = Arc::new(shoal_hub::Hub::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             paths.clone(),

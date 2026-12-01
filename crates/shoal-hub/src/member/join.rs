@@ -1,5 +1,6 @@
 //! Joining the hub and leaving it.
 use anyhow::{Result, bail};
+use shoal_daemon_base::claims::ClaimKind;
 use shoal_protocol::{
     hub::{
         Left, MemberKind, Membership, Route,
@@ -21,6 +22,9 @@ use crate::{
     time::UnixTime,
 };
 
+/// The one subject of a membership claim.
+const MEMBERSHIP: &str = "membership";
+
 impl Hub {
     /// Join the hub `via` reaches, as a machine named `name`, or after its
     /// host.
@@ -30,7 +34,7 @@ impl Hub {
         via: JoinVia,
         name: Option<String>,
     ) -> Result<Membership> {
-        let _change = self.member.changes.lock().await;
+        let _change = self.claim(ClaimKind::Membership, MEMBERSHIP).await?;
         self.ensure_joinable(daemon).await?;
         let key = KeyPair::generate()?;
         let identity = Identity::new(&key)?;
@@ -151,7 +155,7 @@ impl Hub {
     /// is reachable, and forget the membership and the values other
     /// machines printed for it.
     pub async fn leave_hub(&self) -> Result<Left> {
-        let _change = self.member.changes.lock().await;
+        let _change = self.claim(ClaimKind::Membership, MEMBERSHIP).await?;
         let Some(joined) = self.store.read(membership::load).await? else {
             return Err(Refusal::new(Reason::NotFound, "this machine joined no hub").into());
         };
@@ -165,3 +169,6 @@ impl Hub {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

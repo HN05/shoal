@@ -9,6 +9,7 @@ use anyhow::{Result, bail};
 use shoal_core::config::Config;
 use shoal_daemon_base::{
     Absent,
+    claims::Claims,
     config_state::ConfigState,
     gates::Gates,
     notifications::{Coordinators, Notifications},
@@ -51,9 +52,11 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     let store = shoal_store::test_support::unsynced_store(root.path().join("state.sqlite3"))
         .await
         .unwrap();
+    let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
     Arc::new(Hub::new(
         store.clone(),
         Arc::new(Gates::default()),
+        Arc::new(Claims::new(store.clone(), signals)),
         Arc::new(ConfigState::new(config)),
         Arc::new(Notifications::new(store)),
         Paths::for_test(root.path()),

@@ -48,9 +48,6 @@ pub(super) struct Link {
     state: Mutex<State>,
     /// Wakes the link to read its membership and route again.
     wake: Notify,
-    /// Held while the membership is joined or left, so neither overwrites
-    /// what the other recorded.
-    changes: tokio::sync::Mutex<()>,
     /// When the user last heard of a refusal that came unsealed.
     unsealed_alert: UnsealedAlert,
     /// The availability the hub last told this machine it has, which

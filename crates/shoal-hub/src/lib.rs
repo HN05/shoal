@@ -4,6 +4,7 @@ use std::sync::Arc;
 use shoal_core::{agents, config, process, refusal, repository};
 use shoal_daemon_base::alerts::NewAlert;
 use shoal_daemon_base::{
+    claims::{Claim, ClaimKind, Claims, Wanted},
     config_state::ConfigState,
     gates::Gates,
     log,
@@ -86,6 +87,7 @@ pub use removal::BelowElsewhere;
 pub struct Hub {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     paths: Paths,
@@ -168,6 +170,7 @@ impl Hub {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         paths: Paths,
@@ -176,6 +179,7 @@ impl Hub {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             paths,
@@ -215,6 +219,11 @@ impl Hub {
 }
 
 impl Hub {
+    /// Claim `subject` of `kind`, once no other claim holds it.
+    async fn claim(&self, kind: ClaimKind, subject: &str) -> anyhow::Result<Claim> {
+        (self.claims).take(Wanted::exclusive(kind, [subject])).await
+    }
+
     /// Tell the user `message`, of `kind`, about what `about` names, or
     /// its coordinator.
     async fn notify(&self, daemon: &dyn Daemon, about: About, kind: AlertKind, message: String) {

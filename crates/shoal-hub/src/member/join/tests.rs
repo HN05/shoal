@@ -1,0 +1,35 @@
+use std::pin::pin;
+
+use shoal_core::config::Config;
+use shoal_daemon_base::claims::ClaimKind;
+use shoal_protocol::hub::link::Reply;
+
+use super::MEMBERSHIP;
+use crate::{
+    membership,
+    stand_in::{self, HANG},
+    test_support::join_stand_in,
+};
+
+#[tokio::test]
+async fn leaving_waits_until_a_join_under_way_ends() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = stand_in::hub(&root, Config::default()).await;
+    let _link = join_stand_in(&machine, "laptop", |_| Reply::Delivered).await;
+    // As a join holds it while it waits for the hub's welcome.
+    let joining = (machine.claim(ClaimKind::Membership, MEMBERSHIP))
+        .await
+        .unwrap();
+
+    let mut leaving = pin!(machine.leave_hub());
+    tokio::select! {
+        left = &mut leaving => panic!("left while a join claimed the membership: {left:?}"),
+        () = machine.claims.refused.notified() => {}
+    }
+    joining.release().await.unwrap();
+    let left = tokio::time::timeout(HANG, leaving).await.unwrap().unwrap();
+
+    assert!(left.revoked);
+    let kept = machine.store.read(membership::load).await.unwrap();
+    assert_eq!(kept, None);
+}
