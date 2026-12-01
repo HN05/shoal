@@ -97,9 +97,6 @@ pub struct Hub {
     codes: pairing::Codes,
     /// As the hub: its members' open links.
     links: links::Links,
-    /// As the hub: held while a member is admitted and its link registered,
-    /// and while a member is revoked and its link ended.
-    admissions: tokio::sync::Mutex<()>,
     /// As the hub: the revision of the last name it told a machine.
     name_revisions: std::sync::atomic::AtomicU64,
     /// As the hub: when it last alerted the user to each refused member.
@@ -181,7 +178,6 @@ impl Hub {
             identity: Default::default(),
             codes: Default::default(),
             links: Default::default(),
-            admissions: Default::default(),
             name_revisions: Default::default(),
             refusal_alerts: Default::default(),
             listener: Default::default(),

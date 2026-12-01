@@ -11,8 +11,11 @@ use super::{
 };
 use crate::{
     identity::{nonce, verify},
+    members,
     stand_in::{self, StandIn},
 };
+use shoal_core::config::Config;
+use shoal_protocol::hub::link::RefusalReason;
 
 #[tokio::test(start_paused = true)]
 async fn the_hub_alerts_to_each_refused_member_at_most_once_a_while() {
@@ -111,4 +114,75 @@ async fn the_hub_signs_its_version_over_the_refused_members_nonce() {
         "{}",
         refusal.message
     );
+}
+
+/// The hub, with the machine `laptop` joined.
+async fn hub_with_laptop(
+    root: &tempfile::TempDir,
+) -> (std::sync::Arc<crate::Hub>, shoal_protocol::hub::Member) {
+    use crate::identity::{Identity, KeyPair};
+    let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
+    let hub = stand_in::hub(root, Config::from_toml(config).unwrap()).await;
+    let own = hub.hub_identity().await.unwrap().public.clone();
+    let key = Identity::new(&KeyPair::generate().unwrap()).unwrap().public;
+    let kind = shoal_protocol::hub::MemberKind::Machine;
+    let laptop = (hub.store)
+        .write(move |tx| {
+            let id = members::join(tx, kind, "laptop", &key)?;
+            Ok(members::find(tx, &id, &own)?.unwrap().member)
+        })
+        .await
+        .unwrap();
+    (hub, laptop)
+}
+
+#[tokio::test]
+async fn a_revocation_after_an_admission_read_the_member_refuses_its_link() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, laptop) = hub_with_laptop(&root).await;
+    let id = laptop.id.clone();
+    (hub.store)
+        .write(move |tx| members::revoke(tx, &id))
+        .await
+        .unwrap();
+
+    let daemon = StandIn::default();
+    let registered = hub.register_link(&daemon, &laptop, "laptop");
+    let Err(refused) = registered.await.unwrap() else {
+        panic!("registered the link of a revoked member");
+    };
+
+    assert_eq!(refused.reason, RefusalReason::Revoked);
+    assert!(hub.links.connected().is_empty());
+}
+
+#[tokio::test]
+async fn a_revocation_once_an_admission_registered_the_link_ends_it() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, laptop) = hub_with_laptop(&root).await;
+    let daemon = StandIn::default();
+    let registered = hub.register_link(&daemon, &laptop, "laptop");
+    let registration = registered.await.unwrap().unwrap();
+
+    hub.revoke_member("laptop", None).await.unwrap();
+
+    tokio::time::timeout(stand_in::HANG, registration.stopped())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_end_of_the_hub_role_before_a_link_registered_refuses_it() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, laptop) = hub_with_laptop(&root).await;
+    hub.config.publish(Config::default());
+
+    let daemon = StandIn::default();
+    let registered = hub.register_link(&daemon, &laptop, "laptop");
+    let Err(refused) = registered.await.unwrap() else {
+        panic!("registered a link once the hub role ended");
+    };
+
+    assert_eq!(refused.reason, RefusalReason::NotHub);
+    assert!(hub.links.connected().is_empty());
 }

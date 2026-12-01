@@ -158,10 +158,6 @@ impl Hub {
             proof,
             transcript,
         } = proven;
-        // A revocation, and the end of the hub role, ends the member's links
-        // under the same lock, so none slips between reading the member and
-        // registering its link.
-        let admission = self.admissions.lock().await;
         if !self.is_hub(daemon) {
             return Ok(Err(not_hub()));
         }
@@ -176,21 +172,13 @@ impl Hub {
             Ok(member) => member,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        let Some(registration) = self.links.register(&member.id, &hello.instance) else {
-            return Ok(Err(refusal(
-                RefusalReason::Duplicate,
-                format!(
-                    "another machine holds the link of {} {}, as one with a copy of its state directory does; run shoal hub join there to join as a machine of its own",
-                    member.kind, member.name
-                ),
-            )));
+        let registration = match self.register_link(daemon, &member, &hello.instance).await? {
+            Ok(registration) => registration,
+            Err(refusal) => return Ok(Err(refusal)),
         };
         // At once, so no placement sends a space the hub keeps for it
         // elsewhere while it is connected.
         self.handovers.stays(&member.id);
-        // Registered: a revocation now ends this link, so writing the
-        // welcome, however long the network takes, holds up no other.
-        drop(admission);
         let welcome = Frame::Welcome {
             member: member.id.clone(),
             number: member.number,
@@ -203,6 +191,40 @@ impl Hub {
             version: hello.version,
             registration,
         }))
+    }
+
+    /// Register the link of `member` from `instance`, or why the hub
+    /// refuses it. The link is registered before this reads the role and
+    /// the member's record again. A revocation records itself, and the end
+    /// of the hub role changes the config, before either ends the links, so
+    /// either shows here or ends this link.
+    async fn register_link(
+        &self,
+        daemon: &dyn Daemon,
+        member: &Member,
+        instance: &str,
+    ) -> Result<Result<Registration<'_>, Refusal>> {
+        let Some(registration) = self.links.register(&member.id, instance) else {
+            return Ok(Err(refusal(
+                RefusalReason::Duplicate,
+                format!(
+                    "another machine holds the link of {} {}, as one with a copy of its state directory does; run shoal hub join there to join as a machine of its own",
+                    member.kind, member.name
+                ),
+            )));
+        };
+        if !self.is_hub(daemon) {
+            return Ok(Err(not_hub()));
+        }
+        let id = member.id.clone();
+        match self
+            .store
+            .read(move |tx| members::admitted(tx, &id))
+            .await?
+        {
+            true => Ok(Ok(registration)),
+            false => Ok(Err(revoked(member))),
+        }
     }
 
     /// Prove the hub's key, with its half of the key exchange, `exchange`,
@@ -291,13 +313,7 @@ impl Hub {
     ) -> Result<Result<Member, Refusal>> {
         let joining = match claimant {
             Claimant::Paired(recorded) if recorded.revoked_at.is_some() => {
-                return Ok(Err(refusal(
-                    RefusalReason::Revoked,
-                    format!(
-                        "the hub revoked the credential of {} {}; run shoal hub join to join it again",
-                        recorded.member.kind, recorded.member.name
-                    ),
-                )));
+                return Ok(Err(revoked(&recorded.member)));
             }
             Claimant::Paired(recorded) => return Ok(Ok(recorded.member)),
             Claimant::New(joining) => joining,
@@ -582,6 +598,17 @@ impl Proof {
     fn proves_code(&self, code: &str) -> bool {
         (self.code.as_ref()).is_some_and(|proof| pairing::proves_code(code, &self.signed, proof))
     }
+}
+
+/// Why the hub refuses `member`, whose credential it revoked.
+fn revoked(member: &Member) -> Refusal {
+    refusal(
+        RefusalReason::Revoked,
+        format!(
+            "the hub revoked the credential of {} {}; run shoal hub join to join it again",
+            member.kind, member.name
+        ),
+    )
 }
 
 /// The refusal of a link to a daemon that does not take the hub role.

@@ -406,7 +406,6 @@ impl Hub {
     ) -> Result<Revoked> {
         let own = self.hub_identity().await?.public.clone();
         let selector = selector.to_owned();
-        let _admission = self.admissions.lock().await;
         let revoked = self
             .store
             .write(move |tx| {
@@ -441,7 +440,6 @@ impl Hub {
     /// open for the reply, and the member then closes it.
     async fn release_member(&self, id: &MemberId) -> Result<()> {
         let member = id.clone();
-        let _admission = self.admissions.lock().await;
         self.store
             .write(move |tx| {
                 members::revoke(tx, &member)?;

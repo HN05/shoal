@@ -41,8 +41,8 @@ or replay a frame.
 
 The hub may refuse a link before it can seal a frame. That refusal arrives
 unauthenticated, so a member never takes it as final. A revocation counts only
-when it arrives sealed. The hub admits and revokes members under one lock, so
-a revocation never races an admission.
+when it arrives sealed. A revocation never races an admission, as
+[Claims](#claims) says.
 
 A frame is a line or a WebSocket message of at most 16 MiB.
 
@@ -978,6 +978,13 @@ another machine records its claim first:
   sends waits for the round.
 - An upload of a space's package claims the space's upload, so a package
   built later arrives later.
+
+A transaction orders the hub's other conflicts, so they need no claim:
+
+- An admission registers the member's link before it reads the member's
+  record again. A revocation records itself before it ends the member's
+  links, and the end of the hub role changes the config before it ends them
+  all. So either refuses an admission under way or ends its link.
 
 ## The crate's boundary
 

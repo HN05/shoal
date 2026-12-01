@@ -68,9 +68,9 @@ pub(super) async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>) {
                     .map(|listener| (address, listener));
             } else {
                 *hub.listener.0.lock().unwrap() = None;
-                // Under the admission lock, so a link admitted meanwhile
-                // either ends here or finds the role gone.
-                let _admission = hub.admissions.lock().await;
+                // An admission registers its link before it reads the role
+                // again, so one admitted meanwhile either ends here or
+                // finds the role gone.
                 hub.links.stop_all();
             }
         }
