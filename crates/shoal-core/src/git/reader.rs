@@ -128,10 +128,16 @@ fn permissions() -> gix::open::Permissions {
 /// applies `GIT_CONFIG_SYSTEM` itself, unless given a path, and reads no
 /// system file under a true `GIT_CONFIG_NOSYSTEM`.
 fn system_config_applies() -> bool {
-    let no_system = std::env::var_os("GIT_CONFIG_NOSYSTEM")
+    let no_system = std::env::var_os("GIT_CONFIG_NOSYSTEM");
+    std::env::var_os("GIT_CONFIG_SYSTEM").is_none() && !disables_system_config(no_system)
+}
+
+/// Whether `GIT_CONFIG_NOSYSTEM` at `no_system` keeps Git from reading any
+/// system config file: where it is true.
+pub(super) fn disables_system_config(no_system: Option<std::ffi::OsString>) -> bool {
+    no_system
         .and_then(|value| gix::config::Boolean::try_from(value).ok())
-        .is_some_and(|value| value.0);
-    std::env::var_os("GIT_CONFIG_SYSTEM").is_none() && !no_system
+        .is_some_and(|value| value.0)
 }
 
 /// The variable through which a process hands [`system_config`]'s answer
@@ -145,7 +151,7 @@ const HANDED_DOWN_SYSTEM_CONFIG: &str = "SHOAL_GIT_SYSTEM_CONFIG";
 /// reads no other. Once per process, taken from the parent where it handed
 /// down that Git's answer, else asked; `None` where that Git cannot say,
 /// which leaves gix its own default.
-fn system_config() -> Option<&'static Path> {
+pub(super) fn system_config() -> Option<&'static Path> {
     static SYSTEM: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
         handed_down_system_config(git_on_path().as_deref()).or_else(ask_system_config)
     });

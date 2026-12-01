@@ -66,15 +66,7 @@ pub fn add(command: &mut tokio::process::Command, key: &str, value: &str) {
 /// The Git settings `command` passes on, as `(key, value)`: those it sets,
 /// else those this process inherited.
 pub fn passed_on(command: &tokio::process::Command) -> Vec<(OsString, OsString)> {
-    let set: Vec<(OsString, Option<OsString>)> = command
-        .as_std()
-        .get_envs()
-        .map(|(name, value)| (name.to_owned(), value.map(OsStr::to_owned)))
-        .collect();
-    let read = |name: &str| match set.iter().find(|(set, _)| set == name) {
-        Some((_, value)) => value.clone(),
-        None => std::env::var_os(name),
-    };
+    let read = |name: &str| variable(command, name);
     let count = read("GIT_CONFIG_COUNT")
         .and_then(|count| count.into_string().ok())
         .and_then(|count| count.parse::<usize>().ok())
@@ -87,4 +79,14 @@ pub fn passed_on(command: &tokio::process::Command) -> Vec<(OsString, OsString)>
             )
         })
         .collect()
+}
+
+/// The value `command` passes on for the variable `name`: the one it sets,
+/// none where it removes it, else this process's.
+pub fn variable(command: &tokio::process::Command, name: &str) -> Option<OsString> {
+    let mut set = command.as_std().get_envs();
+    match set.find(|(set, _)| *set == name) {
+        Some((_, value)) => value.map(OsStr::to_owned),
+        None => std::env::var_os(name),
+    }
 }
