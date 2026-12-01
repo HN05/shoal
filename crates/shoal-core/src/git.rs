@@ -26,6 +26,9 @@ mod merge_tree;
 pub(crate) mod predicates;
 pub use predicates::{contains, has_commit, is_ancestor, ref_exists};
 pub mod push_gate;
+mod push_target;
+pub(crate) use push_target::add_push_refspecs;
+pub use push_target::{PushTarget, push_remote, push_target, settle_push_refspecs};
 pub(crate) mod queries;
 pub(crate) use queries::{HeadState, config_value, git_path, head_state, is_bare_with_work_tree};
 pub use queries::{
@@ -37,14 +40,8 @@ mod reader;
 pub use reader::{hand_down_system_config, system_config_variable};
 pub(crate) mod refs;
 mod remotes;
-pub use remotes::{
-    PushTarget, configured_remote_url, push_remote, push_target, remote_names, remote_push_urls,
-    remote_url,
-};
-pub(crate) use remotes::{
-    RemoteUrls, config_values, fetched_into, push_refspecs_of, qualified_push_refspec, remote_urls,
-    upstream,
-};
+pub(crate) use remotes::{RemoteUrls, config_values, fetched_into, remote_urls, upstream};
+pub use remotes::{configured_remote_url, remote_names, remote_push_urls, remote_url};
 pub mod remote_deletion;
 pub mod repo;
 pub mod revert;

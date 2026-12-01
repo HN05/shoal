@@ -237,7 +237,7 @@ impl Spaces {
                 true => (&intent.branch, recorded),
                 false => (recorded, &intent.branch),
             };
-            git::branch::settle_push_refspecs(&workspace.path, kept, dropped).await?;
+            git::settle_push_refspecs(&workspace.path, kept, dropped).await?;
         }
         if let (false, ChangeKind::PullHead) = (moved, intent.kind) {
             git::fork_head::forget_uncreated(&workspace.path, &intent.branch).await?;

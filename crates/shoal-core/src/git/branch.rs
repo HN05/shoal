@@ -206,52 +206,14 @@ pub async fn create_at_head(worktree: &Path, name: &BranchName) -> Result<String
 /// Git moves the branch's own settings; the push refspecs that map it, as
 /// one that pushes to a fork PR's head does, move too. Each new refspec is
 /// added before the rename and the old ones removed after. A rename that
-/// stops between leaves both, which [`settle_push_refspecs`] resolves once
-/// the branch's name is known.
+/// stops between leaves both, which [`git::settle_push_refspecs`] resolves
+/// once the branch's name is known.
 pub async fn rename(repo: &Path, from: &BranchName, to: &BranchName) -> Result<String> {
-    add_push_refspecs(repo, from, to).await?;
+    git::add_push_refspecs(repo, from, to).await?;
     let rename = ["branch", "-m", "--", from.as_str(), to.as_str()];
     let renamed = git::run_isolated(repo, &rename).await?;
-    settle_push_refspecs(repo, to, from).await?;
+    git::settle_push_refspecs(repo, to, from).await?;
     Ok(renamed)
-}
-
-/// Leave each push refspec that maps `dropped` mapping `kept` instead, as a
-/// rename between them ends, whichever way it went. Running it again
-/// changes nothing.
-pub async fn settle_push_refspecs(
-    repo: &Path,
-    kept: &BranchName,
-    dropped: &BranchName,
-) -> Result<()> {
-    add_push_refspecs(repo, dropped, kept).await?;
-    for (key, refspec) in git::push_refspecs_of(repo, dropped).await? {
-        let args = [
-            "config",
-            "--local",
-            "--fixed-value",
-            "--unset-all",
-            &key,
-            &refspec,
-        ];
-        git::run_isolated(repo, &args).await?;
-    }
-    Ok(())
-}
-
-/// Map `to` wherever a push refspec maps `from` and none maps `to` yet.
-async fn add_push_refspecs(repo: &Path, from: &BranchName, to: &BranchName) -> Result<()> {
-    let present: Vec<(String, String)> = (git::push_refspecs_of(repo, to).await?.into_iter())
-        .map(|(key, refspec)| (key, git::qualified_push_refspec(&refspec)))
-        .collect();
-    for (key, refspec) in git::push_refspecs_of(repo, from).await? {
-        let qualified = git::qualified_push_refspec(&refspec);
-        let moved = qualified.replacen(&git::local_ref(from), &git::local_ref(to), 1);
-        if !present.contains(&(key.clone(), moved.clone())) {
-            git::run_isolated(repo, &["config", "--local", "--add", &key, &moved]).await?;
-        }
-    }
-    Ok(())
 }
 
 /// Fast-forward a checkout without recursive submodule updates.

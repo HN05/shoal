@@ -132,9 +132,9 @@ async fn settled_after_a_stopped_rename(renamed: bool) -> Result<String> {
         }
         false => (&from, &to),
     };
-    git::branch::settle_push_refspecs(&repo, kept, dropped).await?;
+    git::settle_push_refspecs(&repo, kept, dropped).await?;
     // Settling again changes nothing.
-    git::branch::settle_push_refspecs(&repo, kept, dropped).await?;
+    git::settle_push_refspecs(&repo, kept, dropped).await?;
     Ok(git(&repo, &["config", "--get-all", "remote.pr-7.push"]))
 }
 
