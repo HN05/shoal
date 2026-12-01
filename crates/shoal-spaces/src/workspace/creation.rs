@@ -642,7 +642,7 @@ impl Spaces {
         self.store
             .write(move |db| {
                 let preparing = [WorkspaceState::Preparing];
-                match shoal_store::lifecycle::move_to(db, &id, &preparing, state, None)? {
+                match crate::workspace::lifecycle::move_to(db, &id, &preparing, state, None)? {
                     Transition::Moved => {}
                     Transition::Stale(current) => bail!("workspace is {current}"),
                     Transition::Gone => bail!("workspace no longer exists"),

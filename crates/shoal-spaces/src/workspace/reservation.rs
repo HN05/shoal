@@ -11,8 +11,9 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
+use super::lifecycle::{Hold, finish, move_to};
 pub use shoal_store::lifecycle::{Generation, Reservation};
-use shoal_store::lifecycle::{Hold, Lifecycle, lifecycle};
+use shoal_store::lifecycle::{Lifecycle, lifecycle};
 
 impl Spaces {
     /// Move the workspace `id` to `to` with `error` while it holds one of
@@ -26,7 +27,7 @@ impl Spaces {
     ) -> Result<Transition<WorkspaceState>> {
         let (id, from) = (id.to_owned(), from.to_vec());
         self.store
-            .write(move |tx| shoal_store::lifecycle::move_to(tx, &id, &from, to, error.as_deref()))
+            .write(move |tx| move_to(tx, &id, &from, to, error.as_deref()))
             .await
     }
 
@@ -39,7 +40,7 @@ impl Spaces {
         error: Option<String>,
     ) -> Result<()> {
         self.store
-            .write(move |tx| reservation.finish(tx, to, error.as_deref()))
+            .write(move |tx| finish(tx, reservation, to, error.as_deref()))
             .await
     }
 
@@ -69,8 +70,7 @@ impl Spaces {
                 let Some(Lifecycle { state: from, .. }) = lifecycle(tx, &id)? else {
                     bail!("{id} went");
                 };
-                let moved =
-                    shoal_store::lifecycle::move_to(tx, &id, &[from], state, error.as_deref());
+                let moved = move_to(tx, &id, &[from], state, error.as_deref());
                 anyhow::ensure!(moved? == Transition::Moved, "{id} went");
                 Ok(())
             })
@@ -176,7 +176,7 @@ fn hold(
     rules: RemovalRules,
 ) -> Result<Reservation> {
     let from = reservable_from(tx, id, Some(state), rules)?;
-    held(Reservation::hold(tx, id, &from, state)?)
+    held(super::lifecycle::hold(tx, id, &from, state)?)
 }
 
 /// The reservation `hold` made, refusing a workspace another operation

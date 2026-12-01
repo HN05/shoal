@@ -1,14 +1,13 @@
 //! The test of each [`lifecycle!`](crate::lifecycle) declaration, the
 //! moves tests make to put a row in the state they start from, and writing
 //! a column no transition would.
-use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, params};
+use anyhow::{Result, ensure};
+use rusqlite::{Connection, ToSql, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
 use crate::Write;
-use crate::lifecycle::{WorkspaceLifecycle, lifecycle};
-use crate::transitions::{LifecycleColumn, Transition};
+use crate::transitions::LifecycleColumn;
 
 /// Check that the schema has `L`'s table with its column and key.
 pub fn declared<L: LifecycleColumn>() -> Result<()> {
@@ -30,13 +29,24 @@ pub fn declared<L: LifecycleColumn>() -> Result<()> {
     Ok(())
 }
 
-/// Move the workspace `id` from the state it holds to `state`, by a move
-/// [`WorkspaceLifecycle`] declares.
+/// Put the workspace `id` in `state`, from whatever state it holds, as a
+/// test does to start there. `shoal-spaces` declares the moves its own code
+/// makes, which tests of the crates below it cannot name.
 pub fn put_workspace(db: &Write<'_>, id: &SpaceId, state: WorkspaceState) -> Result<()> {
-    let current = lifecycle(db, id)?.context("no such workspace")?.state;
-    let moved = WorkspaceLifecycle::transition(db, id, &[current], state)?;
-    ensure!(moved == Transition::Moved, "{id} is {moved:?}");
-    Ok(())
+    store(db, ("workspaces", "state", "id"), id, &state)
+}
+
+/// [`put_workspace`], recording `error` with the state.
+pub fn put_workspace_with(
+    db: &Write<'_>,
+    id: &SpaceId,
+    state: WorkspaceState,
+    error: Option<&str>,
+) -> Result<()> {
+    // Before the state: the triggers that journal a move read the error
+    // with it.
+    store(db, ("workspaces", "error", "id"), id, &error)?;
+    put_workspace(db, id, state)
 }
 
 /// [`put_workspace`] in a transaction of its own on `db`, a database a test
@@ -51,15 +61,20 @@ pub fn put_workspace_in(db: &mut Connection, id: &str, state: WorkspaceState) ->
 /// whether or not `text` names a state, as a test that damages a row, or
 /// repairs it, does.
 pub fn overwrite<L: LifecycleColumn>(db: &Write<'_>, id: &L::Id, text: &str) -> Result<()> {
+    store(db, (L::TABLE, L::COLUMN, L::KEY), id, &text)
+}
+
+/// Store `value` in the column of `table` of the row whose `key` is `id`.
+fn store(
+    db: &Write<'_>,
+    (table, column, key): (&str, &str, &str),
+    id: &dyn ToSql,
+    value: &dyn ToSql,
+) -> Result<()> {
     let written = db.execute(
-        &format!(
-            "UPDATE {} SET {}=?1 WHERE {}=?2",
-            L::TABLE,
-            L::COLUMN,
-            L::KEY
-        ),
-        params![text, id],
+        &format!("UPDATE {table} SET {column}=?1 WHERE {key}=?2"),
+        params![value, id],
     )?;
-    ensure!(written == 1, "{} has no row {} names", L::TABLE, L::KEY);
+    ensure!(written == 1, "{table} has no row {key} names");
     Ok(())
 }

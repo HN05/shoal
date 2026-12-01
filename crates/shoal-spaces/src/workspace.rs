@@ -12,6 +12,7 @@ mod diff;
 mod disowned;
 pub mod fast_forward;
 pub mod kept_branches;
+pub mod lifecycle;
 pub mod location;
 pub mod merge;
 pub mod ownership;

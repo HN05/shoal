@@ -126,7 +126,7 @@ impl Spaces {
                 )?;
                 intent.record(tx, &workspace.id)?;
                 let (ready, reconciling) = ([WorkspaceState::Ready], WorkspaceState::Reconciling);
-                held(Reservation::hold(tx, &workspace.id, &ready, reconciling)?)
+                held(super::lifecycle::hold(tx, &workspace.id, &ready, reconciling)?)
             })
             .await
     }
@@ -183,7 +183,7 @@ impl Spaces {
                     })?;
                 target_checks::settled(&workspace, state).require()?;
                 let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
-                held(Reservation::hold(
+                held(super::lifecycle::hold(
                     tx,
                     &id,
                     &settled,

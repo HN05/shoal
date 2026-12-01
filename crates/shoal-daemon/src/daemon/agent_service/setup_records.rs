@@ -11,7 +11,7 @@ use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
-use shoal_store::lifecycle;
+use shoal_spaces::workspace::lifecycle;
 use shoal_store::transitions::Transition;
 
 impl SetupRecords for AgentRecords {

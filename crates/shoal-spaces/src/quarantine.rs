@@ -48,7 +48,7 @@ fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
         .collect::<rusqlite::Result<Vec<(SpaceId, WorkspaceState)>>>()?;
     for (id, state) in held.iter().filter(|(_, state)| transient.contains(state)) {
         let failed = WorkspaceState::Failed;
-        match shoal_store::lifecycle::move_to(tx, id, &[*state], failed, Some(INTERRUPTED))? {
+        match crate::workspace::lifecycle::move_to(tx, id, &[*state], failed, Some(INTERRUPTED))? {
             // Nothing else runs before the daemon serves.
             Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
         }

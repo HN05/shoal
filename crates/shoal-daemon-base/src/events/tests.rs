@@ -75,42 +75,6 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
     );
 }
 
-#[tokio::test]
-async fn a_stopped_removal_retains_only_a_workspace_it_still_holds() {
-    use crate::state::WorkspaceState::{self, Failed, Ready, Removing};
-    use shoal_store::test_support::lifecycles::put_workspace;
-    let (_temp, store) = store().await;
-    // A removal held `held` when the daemon stopped; `other` an operation
-    // made ready again before the daemon retains it.
-    let retained = store.write(|db| {
-        for id in ["held", "other"] {
-            seeds::ready_workspace(db, "r", id, id)?;
-            put_workspace(db, &id.into(), Removing)?;
-        }
-        put_workspace(db, &"other".into(), Ready)?;
-        for id in ["held", "other"] {
-            retain(db, &id.into(), EventCause::Manual, "the daemon stopped")?;
-        }
-        let state = |id: &str| {
-            db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
-                row.get::<_, WorkspaceState>(0)
-            })
-        };
-        Ok([state("held")?, state("other")?])
-    });
-    assert_eq!(retained.await.unwrap(), [Failed, Ready]);
-    let (items, _) = page(&store, None, None, 100).await.unwrap();
-    let retained: Vec<_> = (items.into_iter())
-        .filter_map(|item| match item {
-            EventItem::Event(event) if event.details.kind() == EventKind::Retained => {
-                Some(event.details.space_id.to_string())
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(retained, ["held"]);
-}
-
 #[test]
 fn link_events_include_item_kind_and_url() -> Result<()> {
     let mut db = shoal_store::test_support::migrated()?;

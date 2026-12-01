@@ -6,6 +6,7 @@ mod candidacy;
 mod conversion;
 mod policy;
 mod remove;
+mod retained;
 pub mod space_removal;
 #[cfg(any(test, feature = "test-support"))]
 mod test_support;

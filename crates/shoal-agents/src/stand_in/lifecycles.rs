@@ -5,8 +5,8 @@ use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::state::WorkspaceState;
-use shoal_store::lifecycle::{self, Generation, Hold, Lifecycle, Reservation};
-use shoal_store::transitions::Transition;
+use shoal_store::lifecycle::{Generation, Lifecycle, Reservation};
+use shoal_store::test_support::lifecycles::{put_workspace, put_workspace_with};
 
 use super::{NOT_HERE, Recorded};
 use crate::daemon::Lifecycles;
@@ -30,8 +30,11 @@ impl Lifecycles for Recorded {
             store
                 .write(move |tx| {
                     use WorkspaceState::{Failed, Preparing};
-                    match lifecycle::move_to(tx, &id, &[Preparing, Failed], Failed, Some(&error))? {
-                        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
+                    match shoal_store::lifecycle::lifecycle(tx, &id)? {
+                        Some(Lifecycle { state, .. }) if [Preparing, Failed].contains(&state) => {
+                            put_workspace_with(tx, &id, Failed, Some(&error))
+                        }
+                        _ => Ok(()),
                     }
                 })
                 .await
@@ -49,10 +52,15 @@ impl Lifecycles for Recorded {
             store
                 .write(move |tx| {
                     let settled = [WorkspaceState::Ready, WorkspaceState::Failed];
-                    match Reservation::hold(tx, &id, &settled, state)? {
-                        Hold::Held(reservation) => Ok(reservation),
-                        Hold::Stale(held) => bail!("workspace is {held}"),
-                        Hold::Gone => bail!(NOT_HERE),
+                    match shoal_store::lifecycle::lifecycle(tx, &id)? {
+                        Some(Lifecycle {
+                            state: previous, ..
+                        }) if settled.contains(&previous) => {
+                            put_workspace(tx, &id, state)?;
+                            Ok(Reservation::new(id, state, previous))
+                        }
+                        Some(Lifecycle { state: held, .. }) => bail!("workspace is {held}"),
+                        None => bail!(NOT_HERE),
                     }
                 })
                 .await
@@ -66,8 +74,17 @@ impl Lifecycles for Recorded {
     ) -> BoxFuture<'_, Result<()>> {
         let store = self.store();
         Box::pin(async move {
-            let previous = reservation.previous();
-            (store.write(move |tx| reservation.finish(tx, previous, error.as_deref()))).await
+            store
+                .write(move |tx| {
+                    let id = reservation.id();
+                    match shoal_store::lifecycle::lifecycle(tx, id)? {
+                        Some(Lifecycle { state, .. }) if state == reservation.held() => {
+                            put_workspace_with(tx, id, reservation.previous(), error.as_deref())
+                        }
+                        _ => Ok(()),
+                    }
+                })
+                .await
         })
     }
 

@@ -260,7 +260,8 @@ impl Spaces {
         } else {
             lifecycle.previous()
         };
-        let retained = crate::events::retain_workspace(&self.store, lifecycle, state, cause, error);
+        let retained =
+            super::retained::retain_workspace(&self.store, lifecycle, state, cause, error);
         retained.await?;
         underway.finish();
         Ok(())

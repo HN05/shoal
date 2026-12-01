@@ -57,6 +57,37 @@ fn move_cases() -> Vec<MoveCase> {
     ]
 }
 
+/// The lifecycle of `workspaces.state` that `shoal-spaces` declares, with
+/// the moves its triggers' cases make.
+enum WorkspaceLifecycle {}
+
+impl LifecycleColumn for WorkspaceLifecycle {
+    type State = WorkspaceState;
+    type Id = SpaceId;
+    const TABLE: &'static str = "workspaces";
+    const COLUMN: &'static str = "state";
+    const KEY: &'static str = "id";
+    const MOVES: &'static [(WorkspaceState, WorkspaceState)] = &[
+        (WorkspaceState::Ready, WorkspaceState::Preparing),
+        (WorkspaceState::Ready, WorkspaceState::Reconciling),
+        (WorkspaceState::Preparing, WorkspaceState::Ready),
+        (WorkspaceState::Preparing, WorkspaceState::Failed),
+        (WorkspaceState::Reconciling, WorkspaceState::Ready),
+    ];
+}
+
+/// Move the workspace `work` from `from` to `to`, setting `error` in the
+/// move's own statement, as `shoal-spaces` moves it.
+fn move_workspace(
+    tx: &crate::Write<'_>,
+    from: WorkspaceState,
+    to: WorkspaceState,
+    error: Option<&str>,
+) -> Result<Transition<WorkspaceState>> {
+    let tied: [Tied<'_>; 1] = [("error", &error)];
+    transition_with::<WorkspaceLifecycle>(tx, &"work".into(), &[from], to, &tied)
+}
+
 /// The lifecycle of `simulators.state` that `shoal-leases` declares, with
 /// the moves its triggers' cases make.
 enum SimulatorLifecycle {}
@@ -521,12 +552,11 @@ fn each_workspace_trigger_reads_the_error_its_move_records() -> Result<()> {
     for case in move_cases() {
         let mut db = fixture()?;
         let tx = crate::test_support::write(&mut db)?;
-        let work = "work".into();
-        let ((through, before), from) = (case.through, [WorkspaceState::Ready]);
-        let moved = crate::lifecycle::move_to(&tx, &work, &from, through, before)?;
+        let (through, before) = case.through;
+        let moved = move_workspace(&tx, WorkspaceState::Ready, through, before)?;
         assert_eq!(moved, Transition::Moved, "{}", case.trigger);
         let newest = newest_id(&tx)?;
-        let moved = crate::lifecycle::move_to(&tx, &work, &[through], case.to, case.error)?;
+        let moved = move_workspace(&tx, through, case.to, case.error)?;
         assert_eq!(moved, Transition::Moved, "{}", case.trigger);
         let recorded = records_after(&tx, newest)?;
         let [record] = &recorded[..] else {

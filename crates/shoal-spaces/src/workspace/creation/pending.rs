@@ -434,7 +434,7 @@ impl Spaces {
                     bail!("{name} already has its worktree");
                 };
                 let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
-                match shoal_store::lifecycle::move_to(
+                match crate::workspace::lifecycle::move_to(
                     tx,
                     &id,
                     &from,

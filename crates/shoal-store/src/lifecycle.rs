@@ -1,27 +1,10 @@
-//! Where a workspace's lifecycle stands. A lifecycle operation holds the
-//! workspace in a transient state, which excludes every other operation.
-use anyhow::{Result, bail};
+//! Where a workspace's lifecycle stands, and the reservation that holds it
+//! in a transient state, which excludes every other operation. `shoal-spaces`
+//! writes the lifecycle.
+use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
-
-use crate::Write;
-use crate::transitions::Transition;
-
-crate::lifecycle! {
-    /// Where a workspace's lifecycle stands. An operation that holds it in a
-    /// transient state does so through a [`Reservation`].
-    pub WorkspaceLifecycle(WorkspaceState) in workspaces.state by id: SpaceId {
-        Preparing => Ready, Failed, Removing;
-        Ready => Preparing, Stopping, Removing, Reconciling, Restoring, Updating, Failed;
-        Failed => Preparing, Stopping, Removing, Reconciling, Restoring, Updating, Ready;
-        Stopping => Ready, Failed;
-        Removing => Preparing, Ready, Failed;
-        Reconciling => Ready, Failed;
-        Restoring => Ready, Failed;
-        Updating => Ready, Failed;
-    }
-}
 
 /// How many times a workspace's lifecycle state has changed, which the
 /// store counts on each change.
@@ -58,23 +41,10 @@ pub fn lifecycle(db: &Connection, id: &SpaceId) -> Result<Option<Lifecycle>> {
         .optional()?)
 }
 
-/// Move the workspace `id` to `to` with `error` while it holds one of
-/// `from`. The error goes in the move's own statement, since the triggers
-/// that journal a move read it there.
-pub fn move_to(
-    tx: &Write<'_>,
-    id: &SpaceId,
-    from: &[WorkspaceState],
-    to: WorkspaceState,
-    error: Option<&str>,
-) -> Result<Transition<WorkspaceState>> {
-    WorkspaceLifecycle::transition_with(tx, id, from, to, &[("error", &error)])
-}
-
-/// A transient state a lifecycle operation holds a workspace in, which only
-/// [`finish`](Self::finish) moves it out of again. A removal that deletes
-/// the workspace drops it instead.
-#[must_use = "the workspace stays in its transient state until `finish` moves it on"]
+/// A transient state a lifecycle operation holds a workspace in, which
+/// only the operation's finish moves it out of again. A removal that
+/// deletes the workspace drops it instead.
+#[must_use = "the workspace stays in its transient state until its finish moves it on"]
 #[derive(Debug)]
 pub struct Reservation {
     id: SpaceId,
@@ -82,64 +52,25 @@ pub struct Reservation {
     previous: WorkspaceState,
 }
 
-/// What [`Reservation::hold`] found.
-#[must_use]
-#[derive(Debug)]
-pub enum Hold {
-    Held(Reservation),
-    /// The workspace holds this state, which is none of those it is held
-    /// from.
-    Stale(WorkspaceState),
-    Gone,
-}
-
 impl Reservation {
-    /// Hold the workspace `id` in `held` while it holds one of `from`.
-    pub fn hold(
-        tx: &Write<'_>,
-        id: &SpaceId,
-        from: &[WorkspaceState],
-        held: WorkspaceState,
-    ) -> Result<Hold> {
-        let Some(Lifecycle {
-            state: previous, ..
-        }) = lifecycle(tx, id)?
-        else {
-            return Ok(Hold::Gone);
-        };
-        Ok(match WorkspaceLifecycle::transition(tx, id, from, held)? {
-            Transition::Moved => Hold::Held(Self {
-                id: id.clone(),
-                held,
-                previous,
-            }),
-            Transition::Stale(current) => Hold::Stale(current),
-            Transition::Gone => Hold::Gone,
-        })
+    /// The reservation of the workspace `id`, which a move just took from
+    /// `previous` to `held`. Only the crate that writes the lifecycle makes
+    /// one, as it makes that move.
+    pub fn new(id: SpaceId, held: WorkspaceState, previous: WorkspaceState) -> Self {
+        Self { id, held, previous }
     }
 
     pub fn id(&self) -> &SpaceId {
         &self.id
     }
 
+    /// The state the workspace is held in.
+    pub fn held(&self) -> WorkspaceState {
+        self.held
+    }
+
     /// The state the workspace held before.
     pub fn previous(&self) -> WorkspaceState {
         self.previous
     }
-
-    /// Move the workspace on to `to`, recording `error`. A workspace that
-    /// went, or that another operation already moved to `to`, needs
-    /// nothing more; one another operation moved elsewhere is refused.
-    pub fn finish(self, tx: &Write<'_>, to: WorkspaceState, error: Option<&str>) -> Result<()> {
-        match move_to(tx, &self.id, &[self.held], to, error)? {
-            Transition::Moved | Transition::Gone => Ok(()),
-            Transition::Stale(current) if current == to => Ok(()),
-            Transition::Stale(current) => {
-                bail!("workspace is {current}, no longer {}", self.held)
-            }
-        }
-    }
 }
-
-#[cfg(test)]
-mod tests;

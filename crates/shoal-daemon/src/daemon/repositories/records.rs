@@ -9,7 +9,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{
     AlertRecords, ApprovalRecords, JobRecords, LeaseRecords, QueueRecords, Records, SpaceRecords,
 };
-use shoal_store::lifecycle::{self, WorkspaceLifecycle};
+use shoal_spaces::workspace::lifecycle::{self, WorkspaceLifecycle};
 use shoal_store::transitions::Transition;
 
 use crate::{
