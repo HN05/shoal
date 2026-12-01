@@ -242,4 +242,7 @@ pub struct QueuedLaunch {
     /// What still holds it: workspace and queued launch names and issue
     /// URLs.
     pub blockers: Vec<String>,
+    /// What kept it from starting at the last admission pass, such as
+    /// memory or an agent limit.
+    pub held_by: Option<crate::model::HeldBy>,
 }

@@ -4,7 +4,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     forge::items::link::ItemKind,
     model::Relation,
-    subscriptions::records::{OpenItem, RecordKey, RecordKind},
+    model::HeldBy,
+    subscriptions::records::{OpenItem, QueuedLaunch, RecordKey, RecordKind},
 };
 
 use super::{Action, Role, sidebar::title, stale_text};
@@ -95,13 +96,7 @@ fn row(model: &Model, open: &OpenItem) -> ItemRow {
         };
         format!("{verb} {}", space_title(&linking.space_id))
     });
-    let queued = open
-        .queued
-        .iter()
-        .map(|queued| match queued.blockers.as_slice() {
-            [] => "Queued".to_owned(),
-            blockers => format!("Queued, waiting for {}", blockers.join(", ")),
-        });
+    let queued = open.queued.iter().map(queued_text);
     let blocks = (open.blocks.iter()).map(|space| format!("Blocks {}", space_title(space)));
     let goes = open.spaces.iter().map(|linking| {
         let label = format!("Go to {}", space_title(&linking.space_id));
@@ -116,6 +111,38 @@ fn row(model: &Model, open: &OpenItem) -> ItemRow {
         actions: std::iter::once(Action::new("Open", Msg::OpenUrl(item.url.url().to_owned())))
             .chain(goes)
             .collect(),
+    }
+}
+
+/// A queued launch as its item's row says it, with what holds it: the
+/// work it waits for, and what kept it from starting.
+fn queued_text(queued: &QueuedLaunch) -> String {
+    let waiting = match queued.blockers.as_slice() {
+        [] => None,
+        blockers => Some(format!("waiting for {}", blockers.join(", "))),
+    };
+    let held = queued.held_by.as_ref().map(hold_text);
+    let reasons: Vec<String> = waiting.into_iter().chain(held).collect();
+    match reasons.as_slice() {
+        [] => "Queued".to_owned(),
+        reasons => format!("Queued, {}", reasons.join(", ")),
+    }
+}
+
+/// What kept a queued launch from starting, as a phrase.
+fn hold_text(held: &HeldBy) -> String {
+    match held {
+        HeldBy::Memory { .. } | HeldBy::MemoryKept { .. } => "held for memory".to_owned(),
+        HeldBy::Disk => "held for disk space".to_owned(),
+        HeldBy::MaxHeavyAgents | HeldBy::RepositoryLimit => {
+            "held by the limit on running agents".to_owned()
+        }
+        HeldBy::MaxJobs | HeldBy::Permits | HeldBy::RankedBehind { .. } => {
+            "held behind other work".to_owned()
+        }
+        HeldBy::Reading | HeldBy::Cpu { .. } => "held for the machine's load".to_owned(),
+        HeldBy::Moving => "held while its space moves".to_owned(),
+        HeldBy::UpstreamLimit { .. } => "held by its agent's rate limit".to_owned(),
     }
 }
 

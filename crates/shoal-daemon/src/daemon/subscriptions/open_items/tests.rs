@@ -53,7 +53,7 @@ fn linking(id: &str, issue: &str, pr: &str) -> Space {
 }
 
 /// A queued launch `id` of a new space below `parent`, which waits for
-/// `blocker`.
+/// `blocker` and for disk space.
 fn entry(id: &str, parent: &str, blocker: &str) -> QueueEntry {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -68,6 +68,7 @@ fn entry(id: &str, parent: &str, blocker: &str) -> QueueEntry {
         "space_id": null,
         "queued_by": parent,
         "blockers": [blocker],
+        "held_by": {"reason": "disk"},
     }))
     .unwrap()
 }
@@ -149,6 +150,7 @@ fn an_item_names_the_queued_launches_that_start_on_it_with_their_blockers() {
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0].entry, entries[0].id);
     assert_eq!(queued[0].blockers, ["#3"]);
+    assert_eq!(queued[0].held_by, Some(shoal_protocol::model::HeldBy::Disk));
     assert!(open_item(&records, PR).queued.is_empty());
 }
 

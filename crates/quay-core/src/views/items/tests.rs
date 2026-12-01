@@ -71,6 +71,7 @@ fn an_item_shows_what_shoal_does_about_it() {
     item.queued.push(QueuedLaunch {
         entry: "q1".parse().unwrap(),
         blockers: vec!["#3".into()],
+        held_by: Some(shoal_protocol::model::HeldBy::Disk),
     });
     item.blocks.push(work.space.id.clone());
     model.update(open_items(vec![item], Some(NOW), None));
@@ -82,7 +83,7 @@ fn an_item_shows_what_shoal_does_about_it() {
         row.shoal,
         [
             "Worked in Fix the login",
-            "Queued, waiting for #3",
+            "Queued, waiting for #3, held for disk space",
             "Blocks Fix the login"
         ]
     );
