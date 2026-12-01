@@ -675,3 +675,22 @@ fn a_start_takes_the_weight_of_the_mode_each_machine_resolves() {
     };
     assert_eq!(placement.skipped, [laptop]);
 }
+
+#[test]
+fn a_start_outside_its_checkouts_repository_spares_the_machine_that_alone_serves_it() {
+    let mac = Machine {
+        exclusive: Exclusive {
+            repositories: vec![ORIGIN.into()],
+            demand: demand(0, 1),
+        },
+        ..machine("mac", true, capacity(1, 64, 0))
+    };
+    let linux = machine("linux", true, capacity(1, 8, 0));
+    // Light work of the repository is the work mac alone serves.
+    let machines = vec![mac, linux];
+    assert_eq!(order(request(false), machines.clone()), ["mac", "linux"]);
+    // A chat without a repository is work of another repository there.
+    let mut chat = request(false);
+    (chat.agent.iter_mut()).for_each(|start| start.mode = Some("chat".into()));
+    assert_eq!(order(chat, machines), ["linux", "mac"]);
+}

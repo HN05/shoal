@@ -80,8 +80,8 @@ pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
     );
 }
 
-/// Settings that launch `agents`, in the heavy `worker` in a repository
-/// and the light `chat` without one.
+/// Settings that launch `agents`, in the heavy `worker` and the light
+/// `plan` in a repository, and the light `chat` without one.
 pub(crate) fn launching(agents: &[&str]) -> Launches {
     let mode = |name: &str, kind, repository, weight| Mode {
         name: name.into(),
@@ -95,6 +95,7 @@ pub(crate) fn launching(agents: &[&str]) -> Launches {
         default_agent: None,
         modes: vec![
             mode("worker", Kind::Workspace, true, Weight::Heavy),
+            mode("plan", Kind::Chat, true, Weight::Light),
             mode("chat", Kind::Chat, false, Weight::Light),
         ],
     }

@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 
 use super::{
     Placed, Placement, Placer, Reason, Skipped,
+    fitting::Fitting,
     snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, Snapshot, Weight},
 };
 
@@ -32,12 +33,12 @@ impl Placer for Balanced {
         let overflow = overflows(request, &snapshot.machines);
         let mut ranked = Vec::new();
         for machine in &snapshot.machines {
-            match request.weight_on(machine) {
+            match request.fitting_on(machine) {
                 Err(why) => placement.skipped.push(Skipped {
                     machine: machine.id.clone(),
                     why,
                 }),
-                Ok(weight) => ranked.extend(rank(request, (machine, weight), overflow)),
+                Ok(fitting) => ranked.extend(rank(request, (machine, fitting), overflow)),
             }
         }
         ranked.sort_by(|(first, _), (second, _)| first.cmp(second));
@@ -66,22 +67,23 @@ struct Rank<'a> {
 /// prefers the machine.
 type Stage<K> = (K, Option<Reason>);
 
-/// Where `machine`, where the start takes `weight`, ranks, with the reason
-/// of the first stage that prefers it. None for a machine the hard rules
-/// keep the start from.
+/// Where `machine`, where the start runs as `fitting` says, ranks, with the
+/// reason of the first stage that prefers it. None for a machine the hard
+/// rules keep the start from.
 fn rank<'a>(
     request: &Request,
-    (machine, weight): (&'a Machine, Weight),
+    (machine, fitting): (&'a Machine, Fitting<'_>),
     overflow: bool,
 ) -> Option<(Rank<'a>, Placed)> {
+    let weight = fitting.weight;
     let room = room(weight, machine);
     let fit = fit(request, (machine, weight), room.is_some(), overflow)?;
-    let exclusive_waiting = exclusive_waiting(request, machine);
+    let exclusive_waiting = exclusive_waiting(fitting.origin, machine);
     let lifetime = lifetime(request, machine);
     let caller = caller(request, machine);
-    let exclusive_demand = exclusive_demand(request, machine);
+    let exclusive_demand = exclusive_demand(fitting.origin, machine);
     let waits = waits(weight, machine);
-    let speed = speed(weight, machine);
+    let speed = speed(fitting, machine);
     let (room, room_reason) = room.unzip();
     let rank = Rank {
         fit: fit.0,
@@ -156,13 +158,12 @@ fn fit(
     }
 }
 
-/// Work of another repository avoids a machine where heavy work of a
-/// repository it alone serves waits now, since no other machine can take
-/// that work.
-fn exclusive_waiting(request: &Request, machine: &Machine) -> Stage<bool> {
+/// Work of another repository than that of `origin`, which it starts in
+/// there, avoids a machine where heavy work of a repository it alone serves
+/// waits now, since no other machine can take that work.
+fn exclusive_waiting(origin: Option<&str>, machine: &Machine) -> Stage<bool> {
     let exclusive = &machine.exclusive;
-    let avoided =
-        exclusive.demand.heavy_waiting > 0 && exclusive.leaves_out(request.origin.as_deref());
+    let avoided = exclusive.demand.heavy_waiting > 0 && exclusive.leaves_out(origin);
     (avoided, None)
 }
 
@@ -180,12 +181,13 @@ fn caller(request: &Request, machine: &Machine) -> Stage<bool> {
     (!caller, caller.then_some(Reason::CallerHasRoom))
 }
 
-/// Work of another repository ranks a machine later the more the
-/// repositories it alone serves kept it busy over the [`DEMAND_WINDOW`],
-/// by steps of [`DEMAND_STEP_PERCENT`], so it keeps room for them.
-fn exclusive_demand(request: &Request, machine: &Machine) -> Stage<u64> {
+/// Work of another repository than that of `origin`, which it starts in
+/// there, ranks a machine later the more the repositories it alone serves
+/// kept it busy over the [`DEMAND_WINDOW`], by steps of
+/// [`DEMAND_STEP_PERCENT`], so it keeps room for them.
+fn exclusive_demand(origin: Option<&str>, machine: &Machine) -> Stage<u64> {
     let exclusive = &machine.exclusive;
-    if !exclusive.leaves_out(request.origin.as_deref()) {
+    if !exclusive.leaves_out(origin) {
         return (0, None);
     }
     let percent = exclusive.demand.busy_seconds.saturating_mul(100) / DEMAND_WINDOW.as_secs();
@@ -231,13 +233,14 @@ fn admits_heavy_now(capacity: &Capacity) -> bool {
 
 /// Heavy work prefers the machines fastest at its repository, and light
 /// work the slowest, which keeps the fast ones free. A machine without a
-/// speed there ranks as one of average speed.
-fn speed(weight: Weight, machine: &Machine) -> Stage<i32> {
-    let Some(speed) = machine.speed else {
+/// speed there, or where the start runs outside the repository, ranks as
+/// one of average speed.
+fn speed(fitting: Fitting<'_>, machine: &Machine) -> Stage<i32> {
+    let Some(speed) = machine.speed.filter(|_| fitting.origin.is_some()) else {
         return (0, None);
     };
     let steps = (f64::from(speed) / 100.0).log(SPEED_STEP).trunc() as i32;
-    match weight {
+    match fitting.weight {
         Weight::Heavy => (-steps, (steps > 0).then_some(Reason::Faster { speed })),
         Weight::Light => (steps, (steps < 0).then_some(Reason::Slower { speed })),
     }

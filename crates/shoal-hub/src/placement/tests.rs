@@ -257,7 +257,7 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
     );
     let chosen = |heavy| {
         let mut request = snapshot().request;
-        let mode = if heavy { "worker" } else { "chat" };
+        let mode = if heavy { "worker" } else { "plan" };
         (request.agent.iter_mut()).for_each(|start| start.mode = Some(mode.into()));
         let machines = placed_machines(members.iter(), request.origin.as_deref());
         let placement = Balanced.place(&Snapshot { request, machines });

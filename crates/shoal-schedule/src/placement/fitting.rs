@@ -8,6 +8,15 @@ use super::{
 /// The mode a start takes where it names none and no label selects one.
 pub const DEFAULT_MODE: &str = "worker";
 
+/// How a start runs on a machine that fits it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fitting<'a> {
+    pub weight: Weight,
+    /// The origin of the repository it starts in there; none where its mode
+    /// starts without one, so that repository's work is not its own.
+    pub origin: Option<&'a str>,
+}
+
 /// The mode a start takes under a machine's settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Chosen<'a> {
@@ -48,11 +57,16 @@ impl Chosen<'_> {
 impl Request {
     /// Why the start cannot go to `machine`, none when it can.
     pub fn unfit(&self, machine: &Machine) -> Option<SkippedBy> {
-        self.weight_on(machine).err()
+        self.fitting_on(machine).err()
     }
 
     /// The weight the start takes on `machine`, or why it cannot go there.
     pub fn weight_on(&self, machine: &Machine) -> Result<Weight, SkippedBy> {
+        self.fitting_on(machine).map(|fitting| fitting.weight)
+    }
+
+    /// How the start runs on `machine`, or why it cannot go there.
+    pub fn fitting_on(&self, machine: &Machine) -> Result<Fitting<'_>, SkippedBy> {
         let capacity = (machine.capacity.as_ref()).ok_or(SkippedBy::Undescribed)?;
         if capacity.paused.is_some() {
             return Err(SkippedBy::Paused);
@@ -61,24 +75,27 @@ impl Request {
             return Err(SkippedBy::Away);
         }
         match &self.agent {
-            Some(start) => self.agent_weight(start, machine, capacity),
+            Some(start) => self.agent_fitting(start, machine, capacity),
             None => {
                 self.repository_on(machine)?;
-                Ok(Weight::Heavy)
+                Ok(Fitting {
+                    weight: Weight::Heavy,
+                    origin: self.origin.as_deref(),
+                })
             }
         }
     }
 
-    /// The weight of the mode `start` takes on `machine` of `capacity`,
-    /// which must start the space the start's arguments call for. A machine
-    /// without the repository resolves it outside one, so the start fits
-    /// there only in a mode without one.
-    fn agent_weight(
+    /// How `start` runs on `machine` of `capacity`, in a mode that must
+    /// start the space the start calls for. A machine without the repository
+    /// resolves it outside one, so the start fits there only in a mode
+    /// without one.
+    fn agent_fitting(
         &self,
         start: &AgentStart,
         machine: &Machine,
         capacity: &Capacity,
-    ) -> Result<Weight, SkippedBy> {
+    ) -> Result<Fitting<'_>, SkippedBy> {
         let launches = capacity.launches_in(self.origin.as_deref());
         let (chosen, launches) = launched_under(start.mode_in(launches), launches, capacity);
         let chosen = chosen.filter(|chosen| chosen.fits(start.fit));
@@ -91,7 +108,10 @@ impl Request {
         if !launches.agents.iter().any(|launched| launched == agent) {
             return Err(SkippedBy::NoAgent);
         }
-        Ok(chosen.weight())
+        Ok(Fitting {
+            weight: chosen.weight(),
+            origin: self.origin.as_deref().filter(|_| in_repository),
+        })
     }
 
     /// Refused where `machine` lacks the start's repository. The caller's
