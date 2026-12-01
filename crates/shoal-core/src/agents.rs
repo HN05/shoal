@@ -33,7 +33,7 @@ pub use args::{
 pub(crate) use checks::programs;
 pub use checks::{
     NO_AGENT, check_model, check_queued_launch, checked_agent, ensure_available, ensure_forks,
-    ensure_known, resolve_launch, resolve_model,
+    ensure_installed_on, ensure_known, resolve_launch, resolve_model,
 };
 pub use homes::{AgentHome, HomeRecords};
 pub use installed::{installed, installed_agents, names};

@@ -51,8 +51,13 @@ pub trait Host: Sync {
         None
     }
 
-    /// How this host runs agents and chats in new sessions this terminal
-    /// attaches to, unless it runs none so from here.
+    /// How this host runs agents and chats in new sessions a terminal
+    /// attaches to, unless it runs none so.
+    fn launches_sessions(&self) -> Option<&dyn Attaches> {
+        None
+    }
+
+    /// [`Self::launches_sessions`], unless this terminal attaches none.
     fn attaches(&self) -> Option<&dyn Attaches> {
         None
     }

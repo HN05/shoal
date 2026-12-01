@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod labelled;
+pub mod placing;
 pub mod settling;
 mod target;
 

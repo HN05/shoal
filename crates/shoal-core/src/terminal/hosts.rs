@@ -8,6 +8,8 @@ use super::{
     host::{Attaches, Host, Places},
     rex, tmux, zellij, zmx,
 };
+use shoal_protocol::launches::placing::Terminal;
+
 use crate::{
     config::Effective,
     sessions::{HostName, Origin},
@@ -182,7 +184,12 @@ impl Configured {
     /// this one, then, in a place of its own it serves, the host it
     /// nests sessions of there.
     fn session_hosts(&self) -> impl Iterator<Item = &'static dyn Host> {
-        let nesting = self.nesting().filter(|_| self.serves());
+        self.session_hosts_where(self.serves())
+    }
+
+    /// [`Self::session_hosts`] where the host `serves` the terminal or not.
+    fn session_hosts_where(&self, serves: bool) -> impl Iterator<Item = &'static dyn Host> {
+        let nesting = self.nesting().filter(|_| serves);
         std::iter::once(self.host).chain(nesting)
     }
 
@@ -275,13 +282,32 @@ impl Host for Plain {
 /// serves goes to the default host, and a process without a terminal, or
 /// whose default host config turns off, runs in place.
 pub fn current(settings: &Effective) -> Configured {
-    match Configured::all(settings).find(Configured::serves) {
+    current_for(settings, &serving_hosts(), on_terminal())
+}
+
+/// [`current`] for a terminal whose environment `serving` hosts serve, in
+/// the order they claim it, and whose stdin and stdout are `on_terminal`,
+/// as the process it runs reports them.
+pub fn current_for(settings: &Effective, serving: &[HostName], on_terminal: bool) -> Configured {
+    let serves = |host: &Configured| host.options.enabled && serving.contains(&host.host.name());
+    match Configured::all(settings).find(serves) {
         Some(host) => host.serving(),
-        None if on_terminal() => {
+        None if on_terminal => {
             Configured::default_host(settings).unwrap_or_else(|| Configured::plain(settings))
         }
         None => Configured::plain(settings),
     }
+}
+
+/// The hosts whose environment serves this process's terminal, in the
+/// order they claim it. The host of a session nested in another host's
+/// place does not: that place's host serves it.
+pub fn serving_hosts() -> Vec<HostName> {
+    let nested = super::here::nested_host();
+    hosts()
+        .filter(|host| host.serves() && nested != Some(host.name()))
+        .map(Host::name)
+        .collect()
 }
 
 /// Whether an agent launched here runs in a session this terminal attaches
@@ -293,10 +319,32 @@ pub fn keeps_agents_in_sessions(settings: &Effective) -> bool {
 /// The program an agent launch here under `settings` needs besides the
 /// agent's own: that of the host it runs in a session of.
 pub(crate) fn launcher_program(settings: &Effective) -> Option<&'static str> {
-    current(settings)
-        .session_host()
-        .and_then(Host::attaches)
+    let terminal = Terminal {
+        shows: on_terminal(),
+        hosts: serving_hosts(),
+        attaching: attaching_hosts(),
+        ..Terminal::default()
+    };
+    launcher_program_for(settings, &terminal)
+}
+
+/// [`launcher_program`] for an agent launched from `terminal`, as the
+/// process it runs reports it.
+pub fn launcher_program_for(settings: &Effective, terminal: &Terminal) -> Option<&'static str> {
+    let host = current_for(settings, &terminal.hosts, terminal.shows);
+    let serves = terminal.hosts.contains(&host.host.name());
+    host.session_hosts_where(serves)
+        .find(|host| terminal.attaching.contains(&host.name()))
+        .and_then(Host::launches_sessions)
         .map(Attaches::launcher_program)
+}
+
+/// The hosts whose new sessions this process's terminal can attach to.
+pub fn attaching_hosts() -> Vec<HostName> {
+    hosts()
+        .filter(|host| host.attaches().is_some())
+        .map(Host::name)
+        .collect()
 }
 
 fn on_terminal() -> bool {

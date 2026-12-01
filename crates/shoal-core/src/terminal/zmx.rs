@@ -64,8 +64,12 @@ impl Host for Zmx {
         Some(self)
     }
 
+    fn launches_sessions(&self) -> Option<&dyn Attaches> {
+        Some(self)
+    }
+
     fn attaches(&self) -> Option<&dyn Attaches> {
-        on_terminal().then_some(self)
+        self.launches_sessions().filter(|_| on_terminal())
     }
 
     fn demos(&self) -> Option<&dyn Demos> {

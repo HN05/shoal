@@ -1,6 +1,8 @@
 //! The checks that refuse an agent launch before anything starts: an agent
 //! that is off or missing, a fork it cannot start from, or a model its
 //! launch cannot pass on.
+use std::ffi::OsStr;
+
 use anyhow::{Context as _, Result, ensure};
 
 use super::{added, agent_integration, agent_off, detached, launch_proxy, model_args};
@@ -28,6 +30,25 @@ pub fn ensure_known(name: &Agent, settings: &Effective) -> Result<()> {
     }
     launch_proxy(settings, name)?;
     programs(name, &settings.launchers, None).with_context(|| unknown(name))?;
+    Ok(())
+}
+
+/// Refuse an agent whose programs are missing on `search_path`, that of
+/// the process that runs it, such as a caller whose environment a launch
+/// carries. `launcher` is the program of the session host it runs in.
+pub fn ensure_installed_on(
+    name: &Agent,
+    settings: &Effective,
+    launcher: Option<&'static str>,
+    search_path: &OsStr,
+) -> Result<()> {
+    let programs = programs(name, &settings.launchers, launcher).with_context(|| unknown(name))?;
+    for program in programs {
+        ensure!(
+            crate::tools::program_available(program, search_path),
+            "cannot start {name}: {program} is not installed or not on PATH"
+        );
+    }
     Ok(())
 }
 
