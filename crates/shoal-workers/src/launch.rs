@@ -76,19 +76,31 @@ pub enum Opening {
         mode: modes::ModeName,
         message: String,
     },
+    /// A new session in place of a stopped one whose session is gone, which
+    /// begins as a first launch does, on `subject` when it has one.
+    Anew {
+        mode: modes::ModeName,
+        subject: Option<Subject>,
+    },
 }
 
 impl Opening {
     fn mode(&self) -> &modes::ModeName {
         match self {
-            Self::New { mode, .. } | Self::Told { mode, .. } => mode,
+            Self::New { mode, .. } | Self::Told { mode, .. } | Self::Anew { mode, .. } => mode,
         }
     }
 
     /// Whether a launch with `options` begins a new session: one that
-    /// neither replaces a stopped session nor starts from a fork.
+    /// starts from no fork and replaces no stopped session, unless it
+    /// starts anew in place of one whose session is gone.
     fn begins_session(&self, options: &LaunchOptions) -> bool {
-        matches!(self, Self::New { .. }) && options.fork.is_none() && options.replaces.is_empty()
+        let replaces = !options.replaces.is_empty();
+        match self {
+            Self::New { .. } => options.fork.is_none() && !replaces,
+            Self::Anew { .. } => options.fork.is_none(),
+            Self::Told { .. } => false,
+        }
     }
 
     /// The system text and first message of agent `name`'s launch in
@@ -109,6 +121,10 @@ impl Opening {
                 let place = home.place(settings, name);
                 let brief = templates::brief(settings, mode, place, subject.as_ref())?;
                 Ok(noted(brief, note.as_deref()))
+            }
+            Self::Anew { mode, subject } => {
+                let place = home.place(settings, name);
+                templates::brief(settings, mode, place, subject.as_ref())
             }
             Self::Told { mode, message } => Ok(templates::Brief {
                 system: home.system(settings, name, mode)?,

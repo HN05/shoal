@@ -107,3 +107,29 @@ fn a_new_sessions_note_ends_its_first_message() {
     // The mode's instructions come between them.
     assert_ne!(first, "Codex takes over.\n\nFocus on the failing test");
 }
+
+/// A session that starts anew in place of a lost one begins a session as
+/// a first launch does, so its wrapper keeps the command to run again.
+#[test]
+fn a_session_started_anew_begins_one_though_it_replaces_a_stopped_one() {
+    let replacing = LaunchOptions {
+        replaces: vec!["record.json".into()],
+        ..Default::default()
+    };
+    let anew = Opening::Anew {
+        mode: modes::ModeName::DEFAULT,
+        subject: None,
+    };
+    assert!(anew.begins_session(&replacing));
+    let continued = Opening::New {
+        mode: modes::ModeName::DEFAULT,
+        subject: None,
+        note: None,
+    };
+    assert!(!continued.begins_session(&replacing));
+    let forked = LaunchOptions {
+        fork: Some("s1".into()),
+        ..Default::default()
+    };
+    assert!(!anew.begins_session(&forked));
+}

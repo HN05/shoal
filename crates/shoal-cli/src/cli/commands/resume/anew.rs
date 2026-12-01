@@ -34,10 +34,9 @@ pub(super) async fn start_anew<C: Prints<Started>>(
     let agent: crate::agent::Agent = (session.agent.name().parse())
         .with_context(|| format!("cannot start agent {} of {}", session.agent, space.name))?;
     let selector = SpaceSelector::id(&space.id);
-    let opening = Opening::New {
+    let opening = Opening::Anew {
         mode: session.mode,
         subject: subject(ctx, &selector, &space.links).await?,
-        note: None,
     };
     let options = LaunchOptions {
         replaces: records,
