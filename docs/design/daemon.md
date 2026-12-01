@@ -304,6 +304,17 @@ The effect's result arrives as the next event, which the next decision
 reads. Each step is safe to repeat, so a daemon that crashed between them
 picks up where it stopped.
 
+A record that a decision reads lives where a restart treats it right. One
+test decides where: does losing it on restart change an outcome the user
+sees, or one the spec models? When it does, as with the spaces whose
+takeover the hub tried or the posts the reviewer answered, the record lives
+in the store, and the decision reads it inside its transaction. When it does
+not, as with a backoff, a retry delay or CPU samples, it stays in memory.
+The service owns it, reads it, and passes its value to the decision, which
+reads no lock itself. The connections, streams and reply channels of the
+process are no such records, and nor are the locks that order changes,
+which [claims](#claims) replace.
+
 New code and refactors follow this design. Existing code changes over when
 a change touches it.
 
