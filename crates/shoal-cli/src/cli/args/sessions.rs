@@ -287,6 +287,36 @@ pub struct AttachArgs {
     /// Session to attach when the workspace has several.
     #[arg(long)]
     pub session: Option<String>,
+    /// What an earlier release viewed on another machine, as JSON, which the
+    /// installed release views again after an update.
+    #[arg(long, hide = true, value_parser = viewed_again, conflicts_with_all = ["workspace", "session"])]
+    pub resume: Option<ViewedAgain>,
+}
+
+/// A view of another machine that an update interrupted, which the installed
+/// release takes up without choosing again.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ViewedAgain {
+    pub space: shoal_ids::space_ids::SpaceId,
+    pub machine: String,
+    pub view: View,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum View {
+    /// The session an attach chose, at its place.
+    Session { place: crate::sessions::Origin },
+    /// The session of the agent the start of `entry` starts.
+    Started {
+        entry: Box<crate::model::QueueEntry>,
+    },
+    /// A terminal demo.
+    Demo { name: String },
+}
+
+fn viewed_again(json: &str) -> Result<ViewedAgain, String> {
+    serde_json::from_str(json).map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Args)]

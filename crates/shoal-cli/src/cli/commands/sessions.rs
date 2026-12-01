@@ -11,6 +11,7 @@ use shoal_workers::attach::{Attaching, Target};
 use super::viewer::{self, Viewed};
 use crate::{
     cli::{
+        args::sessions::{View, ViewedAgain},
         context::Context,
         recent,
         ui::{self, Fallback, NoCurrentWorkspace},
@@ -77,6 +78,28 @@ pub(in crate::cli::commands) async fn attach_started_entry(
     let viewed = Viewed::started(space.clone(), entry).await;
     let ended = viewer::view(ctx, viewed, machine).await?;
     if ended.open {
+        shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
+    }
+    Ok(ended.code)
+}
+
+/// Take up a view of another machine that an earlier release left for an
+/// update. An attach's session is remembered for `attach -` as
+/// [`view_elsewhere`] remembers it.
+pub(in crate::cli::commands) async fn attach_again(
+    ctx: &Context,
+    again: ViewedAgain,
+) -> Result<i32> {
+    require_attachable(ctx)?;
+    let ViewedAgain {
+        space,
+        machine,
+        view,
+    } = again;
+    let session = !matches!(view, View::Demo { .. });
+    let viewed = Viewed::resumed(space.clone(), view).await;
+    let ended = viewer::view_again(ctx, viewed, &machine).await?;
+    if ended.open && session {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
     }
     Ok(ended.code)

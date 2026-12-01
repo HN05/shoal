@@ -153,6 +153,7 @@ fn chat_action(action: Action, chat: SpaceSelector) -> Result<Command> {
         Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
             target: chat,
             session: None,
+            resume: None,
         })),
         Action::Stop => stop(chat),
         _ => anyhow::bail!("this action acts only on workspaces"),
@@ -181,6 +182,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             Command::Sessions(SessionsCommand::Attach(AttachArgs {
                 target: Some(SpaceSelector::Id(space)),
                 session: None,
+                resume: None,
             }))
         }
         Row::Failed(space) | Row::Blocked(space) | Row::Elsewhere(space) => {
@@ -210,6 +212,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 Some(chat) => Command::Sessions(SessionsCommand::Attach(AttachArgs {
                     target: Some(SpaceSelector::Id(chat)),
                     session: None,
+                    resume: None,
                 })),
                 None => Command::Space(SpaceCommand::Status(StatusArgs {
                     space: Some(space.to_string()),
@@ -292,6 +295,7 @@ async fn workspace_command(
         Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
             target: workspace,
             session: None,
+            resume: None,
         })),
         Action::Diff => Command::Changes(ChangesCommand::Diff(DiffArgs {
             workspace,

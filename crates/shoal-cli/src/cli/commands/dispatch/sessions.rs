@@ -13,9 +13,10 @@ use shoal_protocol::hub::MachineSelector;
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand) -> Result<i32> {
     match command {
-        SessionsCommand::Attach(args) => {
-            sessions::attach(&ctx.typed(&args), args.target, args.session).await
-        }
+        SessionsCommand::Attach(args) => match args.resume {
+            Some(again) => sessions::attach_again(&ctx, again).await,
+            None => sessions::attach(&ctx.typed(&args), args.target, args.session).await,
+        },
         SessionsCommand::Demo(args) => demo::run(ctx, args).await,
         SessionsCommand::Resume(args) => resume_agents(&ctx.typed(&args), args).await,
         SessionsCommand::Restore(args) => restore_spaces(&ctx.typed(&args), args).await,
