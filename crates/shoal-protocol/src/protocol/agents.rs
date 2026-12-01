@@ -343,6 +343,40 @@ impl AgentMethod {
             | Self::AcknowledgePrUpdates { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::AgentUpdates { .. }
+            | Self::UpdatesWaiting { .. }
+            | Self::Progress { .. }
+            | Self::GitCredential { .. }
+            | Self::ListAgents
+            | Self::AwaitAgentWake { .. }
+            | Self::SpaceAgents { .. }
+            | Self::AgentSession { .. }
+            | Self::WaitAgentUpdates { .. } => true,
+            Self::SetAgentState { .. }
+            | Self::SetProgress { .. }
+            | Self::Sleep { .. }
+            | Self::StartWokenTurn { .. }
+            | Self::ReportTurnFailure { .. }
+            | Self::ReportSubagent { .. }
+            | Self::ReportSubagentRequest { .. }
+            | Self::ReportWakeEnd { .. }
+            | Self::ReportProxyRetry { .. }
+            | Self::ReportUpstreamReset { .. }
+            | Self::ReportUpstreamLimit { .. }
+            | Self::ReportUpstreamAnswered { .. }
+            | Self::ReportInput { .. }
+            | Self::ReportTyping { .. }
+            | Self::ReportAttach { .. }
+            | Self::InterruptTurn { .. }
+            | Self::RestartAgent { .. }
+            | Self::CancelRestart { .. }
+            | Self::ResumeAgent { .. }
+            | Self::AcknowledgePrUpdates { .. } => false,
+        }
+    }
 }
 
 impl AgentMethod {

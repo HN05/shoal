@@ -169,6 +169,18 @@ impl LaunchMethod {
             | Self::ReceiveSession { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::CheckLaunch { .. }
+            | Self::CheckCreation { .. }
+            | Self::LaunchModes { .. }
+            | Self::LabelledMode { .. } => true,
+            Self::Launch { .. }
+            | Self::TakeParentRepository { .. }
+            | Self::ReceiveSession { .. } => false,
+        }
+    }
 }
 
 impl LaunchMethod {

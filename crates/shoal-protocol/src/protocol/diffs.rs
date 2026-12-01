@@ -33,6 +33,12 @@ impl DiffMethod {
             Self::DiffBase { .. } | Self::Conflicts { .. } | Self::Diff { .. } => true,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::DiffBase { .. } | Self::Conflicts { .. } | Self::Diff { .. } => true,
+        }
+    }
 }
 
 impl DiffMethod {

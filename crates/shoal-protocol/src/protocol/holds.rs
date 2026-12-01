@@ -28,6 +28,13 @@ impl HoldMethod {
             Self::HoldAcquire { .. } | Self::HoldRelease { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::HoldList { .. } => true,
+            Self::HoldAcquire { .. } | Self::HoldRelease { .. } => false,
+        }
+    }
 }
 
 impl HoldMethod {

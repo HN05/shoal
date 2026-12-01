@@ -178,6 +178,12 @@ impl DaemonMethod {
             Self::ReloadConfig => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::Status | Self::SlowUnits { .. } | Self::ReloadConfig => true,
+        }
+    }
 }
 
 impl DaemonMethod {

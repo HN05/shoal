@@ -72,6 +72,20 @@ impl HubMethod {
             | Self::AnswerPlacement { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::HubMembers => true,
+            Self::PairHub
+            | Self::JoinHub { .. }
+            | Self::LeaveHub
+            | Self::UpdateHub
+            | Self::RevokeHubMember { .. }
+            | Self::RenameHubMember { .. }
+            | Self::ServePlacement
+            | Self::AnswerPlacement { .. } => false,
+        }
+    }
 }
 
 impl HubMethod {

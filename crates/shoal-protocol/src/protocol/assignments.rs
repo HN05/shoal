@@ -64,6 +64,17 @@ impl AssignmentMethod {
             | Self::ChangeStoppedPermissions { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::MarkDone { .. }
+            | Self::UndoDone { .. }
+            | Self::MarkReady { .. }
+            | Self::ClearReady { .. }
+            | Self::DiscardStoppedAgent { .. }
+            | Self::ChangeStoppedPermissions { .. } => false,
+        }
+    }
 }
 
 impl AssignmentMethod {

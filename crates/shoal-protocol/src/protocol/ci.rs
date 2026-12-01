@@ -110,6 +110,20 @@ impl CiMethod {
             | Self::StartCiRun { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::CheckLog { .. }
+            | Self::ViewCiRun { .. }
+            | Self::CiRunJobs { .. }
+            | Self::CiRunJobLog { .. }
+            | Self::ListCiRuns { .. } => true,
+            Self::CiAction { .. }
+            | Self::CiRunAction { .. }
+            | Self::ApproveCiRuns { .. }
+            | Self::StartCiRun { .. } => false,
+        }
+    }
 }
 
 impl CiMethod {

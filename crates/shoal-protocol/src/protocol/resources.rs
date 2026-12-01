@@ -32,6 +32,13 @@ impl ResourceMethod {
             Self::ResourceAcquire { .. } | Self::ResourceRelease { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ResourceOverview { .. } | Self::ResourceCatalog { .. } => true,
+            Self::ResourceAcquire { .. } | Self::ResourceRelease { .. } => false,
+        }
+    }
 }
 
 impl ResourceMethod {

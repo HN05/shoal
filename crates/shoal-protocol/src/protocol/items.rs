@@ -371,6 +371,37 @@ impl ItemMethod {
             | Self::SelectItems { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListItems { .. }
+            | Self::Labels { .. }
+            | Self::Reviewers { .. }
+            | Self::Capabilities { .. }
+            | Self::Reactions { .. }
+            | Self::ReviewThread { .. }
+            | Self::NumberKind { .. }
+            | Self::IssueDetails { .. }
+            | Self::IssueBlockers { .. }
+            | Self::PullRequest { .. }
+            | Self::ViewItems { .. }
+            | Self::ForgeDownload { .. }
+            | Self::PrWait { .. }
+            | Self::WatchItems { .. }
+            | Self::MergeWarning { .. }
+            | Self::SelectItems { .. } => true,
+            Self::LinkItem { .. }
+            | Self::RelinkSpace { .. }
+            | Self::UnlinkItems { .. }
+            | Self::SetPr { .. }
+            | Self::OpenPull { .. }
+            | Self::RevertPull { .. }
+            | Self::MergedPull { .. }
+            | Self::OpenIssue { .. }
+            | Self::ItemAction { .. }
+            | Self::ForgeApi { .. } => false,
+        }
+    }
 }
 
 impl ItemMethod {

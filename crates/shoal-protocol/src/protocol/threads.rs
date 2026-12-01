@@ -214,6 +214,29 @@ impl ThreadMethod {
             | Self::AwaitPost { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListThreads { .. }
+            | Self::ShowThread { .. }
+            | Self::CurrentThread { .. }
+            | Self::AwaitPost { .. } => true,
+            Self::OpenThread { .. }
+            | Self::OpenComment { .. }
+            | Self::CloseOpened { .. }
+            | Self::ReopenOpened { .. }
+            | Self::Post { .. }
+            | Self::PostInChat { .. }
+            | Self::RepliedInChat { .. }
+            | Self::ForwardThread { .. }
+            | Self::ResolveThread { .. }
+            | Self::LinkThread { .. }
+            | Self::UnlinkThread { .. }
+            | Self::SwitchThread { .. }
+            | Self::AddChanges { .. }
+            | Self::RemoveChanges { .. } => false,
+        }
+    }
 }
 
 impl ThreadMethod {

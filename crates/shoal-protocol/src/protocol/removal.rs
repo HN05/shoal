@@ -276,6 +276,40 @@ impl RemovalMethod {
             | Self::ReceiveMove { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::CheckRemoval { .. }
+            | Self::CheckStop { .. }
+            | Self::RemovedSpaces
+            | Self::RemovedSpace { .. }
+            | Self::LocateRemovedSpace { .. }
+            | Self::StopTargets
+            | Self::TakenRecords { .. } => true,
+            Self::StopSpace { .. }
+            | Self::StopProcesses { .. }
+            | Self::RemoveSpace { .. }
+            | Self::StartRemoval { .. }
+            | Self::AbsorbSpace(_)
+            | Self::Cleanup { .. }
+            | Self::RestoreSpace { .. }
+            | Self::DropRestoredSessions { .. }
+            | Self::ExportRemovedSpace { .. }
+            | Self::CopySpace { .. }
+            | Self::ExportMovingSpace { .. }
+            | Self::EndMovedSpace { .. }
+            | Self::AbandonMove { .. }
+            | Self::ImportPackage(_)
+            | Self::DeliverMove { .. }
+            | Self::DeliverCopy { .. }
+            | Self::ReadHeldPackage { .. }
+            | Self::ReleaseHeldMove { .. }
+            | Self::SettleMove { .. }
+            | Self::DeliverRemovedSpace { .. }
+            | Self::SettleRemovedMove { .. }
+            | Self::ReceiveMove { .. } => false,
+        }
+    }
 }
 
 impl RemovalMethod {

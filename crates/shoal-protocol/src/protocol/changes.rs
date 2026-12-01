@@ -52,6 +52,16 @@ impl ChangeMethod {
             | Self::UnclaimChanges { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListChanges { .. } | Self::ChangeDiffs { .. } => true,
+            Self::RecordChange { .. }
+            | Self::ClaimChanges { .. }
+            | Self::ReportEdits { .. }
+            | Self::UnclaimChanges { .. } => false,
+        }
+    }
 }
 
 impl ChangeMethod {

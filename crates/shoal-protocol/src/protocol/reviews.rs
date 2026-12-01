@@ -114,6 +114,20 @@ impl ReviewMethod {
             | Self::CheckPrGate { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::PendingReviews
+            | Self::ListReviews { .. }
+            | Self::ShowReview { .. }
+            | Self::AwaitReview { .. }
+            | Self::CheckPrGate { .. } => true,
+            Self::RunReview { .. }
+            | Self::StartReview { .. }
+            | Self::SubmitReview { .. }
+            | Self::CancelReview { .. } => false,
+        }
+    }
 }
 
 impl ReviewMethod {

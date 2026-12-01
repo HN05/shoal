@@ -33,6 +33,14 @@ impl ConfigMethod {
             Self::ConfigValue { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::TrackedConfig { .. } | Self::LayeredConfig { .. } | Self::ConfigValue { .. } => {
+                true
+            }
+        }
+    }
 }
 
 impl ConfigMethod {

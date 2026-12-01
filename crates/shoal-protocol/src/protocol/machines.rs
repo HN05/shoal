@@ -49,6 +49,15 @@ impl MachineMethod {
             Self::ReadKeepAwake { .. } => true,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ReadKeepAwake { .. } => true,
+            Self::PauseMachine { .. }
+            | Self::UnpauseMachine { .. }
+            | Self::CaffeinateMachine { .. } => false,
+        }
+    }
 }
 
 impl MachineMethod {

@@ -88,6 +88,20 @@ impl ApprovalMethod {
             | Self::FinishPush { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListApprovals { .. } | Self::ShowApproval { .. } | Self::BranchPush { .. } => {
+                true
+            }
+            Self::DecideApproval { .. }
+            | Self::EscalateApproval { .. }
+            | Self::WithdrawApproval { .. }
+            | Self::RequestPush { .. }
+            | Self::AuthorizeAction { .. }
+            | Self::FinishPush { .. } => false,
+        }
+    }
 }
 
 impl ApprovalMethod {

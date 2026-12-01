@@ -45,6 +45,16 @@ impl ContainerMethod {
             | Self::ContainerAgentStart { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ContainerCatalog { .. } | Self::ContainerOverview { .. } => true,
+            Self::ContainerAcquire { .. }
+            | Self::ContainerRelease { .. }
+            | Self::ContainerSetUp { .. }
+            | Self::ContainerAgentStart { .. } => false,
+        }
+    }
 }
 
 impl ContainerMethod {

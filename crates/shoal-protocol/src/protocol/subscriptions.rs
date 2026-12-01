@@ -39,6 +39,12 @@ impl SubscriptionMethod {
             Self::Subscribe { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::Subscribe { .. } => true,
+        }
+    }
 }
 
 impl SubscriptionMethod {

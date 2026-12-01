@@ -36,6 +36,7 @@ mod queue;
 mod reads;
 mod recovery;
 mod removal;
+mod repetition;
 mod repositories;
 mod request;
 mod resources;

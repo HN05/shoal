@@ -23,6 +23,12 @@ impl ChatMethod {
             Self::ChatRoot => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ChatRoot => true,
+        }
+    }
 }
 
 impl ChatMethod {

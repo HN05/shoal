@@ -43,6 +43,16 @@ impl SimulatorMethod {
             Self::SimAcquire { .. } | Self::SimRelease { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::SimCatalog { .. }
+            | Self::SimOverview { .. }
+            | Self::SimList { .. }
+            | Self::SimHistory { .. } => true,
+            Self::SimAcquire { .. } | Self::SimRelease { .. } => false,
+        }
+    }
 }
 
 impl SimulatorMethod {

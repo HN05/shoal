@@ -163,6 +163,24 @@ impl QueueMethod {
             | Self::AdmitCommand { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListQueue | Self::ListQueueEverywhere | Self::QueuedPlan { .. } => true,
+            Self::QueueAgent { .. }
+            | Self::OpenStart { .. }
+            | Self::QueueRemove { .. }
+            | Self::QueueStart { .. }
+            | Self::QueueClaim { .. }
+            | Self::StartedLaunch { .. }
+            | Self::QueueHold { .. }
+            | Self::QueueAttach { .. }
+            | Self::QueueFail { .. }
+            | Self::QueueRetry { .. }
+            | Self::SetPriority { .. }
+            | Self::AdmitCommand { .. } => false,
+        }
+    }
 }
 
 impl QueueMethod {

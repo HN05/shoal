@@ -108,6 +108,13 @@ impl ExecutionMethod {
             Self::Execute { .. } | Self::SessionSignalled { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::CheckMerge | Self::CheckUnmerge => true,
+            Self::Execute { .. } | Self::SessionSignalled { .. } => false,
+        }
+    }
 }
 
 impl ExecutionMethod {

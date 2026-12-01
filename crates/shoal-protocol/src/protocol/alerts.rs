@@ -135,6 +135,18 @@ impl AlertMethod {
             | Self::WithdrawAlert { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListAlerts { .. } => true,
+            Self::WatchAlerts { keep_unread, .. } => *keep_unread,
+            Self::MarkAlertsRead { .. }
+            | Self::ClearAlerts
+            | Self::SendAlert { .. }
+            | Self::AlertInChat { .. }
+            | Self::WithdrawAlert { .. } => false,
+        }
+    }
 }
 
 impl AlertMethod {

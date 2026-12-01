@@ -136,6 +136,15 @@ impl Method {
         }
     }
 
+    /// Whether sending the request again leaves the same state. Resuming a
+    /// connection, an exit and a hub link never do.
+    pub fn repeatable(&self) -> bool {
+        match self {
+            Self::Reattach(_) | Self::Exit(_) | Self::HubLink(_) => false,
+            Self::Operation(operation) => operation.repeatable(),
+        }
+    }
+
     /// Executions, waits and streams, which keep the connection open after
     /// the request.
     pub fn holds_connection(&self) -> bool {

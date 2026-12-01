@@ -34,6 +34,12 @@ impl MergingMethod {
             Self::PreviewMerge { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::MergePath { .. } | Self::PreviewMerge { .. } => true,
+        }
+    }
 }
 
 impl MergingMethod {

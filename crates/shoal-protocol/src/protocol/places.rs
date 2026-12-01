@@ -63,6 +63,16 @@ impl PlaceMethod {
             | Self::UnwatchPlace { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::SpacePlaces { .. } | Self::OwnedPlaces | Self::PlaceOwnership { .. } => true,
+            Self::RecordOwnedPlace { .. }
+            | Self::CloseOwnedPlace { .. }
+            | Self::WatchPlace { .. }
+            | Self::UnwatchPlace { .. } => false,
+        }
+    }
 }
 
 impl PlaceMethod {

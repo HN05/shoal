@@ -245,6 +245,30 @@ impl WorkspaceMethod {
             | Self::WorkspaceHook { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::UntrackedWorktrees
+            | Self::InspectWorkspace { .. }
+            | Self::CopyOrigin { .. }
+            | Self::VerifyWorkspace { .. } => true,
+            Self::OpenBranch { .. }
+            | Self::CreateWorkspace { .. }
+            | Self::ReopenWorkspace { .. }
+            | Self::CreateChild { .. }
+            | Self::CreateCommitWorkspace { .. }
+            | Self::OpenPullHead { .. }
+            | Self::AdoptWorkspace { .. }
+            | Self::RenameBranch { .. }
+            | Self::CreateBranch { .. }
+            | Self::SetBaseWorkspace { .. }
+            | Self::FastForwardWorkspace { .. }
+            | Self::RefreshWorkspace { .. }
+            | Self::KeepAgentEnvironment { .. }
+            | Self::CreatePendingWorktree { .. }
+            | Self::WorkspaceHook { .. } => false,
+        }
+    }
 }
 
 impl WorkspaceMethod {

@@ -722,6 +722,19 @@ impl OperationMethod {
             | Self::StartMove { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::FollowOperation { .. } => true,
+            Self::StartOperation { .. }
+            | Self::CancelOperation { .. }
+            | Self::StartWorkspace { .. }
+            | Self::StartCreation { .. }
+            | Self::StartChild { .. }
+            | Self::ReportProgress { .. }
+            | Self::StartMove { .. } => false,
+        }
+    }
 }
 
 impl OperationMethod {

@@ -30,6 +30,13 @@ impl SecretMethod {
             Self::SecretAcquire { .. } | Self::SecretRelease { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::SecretCatalog { .. } => true,
+            Self::SecretAcquire { .. } | Self::SecretRelease { .. } => false,
+        }
+    }
 }
 
 impl SecretMethod {

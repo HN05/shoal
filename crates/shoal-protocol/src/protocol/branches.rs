@@ -37,6 +37,13 @@ impl BranchMethod {
             Self::DeleteForgeBranches { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListForgeBranches { .. } => true,
+            Self::DeleteForgeBranches { .. } => false,
+        }
+    }
 }
 
 impl BranchMethod {

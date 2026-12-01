@@ -167,6 +167,31 @@ impl RepositoryMethod {
             | Self::ReceiveCommits { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListRepositories
+            | Self::ListBranches { .. }
+            | Self::KeptBranches { .. }
+            | Self::RepositoriesElsewhere
+            | Self::LocalConfigPath { .. }
+            | Self::PreviewRepositoryRemoval { .. }
+            | Self::PlanRepositoryMoves { .. }
+            | Self::SyncRepository { .. }
+            | Self::FailingSyncs => true,
+            Self::RegisterRepository { .. }
+            | Self::RegisterContribution { .. }
+            | Self::HoldContribution { .. }
+            | Self::RenameRepository { .. }
+            | Self::ShareRepository { .. }
+            | Self::EditLocalConfig { .. }
+            | Self::RemoveRepository { .. }
+            | Self::MoveRepositories { .. }
+            | Self::DeleteKeptBranches { .. }
+            | Self::KeepRepositoryAgentEnvironment { .. }
+            | Self::ReceiveCommits { .. } => false,
+        }
+    }
 }
 
 impl RepositoryMethod {

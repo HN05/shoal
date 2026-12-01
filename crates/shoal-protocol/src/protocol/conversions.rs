@@ -100,6 +100,14 @@ impl ConversionMethod {
             | Self::ConvertAgent { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ConvertToWorkspace { .. }
+            | Self::ConvertToChat { .. }
+            | Self::ConvertAgent { .. } => false,
+        }
+    }
 }
 
 impl ConversionMethod {

@@ -32,6 +32,13 @@ impl PortMethod {
             Self::PortAcquire { .. } | Self::PortRelease { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::PortOverview { .. } | Self::PortCatalog { .. } => true,
+            Self::PortAcquire { .. } | Self::PortRelease { .. } => false,
+        }
+    }
 }
 
 impl PortMethod {

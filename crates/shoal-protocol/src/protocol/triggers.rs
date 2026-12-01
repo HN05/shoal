@@ -37,6 +37,13 @@ impl TriggerMethod {
             Self::PauseTrigger { .. } | Self::RunTrigger { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListTriggers { .. } => true,
+            Self::PauseTrigger { .. } | Self::RunTrigger { .. } => false,
+        }
+    }
 }
 
 impl TriggerMethod {

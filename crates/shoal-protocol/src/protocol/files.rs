@@ -47,6 +47,13 @@ impl FileMethod {
             }
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListFiles { .. } | Self::ReadFile { .. } | Self::FetchedDirectory { .. } => true,
+            Self::AddFiles { .. } | Self::RemoveFiles { .. } => false,
+        }
+    }
 }
 
 impl FileMethod {

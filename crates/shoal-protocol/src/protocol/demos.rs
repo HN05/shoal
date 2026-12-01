@@ -53,6 +53,15 @@ impl DemoMethod {
             }
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListDemos { .. } | Self::DemoProgress { .. } | Self::OpenDemoStream { .. } => {
+                true
+            }
+            Self::StopDemos { .. } => false,
+        }
+    }
 }
 
 impl DemoMethod {

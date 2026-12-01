@@ -52,6 +52,15 @@ impl RecoveryMethod {
             }
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::Checkpoints { .. } | Self::Saved { .. } | Self::SavedSummaries => true,
+            Self::Checkpoint { .. } | Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => {
+                false
+            }
+        }
+    }
 }
 
 impl RecoveryMethod {

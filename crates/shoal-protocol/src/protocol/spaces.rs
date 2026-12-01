@@ -144,6 +144,29 @@ impl SpaceMethod {
             | Self::WatchSpaceEvents { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ListSpaces
+            | Self::JudgeSpaces { .. }
+            | Self::ListSpacesEverywhere { .. }
+            | Self::LocateSpace { .. }
+            | Self::SelectSpaces { .. }
+            | Self::FindSpaces { .. }
+            | Self::SpaceStatus { .. }
+            | Self::EnterSpace { .. }
+            | Self::SpaceSessions { .. }
+            | Self::FollowSession { .. }
+            | Self::ReadSessionFile { .. }
+            | Self::SpaceLog { .. }
+            | Self::SpaceEnvironment { .. }
+            | Self::WatchSpaceEvents { .. } => true,
+            Self::RenameSpace { .. }
+            | Self::IssueScope { .. }
+            | Self::RevokeScope { .. }
+            | Self::AttachSession { .. } => false,
+        }
+    }
 }
 
 impl SpaceMethod {

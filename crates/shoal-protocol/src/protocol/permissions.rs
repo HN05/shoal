@@ -35,6 +35,12 @@ impl PermissionMethod {
             Self::LaunchPermissions { .. } | Self::HeldPermissions { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::LaunchPermissions { .. } | Self::HeldPermissions { .. } => true,
+        }
+    }
 }
 
 impl PermissionMethod {

@@ -97,6 +97,16 @@ impl AppMethod {
             Self::WriteAppEntry { .. } | Self::DeleteAppEntry { .. } => false,
         }
     }
+
+    pub(super) fn repeatable(&self) -> bool {
+        match self {
+            Self::ReadAppConfig { .. }
+            | Self::ReadAppEntry { .. }
+            | Self::ListAppEntries { .. }
+            | Self::WatchAppEntries { .. } => true,
+            Self::WriteAppEntry { .. } | Self::DeleteAppEntry { .. } => false,
+        }
+    }
 }
 
 impl AppMethod {
