@@ -30,7 +30,7 @@ async fn a_branch_that_tracks_a_fork_head_pushes_there_with_plain_git_push() -> 
     std::fs::write(repo.join("change"), "change\n")?;
     commit(&repo, "change");
     assert_eq!(
-        tracking_ref(&repo, &branch).await?,
+        tracking_ref(&repo, &branch, PullNumber::new(7)).await?,
         "refs/remotes/pr-7/main"
     );
     let status = git(&repo, &["status", "--short", "--branch"]);
@@ -106,7 +106,9 @@ async fn a_head_is_recorded_only_in_the_fork_remotes_own_refs() -> Result<()> {
     std::fs::write(repo.join("change"), "change\n")?;
     commit(&repo, "change");
     let moved = git(&repo, &["rev-parse", "HEAD"]).trim().into();
-    let error = record_head(&repo, &branch, &moved).await.unwrap_err();
+    let error = record_head(&repo, &branch, PullNumber::new(7), &moved)
+        .await
+        .unwrap_err();
     let message = format!("{error:#}");
     assert!(message.contains("into no ref of its own"), "{message}");
     assert_eq!(git(&repo, &["rev-parse", "refs/heads/main"]), main);
@@ -165,9 +167,45 @@ async fn a_symbolic_tracking_ref_is_replaced_not_followed() -> Result<()> {
     std::fs::write(repo.join("change"), "change\n")?;
     commit(&repo, "change");
     let moved: CommitId = git(&repo, &["rev-parse", "HEAD"]).trim().into();
-    record_head(&repo, &branch, &moved).await?;
+    record_head(&repo, &branch, PullNumber::new(7), &moved).await?;
     assert_eq!(git(&repo, &["rev-parse", "refs/heads/main"]), main);
     let recorded = git(&repo, &["rev-parse", "refs/remotes/pr-7/main"]);
     assert_eq!(recorded.trim(), moved.as_str());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_head_is_recorded_only_for_a_branch_that_pushes_to_that_prs_fork() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    git::branch::create_at_head(&repo, &branch).await?;
+    let pull = PullNumber::new(7);
+    git(
+        &repo,
+        &["remote", "add", "origin", "https://example.com/team/repo"],
+    );
+    git(
+        &repo,
+        &[
+            "config",
+            "remote.origin.fetch",
+            "+refs/heads/*:refs/remotes/origin/*",
+        ],
+    );
+    // Another PR's fork is refused.
+    let other = record_head(&repo, &branch, PullNumber::new(8), &head.commit).await;
+    assert!(other.is_err(), "recorded for another PR");
+    // An old name, once renamed, pushes to origin and records nothing.
+    git::branch::rename(&repo, &branch, &"fix-7".into()).await?;
+    let error = record_head(&repo, &branch, pull, &head.commit)
+        .await
+        .unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("not to PR #7's fork"), "{message}");
+    let origin = git(&repo, &["for-each-ref", "refs/remotes/origin/"]);
+    assert!(origin.is_empty(), "{origin}");
+    record_head(&repo, &"fix-7".into(), pull, &head.commit).await?;
     Ok(())
 }

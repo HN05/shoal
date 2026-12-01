@@ -75,7 +75,9 @@ pub(super) async fn pull_review_head(workspace: &Workspace, head: &BranchName) -
     }
     let pushed_to = git::fork_head::pull_pushed_to(workspace).await?;
     let head_ref = match (pushed_to, workspace.branch()) {
-        (Some(_), Some(branch)) => git::fork_head::tracking_ref(&workspace.path, branch).await?,
+        (Some(pull), Some(branch)) => {
+            git::fork_head::tracking_ref(&workspace.path, branch, pull).await?
+        }
         _ => git::remote_ref("origin", head.as_str()),
     };
     git::resolve_commit(&workspace.path, &head_ref, git::run)

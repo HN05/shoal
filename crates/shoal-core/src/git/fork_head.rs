@@ -82,28 +82,40 @@ pub async fn pull_pushed_to(workspace: &Workspace) -> Result<Option<PullNumber>>
     Ok((target.remote == remote_name(pull)).then_some(pull))
 }
 
-/// The ref that tracks the fork's head where `branch` pushes: where its
-/// push remote's fetch refspec stores that branch, which must be that
-/// remote's own, so recording a head never moves another ref.
-pub async fn tracking_ref(repo: &Path, branch: &BranchName) -> Result<String> {
+/// The ref that tracks the head of PR `pull`'s fork where `branch` pushes:
+/// where the fork's remote's fetch refspec stores that branch. A branch
+/// that pushes elsewhere, as an old name does once renamed, or a refspec
+/// into another ref is refused, so recording a head never moves another
+/// ref.
+pub async fn tracking_ref(repo: &Path, branch: &BranchName, pull: PullNumber) -> Result<String> {
     let target = git::push_target(repo, branch).await?;
-    let fetched = git::fetched_into(repo, &target.remote, &git::local_ref(&target.branch)).await?;
-    let own = format!("refs/remotes/{}/", target.remote);
+    let remote = remote_name(pull);
+    ensure!(
+        target.remote == remote,
+        "branch {branch} pushes to {}, not to PR #{pull}'s fork; shoal branch create --head sets it up",
+        target.remote
+    );
+    let fetched = git::fetched_into(repo, &remote, &git::local_ref(&target.branch)).await?;
+    let own = format!("refs/remotes/{remote}/");
     match fetched {
         Some(tracking) if tracking.starts_with(&own) => Ok(tracking),
         _ => bail!(
-            "remote {} fetches {} into no ref of its own; shoal branch create --head sets it up",
-            target.remote,
+            "remote {remote} fetches {} into no ref of its own; shoal branch create --head sets it up",
             target.branch
         ),
     }
 }
 
-/// Record `commit`, which the forge reports as the fork's head and which is
-/// fetched, as what the fork has where `branch` pushes. A symbolic tracking
-/// ref is replaced, never followed to the ref it names.
-pub async fn record_head(repo: &Path, branch: &BranchName, commit: &CommitId) -> Result<()> {
-    let tracking = tracking_ref(repo, branch).await?;
+/// Record `commit`, which the forge reports as PR `pull`'s head and which
+/// is fetched, as what its fork has where `branch` pushes. A symbolic
+/// tracking ref is replaced, never followed to the ref it names.
+pub async fn record_head(
+    repo: &Path,
+    branch: &BranchName,
+    pull: PullNumber,
+    commit: &CommitId,
+) -> Result<()> {
+    let tracking = tracking_ref(repo, branch, pull).await?;
     git::run_isolated(
         repo,
         &["update-ref", "--no-deref", &tracking, commit.as_str()],

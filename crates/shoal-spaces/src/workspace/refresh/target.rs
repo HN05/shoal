@@ -27,14 +27,11 @@ pub(super) enum Target {
     BranchTip(String),
     /// As the forge reported it.
     PrHead(PullHead),
-    /// The head of the fork's PR that `branch` of the worktree at `path`
-    /// pushes to, as the forge reported it, fetched through `origin`'s ref
-    /// for it, which needs no login for the fork.
-    ForkHead {
-        head: PullHead,
-        path: std::path::PathBuf,
-        branch: shoal_refs::BranchName,
-    },
+    /// The head of the fork's PR that the workspace's branch pushes to, as
+    /// the forge reported it, fetched through `origin`'s ref for it, which
+    /// needs no login for the fork. The workspace is read again under the
+    /// Git gate, since its branch may be renamed meanwhile.
+    ForkHead { head: PullHead, workspace: SpaceId },
     /// The live workspace a copy copied, whose files it takes again.
     Copy(SpaceId),
     /// Something that never moves, such as a tag, by how a reader knows it.
@@ -87,8 +84,7 @@ impl Spaces {
                     head: self
                         .read_pull_head(daemon, workspace, number, caller)
                         .await?,
-                    path: workspace.path.clone(),
-                    branch: branch.clone(),
+                    workspace: workspace.id.clone(),
                 }),
                 None => branch_target(&repo, workspace, branch).await,
             },
@@ -211,9 +207,12 @@ impl Spaces {
                 let label = format!("PR #{}'s head", head.number);
                 (start.at.commit, label, How::Restart)
             }
-            Target::ForkHead { head, path, branch } => {
+            Target::ForkHead { head, workspace } => {
                 let start = super::super::commits::pull_head(repo, &head).await?;
-                git::fork_head::record_head(&path, &branch, &start.at.commit).await?;
+                let workspace = self.workspace_by_id(&workspace).await?;
+                let branch = workspace.require_branch("refreshing a fork PR's branch")?;
+                let commit = &start.at.commit;
+                git::fork_head::record_head(&workspace.path, branch, head.number, commit).await?;
                 let label = format!("PR #{}'s head", head.number);
                 (start.at.commit, label, How::FastForward)
             }

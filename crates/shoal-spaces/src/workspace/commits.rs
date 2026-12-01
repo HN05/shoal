@@ -598,7 +598,7 @@ async fn record_fork_head(
     head: &PullHead,
 ) -> Result<()> {
     let fetched = pull_head(repo, head).await?.at.commit;
-    git::fork_head::record_head(path, branch, &fetched).await
+    git::fork_head::record_head(path, branch, head.number, &fetched).await
 }
 
 pub(super) async fn pull_head(repo: &Repository, head: &PullHead) -> Result<Start> {
