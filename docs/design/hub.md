@@ -976,6 +976,8 @@ another machine records its claim first:
 - A round of a kind of shared item claims the kind while the machine
   compares its items with the hub's copies and takes them. A copy the hub
   sends waits for the round.
+- An upload of a space's package claims the space's upload, so a package
+  built later arrives later.
 
 ## The crate's boundary
 

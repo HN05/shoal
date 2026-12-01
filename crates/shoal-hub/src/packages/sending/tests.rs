@@ -1,4 +1,5 @@
 use shoal_core::config::Config;
+use shoal_daemon_base::claims::ClaimKind;
 
 use super::*;
 use crate::stand_in;
@@ -146,4 +147,28 @@ async fn a_machine_counts_each_change_of_its_availability() {
     // Away and back between two looks still counts.
     told(Availability::AlwaysOn);
     assert_eq!(told(Availability::Intermittent), first + 2);
+}
+
+#[tokio::test]
+async fn a_space_s_next_upload_waits_for_the_one_under_way() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let plan = recorded_space(&hub, "plan").await;
+    let fix = recorded_space(&hub, "fix").await;
+    let upload = ClaimKind::PackageUpload;
+    let under_way = hub.claim(upload, plan.as_str()).await.unwrap();
+
+    let mut next = std::pin::pin!(hub.try_upload(&plan));
+    tokio::select! {
+        tried = &mut next => panic!("tried an upload while one was under way: {tried:?}"),
+        () = hub.claims.refused.notified() => {}
+    }
+    assert_eq!(recorded_of(&hub, &plan).await.tried_at, None);
+    // Another space's upload goes on meanwhile.
+    drop(hub.try_upload(&fix).await.unwrap());
+    under_way.release().await.unwrap();
+    let tried = tokio::time::timeout(stand_in::HANG, next).await.unwrap();
+
+    drop(tried.unwrap());
+    assert!(recorded_of(&hub, &plan).await.tried_at.is_some());
 }

@@ -4,6 +4,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
 use futures_util::future::join_all;
+use shoal_daemon_base::claims::ClaimKind;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
@@ -235,7 +236,7 @@ impl Hub {
     ) -> Result<Option<Destination>> {
         // A regular upload the walk-away's risk woke goes first, so the final
         // package arrives last.
-        let _upload = self.uploads.one_at_a_time(&space.id).await;
+        let _upload = (self.claim(ClaimKind::PackageUpload, space.id.as_str())).await?;
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         let built_at = UnixTime::now();

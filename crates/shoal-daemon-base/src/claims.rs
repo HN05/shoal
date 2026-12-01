@@ -90,6 +90,9 @@ shoal_states::states! {
         /// A machine's round of a kind of shared item, which compares its
         /// items with the hub's copies and takes them, by the kind's name.
         SharedRound => "shared_round",
+        /// Uploading a package of a space to the hub, so a package built
+        /// later arrives later, by space ID.
+        PackageUpload => "package_upload",
     }
 }
 

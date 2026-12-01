@@ -2,7 +2,10 @@
 //! space that changed while the machine is intermittent, at once while it
 //! is at risk.
 use rusqlite::Connection;
-use shoal_daemon_base::slow_record;
+use shoal_daemon_base::{
+    claims::{Claim, ClaimKind},
+    slow_record,
+};
 use shoal_store::Write;
 use std::{collections::HashMap, convert::Infallible, time::Duration};
 
@@ -23,10 +26,8 @@ use shoal_protocol::{
 use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 
 mod schedule;
-mod uploads;
 
 use schedule::Wakes;
-pub(crate) use uploads::Uploads;
 
 /// The least time between two packages of one space while its machine is
 /// not at risk.
@@ -243,15 +244,15 @@ impl Hub {
     async fn send_package(&self, daemon: &dyn Daemon, calls: &Calls, space: &Space, state: &str) {
         // A shutdown's final package waits for an upload under way, so it
         // arrives last whatever the second its build time names.
-        let _upload = self.uploads.one_at_a_time(&space.id).await;
-        let id = space.id.clone();
-        let tried = self.store.write(move |tx| record_tried(tx, &id));
-        if let Err(error) = tried.await {
-            return log!(
-                "hub: could not record a package of {}: {error:#}",
-                space.name
-            );
-        }
+        let _upload = match self.try_upload(&space.id).await {
+            Ok(upload) => upload,
+            Err(error) => {
+                return log!(
+                    "hub: could not record a package of {}: {error:#}",
+                    space.name
+                );
+            }
+        };
         if let Err(error) = self.deliver_package(daemon, calls, space).await {
             return log!(
                 "hub: could not send the package of {}: {error:#}",
@@ -266,6 +267,15 @@ impl Hub {
                 space.name
             );
         }
+    }
+
+    /// Claim the upload of a package of the space `id`, once no other
+    /// upload of it runs, and record that this machine tries one now.
+    async fn try_upload(&self, id: &SpaceId) -> Result<Claim> {
+        let upload = self.claim(ClaimKind::PackageUpload, id.as_str()).await?;
+        let id = id.clone();
+        self.store.write(move |tx| record_tried(tx, &id)).await?;
+        Ok(upload)
     }
 
     /// Build a package of `space` and write it up a stream of `calls`,
