@@ -377,6 +377,15 @@ async fn a_viewer_that_exits_fails_the_open_with_what_it_printed() {
 }
 
 #[tokio::test]
+async fn a_viewer_that_exits_fails_even_while_another_process_listens_on_its_port() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let exited = || Ok(Some("exited with 3".to_owned()));
+    let refused = await_port(port, "viewer", exited).await.unwrap_err();
+    assert!(refused.to_string().contains("exited with 3"), "{refused:#}");
+}
+
+#[tokio::test]
 async fn a_demo_whose_viewer_is_off_is_refused_one() {
     let fixture = Fixture::new().await;
     let (_, demo) = running(&fixture, None).await;

@@ -573,12 +573,15 @@ async fn await_port(
 ) -> Result<()> {
     let deadline = Instant::now() + START_LIMIT;
     loop {
-        if connect(port).await.is_ok() {
-            return Ok(());
-        }
+        // Checked before the port: another process can listen there once
+        // `refuse_occupied` passed, and its connection proves nothing of a
+        // viewer that exited.
         if let Some(how) = exited()? {
             let message = format!("viewer {program} {how}");
             return Err(Refusal::new(Reason::NotReady, message).into());
+        }
+        if connect(port).await.is_ok() {
+            return Ok(());
         }
         if Instant::now() >= deadline {
             let message = format!(
