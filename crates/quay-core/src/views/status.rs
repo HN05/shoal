@@ -2,7 +2,7 @@
 //! agent is doing.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    approvals::{ApprovalRequest, DecisionStatus},
+    approvals::ApprovalRequest,
     state::WorkspaceState,
     subscriptions::records::{ActivityState, SpaceRecord},
     threads::Thread,
@@ -101,11 +101,10 @@ pub(crate) fn status(record: &SpaceRecord, replica: &Replica) -> Status {
     }
 }
 
-/// Whether the user decides `request`, a pending request of `space`.
+/// Whether `request`, a request of `space`, waits for the user's decision:
+/// the user decides it, and the gate is not deciding it first.
 pub(crate) fn user_decides(request: &ApprovalRequest, space: &SpaceId) -> bool {
-    request.space_id == *space
-        && request.status == DecisionStatus::Pending
-        && request.decider.is_none()
+    request.space_id == *space && request.waits_for_user()
 }
 
 /// Whether `thread`, a thread of `space`, waits for the user's turn, on

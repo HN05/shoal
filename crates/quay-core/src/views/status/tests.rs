@@ -87,3 +87,24 @@ fn finished_work_shows_as_done() {
     let model = model_with(vec![space(record.clone())]);
     assert_eq!(status(&record, &model.replica), Status::Done);
 }
+
+#[test]
+fn a_request_the_gate_handles_waits_for_no_one_yet() {
+    for (gate, expected) in [
+        (serde_json::json!({"state": "deciding"}), Status::Idle),
+        (serde_json::json!({"state": "allowed"}), Status::Idle),
+        (
+            serde_json::json!({"state": "escalated", "reason": "unsure", "rule": "pushes"}),
+            Status::PendingApproval,
+        ),
+    ] {
+        let mut request = serde_json::to_value(approval("w1", 1, 2)).unwrap();
+        request["gate"] = gate.clone();
+        let request = serde_json::from_value(request).unwrap();
+        assert_eq!(
+            status_with(None, vec![Record::Approval(Box::new(request))]),
+            expected,
+            "{gate}"
+        );
+    }
+}
