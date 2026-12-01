@@ -41,7 +41,7 @@ impl Agents {
         let (heavy_free, light_free) = free(sample.memory, &occupied, &limits);
         Ok(Capacity {
             repositories: Vec::new(),
-            agents: Vec::new(),
+            launches: Default::default(),
             max_heavy_agents: config.machine.max_heavy_agents.fixed(),
             heavy_free,
             light_free,

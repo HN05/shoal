@@ -17,21 +17,53 @@
           ],
           "at_risk": true,
           "away": true,
+          "default_agent": "claude",
           "heavy_free": 3,
           "heavy_waiting": 3,
           "light_free": true,
           "max_heavy_agents": 3,
           "memory_free": 3,
+          "modes": [
+            {
+              "kind": "workspace",
+              "label": "planned",
+              "name": "worker",
+              "repository": true,
+              "weight": "heavy"
+            },
+            {
+              "kind": "chat",
+              "name": "chat",
+              "repository": false,
+              "weight": "light"
+            }
+          ],
           "paused": 3,
           "repositories": [
             {
               "agents": [
                 "agents 0"
               ],
+              "default_agent": "claude",
               "demand": {
                 "busy_seconds": 3,
                 "heavy_waiting": 3
               },
+              "modes": [
+                {
+                  "kind": "workspace",
+                  "label": "planned",
+                  "name": "worker",
+                  "repository": true,
+                  "weight": "heavy"
+                },
+                {
+                  "kind": "chat",
+                  "name": "chat",
+                  "repository": false,
+                  "weight": "light"
+                }
+              ],
               "origin": "git.example.com/owner/repo"
             },
             {

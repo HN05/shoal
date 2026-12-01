@@ -64,6 +64,22 @@ states! {
     }
 }
 
+states! {
+    /// The kind of space a mode starts.
+    Kind {
+        Workspace => "workspace",
+        Chat => "chat",
+    }
+}
+
+states! {
+    /// Whether an agent holds a heavy slot of its machine's admission.
+    Weight {
+        Light => "light",
+        Heavy => "heavy",
+    }
+}
+
 /// A connected machine as the hub last heard of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Machine {
@@ -88,14 +104,13 @@ pub struct Machine {
 /// and its queue's room.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Capacity {
-    /// Its registered repositories, each with the agents it can launch
-    /// there.
+    /// Its registered repositories, each with what a launch there starts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<Registered>,
-    /// The agents it can launch outside a repository, under its global and
+    /// What a launch outside a repository starts, under its global and
     /// shared config.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub agents: Vec<String>,
+    #[serde(flatten)]
+    pub launches: Launches,
     /// Its `max_heavy_agents` when fixed, `0` for a machine that runs no
     /// heavy agents; none under dynamic admission.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,12 +149,43 @@ pub struct Capacity {
 pub struct Registered {
     /// Its origin, by the key machines match repositories by.
     pub origin: String,
-    /// The agents the machine can launch under the repository's settings.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub agents: Vec<String>,
+    /// What a launch there starts, under the repository's settings.
+    #[serde(flatten)]
+    pub launches: Launches,
     /// What it asks of the machine, none while it asks nothing.
     #[serde(default, skip_serializing_if = "Demand::is_none")]
     pub demand: Demand,
+}
+
+/// What a launch on a machine starts under one of its settings, as the
+/// launch resolves them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Launches {
+    /// The agents it can launch.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<String>,
+    /// The agent a start that names none launches, none where the settings
+    /// name none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_agent: Option<String>,
+    /// The modes a start may take.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<Mode>,
+}
+
+/// A mode a machine's settings define.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Mode {
+    pub name: String,
+    /// The kind of space it starts.
+    pub kind: Kind,
+    /// Whether it starts its space in a repository.
+    pub repository: bool,
+    /// The forge label of the issues and PRs a start that names no mode
+    /// takes it for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub weight: Weight,
 }
 
 /// How far back the demand a machine reports reaches.
@@ -248,7 +294,9 @@ impl Machine {
         let Some(capacity) = &self.capacity else {
             return false;
         };
-        let agents = capacity.agents_in(origin).unwrap_or(&capacity.agents);
+        let agents = capacity
+            .agents_in(origin)
+            .unwrap_or(&capacity.launches.agents);
         agents.iter().any(|launched| launched == agent)
     }
 }
@@ -258,8 +306,8 @@ impl Capacity {
     /// repository without one; none for a repository it has not reported.
     pub fn agents_in(&self, origin: Option<&str>) -> Option<&[String]> {
         match origin {
-            Some(origin) => (self.registered(origin)).map(|registered| &registered.agents[..]),
-            None => Some(&self.agents),
+            Some(origin) => (self.registered(origin)).map(|r| &r.launches.agents[..]),
+            None => Some(&self.launches.agents),
         }
     }
 

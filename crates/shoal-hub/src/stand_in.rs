@@ -16,7 +16,7 @@ use shoal_daemon_base::{
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{files::SentFile, hub::reruns::CutOffRerun, model::Repository, paths::Paths};
-use shoal_schedule::placement::snapshot::Capacity;
+use shoal_schedule::placement::snapshot::{Capacity, Kind, Launches, Mode, Weight};
 
 use crate::{
     Hub,
@@ -65,7 +65,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
 /// outside a repository, with no room for lasting work.
 pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
     let capacity = Capacity {
-        agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),
+        launches: launching(agents),
         ..Capacity::default()
     };
     let report = shoal_protocol::hub::directory::Report::Changes {
@@ -78,6 +78,26 @@ pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {
         Some(capacity),
         None,
     );
+}
+
+/// Settings that launch `agents`, in the heavy `worker` in a repository
+/// and the light `chat` without one.
+pub(crate) fn launching(agents: &[&str]) -> Launches {
+    let mode = |name: &str, kind, repository, weight| Mode {
+        name: name.into(),
+        kind,
+        repository,
+        label: None,
+        weight,
+    };
+    Launches {
+        agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),
+        default_agent: None,
+        modes: vec![
+            mode("worker", Kind::Workspace, true, Weight::Heavy),
+            mode("chat", Kind::Chat, false, Weight::Light),
+        ],
+    }
 }
 
 /// The rest of the daemon: the repositories a test registers and the files

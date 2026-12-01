@@ -471,6 +471,12 @@
         "away": {
           "type": "boolean"
         },
+        "default_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "heavy_free": {
           "format": "uint32",
           "minimum": 0,
@@ -499,6 +505,12 @@
             "integer",
             "null"
           ]
+        },
+        "modes": {
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
         },
         "paused": {
           "anyOf": [
@@ -2813,6 +2825,13 @@
       ],
       "type": "object"
     },
+    "Kind": {
+      "enum": [
+        "workspace",
+        "chat"
+      ],
+      "type": "string"
+    },
     "Leftover": {
       "properties": {
         "command": {
@@ -3453,6 +3472,35 @@
           "type": "object"
         }
       ]
+    },
+    "Mode": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "boolean"
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "repository",
+        "weight"
+      ],
+      "type": "object"
     },
     "ModeName": {
       "type": "string"
@@ -4822,8 +4870,20 @@
           },
           "type": "array"
         },
+        "default_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "demand": {
           "$ref": "#/$defs/Demand"
+        },
+        "modes": {
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
         },
         "origin": {
           "type": "string"
@@ -7024,6 +7084,13 @@
         "url"
       ],
       "type": "object"
+    },
+    "Weight": {
+      "enum": [
+        "light",
+        "heavy"
+      ],
+      "type": "string"
     },
     "WorkMemoryLimit": {
       "properties": {

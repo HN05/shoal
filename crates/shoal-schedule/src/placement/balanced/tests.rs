@@ -1,6 +1,7 @@
 use super::Balanced;
 use crate::placement::{
     Placer, Reason, Skipped, SkippedBy,
+    snapshot::Launches,
     snapshot::{
         AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Lifetime, Machine, Registered,
         Request, Snapshot,
@@ -33,7 +34,7 @@ fn machine(id: &str, always_on: bool, capacity: Capacity) -> Machine {
         always_on,
         capacity: Some(Capacity {
             repositories: vec![registered(&["claude"])],
-            agents: vec!["claude".into()],
+            launches: launches(&["claude"]),
             ..capacity
         }),
         speed: None,
@@ -44,8 +45,16 @@ fn machine(id: &str, always_on: bool, capacity: Capacity) -> Machine {
 fn registered(agents: &[&str]) -> Registered {
     Registered {
         origin: ORIGIN.into(),
-        agents: agents.iter().map(|agent| (*agent).into()).collect(),
+        launches: launches(agents),
         ..Registered::default()
+    }
+}
+
+/// Settings that launch `agents`.
+fn launches(agents: &[&str]) -> Launches {
+    Launches {
+        agents: agents.iter().map(|agent| (*agent).into()).collect(),
+        ..Launches::default()
     }
 }
 
@@ -245,7 +254,7 @@ fn a_lasting_start_stays_on_the_callers_machine_without_a_machine_that_starts_it
     let mut machines = machines.clone();
     (machines[1].capacity.as_mut().into_iter()).for_each(|capacity| {
         capacity.repositories = vec![registered(&[])];
-        capacity.agents.clear();
+        capacity.launches.agents.clear();
     });
     assert_eq!(ranked(request(true), machines), []);
 }
@@ -403,7 +412,7 @@ fn a_start_skips_machines_without_its_repository_or_agent_tool() {
     let mut codex = machine("codex", true, capacity(1, 64, 0));
     (codex.capacity.as_mut().into_iter()).for_each(|capacity| {
         capacity.repositories = vec![registered(&["codex"])];
-        capacity.agents = vec!["codex".into()];
+        capacity.launches.agents = vec!["codex".into()];
     });
     let mut undescribed = machine("undescribed", true, capacity(1, 64, 0));
     undescribed.capacity = None;
@@ -590,8 +599,9 @@ fn a_ci_job_ranks_machines_without_agent_tools_by_where_it_has_room() {
     job.caller = "server".into();
     let launches_none = |mut machine: Machine| {
         for capacity in machine.capacity.iter_mut() {
-            capacity.agents.clear();
-            (capacity.repositories.iter_mut()).for_each(|registered| registered.agents.clear());
+            capacity.launches.agents.clear();
+            let repositories = capacity.repositories.iter_mut();
+            repositories.for_each(|registered| registered.launches.agents.clear());
         }
         machine
     };

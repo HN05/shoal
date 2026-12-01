@@ -21,6 +21,12 @@
         "away": {
           "type": "boolean"
         },
+        "default_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "heavy_free": {
           "format": "uint32",
           "minimum": 0,
@@ -49,6 +55,12 @@
             "integer",
             "null"
           ]
+        },
+        "modes": {
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
         },
         "paused": {
           "anyOf": [
@@ -183,6 +195,13 @@
       "type": "object"
     },
     "HubUrl": {
+      "type": "string"
+    },
+    "Kind": {
+      "enum": [
+        "workspace",
+        "chat"
+      ],
       "type": "string"
     },
     "Listener": {
@@ -325,6 +344,35 @@
       "minimum": 0,
       "type": "integer"
     },
+    "Mode": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "boolean"
+        },
+        "weight": {
+          "$ref": "#/$defs/Weight"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "repository",
+        "weight"
+      ],
+      "type": "object"
+    },
     "Registered": {
       "properties": {
         "agents": {
@@ -333,8 +381,20 @@
           },
           "type": "array"
         },
+        "default_agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "demand": {
           "$ref": "#/$defs/Demand"
+        },
+        "modes": {
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
         },
         "origin": {
           "type": "string"
@@ -475,6 +535,13 @@
         "error"
       ],
       "type": "object"
+    },
+    "Weight": {
+      "enum": [
+        "light",
+        "heavy"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

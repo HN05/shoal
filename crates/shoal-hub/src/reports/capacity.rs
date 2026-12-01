@@ -94,8 +94,8 @@ impl Hub {
     }
 
     /// This machine's capacity now: its queue's room as `daemon` reads it,
-    /// with its repositories, the agents it can launch, what each
-    /// repository asks of it and whether it is at risk, which the hub's own
+    /// with its repositories, what a launch there and outside one starts,
+    /// what each repository asks of it and whether it is at risk, which the hub's own
     /// machine never is.
     async fn measure_capacity(
         &self,
@@ -110,7 +110,7 @@ impl Hub {
         }
         Ok(Capacity {
             repositories: launchable.repositories,
-            agents: launchable.agents,
+            launches: launchable.launches,
             at_risk: !self.is_hub(daemon) && self.at_risk(),
             ..room
         })

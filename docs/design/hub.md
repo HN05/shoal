@@ -796,12 +796,14 @@ every 15 seconds, and at once as a pause starts or ends. It sends a report
 when the capacity changes enough to place by. The hub places from the latest
 report, never a live query, and keeps it in memory alone.
 
-The report lists the agents the machine can launch in each of its
-repositories, under that repository's settings as a launch there resolves
-them, and those it can launch outside a repository. The machine works them
-out at each measurement, so an agent tool installed on the daemon's `PATH`
-shows in the next report. The hub matches agents by name alone: the machine
-that runs a start launches that name under its own definition.
+The report lists, for each of the machine's repositories, what a launch
+there starts under that repository's settings: the agents it can launch,
+its default agent, and its modes, each with its label, weight and the kind
+of space it starts. It lists the same for a launch outside a repository,
+under the global config. The machine works them out at each measurement, so
+an agent tool installed on the daemon's `PATH` or a mode added to a config
+shows in the next report. The hub matches agents and modes by name alone:
+the machine that runs a start launches that name under its own definition.
 
 A machine's room is what its admission would start now: the heavy agents,
 and whether a light one. It follows the readings admission reads, so memory

@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
+use shoal_schedule::placement::snapshot as placement;
 
 use crate::{
     config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig},
@@ -15,6 +16,7 @@ use crate::{
 };
 
 pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
+pub use shoal_schedule::placement::snapshot::Weight;
 
 /// The rule a local review's style comes from, after its fixed instructions.
 pub const REVIEW_RULE: &str = "review";
@@ -53,13 +55,6 @@ pub struct ModeConfig {
     pub weight: Option<Weight>,
     pub label: Option<String>,
 }
-
-shoal_states::states!(
-    Weight {
-        Light => "light",
-        Heavy => "heavy",
-    }
-);
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
 #[serde(default, deny_unknown_fields)]
@@ -224,6 +219,18 @@ pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
     (modes.iter())
         .map(|(name, mode)| (name.clone(), shape(mode)))
         .collect()
+}
+
+/// Each of `modes` as placement reads it.
+pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
+    let placed = |(name, mode): (&String, &Mode)| placement::Mode {
+        name: name.clone(),
+        kind: mode.kind.into(),
+        repository: mode.repository,
+        label: mode.label.clone(),
+        weight: mode.weight,
+    };
+    modes.iter().map(placed).collect()
 }
 
 /// The mode `name` of the space `space` describes: a setup space's

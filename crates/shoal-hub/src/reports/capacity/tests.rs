@@ -11,7 +11,7 @@ fn busy(seconds: u64) -> Capacity {
     Capacity {
         repositories: vec![Registered {
             origin: "example.com/owner/repo".into(),
-            agents: Vec::new(),
+            launches: Default::default(),
             demand,
         }],
         ..Capacity::default()

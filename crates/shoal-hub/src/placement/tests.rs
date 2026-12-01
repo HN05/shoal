@@ -24,7 +24,7 @@ fn snapshot() -> Snapshot {
         name: id.into(),
         always_on: true,
         capacity: Some(Capacity {
-            agents: vec!["claude".into()],
+            launches: crate::stand_in::launching(&["claude"]),
             ..Capacity::default()
         }),
         speed: None,
@@ -234,7 +234,7 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
     let capacity = Capacity {
         repositories: vec![Registered {
             origin: ORIGIN.into(),
-            agents: vec!["claude".into()],
+            launches: stand_in::launching(&["claude"]),
             ..Registered::default()
         }],
         heavy_free: 1,

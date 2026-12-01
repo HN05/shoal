@@ -231,7 +231,7 @@ async fn the_hub_keeps_a_space_no_machine_can_take_until_one_connects() {
     };
     hub.describe_member(&desk, description).await.unwrap();
     let room = shoal_schedule::placement::snapshot::Capacity {
-        agents: vec!["claude".into()],
+        launches: crate::stand_in::launching(&["claude"]),
         heavy_free: 1,
         light_free: true,
         ..Default::default()

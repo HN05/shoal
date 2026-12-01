@@ -1,5 +1,7 @@
 use super::{Local, Placer, Reason, SkippedBy};
-use crate::placement::snapshot::{AgentStart, Capacity, Lifetime, Machine, Request, Snapshot};
+use crate::placement::snapshot::{
+    AgentStart, Capacity, Launches, Lifetime, Machine, Request, Snapshot,
+};
 
 /// A chat start on the hub that launches `agents`.
 fn snapshot(agents: &[&str]) -> Snapshot {
@@ -21,7 +23,10 @@ fn snapshot(agents: &[&str]) -> Snapshot {
             name: "hub".into(),
             always_on: true,
             capacity: Some(Capacity {
-                agents: agents.iter().map(|agent| (*agent).into()).collect(),
+                launches: Launches {
+                    agents: agents.iter().map(|agent| (*agent).into()).collect(),
+                    ..Launches::default()
+                },
                 ..Capacity::default()
             }),
             speed: None,

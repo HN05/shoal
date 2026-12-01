@@ -1,19 +1,21 @@
-//! The agents a machine can launch in each of its repositories and outside
-//! one, which its capacity reports carry.
+//! What a launch on a machine starts in each of its repositories and
+//! outside one: the agents it can launch, its default agent and its modes,
+//! which its capacity reports carry.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use anyhow::Result;
-use shoal_schedule::placement::snapshot::Registered;
+use shoal_core::config::modes;
+use shoal_schedule::placement::snapshot::{Launches, Registered};
 
 use super::summaries::Origins;
 use crate::{Hub, config::Effective, daemon::Daemon};
 
-/// What a machine can launch: in each of its repositories, by origin, and
-/// outside one.
+/// What a launch on a machine starts: in each of its repositories, by
+/// origin, and outside one.
 #[derive(Debug, Default)]
 pub(super) struct Launchable {
     pub repositories: Vec<Registered>,
-    pub agents: Vec<String>,
+    pub launches: Launches,
 }
 
 /// The settings a launch starts under outside a repository, and in each
@@ -25,8 +27,8 @@ struct Settings {
 }
 
 impl Hub {
-    /// The agents this machine can launch now, under the settings each
-    /// launch starts under, finding their programs on the daemon's `PATH`.
+    /// What a launch on this machine starts now, under the settings each
+    /// launch starts under, finding agents' programs on the daemon's `PATH`.
     pub(super) async fn launchable(
         &self,
         daemon: &dyn Daemon,
@@ -65,34 +67,45 @@ impl Hub {
     }
 }
 
-/// The agents `settings` name whose programs `path` finds, each list
-/// sorted. Two registrations of one origin launch what either does.
+/// What a launch under each of `settings` starts, finding agents' programs
+/// on `path`. Two registrations of one origin launch the agents either
+/// does, in the modes of the first whose settings resolve.
 fn launchable_by(settings: &Settings, path: &OsString) -> Launchable {
-    let installed = |settings: &Effective| {
-        (crate::agents::installed_agents(settings, path).into_iter())
-            .map(|agent| agent.name().to_owned())
-    };
-    let mut by_origin: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut by_origin: BTreeMap<&str, Vec<&Effective>> = BTreeMap::new();
     for (origin, settings) in &settings.repositories {
-        let agents = by_origin.entry(origin.clone()).or_default();
-        agents.extend(settings.iter().flat_map(installed));
+        by_origin.entry(origin).or_default().extend(settings);
     }
     let repositories = (by_origin.into_iter())
-        .map(|(origin, mut agents)| {
-            agents.sort();
-            agents.dedup();
-            Registered {
-                origin,
-                agents,
-                ..Registered::default()
-            }
+        .map(|(origin, settings)| Registered {
+            origin: origin.to_owned(),
+            launches: launches_under(&settings, path),
+            ..Registered::default()
         })
         .collect();
-    let mut agents: Vec<String> = installed(&settings.global).collect();
-    agents.sort();
     Launchable {
         repositories,
+        launches: launches_under(&[&settings.global], path),
+    }
+}
+
+/// What a launch under the first of `settings` starts, with the agents any
+/// of them names whose programs `path` finds, sorted; nothing without
+/// settings.
+fn launches_under(settings: &[&Effective], path: &OsString) -> Launches {
+    let Some(first) = settings.first() else {
+        return Launches::default();
+    };
+    let installed = |settings: &&Effective| crate::agents::installed_agents(settings, path);
+    let mut agents: Vec<String> = (settings.iter().flat_map(installed))
+        .map(|agent| agent.name().to_owned())
+        .collect();
+    agents.sort();
+    agents.dedup();
+    let default_agent = first.agent.default.as_ref();
+    Launches {
         agents,
+        default_agent: default_agent.map(|agent| agent.name().to_owned()),
+        modes: modes::placed(&first.modes),
     }
 }
 

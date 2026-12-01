@@ -1,5 +1,6 @@
 use shoal_core::config::Config;
 use shoal_protocol::model::Repository;
+use shoal_schedule::placement::snapshot::{Kind, Launches, Weight};
 
 use super::super::summaries::Origins;
 use crate::stand_in::{self, Registered, StandIn};
@@ -36,13 +37,39 @@ async fn a_machine_launches_an_agent_its_repositorys_config_defines_only_there()
     let launches = |url: &str| {
         let origin = shoal_protocol::repository::url_key(url);
         let registered = launchable.repositories.iter().find(|r| r.origin == origin);
-        registered.unwrap().agents.contains(&"reviewer".to_owned())
+        registered
+            .unwrap()
+            .launches
+            .agents
+            .contains(&"reviewer".to_owned())
     };
     assert!(launches("https://example.com/owner/app.git"));
     assert!(!launches("https://example.com/owner/site.git"));
-    assert!(
-        !launchable.agents.contains(&"reviewer".to_owned()),
-        "{:?}",
-        launchable.agents
-    );
+    let outside = &launchable.launches.agents;
+    assert!(!outside.contains(&"reviewer".to_owned()), "{outside:?}");
+}
+
+#[tokio::test]
+async fn a_machine_reports_the_modes_and_default_agent_of_each_repository() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let review = "[agent]\ndefault = 'claude'\n\
+                  [modes.review]\nkind = 'chat'\nlabel = 'review'\nweight = 'light'\n";
+    let daemon = StandIn::registering(vec![registered(
+        "app",
+        "https://example.com/owner/app.git",
+        Some(review),
+    )]);
+    let launchable = (hub.launchable(&daemon, &mut Origins::default()))
+        .await
+        .unwrap();
+    let app = &launchable.repositories[0].launches;
+    let mode = |launches: &Launches, name: &str| {
+        let found = launches.modes.iter().find(|mode| mode.name == name);
+        found.map(|mode| (mode.kind, mode.label.clone(), mode.weight))
+    };
+    let labelled = (Kind::Chat, Some("review".to_owned()), Weight::Light);
+    assert_eq!(mode(app, "review"), Some(labelled));
+    assert_eq!(mode(&launchable.launches, "review"), None);
+    assert_eq!(app.default_agent.as_deref(), Some("claude"));
 }

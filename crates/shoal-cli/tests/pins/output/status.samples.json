@@ -3783,6 +3783,22 @@
         "paused": 5,
         "repositories": [
           {
+            "default_agent": "claude",
+            "modes": [
+              {
+                "kind": "workspace",
+                "label": "planned",
+                "name": "worker",
+                "repository": true,
+                "weight": "heavy"
+              },
+              {
+                "kind": "chat",
+                "name": "chat",
+                "repository": false,
+                "weight": "light"
+              }
+            ],
             "origin": "git.example.com/owner/repo"
           },
           {
@@ -5729,11 +5745,27 @@
         ],
         "at_risk": true,
         "away": true,
+        "default_agent": "claude",
         "heavy_free": 13,
         "heavy_waiting": 13,
         "light_free": true,
         "max_heavy_agents": 13,
-        "memory_free": 13
+        "memory_free": 13,
+        "modes": [
+          {
+            "kind": "workspace",
+            "label": "planned",
+            "name": "worker",
+            "repository": true,
+            "weight": "heavy"
+          },
+          {
+            "kind": "chat",
+            "name": "chat",
+            "repository": false,
+            "weight": "light"
+          }
+        ]
       },
       "connected": true,
       "hub": true,

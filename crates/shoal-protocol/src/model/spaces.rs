@@ -203,6 +203,15 @@ impl SpaceKind {
     }
 }
 
+impl From<SpaceKind> for shoal_schedule::placement::snapshot::Kind {
+    fn from(kind: SpaceKind) -> Self {
+        match kind {
+            SpaceKind::Workspace => Self::Workspace,
+            SpaceKind::Chat => Self::Chat,
+        }
+    }
+}
+
 /// The mode an agent of a space started in, which resolves for the space
 /// `space` describes.
 #[derive(Debug, Clone, Copy)]

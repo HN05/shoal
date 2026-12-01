@@ -1,5 +1,5 @@
 use shoal_protocol::hub::Member;
-use shoal_schedule::placement::snapshot::{Capacity, Registered};
+use shoal_schedule::placement::snapshot::{Capacity, Launches, Registered};
 
 use super::{listed, refusal};
 
@@ -12,7 +12,10 @@ fn machine(name: &str, agents: &[&str]) -> Member {
     member.capacity = Some(Capacity {
         repositories: vec![Registered {
             origin: ORIGIN.into(),
-            agents: agents.iter().map(|agent| (*agent).into()).collect(),
+            launches: Launches {
+                agents: agents.iter().map(|agent| (*agent).into()).collect(),
+                ..Launches::default()
+            },
             ..Registered::default()
         }],
         ..Capacity::default()
