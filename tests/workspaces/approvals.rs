@@ -1548,7 +1548,8 @@ fn push_gate(fixture: &Fixture, command: &mut Command, remote: &str) {
     command
         .env("PATH", &path_with_helper)
         .env("GIT_CONFIG_SYSTEM", &config)
-        .env("SHOAL_UNGATED_GIT_CONFIG_SYSTEM", "")
+        .env("SHOAL_UNGATED_GIT_CONFIG_SYSTEM", "-")
+        .env("SHOAL_UNGATED_GIT_CONFIG_NOSYSTEM", "=1")
         .env_remove("GIT_CONFIG_NOSYSTEM");
 }
 

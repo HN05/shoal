@@ -106,9 +106,12 @@ pub const ORIGIN: &str = "SHOAL_ORIGIN";
 /// The output format, `json` or `text`, of a command that selects neither
 /// `--json` nor `--text`; Shoal sets `json` for the agents it launches.
 pub const OUTPUT: &str = "SHOAL_OUTPUT";
-/// The system Git config file an agent's push gate includes after its
-/// rewrites, which Git reads without them; empty where Git reads none.
+/// `GIT_CONFIG_SYSTEM` as an agent's Git had it before its push gate named
+/// the gate's file there: `=` and the value, or `-` where it was unset.
 pub const UNGATED_GIT_CONFIG_SYSTEM: &str = "SHOAL_UNGATED_GIT_CONFIG_SYSTEM";
+/// `GIT_CONFIG_NOSYSTEM` as an agent's Git had it before its push gate
+/// removed it, as [`UNGATED_GIT_CONFIG_SYSTEM`] records its variable.
+pub const UNGATED_GIT_CONFIG_NOSYSTEM: &str = "SHOAL_UNGATED_GIT_CONFIG_NOSYSTEM";
 /// clap dynamic-completion trigger variable.
 pub const COMPLETE: &str = "SHOAL_COMPLETE";
 /// Set to `1` to print timing lines for profiling Shoal itself.
