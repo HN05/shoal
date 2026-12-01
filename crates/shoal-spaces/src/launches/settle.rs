@@ -64,9 +64,6 @@ impl Spaces {
         let asks = Asks::of(dialogue, caller.space_id.is_root());
         let found = self.settling_repository(daemon, &launch, caller).await?;
         let found = settled!(decide::registration(found, asks)?);
-        if !elsewhere {
-            self.settle_launch_run(daemon, &mut launch, caller).await?;
-        }
         let unregistered = self.below_unregistered(daemon, &launch).await?;
         let round = Round {
             dialogue,
@@ -169,6 +166,12 @@ impl Spaces {
         found: Option<RepositoryId>,
         round: &Round<'_>,
     ) -> Result<Settling> {
+        if let Some(picked) = decide::picked_item(&launch) {
+            let modes = self.launch_modes(daemon, &launch, round.caller).await?;
+            return self
+                .open_item(daemon, &launch, (picked, found), &modes, round)
+                .await;
+        }
         let options = round.repositories.clone();
         let found = settled!(decide::repository(found, true, round.pickable, options)?);
         // The daemon checks a creation as the workspace of a worker's start.
@@ -292,7 +295,7 @@ impl Spaces {
         if round.names_machine {
             return Ok(());
         }
-        let target = early_target(launch, found);
+        let target = self.agent_target(daemon, launch, found, round).await?;
         let settings = daemon
             .settings()
             .target_settings_with_templates(target)
@@ -302,6 +305,29 @@ impl Spaces {
             crate::agents::ensure_forks(&settings, &agent)?;
         }
         Ok(())
+    }
+
+    /// Whose settings a start runs under before its mode and workspace are
+    /// settled: the existing workspace it names or whose branch it names,
+    /// else its repository's, else the global config.
+    async fn agent_target(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        found: Option<&RepositoryId>,
+        round: &Round<'_>,
+    ) -> Result<ConfigTarget> {
+        if let Some(target) = launches::shape::workspace_target(launch) {
+            return Ok(target);
+        }
+        let repository = (round.repositories.iter())
+            .find(|repository| Some(&repository.id) == found)
+            .cloned();
+        let workspaces = match &launch.branch {
+            Some(_) => self.launch_workspaces(daemon, round.caller).await?,
+            None => Vec::new(),
+        };
+        launches::shape::repository_target(launch, repository, &workspaces).await
     }
 
     /// The existing workspace the start goes into, refusing what the launch
@@ -411,23 +437,6 @@ fn chosen_mode(launch: &Launch, choice: ModeChoice, modes: &ModeShapes) -> Resul
         ModeChoice::Pick(several) => {
             decide::picked_mode(modes, fit::fit(launch)?, several.as_ref())
         }
-    }
-}
-
-/// Whose settings a start runs under before its mode and workspace are
-/// settled: the existing workspace it names, else its repository's, else
-/// the global config.
-fn early_target(launch: &Launch, found: Option<&RepositoryId>) -> ConfigTarget {
-    if let Some(workspace) = launch
-        .in_workspace
-        .as_ref()
-        .and_then(|choice| choice.named())
-    {
-        return ConfigTarget::Space(workspace.clone());
-    }
-    match found {
-        Some(found) => ConfigTarget::Repository(found.clone().into()),
-        None => ConfigTarget::Global,
     }
 }
 

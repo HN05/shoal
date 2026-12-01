@@ -380,3 +380,41 @@ async fn a_chat_without_a_repository_starts_on_a_run_by_its_number_with_repo() {
     assert_eq!(launched.space.repository_id.as_ref(), Some(&forge.repo.id));
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
 }
+
+/// Settling a start or creation on a run named with `--ci` leaves the run
+/// for the launch to read once, and a bare `--ci` without a terminal is
+/// refused, naming the flag, before any run is read.
+#[tokio::test]
+async fn settling_a_start_on_a_run_reads_it_as_its_launch_does() {
+    use shoal_protocol::launches::settling::{Dialogue, Settling, Starts};
+    let forge = Forge::new().await;
+    let on_run = |ci| Launch {
+        repository: Some(forge.repo.id.to_string()),
+        ci: Some(ci),
+        agent: Some("claude".into()),
+        ..Launch::default()
+    };
+    let settle = |launch, starts| {
+        let dialogue = Dialogue {
+            starts,
+            ..Dialogue::default()
+        };
+        let manager = forge.manager.clone();
+        async move {
+            (manager.spaces)
+                .settle_launch(&*manager, launch, &dialogue, Caller::root())
+                .await
+        }
+    };
+    let run = ItemChoice::Named(ItemInput::Url(forge.run(3).parse().unwrap()));
+    for starts in [Starts::Agent, Starts::Workspace] {
+        let settled = settle(on_run(run.clone()), starts).await;
+        assert!(
+            matches!(settled, Ok(Settling::Settled(_))),
+            "{starts:?}: {settled:?}"
+        );
+    }
+    let refusal = settle(on_run(ItemChoice::Pick), Starts::Agent).await;
+    let refusal = format!("{:#}", refusal.unwrap_err());
+    assert!(refusal.contains("missing ci"), "{refusal}");
+}

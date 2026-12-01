@@ -44,14 +44,3 @@ fn a_settled_start_runs_under_the_settings_of_where_it_goes() {
     let master = target(&Launch::default(), &shape(SpaceKind::Chat, false), None);
     assert!(matches!(master, ConfigTarget::Global), "{master:?}");
 }
-
-#[test]
-fn before_its_mode_a_start_runs_under_the_workspace_or_repository_it_names() {
-    let repository: RepositoryId = "repo".into();
-    let named = early_target(&in_workspace(), Some(&repository));
-    assert!(matches!(named, ConfigTarget::Space(_)), "{named:?}");
-    let found = early_target(&Launch::default(), Some(&repository));
-    assert!(matches!(found, ConfigTarget::Repository(_)), "{found:?}");
-    let none = early_target(&Launch::default(), None);
-    assert!(matches!(none, ConfigTarget::Global), "{none:?}");
-}

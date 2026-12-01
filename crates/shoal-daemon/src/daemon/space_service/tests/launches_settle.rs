@@ -9,6 +9,7 @@ use crate::daemon::{Manager, scope::Caller};
 use crate::model::Repository;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::config::modes::ModeName;
+use shoal_protocol::forge::items::link::ItemKind;
 use shoal_protocol::launches::{
     ItemChoice, Launch, SpaceChoice, StartTarget,
     settling::{Answer, Answers, Dialogue, OpenChoice, Settled, Settling, Starts},
@@ -313,4 +314,56 @@ async fn a_creation_picks_its_source_and_names_its_branch() {
     };
     let refusal = unnamed.refusal().await;
     assert!(refusal.contains("--branch"), "{refusal}");
+}
+
+/// An issue or PR a creation picks as its source is picked next, and
+/// without a terminal it is refused, naming its flag.
+#[tokio::test]
+async fn a_creation_picks_the_issue_or_pr_its_source_names() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    for (answer, flag) in [
+        (Answer::SourceItem(ItemKind::Issue), "--issue"),
+        (Answer::SourceItem(ItemKind::Pr), "--pr"),
+    ] {
+        let mut start = Start {
+            manager: &manager,
+            launch: in_repository(&repo, temp.path()),
+            dialogue: Dialogue {
+                starts: Starts::Workspace,
+                ..Dialogue::default()
+            },
+        };
+        start.answer(answer);
+        let refusal = start.refusal().await;
+        assert!(refusal.contains(flag), "{refusal}");
+    }
+}
+
+/// A start on the branch of an existing workspace checks its agent under
+/// that workspace's settings, which may define it alone.
+#[tokio::test]
+async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let workspace =
+        manager.create_workspace(&repo.id, "topic".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    std::fs::write(
+        workspace.path.join(".shoal.toml"),
+        "[agents.custom]\ncommand = ['sh']\n",
+    )
+    .unwrap();
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            branch: Some("topic".into()),
+            mode: Some(ModeName::DEFAULT),
+            agent: Some("custom".into()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue::default(),
+    };
+    let settled = start.settled().await;
+    assert_eq!(settled.agent, Some("custom".into()));
 }
