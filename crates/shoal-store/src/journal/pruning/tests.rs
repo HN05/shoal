@@ -44,6 +44,12 @@ fn left(db: &Connection) -> Result<(Vec<Option<String>>, i64)> {
 fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
     let mut db = migrated()?;
     let db = &write(&mut db)?;
+    // Recording a space journals its creation, so the spaces come first.
+    db.execute_batch(
+        "INSERT INTO spaces(id,repository_id,name) VALUES ('back',NULL,'back');
+         INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record)
+             VALUES ('restored',NULL,1,'restored',unixepoch()+60,'{}');",
+    )?;
     db.execute("DELETE FROM space_events", [])?;
     journal(db, "gone", 0)?;
     journal(db, "kept", 0)?;
@@ -51,11 +57,6 @@ fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
     let newest_gone = db.last_insert_rowid();
     journal(db, "restored", 0)?;
     journal(db, "back", 0)?;
-    db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,name) VALUES ('back',NULL,'back');
-         INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record)
-             VALUES ('restored',NULL,1,'restored',unixepoch()+60,'{}');",
-    )?;
     forget_spaces(db, &["gone".into(), "restored".into(), "back".into()])?;
     let (spaces, pruned) = left(db)?;
     let spaces: Vec<_> = spaces.into_iter().flatten().collect();
