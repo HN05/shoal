@@ -7,14 +7,15 @@ use shoal_ids::member_ids::MemberId;
 use shoal_schedule::placement::snapshot::{AgentStart, Request};
 
 use crate::{
-    config::modes::ModeName,
+    config::modes::{self, ModeName},
     launches::lifetime,
     model::{RemovedSpace, Space},
 };
 
 impl Spaces {
     /// The origin of its repository, the tool of the agent that continues
-    /// there, else each machine's default one, its mode and its lifetime.
+    /// there, else each machine's default one, the mode whose definition
+    /// its mode takes, which a setup's is, and its lifetime.
     pub async fn package_start(
         &self,
         daemon: &dyn Daemon,
@@ -26,6 +27,7 @@ impl Spaces {
         let last = packaged.last_sessions.iter().map(|last| &last.agent);
         let agent = stopped.chain(last).next();
         let mode = space.mode.clone().unwrap_or(ModeName::DEFAULT);
+        let mode = modes::defining(&mode, space.mode_space())?;
         Ok(Request {
             origin,
             base: None,

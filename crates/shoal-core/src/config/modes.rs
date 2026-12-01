@@ -252,6 +252,15 @@ pub(crate) fn resolve<'a>(
     }))
 }
 
+/// The mode whose definition a space of `space` takes in mode `name`, as a
+/// machine's settings define it: a setup's [`setup_base`], else `name`.
+pub fn defining(name: &ModeName, space: ModeSpace) -> Result<ModeName> {
+    match *name == ModeName::SETUP {
+        true => setup_base(space),
+        false => Ok(name.clone()),
+    }
+}
+
 /// The mode whose kind, reach, rules and permissions a setup space takes,
 /// by what `space` has: the worker's for one with a worktree, the
 /// orchestrator's for one without a repository, which sets up the global
@@ -394,3 +403,6 @@ fn markdown_files(
     }
     Ok(found)
 }
+
+#[cfg(test)]
+mod tests;

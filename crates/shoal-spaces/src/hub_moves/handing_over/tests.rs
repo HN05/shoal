@@ -1,10 +1,10 @@
-use shoal_schedule::placement::snapshot::Lifetime;
+use shoal_schedule::placement::snapshot::{Lifetime, Request};
 
 use crate::model::{EventCause, Space};
 use crate::stand_in::Fixture;
 
-/// The lifetime the hub places `space` by when it hands the space over.
-async fn handover_lifetime(manager: &Fixture, space: &Space) -> Lifetime {
+/// The start the hub places `space` by when it hands the space over.
+async fn handover_start(manager: &Fixture, space: &Space) -> Request {
     let spaces = &manager.spaces;
     let mut packaged =
         (spaces.present_removal_record(&**manager, &space.id, None, EventCause::Manual))
@@ -13,7 +13,12 @@ async fn handover_lifetime(manager: &Fixture, space: &Space) -> Lifetime {
     let session = serde_json::json!({"execution": "e1", "agent": "claude", "mode": "chat"});
     packaged.last_sessions = vec![serde_json::from_value(session).unwrap()];
     let start = spaces.package_start(&**manager, space, &packaged).await;
-    start.unwrap().lifetime
+    start.unwrap()
+}
+
+/// The lifetime the hub places `space` by when it hands the space over.
+async fn handover_lifetime(manager: &Fixture, space: &Space) -> Lifetime {
+    handover_start(manager, space).await.lifetime
 }
 
 #[tokio::test]
@@ -30,4 +35,13 @@ async fn a_disposable_chat_hands_over_as_disposable_work() {
         handover_lifetime(&manager, &scratch).await,
         Lifetime::Disposable
     );
+}
+
+#[tokio::test]
+async fn a_setup_hands_over_in_the_mode_whose_definition_it_takes() {
+    let manager = Fixture::new().await;
+    let setup = manager.chat("setup", "setup", None, None).await;
+    let start = handover_start(&manager, &setup).await;
+    let mode = start.agent.and_then(|start| start.mode);
+    assert_eq!(mode.as_deref(), Some("orchestrate"));
 }
