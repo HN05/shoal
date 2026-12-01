@@ -540,3 +540,26 @@ async fn a_check_of_the_arguments_reads_the_modes_of_the_current_workspace() {
     let checked = start.round().await.unwrap();
     assert!(matches!(checked, Settling::Checked), "{checked:?}");
 }
+
+/// Below a master session, which takes children in any repository, the
+/// user's terminal may register the repository a start names.
+#[tokio::test]
+async fn an_unregistered_repository_is_offered_below_a_master_session() {
+    let (temp, manager) = manager().await;
+    local_machine(&manager, &temp).await;
+    let master = crate::daemon::test_support::chat(&manager, "master", "orchestrate", None, None);
+    let master = master.await;
+    let other = repository(temp.path(), "other");
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            repository: Some(other.to_str().unwrap().to_owned()),
+            parent: Some(SpaceSelector::id(&master.id)),
+            ..Launch::default()
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Registration { .. } = start.opened().await else {
+        panic!("no registration offered");
+    };
+}

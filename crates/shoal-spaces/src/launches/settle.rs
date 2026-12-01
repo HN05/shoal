@@ -60,11 +60,8 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Settling> {
         settled!(decide::arguments(&mut launch, dialogue)?);
-        let asks = Asks::of(
-            dialogue,
-            caller.registers_repositories(),
-            launch.parent.is_some(),
-        );
+        let below_repository = self.below_repository(daemon, &launch).await?;
+        let asks = Asks::of(dialogue, caller.registers_repositories(), below_repository);
         if dialogue.arguments_only {
             return self.check_arguments(daemon, launch, asks, caller).await;
         }
@@ -98,21 +95,23 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Settling> {
         let found = self.settling_repository(daemon, &launch, caller).await?;
-        let found = settled!(decide::registration(found, asks)?);
-        self.check_named_mode(daemon, &mut launch, found.is_some(), caller)
+        settled!(decide::registration(found, asks)?);
+        let named = reads::names_its_repository(&launch);
+        self.check_named_mode(daemon, &mut launch, named, caller)
             .await?;
         Ok(Settling::Checked)
     }
 
     /// Refuses a mode the launch names whose kind of space cannot take its
-    /// arguments, or that the machine it goes to does not define once its
-    /// repository, `found`, is known. A repository it names that defines
-    /// the mode is registered by then.
+    /// arguments, or that the machine it goes to does not define where the
+    /// arguments `named` its repository. A repository it names that defines
+    /// the mode is registered by then. One it inherits may still change
+    /// with what the caller's own pickers fill in, such as a fork's parent.
     async fn check_named_mode(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        found: bool,
+        named: bool,
         caller: &Caller,
     ) -> Result<()> {
         let Some(mode) = launch.mode.clone() else {
@@ -128,7 +127,7 @@ impl Spaces {
         }
         self.route_to_blockers(daemon, launch, caller).await?;
         let modes = self.launch_modes(daemon, launch, caller).await?;
-        let known = found || launch.in_workspace.is_some();
+        let known = named || launch.in_workspace.is_some();
         decide::named_mode_fits(launch, &mode, &modes, known)
     }
 
@@ -157,6 +156,17 @@ impl Spaces {
         self.select_launch_spaces(daemon, launch).await?;
         self.take_parent_repository(daemon, launch, caller).await?;
         Ok(false)
+    }
+
+    /// Whether the launch goes below a space in a repository, whose
+    /// children take that repository; a master session takes them in any.
+    async fn below_repository(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
+        Ok(match &launch.parent {
+            Some(parent) => {
+                self.parent_repository(daemon, parent).await? != SpaceRepository::Without
+            }
+            None => false,
+        })
     }
 
     /// Whether the launch goes below another machine's space in a

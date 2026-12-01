@@ -135,6 +135,12 @@ pub(super) fn installed_agents(settings: &Effective, launch: &Launch) -> Vec<Age
     crate::agents::installed_agents(settings, &path)
 }
 
+/// Whether the arguments name the repository the launch starts in, or
+/// link an item of it, rather than leave it to be inherited.
+pub(super) fn names_its_repository(launch: &Launch) -> bool {
+    named(launch).is_some() || linked_repository(launch).is_some()
+}
+
 /// The repository `--repo` or the positional argument names.
 fn named(launch: &Launch) -> Option<String> {
     let positional = match &launch.target {
