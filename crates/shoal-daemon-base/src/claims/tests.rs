@@ -155,3 +155,13 @@ async fn a_take_its_caller_stopped_waiting_for_leaves_nothing_claimed() {
 
     drop(claims.take(items(&["a"])).await.unwrap());
 }
+
+#[tokio::test]
+async fn a_release_its_caller_stopped_waiting_for_still_releases() {
+    let (_dir, claims) = claims().await;
+    let held = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+
+    shoal_core::test_support::assert_pending(held.release()).await;
+
+    drop(claims.take(items(&["a"])).await.unwrap());
+}

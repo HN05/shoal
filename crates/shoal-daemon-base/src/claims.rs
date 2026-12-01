@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_store::{Store, Write};
+use tokio::task::JoinHandle;
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
@@ -360,12 +361,36 @@ struct Release {
 }
 
 impl Release {
-    async fn run(self, id: ClaimId) -> Result<()> {
-        let wakes = (self.store)
-            .write(move |tx| records::release(tx, id))
-            .await?;
-        self.signals.wake(wakes);
-        Ok(())
+    /// Release the claim `id` in a task of its own, queued before this
+    /// returns where the store's queue has room, so whatever the caller
+    /// writes next finds it released, and waking the waits for it once the
+    /// release is stored. A caller that stops waiting for the task leaves it
+    /// to finish. None without a runtime, whose wait nothing needs to wake.
+    fn detach(self, id: ClaimId) -> Option<JoinHandle<Result<()>>> {
+        let Release { store, signals } = self;
+        let queued = store.try_queue_write(move |tx| records::release(tx, id));
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            if queued.is_none() {
+                log!("claim {id:?} left for the next daemon run to release");
+            }
+            return None;
+        };
+        Some(runtime.spawn(async move {
+            let released = match queued {
+                Some(queued) => queued.await,
+                None => (store.write(move |tx| records::release(tx, id))).await,
+            };
+            match released {
+                Ok(wakes) => {
+                    signals.wake(wakes);
+                    Ok(())
+                }
+                Err(error) => {
+                    log!("claim {id:?} not released: {error:#}");
+                    Err(error)
+                }
+            }
+        }))
     }
 }
 
@@ -377,38 +402,20 @@ impl Claim {
     /// Release the claim, waking the waits for it once the release is
     /// stored.
     pub async fn release(mut self) -> Result<()> {
-        match self.release.take() {
-            Some(release) => release.run(self.id).await,
+        let Some(release) = self.release.take() else {
+            return Ok(());
+        };
+        match release.detach(self.id) {
+            Some(released) => released.await?,
             None => Ok(()),
         }
     }
 }
 
 impl Drop for Claim {
-    /// Queues the release before it returns, where the store's queue has
-    /// room, so whatever the dropping code writes next finds it released.
     fn drop(&mut self) {
-        let Some(Release { store, signals }) = self.release.take() else {
-            return;
-        };
-        let id = self.id;
-        let queued = store.try_queue_write(move |tx| records::release(tx, id));
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            // Without a runtime, no wait needs waking.
-            if queued.is_none() {
-                log!("claim {id:?} left for the next daemon run to release");
-            }
-            return;
-        };
-        runtime.spawn(async move {
-            let released = match queued {
-                Some(queued) => queued.await,
-                None => (store.write(move |tx| records::release(tx, id))).await,
-            };
-            match released {
-                Ok(wakes) => signals.wake(wakes),
-                Err(error) => log!("claim {id:?} not released: {error:#}"),
-            }
-        });
+        if let Some(release) = self.release.take() {
+            drop(release.detach(self.id));
+        }
     }
 }
