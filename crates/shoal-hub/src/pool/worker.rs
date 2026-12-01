@@ -145,7 +145,7 @@ impl Hub {
                 continue;
             }
             log!("hub: the pool does not list the start of space {space}, so it goes on here");
-            daemon.queue().release_placement(&space, false).await?;
+            daemon.queue().release_placement(&space).await?;
         }
         Ok(())
     }
@@ -195,7 +195,7 @@ impl Hub {
                 self.forget_step(space).await
             }
             Tending::Release => {
-                daemon.queue().release_placement(space, true).await?;
+                daemon.queue().release_placement(space).await?;
                 self.set_step(space, Step::Claimed).await
             }
             Tending::Resume => self.start_claimed(daemon, &entry.task).await,
@@ -245,7 +245,7 @@ impl Hub {
         log!("hub: machine {me} claimed the pooled start of space {space}");
         match daemon.queue().pooled_start(space).await? {
             Some(PooledStart::Waits) => {
-                daemon.queue().release_placement(space, true).await?;
+                daemon.queue().release_placement(space).await?;
                 self.set_step(space, Step::Claimed).await
             }
             _ => self.start_claimed(daemon, &task).await,

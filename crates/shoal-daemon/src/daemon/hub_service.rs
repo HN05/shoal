@@ -468,12 +468,8 @@ impl shoal_hub::daemon::Queue for Manager {
         })
     }
 
-    fn release_placement<'a>(
-        &'a self,
-        space: &'a SpaceId,
-        admitted: bool,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.release_placement(space, admitted))
+    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.release_placement(space))
     }
 
     fn repository_has_room<'a>(&'a self, origin: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {

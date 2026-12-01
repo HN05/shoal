@@ -855,10 +855,12 @@ best-ranked machine with room takes it first. Of the tasks whose delay has
 passed, it claims the one of highest priority, then the one queued longest,
 as the [scheduler](queue.md#order) ranks a new workspace's launch.
 
-A claim takes the task out of the pool atomically. It admits the start: the
-holder's own claim lets its waiting launch go, and any other machine runs the
-start as the caller's machine would forward it, under the same space ID and
-number, starting the agent once setup is done. That machine's claim of the
+A claim takes the task out of the pool atomically. The holder's own claim
+lets its waiting launch go, and any other machine runs the start as the
+caller's machine would forward it, under the same space ID and number. Either
+way the agent then takes its turn in that machine's queue, so a claim keeps
+every limit there. Local work admitted while the claim prepares can still
+take the room the claim saw. That machine's claim of the
 space's ID takes the directory's listing over, and the holder retires its
 waiting record. Once its agent starts, the claimer marks the task ended, and
 the holder takes it out once it retired its copy, so a holder that was away

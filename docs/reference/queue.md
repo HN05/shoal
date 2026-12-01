@@ -308,8 +308,7 @@ A start you wait for also starts its agent at once:
   an issue or arguments.
 
 Each of these starts still takes a slot, from when it queues while its
-workspace is prepared, and so does a start a machine claimed from the hub's
-[pool](hub.md#the-pool). With `--add-blocker`, an agent that
+workspace is prepared. With `--add-blocker`, an agent that
 only the setting or a waiting prompt focuses instead waits for its
 blockers.
 

@@ -700,8 +700,8 @@ whose agent it can launch. It waits 15 seconds for each machine that `balanced`
 ranks ahead of it, so the best-ranked machine with room claims first.
 
 The claiming machine records the space under its number, creates the
-worktree, runs setup and starts the agent at once, since its claim admitted
-the start. Your machine's record of the space then goes, and lists, commands
+worktree, runs setup and queues the agent, which starts as that machine's
+queue admits it. Your machine's record of the space then goes, and lists, commands
 and `shoal attach` reach the space on that machine. When your own machine
 claims it, its waiting launch goes on there.
 

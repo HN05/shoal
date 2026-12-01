@@ -429,8 +429,7 @@ work clears, since nothing is left to wait for.
 A start that waits in the hub's [pool](hub.md#the-pool) waits behind a
 `placement` blocker, which holds its preparation as any blocker does. It
 clears once a machine claims the start: on its holder, the claim lets the
-launch go and starts the agent at once after setup, as `--now` would, since
-the claim admitted it. A blocker keeps the start's space with its number and
+launch go, to be admitted as any other launch. A blocker keeps the start's space with its number and
 links on its holder, where the commands that act on a waiting launch reach
 it, without a state of its own.
 

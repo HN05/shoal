@@ -765,7 +765,7 @@ module spaces {
   }
 
   // Another machine claims the start: it records the space under the same
-  // ID as its home, prepares it and admits the launch at once
+  // ID as its home, prepares it and queues the launch for its admission
   // (`claim_and_start`, `run_pooled`). The copy it was claimed from waits
   // until its machine removes it (`retire_pooled`).
   action poolClaimed(s: str, src: str, dst: str): bool = all {

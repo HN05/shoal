@@ -414,13 +414,8 @@ pub trait Queue: Send + Sync {
     -> BoxFuture<'a, Result<Option<PooledStart>>>;
 
     /// Let the launch that waits for a claim of the pooled start of `space`
-    /// go: at once where this machine's claim `admitted` it, and else as
-    /// the queue admits it.
-    fn release_placement<'a>(
-        &'a self,
-        space: &'a SpaceId,
-        admitted: bool,
-    ) -> BoxFuture<'a, Result<()>>;
+    /// go, to take its turn in this machine's queue.
+    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
     /// Whether admission here would start one more heavy agent in the
     /// repository of `origin` by that repository's own limit; true for a

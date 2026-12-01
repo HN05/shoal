@@ -170,7 +170,7 @@ impl shoal_spaces::daemon::Queue for Manager {
     }
 
     fn start_unplaced<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.release_placement(space, false))
+        Box::pin(self.agents.release_placement(space))
     }
 
     fn queue_start_agent<'a>(

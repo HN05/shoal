@@ -27,7 +27,7 @@ impl Queue for Idle {
         Box::pin(async { Ok(None) })
     }
 
-    fn release_placement<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Result<()>> {
+    fn release_placement<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
 

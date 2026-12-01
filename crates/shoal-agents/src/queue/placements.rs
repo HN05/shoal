@@ -34,13 +34,12 @@ impl Agents {
     }
 
     /// Let the launch that waits for a claim of the pooled start of `space`
-    /// go: at once once its preparation is done, where a claim `admitted`
-    /// it, and else as the queue admits it, as a start the pool does not
-    /// keep goes on here.
-    pub async fn release_placement(&self, space: &SpaceId, admitted: bool) -> Result<()> {
+    /// go, to take its turn in this machine's queue: this machine claimed
+    /// the start, or the pool does not keep it.
+    pub async fn release_placement(&self, space: &SpaceId) -> Result<()> {
         let space = space.clone();
         self.store
-            .write(move |db| release_placement(db, &space, admitted))
+            .write(move |db| release_placement(db, &space))
             .await?;
         self.agent_queue.wake();
         Ok(())
@@ -108,21 +107,7 @@ fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
     Ok(rows?.collect::<rusqlite::Result<_>>()?)
 }
 
-/// A chat prepares nothing, so its launch goes to admission at once rather
-/// than waiting, with a slot held, for a preparation that never ends. A
-/// launch other work holds goes to admission too, once that work is done,
-/// since its admission then is not the claim's.
-fn release_placement(db: &Write<'_>, space: &SpaceId, admitted: bool) -> Result<()> {
-    if admitted {
-        db.execute(
-            "UPDATE agent_queue SET starts_at_once=1 WHERE id IN
-                (SELECT entry_id FROM agent_queue_blockers WHERE kind=?1 AND target=?2)
-             AND space_id IN (SELECT id FROM workspaces)
-             AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b
-                WHERE b.entry_id=agent_queue.id AND b.kind NOT IN (?1, ?3))",
-            params![BlockerKind::Placement, space, BlockerKind::Setup],
-        )?;
-    }
+fn release_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {
     db.execute(
         "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
         params![BlockerKind::Placement, space],

@@ -16,8 +16,8 @@ use crate::{daemon::PooledStart, time::UnixTime};
 pub(super) enum Tending {
     /// Take it out of the pool: its agent started here, or its space went.
     Unpool,
-    /// Let its launch here, which waits for a claim, go at once: this
-    /// machine's own claim of it stands.
+    /// Let its launch here, which waits for a claim, go: this machine's own
+    /// claim of it stands.
     Release,
     /// Run the start this machine claimed and never recorded, as after a
     /// crash.
