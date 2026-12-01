@@ -51,6 +51,29 @@ pub trait Requester: Copy {
     /// machine, which lets placement start its `--here` launch there: the
     /// user's does, and a space's process cannot.
     fn attaches_elsewhere(self) -> bool;
+
+    /// Whether it changes issues, PRs and CI runs in repositories other
+    /// than its space's own, as the user does. An agent only reads them.
+    fn changes_other_repositories(self) -> bool;
+
+    /// Whether its merge of a PR passes the merge's review gate when the
+    /// daemon receives the request, as the user's does. A scoped caller's
+    /// passes it in its scope, before its permission.
+    fn gates_merge_at_request(self) -> bool;
+
+    /// Whether its decisions on an item, such as a merge or a verdict, are
+    /// the agent's own posts, which the agent's watches leave out: a scoped
+    /// caller's are, and the user's reach the agent.
+    fn decides_as_agent(self) -> bool;
+
+    /// Whether it resolves a thread from either side, as the user does. A
+    /// scoped caller resolves one only from the side that resolves it.
+    fn resolves_any_thread(self) -> bool;
+
+    /// Whether every asleep agent yields its leases to its busy request, as
+    /// each does to the user's. A scoped caller's takes only from those
+    /// whose space's priority is no higher than its own's.
+    fn outranks_asleep_agents(self) -> bool;
 }
 
 impl Requester for Option<&Caller> {
@@ -86,6 +109,26 @@ impl Requester for Option<&Caller> {
     }
 
     fn attaches_elsewhere(self) -> bool {
+        self.is_none()
+    }
+
+    fn changes_other_repositories(self) -> bool {
+        self.is_none()
+    }
+
+    fn gates_merge_at_request(self) -> bool {
+        self.is_none()
+    }
+
+    fn decides_as_agent(self) -> bool {
+        self.is_some()
+    }
+
+    fn resolves_any_thread(self) -> bool {
+        self.is_none()
+    }
+
+    fn outranks_asleep_agents(self) -> bool {
         self.is_none()
     }
 }

@@ -8,7 +8,10 @@ use shoal_protocol::{
 };
 
 use super::records;
-use crate::{item_numbers::ItemNumber, scope::Caller};
+use crate::{
+    item_numbers::ItemNumber,
+    scope::{Caller, Requester},
+};
 
 impl Coordination {
     /// The full number `number` names for `caller`: a bare number names a
@@ -251,7 +254,7 @@ impl Coordination {
             Sender::User | Sender::Space => Side::Opener,
         };
         ensure!(
-            caller.is_none() || side == resolver,
+            caller.resolves_any_thread() || side == resolver,
             "{} resolves thread {}",
             thread.party(resolver),
             thread.number

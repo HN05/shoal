@@ -1,6 +1,6 @@
 //! The daemon's answers to [`ItemMethod`] requests, who may send them, and what
 //! each requires of the space it acts on.
-use shoal_daemon_base::permitted_actions;
+use shoal_daemon_base::{callers::Requester, permitted_actions};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
@@ -164,7 +164,7 @@ pub(super) async fn handle(
         } => {
             // A scoped caller's merge passed its gate in its scope, before
             // its permission.
-            if caller.is_none() {
+            if caller.gates_merge_at_request() {
                 (manager.links.gate_pull_merge(
                     &**manager,
                     &target,

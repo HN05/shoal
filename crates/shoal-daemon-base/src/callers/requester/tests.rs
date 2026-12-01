@@ -36,6 +36,14 @@ fn users_own_acts(requester: Option<&Caller>) -> Vec<(&'static str, bool)> {
         ("restores_at_top_level", requester.restores_at_top_level()),
         ("interacts_as_user", requester.interacts_as_user()),
         ("attaches_elsewhere", requester.attaches_elsewhere()),
+        (
+            "changes_other_repositories",
+            requester.changes_other_repositories(),
+        ),
+        ("gates_merge_at_request", requester.gates_merge_at_request()),
+        ("decisions reach the agent", !requester.decides_as_agent()),
+        ("resolves_any_thread", requester.resolves_any_thread()),
+        ("outranks_asleep_agents", requester.outranks_asleep_agents()),
     ]
 }
 

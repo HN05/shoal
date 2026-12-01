@@ -7,7 +7,13 @@ use shoal_ids::space_ids::SpaceId;
 use crate::acquired_leases::{Acquired, Device, Held};
 use crate::daemon::Daemon;
 use crate::sleepers::Sleeper;
-use crate::{Leases, callers::Caller, model::Workspace, state::WorkspaceState, time::UnixTime};
+use crate::{
+    Leases,
+    callers::{Caller, Requester},
+    model::Workspace,
+    state::WorkspaceState,
+    time::UnixTime,
+};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::model::{KeptKind, KeptLease};
 
@@ -90,7 +96,7 @@ impl Leases {
         freeing: Vec<Vec<Acquired>>,
         device: Device,
     ) -> bool {
-        let requester = caller.map(|_| &workspace.id);
+        let requester = (!caller.outranks_asleep_agents()).then_some(&workspace.id);
         let sleepers = match self.sleepers(daemon, requester).await {
             Ok(sleepers) => sleepers,
             Err(error) => {

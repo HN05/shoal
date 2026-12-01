@@ -441,7 +441,7 @@ fn has_verdict(action: &Action) -> bool {
 /// user's decisions, which the agent still hears about, but a scoped
 /// caller's verdict.
 fn own_posts(action: &Action, caller: Option<&Caller>, authored: Vec<String>) -> Vec<String> {
-    if caller.is_none() && users_decision(action) {
+    if !caller.decides_as_agent() && users_decision(action) {
         Vec::new()
     } else {
         authored

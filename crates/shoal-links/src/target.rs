@@ -99,7 +99,10 @@ impl Links {
                 (Ok(named), own)
             }
         };
-        ensure!(own || access == Access::Read || caller.is_none(), ELSEWHERE);
+        ensure!(
+            own || access == Access::Read || caller.changes_other_repositories(),
+            ELSEWHERE
+        );
         Ok(ForgeTarget { origin, forge, own })
     }
 
