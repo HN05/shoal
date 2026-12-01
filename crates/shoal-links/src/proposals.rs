@@ -43,7 +43,7 @@ use shoal_protocol::{
     model::{Actor, Workspace},
     time::UnixTime,
 };
-use shoal_refs::CommitId;
+use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     Links,
@@ -125,8 +125,9 @@ impl Links {
         )
         .await?;
         let specification = Specification::Pull(PullSpecification {
-            pull,
+            pull: Box::new(pull),
             commit,
+            branch: workspace.branch().cloned(),
             agent: proposer.agent,
             follow_up: None,
             push,
@@ -836,7 +837,9 @@ async fn pull_current(
     let Some(branch) = workspace.branch().cloned() else {
         return Ok(false);
     };
-    if shoal_daemon_base::workspace_heads::current_head(workspace).await? != proposed.commit {
+    if !from_branch(proposed, &branch)
+        || shoal_daemon_base::workspace_heads::current_head(workspace).await? != proposed.commit
+    {
         return Ok(false);
     }
     let head = pull_head(&workspace.path, &branch, forge).await?;
@@ -845,6 +848,12 @@ async fn pull_current(
     }
     let commit = head_commit(workspace, forge, account, &head).await?;
     Ok(commit.as_ref().map(CommitId::as_str) == Some(proposed.commit.as_str()))
+}
+
+/// Whether `proposed` comes from `branch`, the workspace's branch now: a
+/// renamed branch keeps where it pushes, so the PR's head alone cannot tell.
+fn from_branch(proposed: &PullSpecification, branch: &BranchName) -> bool {
+    proposed.branch.as_ref().is_none_or(|from| from == branch)
 }
 
 /// The commit `head` has in the repository a PR from it comes from: the
@@ -921,3 +930,6 @@ fn comment(finding: Finding) -> Action {
         attachments: finding.attachments,
     }
 }
+
+#[cfg(test)]
+mod tests;

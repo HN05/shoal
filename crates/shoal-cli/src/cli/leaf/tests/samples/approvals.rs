@@ -154,6 +154,7 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
             "pr_open",
             json!({
                 "agent": "codex",
+                "branch": "fix-login",
                 "commit": COMMIT,
                 "follow_up": with(edit(), json!({"base": "main", "milestone": "clear"})),
                 "pull": with(new_pull(), json!({"head_repository": "fork/repo"})),

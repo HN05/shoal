@@ -521,5 +521,29 @@
       "remote": "pr-9",
       "source": "pr-9"
     }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "branch": "pr-9",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "pull": {
+        "assignees": [],
+        "attachments": [],
+        "base": "main",
+        "body": "",
+        "draft": false,
+        "head": "main",
+        "head_repository": "someone/repo",
+        "labels": [],
+        "milestone": null,
+        "reviewers": [],
+        "title": "Fix"
+      }
+    }
   }
 ]

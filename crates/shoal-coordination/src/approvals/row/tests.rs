@@ -227,5 +227,10 @@ fn specifications() -> Vec<serde_json::Value> {
             "remote": "pr-9", "destination": "refs/heads/main", "commit": commit,
             "source": "pr-9",
         }),
+        serde_json::json!({
+            "pull": {"title": "Fix", "body": "", "head": "main", "head_repository": "someone/repo",
+                "base": "main", "draft": false, "labels": [], "reviewers": [], "attachments": []},
+            "commit": commit, "branch": "pr-9",
+        }),
     ]
 }

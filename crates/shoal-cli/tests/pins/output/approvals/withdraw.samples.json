@@ -496,6 +496,7 @@
     "space_number": 3,
     "specification": {
       "agent": "codex",
+      "branch": "fix-login",
       "commit": "4083579493ce993013b9bfcee66789b25d020efb",
       "follow_up": {
         "add_assignees": [

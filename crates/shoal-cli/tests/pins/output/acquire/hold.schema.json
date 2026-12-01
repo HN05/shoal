@@ -908,6 +908,16 @@
             }
           ]
         },
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "commit": {
           "$ref": "#/$defs/CommitId"
         },

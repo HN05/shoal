@@ -43,12 +43,13 @@ pub(crate) async fn store_pull_proposal(
     attachments: Vec<Attachment>,
 ) -> ApprovalRequest {
     let specification = Specification::Pull(PullSpecification {
-        pull: NewPull {
+        pull: Box::new(NewPull {
             body,
             attachments,
             ..NewPull::default()
-        },
+        }),
         commit: "head".into(),
+        branch: None,
         agent: None,
         follow_up: None,
         push: None,

@@ -592,8 +592,13 @@ pub struct Finding {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PullSpecification {
-    pub pull: NewPull,
+    /// Boxed, so a PR proposal stays near the size of the other requests.
+    pub pull: Box<NewPull>,
     pub commit: CommitId,
+    /// The workspace's branch the PR comes from, which a rename outdates,
+    /// since its remote may publish it under another name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<BranchName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
     /// What is left to do to the PR once approval posted it, such as its

@@ -72,7 +72,7 @@ fn push() -> PushSpecification {
 
 fn pull(push: Option<PushSpecification>) -> PullSpecification {
     PullSpecification {
-        pull: NewPull {
+        pull: Box::new(NewPull {
             title: "Fix login".into(),
             body: String::new(),
             head: "topic".into(),
@@ -84,8 +84,9 @@ fn pull(push: Option<PushSpecification>) -> PullSpecification {
             assignees: Vec::new(),
             milestone: None,
             attachments: Vec::new(),
-        },
+        }),
         commit: "abc".into(),
+        branch: None,
         agent: None,
         follow_up: None,
         push,
