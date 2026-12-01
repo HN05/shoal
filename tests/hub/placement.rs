@@ -256,6 +256,23 @@ fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
     created_on_server(&machines, "later");
 }
 
+#[test]
+fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
+    let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
+    placed(&machines, &["--branch", "child"]);
+    let child = created_on_server(&machines, "child");
+    let repo = machines.hub.repo.to_str().unwrap();
+    let parent = ["--parent", &machines.coordinator];
+    machines
+        .hub
+        .ok(&[&["create", repo, "--branch", "topic"][..], &parent].concat());
+    let args = ["--branch", "topic", "--mode", "remote"];
+    let started = started(&machines, &[&args[..], &["--add-blocker", &child]].concat());
+    assert!(!started.status.success(), "{}", printed(&started));
+    let refusal = printed(&started).to_string();
+    assert!(refusal.contains("with --machine"), "{refusal}");
+}
+
 /// The ID of the space `name` once the hub lists it on the server.
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {

@@ -11,7 +11,8 @@ use shoal_core::launches::{self, labels};
 
 impl Spaces {
     /// Names the spaces the launch names by ID first, for a client that
-    /// settles the rest of the start.
+    /// settles the rest of the start, among the modes of the machine its
+    /// blockers send it to.
     pub async fn launch_labelled_mode(
         &self,
         daemon: &dyn Daemon,
@@ -19,6 +20,7 @@ impl Spaces {
         caller: Option<&Caller>,
     ) -> Result<LabelledMode> {
         self.select_launch_spaces(daemon, &mut launch).await?;
+        self.follow_blockers(daemon, &mut launch, caller).await?;
         self.labelled_launch_mode(daemon, &launch, caller).await
     }
 

@@ -111,11 +111,11 @@ impl Spaces {
     }
 
     /// Whether the launch goes into a workspace here, the one with the
-    /// branch it names, its CI run's or the one its issue reopens. Not for
-    /// one this machine cannot settle, such as one in a mode or repository
-    /// only the blockers' machine has, which that machine checks itself;
-    /// nor yet for one whose mode a terminal has yet to pick, which the
-    /// launch decides once it is picked.
+    /// branch it names, its CI run's or the one its issue reopens, whatever
+    /// mode it names. Not for one this machine cannot settle, such as one in
+    /// a repository only the blockers' machine has, which that machine
+    /// checks itself; nor yet for one whose mode a terminal has yet to pick,
+    /// which the launch decides once it is picked.
     async fn opens_existing_here(
         &self,
         daemon: &dyn Daemon,
@@ -135,10 +135,14 @@ impl Spaces {
         let mut launch = launch.clone();
         self.select_launch_spaces(daemon, &mut launch).await?;
         self.settle_launch_run(daemon, &mut launch, caller).await?;
-        let Some(shape) = self.checked_shape(daemon, &launch, caller).await? else {
-            return Ok(false);
+        let workspace = match self.checked_shape(daemon, &launch, caller).await {
+            Ok(Some(shape)) => shape.kind == SpaceKind::Workspace,
+            Ok(None) => return Ok(false),
+            // A mode only another machine defines: the workspace a branch or
+            // issue opens here is found without it.
+            Err(_) => true,
         };
-        if shape.kind != SpaceKind::Workspace {
+        if !workspace {
             return Ok(false);
         }
         let existing = self.check_workspace_creation(daemon, &launch, caller);
