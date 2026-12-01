@@ -83,3 +83,6 @@ pub(super) async fn pull_review_head(workspace: &Workspace, head: &BranchName) -
         .map(String::from)
         .with_context(|| format!("the PR head {head} is not fetched"))
 }
+
+#[cfg(test)]
+mod tests;
