@@ -206,3 +206,29 @@ fn a_mode_without_a_repository_goes_by_the_global_config_inside_one() {
     }
     assert_eq!(start.weight_on(&server), Err(SkippedBy::NoMode));
 }
+
+#[test]
+fn a_named_mode_fits_only_where_it_starts_the_space_the_start_calls_for() {
+    let start = request(AgentStart {
+        mode: Some("review".into()),
+        fit: Fit {
+            kind: None,
+            repository: Some(true),
+        },
+        ..AgentStart::default()
+    });
+    let review = |repository| Mode {
+        repository,
+        ..mode("review", Kind::Chat, Weight::Light, None)
+    };
+    let mut elsewhere = machine("elsewhere", vec![worker()]);
+    for capacity in elsewhere.capacity.iter_mut() {
+        capacity.repositories.clear();
+        capacity.launches.modes.push(review(false));
+    }
+    assert_eq!(start.weight_on(&elsewhere), Err(SkippedBy::NoRepository));
+    let inside = machine("inside", vec![worker(), review(true)]);
+    assert_eq!(start.weight_on(&inside), Ok(Weight::Light));
+    let outside = machine("outside", vec![worker(), review(false)]);
+    assert_eq!(start.weight_on(&outside), Err(SkippedBy::NoMode));
+}

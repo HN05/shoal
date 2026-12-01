@@ -55,13 +55,14 @@ pub struct AgentStart {
     /// The labels of the issue or PR it starts on, as the forge gives them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
-    /// The modes its labels may select by the space they start.
+    /// The modes it may start in, by the space they start; its labels
+    /// select only among them.
     #[serde(default, skip_serializing_if = "Fit::is_any")]
     pub fit: Fit,
 }
 
-/// The spaces a mode a start's labels select must start: of `kind`, and in
-/// a repository or not as `repository` says; either where none.
+/// The spaces a start's mode must start: of `kind`, and in a repository or
+/// not as `repository` says; either where none.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Fit {
     #[serde(default, skip_serializing_if = "Option::is_none")]

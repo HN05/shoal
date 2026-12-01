@@ -2,7 +2,7 @@
 //! the mode and agent that machine's report resolves for it.
 use super::{
     SkippedBy,
-    snapshot::{AgentStart, Capacity, Launches, Machine, Mode, Request, Weight},
+    snapshot::{AgentStart, Capacity, Fit, Launches, Machine, Mode, Request, Weight},
 };
 
 /// The mode a start takes where it names none and no label selects one.
@@ -24,6 +24,15 @@ impl Chosen<'_> {
         match self {
             Self::Mode(mode) => mode.weight,
             Self::Several(_) => Weight::Heavy,
+        }
+    }
+
+    /// Whether `fit` admits it. Labels select only among the modes it
+    /// admits, so several always fit.
+    fn fits(&self, fit: Fit) -> bool {
+        match self {
+            Self::Mode(mode) => fit.admits(mode),
+            Self::Several(_) => true,
         }
     }
 
@@ -60,9 +69,10 @@ impl Request {
         }
     }
 
-    /// The weight of the mode `start` takes on `machine` of `capacity`. A
-    /// machine without the repository resolves it outside one, so the start
-    /// fits there only in a mode without one.
+    /// The weight of the mode `start` takes on `machine` of `capacity`,
+    /// which must start the space the start's arguments call for. A machine
+    /// without the repository resolves it outside one, so the start fits
+    /// there only in a mode without one.
     fn agent_weight(
         &self,
         start: &AgentStart,
@@ -71,6 +81,7 @@ impl Request {
     ) -> Result<Weight, SkippedBy> {
         let launches = capacity.launches_in(self.origin.as_deref());
         let (chosen, launches) = launched_under(start.mode_in(launches), launches, capacity);
+        let chosen = chosen.filter(|chosen| chosen.fits(start.fit));
         let in_repository = (chosen.as_ref()).map_or(self.origin.is_some(), Chosen::in_repository);
         if in_repository {
             self.repository_on(machine)?;
