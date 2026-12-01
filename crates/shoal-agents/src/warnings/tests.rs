@@ -136,3 +136,43 @@ fn a_memory_warning_names_the_stall_levels_and_holds_admission() {
         assert!(text.contains("stalls 9%"), "{text}");
     }
 }
+
+#[tokio::test]
+async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
+    let fixture = Fixture::new().await;
+    let running = |name: &'static str| {
+        let fixture = &fixture;
+        async move {
+            let chat = fixture.chat(name).await;
+            let agent = crate::agent::Agent::from("claude");
+            let tracked = (fixture.agents)
+                .track_unconnected(&name.into(), &chat, &name.into(), agent)
+                .await;
+            (chat, tracked)
+        }
+    };
+    let (coordinator, _coordinator_agent) = running("coordinator").await;
+    let (child, _child_agent) = running("child").await;
+    fixture.place_below(&child, &coordinator).await;
+    let settings = Overload::default();
+    let mut warnings = Warnings::default();
+    let now = Instant::now();
+    warnings
+        .warn(
+            &fixture.agents,
+            now,
+            Signal::Memory,
+            &memory(&settings, false),
+        )
+        .await;
+    let unread = |space| {
+        let agents = &fixture.agents;
+        async move { agents.unread_messages(space).await.unwrap() }
+    };
+    let (coordinators, childs) = (unread(&coordinator).await, unread(&child).await);
+    assert_eq!(childs.alerts.len(), 1, "{:?}", childs.alerts);
+    assert!(!childs.wakes);
+    // The coordinator reads only its own warning, at its next turn.
+    assert_eq!(coordinators.alerts.len(), 1, "{:?}", coordinators.alerts);
+    assert!(!coordinators.wakes);
+}
