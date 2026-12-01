@@ -20,8 +20,8 @@ use super::blockers;
 use crate::daemon::{Records, Removals};
 use crate::model::QueueEntry;
 use crate::model::{QueueRequest, QueuedJob, QueuedStart};
-use crate::state::QueueKind;
 use crate::state::QueueState;
+use crate::state::{BlockerKind, QueueKind};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 
@@ -57,6 +57,9 @@ pub struct QueuedRow {
     /// Whether a recorded move takes its space, which holds it until the
     /// move ends.
     pub moving: bool,
+    /// Whether it waits for a machine's claim of its pooled start, which
+    /// takes none of this machine's room until then.
+    pub pooled: bool,
 }
 
 /// The waiting rows of the queue, in order.
@@ -65,10 +68,12 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
         .prepare(
             "SELECT id,repository_id,kind,execution_id,space_id,env IS NOT NULL,automatic,job,mode,
                 agent,handle,
-                EXISTS (SELECT 1 FROM moving_spaces m WHERE m.space_id=agent_queue.space_id)
+                EXISTS (SELECT 1 FROM moving_spaces m WHERE m.space_id=agent_queue.space_id),
+                EXISTS (SELECT 1 FROM agent_queue_blockers b
+                    WHERE b.entry_id=agent_queue.id AND b.kind=?2)
              FROM agent_queue WHERE state=?1 ORDER BY seq",
         )?
-        .query_map([QueueState::Queued], |row| {
+        .query_map(params![QueueState::Queued, BlockerKind::Placement], |row| {
             Ok(QueuedRow {
                 id: row.get(0)?,
                 repository: row.get(1)?,
@@ -81,6 +86,7 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
                 mode: row.get(8)?,
                 agent: row.get(9)?,
                 moving: row.get(11)?,
+                pooled: row.get(12)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)

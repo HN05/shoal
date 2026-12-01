@@ -15,6 +15,7 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         mode: None,
         agent: "claude".into(),
         moving: false,
+        pooled: false,
     }
 }
 
@@ -25,6 +26,22 @@ fn a_launch_in_a_moving_space_waits_for_no_room() {
         QueuedRow {
             moving: true,
             ..entry("moving", QueueKind::Launch)
+        },
+    ];
+    let light = Light::default();
+    let heavy: Vec<String> = (heavy_entries(&queued, &light))
+        .map(|row| row.id.to_string())
+        .collect();
+    assert_eq!(heavy, ["launch"]);
+}
+
+#[test]
+fn a_pooled_launch_waits_for_its_claim_and_no_room() {
+    let queued = [
+        entry("launch", QueueKind::Launch),
+        QueuedRow {
+            pooled: true,
+            ..entry("pooled", QueueKind::Launch)
         },
     ];
     let light = Light::default();

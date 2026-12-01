@@ -94,13 +94,14 @@ impl Agents {
 
 /// The entries among `queued` that start a heavy agent, which `light`
 /// tells from the light ones, leaving out those of a space that moves,
-/// which wait for the move rather than for room.
+/// which wait for the move rather than for room, and pooled starts, which
+/// wait for a claim.
 fn heavy_entries<'a>(
     queued: &'a [QueuedRow],
     light: &'a Light,
 ) -> impl Iterator<Item = &'a QueuedRow> {
     (queued.iter())
-        .filter(|row| row.kind != QueueKind::Job && !row.moving)
+        .filter(|row| row.kind != QueueKind::Job && !row.moving && !row.pooled)
         .filter(|row| {
             !light.entry(
                 row.execution.as_ref(),
