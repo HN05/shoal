@@ -169,6 +169,12 @@ async fn push_target_reads(create: Create) {
         &["config", "--add", push, "refs/heads/pr-7:refs/heads/main"],
     );
     assert_eq!(read("pr-7").await, target("pr-7", "main"));
+    // A short name stands for a branch, as Git reads it.
+    git(
+        &repo,
+        &["config", "remote.origin.push", "topic:review-topic"],
+    );
+    assert_eq!(read("topic").await, target("origin", "review-topic"));
     // A glob maps what its `*` matched; a ref outside `refs/heads/` keeps
     // the branch's own name.
     git(

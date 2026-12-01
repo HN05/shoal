@@ -274,7 +274,7 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
     let source = super::local_ref(branch);
     let refspecs = config_values(repo, &format!("remote.{remote}.push")).await?;
     let mapped = (refspecs.iter())
-        .filter_map(|refspec| mapped(refspec, &source))
+        .filter_map(|refspec| mapped(&qualified_push_refspec(refspec), &source))
         .find_map(|destination| super::strip_local(&destination).map(BranchName::from));
     Ok(PushTarget {
         remote,
@@ -282,8 +282,27 @@ pub async fn push_target(repo: &Path, branch: &BranchName) -> Result<PushTarget>
     })
 }
 
-/// Each remote's push refspec whose source is the local `branch` exactly,
-/// as its key and value.
+/// `refspec`, a push refspec, with a short source or destination read as a
+/// branch, as Git reads a branch's: `topic:review` as
+/// `refs/heads/topic:refs/heads/review`.
+pub(crate) fn qualified_push_refspec(refspec: &str) -> String {
+    let (force, rest) = match refspec.strip_prefix('+') {
+        Some(rest) => ("+", rest),
+        None => ("", refspec),
+    };
+    let Some((source, destination)) = rest.split_once(':') else {
+        return refspec.to_owned();
+    };
+    let full = |name: &str| match name {
+        "" | "HEAD" => name.to_owned(),
+        name if name.starts_with("refs/") => name.to_owned(),
+        name => super::local_ref(&BranchName::from(name)),
+    };
+    format!("{force}{}:{}", full(source), full(destination))
+}
+
+/// Each remote's push refspec whose source is the local `branch`, as its
+/// key and value as configured.
 pub(crate) async fn push_refspecs_of(
     repo: &Path,
     branch: &BranchName,
@@ -297,7 +316,8 @@ pub(crate) async fn push_refspecs_of(
     Ok((listed.split('\0'))
         .filter_map(|entry| entry.split_once('\n'))
         .filter(|(_, refspec)| {
-            refspec
+            let qualified = qualified_push_refspec(refspec);
+            qualified
                 .trim_start_matches('+')
                 .split_once(':')
                 .map(|(from, _)| from)

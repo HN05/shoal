@@ -233,9 +233,12 @@ pub async fn settle_push_refspecs(
 
 /// Map `to` wherever a push refspec maps `from` and none maps `to` yet.
 async fn add_push_refspecs(repo: &Path, from: &BranchName, to: &BranchName) -> Result<()> {
-    let present = git::push_refspecs_of(repo, to).await?;
+    let present: Vec<(String, String)> = (git::push_refspecs_of(repo, to).await?.into_iter())
+        .map(|(key, refspec)| (key, git::qualified_push_refspec(&refspec)))
+        .collect();
     for (key, refspec) in git::push_refspecs_of(repo, from).await? {
-        let moved = refspec.replacen(&git::local_ref(from), &git::local_ref(to), 1);
+        let qualified = git::qualified_push_refspec(&refspec);
+        let moved = qualified.replacen(&git::local_ref(from), &git::local_ref(to), 1);
         if !present.contains(&(key.clone(), moved.clone())) {
             git::run_isolated(repo, &["config", "--add", &key, &moved]).await?;
         }

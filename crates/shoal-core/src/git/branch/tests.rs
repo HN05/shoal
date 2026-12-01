@@ -93,3 +93,21 @@ fn branch_names_are_those_git_accepts() {
 fn a_new_branch_may_take_the_name_head() {
     check_branch_name("HEAD").unwrap();
 }
+
+#[tokio::test]
+async fn a_rename_moves_a_short_push_refspec_to_the_new_name() -> anyhow::Result<()> {
+    use crate::test_support::{git, repository};
+    let root = tempfile::tempdir()?;
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["branch", "topic"]);
+    git(
+        &repo,
+        &["config", "remote.origin.push", "topic:review-topic"],
+    );
+    super::rename(&repo, &"topic".into(), &"fix".into()).await?;
+    let target = crate::git::push_target(&repo, &"fix".into()).await?;
+    assert_eq!(target.branch.as_str(), "review-topic");
+    let refspecs = git(&repo, &["config", "--get-all", "remote.origin.push"]);
+    assert_eq!(refspecs.trim(), "refs/heads/fix:refs/heads/review-topic");
+    Ok(())
+}
