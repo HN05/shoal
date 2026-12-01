@@ -32,7 +32,7 @@ struct Version {
 }
 
 impl Coordination {
-    /// The references `code` names for `caller`, or the user without one,
+    /// The references `code` names for `caller`, the user at space 0 too,
     /// each in the worktree of a space its scope reaches, with the version
     /// of its file written into the repository.
     pub(crate) async fn new_code(
@@ -61,9 +61,6 @@ impl Coordination {
         caller: &Caller,
         id: &SpaceId,
     ) -> Result<bool> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(true);
-        };
         if self.reaches(daemon, caller, id).await? {
             return Ok(true);
         }

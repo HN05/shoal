@@ -141,9 +141,8 @@ impl Coordination {
             }
             Route::All { caller, repository } => {
                 let below = self.reach_root(caller).await?;
-                let own = caller.scoped().map(|caller| &caller.space_id);
                 let spaces = self
-                    .agents_within(daemon, repository, below.as_ref(), own)
+                    .agents_within(daemon, repository, below.as_ref(), Some(&caller.space_id))
                     .await?;
                 Ok(Recipients::Spaces(spaces))
             }

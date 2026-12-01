@@ -4,17 +4,14 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 
-use super::{Caller, Requester};
+use super::Caller;
 use crate::{model::Space, store};
 
 impl Coordination {
     /// The space whose subtree `caller`'s scope reaches; none when it
-    /// reaches every space, as the user's and a chat's without a repository
+    /// reaches every space, as space 0's and a chat's without a repository
     /// do.
     pub async fn reach_root(&self, caller: &Caller) -> Result<Option<SpaceId>> {
-        let Some(caller) = caller.scoped().filter(|_| !caller.reaches_every_space()) else {
-            return Ok(None);
-        };
         if let Some(vouched) = &caller.vouched {
             return Ok((!vouched.everywhere).then(|| caller.space_id.clone()));
         }

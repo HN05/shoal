@@ -26,14 +26,12 @@ impl Coordination {
             let Some(workspace) = Workspace::innermost(&workspaces, &path) else {
                 continue;
             };
-            if let Some(caller) = caller.scoped() {
-                ensure!(
-                    self.reaches(daemon, caller, &workspace.id).await?,
-                    "{} is in workspace {}, which your scope does not reach",
-                    path.display(),
-                    workspace.name
-                );
-            }
+            ensure!(
+                self.reaches(daemon, caller, &workspace.id).await?,
+                "{} is in workspace {}, which your scope does not reach",
+                path.display(),
+                workspace.name
+            );
             let relative = code::relative(&code::canonical(&workspace.path), &path)?;
             edited.push((workspace.id.clone(), relative));
         }

@@ -154,8 +154,8 @@ impl Coordination {
     }
 
     /// Refuse the permissions `given` sets where `caller` does not hold them
-    /// for an action in the registered repository `repository`: a scoped
-    /// process gives only what its own space holds, the user any.
+    /// for an action in the registered repository `repository`: a caller
+    /// gives only what its own space holds.
     pub async fn ensure_caller_holds(
         &self,
         daemon: &dyn Daemon,
@@ -163,16 +163,14 @@ impl Coordination {
         given: &PermissionsConfig,
         repository: Option<&RepositoryId>,
     ) -> Result<()> {
-        match caller.scoped() {
-            Some(caller) if !given.is_empty() => {
-                given.ensure_held(&self.caller_permissions(daemon, caller, repository).await?)
-            }
-            _ => Ok(()),
+        if given.is_empty() {
+            return Ok(());
         }
+        given.ensure_held(&self.caller_permissions(daemon, caller, repository).await?)
     }
 
-    /// Refuse `change` to the permissions of `space`'s agent where the
-    /// scoped process `giver` does not hold a value it sets, or the value a
+    /// Refuse `change` to the permissions of `space`'s agent where
+    /// `giver` does not hold a value it sets, or the value a
     /// key it drops falls back to: the space's without what its agent was
     /// given.
     pub async fn ensure_change_held(
@@ -183,9 +181,6 @@ impl Coordination {
         change: &PermissionChange,
         repository: Option<&RepositoryId>,
     ) -> Result<()> {
-        let Some(giver) = giver.scoped() else {
-            return Ok(());
-        };
         let held = self.caller_permissions(daemon, giver, repository).await?;
         let mode = recorded_agent(space).map(|(mode, _)| (mode, PermissionsConfig::default()));
         let fallback = (self.permissions_below_parent(
@@ -199,8 +194,8 @@ impl Coordination {
         change.ensure_held(&fallback, &held)
     }
 
-    /// Refuse an agent in `mode` of the space `space` names that the scoped
-    /// process `giver` queues or registers with `given`, which replaces what
+    /// Refuse an agent in `mode` of the space `space` names that `giver`
+    /// queues or registers with `given`, which replaces what
     /// the space recorded, where it changes that as
     /// [`Self::ensure_change_held`] refuses a change, with the fallback of
     /// each key it drops in that agent's mode.
@@ -212,9 +207,6 @@ impl Coordination {
         mode: &crate::config::modes::ModeName,
         given: &PermissionsConfig,
     ) -> Result<()> {
-        if giver.scoped().is_none() {
-            return Ok(());
-        }
         let mut space = daemon.spaces().space(space).await?;
         space.mode = Some(mode.clone());
         let change = PermissionChange::between(&space.narrowing, given);

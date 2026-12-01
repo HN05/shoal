@@ -2,6 +2,7 @@
 //! scope allows.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, ensure};
+use rusqlite::OptionalExtension;
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -83,16 +84,14 @@ impl Coordination {
     }
 
     /// The repositories `caller` may see: its own space's, or all of them
-    /// for an unscoped caller and a chat without a repository.
+    /// for space 0 and a chat without a repository.
     pub async fn visible_repositories(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
     ) -> Result<Vec<Repository>> {
         let mut repositories = daemon.repositories().repositories().await?;
-        if let Some(caller) = caller.scoped()
-            && let Some(own) = self.caller_repository(daemon, caller).await?
-        {
+        if let Some(own) = self.caller_repository(caller).await? {
             repositories.retain(|repository| repository.id == own);
         }
         Ok(repositories)
@@ -110,9 +109,7 @@ impl Coordination {
         let Some(mut view) = daemon.hub().repositories_view().await? else {
             return Ok(None);
         };
-        if let Some(caller) = caller.scoped()
-            && let Some(own) = self.caller_repository(daemon, caller).await?
-        {
+        if let Some(own) = self.caller_repository(caller).await? {
             let own = daemon.repositories().repository(own.into()).await?;
             let origin = shoal_core::repository::identity(&own.source).await?;
             (view.directory.repositories)
@@ -121,15 +118,22 @@ impl Coordination {
         Ok(Some(view))
     }
 
-    /// The repository of the caller's own space; none for a chat without
-    /// one.
-    pub async fn caller_repository(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-    ) -> Result<Option<RepositoryId>> {
-        let space = daemon.spaces().space_by_id(&caller.space_id).await?;
-        Ok(space.repository_id.as_ref().cloned())
+    /// The repository of the caller's own space, one of this machine's;
+    /// none for space 0 and a chat without one.
+    pub async fn caller_repository(&self, caller: &Caller) -> Result<Option<RepositoryId>> {
+        let id = caller.space_id.clone();
+        let recorded = (self.store)
+            .read(move |db| {
+                Ok(db
+                    .query_row(
+                        "SELECT repository_id FROM spaces WHERE id=?1",
+                        [id],
+                        |row| row.get(0),
+                    )
+                    .optional()?)
+            })
+            .await?;
+        recorded.with_context(|| format!("no recorded space: {}", caller.space_id))
     }
 
     /// The spaces `target` finds among those `caller` sees.
@@ -302,32 +306,27 @@ impl Coordination {
     }
 
     /// The `agents` `caller` may restart: those of the spaces its scope
-    /// reaches but its own, or all of them for an unscoped caller.
+    /// reaches but its own.
     pub async fn visible_agents(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         mut agents: Vec<RunningAgent>,
     ) -> Result<Vec<RunningAgent>> {
-        if let Some(caller) = caller.scoped() {
-            let below = self.below_in_reach(daemon, caller).await?;
-            agents.retain(|agent| below(&agent.space_id));
-        }
+        let below = self.below_in_reach(daemon, caller).await?;
+        agents.retain(|agent| below(&agent.space_id));
         Ok(agents)
     }
 
-    /// The `spaces` `caller` may stop: those its scope reaches but its own,
-    /// or all of them for an unscoped caller.
+    /// The `spaces` `caller` may stop: those its scope reaches but its own.
     pub async fn spaces_below(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         mut spaces: Vec<Space>,
     ) -> Result<Vec<Space>> {
-        if let Some(caller) = caller.scoped() {
-            let below = self.below_in_reach(daemon, caller).await?;
-            spaces.retain(|space| below(&space.id));
-        }
+        let below = self.below_in_reach(daemon, caller).await?;
+        spaces.retain(|space| below(&space.id));
         Ok(spaces)
     }
 
@@ -362,9 +361,6 @@ impl Coordination {
         caller: &Caller,
     ) -> Result<Vec<QueueEntry>> {
         let mut entries = daemon.queue().queue_entries().await?;
-        let Some(caller) = caller.scoped() else {
-            return Ok(entries);
-        };
         entries.retain(|entry| entry.space() != Some(&caller.space_id));
         let Some(reached) = self.reached_spaces(daemon, caller).await? else {
             return Ok(entries);
@@ -516,7 +512,7 @@ impl Coordination {
             .repository(repository.clone())
             .await?
             .id;
-        let own = self.caller_repository(daemon, caller).await?;
+        let own = self.caller_repository(caller).await?;
         ensure!(own.is_none_or(|own| own == selected), "{refusal}");
         Ok(selected.into())
     }

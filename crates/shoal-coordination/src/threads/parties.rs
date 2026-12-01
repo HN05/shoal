@@ -22,13 +22,14 @@ impl Coordination {
         caller: &Caller,
         number: ThreadNumber,
     ) -> Result<ItemNumber> {
-        let own = match (number, caller.scoped()) {
-            (ThreadNumber::Own(_), Some(caller)) => daemon
+        // Space 0, the user's, numbers no threads of its own.
+        let own = match number {
+            ThreadNumber::Own(_) => daemon
                 .spaces()
                 .find_space(&caller.space_id)
                 .await?
                 .map(|space| space.number),
-            _ => None,
+            ThreadNumber::Full(_) => None,
         };
         number.resolve(own)
     }
@@ -53,20 +54,16 @@ impl Coordination {
         Ok(thread)
     }
 
-    /// Whether `caller` reads `thread`: the user reads every thread, and a
-    /// space those that a space its scope reaches took part in, as the
-    /// space it is numbered in, its opener or holder, now or earlier,
-    /// except a pending review's comment, which only its writer's side
-    /// reads.
+    /// Whether `caller` reads `thread`: those that a space its scope
+    /// reaches took part in, as the space it is numbered in, its opener or
+    /// holder, now or earlier, except a pending review's comment, which
+    /// only its writer's side reads.
     pub(super) async fn reads(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         thread: &Thread,
     ) -> Result<bool> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(true);
-        };
         if thread.held {
             return self.reads_held(daemon, caller, thread).await;
         }
@@ -113,10 +110,12 @@ impl Coordination {
         caller: &Caller,
         thread: &Thread,
     ) -> Result<bool> {
-        match (caller.scoped(), thread.held, thread.opener_id()) {
-            (None, _, _) | (_, false, _) => Ok(true),
-            (Some(caller), true, Some(writer)) => self.reaches(daemon, caller, writer).await,
-            (Some(_), true, None) => Ok(false),
+        match (thread.held, thread.opener_id()) {
+            (false, _) => Ok(true),
+            (true, Some(writer)) => self.reaches(daemon, caller, writer).await,
+            // The user or Shoal writes it, whose comments the user alone
+            // reads.
+            (true, None) => Ok(caller.reaches_every_space()),
         }
     }
 
@@ -132,21 +131,14 @@ impl Coordination {
         caller: &Caller,
         thread: &Thread,
     ) -> Result<Option<Side>> {
-        let Some(caller) = caller.scoped() else {
-            return match thread.opener {
-                Sender::User => Ok(Some(Side::Opener)),
-                Sender::Space | Sender::Shoal => {
-                    ensure_reached(thread)?;
-                    Ok(Some(Side::Holder))
-                }
-            };
-        };
-        if thread.opener_id() == Some(&caller.space_id) {
+        if thread.opened_by(&caller.space_id) {
             return Ok(Some(Side::Opener));
         }
-        if let Holder::Space(holder) = &thread.holder
-            && self.reaches(daemon, caller, &holder.id).await?
-        {
+        let reaches_holder = match &thread.holder {
+            Holder::Space(holder) => self.reaches(daemon, caller, &holder.id).await?,
+            Holder::User => false,
+        };
+        if holds(caller, thread) || reaches_holder {
             ensure_reached(thread)?;
             return Ok(Some(Side::Holder));
         }
@@ -165,7 +157,7 @@ impl Coordination {
         caller: &Caller,
         thread: &Thread,
     ) -> Result<Option<Side>> {
-        if let Some(answered) = caller.scoped().and_then(|caller| caller.access.answer()) {
+        if let Some(answered) = caller.access.answer() {
             ensure!(
                 answered == thread.id && thread.opener == Sender::Shoal,
                 "an answer run posts only in the thread it answers"
@@ -176,10 +168,7 @@ impl Coordination {
         if current == Some(Side::Opener) || holds(caller, thread) {
             return Ok(current);
         }
-        let (id, space) = (
-            thread.id,
-            caller.scoped().map(|caller| caller.space_id.clone()),
-        );
+        let (id, space) = (thread.id, caller.space_id.clone().unless_root());
         let earlier = (self.store)
             .read(move |db| records::earlier_side(db, id, space.as_ref()))
             .await?;
@@ -266,14 +255,10 @@ impl Coordination {
     }
 }
 
-/// Whether `caller`, or the user without one, is the holder of `thread`
-/// itself, rather than a space above it.
+/// Whether `caller`'s space is the holder of `thread` itself, rather than
+/// a space above it.
 fn holds(caller: &Caller, thread: &Thread) -> bool {
-    match (caller.scoped(), &thread.holder) {
-        (None, Holder::User) => true,
-        (Some(caller), Holder::Space(holder)) => holder.id == caller.space_id,
-        (None, Holder::Space(_)) | (Some(_), Holder::User) => false,
-    }
+    thread.holder.is(&caller.space_id)
 }
 
 /// Refuse the holder's side of `thread` while it holds its posts, as a

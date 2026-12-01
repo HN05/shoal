@@ -65,21 +65,22 @@ impl Coordination {
             "a review thread joins a pending review: start one with shoal review start <space>, \
              then open threads towards that space without --kind"
         );
-        let opened = match (caller.scoped(), to) {
+        // The user's space 0 numbers no threads of its own.
+        let opened = match (caller.space_id.clone().unless_root(), to) {
             // Numbered in the space it is opened with, on that space's
             // machine, which takes a request for a space this one lacks.
             (None, Some(to)) => {
                 let target = ThreadSpace::of(&daemon.spaces().space(to).await?);
-                Opened::by(Caller::user(), target.id.clone(), Some(target))
+                Opened::by(caller, target.id.clone(), Some(target))
             }
             (None, None) => bail!("the user opens a thread with a space; name it with --space"),
             // Numbered in the opener's space here, and held by a space here
             // or on another machine, unless it comments the opener's review
             // kept there.
-            (Some(caller), Some(to)) => {
+            (Some(own), Some(to)) => {
                 let located = daemon.spaces().space_anywhere(to).await?;
                 ensure!(
-                    *located.id() != caller.space_id,
+                    *located.id() != own,
                     "a space opens a thread with another space"
                 );
                 if kind.is_none()
@@ -89,11 +90,11 @@ impl Coordination {
                     return Ok(thread);
                 }
                 let target = ThreadSpace::located(located);
-                Opened::by(caller, caller.space_id.clone(), Some(target))
+                Opened::by(caller, own, Some(target))
             }
-            (Some(caller), None) => {
-                let holder = self.coordinator_of(daemon, &caller.space_id).await?;
-                Opened::by(caller, caller.space_id.clone(), holder)
+            (Some(own), None) => {
+                let holder = self.coordinator_of(daemon, &own).await?;
+                Opened::by(caller, own, holder)
             }
         };
         let opened = Opened { kind, ..opened };
@@ -283,14 +284,12 @@ struct Opened {
 }
 
 impl Opened {
-    /// A question `caller` opens, the user without one, numbered in the
-    /// space `space_id` and held by `holder`.
+    /// A question `caller` opens, numbered in the space `space_id` and held
+    /// by `holder`.
     fn by(caller: &Caller, space_id: SpaceId, holder: Option<ThreadSpace>) -> Self {
         Self {
             kind: None,
-            opener: caller
-                .scoped()
-                .map(|caller| ThreadSpace::here(caller.space_id.clone())),
+            opener: (caller.space_id.clone().unless_root()).map(ThreadSpace::here),
             space_id,
             holder,
             only_comment: false,

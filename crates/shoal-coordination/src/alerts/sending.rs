@@ -5,7 +5,11 @@ use rusqlite::params;
 use shoal_store::Write;
 
 use super::{About, Alert, NewAlert, Reader, Recipients, Route, Sender, Sent};
-use crate::{model::Space, repository::Selector, scope::Caller};
+use crate::{
+    model::Space,
+    repository::Selector,
+    scope::{Caller, Requester},
+};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::{
@@ -37,9 +41,10 @@ impl Coordination {
     ) -> Result<Sent> {
         match to {
             AlertTarget::Up => {
-                let caller = caller
-                    .scoped()
-                    .context("the user has no space above; name a space to send to")?;
+                ensure!(
+                    caller.has_space_above(),
+                    "the user has no space above; name a space to send to"
+                );
                 self.send_up(daemon, caller, message, attachments).await
             }
             AlertTarget::Space { space } => {
@@ -204,11 +209,11 @@ impl Coordination {
             }
             outcome(&mut sent.reached, reader, queued.map(drop)).space(&space);
         }
-        if let Some(caller) = caller.scoped()
+        if let Some(id) = caller.space_id.clone().unless_root()
             && !sent.alerts.is_empty()
         {
-            let (id, alerts) = (&caller.space_id, sent.alerts.clone());
-            crate::events::record_alert(&self.store, id, message, alerts).await;
+            let alerts = sent.alerts.clone();
+            crate::events::record_alert(&self.store, &id, message, alerts).await;
         }
         Ok(sent)
     }
@@ -279,20 +284,20 @@ impl Coordination {
     /// else the user. A caller another machine vouches for names its space
     /// by its ID alone, since this machine does not keep that space.
     pub async fn sender(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<(Sender, About)> {
-        let Some(caller) = caller.scoped() else {
+        let Some(id) = caller.space_id.clone().unless_root() else {
             return Ok((Sender::User, About::default()));
         };
-        let about = match daemon.spaces().find_space(&caller.space_id).await? {
+        let about = match daemon.spaces().find_space(&id).await? {
             Some(space) => About::space(&space.name, &space.id),
             None => About {
-                id: Some(caller.space_id.clone()),
+                id: Some(id),
                 ..About::default()
             },
         };
         Ok((Sender::Space, about))
     }
 
-    /// Delete the unread alert `id` that `caller`, or the user without one,
+    /// Delete the unread alert `id` that `caller`, the user at space 0,
     /// sent: the one a list `shown` it as when it names one, else the one
     /// to the space `recipient` names when it names one. A read alert
     /// stays; a correction follows it.
@@ -334,7 +339,7 @@ impl Coordination {
         let withdrawn = Withdrawn {
             id,
             seq: Some(shown.seq),
-            sender: caller.scoped().map(|caller| caller.space_id.clone()),
+            sender: caller.space_id.clone().unless_root(),
             recipient: shown.space,
         };
         self.store.write(move |tx| withdrawn.delete(tx)).await
@@ -363,7 +368,7 @@ impl Coordination {
         let withdrawn = Withdrawn {
             id,
             seq: None,
-            sender: caller.scoped().map(|caller| caller.space_id.clone()),
+            sender: caller.space_id.clone().unless_root(),
             recipient,
         };
         self.store.write(move |tx| withdrawn.delete(tx)).await

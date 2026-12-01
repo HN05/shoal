@@ -361,10 +361,12 @@ impl Coordination {
         side: Option<Side>,
         seen: &Holder,
     ) -> Result<Poster> {
-        let (sender, space) = match caller.scoped() {
-            Some(caller) if caller.access.answer().is_some() => (Sender::Shoal, None),
-            Some(caller) => (Sender::Space, Some(self.speaker(daemon, caller).await?)),
-            None => (Sender::User, None),
+        let (sender, space) = match Sender::of_party(&caller.space_id) {
+            _ if caller.access.answer().is_some() => (Sender::Shoal, None),
+            Sender::User => (Sender::User, None),
+            Sender::Space | Sender::Shoal => {
+                (Sender::Space, Some(self.speaker(daemon, caller).await?))
+            }
         };
         Ok(Poster {
             side,

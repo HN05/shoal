@@ -45,9 +45,6 @@ impl Coordination {
         caller: &Caller,
         actions: Vec<Action>,
     ) -> Result<()> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(());
-        };
         let mut undecided = None;
         for action in actions.iter().cloned() {
             match self.check_action(daemon, caller, action).await {
@@ -156,12 +153,9 @@ impl Coordination {
     ) -> Result<Option<ScopeToken>> {
         let key = action.key;
         Ok(
-            match (
-                caller.scoped(),
-                self.take_action(daemon, caller, action, Use::Take).await?,
-            ) {
-                (Some(caller), Taken::Approved) => Some(self.grants.issue(caller, key)),
-                _ => None,
+            match self.take_action(daemon, caller, action, Use::Take).await? {
+                Taken::Approved => Some(self.grants.issue(caller, key)),
+                Taken::AtOnce => None,
             },
         )
     }
@@ -223,9 +217,6 @@ impl Coordination {
         action: Action,
         using: Use,
     ) -> Result<Taken> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(Taken::AtOnce);
-        };
         let permissions = self
             .caller_permissions(daemon, caller, action.repository.as_ref())
             .await?;
@@ -300,7 +291,7 @@ enum Use {
 
 /// How a caller took an action.
 enum Taken {
-    /// Its permission let it, or no permission applies to the user.
+    /// Its permission let it.
     AtOnce,
     /// A decision approved the request it made.
     Approved,

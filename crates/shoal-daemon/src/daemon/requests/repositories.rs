@@ -221,12 +221,7 @@ async fn administered_repository(
         RepositoryMethod::KeptBranches { repository } => {
             let named = match repository.as_deref() {
                 Some(named) => Some(own(&named.into()).await?),
-                None => {
-                    manager
-                        .coordination
-                        .caller_repository(manager, caller)
-                        .await?
-                }
+                None => manager.coordination.caller_repository(caller).await?,
             };
             *repository = named.as_ref().map(ToString::to_string);
             named

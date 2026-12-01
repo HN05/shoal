@@ -134,17 +134,15 @@ impl Coordination {
                 Some(space) => spaces.entry(space).or_default().push(marked),
             }
         }
-        if let Some(caller) = caller.scoped() {
-            if !users.is_empty() || !elsewhere.is_empty() {
-                self.authorize_action(daemon, caller, users_alerts())
-                    .await?;
-            }
-            for space in spaces.keys() {
-                ensure!(
-                    self.reaches(daemon, caller, space).await?,
-                    "scoped processes read only the alerts of their own space and those below it"
-                );
-            }
+        if !users.is_empty() || !elsewhere.is_empty() {
+            self.authorize_action(daemon, caller, users_alerts())
+                .await?;
+        }
+        for space in spaces.keys() {
+            ensure!(
+                self.reaches(daemon, caller, space).await?,
+                "scoped processes read only the alerts of their own space and those below it"
+            );
         }
         if !users.is_empty() {
             self.notifications.mark_read(users).await?;

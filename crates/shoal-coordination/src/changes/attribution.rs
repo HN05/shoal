@@ -152,26 +152,24 @@ impl Coordination {
         space: Option<&SpaceSelector>,
         numbers: &[ChangeNumber],
     ) -> Result<Vec<(SpaceId, u32)>> {
-        let own = match (space, caller.scoped()) {
-            (Some(selector), _) => Some(daemon.spaces().space(selector).await?.number),
-            (None, Some(caller)) => daemon
+        // Space 0, the user's, numbers no changes of its own.
+        let own = match space {
+            Some(selector) => Some(daemon.spaces().space(selector).await?.number),
+            None => daemon
                 .spaces()
                 .find_space(&caller.space_id)
                 .await?
                 .map(|space| space.number),
-            (None, None) => None,
         };
         let mut named = Vec::new();
         for number in numbers {
             let (space, number) = number.resolve(own)?;
             let space = daemon.spaces().space(&SpaceSelector::Number(space)).await?;
-            if let Some(caller) = caller.scoped() {
-                ensure!(
-                    self.reaches(daemon, caller, &space.id).await?,
-                    "change {number} is in {}, which your scope does not reach",
-                    space.name
-                );
-            }
+            ensure!(
+                self.reaches(daemon, caller, &space.id).await?,
+                "change {number} is in {}, which your scope does not reach",
+                space.name
+            );
             named.push((space.id, number));
         }
         Ok(named)

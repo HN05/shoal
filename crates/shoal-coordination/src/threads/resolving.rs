@@ -44,9 +44,9 @@ impl Coordination {
                     .await?,
             ),
         };
-        let by = match caller.scoped() {
-            Some(caller) => self.speaker(daemon, caller).await?.label(),
-            None => "the user".to_owned(),
+        let by = match Sender::of_party(&caller.space_id) {
+            Sender::User => "the user".to_owned(),
+            Sender::Space | Sender::Shoal => self.speaker(daemon, caller).await?.label(),
         };
         let outcome = resolution.as_ref().map(|resolution| &resolution.outcome);
         let kept = match super::findings::is_finding(&thread) {
@@ -128,11 +128,8 @@ impl Coordination {
         let outcome = Outcome::new(thread.kind, kind, of, reason, issue)?;
         Ok(Resolution {
             outcome,
-            by: match caller.scoped() {
-                Some(_) => Sender::Space,
-                None => Sender::User,
-            },
-            by_space: caller.scoped().map(|caller| caller.space_id.clone()),
+            by: Sender::of_party(&caller.space_id),
+            by_space: caller.space_id.clone().unless_root(),
             resolved_at: crate::time::UnixTime::now(),
         })
     }

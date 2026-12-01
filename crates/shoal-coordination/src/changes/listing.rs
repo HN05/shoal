@@ -16,7 +16,7 @@ enum Source {
 }
 
 impl Coordination {
-    /// The changes `filter` keeps for `caller`, or the user without one,
+    /// The changes `filter` keeps for `caller`, the user at space 0 too,
     /// followed to where their code is now.
     pub async fn changes(
         &self,
@@ -61,10 +61,11 @@ impl Coordination {
         filter: ChangeFilter,
     ) -> Result<Source> {
         let Some(number) = filter.thread else {
-            let space = match (filter.space, caller.scoped()) {
-                (Some(selector), _) => daemon.spaces().space(&selector).await?.id,
-                (None, Some(caller)) => caller.space_id.clone(),
-                (None, None) => anyhow::bail!("name the space whose changes to read"),
+            let space = match filter.space {
+                Some(selector) => daemon.spaces().space(&selector).await?.id,
+                // Space 0, the user's, records no changes of its own.
+                None => (caller.space_id.clone().unless_root())
+                    .context("name the space whose changes to read")?,
             };
             return Ok(Source::Space(space));
         };

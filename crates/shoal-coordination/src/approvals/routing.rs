@@ -18,7 +18,7 @@ use crate::{
     events::{self, EventKind},
     item_numbers::ItemNumber,
     log,
-    scope::Caller,
+    scope::{Caller, Requester},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -129,9 +129,7 @@ async fn acting_space(
     caller: &Caller,
     selector: &SpaceSelector,
 ) -> Result<(SpaceId, String)> {
-    if let Some(caller) = caller.scoped()
-        && caller.names_vouched_own(selector)
-    {
+    if caller.names_vouched_own(selector) {
         return Ok((caller.space_id.clone(), caller.space_id.to_string()));
     }
     let space = daemon.spaces().space(selector).await?;
@@ -236,22 +234,18 @@ impl Coordination {
         details: proposals::ProposalDecision,
         env: Option<std::collections::BTreeMap<String, String>>,
     ) -> Result<ApprovalRequest> {
+        if caller.decides_every_request() {
+            return (self.decide_approval(daemon, number, approve, shown, details, env)).await;
+        }
         let request = self.show_approval(number).await?;
-        match caller.scoped() {
-            Some(caller) if self.decides_as_user(daemon, caller, &request).await? => {
-                let needed = needed(&request, approve, &details);
-                (self.ensure_permitted(daemon, caller, &request, &needed)).await?;
-                self.decide_approval(daemon, number, approve, shown, details, None)
-                    .await
-            }
-            Some(caller) => {
-                self.decide_routed_approval(daemon, caller, number, approve, shown, details)
-                    .await
-            }
-            None => {
-                self.decide_approval(daemon, number, approve, shown, details, env)
-                    .await
-            }
+        if self.decides_as_user(daemon, caller, &request).await? {
+            let needed = needed(&request, approve, &details);
+            (self.ensure_permitted(daemon, caller, &request, &needed)).await?;
+            self.decide_approval(daemon, number, approve, shown, details, None)
+                .await
+        } else {
+            self.decide_routed_approval(daemon, caller, number, approve, shown, details)
+                .await
         }
     }
 
