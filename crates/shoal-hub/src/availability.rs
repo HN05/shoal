@@ -259,7 +259,7 @@ impl Hub {
                 self.describe(calls, description.clone()).await?;
                 anyhow::Ok(description)
             };
-            let description = match described.await {
+            let description = match slow_record::pass("hub description", described).await {
                 Ok(description) => description,
                 Err(error) => {
                     log!("hub: could not describe this machine to the hub: {error:#}");

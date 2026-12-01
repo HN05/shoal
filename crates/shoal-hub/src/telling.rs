@@ -2,6 +2,7 @@
 use anyhow::{Context as _, Result};
 use rusqlite::Connection;
 use rusqlite::{OptionalExtension as _, params};
+use shoal_daemon_base::slow_record;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -135,7 +136,7 @@ impl Hub {
     /// for as long as the link lasts.
     pub(super) async fn keep_sending_outbox(&self, calls: &Calls) -> std::convert::Infallible {
         loop {
-            self.send_outbox(calls).await;
+            slow_record::pass("hub outbox", self.send_outbox(calls)).await;
             // A lost wake, at worst, waits for the next look.
             tokio::select! {
                 () = self.outbox.notified() => {}

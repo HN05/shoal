@@ -1,4 +1,5 @@
 //! What a hub's machines share, item by item, of each [`Kind`].
+use shoal_daemon_base::slow_record;
 use std::{
     collections::BTreeMap,
     convert::Infallible,
@@ -226,7 +227,8 @@ impl Hub {
         let mut reloaded = self.config.watch();
         let mut knows = false;
         loop {
-            match self.share_round::<S>(daemon, hub, knows).await {
+            match slow_record::pass("hub sharing", self.share_round::<S>(daemon, hub, knows)).await
+            {
                 // Items the hub has none of go at once.
                 Ok(()) if !knows => {
                     knows = true;

@@ -2,6 +2,7 @@
 //! space that changed while the machine is intermittent, at once while it
 //! is at risk.
 use rusqlite::Connection;
+use shoal_daemon_base::slow_record;
 use shoal_store::Write;
 use std::{collections::HashMap, convert::Infallible, time::Duration};
 
@@ -77,15 +78,20 @@ impl Hub {
                 wakes.release();
                 continue;
             }
-            let resynced =
-                synced != Some(changes) && self.forget_packages_the_hub_lacks(calls).await;
+            let resynced = synced != Some(changes)
+                && slow_record::pass(
+                    "hub package resync",
+                    self.forget_packages_the_hub_lacks(calls),
+                )
+                .await;
             if resynced {
                 synced = Some(changes);
             }
             let at_risk = self.at_risk();
             let every_space = wakes.every_space(woke, at_risk, Instant::now()) || resynced;
             let looked = (every_space, !at_risk);
-            let found = (self.package_changed(daemon, calls, looked, &mut turns)).await;
+            let changed = self.package_changed(daemon, calls, looked, &mut turns);
+            let found = slow_record::pass("hub packages", changed).await;
             wakes.held_back(found.map(|wait| Instant::now() + wait), every_space);
         }
     }

@@ -1,4 +1,5 @@
 //! How each machine follows the other machines' alerts to the user.
+use shoal_daemon_base::slow_record;
 use std::sync::Arc;
 
 use anyhow::{Result, anyhow, bail};
@@ -35,7 +36,8 @@ impl Hub {
         let incoming = calls.stream(|stream| Call::FollowAlerts { stream }).await?;
         let mut lines = Lines::new(incoming);
         while let Some(copies) = lines.next().await? {
-            self.notifications.take_copies(copies).await?;
+            let taken = self.notifications.take_copies(copies);
+            slow_record::pass("hub alert copies", taken).await?;
         }
         bail!("the hub ended the stream of the other machines' alerts")
     }

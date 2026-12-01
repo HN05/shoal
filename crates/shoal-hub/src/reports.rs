@@ -1,4 +1,5 @@
 //! A machine's reports of its spaces, capacity and repositories to the hub.
+use shoal_daemon_base::slow_record;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -114,30 +115,33 @@ impl Hub {
             tokio::time::sleep(SETTLE).await;
             stored.borrow_and_update();
             agents.borrow_and_update();
-            let current = comparable(self.space_summaries(daemon, &mut origins).await?)?;
-            let holds = self.held().await?;
-            let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
-            let changes = changes(&sent, &current);
-            let repositories = (registrations != registered).then(|| registrations.clone());
-            if reported.elapsed() >= QUIET
-                || changes.is_some()
-                || holds != held
-                || repositories.is_some()
-                || moved
-            {
-                let changes = changes.unwrap_or_else(|| Report::Changes {
-                    changed: Vec::new(),
-                    removed: Vec::new(),
-                });
-                let report = (changes, unsent(&mut measured, &mut medians));
-                self.report(daemon, sink, report, (holds.clone(), repositories))
-                    .await?;
-                self.reported
-                    .0
-                    .send_replace(current.keys().cloned().collect());
-                reported = Instant::now();
-            }
-            (sent, held, registered) = (current, holds, registrations);
+            let reporting = async {
+                let current = comparable(self.space_summaries(daemon, &mut origins).await?)?;
+                let holds = self.held().await?;
+                let registrations = (self.registrations(daemon, &mut registered_origins)).await?;
+                let changes = changes(&sent, &current);
+                let repositories = (registrations != registered).then(|| registrations.clone());
+                if reported.elapsed() >= QUIET
+                    || changes.is_some()
+                    || holds != held
+                    || repositories.is_some()
+                    || moved
+                {
+                    let changes = changes.unwrap_or_else(|| Report::Changes {
+                        changed: Vec::new(),
+                        removed: Vec::new(),
+                    });
+                    let report = (changes, unsent(&mut measured, &mut medians));
+                    self.report(daemon, sink, report, (holds.clone(), repositories))
+                        .await?;
+                    self.reported
+                        .0
+                        .send_replace(current.keys().cloned().collect());
+                    reported = Instant::now();
+                }
+                anyhow::Ok((current, holds, registrations))
+            };
+            (sent, held, registered) = slow_record::pass("hub report", reporting).await?;
         }
     }
 
