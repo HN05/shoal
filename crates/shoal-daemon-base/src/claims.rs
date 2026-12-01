@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_store::{Store, Write};
+use shoal_store::Store;
 
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
@@ -164,32 +164,30 @@ impl Claims {
 
     /// Take `wanted` when no conflicting claim holds any of its subjects.
     pub async fn try_take(&self, wanted: Wanted) -> Result<Option<Claim>> {
-        let run = self.run.clone();
-        let taken = (self.store)
-            .write(move |tx| records::take(tx, &run, &wanted))
-            .await?;
+        let (store, run) = (self.store.clone(), self.run.clone());
+        let release = self.release();
+        // In a task of its own, so a caller that stops waiting, such as a
+        // request whose client hung up, drops what it took, which releases
+        // it, instead of leaving it claimed.
+        let taken = tokio::spawn(async move {
+            let taken = store.write(move |tx| records::take(tx, &run, &wanted));
+            anyhow::Ok(taken.await?.map(|id| Claim {
+                id,
+                release: Some(release),
+            }))
+        });
+        let taken = taken.await??;
         #[cfg(any(test, feature = "test-support"))]
         if taken.is_none() {
             self.refused.notify_one();
         }
-        Ok(taken.map(|id| self.held(id)))
+        Ok(taken)
     }
 
-    /// Take `wanted` in the transaction `tx`, with the decision it orders,
-    /// for [`Self::held`] to hold once `tx` commits.
-    pub fn take_in(&self, tx: &Write, wanted: &Wanted) -> Result<Option<ClaimId>> {
-        records::take(tx, &self.run, wanted)
-    }
-
-    /// The claim `id`, which [`Self::take_in`] recorded in a committed
-    /// transaction.
-    pub fn held(&self, id: ClaimId) -> Claim {
-        Claim {
-            id,
-            release: Some(Release {
-                store: self.store.clone(),
-                signals: self.signals.clone(),
-            }),
+    fn release(&self) -> Release {
+        Release {
+            store: self.store.clone(),
+            signals: self.signals.clone(),
         }
     }
 

@@ -125,3 +125,12 @@ async fn a_wait_for_creation_ends_once_its_claim_is_released() {
 
     waiting.await.unwrap();
 }
+
+#[tokio::test]
+async fn a_take_its_caller_stopped_waiting_for_leaves_nothing_claimed() {
+    let (_dir, claims) = claims().await;
+
+    shoal_core::test_support::assert_pending(claims.try_take(items(&["a"]))).await;
+
+    drop(claims.take(items(&["a"])).await.unwrap());
+}
