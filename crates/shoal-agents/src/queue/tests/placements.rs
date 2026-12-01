@@ -152,3 +152,34 @@ async fn a_claim_still_preparing_holds_its_slot_from_ordinary_admission() {
         "the claim took the repository's slot"
     );
 }
+
+#[tokio::test]
+async fn a_claimed_chat_goes_to_admission_without_holding_its_own_slot() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let chat = fixture.stopped_chat("talk", "chat", None).await;
+    let launch = QueuedLaunch {
+        pooled: Some(PooledRole::Waits),
+        ..QueuedLaunch::new("claude".parse().unwrap())
+    };
+    let space = fixture.space(&chat);
+    let follows = (None, Vec::new());
+    let daemon = &*fixture.daemon;
+    let queued = fixture
+        .agents
+        .queue_start_agent(daemon, (&space, false), launch, follows);
+    let entry = queued.await.unwrap().entry.unwrap();
+    fixture.agents.release_placement(&chat, true).await.unwrap();
+    let id = entry.id.clone();
+    let at_once: bool = (fixture.agents.store)
+        .read(move |db| {
+            let row = "SELECT starts_at_once FROM agent_queue WHERE id=?1";
+            Ok(db.query_row(row, [id], |row| row.get(0))?)
+        })
+        .await
+        .unwrap();
+    assert!(
+        !at_once,
+        "a chat has no preparation to start it at once after"
+    );
+}

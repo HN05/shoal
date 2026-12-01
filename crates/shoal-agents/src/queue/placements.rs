@@ -108,11 +108,14 @@ fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
     Ok(rows?.collect::<rusqlite::Result<_>>()?)
 }
 
+/// A chat prepares nothing, so its launch goes to admission at once rather
+/// than waiting, with a slot held, for a preparation that never ends.
 fn release_placement(db: &Write<'_>, space: &SpaceId, admitted: bool) -> Result<()> {
     if admitted {
         db.execute(
             "UPDATE agent_queue SET starts_at_once=1 WHERE id IN
-                (SELECT entry_id FROM agent_queue_blockers WHERE kind=?1 AND target=?2)",
+                (SELECT entry_id FROM agent_queue_blockers WHERE kind=?1 AND target=?2)
+             AND space_id IN (SELECT id FROM workspaces)",
             params![BlockerKind::Placement, space],
         )?;
     }
