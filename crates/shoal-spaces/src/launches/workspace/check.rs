@@ -48,6 +48,21 @@ impl Spaces {
         self.check_settling(daemon, launch, settling, caller).await
     }
 
+    /// The existing workspace the launch goes into, the one with the branch
+    /// it names or that its issue reopens, without checking the workspace it
+    /// would otherwise create.
+    pub(in crate::launches) async fn opened_workspace(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: Option<&Caller>,
+    ) -> Result<Option<Workspace>> {
+        match self.settle_workspace(daemon, launch, false, caller).await? {
+            Settling::New(settled) => self.reopened_workspace(daemon, &settled).await,
+            Settling::Existing(workspace) => Ok(Some(*workspace)),
+        }
+    }
+
     /// Returns the existing workspace `settling` opens.
     async fn check_settling(
         &self,

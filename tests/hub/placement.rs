@@ -303,6 +303,17 @@ fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blocke
     assert!(refusal.contains("already has branch topic"), "{refusal}");
 }
 
+#[test]
+fn a_start_follows_its_blocking_spaces_with_a_git_profile_only_their_machine_has() {
+    let profile = "[machine.git_profiles.remote]\nuser.email = 'remote@example.invalid'\n";
+    let machines = machines(&format!("machine.max_heavy_agents = 2\n{profile}"));
+    placed(&machines, &["--branch", "child"]);
+    let child = created_on_server(&machines, "child");
+    let args = ["--branch", "later", "--git-profile", "remote"];
+    placed(&machines, &[&args[..], &["--add-blocker", &child]].concat());
+    created_on_server(&machines, "later");
+}
+
 /// The ID of the space `name` once the hub lists it on the server.
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {
@@ -325,6 +336,14 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let checked = runtime.block_on(launches::check(&app(&machines), checked));
+    assert!(checked.unwrap().is_none());
+    // So does the check of one whose repository and mode it has yet to pick.
+    let unsettled = Launch {
+        agent: Some(Agent::unchecked("pi".into())),
+        blockers: vec![child.clone()],
+        ..Launch::default()
+    };
+    let checked = runtime.block_on(launches::check(&app(&machines), unsettled));
     assert!(checked.unwrap().is_none());
     placed(&machines, &["--branch", "later", "--add-blocker", &child]);
     let later = created_on_server(&machines, "later");

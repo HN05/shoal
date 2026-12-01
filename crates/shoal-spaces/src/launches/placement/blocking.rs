@@ -37,7 +37,7 @@ impl Spaces {
     /// Sends a launch that placement would choose a machine for to the one
     /// machine that runs the spaces it waits for. Refuses one whose spaces
     /// run where it cannot start, or that goes into a workspace here.
-    pub(in crate::launches) async fn follow_blockers(
+    pub(super) async fn follow_blockers(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
@@ -56,9 +56,10 @@ impl Spaces {
         Ok(())
     }
 
-    /// Names in `launch` the machine its blockers send it to, as far as
-    /// what a terminal has yet to pick, such as its issue, lets it: whether
-    /// it goes into a workspace here waits for [`Self::follow_blockers`].
+    /// Names in `launch` the machine its blockers send it to, before a
+    /// terminal has picked what the start leaves open, such as its mode or
+    /// issue: whether it goes into a workspace here waits for
+    /// [`Self::follow_blockers`] as it launches.
     pub(in crate::launches) async fn route_to_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -171,8 +172,8 @@ impl Spaces {
             machine: None,
             ..there
         };
-        let existing = self.check_workspace_creation(daemon, &here, caller);
-        Ok(existing.await?.is_some())
+        let opened = self.opened_workspace(daemon, &here, caller);
+        Ok(opened.await?.is_some())
     }
 }
 
