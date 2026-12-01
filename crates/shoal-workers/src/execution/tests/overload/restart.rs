@@ -51,8 +51,8 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
         executions(&reopened, &workspace).await[0].state,
         ExecutionState::Running
     );
-    // An update waits for the restore here too.
-    assert!(reopened.gates.try_quiesce().is_none());
+    // The restore waits in the queue, which lets an update through here too.
+    update_gets_through(&reopened).await;
     assert!(!launched.is_finished());
     assert!(!workspace.path.join("restored").exists());
     publish_recovery(&reopened);

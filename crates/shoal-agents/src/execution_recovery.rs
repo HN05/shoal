@@ -413,9 +413,10 @@ async fn wake_restore(agents: &Agents, daemon: &dyn Daemon, execution_id: &Execu
 }
 
 /// Wait until the agent queue hands the restore to this wrapper over its
-/// `link`. A wait for an update may last indefinitely, so it lets a daemon
-/// update through, which hands the wait to the next daemon as other
-/// shutdowns do, and takes `hold` back before the agent resumes.
+/// `link`. The wait may last indefinitely, such as for an update or for a
+/// heavy slot a machine never frees, so it lets a daemon update through,
+/// which hands the wait to the next daemon as other shutdowns do, and takes
+/// `hold` back before the agent resumes.
 async fn admit_restore(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -423,9 +424,6 @@ async fn admit_restore(
     workspace_id: &SpaceId,
     hold: &mut Option<OwnedRwLockReadGuard<()>>,
 ) -> Result<Grant> {
-    if !agents.restore_waits_for_update(workspace_id, link.execution()) {
-        return agents.admit_agent_restore(daemon, link, workspace_id).await;
-    }
     hold.take();
     let grant = agents
         .admit_agent_restore(daemon, link, workspace_id)

@@ -126,9 +126,10 @@ A wrapper that waits for its agent's restore stays tracked. It reattaches as a
 running command does, so a daemon restart or crash hands the wait to the next
 daemon instead of cancelling the restore.
 
-A daemon update waits for a stop and for a restore that waits for load. It does
-not wait through a wait for an update, which may last indefinitely. That
-wrapper reattaches to the updated daemon.
+A daemon update waits for a stop, and for a restore from its admission until
+the agent starts. It does not wait while the restore waits in the agent queue,
+which may last indefinitely, such as for an update or for a heavy slot the
+machine never frees. That wrapper reattaches to the updated daemon.
 
 ### The user asks for the agent
 

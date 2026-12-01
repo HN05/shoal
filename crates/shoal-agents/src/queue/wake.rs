@@ -118,12 +118,6 @@ impl Stopped {
             Some(_) | None => Self::MidTurn,
         }
     }
-
-    /// Whether the restore waits for an update, or for nothing to block
-    /// its space.
-    fn waits_for_update(self) -> bool {
-        matches!(self, Self::Blocked | Self::BetweenTurns)
-    }
 }
 
 impl Agents {
@@ -305,12 +299,5 @@ impl Agents {
         execution: &ExecutionId,
     ) -> bool {
         self.stopped_as(workspace_id, execution) == Stopped::Blocked
-    }
-
-    /// Whether the recovery record of `execution` in the space `id` says it
-    /// stopped between turns, so its restore waits for an update, or for
-    /// nothing to block its space.
-    pub fn restore_waits_for_update(&self, id: &SpaceId, execution: &ExecutionId) -> bool {
-        self.stopped_as(id, execution).waits_for_update()
     }
 }

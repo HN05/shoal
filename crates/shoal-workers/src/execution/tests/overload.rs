@@ -902,11 +902,12 @@ async fn overload_restores_the_configured_session_and_keeps_waiting_execution_ow
             .await
     );
     drop(monitor);
-    // An update waits for the restore, so the stop holds one back.
+    // An update waits for the stop, so it holds one back.
     assert!(manager.gates.try_quiesce().is_none());
     wait_paused(&manager, &workspace).await;
     wait_restore_queued(&manager).await;
-    assert!(manager.gates.try_quiesce().is_none());
+    // The queued restore may wait indefinitely, so an update gets through.
+    update_gets_through(&manager).await;
     assert!(!launched.is_finished());
     assert!(!workspace.path.join("restored").exists());
     let epoch = manager.agents.overload_recovery().epoch();
@@ -1100,12 +1101,7 @@ async fn an_idle_agent_waiting_for_an_update_lets_a_daemon_update_through() {
     wait_paused(&manager, &workspace).await;
     wait_restore_queued(&manager).await;
     // Waiting for an update lets go of the hold once its processes stopped.
-    bounded(async {
-        while manager.gates.try_quiesce().is_none() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
+    update_gets_through(&manager).await;
     assert!(!launched.is_finished());
     // The fixture runs no disk monitor; a reading finds the space free.
     let generation = manager.config_state.generation();
@@ -2186,4 +2182,15 @@ async fn load_never_stops_a_light_agent() {
     manager.agents.overload_recovery().publish(Some(epoch));
     assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
     serving.abort();
+}
+
+/// Wait until a daemon update could quiesce operations, letting them run
+/// again at once.
+async fn update_gets_through(manager: &Manager) {
+    bounded(async {
+        while manager.gates.try_quiesce().is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
 }
