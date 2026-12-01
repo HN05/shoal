@@ -79,9 +79,9 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
         .write(|tx| {
             tx.execute(
                 "INSERT INTO space_files(id,space_id,space,source,name,path,bytes,created_at,
-                        attached_by)
+                        attached_by,parent_id)
                     VALUES (7,'child','child','alert','kept.md','/shoal/kept.md',1,1,
-                        '{\"kind\":\"user\"}')",
+                        '{\"kind\":\"user\"}','00000000-0000-0000-0000-000000000000')",
                 [],
             )?;
             Ok(())

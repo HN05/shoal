@@ -68,7 +68,7 @@ fn space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
         id: row.get(0)?,
         name: row.get(1)?,
         repository_id: row.get(2)?,
-        parent_id: (row.get::<_, Option<SpaceId>>(3)?).and_then(SpaceId::unless_root),
+        parent_id: row.get::<_, SpaceId>(3)?.unless_root(),
         root_dir: row
             .get::<_, Option<String>>(4)?
             .map(std::path::PathBuf::from),

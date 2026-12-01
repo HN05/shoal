@@ -260,6 +260,7 @@ mod checkpoint_columns;
 mod clean_request_columns;
 mod completion_error;
 mod conversion_columns;
+mod file_parents;
 mod github_activity;
 mod hub_member_numbers;
 mod hub_numbers;

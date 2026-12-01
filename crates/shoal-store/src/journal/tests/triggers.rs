@@ -180,8 +180,9 @@ const HELD_THREAD: &str =
         VALUES (1,1,'opener','space','fix','Postgres?');";
 
 const FILE: &str = "INSERT INTO space_files(id,space_id,space,repository_id,source,name,path,bytes,
-        created_at,attached_by)
-    VALUES (7,'work','fix','repo','added','notes.md','/files/notes.md',3,1,'{\"kind\":\"user\"}');";
+        created_at,attached_by,parent_id)
+    VALUES (7,'work','fix','repo','added','notes.md','/files/notes.md',3,1,'{\"kind\":\"user\"}',
+        '00000000-0000-0000-0000-000000000000');";
 
 const LEASED: &str = r#"INSERT INTO simulators(id,state,workspace_id,record)
     VALUES ('sim','leased','work','{"udid":"U","device":"iPhone","runtime":"iOS 18",
