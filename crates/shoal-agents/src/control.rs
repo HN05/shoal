@@ -282,14 +282,16 @@ impl Agent {
 
     /// Refuse another stop of the agent: protection `stopped` it and it
     /// waits for its restore, or a stop of it is in progress.
-    fn ensure_not_stopped(&self, stopped: Option<&Protection>) -> anyhow::Result<()> {
-        if let Some(protection) = stopped {
+    fn ensure_not_stopped(
+        &self,
+        stopped: Option<&(Protection, SpaceSelector)>,
+    ) -> anyhow::Result<()> {
+        if let Some((protection, space)) = stopped {
             anyhow::bail!(
-                "{} is stopped ({}) and resumes once {}; restore it now with shoal queue start {}",
+                "{} is stopped ({}) and resumes once {}; restore it now with shoal queue start {space}",
                 self.name,
                 protection.reason,
                 protection.resumes_when,
-                self.workspace_id
             );
         }
         anyhow::ensure!(
@@ -772,11 +774,12 @@ impl Agents {
             return;
         };
         log!("restore of {name} in {workspace} waits for its processes to stop: {issue}");
+        let space = self.shown_space(&workspace_id).await;
         daemon.alerts().notify_space(
             &workspace,
             &workspace_id,
             AlertKind::RecoveryBlocked,
-            format!("Automatic restore of {name} waits until its remaining processes exit: {issue}; shoal stop {workspace_id} cancels the restore"),
+            format!("Automatic restore of {name} waits until its remaining processes exit: {issue}; shoal stop {space} cancels the restore"),
         )
         .await;
         self.restart_waits(id, issue).await;
@@ -1357,11 +1360,12 @@ impl Agents {
                 protection.resumes_when
             )
         };
+        let space = self.shown_space(workspace_id).await;
         daemon.alerts().notify_space(
             workspace,
             workspace_id,
             AlertKind::AgentStopped,
-            format!("Stopping {name}: {}; {recovery}; after the wrapper exits, resume with shoal resume {workspace_id} --execution {id}{}; workspace and resource leases retained", protection.reason, if agent.handoff_saved || !agent.recorded { "" } else { "; recovery handoff could not be saved; run shoal stop if the wrapper exits" }),
+            format!("Stopping {name}: {}; {recovery}; after the wrapper exits, resume with shoal resume {space} --execution {id}{}; workspace and resource leases retained", protection.reason, if agent.handoff_saved || !agent.recorded { "" } else { "; recovery handoff could not be saved; run shoal stop if the wrapper exits" }),
         )
         .await;
     }

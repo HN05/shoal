@@ -329,15 +329,17 @@ impl Agents {
             .await?;
         if stopped {
             self.forget_agent_stop(execution).await;
+            return Ok(());
         }
         // Names select nothing; a restore's workspace is known.
-        let workspace = (entry.space()).map_or_else(|| entry.id.to_string(), ToString::to_string);
-        ensure!(
-            stopped,
+        let workspace = match entry.space() {
+            Some(id) => self.shown_space(id).await.to_string(),
+            None => entry.id.to_string(),
+        };
+        anyhow::bail!(
             "the agent of {} waits to reattach to the daemon; cancel its restore once it has, or stop it with shoal stop {workspace}",
             entry.name
-        );
-        Ok(())
+        )
     }
 
     /// Delete the entry `id` if it still waits, returning whether it did.

@@ -609,11 +609,12 @@ impl Resumes<'_> {
         let narrowing = (self.runs_under)
             .filter(|ran| *ran != record.narrowing)
             .map(|_| record.narrowing);
-        ensure!(
-            narrowing.is_none() || self.takes_narrowing,
-            "the agent's wrapper runs an earlier Shoal, which cannot restore it under the permissions it was given since; shoal resume {} restores it in a new one",
-            self.workspace_id
-        );
+        if narrowing.is_some() && !self.takes_narrowing {
+            let space = self.agents.shown_space(self.workspace_id).await;
+            anyhow::bail!(
+                "the agent's wrapper runs an earlier Shoal, which cannot restore it under the permissions it was given since; shoal resume {space} restores it in a new one"
+            );
+        }
         Ok((Some(claim), narrowing))
     }
 }

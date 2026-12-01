@@ -502,7 +502,8 @@ async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_resto
     assert!(record.exists());
     let blocked = told(&fixture, AlertKind::RecoveryBlocked);
     assert!(
-        (blocked.iter()).any(|message| message.contains(loaded.id.as_str())),
+        (blocked.iter())
+            .any(|message| message.contains(&format!("shoal resume {}", loaded.number))),
         "{blocked:?}"
     );
 }

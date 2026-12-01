@@ -3,6 +3,7 @@
 use crate::control::ProtectionExt;
 use anyhow::{Context, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::space_names::SpaceSelector;
 use tokio::sync::oneshot;
 
 use super::{Agent, stops};
@@ -22,6 +23,10 @@ use crate::Agents;
 use renewal::Renewal;
 pub use renewal::{Renewals, forget_ended as forget_ended_renewals};
 pub use state::{Outcome, Restart, Restarts, restarted};
+
+/// The protection stop of an agent, with what a message selects its space
+/// by.
+type AgentStop = (Protection, SpaceSelector);
 
 impl Agents {
     /// Every connected agent, every execution whose wrapper is gone, which
@@ -100,7 +105,7 @@ impl Agents {
         let current = (self.executions)
             .with_restarts(|_, renewals| renewal::current(renewals, id))
             .await;
-        let stopped = self.agent_overload(&current).await;
+        let stopped = self.agent_stop(&current).await;
         let turn = self.reported_turn(&current).await;
         self.executions
             .with_restarts(|agents, renewals| {
@@ -128,7 +133,7 @@ impl Agents {
     fn stop_for_restart(
         &self,
         id: &ExecutionId,
-        agent: Option<(&mut Agent, Option<Protection>, Option<AgentState>)>,
+        agent: Option<(&mut Agent, Option<AgentStop>, Option<AgentState>)>,
         in_place: bool,
         change: Option<PermissionChange>,
     ) -> Result<Requested> {
@@ -166,6 +171,16 @@ impl Agents {
             anyhow::bail!("{} disconnected", agent.name);
         }
         Ok(Requested::Answers(answer))
+    }
+
+    /// The protection stop of the agent `id`, if any, with what a refusal
+    /// to restart it selects its space by.
+    async fn agent_stop(&self, id: &ExecutionId) -> Option<AgentStop> {
+        let protection = self.agent_overload(id).await?;
+        let space = (self.executions)
+            .with_agent(id, |agent| agent.workspace_id.clone())
+            .await?;
+        Some((protection, self.shown_space(&space).await))
     }
 
     /// Whether a restart of `id` has not resumed its agent yet; after the

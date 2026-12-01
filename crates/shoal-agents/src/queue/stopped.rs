@@ -4,7 +4,10 @@ use crate::execution::recovery::LastSessionExt;
 use crate::execution::recovery::RecordExt;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{
+    queue_entry_ids::QueueEntryId,
+    space_ids::{SpaceId, SpaceNumber},
+};
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::{
@@ -33,6 +36,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 #[derive(Clone)]
 struct Target {
     id: SpaceId,
+    number: SpaceNumber,
     /// Its repository; none for a chat without one.
     repository: Option<RepositoryId>,
     name: String,
@@ -42,6 +46,7 @@ impl Target {
     fn of(space: &Space) -> Self {
         Self {
             id: space.id.clone(),
+            number: space.number,
             repository: space.repository_id.as_ref().cloned(),
             name: space.name.to_string(),
         }
@@ -116,7 +121,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         )?,
         "execution {} has not ended; stop it with shoal stop {} first",
         restore.execution,
-        restore.target.id
+        restore.target.number
     );
     ensure!(
         restore.state == QueueState::Queued
@@ -171,6 +176,7 @@ fn open_spaces(db: &Connection) -> Result<Vec<Target>> {
         .filter(|space| space.open() && !space.done)
         .map(|space| Target {
             id: space.id,
+            number: space.number,
             repository: space.repository,
             name: space.name,
         })
@@ -675,9 +681,10 @@ impl Agents {
     /// Tell the space of `restore`, which recovery no longer restores, that
     /// its agent stays stopped and what restores it.
     async fn tell_restore_left(&self, daemon: &dyn Daemon, restore: &AutomaticRestore) {
+        let space = self.shown_space(&restore.space).await;
         let message = format!(
-            "Automatic recovery is disabled, so {} stays stopped; `shoal resume {}` restores it",
-            restore.agent, restore.space
+            "Automatic recovery is disabled, so {} stays stopped; `shoal resume {space}` restores it",
+            restore.agent
         );
         let kind = AlertKind::RecoveryBlocked;
         (daemon
