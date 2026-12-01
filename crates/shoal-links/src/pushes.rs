@@ -419,24 +419,29 @@ async fn refused_hint(daemon: &dyn Daemon, request: &ApprovalRequest) -> String 
     }
 }
 
-/// Whether the request still pushes what the workspace has: a push to
-/// where its branch pushes, or a PR from it, needs the branch at the
-/// requested commit.
+/// Whether the request still pushes what the workspace has: a push of its
+/// branch, under its own name or where its remote maps it, or a PR from
+/// it, needs the branch at the requested commit.
 async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Result<bool> {
     let Some(push) = request.pending_push() else {
         return Ok(false);
     };
-    if workspace.branch().is_none() {
+    let Some(branch) = workspace.branch() else {
         return Ok(false);
-    }
+    };
     let pushed = pushed_branch(workspace).await?;
     if let Some(pull) = request.proposed_pull()
         && pull.pull.head != pushed
     {
         return Ok(false);
     }
+    // A push of the branch goes under the name its remote maps it to, or
+    // under its own when named so explicitly.
+    let of_branch = [&pushed, branch]
+        .map(git::local_ref)
+        .contains(&push.destination);
     match &push.commit {
-        Some(commit) if push.destination == git::local_ref(&pushed) => {
+        Some(commit) if of_branch => {
             Ok(shoal_daemon_base::workspace_heads::current_head(workspace).await? == *commit)
         }
         _ => Ok(true),
