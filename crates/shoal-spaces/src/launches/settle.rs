@@ -169,7 +169,7 @@ impl Spaces {
         }
         let choice = self.mode_choice(daemon, &launch, round).await?;
         let found = settled!(self.chosen_repository(&mut launch, &choice, found, &modes, round)?);
-        self.check_agent(daemon, &launch, found.as_ref(), round)
+        self.check_agent(daemon, &launch, (found.as_ref(), &modes), round)
             .await?;
         let workspace = settled!(self.checked(daemon, &launch, round).await?);
         let modes = match &workspace {
@@ -256,7 +256,7 @@ impl Spaces {
         let needs = fit::requires_repository(launch)?;
         let found = settled!(decide::repository(found, needs, round.pickable, options)?);
         if round.dialogue.starts == Starts::Agent {
-            self.check_agent(daemon, launch, found.as_ref(), round)
+            self.check_agent(daemon, launch, (found.as_ref(), modes), round)
                 .await?;
         }
         let repository = found.ok_or_else(|| picked.without_repository())?;
@@ -334,13 +334,15 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        found: Option<&RepositoryId>,
+        (found, modes): (Option<&RepositoryId>, &ModeShapes),
         round: &Round<'_>,
     ) -> Result<()> {
         if round.elsewhere {
             return Ok(());
         }
-        let target = self.agent_target(daemon, launch, found, round).await?;
+        let target = self
+            .agent_target(daemon, launch, (found, modes), round)
+            .await?;
         let settings = daemon
             .settings()
             .target_settings_with_templates(target)
@@ -354,15 +356,17 @@ impl Spaces {
 
     /// Whose settings a start runs under before its mode and workspace are
     /// settled: the existing workspace it names or whose branch it names,
-    /// else its repository's, else the global config.
+    /// else its repository's, else the global config. A chat in a
+    /// workspace's worktree runs under its repository's.
     async fn agent_target(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        found: Option<&RepositoryId>,
+        (found, modes): (Option<&RepositoryId>, &ModeShapes),
         round: &Round<'_>,
     ) -> Result<ConfigTarget> {
-        if let Some(target) = launches::shape::workspace_target(launch) {
+        let workspace = launches::shape::workspace_target(launch);
+        if let Some(target) = workspace.filter(|_| !decide::hosts_chat(launch, modes)) {
             return Ok(target);
         }
         let repository = (round.repositories.iter())

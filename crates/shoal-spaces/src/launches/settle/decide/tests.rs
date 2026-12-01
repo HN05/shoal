@@ -323,3 +323,21 @@ fn a_start_that_goes_elsewhere_leaves_its_repository_there() {
     assert_eq!(pickable(false, asks(true)), Pickable::Picks);
     assert_eq!(pickable(false, asks(false)), Pickable::Refused);
 }
+
+#[test]
+fn a_chat_mode_in_an_existing_workspace_hosts_a_chat_there() {
+    let in_workspace = |mode: ModeName| Launch {
+        in_workspace: Some(shoal_protocol::launches::SpaceChoice::Space(
+            "3".parse().unwrap(),
+        )),
+        mode: Some(mode),
+        ..Launch::default()
+    };
+    assert!(hosts_chat(&in_workspace(ModeName::PLAN), &modes()));
+    assert!(!hosts_chat(&in_workspace(ModeName::DEFAULT), &modes()));
+    let new = Launch {
+        mode: Some(ModeName::PLAN),
+        ..Launch::default()
+    };
+    assert!(!hosts_chat(&new, &modes()));
+}

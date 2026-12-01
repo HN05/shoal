@@ -274,6 +274,13 @@ pub(super) fn starts_workspace(configured: Option<&ModeShape>) -> bool {
     configured.is_some_and(|mode| mode.kind == SpaceKind::Workspace)
 }
 
+/// Whether `launch` starts a chat in the worktree of the existing workspace
+/// it names, in the mode it names, which `modes` define.
+pub(super) fn hosts_chat(launch: &Launch, modes: &ModeShapes) -> bool {
+    let mode = (launch.mode.as_ref()).and_then(|mode| modes.get(mode.as_str()));
+    launch.in_workspace.is_some() && mode.is_some_and(|mode| mode.kind == SpaceKind::Chat)
+}
+
 /// Whether the existing workspace a start goes into links an issue, which
 /// prompts its agent where the launch names nothing to start on.
 pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {

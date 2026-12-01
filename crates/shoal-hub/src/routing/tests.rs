@@ -36,3 +36,20 @@ fn a_device_s_read_of_a_launch_s_modes_goes_where_the_launch_would() {
     let target = launch_machine(&mut modes, Some("desk".into())).unwrap();
     assert_eq!(target.as_deref(), Some("desk"));
 }
+
+/// Each round of a device's settling goes where its launch would, so it
+/// reads the repositories and config of that machine.
+#[test]
+fn a_device_s_settling_goes_where_its_launch_would() {
+    let mut settle =
+        json!({"settle": {"launch": {"machine": "laptop"}, "dialogue": {"starts": "agent"}}});
+    let target = launch_machine(&mut settle, Some("desk".into())).unwrap();
+    assert_eq!(target.as_deref(), Some("laptop"));
+    assert!(
+        settle["settle"]["launch"].get("machine").is_none(),
+        "{settle}"
+    );
+    let mut unnamed = json!({"settle": {"launch": {}}});
+    let target = launch_machine(&mut unnamed, Some("desk".into())).unwrap();
+    assert_eq!(target.as_deref(), Some("desk"));
+}

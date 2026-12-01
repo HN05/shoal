@@ -304,25 +304,25 @@ fn sender_space(caller: &Vouched) -> Option<SpaceId> {
     }
 }
 
-/// The machine the launch `method` names, or the read of the modes it
-/// starts in, which goes where the launch would, taken from it, else
-/// `default`; none for any other request.
+/// The machine the launch `method` names, or a round of its settling or the
+/// read of the modes it starts in, which go where the launch would, taken
+/// from it, else `default`; none for any other request.
 fn launch_machine(
     method: &mut serde_json::Value,
     default: Option<String>,
 ) -> Result<Option<String>> {
-    let parsed = serde_json::from_value::<Operation>(method.clone());
-    let (mut launch, rebuilt): (_, fn(_) -> LaunchMethod) = match parsed {
-        Ok(Operation::Launch(LaunchMethod::Launch { launch })) => {
-            (launch, |launch| LaunchMethod::Launch { launch })
-        }
-        Ok(Operation::Launch(LaunchMethod::LaunchModes { launch })) => {
-            (launch, |launch| LaunchMethod::LaunchModes { launch })
-        }
-        _ => return Ok(None),
+    let Ok(Operation::Launch(mut launching)) = serde_json::from_value::<Operation>(method.clone())
+    else {
+        return Ok(None);
+    };
+    let launch = match &mut launching {
+        LaunchMethod::Launch { launch }
+        | LaunchMethod::Settle { launch, .. }
+        | LaunchMethod::LaunchModes { launch } => launch,
+        LaunchMethod::ReceiveSession { .. } => return Ok(None),
     };
     let named = launch.machine.take().or(default);
-    *method = serde_json::to_value(Operation::Launch(rebuilt(launch)))?;
+    *method = serde_json::to_value(Operation::Launch(launching))?;
     Ok(named)
 }
 
