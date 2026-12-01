@@ -35,7 +35,8 @@ struct PersistedSlots {
     /// Executions whose state is unknown, other than CI jobs' runners:
     /// agents that may still run.
     unknown: Vec<UnknownExecution>,
-    /// Queue entries that are starting.
+    /// Queue entries that are starting, and launches that wait for their
+    /// preparation to start at once.
     starting: Vec<StartingEntry>,
 }
 
@@ -80,17 +81,25 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
     let starting = db
         .prepare(
             "SELECT repository_id,space_id,seen_at,execution_id,mode FROM agent_queue
-             WHERE state=?1 AND kind!=?2",
+             WHERE (state=?1 OR (state=?3 AND kind=?4 AND starts_at_once=1)) AND kind!=?2",
         )?
-        .query_map(params![QueueState::Starting, QueueKind::Job], |row| {
-            Ok(StartingEntry {
-                repository: row.get("repository_id")?,
-                space: row.get("space_id")?,
-                seen_at: row.get("seen_at")?,
-                execution: row.get("execution_id")?,
-                mode: row.get("mode")?,
-            })
-        })?
+        .query_map(
+            params![
+                QueueState::Starting,
+                QueueKind::Job,
+                QueueState::Queued,
+                QueueKind::Launch
+            ],
+            |row| {
+                Ok(StartingEntry {
+                    repository: row.get("repository_id")?,
+                    space: row.get("space_id")?,
+                    seen_at: row.get("seen_at")?,
+                    execution: row.get("execution_id")?,
+                    mode: row.get("mode")?,
+                })
+            },
+        )?
         .collect::<rusqlite::Result<_>>()?;
     Ok(PersistedSlots {
         open,
@@ -103,7 +112,9 @@ impl Agents {
     /// The used slots. Each agent in a space that is not done uses one while it
     /// runs, awaits reattachment or waits for resume, except the `dormant` ones
     /// whose restore waits for an update. Each starting launch uses one until
-    /// its agent registers. An admitted restore starts in its agent's slot, and
+    /// its agent registers, and so does one a pool claim or `--now` admitted
+    /// at once while it waits for its preparation, so no other work takes its
+    /// slot meanwhile. An admitted restore starts in its agent's slot, and
     /// a last session's, which holds none, counts as a launch. Light agents and
     /// one-shot runs hold none.
     pub async fn occupied_slots(

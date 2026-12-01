@@ -134,3 +134,21 @@ async fn a_claim_still_preparing_takes_its_repositorys_room() {
         "the claim prepares and starts at once"
     );
 }
+
+#[tokio::test]
+async fn a_claim_still_preparing_holds_its_slot_from_ordinary_admission() {
+    let fixture = Fixture::new().await;
+    let limited = fixture.repository_named("limited").await;
+    limit_globally(&fixture, 3);
+    fixture.configure_repository(&limited.id, "agent.max_heavy_running = 1\n");
+    let claimed = fixture.workspace_in(&limited, "claimed").await;
+    pooled(&fixture, &claimed, PooledRole::Claimed).await;
+    let local = fixture.workspace_in(&limited, "local").await;
+    let admission = fixture
+        .agents
+        .queue_add(&*fixture.daemon, launch_in(&local, false));
+    assert!(
+        !admitted(&admission.await.unwrap()),
+        "the claim took the repository's slot"
+    );
+}
