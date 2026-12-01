@@ -40,6 +40,7 @@ pub mod identity;
 mod installer;
 mod kept_messages;
 mod known_tree;
+mod lines;
 pub mod links;
 pub mod listener;
 mod machines;

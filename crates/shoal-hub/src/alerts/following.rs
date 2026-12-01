@@ -2,7 +2,7 @@
 use shoal_daemon_base::slow_record;
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, bail};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{alerts::AlertCopies, link::Call};
 use tokio::sync::broadcast::error::RecvError;
@@ -11,10 +11,11 @@ use super::copies;
 use crate::{
     Hub,
     daemon::Daemon,
+    lines::{Lines, write_line},
     log,
     reports::RETRY,
     session::Calls,
-    streams::{Incoming, Outgoing},
+    streams::Outgoing,
 };
 
 impl Hub {
@@ -35,7 +36,7 @@ impl Hub {
     async fn follow_alerts(&self, calls: &Calls) -> Result<()> {
         let incoming = calls.stream(|stream| Call::FollowAlerts { stream }).await?;
         let mut lines = Lines::new(incoming);
-        while let Some(copies) = lines.next().await? {
+        while let Some(copies) = lines.next::<AlertCopies>().await? {
             let taken = self.notifications.take_copies(copies);
             slow_record::pass("hub alert copies", taken).await?;
         }
@@ -116,42 +117,6 @@ impl Hub {
             };
             if !copies::about(&change, &own) {
                 self.notifications.take_copies(change).await?;
-            }
-        }
-    }
-}
-
-async fn write_line(out: &mut Outgoing, copies: &AlertCopies) -> Result<()> {
-    let mut line = serde_json::to_vec(copies)?;
-    line.push(b'\n');
-    out.write(&line).await
-}
-
-/// The JSON lines a stream carries, as they come.
-struct Lines {
-    incoming: Incoming,
-    buffer: Vec<u8>,
-}
-
-impl Lines {
-    fn new(incoming: Incoming) -> Self {
-        Self {
-            incoming,
-            buffer: Vec::new(),
-        }
-    }
-
-    /// The next line's value, none once the stream ends.
-    async fn next(&mut self) -> Result<Option<AlertCopies>> {
-        loop {
-            if let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = self.buffer.drain(..=end).collect();
-                return Ok(Some(serde_json::from_slice(&line)?));
-            }
-            match self.incoming.next().await? {
-                Some(bytes) => self.buffer.extend(bytes),
-                None if self.buffer.is_empty() => return Ok(None),
-                None => return Err(anyhow!("the stream ended inside a line")),
             }
         }
     }
