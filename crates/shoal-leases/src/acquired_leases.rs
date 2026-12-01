@@ -7,10 +7,10 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    Leases, callers::Caller, daemon::Daemon, gates::ResourcesBusy, log, model::Workspace,
-    state::WorkspaceState,
+    Leases, callers::Caller, daemon::Daemon, log, model::Workspace, state::WorkspaceState,
 };
 use shoal_core::refusal::Reason;
+use shoal_daemon_base::claims::ResourcesBusy;
 use shoal_protocol::resources::ResourceLease;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::{

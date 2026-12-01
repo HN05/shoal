@@ -33,6 +33,7 @@ impl Manager {
         let leases = shoal_leases::Leases::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             Arc::new(super::lease_service::DaemonRecords),

@@ -3,10 +3,11 @@ use super::catalog::pool_status;
 use super::records::{LEASE_COLUMNS, leases_query, named_lease, pool_leases, row_lease};
 use super::usage::{PoolUsage, grouped_usage, select_member};
 use super::*;
+use crate::allocation::Allocation;
 use crate::stand_in::Fixture;
-use crate::{allocation::Allocation, gates::GuardMode};
 use anyhow::Result;
 use rusqlite::{Connection, params};
+use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_store::test_support::queries::{check_owner_query, populated_database};
@@ -319,13 +320,14 @@ async fn queued_requests_take_freed_capacity_in_arrival_order() {
             Err(error) => panic!("{error:#}"),
         }
     };
-    let hook = (leases.gates)
-        .resource_guard(&fixture.workspace.id, GuardMode::Exclusive)
+    let hook = (leases.claims)
+        .space_resources([&fixture.workspace.id], ClaimMode::Exclusive)
+        .await
         .unwrap();
     assert!(acquire("held", true).await.is_err());
     let plain = leases.acquire_resource(daemon, &selector, request("plain", false), None);
     assert!(plain.await.is_err());
-    drop(hook);
+    hook.release().await.unwrap();
     assert_eq!(acquire("held", true).await.unwrap(), "held");
     let busy = acquire("first", true).await.unwrap_err();
     assert!(busy.starts_with("no compatible"), "{busy}");

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_core::{config, env, fsutil, hooks, repository, tools};
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::{callers, gates, log, notifications};
 use shoal_daemon_base::{config_state::ConfigState, notifications::Notifications};
 use shoal_ids::space_ids::SpaceId;
@@ -37,6 +38,7 @@ use store::Store;
 pub struct Leases {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     records: Arc<dyn Records>,
@@ -52,6 +54,7 @@ impl Leases {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         records: Arc<dyn Records>,
@@ -59,6 +62,7 @@ impl Leases {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             records,

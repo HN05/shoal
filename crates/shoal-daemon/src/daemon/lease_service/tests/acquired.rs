@@ -469,9 +469,9 @@ async fn a_release_a_busy_resource_operation_holds_off_waits_for_the_next_pass()
     let (execution_id, caller) = fixture.agent().await;
     fixture.acquire("agent", Some(&caller)).await;
     let manager = &fixture.manager;
-    let hook = crate::daemon::gates::GuardMode::Exclusive;
-    let hook = manager.gates.resource_guard(&fixture.workspace.id, hook);
-    let hook = hook.unwrap();
+    let hook = crate::daemon::claims::ClaimMode::Exclusive;
+    let hook = (manager.claims).space_resources([&fixture.workspace.id], hook);
+    let hook = hook.await.unwrap();
 
     manager
         .agents
@@ -480,7 +480,7 @@ async fn a_release_a_busy_resource_operation_holds_off_waits_for_the_next_pass()
     let agent = fixture.its_agent();
     assert_eq!(fixture.permits().await, [permit("agent", &agent)]);
 
-    drop(hook);
+    hook.release().await.unwrap();
     manager
         .leases
         .release_leases_of_ended_executions(&**manager)

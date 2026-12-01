@@ -2432,9 +2432,9 @@ async fn an_agent_holding_its_own_workspace_asks_its_coordinator_which_needs_no_
     );
     // A decision stands only with its hold, so a running resource hook,
     // which excludes placing it, refuses the decision.
-    let hook = manager
-        .gates
-        .resource_guard(&child.id, crate::daemon::gates::GuardMode::Exclusive)
+    let hook = (manager.claims)
+        .space_resources([&child.id], crate::daemon::claims::ClaimMode::Exclusive)
+        .await
         .unwrap();
     manager
         .coordination
@@ -2455,7 +2455,7 @@ async fn an_agent_holding_its_own_workspace_asks_its_coordinator_which_needs_no_
         .unwrap()
         .unwrap();
     assert_eq!(pending.status, DecisionStatus::Pending);
-    drop(hook);
+    hook.release().await.unwrap();
     let decided = manager
         .coordination
         .decide_routed_approval(
@@ -2495,9 +2495,9 @@ async fn an_agent_holding_its_own_workspace_asks_its_coordinator_which_needs_no_
     assert_eq!(hold, holds[0]);
     // Asking again makes every acquisition check, such as for a running
     // resource hook.
-    let hook = manager
-        .gates
-        .resource_guard(&child.id, crate::daemon::gates::GuardMode::Exclusive)
+    let hook = (manager.claims)
+        .space_resources([&child.id], crate::daemon::claims::ClaimMode::Exclusive)
+        .await
         .unwrap();
     assert!(
         manager
@@ -2511,7 +2511,7 @@ async fn an_agent_holding_its_own_workspace_asks_its_coordinator_which_needs_no_
             .await
             .is_err()
     );
-    drop(hook);
+    hook.release().await.unwrap();
     // Releasing it ends the approval, so holding it again asks again.
     manager
         .spaces

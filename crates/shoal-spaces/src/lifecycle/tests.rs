@@ -456,13 +456,16 @@ async fn lifecycle_reservation_returns_replaced_state() {
 #[tokio::test]
 async fn lifecycle_check_refuses_what_reserving_would_and_reserves_nothing() {
     let (manager, workspace) = fixture().await;
-    let hook = manager
-        .gates
-        .resource_guard(&workspace.id, crate::gates::GuardMode::Exclusive)
+    let hook = (manager.spaces.claims)
+        .space_resources(
+            [&workspace.id],
+            shoal_daemon_base::claims::ClaimMode::Exclusive,
+        )
+        .await
         .unwrap();
 
     assert!(manager.spaces.check_lifecycle(&workspace.id).await.is_err());
-    drop(hook);
+    hook.release().await.unwrap();
     manager.spaces.check_lifecycle(&workspace.id).await.unwrap();
     assert_eq!(
         manager

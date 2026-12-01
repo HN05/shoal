@@ -1,6 +1,6 @@
-use crate::gates::GuardMode;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
+use shoal_daemon_base::claims::ClaimMode;
 
 use crate::{model::HoldPlacer, state::WorkspaceState};
 use shoal_protocol::space_names::SpaceSelector;
@@ -78,9 +78,9 @@ async fn release_remains_available_during_lifecycle_operations_and_hooks() {
         .reserve_lifecycle(&workspace.id, WorkspaceState::Removing)
         .await
         .unwrap();
-    let _hook = manager
-        .gates
-        .resource_guard(&workspace.id, GuardMode::Exclusive)
+    let _hook = (manager.spaces.claims)
+        .space_resources([&workspace.id], ClaimMode::Exclusive)
+        .await
         .unwrap();
     manager
         .spaces

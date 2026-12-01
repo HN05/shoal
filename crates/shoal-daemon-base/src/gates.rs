@@ -38,7 +38,6 @@ pub struct Gates {
     fetches: Keyed<Mutex<()>>,
     message_files: Keyed<Mutex<()>>,
     forge_hosts: Keyed<Mutex<()>>,
-    resources: Keyed<RwLock<()>>,
     prs: Keyed<Mutex<()>>,
     /// Signalled when [`Self::try_lock_prs`] finds a gate held, so a test
     /// releases it only once a caller saw it held.
@@ -46,37 +45,12 @@ pub struct Gates {
     pub pr_contention: tokio::sync::Notify,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum GuardMode {
-    Shared,
-    Exclusive,
-}
-
 /// The held PR gates of one or more workspaces.
 pub struct PrGuard {
     _guards: Held<Vec<OwnedMutexGuard<()>>>,
 }
 
-/// A held gate of one key, such as a repository's Git gate.
 pub type Gate = Held<OwnedMutexGuard<()>>;
-
-pub enum ResourceGuard {
-    Operation { _guard: OwnedRwLockReadGuard<()> },
-    Hook { _guard: OwnedRwLockWriteGuard<()> },
-}
-
-/// Another resource operation in the space holds its resource guard,
-/// such as a hook, so one that needs it fails now and may run once it ends.
-#[derive(Debug)]
-pub struct ResourcesBusy;
-
-impl std::fmt::Display for ResourcesBusy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("space resource operation is in progress; retry when its hook finishes")
-    }
-}
-
-impl std::error::Error for ResourcesBusy {}
 
 /// The daemon holds back new work until it exits: a restart's next daemon
 /// takes the request, which [`ErrorCode::Exiting`] tells its client, while
@@ -354,21 +328,6 @@ impl Gates {
     #[cfg(any(test, feature = "test-support"))]
     pub fn forge_host_gate(&self, host: &str) -> Arc<Mutex<()>> {
         self.forge_hosts.gate(host)
-    }
-
-    /// Exclude lifecycle transitions and overlapping permit hooks in the
-    /// workspace `id`: a hook takes it exclusively, an operation shared.
-    pub fn resource_guard(&self, id: &SpaceId, mode: GuardMode) -> Result<ResourceGuard> {
-        let gate = self.resources.gate(id.as_str());
-        let guard = match mode {
-            GuardMode::Exclusive => gate
-                .try_write_owned()
-                .map(|guard| ResourceGuard::Hook { _guard: guard }),
-            GuardMode::Shared => gate
-                .try_read_owned()
-                .map(|guard| ResourceGuard::Operation { _guard: guard }),
-        };
-        guard.map_err(|_| ResourcesBusy.into())
     }
 
     /// Hold the PR gates of every workspace in `ids`, which order a

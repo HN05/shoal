@@ -2,13 +2,13 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
+use shoal_daemon_base::claims::ClaimMode;
 use std::path::{Path, PathBuf};
 
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
     config::{Effective, hooks::HookCommand},
-    gates::GuardMode,
     hooks::{self, Hook, HookKind},
     model::Space,
     state::WorkspaceState,
@@ -31,7 +31,8 @@ impl Spaces {
         let Some(command) = Self::space_hook(space, HookKind::PostAgentExit, &settings) else {
             return Ok(());
         };
-        let _resources = self.gates.resource_guard(&space.id, GuardMode::Exclusive)?;
+        let _resources = (self.claims).space_resources([&space.id], ClaimMode::Exclusive);
+        let _resources = _resources.await?;
         // Recheck after excluding new transitions.
         if !self.agent_exit_space_ready(&space.id).await? {
             return Ok(());

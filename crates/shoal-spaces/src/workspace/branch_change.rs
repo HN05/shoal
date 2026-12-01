@@ -17,7 +17,8 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 use intent::BranchIntent;
-use shoal_daemon_base::gates::{Gate, GuardMode, PrGuard, ResourceGuard};
+use shoal_daemon_base::claims::{Claim, ClaimMode};
+use shoal_daemon_base::gates::{Gate, PrGuard};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -28,7 +29,7 @@ use shoal_refs::BranchName;
 struct Held {
     _pr: PrGuard,
     _git: Gate,
-    _resources: ResourceGuard,
+    _resources: Claim,
 }
 
 impl Spaces {
@@ -48,10 +49,10 @@ impl Spaces {
             .await?;
         let workspace = self.workspace_by_id(&initial.id).await?;
         let mode = match caller_execution {
-            Some(_) => GuardMode::Shared,
-            None => GuardMode::Exclusive,
+            Some(_) => ClaimMode::Shared,
+            None => ClaimMode::Exclusive,
         };
-        let resources = self.gates.resource_guard(&workspace.id, mode)?;
+        let resources = self.claims.space_resources([&workspace.id], mode).await?;
         let workspace = self
             .finish_pending_change(daemon, workspace, caller_execution)
             .await?;

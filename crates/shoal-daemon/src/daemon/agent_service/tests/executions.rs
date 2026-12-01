@@ -3,7 +3,7 @@ use crate::daemon::agents::ProtectionExt;
 use crate::daemon::executions::stopping::StopPolicy;
 use crate::daemon::executions::*;
 use crate::daemon::test_support::{install_test_script, manager, repository};
-use crate::daemon::{Manager, gates::GuardMode};
+use crate::daemon::{Manager, claims::ClaimMode};
 use crate::{
     daemon::store,
     model::Workspace,
@@ -92,12 +92,12 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
     assert_eq!(setup_finished(&manager, &workspace).await, was_finished);
     assert!(!manager.agents.executions().has_connections().await);
     assert!(manager.agents.executions().scopes().await.is_empty());
-    assert!(
-        manager
-            .gates
-            .resource_guard(&workspace.id, GuardMode::Exclusive)
-            .is_ok()
-    );
+    ((manager.claims).space_resources([&workspace.id], ClaimMode::Exclusive))
+        .await
+        .unwrap()
+        .release()
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -137,9 +137,8 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
     assert!(manager.agents.executions().connections_locked());
     assert!(git_gate.try_lock().is_err());
     assert!(
-        manager
-            .gates
-            .resource_guard(&workspace.id, GuardMode::Shared)
+        ((manager.claims).space_resources([&workspace.id], ClaimMode::Shared))
+            .await
             .is_err()
     );
     drop(scopes);
@@ -151,9 +150,8 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
     .await;
     assert!(git_gate.try_lock().is_ok());
     assert!(
-        manager
-            .gates
-            .resource_guard(&workspace.id, GuardMode::Shared)
+        ((manager.claims).space_resources([&workspace.id], ClaimMode::Shared))
+            .await
             .is_err()
     );
     let (token, caller) = {
@@ -194,12 +192,12 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
     assert!(*started.stop.borrow());
     assert_eq!(Some(&started.plan.id), caller.execution_id());
     assert_eq!(started.plan.scope_token, token);
-    assert!(
-        manager
-            .gates
-            .resource_guard(&workspace.id, GuardMode::Exclusive)
-            .is_ok()
-    );
+    ((manager.claims).space_resources([&workspace.id], ClaimMode::Exclusive))
+        .await
+        .unwrap()
+        .release()
+        .await
+        .unwrap();
     manager
         .agents
         .finish_execution_after_scan(
@@ -256,12 +254,12 @@ async fn pre_setup_failure_and_identity_change_close_registration() {
         );
         assert!(!manager.agents.executions().has_connections().await);
         assert!(manager.agents.executions().scopes().await.is_empty());
-        assert!(
-            manager
-                .gates
-                .resource_guard(&workspace.id, GuardMode::Exclusive)
-                .is_ok()
-        );
+        ((manager.claims).space_resources([&workspace.id], ClaimMode::Exclusive))
+            .await
+            .unwrap()
+            .release()
+            .await
+            .unwrap();
     }
 }
 

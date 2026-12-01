@@ -5,6 +5,7 @@ use crate::daemon::{Daemon, Records};
 use crate::model::EventCause;
 use anyhow::{Context, Result, ensure};
 use rusqlite::OptionalExtension;
+use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
@@ -18,13 +19,8 @@ use crate::{
     model::{Completion, HandedBack, Space},
     time::UnixTime,
     {
-        gates::{GuardMode, ResourceGuard},
-        item_numbers::ItemNumber,
-        notifications::AlertKind,
-        progress,
-        store::require_ready_space,
-        threads,
-        workspace_files::Attacher,
+        item_numbers::ItemNumber, notifications::AlertKind, progress, store::require_ready_space,
+        threads, workspace_files::Attacher,
     },
 };
 use decide::{Recorded, Request};
@@ -207,11 +203,12 @@ impl Spaces {
         &self,
         space: &Space,
         settings: &Effective,
-    ) -> Result<Option<(PathBuf, ResourceGuard)>> {
+    ) -> Result<Option<(PathBuf, Claim)>> {
         let Some(command) = Self::space_hook(space, HookKind::PostDone, settings) else {
             return Ok(None);
         };
-        let guard = (self.gates).resource_guard(&space.id, GuardMode::Exclusive)?;
+        let guard = (self.claims).space_resources([&space.id], ClaimMode::Exclusive);
+        let guard = guard.await?;
         Ok(Some((command, guard)))
     }
 

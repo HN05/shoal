@@ -22,12 +22,12 @@ use crate::{
     allocation::Allocation,
     callers::Caller,
     daemon::{Daemon, Records},
-    gates::{GuardMode, ResourceGuard},
     hooks::{Hook, HookKind},
     model::Workspace,
     queue, store, validate,
 };
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
+use shoal_daemon_base::claims::{self, ClaimMode};
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::approvals::{ApprovalRequest, ResourceSpecification, Specification, Target};
 pub use shoal_protocol::resources::{Definition, ResourceLease, ResourceRequest, Scope};
@@ -107,10 +107,11 @@ impl Leases {
     }
 
     /// Claim the lease `claim` asks for in one transaction, with `ahead`
-    /// queued requests that arrived earlier, under the workspace's resource
-    /// guard. The guard is exclusive when a hook runs after the claim, and
-    /// the claim keeps it. A hook in the workspace holds the guard briefly,
-    /// so a queued request waits it out in place instead of failing.
+    /// queued requests that arrived earlier, under a claim on the
+    /// workspace's resources. That claim is exclusive when a hook runs after
+    /// the lease's claim, which keeps it. A hook in the workspace holds its
+    /// claim briefly, so a queued request waits it out in place instead of
+    /// failing.
     async fn claim_resource(
         &self,
         daemon: &dyn Daemon,
@@ -120,10 +121,10 @@ impl Leases {
         let workspace = claim.workspace;
         let related = repositories::related(daemon, claim.definition).await?;
         let mode = match claim.hooked {
-            true => GuardMode::Exclusive,
-            false => GuardMode::Shared,
+            true => ClaimMode::Exclusive,
+            false => ClaimMode::Shared,
         };
-        let guard = match self.gates.resource_guard(&workspace.id, mode) {
+        let guard = match self.claims.space_resources([&workspace.id], mode).await {
             Ok(guard) => guard,
             Err(error) if claim.request.queue => {
                 return Ok(Allocation::Busy(error.to_string()).into());
@@ -191,11 +192,11 @@ pub(super) struct ResourceClaim<'a> {
 
 /// What a claim came to, with the sets of held leases any one of which
 /// would grant it once released, where capacity keeps it busy, and the
-/// workspace's resource guard it was made under.
+/// workspace's resources claim it was made under.
 pub(super) struct Claim {
     allocation: Allocation<ResourceLease>,
     freeing: Vec<Vec<ResourceLease>>,
-    guard: Option<ResourceGuard>,
+    guard: Option<claims::Claim>,
 }
 
 impl From<Allocation<ResourceLease>> for Claim {

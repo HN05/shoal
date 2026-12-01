@@ -10,7 +10,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::Write;
 
-use super::gates::{GuardMode, ResourceGuard};
 use crate::{
     config::permissions::PermissionKey,
     model::{HoldPlacer, Space, SpaceHold},
@@ -24,6 +23,7 @@ use crate::{
         store,
     },
 };
+use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
@@ -68,8 +68,9 @@ impl Spaces {
 
     /// No resource hook runs in a workspace's worktree while the guard is
     /// held, and the worktree must still be the workspace's own.
-    async fn hold_guard(&self, daemon: &dyn Daemon, space: &Space) -> Result<ResourceGuard> {
-        let guard = (self.gates).resource_guard(&space.id, GuardMode::Shared)?;
+    async fn hold_guard(&self, daemon: &dyn Daemon, space: &Space) -> Result<Claim> {
+        let guard = (self.claims).space_resources([&space.id], ClaimMode::Shared);
+        let guard = guard.await?;
         if let Some(workspace) = space.to_workspace() {
             self.verify_worktree(daemon, &workspace).await?;
         }
@@ -148,7 +149,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
-    ) -> Result<ResourceGuard> {
+    ) -> Result<Claim> {
         let space = self.space_by_id(&request.space_id).await?;
         self.hold_guard(daemon, &space).await
     }

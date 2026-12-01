@@ -963,7 +963,7 @@ async fn a_chat_s_log_shows_a_removal_that_failed() {
 
 #[tokio::test]
 async fn a_chats_removal_waits_for_its_running_hook() {
-    use crate::daemon::gates::{GuardMode, ResourcesBusy};
+    use crate::daemon::claims::{ClaimMode, ResourcesBusy};
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -976,7 +976,10 @@ async fn a_chats_removal_waits_for_its_running_hook() {
         .await
         .unwrap();
     let selector = SpaceSelector::id(&chat.id);
-    let hook = (manager.gates.resource_guard(&chat.id, GuardMode::Exclusive)).unwrap();
+    let hook = (manager.claims)
+        .space_resources([&chat.id], ClaimMode::Exclusive)
+        .await
+        .unwrap();
     let error = manager
         .spaces
         .remove_selected(
@@ -989,7 +992,7 @@ async fn a_chats_removal_waits_for_its_running_hook() {
         .unwrap_err();
     assert!(error.is::<ResourcesBusy>(), "{error:#}");
     assert!(!manager.spaces.space_removals.reserved(&chat.id));
-    drop(hook);
+    hook.release().await.unwrap();
     manager
         .spaces
         .remove_selected(

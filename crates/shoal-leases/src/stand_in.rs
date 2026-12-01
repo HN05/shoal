@@ -86,7 +86,16 @@ impl Fixture {
             approvals: requests.clone(),
         });
         let gates = Arc::new(Gates::default());
-        let leases = Leases::new(store, gates, config, notifications, records);
+        let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
+        let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals);
+        let leases = Leases::new(
+            store,
+            gates,
+            Arc::new(claims),
+            config,
+            notifications,
+            records,
+        );
         let recorded = Recorded(Arc::new(State {
             workspace: workspace.clone(),
             layers: Mutex::new(layers(repo)),

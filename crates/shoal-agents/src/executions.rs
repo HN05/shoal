@@ -32,9 +32,8 @@ use crate::state::ExecutionState;
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{OptionalExtension as _, params};
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::gates::Gate;
-use shoal_daemon_base::gates::GuardMode;
-use shoal_daemon_base::gates::ResourceGuard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::Launch;
@@ -101,7 +100,7 @@ struct PreparedExecution {
     lifetime_guard: Option<Gate>,
     merge: Option<Box<MergePlan>>,
     unmerge: Option<Box<UnmergePlan>>,
-    _resources: Option<ResourceGuard>,
+    resources: Option<Claim>,
 }
 
 /// The record a new execution persists at registration.
@@ -392,7 +391,7 @@ impl Agents {
             lifetime_guard,
             merge,
             unmerge,
-            _resources,
+            resources,
         } = preparation;
         if let Some(launch) = &launch {
             daemon
@@ -403,8 +402,11 @@ impl Agents {
         // Setup releases its Git gate before the hook; resources remain guarded
         // until pre-setup completes, while merge's gate travels with the plan.
         drop(registration_guard);
-        self.run_pre_setup(daemon, &registered, kind, pre_setup.as_deref())
-            .await?;
+        let pre_setup = (self.run_pre_setup(daemon, &registered, kind, pre_setup.as_deref())).await;
+        if let Some(resources) = resources {
+            resources.release().await?;
+        }
+        pre_setup?;
         Ok(StartedExecution {
             plan: ExecutionPlan {
                 id: registered.id,
@@ -770,17 +772,17 @@ impl Agents {
                     "no setup configured; set setup.command, hooks.pre_setup or setup.copy_ignored"
                 );
                 let mode = if pre_setup.is_some() {
-                    GuardMode::Exclusive
+                    ClaimMode::Exclusive
                 } else {
-                    GuardMode::Shared
+                    ClaimMode::Shared
                 };
-                let resources = self.gates.resource_guard(&workspace.id, mode)?;
+                let resources = self.claims.space_resources([&workspace.id], mode).await?;
                 Ok(PreparedExecution {
                     setup_cmd,
                     copy_ignored,
                     pre_setup,
                     registration_guard: Some(git_guard),
-                    _resources: Some(resources),
+                    resources: Some(resources),
                     ..Default::default()
                 })
             }

@@ -8,6 +8,7 @@ use crate::daemon::Records;
 use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
+use shoal_daemon_base::claims;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::CloseCause;
 use shoal_store::Write;
@@ -29,7 +30,6 @@ use crate::{
     },
 };
 use crate::{
-    gates::GuardMode,
     stops::{StopPolicy, StopRequest},
     workspace::reservation::RemovalRules,
 };
@@ -173,10 +173,12 @@ impl Spaces {
         // Reserve first, so no agent of it registers and nothing opens below
         // it while the removal goes on.
         let reservation = self.space_removals.reserve(id)?;
-        // A hook of the space rechecks the reservation once it holds the
-        // space's resource guard. Taking the guard refuses the removal while
-        // a hook runs.
-        drop(self.gates.resource_guard(id, GuardMode::Shared)?);
+        // A hook of the space rechecks the reservation once it claims the
+        // space's resources, so the removal is refused while a hook runs.
+        let hooked = id.to_owned();
+        (self.store)
+            .read(move |db| claims::require_resources_free(db, &hooked))
+            .await?;
         ensure!(
             !removal.refuses_holds() || !self.user_holds(id).await?,
             "the space has holds, which are the user's; ask the user to remove it"

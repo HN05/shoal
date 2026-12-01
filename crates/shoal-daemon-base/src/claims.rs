@@ -193,6 +193,20 @@ impl Claims {
         }
     }
 
+    /// Claim the resources of the spaces `ids`: a permit hook exclusively,
+    /// to exclude lifecycle transitions and other hooks there, and an
+    /// operation shared. Fails at once with [`ResourcesBusy`] while a
+    /// conflicting claim holds them.
+    pub async fn space_resources(
+        &self,
+        ids: impl IntoIterator<Item = &SpaceId>,
+        mode: ClaimMode,
+    ) -> Result<Claim> {
+        let wanted = Wanted::of(ClaimKind::SpaceResources, mode, ids);
+        let claim = self.try_take(wanted).await?;
+        claim.ok_or_else(|| ResourcesBusy.into())
+    }
+
     /// Whether a claim of `kind` holds `subject`.
     pub async fn is_claimed(&self, kind: ClaimKind, subject: &str) -> Result<bool> {
         let subject = subject.to_owned();
@@ -242,6 +256,29 @@ impl Claims {
         Ok(())
     }
 }
+
+/// Refuse, with [`ResourcesBusy`], a lifecycle transition of the space `id`
+/// that its own transaction makes while a permit hook there claims its
+/// resources.
+pub fn require_resources_free(db: &rusqlite::Connection, id: &SpaceId) -> Result<()> {
+    match records::held_exclusively(db, ClaimKind::SpaceResources, id.as_str())? {
+        true => Err(ResourcesBusy.into()),
+        false => Ok(()),
+    }
+}
+
+/// Another resource operation in the space claims its resources, such as
+/// a hook, so one that needs them fails now and may run once it ends.
+#[derive(Debug)]
+pub struct ResourcesBusy;
+
+impl std::fmt::Display for ResourcesBusy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("space resource operation is in progress; retry when its hook finishes")
+    }
+}
+
+impl std::error::Error for ResourcesBusy {}
 
 /// A claim this daemon run holds until [`Claim::release`], or until it
 /// drops, which releases it in the background.

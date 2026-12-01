@@ -2,11 +2,11 @@
 //! other lifecycle operation, the state it leaves the workspace in, and
 //! waiting for such a state to pass.
 
-use super::super::gates::GuardMode;
 use crate::Spaces;
 use crate::{state::WorkspaceState, store};
 use anyhow::{Result, anyhow, bail};
 use rusqlite::Connection;
+use shoal_daemon_base::claims::require_resources_free;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
@@ -131,10 +131,10 @@ impl Spaces {
     /// Checks without reserving, so a batch can check every target before
     /// acting on any.
     pub async fn check_lifecycle(&self, id: &SpaceId) -> Result<()> {
-        let _resources = self.gates.resource_guard(id, GuardMode::Shared)?;
         let id = id.to_owned();
         self.store
             .read(move |db| {
+                require_resources_free(db, &id)?;
                 let from = reservable_from(db, &id, None, RemovalRules::default())?;
                 match lifecycle(db, &id)? {
                     Some(Lifecycle { state, .. }) if from.contains(&state) => Ok(()),
@@ -160,10 +160,13 @@ impl Spaces {
         state: WorkspaceState,
         rules: RemovalRules,
     ) -> Result<Reservation> {
-        let _resources = self.gates.resource_guard(id, GuardMode::Shared)?;
         let id = id.to_owned();
         self.store
-            .write(move |tx| hold(tx, &id, state, rules))
+            .write(move |tx| {
+                // A permit hook excludes lifecycle transitions while it runs.
+                require_resources_free(tx, &id)?;
+                hold(tx, &id, state, rules)
+            })
             .await
     }
 }

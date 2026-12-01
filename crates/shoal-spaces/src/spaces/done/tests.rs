@@ -1,9 +1,9 @@
-use crate::gates::GuardMode;
 use crate::model::Completion;
 use crate::model::HandedBack;
 use crate::spaces::done::*;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{commit, install_test_script, repository};
+use shoal_daemon_base::claims::ClaimMode;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -36,9 +36,9 @@ async fn completion_without_a_hook_allows_concurrent_resource_hooks() {
         )
         .await
         .unwrap();
-    let resources = manager
-        .gates
-        .resource_guard(&workspace.id, GuardMode::Exclusive)
+    let resources = (manager.spaces.claims)
+        .space_resources([&workspace.id], ClaimMode::Exclusive)
+        .await
         .unwrap();
     manager
         .spaces
@@ -79,7 +79,7 @@ async fn completion_without_a_hook_allows_concurrent_resource_hooks() {
             .unwrap()
             .cleanup
     );
-    drop(resources);
+    resources.release().await.unwrap();
     assert!(
         manager
             .spaces

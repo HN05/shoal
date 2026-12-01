@@ -2,6 +2,7 @@
 //! user.
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, params};
+use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
@@ -9,7 +10,6 @@ use super::records::named_lease;
 use crate::{
     Leases,
     daemon::{Daemon, Records},
-    gates::GuardMode,
     hooks::{Hook, HookKind},
     model::Workspace,
     store,
@@ -54,11 +54,11 @@ impl Leases {
             .hook(&workspace, HookKind::PreResourceRelease)
             .await?;
         let mode = if hook.is_some() {
-            GuardMode::Exclusive
+            ClaimMode::Exclusive
         } else {
-            GuardMode::Shared
+            ClaimMode::Shared
         };
-        let _resources = self.gates.resource_guard(&workspace.id, mode)?;
+        let _resources = self.claims.space_resources([&workspace.id], mode).await?;
         let (id, lookup_pool, lookup_name) = (workspace.id.clone(), pool.clone(), name.clone());
         let owned = self
             .store

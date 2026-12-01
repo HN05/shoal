@@ -55,6 +55,12 @@ pub fn held(db: &Connection, kind: ClaimKind, subject: &str) -> Result<bool> {
     Ok(held.is_some())
 }
 
+/// Whether an exclusive claim of `kind` holds `subject`.
+pub fn held_exclusively(db: &Connection, kind: ClaimKind, subject: &str) -> Result<bool> {
+    let modes = held_modes(db, kind, &[subject.to_owned()])?;
+    Ok(modes.contains(&ClaimMode::Exclusive))
+}
+
 /// The modes of the claims of `kind` that hold any of `subjects`.
 fn held_modes(db: &Connection, kind: ClaimKind, subjects: &[String]) -> Result<Vec<ClaimMode>> {
     let mut query = db.prepare_cached(

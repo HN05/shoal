@@ -12,7 +12,6 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
 
-use super::gates::GuardMode;
 use crate::daemon::ReviewGate;
 use crate::{
     config::Effective,
@@ -22,6 +21,7 @@ use crate::{
     {notifications::AlertKind, scope::Caller, store::require_ready_space},
 };
 use pulls::Pulls;
+use shoal_daemon_base::claims::ClaimMode;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
@@ -97,7 +97,11 @@ impl Spaces {
         // Like hooks.post_done, the hook excludes lifecycle and permit
         // changes.
         let _resources = match command {
-            Some(_) => Some(self.gates.resource_guard(&id, GuardMode::Exclusive)?),
+            Some(_) => Some(
+                (self.claims)
+                    .space_resources([&id], ClaimMode::Exclusive)
+                    .await?,
+            ),
             None => None,
         };
         let kind = marked_kind(&selection)?;

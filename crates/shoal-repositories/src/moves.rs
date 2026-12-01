@@ -10,7 +10,7 @@ use shoal_core::{
     fsutil, process,
     shoal_dirs::{Contents, ShoalDir},
 };
-use shoal_daemon_base::gates::{GuardMode, ResourceGuard};
+use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::{Execution, MovedRepository, Repository, RepositoryMoves, Workspace};
 use shoal_store as store;
@@ -266,7 +266,7 @@ impl Repositories {
         let repo = self.repository(&repo.id).await?;
         self.check_movable(daemon, &repo, Running::Refused).await?;
         let workspaces = self.repository_workspaces(&repo.id).await?;
-        let _resources = self.exclude_resource_hooks(&workspaces)?;
+        let _resources = self.exclude_resource_hooks(&workspaces).await?;
         let source = repo.workspaces_dir.clone();
         let destination = self.begin_move(&repo.id, root, &source).await?;
         let moved = async {
@@ -285,15 +285,11 @@ impl Repositories {
     }
 
     /// Keep permit hooks, which run in the workspaces, from starting.
-    fn exclude_resource_hooks(&self, workspaces: &[Workspace]) -> Result<Vec<ResourceGuard>> {
-        let mut guards = Vec::with_capacity(workspaces.len());
-        for workspace in workspaces {
-            guards.push(
-                self.gates
-                    .resource_guard(&workspace.id, GuardMode::Exclusive)?,
-            );
-        }
-        Ok(guards)
+    async fn exclude_resource_hooks(&self, workspaces: &[Workspace]) -> Result<Claim> {
+        let ids = workspaces.iter().map(|workspace| &workspace.id);
+        (self.claims)
+            .space_resources(ids, ClaimMode::Exclusive)
+            .await
     }
 
     /// Reserve the destination in `root` and record the move, giving up the
