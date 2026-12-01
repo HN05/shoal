@@ -50,6 +50,10 @@ class Refused(Exception):
     """The branch is not one this script renumbers; nothing changed."""
 
 
+class NotStarted(Exception):
+    """Git refused to start the rebase, leaving none to continue."""
+
+
 @dataclass(frozen=True)
 class Plan:
     """What a run rewrites, read without side effects."""
@@ -77,6 +81,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not arguments.resume:
             start(plan(arguments.upstream))
         return finish_rebase(resumed=arguments.resume)
+    except NotStarted as failure:
+        print(f"renumber_migrations: {failure}", file=sys.stderr)
+        return 1
     except Refused as refusal:
         print(f"renumber_migrations: {refusal}", file=sys.stderr)
         return 2
@@ -156,8 +163,11 @@ def start(planned: Plan) -> None:
         tip = rewritten_branch(planned)
         git("reset", "--keep", tip)
         print(f"The branch was {planned.head}; `git reset --keep {planned.head}` restores it.")
-    rebase(["--onto", planned.upstream, "--exec", schema_step(),
-            "--reschedule-failed-exec", planned.base])
+    status = rebase(["--onto", planned.upstream, "--exec", schema_step(),
+                     "--reschedule-failed-exec", planned.base])
+    if status != 0 and not rebase_in_progress():
+        raise NotStarted(f"git rebase failed before it started (exit {status}); "
+                         f"`git reset --keep {planned.head}` restores the branch")
 
 
 def rewritten_branch(planned: Plan) -> str:

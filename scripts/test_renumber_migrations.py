@@ -120,6 +120,19 @@ class RenumberTests(unittest.TestCase):
         self.assertEqual(self.read("notes.md"), "Both notes.\n")
         self.assertEqual(self.git("rev-parse", "HEAD~2"), self.git("rev-parse", "main"))
 
+    def test_a_rebase_git_refuses_to_start_fails_the_script(self):
+        self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration")
+        self.branch_adding()
+        hook = self.repository / ".git/hooks/pre-rebase"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+
+        result = self.renumber("main")
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("git rebase failed before it started", result.stderr)
+        self.assertNotEqual(self.git("rev-parse", "HEAD~2"), self.git("rev-parse", "main"))
+
     def test_a_branch_that_changed_mains_migration_is_refused_unchanged(self):
         self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration")
         self.branch_adding()
