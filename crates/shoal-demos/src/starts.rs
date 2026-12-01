@@ -10,6 +10,8 @@ mod follow_ups;
 mod provide;
 mod records;
 
+use std::collections::BTreeMap;
+
 use anyhow::{Result, bail};
 use shoal_daemon_base::allocation::Allocation;
 use shoal_daemon_base::callers::{Caller, Requester as _};
@@ -361,7 +363,7 @@ fn placed(
     caller: Option<&Caller>,
     chosen: &Chosen,
     asked: &Asked,
-    environment: std::collections::BTreeMap<String, String>,
+    environment: BTreeMap<String, String>,
 ) -> Placed {
     Placed {
         demo: Unplaced {
@@ -374,12 +376,21 @@ fn placed(
             environment,
         },
         command: chosen.command.clone(),
-        env: (asked.env.clone())
-            .unwrap_or_else(|| crate::terminal::detached_start_environment(None)),
+        env: terminal_env(asked.env.clone()),
         tells: caller
             .filter(|_| caller.tells_above_what_it_starts())
             .map(|caller| caller.space_id.clone()),
     }
+}
+
+/// The variables of the terminal whose host opens a start's place: `env`,
+/// the caller's, over those of a start from no terminal. A caller outside
+/// any place thus names none, so the worker never takes the daemon's own
+/// place for the caller's.
+fn terminal_env(env: Option<BTreeMap<String, String>>) -> BTreeMap<String, String> {
+    let mut terminal = crate::terminal::detached_start_environment(None);
+    terminal.extend(env.unwrap_or_default());
+    terminal
 }
 
 /// The placement of `start`'s demo.
