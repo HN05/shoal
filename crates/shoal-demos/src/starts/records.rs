@@ -11,6 +11,7 @@ use shoal_protocol::demos::{Preset, Scheme, Unplaced};
 use shoal_states::states;
 use shoal_store::Write;
 use shoal_store::records::Json;
+use shoal_store::transitions::{Tied, Transition};
 
 use crate::time::UnixTime;
 
@@ -55,6 +56,14 @@ pub(crate) enum State {
     Placing,
     Running,
     Failed(String),
+}
+
+shoal_store::lifecycle! {
+    /// Where a demo start stands. One that ran or failed stays so.
+    pub(crate) StartLifecycle(Step) in demo_starts.state by launch_id: String {
+        Replacing => Placing, Failed;
+        Placing => Running, Failed;
+    }
 }
 
 impl State {
@@ -183,12 +192,17 @@ pub(crate) fn transition(
     now: UnixTime,
 ) -> Result<bool> {
     let (replaces, error) = columns(to);
-    let moved = tx.execute(
-        "UPDATE demo_starts SET state=?3,replaces=?4,error=?5,changed_at=?6
-         WHERE launch_id=?1 AND state=?2",
-        params![launch, from, to.step(), replaces, error, now],
+    let tied: [Tied<'_>; 2] = [("replaces", &replaces), ("error", &error)];
+    let id = launch.to_owned();
+    let moved = StartLifecycle::transition_with(tx, &id, &[from], to.step(), &tied)?;
+    if moved != Transition::Moved {
+        return Ok(false);
+    }
+    tx.execute(
+        "UPDATE demo_starts SET changed_at=?2 WHERE launch_id=?1",
+        params![launch, now],
     )?;
-    Ok(moved == 1)
+    Ok(true)
 }
 
 fn columns(state: &State) -> (Option<&ExecutionId>, Option<&str>) {

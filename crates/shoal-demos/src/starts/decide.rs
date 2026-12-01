@@ -15,9 +15,9 @@ use crate::time::UnixTime;
 /// that never records it.
 pub(crate) const LIMIT: Duration = Duration::from_secs(120);
 
-/// How long a start that ran or failed stays, so a request sent again after
-/// a restart answers it.
-pub(crate) const KEPT: Duration = LIMIT;
+/// How long a start that ran or failed stays: a request sent again after a
+/// restart answers it, and a wrapper its worker places late is refused.
+pub(crate) const KEPT: Duration = Duration::from_secs(60 * 60);
 
 /// How many of a failed demo's last lines its error shows.
 const SHOWN_LINES: usize = 20;
@@ -39,6 +39,43 @@ pub(crate) fn begin(running: Option<ExecutionId>) -> (State, Effect) {
     match running {
         Some(execution) => (State::Replacing(execution.clone()), Effect::Stop(execution)),
         None => (State::Placing, Effect::Place),
+    }
+}
+
+/// What a request does about the running demo of its name before it
+/// reserves what its preset needs, which that demo holds until it ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Replacement {
+    /// No other demo has the name.
+    Done,
+    /// Ask the demo this execution runs to stop.
+    Stop(ExecutionId),
+    /// Wait for the demo it asked to stop to end, until then.
+    Wait { until: UnixTime },
+    /// That demo did not end in time.
+    Fail,
+}
+
+/// What a request that began at `began` does about `running`, the running
+/// demo of its name, having asked `asked` to stop at `asked_at`.
+pub(crate) fn replacement(
+    running: Option<&ExecutionId>,
+    asked: Option<(&ExecutionId, UnixTime)>,
+    now: UnixTime,
+) -> Replacement {
+    let Some(running) = running else {
+        return Replacement::Done;
+    };
+    match asked {
+        Some((asked, asked_at)) if asked == running => {
+            let until = asked_at + LIMIT;
+            if now < until {
+                Replacement::Wait { until }
+            } else {
+                Replacement::Fail
+            }
+        }
+        Some(_) | None => Replacement::Stop(running.clone()),
     }
 }
 

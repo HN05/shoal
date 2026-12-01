@@ -50,15 +50,18 @@ the request as an acquisition does.
 A start is a record the daemon keeps by the launch ID its client picks, in
 one of these states:
 
-- `replacing`: it waits for the running demo of its name, which it asked to
-  stop, to end.
+- `replacing`: a demo took its name after the request replaced the earlier
+  one; it waits for that demo, which it asked to stop, to end.
 - `placing`: its worker places its demo, and its wrapper has yet to run the
   command.
 - `running`: its demo ran its command.
 - `failed`: it failed, as its error says.
 
-The request chooses the demo, reserves what its preset needs, then records
-the start in the state it begins in. A driver in the daemon moves each start
+The request chooses the demo, then stops the running demo of its name and
+waits for it to end, since that demo releases what it leased, such as the
+workspace's simulator, only as it ends. It then reserves what its preset
+needs and records the start in the state it begins in. Nothing is recorded
+before then, so a request sent again repeats those steps safely. A driver in the daemon moves each start
 on, as the agent queue's dispatcher moves its entries. On each change to the
 store, and at a start's deadline, the driver applies a transition decided
 from the start and the recorded demos in one transaction. It then starts that
@@ -70,7 +73,7 @@ with what its place showed, and the forgetting of an execution in recovery.
 The request then waits for its start to run or fail, without a timer, and
 answers its demo or its error. Nothing of the start lives in the request. A
 request sent again after a daemon restart finds its start by its launch, and
-a hangup ends only the wait. A start that ran or failed stays for a while for
+a hangup ends only the wait. A start that ran or failed stays for an hour for
 such a request. One generous limit fails a start whose replaced demo never
 ends or whose demo never runs.
 

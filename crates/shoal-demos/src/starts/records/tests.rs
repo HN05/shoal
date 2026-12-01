@@ -74,7 +74,9 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
     assert_eq!(find(&tx, "first").unwrap(), Some(replacing.clone()));
     let later = at + Duration::from_secs(5);
     assert!(transition(&tx, "first", Step::Replacing, &State::Placing, later).unwrap());
-    assert!(!transition(&tx, "first", Step::Replacing, &State::Running, later).unwrap());
+    // It left `replacing`, so a move out of it no longer applies.
+    let failed = State::Failed("still stopping".into());
+    assert!(!transition(&tx, "first", Step::Replacing, &failed, later).unwrap());
     let placing = Start {
         state: State::Placing,
         changed_at: later,

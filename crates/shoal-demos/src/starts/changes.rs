@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use tokio::sync::watch;
 
-use crate::Demos;
+use crate::{Demos, time::UnixTime};
 
 /// What tells a start its client hung up: the sender of this channel,
 /// which the request's answer holds, drops.
@@ -33,6 +33,15 @@ impl Changes {
         tokio::select! {
             _ = self.store.changed() => Ok(()),
             () = hung_up(&mut self.client) => bail!("the client hung up"),
+        }
+    }
+
+    /// [`Self::wait`], or until `until`.
+    pub(super) async fn wait_until(&mut self, until: UnixTime) -> Result<()> {
+        let left = until.duration_since(UnixTime::now());
+        tokio::select! {
+            result = self.wait() => result,
+            () = tokio::time::sleep(left) => Ok(()),
         }
     }
 }

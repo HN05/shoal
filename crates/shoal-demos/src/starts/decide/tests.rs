@@ -130,3 +130,28 @@ fn a_demo_that_did_not_start_shows_its_last_lines() {
         "demo tui did not start"
     );
 }
+
+#[test]
+fn a_request_stops_the_running_demo_of_its_name_and_waits_for_it_to_end() {
+    let now = UnixTime::now();
+    assert_eq!(replacement(None, None, now), Replacement::Done);
+    let old = ExecutionId::from("old");
+    assert_eq!(
+        replacement(Some(&old), None, now),
+        Replacement::Stop(old.clone())
+    );
+    assert_eq!(
+        replacement(Some(&old), Some((&old, now)), now),
+        Replacement::Wait { until: now + LIMIT }
+    );
+    assert_eq!(
+        replacement(Some(&old), Some((&old, now)), now + LIMIT),
+        Replacement::Fail
+    );
+    // Another demo that took the name since is stopped too.
+    let newer = ExecutionId::from("newer");
+    assert_eq!(
+        replacement(Some(&newer), Some((&old, now)), now),
+        Replacement::Stop(newer)
+    );
+}

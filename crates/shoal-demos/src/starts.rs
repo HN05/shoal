@@ -26,7 +26,7 @@ use crate::{
 use changes::Changes;
 pub use changes::Client;
 use choice::Chosen;
-use decide::{Effect, Failure};
+use decide::{Effect, Failure, Replacement};
 use provide::Provider;
 pub(crate) use records::Step;
 use records::{Placed, Start, State};
@@ -51,6 +51,7 @@ impl Demos {
         if !self.started(daemon, &space.id, &asked.launch).await? {
             let settings = daemon.settings().space_settings(&space).await?;
             let chosen = choice::chosen(&settings.demos, &asked)?;
+            (self.replace_running(daemon, &space.id, &chosen.name, &asked.launch, &client)).await?;
             let provider = Provider {
                 daemon,
                 caller,
@@ -117,6 +118,43 @@ impl Demos {
             .unwrap_or_default();
         let error = Failure::NotStarted.message(&launch.name, &screen);
         self.fail(&launch.id, Step::Placing, error).await
+    }
+
+    /// Stop the running demo of `name` other than `launch`'s, and wait until
+    /// it ends: the demo releases what it leased, such as the workspace's
+    /// simulator, only as it ends. Safe to repeat, since nothing of the
+    /// start is recorded yet.
+    async fn replace_running(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceId,
+        name: &str,
+        launch: &str,
+        client: &Client,
+    ) -> Result<()> {
+        let mut changes = Changes::of(self, client.clone());
+        let mut asked: Option<(ExecutionId, UnixTime)> = None;
+        loop {
+            changes.mark_seen();
+            let demos = self
+                .list(daemon, Some(&SpaceSelector::id(workspace)))
+                .await?;
+            let running = (demos.iter())
+                .find(|demo| demo.launch.name == name && demo.launch.id != launch)
+                .map(|demo| &demo.execution_id);
+            let stopping = asked.as_ref().map(|(execution, at)| (execution, *at));
+            match decide::replacement(running, stopping, UnixTime::now()) {
+                Replacement::Done => return Ok(()),
+                Replacement::Stop(execution) => {
+                    let _operation = self.gates.operation().await;
+                    let reason = format!("replaced by another start of demo {name}");
+                    (self.stop_executions(daemon, vec![execution.clone()], reason)).await?;
+                    asked = Some((execution, UnixTime::now()));
+                }
+                Replacement::Wait { until } => changes.wait_until(until).await?,
+                Replacement::Fail => bail!(Failure::StillStopping.message(name, "")),
+            }
+        }
     }
 
     /// Whether the launch `launch` began a start, recorded or running.
