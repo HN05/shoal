@@ -200,7 +200,7 @@ impl Runner {
         request: &WebhookRequest,
         at: UnixTime,
     ) -> Result<()> {
-        let _firing = self.triggers.firing.lock().await;
+        let _firing = self.claim_firing().await?;
         if self.trigger_state(trigger, UnixTime::now()).await?.paused {
             return Ok(());
         }

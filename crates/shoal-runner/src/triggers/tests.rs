@@ -2,6 +2,7 @@
 //! across restarts, against their overlap, key and filter.
 use std::time::Duration;
 
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome, TriggerRun};
 
@@ -131,6 +132,32 @@ async fn a_due_time_fires_once_through_the_launch() {
     assert!(!tasks[0][0].contains("{{"), "{:?}", tasks[0]);
     // The next hour counts from this firing.
     assert_eq!(next, Some(now + HOUR));
+}
+
+#[tokio::test]
+async fn a_pass_waits_for_the_firing_another_claims() {
+    let fixture = Fixture::new(HOURLY).await;
+    let fired = UnixTime::now() - HOUR - Duration::from_secs(60);
+    set_state(&fixture, "check", fired, Some(fired)).await;
+    let claims = &fixture.runner.claims;
+    let firing = (claims.take(Wanted::sole(ClaimKind::TriggerFiring)))
+        .await
+        .unwrap();
+
+    let passing = pass(&fixture, UnixTime::now());
+    tokio::pin!(passing);
+    tokio::select! {
+        _ = &mut passing => panic!("a pass fired while another firing claimed them"),
+        () = claims.refused.notified() => {}
+    }
+    assert!(runs(&fixture, "check").await.is_empty());
+    firing.release().await.unwrap();
+    passing.await;
+
+    assert_eq!(
+        outcomes(&runs(&fixture, "check").await),
+        [RunOutcome::Started]
+    );
 }
 
 #[tokio::test]

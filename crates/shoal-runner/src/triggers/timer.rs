@@ -36,7 +36,13 @@ impl Runner {
         daemon: &Arc<dyn Daemon>,
         now: UnixTime,
     ) -> Option<UnixTime> {
-        let _firing = self.triggers.firing.lock().await;
+        let _firing = match self.claim_firing().await {
+            Ok(claim) => claim,
+            Err(error) => {
+                log!("triggers not fired: {error:#}");
+                return None;
+            }
+        };
         let mut next: Option<UnixTime> = None;
         let fires_global = daemon.settings().acts_on_global_config();
         let mut triggers = self.configured_triggers(&**daemon).await;

@@ -2,8 +2,10 @@
 //! firings.
 use std::collections::HashMap;
 
+use anyhow::Result;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::repository_ids::RepositoryId;
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::Notify;
 
 use crate::{Runner, time::UnixTime};
 
@@ -26,6 +28,14 @@ impl Runner {
     pub fn wake_triggers(&self) {
         self.triggers.wake();
     }
+
+    /// Claim the triggers' firings, held through each firing and each pass
+    /// of the loop, so a trigger never fires twice for one time.
+    async fn claim_firing(&self) -> Result<Claim> {
+        self.claims
+            .take(Wanted::sole(ClaimKind::TriggerFiring))
+            .await
+    }
 }
 
 /// What the triggers' background loop shares with requests.
@@ -33,9 +43,6 @@ impl Runner {
 pub(crate) struct Triggers {
     /// Wakes the loop for a changed config or runtime state.
     wake: Notify,
-    /// Held through each firing and each pass of the loop, so a trigger
-    /// never fires twice for one time.
-    firing: Mutex<()>,
     /// Why each repository's triggers could not be read, last time.
     unreadable: std::sync::Mutex<HashMap<RepositoryId, String>>,
     /// When the `unowned_issue` triggers last read their issues.

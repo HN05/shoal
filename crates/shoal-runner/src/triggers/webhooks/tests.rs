@@ -210,7 +210,7 @@ async fn a_delivery_accepted_before_a_pause_never_fires() {
     .await
     .unwrap();
 
-    // Its firing waits for the lock, past the pause.
+    // Its firing waits for the firing claim, past the pause.
     (fixture
         .runner
         .fire_accepted(&daemon, &trigger, &request, UnixTime::now()))

@@ -45,6 +45,9 @@ shoal_states::states! {
         /// Registering, moving and removing repositories against what
         /// relies on the registered ones, under one subject.
         Registry => "registry",
+        /// Firing triggers and the triggers' passes, so a trigger never
+        /// fires twice for one time, under one subject.
+        TriggerFiring => "trigger_firing",
     }
 }
 
@@ -107,6 +110,12 @@ impl Wanted {
         subjects: impl IntoIterator<Item = S>,
     ) -> Self {
         Self::of(kind, ClaimMode::Exclusive, subjects)
+    }
+
+    /// An exclusive claim of `kind` over its one subject, for a kind that
+    /// orders every operation of its sort against the others.
+    pub fn sole(kind: ClaimKind) -> Self {
+        Self::exclusive(kind, [kind.as_str()])
     }
 
     pub fn of<S: AsRef<str>>(

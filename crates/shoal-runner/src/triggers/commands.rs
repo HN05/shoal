@@ -68,7 +68,7 @@ impl Runner {
     ) -> Result<Vec<Fired>> {
         let action = TriggerAction::Run;
         let trigger = (self.acted_on_trigger(&**daemon, context, name, action, caller)).await?;
-        let _firing = self.triggers.firing.lock().await;
+        let _firing = self.claim_firing().await?;
         let now = UnixTime::now();
         if let (Source::UnownedIssue(source), None) = (&trigger.trigger.source, &request) {
             return self.fire_unowned_now(daemon, &trigger, source, now).await;
