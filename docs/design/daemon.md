@@ -372,8 +372,11 @@ declares its schema and keeps all of it in its own directory, so a change to
 one schema conflicts only with changes to the same schema. `shoal-store`
 declares the type and keeps the core schema: the store's own tables, such as
 the journal's and `schema_versions`, and each table that a table of another
-schema references. A subsystem whose tables still sit in core moves them to
-a schema of its own.
+schema references. So does each table that core's triggers, `shoal-store`'s
+shared reads or seeds, or another subsystem's code or tests use, since
+their tests open no other subsystem's schema. `shoal-daemon`, which opens
+every schema, uses any table. A subsystem whose tables still sit in core
+moves them to a schema of its own.
 
 A table references only tables of its own schema and of core. A migration
 writes only its own schema's tables, and reads core as core's migrations

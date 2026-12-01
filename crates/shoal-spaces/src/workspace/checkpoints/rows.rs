@@ -17,6 +17,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// A checkpoint, as its row keeps it.
     pub(crate) CheckpointRecord(StoredCheckpoint) in checkpoints.record;
+    schema = crate::SCHEMA;
     samples = tests::samples();
 }
 

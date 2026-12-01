@@ -108,7 +108,7 @@ fn removed(id: &str, kind: serde_json::Value) -> RemovedSpace {
 
 #[test]
 fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let repository = shoal_protocol::test_support::repository("repo", std::path::Path::new("/r"));
     shoal_store::test_support::seeds::repository(db, &repository)?;

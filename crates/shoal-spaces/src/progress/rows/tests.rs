@@ -30,7 +30,7 @@ fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
 
 #[test]
 fn a_plan_round_trips_through_its_record_and_blocker_rows() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
     let plan = Plan {

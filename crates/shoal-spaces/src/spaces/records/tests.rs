@@ -1,11 +1,11 @@
-use shoal_store::test_support::{migrated, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write};
 
 use super::*;
 use crate::config::permissions::Acting;
 
 #[test]
 fn a_recorded_mode_replaces_the_space_s_mode_and_narrowing() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = seeds::ready_workspace(&db, "repo", "work", "fix")
         .unwrap()
         .id;
@@ -27,7 +27,7 @@ fn a_recorded_mode_replaces_the_space_s_mode_and_narrowing() {
 
 #[test]
 fn a_renumbered_space_takes_its_new_number() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = seeds::ready_workspace(&db, "repo", "work", "fix")
         .unwrap()
         .id;

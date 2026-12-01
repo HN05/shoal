@@ -11,18 +11,21 @@ use crate::protocol::operations::{Preparation, QueuedLaunch};
 shoal_store::stored_record! {
     /// The steps of a waiting preparation, as its row keeps them.
     pub(super) StepsRecord(StoredSteps) in waiting_preparations.steps;
+    schema = crate::SCHEMA;
     samples = tests::steps();
 }
 
 shoal_store::stored_record! {
     /// The environment a waiting preparation runs its steps in.
     pub(super) EnvRecord(BTreeMap<String, String>) in waiting_preparations.env;
+    schema = crate::SCHEMA;
     samples = vec![[("CI".to_owned(), "1".to_owned())].into(), BTreeMap::new()];
 }
 
 shoal_store::stored_record! {
     /// What a preparation waits for, as its row keeps it.
     pub(crate) WaitRecord(StoredWait) in waiting_preparations.waits;
+    schema = crate::SCHEMA;
     samples = tests::waits();
 }
 

@@ -9,6 +9,7 @@ use crate::transfer::{Consent, MoveDestination, MoveOrder};
 shoal_store::stored_record! {
     /// A move that waits for its agent's turn to end, as its row keeps it.
     pub(super) OrderRecord(StoredOrder) in pending_moves.move_order;
+    schema = crate::SCHEMA;
     samples = tests::samples();
 }
 

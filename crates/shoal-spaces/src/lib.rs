@@ -20,6 +20,8 @@ use shoal_forge_types as forge;
 use shoal_protocol::{agent, links, model, protocol, state, time, validate};
 use shoal_store::{self as store, Store};
 
+pub use migrations::SCHEMA;
+
 pub mod absorb;
 pub mod agent_peaks;
 pub mod carried_commits;
@@ -42,6 +44,7 @@ pub mod launches;
 pub mod leftovers;
 pub mod lifecycle;
 mod listing;
+mod migrations;
 pub mod moves;
 pub mod opened_elsewhere;
 mod operations;

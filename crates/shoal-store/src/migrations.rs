@@ -529,6 +529,28 @@ const HANDED_OVER: &[HandedOver] = &[
             "shared_items",
         ],
     },
+    // Made by core's migrations up to 372.
+    HandedOver {
+        to: "spaces",
+        tables: &[
+            "changed_on_both_sides",
+            "chat_marks",
+            "checkpoint_numbers",
+            "checkpoints",
+            "cleanup_grace",
+            "conflicts_between_spaces",
+            "kept_branches",
+            "merges",
+            "moved_parents",
+            "pending_moves",
+            "removal_directories",
+            "space_blockers",
+            "space_holds",
+            "space_priority",
+            "space_progress",
+            "waiting_preparations",
+        ],
+    },
 ];
 
 #[cfg(test)]

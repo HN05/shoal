@@ -29,6 +29,7 @@ use alerts::MarkedAlert;
 shoal_store::stored_record! {
     /// The alert a turn's mark sends, as the mark's row keeps it.
     MarkedAlertRecord(MarkedAlert) in chat_marks.alert;
+    schema = crate::SCHEMA;
     samples = tests::marked_alerts();
 }
 

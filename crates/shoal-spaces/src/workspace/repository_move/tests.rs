@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 use shoal_store::test_support::lifecycles::{put_workspace, put_workspace_with};
-use shoal_store::test_support::{migrated, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write};
 
 use super::*;
 
@@ -22,7 +22,7 @@ fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>) {
 
 #[test]
 fn a_moved_workspace_the_restart_quarantined_is_ready_again_without_its_error() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let error = Some("daemon stopped during workspace operation");
     let id = workspace(&mut db, Failed, error);
     let tx = write(&mut db).unwrap();
@@ -32,7 +32,7 @@ fn a_moved_workspace_the_restart_quarantined_is_ready_again_without_its_error() 
 
 #[test]
 fn a_moved_workspace_another_operation_took_stays_with_it() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = workspace(&mut db, Reconciling, None);
     let tx = write(&mut db).unwrap();
     put_workspace(&tx, &id, WorkspaceState::Updating).unwrap();
@@ -42,7 +42,7 @@ fn a_moved_workspace_another_operation_took_stays_with_it() {
 
 #[test]
 fn a_repository_moves_none_of_its_workspaces_while_one_is_held() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = workspace(&mut db, WorkspaceState::Stopping, None);
     let tx = write(&mut db).unwrap();
     let error = reconcile(&tx, &"repo".into()).unwrap_err();
@@ -52,7 +52,7 @@ fn a_repository_moves_none_of_its_workspaces_while_one_is_held() {
 
 #[test]
 fn a_failed_workspace_keeps_its_error_through_its_repository_s_move() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = workspace(&mut db, Failed, Some("setup failed (exit 1)"));
     let tx = write(&mut db).unwrap();
     reconcile(&tx, &"repo".into()).unwrap();
@@ -71,7 +71,7 @@ fn worktree(db: &Write<'_>, repository: &str, id: &str, path: &str) {
 
 #[test]
 fn a_rebase_moves_only_the_repository_s_paths_inside_the_moved_directory() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     worktree(&tx, "repo", "inside", "/work/inside");
     worktree(&tx, "repo", "beside", "/work/inside-not");

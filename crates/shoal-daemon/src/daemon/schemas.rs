@@ -2,7 +2,7 @@
 use shoal_store::Schemas;
 
 /// Each subsystem's schema, in the order they migrate after core.
-pub(crate) const SCHEMAS: Schemas = &[&shoal_hub::SCHEMA];
+pub(crate) const SCHEMAS: Schemas = &[&shoal_hub::SCHEMA, &shoal_spaces::SCHEMA];
 
 #[cfg(test)]
 mod tests;

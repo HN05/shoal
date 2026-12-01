@@ -24,7 +24,7 @@ fn completion(error: Option<&str>) -> Completion {
 
 #[test]
 fn a_completion_round_trips_through_its_columns_and_json() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
     let failed = completion(Some("cleanup failed"));

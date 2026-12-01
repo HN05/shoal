@@ -1,5 +1,5 @@
 use rusqlite::Connection;
-use shoal_store::test_support::{lifecycles::put_workspace, migrated, seeds, write};
+use shoal_store::test_support::{lifecycles::put_workspace, migrated_with, seeds, write};
 
 use super::*;
 use crate::state::WorkspaceState;
@@ -24,7 +24,7 @@ fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>, b
 
 #[test]
 fn a_setup_reserves_no_workspace_a_removal_holds() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = removing(&mut db, Ready);
     let tx = write(&mut db).unwrap();
     assert!(!reserve(&tx, &id).unwrap());
@@ -33,7 +33,7 @@ fn a_setup_reserves_no_workspace_a_removal_holds() {
 
 #[test]
 fn a_setup_that_ends_leaves_a_workspace_a_removal_took() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = removing(&mut db, Preparing);
     let tx = write(&mut db).unwrap();
     end(&tx, &id, None).unwrap();
@@ -42,7 +42,7 @@ fn a_setup_that_ends_leaves_a_workspace_a_removal_took() {
 
 #[test]
 fn a_failed_setup_records_its_error_with_the_failure() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = seeds::ready_workspace(&db, "repo", "work", "fix")
         .unwrap()
         .id;

@@ -11,6 +11,7 @@ use crate::model::{ChangedOnBothSides, ConflictCheck};
 shoal_store::stored_record! {
     /// The files a check found changed on both sides, as its row keeps them.
     ChangedFilesRecord(Vec<String>) in changed_on_both_sides.files;
+    schema = crate::SCHEMA;
     samples = vec![vec!["Cargo.lock".into(), "migrations/0042_users.sql".into()], Vec::new()];
 }
 

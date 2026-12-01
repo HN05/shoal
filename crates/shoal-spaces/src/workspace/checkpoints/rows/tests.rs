@@ -29,7 +29,7 @@ pub(super) fn samples() -> Vec<StoredCheckpoint> {
 
 #[test]
 fn a_checkpoint_round_trips_through_its_columns_and_json() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     seeds::repository(db, &test_support::repository("repo", Path::new("/repo")))?;
     let kept = Checkpoint {

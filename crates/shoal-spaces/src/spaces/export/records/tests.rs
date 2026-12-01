@@ -26,7 +26,7 @@ fn phase(tx: &Write<'_>) -> Result<Option<MovePhase>> {
 
 #[test]
 fn a_move_round_trips_through_its_columns_and_json() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Packing)?;
     let (destination, kind): (String, String) = tx.query_row(
@@ -44,7 +44,7 @@ fn a_move_round_trips_through_its_columns_and_json() -> Result<()> {
 
 #[test]
 fn packing_refuses_a_move_its_destination_took_meanwhile() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let mut record = recorded(&tx, MovePhase::Packing)?;
     delivered(&tx, &record.space)?;
@@ -57,7 +57,7 @@ fn packing_refuses_a_move_its_destination_took_meanwhile() -> Result<()> {
 
 #[test]
 fn a_delivered_move_is_not_returned_to_packing() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
     let error = unread(&tx, &record.space).unwrap_err();
@@ -68,7 +68,7 @@ fn a_delivered_move_is_not_returned_to_packing() -> Result<()> {
 
 #[test]
 fn delivering_again_accepts_a_move_already_delivered() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
     delivered(&tx, &record.space)?;
@@ -78,7 +78,7 @@ fn delivering_again_accepts_a_move_already_delivered() -> Result<()> {
 
 #[test]
 fn a_whole_read_of_a_delivered_move_keeps_it_delivered() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
     read_whole(&tx, &record.space, UnixTime::now())?;
@@ -88,7 +88,7 @@ fn a_whole_read_of_a_delivered_move_keeps_it_delivered() -> Result<()> {
 
 #[test]
 fn a_move_that_ended_is_not_recorded_again() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivering)?;
     forget(&tx, &record.space)?;
@@ -118,7 +118,7 @@ fn ssh_move() -> MoveRecord {
 
 #[test]
 fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     for name in ["top", "below", "beside"] {
         seeds::chat(

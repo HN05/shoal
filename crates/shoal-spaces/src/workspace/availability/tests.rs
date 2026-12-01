@@ -4,7 +4,7 @@ use shoal_store::test_support::seeds;
 use std::path::Path;
 
 fn database() -> Result<Connection> {
-    let db = shoal_store::test_support::migrated()?;
+    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     seeds::ready_workspace(&db, "repo", "owner", "topic")?;
     seeds::repository(&db, &test_support::repository("other", Path::new("/other")))?;
     Ok(db)

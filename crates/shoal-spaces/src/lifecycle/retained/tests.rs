@@ -1,4 +1,4 @@
-use shoal_store::test_support::{lifecycles::put_workspace, migrated, seeds, write};
+use shoal_store::test_support::{lifecycles::put_workspace, migrated_with, seeds, write};
 
 use super::*;
 use crate::events::EventKind;
@@ -6,7 +6,7 @@ use crate::state::WorkspaceState::Ready;
 
 #[test]
 fn a_stopped_removal_retains_only_a_workspace_it_still_holds() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     // A removal held `held` when the daemon stopped; `other` an operation
     // made ready again before the daemon retains it.

@@ -14,6 +14,7 @@ use shoal_store::records::Json;
 shoal_store::stored_record! {
     /// A space's plan without its blockers, as its progress row keeps it.
     PlanRecord(Plan) in space_progress.record;
+    schema = crate::SCHEMA;
     samples = tests::plans();
 }
 

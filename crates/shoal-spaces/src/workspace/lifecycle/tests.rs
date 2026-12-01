@@ -1,12 +1,12 @@
 use rusqlite::Connection;
-use shoal_store::test_support::{lifecycles::put_workspace, migrated, seeds, write};
+use shoal_store::test_support::{lifecycles::put_workspace, migrated_with, seeds, write};
 
 use super::*;
 use crate::state::WorkspaceState::{Failed, Preparing, Ready, Removing, Stopping};
 
 /// A database holding the workspace `work` in `state`.
 fn database(state: WorkspaceState) -> (Connection, SpaceId) {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let workspace = seeds::ready_workspace(&db, "repo", "work", "fix").unwrap();
     let tx = write(&mut db).unwrap();
     put_workspace(&tx, &workspace.id, state).unwrap();

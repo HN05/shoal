@@ -121,8 +121,8 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
 fn a_base_replaces_only_the_base_the_workspace_still_builds_on() {
     use super::{replace_base, stack_on};
     use shoal_ids::space_ids::SpaceId;
-    use shoal_store::test_support::{migrated, seeds, write};
-    let mut db = migrated().unwrap();
+    use shoal_store::test_support::{migrated_with, seeds, write};
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     for id in ["stacked", "base", "next"] {
         seeds::ready_workspace(&db, "repo", id, id).unwrap();
     }
