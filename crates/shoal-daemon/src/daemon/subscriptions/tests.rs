@@ -90,3 +90,29 @@ async fn a_large_snapshot_arrives_in_pages() {
     assert!(frames > 1, "{frames} frames");
     assert_eq!(records, 200);
 }
+
+/// How many of the user's alerts a snapshot of alerts holds for `caller`.
+async fn users_alerts_seen(manager: &Manager, caller: Option<&Caller>) -> usize {
+    let topics = snapshot::Topics::new(&[Topic::Alerts], None);
+    let records = snapshot::take(manager, caller, &topics).await.unwrap();
+    (records.values())
+        .filter(|(record, _)| matches!(record, Record::Alert(alert) if alert.recipient.is_none()))
+        .count()
+}
+
+#[tokio::test]
+async fn a_scoped_snapshot_holds_the_users_alerts_as_notifications_allows() {
+    use crate::daemon::{scope::Caller, test_support};
+
+    let (_temp, manager) = test_support::manager().await;
+    let master = test_support::chat(&manager, "master", "orchestrate", None, None).await;
+    let below = test_support::chat(&manager, "below", "chat", None, Some(&master.id)).await;
+    (manager.coordination)
+        .notify(&*manager, None, AlertKind::CleanupFailed, "failed")
+        .await;
+    // A master session's `notifications` is direct, and a chat's deny.
+    let (master, below) = (Caller::of_space(master.id), Caller::of_space(below.id));
+    assert_eq!(users_alerts_seen(&manager, Some(&master)).await, 1);
+    assert_eq!(users_alerts_seen(&manager, Some(&below)).await, 0);
+    assert_eq!(users_alerts_seen(&manager, None).await, 1);
+}
