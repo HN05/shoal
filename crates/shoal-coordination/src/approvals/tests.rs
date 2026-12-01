@@ -128,6 +128,35 @@ async fn only_a_request_nothing_else_carries_out_waits_for_the_user() -> Result<
 }
 
 #[tokio::test]
+async fn only_a_pending_request_of_its_own_waits_for_a_decision() -> Result<()> {
+    let fixture = &Fixture::new().await;
+    fixture
+        .store()
+        .write(|db| {
+            owners(db)?;
+            let (owner, other) = (SpaceId::from("owner"), SpaceId::from("other"));
+            let pool = |pool: &str| Target::Resource {
+                scope: Scope::Global,
+                pool: pool.into(),
+            };
+            let mut decided = sample(&owner, pool("decided"));
+            decided.key = "decided".into();
+            decided.status = DecisionStatus::Approved;
+            save(db, &decided)?;
+            let mut others = sample(&other, pool("others"));
+            others.key = "others".into();
+            save(db, &others)?;
+            assert!(!waits_for_decision(db, &owner)?);
+            let mut pending = sample(&owner, pool("pending"));
+            pending.key = "pending".into();
+            save(db, &pending)?;
+            assert!(waits_for_decision(db, &owner)?);
+            Ok(())
+        })
+        .await
+}
+
+#[tokio::test]
 async fn current_lookup_isolates_names_and_ignores_unrelated_history() -> Result<()> {
     let fixture = &Fixture::new().await;
     fixture.store().write(|db| {

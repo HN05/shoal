@@ -57,6 +57,14 @@ pub fn pending_count(db: &Connection, id: &SpaceId) -> Result<usize> {
     Ok(list_of_space(db, Some(id))?.iter().filter(pending).count())
 }
 
+/// Whether a request the space `id` made or proposed waits for a decision,
+/// which reaches it once made.
+pub fn waits_for_decision(db: &Connection, id: &SpaceId) -> Result<bool> {
+    let waiting =
+        |request: &ApprovalRequest| request.active && request.status == DecisionStatus::Pending;
+    Ok(list(db, Some(id))?.iter().any(waiting))
+}
+
 /// Give the pending requests the space `id` decides back to the user, as
 /// it ends, is saved or is removed, in the caller's transaction; the
 /// requests given back.
