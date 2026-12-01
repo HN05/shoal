@@ -386,11 +386,24 @@ with core and their own, and run the checks of `shoal-store`'s
 
 ### Stored JSON
 
-A table keeps each value that a query filters, joins, groups or sorts on in a
-typed column, and the rest of its record as JSON that Rust decodes. SQL reads
-those columns and never a path inside stored JSON. A renamed field then fails
-to compile or fails a test, where SQL that reads its path would quietly match
+A table keeps a typed column only for what SQL itself enforces: a key, a
+foreign key, a [lifecycle or observation](#transactions), or a value that a
+`UNIQUE`, a `CHECK` or an index names. It keeps every other value in its
+record, as JSON that Rust decodes. A new field, or a new query by one, then
+needs no migration.
+
+An index is for a table that grows with history, such as the journal or the
+alerts. A query by a value of the record reads its owner's rows, narrowed by
+a key column such as the space, and a pure decision filters them in Rust.
+
+SQL never reads a path inside stored JSON. A renamed field then fails to
+compile or fails a test, where SQL that reads its path would quietly match
 nothing.
+
+CI's `scripts/check_typed_columns.py` refuses any other typed column in a
+generated schema. `scripts/typed_columns.toml` lists the columns that break
+the rule today. The list only shrinks, as each subsystem moves those values
+into its records.
 
 Each table has one writer, its [owner](#table-owners), which fills its
 columns from the typed value. Code that changes a field of the JSON reads the

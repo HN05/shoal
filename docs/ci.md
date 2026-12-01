@@ -35,6 +35,13 @@ refuses a write to a lifecycle column outside its declared transition, and a
 lifecycle nor as an observation, as [transactions](design/daemon.md#transactions)
 say. It skips the columns `scripts/state_columns.toml` lists.
 
+It also runs `scripts/check_typed_columns.py`, whatever the change affects. It
+refuses a column of a generated schema that is neither a record nor one SQL
+enforces, as [stored JSON](design/daemon.md#stored-json) says, and names each
+one's schema and table. It skips the columns `scripts/typed_columns.toml`
+lists, refuses an entry there that names no such column, and on a PR one that
+the base's list lacks.
+
 It also runs `scripts/check_table_owners.py`, whatever the change affects. It
 refuses a write to a store table from production code of a crate other than
 its owner, a table `scripts/table_owners.toml` does not name once, and an

@@ -177,6 +177,11 @@ jobs:
       - name: Lifecycle columns change only through their transitions
         run: python3 scripts/check_transitions.py
 
+      # Reads only the Rust and SQL sources, and the base's list of typed
+      # columns, so it runs whatever the change affects.
+      - name: Typed columns are only those SQL enforces
+        run: python3 scripts/check_typed_columns.py
+
       # Reads only the Rust and SQL sources, so it runs whatever the change
       # affects.
       - name: Store tables are written only by their owners

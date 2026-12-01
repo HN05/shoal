@@ -95,11 +95,15 @@ should take another shape, change it now, while that is cheap.
 - Refuse a request only for a reason `docs/design/overview.md` accepts. Support
   any other request instead, or file an issue for it when that lies outside the
   change.
-- A query reads columns and never a path inside stored JSON. A value that a
-  query filters, joins, groups or sorts on is a typed column, which the
-  table's writer fills from the typed value, and Rust decodes the rest. CI's
+- A query reads columns and never a path inside stored JSON. CI's
   `scripts/check_stored_json.py` refuses SQL that reads, writes or builds such
   a path, and `docs/design/daemon.md` says why.
+- Keep a typed column only for what SQL enforces: a key, a foreign key, a
+  lifecycle or observation, or a value that a `UNIQUE`, `CHECK` or index
+  names. Keep every other value in the table's record, and filter its owner's
+  rows in Rust to query by it. The table's writer fills the columns from the
+  typed value. CI's `scripts/check_typed_columns.py` enforces the rule, which
+  [`docs/design/daemon.md`](docs/design/daemon.md#stored-json) explains.
 - Write a table only from the crate that owns it, as
   [`docs/design/daemon.md`](docs/design/daemon.md#table-owners) says.
 - Change a table's shape with a migration of the schema that holds it: core's

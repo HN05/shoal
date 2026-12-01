@@ -1,0 +1,252 @@
+# The typed columns of the store's schemas that break the rule
+# `scripts/check_typed_columns.py` checks: each is neither a key, a foreign
+# key, a lifecycle or observation, nor part of a `UNIQUE`, `CHECK` or index.
+# `docs/design/daemon.md`, under Stored JSON, states the rule. The list only
+# shrinks, as each table's values move into its record.
+
+[columns]
+access_requests = ["gate", "operation"]
+agent_handoffs = ["agent"]
+agent_oom_kills = ["execution_id", "killed_at"]
+agent_queue = [
+    "agent",
+    "base_branch",
+    "created_at",
+    "issue_title",
+    "mode",
+    "name",
+    "seen_at",
+    "starts_at_once",
+    "stop_reason",
+    "wakes_when",
+]
+agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
+agent_stops = ["reason", "resumes_when", "turn"]
+alert_sequence = ["last"]
+alerts = ["created_at", "kind", "message", "space", "subject"]
+app_entries = ["bytes", "content_type", "revision", "updated_at"]
+app_revisions = ["revision"]
+applied_reports = ["applied_at"]
+changed_on_both_sides = ["head", "target", "target_commit"]
+checkpoint_numbers = ["last"]
+checkpoints = ["expires_at"]
+ci_job_reruns = ["cut_off_by", "job_name", "stopped_at"]
+ci_jobs = ["execution_id", "handle", "launched_at", "peak_memory", "runner_id", "started_at"]
+claims = ["daemon_run", "kind"]
+cleanup_grace = ["cleanup_at"]
+conflicts_between_spaces = ["branch", "head", "other_head", "sensitive"]
+container_projects = ["acquirer_id", "compose", "error", "reason"]
+contribution_grace = ["cleanup_at"]
+demo_viewers = ["port"]
+demos = ["started_at"]
+execution_subagent_requests = ["at"]
+execution_subagents = ["started_at", "starts", "stops"]
+execution_unretried_turns = ["failure"]
+execution_upstream_resets = ["resets_at"]
+executions = [
+    "agent",
+    "agent_execution",
+    "effort",
+    "group_id",
+    "mode",
+    "model",
+    "origin_host",
+    "origin_instance",
+    "origin_place",
+    "scope_token",
+]
+failed_launches = [
+    "agent",
+    "created_at",
+    "error",
+    "failed_at",
+    "issue_title",
+    "mode",
+    "name",
+    "scope_space_id",
+]
+forge_hosts = ["kind", "scheme"]
+gate_sessions = ["agent", "seen", "session", "updated_at"]
+gate_verdicts = ["created_at", "reason"]
+hub_alert_numbering = ["seen", "taken"]
+hub_ci_job_reruns = ["cut_off_by", "job_name", "stopped_at"]
+hub_dark_lags = ["since"]
+hub_forward_nonces = ["expires_at"]
+hub_freed_alert_numbers = ["freed_at"]
+hub_identity = ["private_key"]
+hub_issue_overlaps = ["attempt", "attempted_at"]
+hub_kept_numbers = ["number"]
+hub_members = [
+    "dark_at",
+    "drop_alerted",
+    "joined_at",
+    "last_seen",
+    "name",
+    "present_since",
+    "revoked_at",
+    "takeover_after_minutes",
+    "version",
+]
+hub_membership = [
+    "hub_key",
+    "joined_at",
+    "member_id",
+    "name",
+    "name_link",
+    "name_revision",
+    "number",
+    "private_key",
+]
+hub_move_fences = ["settled_at"]
+hub_outbox = ["queued_at"]
+hub_package_states = ["sent", "tried_at", "unsent_since"]
+hub_packages = ["built_at", "kept_at", "size", "within"]
+hub_pool = ["pooled_at"]
+hub_presence = ["ended_at"]
+hub_queue = ["expires_at", "queued_at", "sender_id", "sender_space", "summary"]
+hub_shared_items = ["revision"]
+hub_space_copies = ["handed_over", "number", "since"]
+hub_spaces = ["number", "reported_at"]
+hub_takeovers = ["taken_at"]
+hub_user_alerts = ["seq"]
+hub_value_fetches = ["first_at", "last_at"]
+journal_pruned = ["id"]
+kept_branches = ["head", "kept_at"]
+machine_caffeine = ["since", "until"]
+machine_pause = ["paused_at"]
+merge_runs = ["branch", "merged_at"]
+merges = [
+    "default_branch",
+    "merged_at",
+    "previous_commit",
+    "result_commit",
+    "source_commit",
+    "workspace",
+    "workspace_id",
+]
+moved_parents = ["parent_id"]
+owned_places = ["origin_instance", "space_id"]
+pending_moves = ["created_at", "operation_id"]
+place_watcher_env = ["value"]
+place_watchers = ["instance", "kept_at", "watcher_birth", "watcher_pid"]
+ports = ["reason"]
+removal_directories = ["identity"]
+removed_space_files = ["expires_at"]
+removed_spaces = ["chat_workspace_id", "checkpoint_expires_at", "expires_at", "name"]
+reply_times = ["seconds"]
+repositories = ["last_used", "shared_url", "source", "workspaces_dir"]
+repository_moves = ["destination", "destination_id", "source", "source_id"]
+repository_removals = ["directory_id"]
+repository_resource_leases = ["path"]
+resource_leases = ["created_at", "reason", "resource"]
+review_answered_posts = ["thread_id"]
+review_reopens = ["reason"]
+reviews = [
+    "base",
+    "cancelled_by",
+    "created_at",
+    "ended_at",
+    "head",
+    "reviewer",
+    "session",
+    "started_at",
+    "summary",
+    "target_url",
+    "waits_for_recovery",
+]
+run_usage = ["duration", "peak_memory"]
+runners = ["forge_repository"]
+schema_versions = ["version"]
+session_cleanup = ["host", "name"]
+shared_items = ["hub_key", "revision"]
+space_agent_state = ["interrupted", "prompt_cache_expires_at", "since", "turn"]
+space_blockers = ["kind", "lookup_failed", "name", "reason", "target"]
+space_change_bases = ["tree"]
+space_change_commands = ["started_at"]
+space_change_numbers = ["last"]
+space_changes = [
+    "added_count",
+    "before_start",
+    "blob",
+    "commit_id",
+    "execution_id",
+    "latest_blob",
+    "latest_path",
+    "made_at",
+    "path",
+    "removed_count",
+    "size",
+    "space_name",
+    "turn",
+]
+space_completion = ["cause", "error"]
+space_conversions = ["preparation", "target"]
+space_edit_reports = ["at"]
+space_engagement = ["interacted_at", "previous_turn_ended_at", "turn_ended_at"]
+space_events = ["repository_id"]
+space_files = [
+    "bytes",
+    "created_at",
+    "name",
+    "parent_id",
+    "repository_id",
+    "root_dir",
+    "source",
+    "space",
+    "title",
+]
+space_holds = ["created_at", "reason"]
+space_issue = ["assignee", "error", "linked_by", "title"]
+space_items = ["created_at", "title"]
+space_moves = ["created_at", "destination_kind", "held_until", "ticket"]
+space_pr_titles = ["title"]
+space_progress = ["published_at", "updated_at"]
+space_review = ["created_at"]
+space_scopes = ["agent"]
+space_turn_retries = ["due_at", "resets_at"]
+space_turns = ["turn"]
+space_wake_timers = ["due_at", "message"]
+spaces = ["created_at", "mode", "name"]
+started_launches = ["started_at", "workspace_id"]
+thread_code = ["blob", "commit_id", "latest_blob", "latest_path", "path", "snippet", "space_name"]
+thread_posts = [
+    "alert_id",
+    "alert_seq",
+    "created_at",
+    "forwarded_name",
+    "forwarded_number",
+    "forwarded_to",
+    "sender_id",
+    "sender_name",
+    "sender_number",
+    "text",
+]
+threads = [
+    "cause",
+    "created_at",
+    "holder_name",
+    "holder_number",
+    "kind",
+    "name",
+    "opener_name",
+    "opener_number",
+    "resolver_id",
+]
+trigger_issues = ["held_until", "unowned_since"]
+trigger_keys = ["expires_at"]
+trigger_runs = ["at", "issue", "queue_entry", "reason", "space_id"]
+trigger_states = ["counted_from", "created_at", "last_fired_at"]
+waiting_preparations = ["for_agent", "scope_space_id"]
+workspace_renames = ["branch"]
+workspaces = [
+    "active_at",
+    "copied_from",
+    "copied_from_checkpoint",
+    "error",
+    "lifecycle_generation",
+    "observed_branch",
+    "pending_checkpoint",
+    "pending_source",
+    "starting_checkpoint",
+    "starting_index",
+]
