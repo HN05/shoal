@@ -724,6 +724,7 @@ async fn a_daemon_quiescing_for_an_update_closes_a_subscription_instead_of_writi
     let subscribe = SubscriptionMethod::Subscribe {
         topics: vec![Topic::Spaces],
         log: None,
+        open_items: Vec::new(),
     };
     let request = Request {
         scope: None,

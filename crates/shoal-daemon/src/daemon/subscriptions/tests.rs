@@ -67,6 +67,7 @@ async fn a_large_snapshot_arrives_in_pages() {
     let subscribe = SubscriptionMethod::Subscribe {
         topics: vec![Topic::Alerts],
         log: None,
+        open_items: Vec::new(),
     };
     let request = Request {
         scope: None,

@@ -171,6 +171,7 @@ impl Manager {
             apps,
             demos,
             forges,
+            open_items: Default::default(),
         }))
     }
 

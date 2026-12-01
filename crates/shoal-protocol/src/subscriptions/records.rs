@@ -1,5 +1,5 @@
 //! The records subscriptions carry, each named by a [`RecordKey`].
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,11 @@ use shoal_states::states;
 use crate::{
     alerts::Alert,
     approvals::ApprovalRequest,
-    forge::{ci::check_state::CheckState, items::link::LinkKind, updates::SnapshotState},
+    forge::{
+        ci::check_state::CheckState,
+        items::{item::Item, link::LinkKind},
+        updates::SnapshotState,
+    },
     model::{Relation, Repository, Space},
     threads::Thread,
     transcripts::ReportedSession,
@@ -48,6 +52,8 @@ states!(
         Approval => "approval",
         Alert => "alert",
         LogEntry => "log_entry",
+        OpenItems => "open_items",
+        OpenItem => "open_item",
     }
 );
 
@@ -74,6 +80,11 @@ pub enum Record {
     Alert(Alert),
     /// An entry of the space's log the subscription follows.
     LogEntry(Box<crate::log::LogEntry>),
+    /// When the open items of a repository the subscription follows were
+    /// read, and why the latest read failed.
+    OpenItems(RepositoryItems),
+    /// An open issue or PR of a repository the subscription follows.
+    OpenItem(Box<OpenItem>),
 }
 
 impl Record {
@@ -88,6 +99,11 @@ impl Record {
             Self::Alert(record) => (RecordKind::Alert, record.id.to_string()),
             // Padded, so keys sort as the log does.
             Self::LogEntry(record) => (RecordKind::LogEntry, format!("{:020}", record.id())),
+            Self::OpenItems(record) => (RecordKind::OpenItems, record.repository_id.to_string()),
+            Self::OpenItem(record) => (
+                RecordKind::OpenItem,
+                format!("{}/{}", record.repository_id, record.item.url),
+            ),
         };
         RecordKey { kind, id }
     }
@@ -185,4 +201,45 @@ pub struct LookupError {
     /// What it could not read, such as `CI`.
     pub source: String,
     pub message: String,
+}
+
+/// When the open items of a repository were read, by the machine that
+/// reads them for the hub, and why its latest read failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RepositoryItems {
+    pub repository_id: RepositoryId,
+    /// When the items were read; none until a read succeeds.
+    pub read_at: Option<crate::time::UnixTime>,
+    /// Why the latest read failed, such as a missing token; the items stay
+    /// as the last read that succeeded found them.
+    pub error: Option<String>,
+}
+
+/// An open issue or PR of a repository, with what Shoal does about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OpenItem {
+    pub repository_id: RepositoryId,
+    pub item: Item,
+    /// The spaces that link it.
+    pub spaces: Vec<LinkingSpace>,
+    /// The queued launches that start on it.
+    pub queued: Vec<QueuedLaunch>,
+    /// The spaces whose blockers name it.
+    pub blocks: Vec<SpaceId>,
+}
+
+/// A space that links an item, and how.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LinkingSpace {
+    pub space_id: SpaceId,
+    pub relation: Relation,
+}
+
+/// A launch that waits in the agent queue to start on an item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct QueuedLaunch {
+    pub entry: QueueEntryId,
+    /// What still holds it: workspace and queued launch names and issue
+    /// URLs.
+    pub blockers: Vec<String>,
 }

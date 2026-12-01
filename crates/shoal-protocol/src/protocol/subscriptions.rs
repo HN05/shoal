@@ -14,10 +14,14 @@ pub enum SubscriptionMethod {
     /// [`super::Body::RecordRemoved`], until the client hangs up. A scoped
     /// caller covers its workspace and those split from it, without
     /// notifications. With `log`, the entries of one space's log too.
+    /// With `open_items`, the open issues and PRs of those repositories,
+    /// which their reader reads while anyone subscribes to them.
     Subscribe {
         topics: Vec<Topic>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         log: Option<crate::log::LogTopic>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        open_items: Vec<shoal_ids::repository_ids::RepositoryId>,
     },
 }
 

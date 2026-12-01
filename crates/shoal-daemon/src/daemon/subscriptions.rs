@@ -3,6 +3,7 @@
 //! closes it between writes and the client subscribes again.
 mod agents;
 mod logs;
+mod open_items;
 mod snapshot;
 
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -18,12 +19,22 @@ use super::{
     scope::Caller,
 };
 use crate::protocol::{Body, ErrorCode, Response};
+use open_items::OpenItemFollows;
 use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{log::LogTopic, slow_units::UnitKind, subscriptions::records::Topic};
 use snapshot::{Records, Topics};
 
 /// Lets a burst of state changes settle into one comparison.
 const SETTLE: Duration = Duration::from_millis(200);
+
+/// What a subscription asks for: its topics, a space's log, and the
+/// repositories whose open items it follows.
+pub(super) struct Asked {
+    pub topics: Vec<Topic>,
+    pub log: Option<LogTopic>,
+    pub open_items: Vec<RepositoryId>,
+}
 
 /// Who subscribes: the caller, and the scope token it sent, which must
 /// stay valid for as long as the subscription runs.
@@ -34,15 +45,20 @@ pub(super) struct Subscriber {
 }
 
 impl Subscriber {
-    /// Send the snapshot of `topics` under `startup`, then each change.
+    /// Send the snapshot of what `asked` asks for under `startup`, then
+    /// each change.
     pub(super) async fn run(
         self,
         stream: UnixStream,
         id: u64,
-        topics: Vec<Topic>,
-        log: Option<LogTopic>,
+        asked: Asked,
         startup: OperationGuard,
     ) -> Result<()> {
+        let Asked {
+            topics,
+            log,
+            open_items,
+        } = asked;
         let manager = &self.manager;
         // Watch before reading, so a change in between still wakes it.
         let mut stored = manager.store.watch_changes();
@@ -54,10 +70,12 @@ impl Subscriber {
                 None => None,
             };
             let topics = Topics::new(&topics, log);
-            let records = snapshot::take(manager, self.caller.as_ref(), &topics).await?;
-            anyhow::Ok((topics, records))
+            let follows =
+                OpenItemFollows::start(manager, self.caller.as_ref(), &open_items).await?;
+            let records = snapshot::take(manager, self.caller.as_ref(), &topics, &follows).await?;
+            anyhow::Ok((topics, follows, records))
         };
-        let (topics, mut sent) = match taken.await {
+        let (topics, mut follows, mut sent) = match taken.await {
             Ok(taken) => taken,
             Err(error) => {
                 let body = answer::failure(&error);
@@ -71,6 +89,7 @@ impl Subscriber {
             tokio::select! {
                 result = stored.changed() => result?,
                 result = agents.changed() => result?,
+                result = follows.changed() => result?,
                 () = answer::hangup(&mut reader) => return Ok(()),
             }
             tokio::time::sleep(SETTLE).await;
@@ -85,7 +104,7 @@ impl Subscriber {
                     Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope");
                 return self.refuse(&mut writer, id, body).await;
             }
-            let taken = snapshot::take(manager, self.caller.as_ref(), &topics);
+            let taken = snapshot::take(manager, self.caller.as_ref(), &topics, &follows);
             let current = match slow_record::timed(self.refresh_unit(), &None, taken).await {
                 Ok(records) => records,
                 // The next change compares again.

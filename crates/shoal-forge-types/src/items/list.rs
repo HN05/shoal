@@ -60,6 +60,11 @@ impl Search {
         }
     }
 
+    /// Every open item, as far back as a listing reaches.
+    pub fn every_open() -> Self {
+        Self::open(MAX_LIMIT)
+    }
+
     fn open(limit: usize) -> Self {
         Self {
             state: StateFilter::Open,

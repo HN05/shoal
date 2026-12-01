@@ -1,7 +1,8 @@
 # Links and watches
 
 This file covers `shoal-links`: the issues, PRs and CI runs spaces link, the
-polls that read them and the watches that report them. The
+polls that read them and the watches that report them. It also covers the
+open items of repositories, which subscriptions follow. The
 [links reference](../reference/links.md) says what `link`, `unlink`, `view`
 and `watch` do, and the [CI reference](../reference/ci.md) what the `ci`
 commands do.
@@ -195,6 +196,47 @@ checks the watch set again, so a cancelled watch cannot recreate its cursor.
 A merged PR is not looked up again, nor a closed item once the assignment is
 done. An unreachable forge thus cannot fail or wake the wait of a finished
 workspace.
+
+## Open items
+
+A subscription follows the open issues and PRs of registered repositories,
+beside the items spaces link. Each item comes with what Shoal does about it:
+the spaces that link it and how, the queued launches that start on it with
+what holds them, and the spaces whose blockers name it. A client thus lists a
+repository's work and starts on it without reading the forge. Reading it
+itself would take a forge client per forge and platform, logins of its own,
+and Shoal's state to join onto what it read.
+
+### The reader
+
+One machine reads each repository's open items: the hub, or a machine joined
+to none. A joined machine follows the hub's read over its link, and a device
+subscribes on the hub's machine. Repositories match by origin, as the hub
+matches them, so one read serves every machine that registers the origin. No
+member is given the reads, so none can hold back another's lists.
+
+The reader reads a repository only while a subscription follows it, on its
+own machine or a member's. It reads again every 30 seconds, through the
+forge's request layer, so an unchanged list costs a conditional request, as
+[Repeated reads](forge.md#repeated-reads) says.
+
+The reader reads with the user's own logins. Without a token for the host, it
+reads anonymously, which reaches public repositories, and a failed read names
+the missing setting. A joined machine never reads in the hub's place, even
+while the hub cannot be reached. Its lists go stale instead.
+
+### What a subscriber gets
+
+The reader keeps each repository's last list in memory, with when it was read.
+A new subscriber gets that list at once, then the fresh one once the first
+read returns. A failed read keeps the last list and reports why it failed.
+
+The machine that serves the subscription joins its own spaces and agent queue
+onto the list. A scoped caller sees only the links, queued launches and
+blockers of the spaces it sees.
+
+On-demand reads, such as an item's details, its comments and searches, stay
+requests of their own.
 
 ## What a watch reports
 

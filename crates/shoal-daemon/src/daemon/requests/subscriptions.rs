@@ -21,14 +21,23 @@ pub(super) fn handle(
     caller: Option<&Caller>,
     scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
-    let SubscriptionMethod::Subscribe { topics, log } = method;
+    let SubscriptionMethod::Subscribe {
+        topics,
+        log,
+        open_items,
+    } = method;
+    let asked = subscriptions::Asked {
+        topics,
+        log,
+        open_items,
+    };
     let subscriber = subscriptions::Subscriber {
         manager: manager.clone(),
         caller: caller.cloned(),
         scope: scope.cloned(),
     };
     Ok(Answer::connection(move |stream, request_id, guard| {
-        subscriber.run(stream, request_id, topics, log, guard)
+        subscriber.run(stream, request_id, asked, guard)
     }))
 }
 

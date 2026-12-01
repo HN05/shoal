@@ -52,6 +52,7 @@ mod idle_sleep;
 mod lease_service;
 pub mod links;
 pub mod manager;
+mod open_items;
 mod pause;
 mod protocol_mismatch;
 mod relayed;
@@ -148,6 +149,8 @@ pub struct Manager {
     pub apps: shoal_apps::Apps,
     pub demos: shoal_demos::Demos,
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
+    /// The open items of the repositories subscriptions follow.
+    pub(crate) open_items: Arc<shoal_daemon_base::open_items::OpenItemLists>,
 }
 
 const SIMULATOR_SWEEP_INTERVAL: Duration = Duration::from_secs(15);

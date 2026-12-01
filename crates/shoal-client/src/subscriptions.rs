@@ -4,6 +4,7 @@ use shoal_protocol::subscriptions::Update;
 use shoal_protocol::subscriptions::records::{Record, Topic};
 
 use anyhow::Result;
+use shoal_ids::repository_ids::RepositoryId;
 use tokio::{io::BufReader, net::UnixStream};
 
 use crate::connection::{self, Daemon};
@@ -26,6 +27,7 @@ pub struct Subscription<D> {
     daemon: D,
     topics: Vec<Topic>,
     log: Option<LogTopic>,
+    open_items: Vec<RepositoryId>,
     stream: Option<Responses<BufReader<UnixStream>>>,
     /// The first snapshot, until [`Self::next`] returns it.
     first: Option<Vec<Record>>,
@@ -35,21 +37,35 @@ impl<D: Daemon> Subscription<D> {
     /// Subscribe to `topics` on `daemon`, failing at once when the daemon
     /// refuses.
     pub async fn open(daemon: D, topics: Vec<Topic>) -> Result<Self> {
-        Self::open_with(daemon, topics, None).await
+        Self::open_with(daemon, topics, None, Vec::new()).await
     }
 
     /// Subscribe to the entries of one space's log as `log` asks, each a
     /// [`Record::LogEntry`].
     pub async fn follow_log(daemon: D, log: LogTopic) -> Result<Self> {
-        Self::open_with(daemon, Vec::new(), Some(log)).await
+        Self::open_with(daemon, Vec::new(), Some(log), Vec::new()).await
     }
 
-    async fn open_with(daemon: D, topics: Vec<Topic>, log: Option<LogTopic>) -> Result<Self> {
-        let (stream, records) = subscribe(&daemon, &topics, log.as_ref()).await?;
+    /// Subscribe to the open issues and PRs of `repositories`: a
+    /// [`Record::OpenItems`] for each repository, and a [`Record::OpenItem`]
+    /// for each item.
+    pub async fn follow_open_items(daemon: D, repositories: Vec<RepositoryId>) -> Result<Self> {
+        Self::open_with(daemon, Vec::new(), None, repositories).await
+    }
+
+    async fn open_with(
+        daemon: D,
+        topics: Vec<Topic>,
+        log: Option<LogTopic>,
+        open_items: Vec<RepositoryId>,
+    ) -> Result<Self> {
+        let asked = (&topics[..], log.as_ref(), &open_items[..]);
+        let (stream, records) = subscribe(&daemon, asked).await?;
         Ok(Self {
             daemon,
             topics,
             log,
+            open_items,
             stream: Some(stream),
             first: Some(records),
         })
@@ -76,8 +92,8 @@ impl<D: Daemon> Subscription<D> {
             }));
         }
         let Some(stream) = &mut self.stream else {
-            let (stream, records) =
-                resubscribe(&self.daemon, &self.topics, self.log.as_ref()).await?;
+            let asked = (&self.topics[..], self.log.as_ref(), &self.open_items[..]);
+            let (stream, records) = resubscribe(&self.daemon, asked).await?;
             self.stream = Some(stream);
             return Ok(Event::Update(Update::Snapshot {
                 records,
@@ -99,14 +115,18 @@ impl<D: Daemon> Subscription<D> {
     }
 }
 
+/// What a subscription asks for: its topics, a space's log, and the
+/// repositories whose open items it follows.
+type Asked<'a> = (&'a [Topic], Option<&'a LogTopic>, &'a [RepositoryId]);
+
 async fn subscribe(
     daemon: &impl Daemon,
-    topics: &[Topic],
-    log: Option<&LogTopic>,
+    (topics, log, open_items): Asked<'_>,
 ) -> Result<(Responses<BufReader<UnixStream>>, Vec<Record>)> {
     let method = SubscriptionMethod::Subscribe {
         topics: topics.to_vec(),
         log: log.cloned(),
+        open_items: open_items.to_vec(),
     };
     let (stream, body) = connection::open_buffered(daemon, method).await?;
     Ok((Responses::new(stream), Vec::try_from(body)?))
@@ -116,10 +136,9 @@ async fn subscribe(
 /// know a scoped caller once its wrapper reattaches.
 async fn resubscribe(
     daemon: &impl Daemon,
-    topics: &[Topic],
-    log: Option<&LogTopic>,
+    asked: Asked<'_>,
 ) -> Result<(Responses<BufReader<UnixStream>>, Vec<Record>)> {
-    connection::after_restart(|| subscribe(daemon, topics, log)).await
+    connection::after_restart(|| subscribe(daemon, asked)).await
 }
 
 #[cfg(test)]

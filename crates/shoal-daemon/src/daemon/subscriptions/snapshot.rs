@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::Result;
 
-use super::agents;
+use super::{agents, open_items::OpenItemFollows};
 use crate::{
     daemon::{Manager, approvals::DecisionStatus, scope::Caller},
     model::{Relation, Space},
@@ -40,13 +40,15 @@ impl Topics {
     }
 }
 
-/// The records of `topics` that `caller` may read.
+/// The records of `topics` and of the open items `follows` follows that
+/// `caller` may read.
 pub(super) async fn take(
     manager: &Manager,
     caller: Option<&Caller>,
     topics: &Topics,
+    follows: &OpenItemFollows,
 ) -> Result<Records> {
-    let visible = Visible::load(manager, caller, topics).await?;
+    let visible = Visible::load(manager, caller, topics, follows).await?;
     let mut found = Vec::new();
     if topics.has(Topic::Repositories) {
         found.extend(repositories(manager, caller).await?);
@@ -68,6 +70,9 @@ pub(super) async fn take(
     }
     if topics.has(Topic::Alerts) {
         found.extend(alerts(manager, caller, &visible).await?);
+    }
+    if !follows.is_empty() {
+        found.extend(follows.records(manager, caller, &visible.spaces).await?);
     }
     if let Some(log) = &topics.log {
         let entries = manager
@@ -95,7 +100,12 @@ struct Visible {
 }
 
 impl Visible {
-    async fn load(manager: &Manager, caller: Option<&Caller>, topics: &Topics) -> Result<Self> {
+    async fn load(
+        manager: &Manager,
+        caller: Option<&Caller>,
+        topics: &Topics,
+        follows: &OpenItemFollows,
+    ) -> Result<Self> {
         let reading_spaces = [
             Topic::Spaces,
             Topic::Links,
@@ -104,7 +114,7 @@ impl Visible {
             Topic::Approvals,
             Topic::Alerts,
         ];
-        if !reading_spaces.into_iter().any(|topic| topics.has(topic)) {
+        if follows.is_empty() && !reading_spaces.into_iter().any(|topic| topics.has(topic)) {
             return Ok(Self::default());
         }
         let spaces = manager.coordination.visible_spaces(manager, caller).await?;

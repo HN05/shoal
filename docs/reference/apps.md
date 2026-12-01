@@ -42,6 +42,13 @@ their agents, the issues, PRs and CI runs spaces link, the sessions their
 agents reported, open threads, pending approval requests and alerts. It
 subscribes again after a daemon restart.
 
+A subscription can also follow the open issues and PRs of registered
+repositories, each with the spaces that link it, the queued launches that
+start on it and the spaces it blocks. A record for each repository says when
+its items were read, and why the latest read failed, such as a missing
+`user_token` for its host. Shoal reads a repository's items every 30 seconds
+while anyone follows them, on the hub for every machine joined to it.
+
 `operations` follows work the daemon runs for a request, such as the setup and
 post-setup hook of a workspace that `StartWorkspace` creates. It reports the
 work's steps and its processes' output lines as they come. Then it reports the

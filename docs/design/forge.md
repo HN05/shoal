@@ -245,6 +245,10 @@ A scoped caller reads as the agent account, and anyone else as the user's own
 logins. This holds in another repository too, since checking for a duplicate
 before filing an issue there is only a read.
 
+A registered repository's open issues and PRs also reach clients through
+subscriptions. One machine reads them for the whole hub, as
+[Open items](links.md#open-items) says.
+
 A search uses each forge's own search, and reads pages only until the limit is
 met. A search for words matches them both ways by default. GitHub's search by
 meaning misses exact matches that keyword search finds, such as an error
