@@ -2,6 +2,7 @@ use shoal_protocol::launches::PooledRole;
 
 use super::*;
 use crate::queue::{Readiness, placements::PooledStart};
+use shoal_protocol::progress::Blocker;
 
 /// Queue the agent of the new `workspace` as a pooled start in `role`.
 async fn pooled(fixture: &Fixture, workspace: &Workspace, role: PooledRole) -> QueueEntry {
@@ -182,4 +183,37 @@ async fn a_claimed_chat_goes_to_admission_without_holding_its_own_slot() {
         !at_once,
         "a chat has no preparation to start it at once after"
     );
+}
+
+#[tokio::test]
+async fn a_claimed_start_with_blockers_waits_for_them_without_holding_a_slot() {
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    let launch = QueuedLaunch {
+        pooled: Some(PooledRole::Claimed),
+        ..QueuedLaunch::new("claude".parse().unwrap())
+    };
+    let space = fixture.space(&child.id);
+    // A queued agent of the repository, which the claim waits for.
+    limit_globally(&fixture, 0);
+    let other = fixture.workspace("other").await;
+    let queued = fixture
+        .agents
+        .queue_add(&*fixture.daemon, launch_in(&other, false));
+    let blocker = Blocker::Space(queued.await.unwrap().entry.unwrap().id.to_string());
+    let follows = (None, vec![blocker]);
+    let daemon = &*fixture.daemon;
+    let queued = fixture
+        .agents
+        .queue_start_agent(daemon, (&space, true), launch, follows);
+    let entry = queued.await.unwrap().entry.unwrap();
+    let id = entry.id.clone();
+    let at_once: bool = (fixture.agents.store)
+        .read(move |db| {
+            let row = "SELECT starts_at_once FROM agent_queue WHERE id=?1";
+            Ok(db.query_row(row, [id], |row| row.get(0))?)
+        })
+        .await
+        .unwrap();
+    assert!(!at_once, "a blocked claim holds no slot while it waits");
 }

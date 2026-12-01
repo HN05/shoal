@@ -64,8 +64,11 @@ impl Agents {
     ) -> Result<QueueAdmission> {
         let awaits = match (awaits_preparation, launch.pooled) {
             (_, Some(PooledRole::Waits)) => Awaits::Claim,
-            // The claim admitted it.
-            (true, Some(PooledRole::Claimed)) => Awaits::Preparation { at_once: true },
+            // The claim admitted it, unless it waits for other work, which
+            // the slot it would hold meanwhile could keep from starting.
+            (true, Some(PooledRole::Claimed)) => Awaits::Preparation {
+                at_once: blockers.is_empty(),
+            },
             (true, None) => Awaits::Preparation {
                 at_once: std::mem::take(&mut launch.now),
             },
