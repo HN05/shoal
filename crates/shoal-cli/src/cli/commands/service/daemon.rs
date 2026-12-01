@@ -24,8 +24,6 @@ use crate::{
     service::{self, Platform},
 };
 
-mod work;
-
 impl LeafCommand for DaemonStartArgs {
     const PATH: &'static [&'static str] = &["daemon", "start"];
     type Output = DaemonStart;
@@ -243,7 +241,7 @@ fn kept<C: Prints<Kept>>(ctx: &CommandContext<C>, exit: Exit, work: Vec<Work>) -
     };
     let message = format!(
         "Daemon not {done}: {} would be cut off; `{command}` waits for it, `{command} --force` cuts it off",
-        work::names(&work)
+        Work::names(&work)
     );
     let kept = Kept {
         running: true,
@@ -258,7 +256,7 @@ fn kept<C: Prints<Kept>>(ctx: &CommandContext<C>, exit: Exit, work: Vec<Work>) -
 async fn stop_showing_work(ctx: &Context, exit: Exit, when: ExitWhen) -> Result<Stopping> {
     let (changed, mut changes) = tokio::sync::mpsc::unbounded_channel();
     let waiting = move |work: &[Work]| {
-        let _ = changed.send(work::names(work));
+        let _ = changed.send(Work::names(work));
     };
     let stopping = stop_daemon(&ctx.paths, ExitRequest { exit, when }, waiting);
     let mut stopping = std::pin::pin!(stopping);

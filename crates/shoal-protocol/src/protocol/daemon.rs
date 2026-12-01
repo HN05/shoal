@@ -85,6 +85,24 @@ impl Work {
             }
         }
     }
+
+    /// Each piece of `work` named, as `3 api (removing), 5 docs (merging)`.
+    pub fn names(work: &[Self]) -> String {
+        let names: Vec<_> = work.iter().map(Self::name).collect();
+        names.join(", ")
+    }
+
+    fn name(&self) -> String {
+        match self {
+            Self::Workspace { workspace, state } => workspace.doing(state.as_str()),
+            Self::Operation {
+                workspace,
+                operation,
+            } => workspace.doing(operation.doing()),
+            Self::Command { workspace } => workspace.doing("running a command"),
+            Self::Other => "requests and background tasks".into(),
+        }
+    }
 }
 
 /// The workspace a piece of [`Work`] works in.
@@ -93,6 +111,12 @@ pub struct WorkPlace {
     pub id: SpaceId,
     pub number: SpaceNumber,
     pub name: SpaceName,
+}
+
+impl WorkPlace {
+    fn doing(&self, doing: &str) -> String {
+        format!("{} {} ({doing})", self.number, self.name)
+    }
 }
 
 /// What happens to running work as the daemon exits.

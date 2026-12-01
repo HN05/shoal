@@ -498,6 +498,20 @@ shoal_states::states!(
     }
 );
 
+impl OperationKind {
+    /// What a workspace does while the operation runs, as people read it.
+    pub fn doing(self) -> &'static str {
+        match self {
+            Self::Prepare => "preparing",
+            Self::OpenPull => "opening a PR",
+            Self::Merge => "merging",
+            Self::Unmerge => "undoing a merge",
+            Self::Push => "pushing",
+            Self::Move | Self::FinishMove => "moving it",
+        }
+    }
+}
+
 shoal_states::states!(Step {
     WorktreeStarted => "worktree_started",
     SetupStarted => "setup_started",
