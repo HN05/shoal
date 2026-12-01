@@ -42,10 +42,16 @@ fn users_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
             "changes_other_repositories",
             requester.changes_other_repositories(),
         ),
+        ("acts_on_any_run", requester.acts_on_any_run()),
+        ("clones_repositories", requester.clones_repositories()),
+        ("manages_hub", requester.manages_hub()),
         ("gates_merge_at_request", requester.gates_merge_at_request()),
         ("decisions reach the agent", !requester.decides_as_agent()),
         ("resolves_any_thread", requester.resolves_any_thread()),
         ("outranks_asleep_agents", requester.outranks_asleep_agents()),
+        ("decides_every_request", requester.decides_every_request()),
+        ("no space above", !requester.has_space_above()),
+        ("sends no token", !requester.carries_token()),
     ]
 }
 
