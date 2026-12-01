@@ -35,7 +35,9 @@ impl Agents {
     /// Start at once each launch waiting to open `workspace` that its start
     /// asked to, now that nothing blocks it, unless its caller holds it;
     /// one that cannot start stays for the queue to admit. While the queue
-    /// holds admission, as on a paused machine, all stay.
+    /// holds admission, as on a paused machine, all stay, and their at-once
+    /// admission lapses: the slot each held goes, and the queue admits them
+    /// as any other once it admits again.
     pub async fn start_released_at_once(
         &self,
         daemon: &dyn Daemon,
@@ -43,7 +45,10 @@ impl Agents {
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
         if self.agent_queue.holds_admission() {
-            return Ok(());
+            let workspace = workspace.to_owned();
+            return (self.store)
+                .write(move |db| lapse_at_once(db, &workspace))
+                .await;
         }
         let workspace = workspace.to_owned();
         let released = (self.store)
@@ -144,6 +149,15 @@ fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Ve
         .prepare(&query)?
         .query_map(selection, |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Let the at-once admission of each launch waiting to open `workspace`
+/// lapse.
+fn lapse_at_once(db: &Write<'_>, workspace: &SpaceId) -> Result<()> {
+    for id in released_at_once(db, workspace)? {
+        db.execute("UPDATE agent_queue SET starts_at_once=0 WHERE id=?1", [id])?;
+    }
+    Ok(())
 }
 
 /// Return each starting launch of a workspace outside `preparing` whose

@@ -153,3 +153,25 @@ async fn a_held_start_now_is_left_to_its_holder_when_its_setup_releases_it() {
     release(&fixture, &workspace).await;
     assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
 }
+
+#[tokio::test]
+async fn a_paused_machine_lets_an_at_once_start_lapse_rather_than_hold_its_slot() {
+    let fixture = Fixture::new().await;
+    let child = preparing(&fixture).await;
+    let entry = awaiting_preparation(&fixture, &child, true).await;
+    fixture
+        .agents
+        .agent_queue
+        .pause(Some(shoal_protocol::time::UnixTime::now()));
+    release(&fixture, &child).await;
+    let id = entry.id.clone();
+    let at_once: bool = (fixture.agents.store)
+        .read(move |db| {
+            let row = "SELECT starts_at_once FROM agent_queue WHERE id=?1";
+            Ok(db.query_row(row, [id], |row| row.get(0))?)
+        })
+        .await
+        .unwrap();
+    assert!(!at_once, "the pause let its at-once admission lapse");
+    assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
+}
