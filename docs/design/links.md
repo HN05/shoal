@@ -238,12 +238,13 @@ An assignee Shoal adds or removes on its own, as an agent starts or stops or a
 link comes or goes, counts as seen on every cursor of the issue. It is nobody's
 activity.
 
-Shoal changes such an assignee under the issue's assignee gate, not the PR
-gates. Callers that link, unlink and remove spaces already hold the PR gate of
-one space, and could not take the others' without deadlock. A poll that records
-an issue while its assignee gate is held reports none of its details or state as
-changed. What it read before Shoal recorded the change thus stays unreported,
-and another edit it read arrives with the next poll.
+Shoal changes such an assignee under a [claim](daemon.md#claims) on the
+issue's assignees, not on the spaces' items. Callers that link, unlink and
+remove spaces already claim one space's items, and could not claim the others'
+without deadlock. A poll that records an issue while its assignees are claimed
+reports none of its details or state as changed: the transaction that records
+the poll reads the claim. What it read before Shoal recorded the change thus
+stays unreported, and another edit it read arrives with the next poll.
 
 ### Held checks
 

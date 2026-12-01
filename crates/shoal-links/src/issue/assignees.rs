@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension};
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     callers::Caller,
+    claims::{Claim, ClaimKind, Wanted},
     log,
 };
 use shoal_forge::{
@@ -72,7 +73,7 @@ impl Links {
         forge: &ForgeRepo,
         url: &ItemRef,
     ) -> Result<Option<Assignment>> {
-        let gate = self.gates.lock_issue_assignees(url.url()).await;
+        let claim = self.claim_assignee_change(url.url()).await?;
         let assigned = forge.assign_own(&self.forges.user_account(), url).await?;
         let Some(assignment) = assigned else {
             return Ok(None);
@@ -84,7 +85,7 @@ impl Links {
             .write(move |tx| record_assignee(tx, &id, issue.url(), &login, added))
             .await?;
         if let Some(dropped) = dropped {
-            drop(gate);
+            claim.release().await?;
             for warning in self.release_assignees(vec![dropped]).await {
                 let alert = NewAlert::shoal(AlertKind::UnassignFailed, About::default(), warning);
                 self.notifications.notify_user(alert).await;
@@ -129,7 +130,7 @@ impl Links {
     /// assignment before asking the forge, so a failure leaves the assignee
     /// to the people who see it.
     async fn release_assignee(&self, Dropped { url, login }: &Dropped) -> Result<()> {
-        let _gate = self.gates.lock_issue_assignees(url).await;
+        let _claim = self.claim_assignee_change(url).await?;
         let (issue, assignee) = (url.clone(), login.clone());
         let taken = (self.store)
             .write(move |tx| take_assignment(tx, &issue, &assignee))
@@ -146,9 +147,16 @@ impl Links {
         Ok(())
     }
 
+    /// Claim changing the assignees of the issue `url` on its forge, which
+    /// a poll that reads the issue meanwhile records as Shoal's own.
+    pub async fn claim_assignee_change(&self, url: &str) -> Result<Claim> {
+        let wanted = Wanted::exclusive(ClaimKind::IssueAssignees, [url]);
+        self.claims.take(wanted).await
+    }
+
     /// Record `edited`, the change Shoal just made on its own to the
     /// assignees of the issue `url`, as every space's own change, so no
-    /// watch reports it. The caller holds the issue's assignee gate. A
+    /// watch reports it. The caller claims the issue's assignees. A
     /// failure only lets watches report it, so it is logged.
     pub async fn record_assignee_change(&self, url: &ItemRef, edited: Edited) {
         if edited.is_empty() {

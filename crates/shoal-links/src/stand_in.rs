@@ -62,12 +62,15 @@ pub fn service_over(
         text,
     )));
     let forges = ForgeAccess::new(store.clone(), gates.clone(), config.clone());
+    let signals = Arc::new(Signals::default());
+    let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals.clone());
     Arc::new(Links::new(
         store.clone(),
         gates.clone(),
+        Arc::new(claims),
         config,
         Arc::new(Notifications::new(store)),
-        Arc::new(Signals::default()),
+        signals,
         Arc::new(FileAccess::default()),
         Arc::new(forges),
         Arc::new(Operations::new(Paths::for_test(root), gates)),

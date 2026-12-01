@@ -53,9 +53,6 @@ impl Links {
         start: PollStart,
     ) -> Result<Vec<Update>> {
         let _guard = self.gates.lock_prs([id]).await;
-        // Checked before recording, so a change that starts later comes
-        // after the poll's read, and one that ended was recorded first.
-        let changing = self.assignees_changing(&observations);
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
         let stale = self.watch_starts().stale(id, urls, start.read());
@@ -63,7 +60,6 @@ impl Links {
             selection: selection.clone(),
             report,
             observed_at: start.at,
-            changing,
             merges,
             stale,
         };
@@ -125,9 +121,6 @@ struct Poll {
     /// What the poll's check of the workspace branch reports.
     report: BranchReport,
     observed_at: UnixTime,
-    /// The observed items Shoal was changing on its own as the poll
-    /// recorded them, which it records as the spaces' own once changed.
-    changing: Vec<String>,
     /// Where the merges the poll saw are followed, when they are.
     merges: Option<MergeTarget>,
     /// The observed items whose watch started from a read that began after
@@ -156,7 +149,8 @@ fn record_observations(
             continue;
         }
         let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
-        if poll.changing.contains(&url) {
+        // Recorded as the spaces' own once changed.
+        if super::start::assignees_changing(tx, &url)? {
             record.own_change_running(observed_at);
         }
         // Updates still pending are observed again, not anew.

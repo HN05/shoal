@@ -66,6 +66,7 @@ impl Manager {
         let links = Arc::new(shoal_links::Links::new(
             store.clone(),
             gates.clone(),
+            claims.clone(),
             config_state.clone(),
             notifications.clone(),
             signals.clone(),

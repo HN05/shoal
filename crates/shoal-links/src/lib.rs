@@ -32,6 +32,7 @@ mod verdict;
 mod view;
 pub mod wait;
 
+use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
@@ -44,6 +45,7 @@ use shoal_store::Store;
 pub struct Links {
     store: Store,
     gates: Arc<Gates>,
+    claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     signals: Arc<Signals>,
@@ -64,6 +66,7 @@ impl Links {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         signals: Arc<Signals>,
@@ -75,6 +78,7 @@ impl Links {
         Self {
             store,
             gates,
+            claims,
             config,
             notifications,
             signals,

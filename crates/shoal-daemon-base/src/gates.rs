@@ -38,7 +38,6 @@ pub struct Gates {
     fetches: Keyed<Mutex<()>>,
     message_files: Keyed<Mutex<()>>,
     forge_hosts: Keyed<Mutex<()>>,
-    issue_assignees: Keyed<Mutex<()>>,
     resources: Keyed<RwLock<()>>,
     prs: Keyed<Mutex<()>>,
     /// Signalled when [`Self::try_lock_prs`] finds a gate held, so a test
@@ -349,19 +348,6 @@ impl Gates {
     pub async fn lock_forge_host(&self, host: &str) -> Gate {
         let gate = self.forge_hosts.gate(host);
         held::wait("forge_host", gate.lock_owned()).await
-    }
-
-    /// Hold the gate of the issue `url`'s assignees, so assigning it for one
-    /// space and taking back the assignment another dropped do not overlap.
-    pub async fn lock_issue_assignees(&self, url: &str) -> Gate {
-        let gate = self.issue_assignees.gate(url);
-        held::wait("issue_assignees", gate.lock_owned()).await
-    }
-
-    /// Whether Shoal changes the issue `url`'s assignees, or waits to, so a
-    /// poll may read the change before Shoal records it.
-    pub fn issue_assignees_changing(&self, url: &str) -> bool {
-        self.issue_assignees.in_use(url)
     }
 
     /// The gate of `host`, for tests that count who waits on it.

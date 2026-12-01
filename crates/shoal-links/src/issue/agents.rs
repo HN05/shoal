@@ -151,7 +151,7 @@ impl Links {
         daemon: &dyn Daemon,
         url: &ItemRef,
     ) -> Result<Option<Vec<String>>> {
-        let _gate = self.gates.lock_issue_assignees(url.url()).await;
+        let _claim = self.claim_assignee_change(url.url()).await?;
         match self.agent_works_issue(daemon, url).await? {
             true => self.keep_agent_on(url).await,
             false => self.take_agent_off(url).await,

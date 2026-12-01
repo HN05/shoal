@@ -1,6 +1,8 @@
 //! Starting a space's watches from a read made now, so that they report
 //! only what changes after it.
 use anyhow::Result;
+use rusqlite::Connection;
+use shoal_daemon_base::claims::{self, ClaimKind};
 use shoal_daemon_base::log;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{items::reference::ItemRef, updates::UpdateKind};
@@ -36,16 +38,6 @@ pub enum Start {
 }
 
 impl Links {
-    /// The URLs of the `observations` whose assignees Shoal is changing
-    /// on its own.
-    pub fn assignees_changing(&self, observations: &[(String, Snapshot)]) -> Vec<String> {
-        (observations.iter())
-            .map(|(url, _)| url)
-            .filter(|url| self.gates.issue_assignees_changing(url))
-            .cloned()
-            .collect()
-    }
-
     /// Start the watches of `items`, which the space `id` just linked, from
     /// a read of each, unless one already read its item, for a caller
     /// holding the space's PR gate. An item the forge does not read in full
@@ -125,11 +117,9 @@ impl Links {
         if reads.is_empty() {
             return Ok(());
         }
-        // Checked before recording, as a poll's are.
         let starting = Starting {
             read_at: began.at,
             start,
-            changing: self.assignees_changing(&reads),
             merges: self.merge_target(daemon, id, &reads).await?,
         };
         let (owned, records) = (id.to_owned(), self.records.clone());
@@ -150,8 +140,6 @@ impl Links {
 struct Starting {
     read_at: UnixTime,
     start: Start,
-    /// The items Shoal was changing on its own as the read was recorded.
-    changing: Vec<String>,
     /// Where the merges the read saw are followed, when they are.
     merges: Option<MergeTarget>,
 }
@@ -178,7 +166,7 @@ fn start_followed(
         if matches!(starting.start, Start::Unread) && record.has_read() {
             continue;
         }
-        if starting.changing.contains(&url) {
+        if assignees_changing(tx, &url)? {
             record.own_change_running(starting.read_at);
         }
         let replayed = (record.pending.iter()).any(|update| update.kind == UpdateKind::Merged);
@@ -190,6 +178,13 @@ fn start_followed(
         started.push((url, !record.pending.is_empty()));
     }
     Ok(started)
+}
+
+/// Whether Shoal is changing the assignees of the item `url` on its own,
+/// as the poll or read recording it commits: a change that claims it later
+/// comes after the read, and one that released it was recorded first.
+pub(super) fn assignees_changing(db: &Connection, url: &str) -> Result<bool> {
+    claims::records::held(db, ClaimKind::IssueAssignees, url)
 }
 
 #[cfg(test)]
