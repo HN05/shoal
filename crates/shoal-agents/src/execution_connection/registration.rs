@@ -1,14 +1,9 @@
 //! Registering a wrapper's execution: the checks and reservations before its
-//! command may run, while keepalives tell the wrapper that the daemon is
-//! still at work, and forgetting a registration its wrapper never received.
-use std::{future::Future, sync::Arc};
+//! command may run, and forgetting a registration its wrapper never received.
+use std::sync::Arc;
 
 use anyhow::Result;
-use tokio::{
-    net::UnixStream,
-    sync::{OwnedMutexGuard, watch},
-    time::Instant,
-};
+use tokio::sync::{OwnedMutexGuard, watch};
 
 use super::RecordChange;
 use super::{Connected, ExecutionContext};
@@ -20,11 +15,8 @@ use crate::executions::StartedExecution;
 use crate::log;
 use crate::model::ExecutionPlan;
 use crate::places::ExecutionPlace;
-use crate::protocol;
 use crate::protocol::Body;
 use crate::protocol::ErrorCode;
-use crate::protocol::Response;
-use crate::protocol::timing;
 use shoal_protocol::approvals::Undecided;
 
 /// An execution the daemon registered, with the plan its wrapper runs.
@@ -33,29 +25,6 @@ pub struct Registered {
     pub plan: ExecutionPlan,
     /// Kept until the execution ends.
     pub git_guard: Option<OwnedMutexGuard<()>>,
-}
-
-/// Run `work`, sending the wrapper of request `request_id` a keepalive each
-/// [`timing::REGISTRATION_KEEPALIVE`] until it ends. Returns what `work`
-/// returned and whether the wrapper still listened to the last keepalive.
-pub async fn keeping_alive<T>(
-    stream: &mut UnixStream,
-    request_id: u64,
-    work: impl Future<Output = T>,
-) -> (T, bool) {
-    let interval = timing::REGISTRATION_KEEPALIVE;
-    let mut ticks = tokio::time::interval_at(Instant::now() + interval, interval);
-    let mut listening = true;
-    tokio::pin!(work);
-    loop {
-        tokio::select! {
-            done = &mut work => return (done, listening),
-            _ = ticks.tick(), if listening => {
-                let keepalive = Response::new(request_id, Body::Keepalive);
-                listening = protocol::write(stream, &keepalive).await.is_ok();
-            }
-        }
-    }
 }
 
 /// Register the execution `context` asks for, or the body that refuses it.

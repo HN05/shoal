@@ -37,6 +37,7 @@ use crate::protocol::ExecutionEvent;
 use crate::protocol::Reattach;
 use crate::protocol::Response;
 use crate::protocol::ScopeMemory;
+use keepalive::keeping_alive;
 use registration::Registered;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::events::AgentEvent;
@@ -154,8 +155,11 @@ pub async fn execute(
     operation: OwnedRwLockReadGuard<()>,
 ) -> Result<()> {
     let registration = registration::register(&agents, &*daemon, context);
-    let (registered, listening) =
-        registration::keeping_alive(&mut stream, request_id, registration).await;
+    let replying = keepalive::Replying {
+        stream: &mut stream,
+        request_id,
+    };
+    let (registered, listening) = keeping_alive(registration, replying).await;
     let Registered {
         execution,
         plan,
@@ -482,59 +486,26 @@ async fn relay(
                     wants_reports.send_replace(true);
                 }
                 *started = true;
-                // The started agent restored from the record, which goes
-                // while claimed: the wrapper consumes it only once this
-                // start is acknowledged.
-                if let Some(claim) = restored_record.take() {
-                    execution_recovery::discard_handoff(agents, &space.id, execution_id);
-                    drop(claim);
-                }
-                let resumed_here = std::mem::take(resuming);
-                let operation = match unattachable.take() {
-                    Some(operation) => operation,
-                    None => agents.gates.owned_operation().await,
-                };
-                agents
-                    .record_execution_child(execution_id.clone(), child, group_id)
-                    .await?;
-                // Before the wrapper consumes the records once acknowledged.
-                agents
-                    .count_restored_oom_kills(&space.id, &restored_from)
-                    .await;
-                let left = match agent {
-                    Some(_) => (agents.left_places(&space.id, execution_id, &restored_from)).await,
-                    None => Vec::new(),
-                };
-                if let Some(tracked) = agent {
-                    if !restored {
-                        agents.forget_last_sessions(&space.id);
-                    } else {
-                        agents.carry_restored_session(&space.id, execution_id, &restored_from);
-                        if !resumed_here && *unqueued {
-                            // A restore the agent queue starts withdrew it when
-                            // queued if `shoal resume` asked for it.
-                            daemon.completions().reopen_for_resume(&space.id).await;
-                        }
-                    }
-                    agents.agent_started(execution_id).await;
-                    let started = AgentEvent {
-                        source: source.take(),
-                        ..agent_event(tracked, execution_id, None)
-                    };
-                    (shoal_daemon_base::events::record_agent(
-                        &agents.store,
-                        &space.id,
-                        EventKind::AgentStarted,
-                        started,
-                    ))
-                    .await;
-                }
                 memory.started();
-                controls.send(&Control::Started).await?;
-                // A slow host close holds back no daemon update; a stop
-                // that arrives meanwhile waits in `stop` until it returns.
-                drop(operation);
-                agents.close_left_places(daemon, &space.id, left).await;
+                let starting = start::Starting {
+                    execution_id,
+                    space,
+                    agent: agent.as_ref().map(|tracked| start::StartingAgent {
+                        tracked,
+                        resumed_here: std::mem::take(resuming),
+                        unqueued: *unqueued,
+                        source: source.take(),
+                    }),
+                    restored_record: restored_record.take(),
+                    update_hold: unattachable.take(),
+                };
+                let child = start::StartedChild {
+                    child,
+                    group_id,
+                    restored,
+                    restored_from,
+                };
+                start::acknowledge(agents, daemon, controls, starting, child).await?;
             }
             ExecutionEvent::Finished {
                 exit_code,
@@ -1063,7 +1034,9 @@ async fn read_execution_events(
 }
 
 pub mod controls;
+mod keepalive;
 pub mod registration;
+mod start;
 
 pub use controls::Controls;
 
