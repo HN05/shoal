@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result};
-use shoal_daemon_base::Absent;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Demo, Launch, Running};
@@ -29,6 +28,7 @@ mod executions;
 mod hosts;
 mod ports;
 mod settings;
+mod simulators;
 mod spaces;
 mod stops;
 
@@ -60,6 +60,8 @@ impl Fixture {
             acted: Notify::new(),
             screen: Mutex::default(),
             placing_fails: Mutex::default(),
+            simulator_requests: Mutex::default(),
+            simulator_granted: Mutex::default(),
             failed_placings: Mutex::default(),
             sent_up: Mutex::default(),
         }));
@@ -136,6 +138,17 @@ impl Fixture {
         self.recorded.0.configured.lock().unwrap().remove(name);
     }
 
+    /// Grant the simulator from now on.
+    pub(crate) fn grant_simulator(&self) {
+        *self.recorded.0.simulator_granted.lock().unwrap() = true;
+    }
+
+    /// Wait until the daemon has asked for a simulator `count` times.
+    pub(crate) async fn simulator_requests(&self, count: usize) {
+        let requests = || *self.recorded.0.simulator_requests.lock().unwrap();
+        self.until(|| requests() >= count).await;
+    }
+
     /// Make starting the worker that places a demo fail.
     pub(crate) fn fail_placing(&self) {
         *self.recorded.0.placing_fails.lock().unwrap() = true;
@@ -209,6 +222,10 @@ struct State {
     acted: Notify,
     /// What every demo's place shows.
     screen: Mutex<String>,
+    /// How many times the daemon asked for a simulator.
+    simulator_requests: Mutex<usize>,
+    /// Whether the simulator is granted, else busy.
+    simulator_granted: Mutex<bool>,
     /// Whether starting the worker that places a demo fails.
     placing_fails: Mutex<bool>,
     /// How many times starting that worker failed.
@@ -253,7 +270,7 @@ impl Supplied {
             stops: Box::new(recorded.clone()),
             ports: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
-            simulators: Box::new(Absent),
+            simulators: Box::new(recorded.clone()),
             alerts: Box::new(recorded.clone()),
             hosts: Box::new(recorded.clone()),
         }

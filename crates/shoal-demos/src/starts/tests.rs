@@ -399,3 +399,73 @@ async fn a_timeout_fails_an_expired_start_only_while_its_demo_has_not_run() {
         Some(State::Failed(error.into()))
     );
 }
+
+/// A fixture whose workspace configures the simulator demo `app`, with the
+/// driver of starts running.
+async fn simulator_demo() -> (Fixture, Workspace) {
+    let (fixture, workspace) = configured().await;
+    fixture.configure(
+        "app",
+        Demo {
+            cmd: vec!["./run".into()],
+            preset: Some(Preset::Simulator),
+            open: None,
+            scheme: None,
+            viewer: None,
+            ports: None,
+        },
+    );
+    (fixture, workspace)
+}
+
+fn queued(launch: &str) -> Asked {
+    Asked {
+        name: Some("app".into()),
+        queue: true,
+        ..start(launch)
+    }
+}
+
+#[tokio::test]
+async fn a_queued_start_waits_for_a_busy_simulator_then_places_its_demo_on_it() {
+    let (fixture, workspace) = simulator_demo().await;
+    let mut answer = spawn(&fixture, &workspace, None, queued("launch"));
+    // It asks again while the simulator is busy.
+    fixture.simulator_requests(2).await;
+    assert!(fixture.placements(0).await.is_empty());
+    fixture.grant_simulator();
+    let placement = placed(&fixture, &mut answer).await;
+    let udid = placement
+        .demo
+        .environment
+        .get(shoal_protocol::demos::SIM_UDID);
+    assert_eq!(udid.map(String::as_str), Some("UDID-1"));
+}
+
+#[tokio::test]
+async fn a_start_without_queue_answers_busy_for_a_busy_simulator() {
+    let (fixture, workspace) = simulator_demo().await;
+    let unqueued = Asked {
+        queue: false,
+        ..queued("launch")
+    };
+    let answer = spawn(&fixture, &workspace, None, unqueued);
+    assert!(matches!(
+        answer.await.unwrap().unwrap(),
+        Allocation::Busy(_)
+    ));
+    assert_eq!(state(&fixture, "launch").await, None);
+}
+
+#[tokio::test]
+async fn a_queued_start_whose_client_hangs_up_while_the_simulator_is_busy_records_nothing() {
+    let (fixture, workspace) = simulator_demo().await;
+    let (connected, client) = tokio::sync::watch::channel(());
+    let answer = spawn_for(&fixture, &workspace, None, queued("launch"), client, ());
+    fixture.simulator_requests(1).await;
+    drop(connected);
+    let error = failed(answer.await.unwrap());
+    assert!(error.contains("hung up"), "{error}");
+    assert_eq!(state(&fixture, "launch").await, None);
+    assert!(fixture.placements(0).await.is_empty());
+}
