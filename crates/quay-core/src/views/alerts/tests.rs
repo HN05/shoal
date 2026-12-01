@@ -8,7 +8,7 @@ use crate::fixtures::{message, model_with, workspace};
 
 fn to_user(seq: i64, kind: &str, text: &str) -> Alert {
     serde_json::from_value(json!({
-        "id": seq, "seq": seq, "created_at": 0, "kind": kind, "sender": "shoal",
+        "id": seq, "seq": seq, "created_at": seq, "kind": kind, "sender": "shoal",
         "space": "fix", "space_id": "w1", "message": text, "read": false,
     }))
     .unwrap()
@@ -44,4 +44,17 @@ fn the_screen_lists_the_users_unread_alerts_newest_first() {
         ]
     );
     assert_eq!(alerts[0].space.as_deref(), Some("fix"));
+}
+
+#[test]
+fn alerts_of_several_machines_come_by_when_they_came() {
+    let local = to_user(1000, "workspace_done", "old here");
+    let mut remote = to_user(5, "push_failed", "new elsewhere");
+    remote.created_at = shoal_protocol::time::UnixTime::from_seconds(2000);
+    remote.machine = Some(serde_json::from_value(json!({"id": "m2", "name": "mini"})).unwrap());
+    let model = model_with(vec![Record::Alert(local), Record::Alert(remote)]);
+    let texts: Vec<_> = (model.screen().alerts.into_iter())
+        .map(|alert| alert.text)
+        .collect();
+    assert_eq!(texts, ["new elsewhere", "old here"]);
 }

@@ -13,13 +13,17 @@ pub struct AlertView {
     pub time: String,
 }
 
-/// The unread alerts to the user, newest first. Alerts to agents show in
-/// their space's timeline instead.
+/// The unread alerts to the user, newest first. Each machine numbers its
+/// own alerts, so they order by when they came, then by machine and number.
+/// Alerts to agents show in their space's timeline instead.
 pub(crate) fn alerts(model: &Model) -> Vec<AlertView> {
     let mut alerts: Vec<&Alert> = (model.replica.alerts())
         .filter(|alert| alert.recipient.is_none() && !alert.read)
         .collect();
-    alerts.sort_by_key(|alert| std::cmp::Reverse(alert.seq));
+    alerts.sort_by_key(|alert| {
+        let machine = alert.machine.as_ref().map(|machine| machine.id.to_string());
+        std::cmp::Reverse((alert.created_at, machine, alert.seq))
+    });
     (alerts.into_iter())
         .map(|alert| AlertView {
             kind: alert.kind,
