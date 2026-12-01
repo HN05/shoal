@@ -37,7 +37,9 @@ before any prompt for the omitted ones. A picker thus never stands in for a
 mistyped target, and nobody answers prompts for a command that fails. The daemon
 [settles](spaces.md#settling-a-start) `start` and `create`, and refuses what
 their launch refuses before it leaves anything open. Each input a start refuses
-is thus refused before a picker opens.
+whatever is picked is thus refused before a picker opens. A refusal that
+depends on a picked space, whose repository decides the start's settings,
+follows that picker.
 
 The daemon enforces scope. Pickers, completion and operations on every
 workspace keep the caller's scope.

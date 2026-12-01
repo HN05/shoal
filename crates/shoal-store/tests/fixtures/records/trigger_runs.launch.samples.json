@@ -90,6 +90,9 @@
       "copy": {
         "space": "4"
       },
+      "fork_from": {
+        "space": "4"
+      },
       "forwarded": {},
       "in": "current",
       "issue": {

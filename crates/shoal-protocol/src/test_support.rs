@@ -145,7 +145,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         }),
         serde_json::json!({
             "issue": {"named": "12"}, "pr": "pick", "ci": "pick", "copy": {"space": "4"},
-            "in": "current", "model": {"effort": "low"}, "setup": "config", "claim": "shared",
+            "fork_from": {"space": "4"}, "in": "current", "model": {"effort": "low"}, "setup": "config", "claim": "shared",
             "permissions": narrowings[1],
             "forwarded": {},
         }),

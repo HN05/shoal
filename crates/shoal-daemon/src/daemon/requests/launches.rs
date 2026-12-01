@@ -84,19 +84,13 @@ impl Scoped for LaunchMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // A round before the caller's own pickers leaves the workspace a bare
-        // `--in` names to its picker, and creates nothing.
-        let checks_only =
-            matches!(self, LaunchMethod::Settle { dialogue, .. } if dialogue.arguments_only);
         Ok(match self {
             // A scoped caller starts agents only in its own tree, in the
             // existing workspace it names as in the new spaces it creates,
             // which the launch puts below its own space or one below it;
             // settling confines them as the start does.
             LaunchMethod::Launch { launch } | LaunchMethod::Settle { launch, .. } => {
-                if !checks_only {
-                    manager.spaces.select_launch_spaces(manager, launch).await?;
-                }
+                manager.spaces.select_launch_spaces(manager, launch).await?;
                 match &mut launch.in_workspace {
                     Some(SpaceChoice::Space(workspace)) => Some(workspace),
                     _ => None,

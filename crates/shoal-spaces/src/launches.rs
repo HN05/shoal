@@ -2,7 +2,7 @@
 //! `shoal start` or for the daemon itself. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use shoal_protocol::launches::{Launch, LaunchSource, SpaceChoice};
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::SpaceSelector;
@@ -38,6 +38,8 @@ impl Spaces {
         source: LaunchSource,
         caller: &Caller,
     ) -> Result<Launched> {
+        self.launch_given_spaces(&**daemon, &mut launch, caller)
+            .await?;
         let mut placement = match self
             .launch_where_placed(&**daemon, &mut launch, caller)
             .await?
@@ -125,8 +127,8 @@ impl Spaces {
     }
 
     /// The space it goes below, here or on another joined machine, and the
-    /// workspace it starts in: the one the start was made in when it names
-    /// none.
+    /// workspace it starts in: the one the start was made in where it names
+    /// none and there is one.
     pub async fn select_launch_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -135,9 +137,9 @@ impl Spaces {
         if let Some(parent) = self.parent_space_id(daemon, launch.parent.as_ref()).await? {
             launch.parent = Some(SpaceSelector::Id(parent));
         }
-        if let Some(SpaceChoice::Current) = launch.in_workspace {
-            let workspace = (self.launch_directory_workspace(launch).await?)
-                .context("the start was made in no workspace; name the workspace with --in")?;
+        if let Some(SpaceChoice::Current) = launch.in_workspace
+            && let Some(workspace) = self.launch_directory_workspace(launch).await?
+        {
             launch.in_workspace = Some(SpaceChoice::Space(SpaceSelector::Id(workspace)));
         }
         Ok(())

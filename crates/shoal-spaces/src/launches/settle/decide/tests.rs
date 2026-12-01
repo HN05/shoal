@@ -1,15 +1,17 @@
 use super::*;
 use crate::config::modes::ModeShape;
 use crate::refusal::{Reason, Refusal};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::settling::Answers;
 use shoal_protocol::launches::settling::PickedSource;
+use shoal_protocol::launches::settling::SpacePurpose;
+use shoal_protocol::space_names::SpaceSelector;
 
 fn creating() -> Dialogue {
     Dialogue {
         answers: Answers::Picks,
         starts: Starts::Workspace,
         source: Some(PickedSource::NewBranch),
-        ..Dialogue::default()
     }
 }
 
@@ -360,19 +362,68 @@ fn a_chat_mode_in_an_existing_workspace_hosts_a_chat_there() {
     assert!(!hosts_chat(&new, &modes()));
 }
 
-/// A mode no config defines is refused once the launch's repository is
-/// known, and left to later rounds before then, while a known mode refuses
-/// what its kind cannot take either way.
+/// A bare flag takes the space the start was made in, else the caller
+/// picks one, else it is refused, naming the flag.
 #[test]
-fn an_unknown_mode_waits_for_the_repository_that_may_define_it() {
-    let launch = Launch {
-        branch: Some("fix".into()),
+fn a_bare_space_flag_takes_the_space_made_in_or_asks() {
+    let made_in: SpaceId = "w1".into();
+    let settled = made_in_space(Some(made_in.clone()), SpacePurpose::Copy, false).unwrap();
+    assert!(matches!(settled, Step::Settled(SpaceSelector::Id(id)) if id == made_in));
+    let open = open(made_in_space(None, SpacePurpose::In, true).unwrap());
+    assert!(
+        matches!(
+            open,
+            OpenChoice::Space {
+                purpose: SpacePurpose::In
+            }
+        ),
+        "{open:?}"
+    );
+    for (purpose, flag) in [
+        (SpacePurpose::In, "--in"),
+        (SpacePurpose::Copy, "--copy"),
+        (SpacePurpose::Fork, "--parent"),
+    ] {
+        let refused = made_in_space(None, purpose, false).unwrap_err();
+        assert!(refused.to_string().contains(flag), "{refused}");
+    }
+}
+
+/// A fork starts from the space it names, else the one it copies, else the
+/// one it is made in where it starts in an existing workspace, else the one
+/// it goes below; only a new space that copies nothing goes below the
+/// space it forks.
+#[test]
+fn a_fork_starts_from_the_space_the_start_relates_to() {
+    let space = |name: &str| -> SpaceSelector { name.parse().unwrap() };
+    let named = |name: &str, keeps_parent| ForkSource::Named {
+        space: space(name),
+        keeps_parent,
+    };
+    let current = SpaceChoice::Current;
+    let below = Launch {
+        parent: Some(space("7")),
         ..Launch::default()
     };
-    let unknown: ModeName = "custom".into();
-    named_mode_fits(&launch, &unknown, &modes(), false).unwrap();
-    let refused = named_mode_fits(&launch, &unknown, &modes(), true).unwrap_err();
-    assert!(refused.to_string().contains("no mode custom"), "{refused}");
-    let chat = named_mode_fits(&launch, &ModeName::CHAT, &modes(), false).unwrap_err();
-    assert!(chat.to_string().starts_with("--branch "), "{chat}");
+    assert_eq!(fork_source(&below, current.clone()), named("7", false));
+    let copy = Launch {
+        copy: Some(SpaceChoice::Space(space("5"))),
+        ..below.clone()
+    };
+    assert_eq!(fork_source(&copy, current.clone()), named("5", true));
+    let into = Launch {
+        in_workspace: Some(SpaceChoice::Space(space("3"))),
+        ..below.clone()
+    };
+    let made_in = fork_source(&into, current.clone());
+    assert_eq!(made_in, ForkSource::MadeIn { keeps_parent: true });
+    let alone = fork_source(&Launch::default(), current);
+    assert_eq!(
+        alone,
+        ForkSource::MadeIn {
+            keeps_parent: false
+        }
+    );
+    let picked = fork_source(&Launch::default(), SpaceChoice::Space(space("9")));
+    assert_eq!(picked, named("9", false));
 }

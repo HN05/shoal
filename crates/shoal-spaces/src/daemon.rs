@@ -42,7 +42,7 @@ use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
-use shoal_protocol::model::{AgentRestart, AgentStatus, Asleep, KeptLease};
+use shoal_protocol::model::{AgentRestart, AgentSession, AgentStatus, Asleep, KeptLease};
 use shoal_protocol::model::{
     CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
@@ -397,6 +397,14 @@ pub trait Agents: Send + Sync {
         &'a self,
         chat: Space,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>>;
+
+    /// The session of the agent in `space` that a fork starts from, with
+    /// that agent: the one `caller` runs there, else the space's only one.
+    fn fork_session<'a>(
+        &'a self,
+        space: &'a SpaceSelector,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<AgentSession>>;
 
     /// Refuses the scoped `caller` unless it may discard the stopped agent.
     fn ensure_may_replace<'a>(

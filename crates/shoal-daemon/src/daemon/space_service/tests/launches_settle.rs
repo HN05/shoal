@@ -12,7 +12,10 @@ use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::forge::items::link::ItemKind;
 use shoal_protocol::launches::{
     ItemChoice, Launch, SpaceChoice, StartTarget,
-    settling::{Answer, Answers, Dialogue, OpenChoice, PickedSource, Settled, Settling, Starts},
+    settling::{
+        Answer, Answers, Dialogue, OpenChoice, PickedSource, Settled, Settling, SpacePurpose,
+        Starts,
+    },
 };
 use shoal_protocol::protocol::ConfigTarget;
 use shoal_protocol::space_names::SpaceSelector;
@@ -371,86 +374,6 @@ async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
     assert_eq!(settled.agent, Some("custom".into()));
 }
 
-/// A round before the caller's own pickers refuses a copy for a mode that
-/// starts a chat, which only the mode's kind refuses, and passes one for a
-/// mode that starts a workspace.
-#[tokio::test]
-async fn a_check_of_the_arguments_refuses_what_the_named_modes_kind_cannot_take() {
-    let (temp, manager) = manager().await;
-    let repo = local_machine(&manager, &temp).await;
-    let copied = |mode: ModeName| Start {
-        manager: &manager,
-        launch: Launch {
-            mode: Some(mode),
-            copy: Some(SpaceChoice::Current),
-            ..in_repository(&repo, temp.path())
-        },
-        dialogue: Dialogue {
-            arguments_only: true,
-            ..Dialogue::default()
-        },
-    };
-    let refusal = copied(ModeName::CHAT).refusal().await;
-    assert!(refusal.starts_with("--copy "), "{refusal}");
-    let checked = copied(ModeName::DEFAULT).round().await.unwrap();
-    assert!(matches!(checked, Settling::Checked), "{checked:?}");
-}
-
-/// A round before the caller's own pickers refuses a repository the
-/// arguments name that none registered is, which the user's terminal may
-/// register first.
-#[tokio::test]
-async fn a_check_of_the_arguments_refuses_an_unregistered_repository() {
-    let (temp, manager) = manager().await;
-    local_machine(&manager, &temp).await;
-    let other = repository(temp.path(), "other");
-    let mut start = Start {
-        manager: &manager,
-        launch: Launch {
-            repository: Some(other.to_str().unwrap().to_owned()),
-            copy: Some(SpaceChoice::Current),
-            ..Launch::default()
-        },
-        dialogue: Dialogue {
-            starts: Starts::Workspace,
-            arguments_only: true,
-            ..Dialogue::default()
-        },
-    };
-    let refusal = start.refusal().await;
-    assert!(refusal.contains("other"), "{refusal}");
-    start.dialogue.answers = Answers::Prompts;
-    let OpenChoice::Registration { .. } = start.opened().await else {
-        panic!("no registration offered");
-    };
-}
-
-/// A round before the caller's own pickers leaves the workspace a bare
-/// `--in` names to the caller's picker, wherever the start is made.
-#[tokio::test]
-async fn a_check_of_the_arguments_leaves_a_bare_in_to_its_picker() {
-    let (temp, manager) = manager().await;
-    let repo = local_machine(&manager, &temp).await;
-    let start = Start {
-        manager: &manager,
-        launch: Launch {
-            in_workspace: Some(SpaceChoice::Current),
-            mode: Some(ModeName::CHAT),
-            directory: Some(temp.path().to_owned()),
-            ..in_repository(&repo, temp.path())
-        },
-        dialogue: Dialogue {
-            arguments_only: true,
-            ..Dialogue::default()
-        },
-    };
-    let mut launch = start.launch.clone();
-    launch.target = None;
-    let start = Start { launch, ..start };
-    let checked = start.round().await.unwrap();
-    assert!(matches!(checked, Settling::Checked), "{checked:?}");
-}
-
 /// A chat in an existing workspace's worktree runs under its repository's
 /// settings, so it takes the repository's default agent, whatever the
 /// workspace's says.
@@ -488,59 +411,6 @@ async fn a_chat_in_a_workspace_takes_its_repositorys_default_agent() {
     assert!(matches!(target, ConfigTarget::Repository(_)), "{target:?}");
 }
 
-/// A round before the caller's own pickers refuses a mode the machine the
-/// start goes to does not define.
-#[tokio::test]
-async fn a_check_of_the_arguments_refuses_an_unknown_mode() {
-    let (temp, manager) = manager().await;
-    let repo = local_machine(&manager, &temp).await;
-    let start = Start {
-        manager: &manager,
-        launch: Launch {
-            mode: Some("missing".into()),
-            copy: Some(SpaceChoice::Current),
-            ..in_repository(&repo, temp.path())
-        },
-        dialogue: Dialogue {
-            arguments_only: true,
-            ..Dialogue::default()
-        },
-    };
-    let refusal = start.refusal().await;
-    assert!(refusal.contains("no mode missing"), "{refusal}");
-}
-
-/// A round before the caller's own pickers reads the modes of the workspace
-/// a bare `--in` made in it names, which may define modes of its own.
-#[tokio::test]
-async fn a_check_of_the_arguments_reads_the_modes_of_the_current_workspace() {
-    let (temp, manager) = manager().await;
-    let repo = local_machine(&manager, &temp).await;
-    let workspace =
-        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
-    let workspace = workspace.await.unwrap();
-    std::fs::write(
-        workspace.path.join(".shoal.toml"),
-        "[modes.triage]\nkind = 'chat'\n",
-    )
-    .unwrap();
-    let start = Start {
-        manager: &manager,
-        launch: Launch {
-            in_workspace: Some(SpaceChoice::Current),
-            mode: Some("triage".into()),
-            directory: Some(workspace.path.clone()),
-            ..Launch::default()
-        },
-        dialogue: Dialogue {
-            arguments_only: true,
-            ..Dialogue::default()
-        },
-    };
-    let checked = start.round().await.unwrap();
-    assert!(matches!(checked, Settling::Checked), "{checked:?}");
-}
-
 /// Below a master session, which takes children in any repository, the
 /// user's terminal may register the repository a start names.
 #[tokio::test]
@@ -562,4 +432,126 @@ async fn an_unregistered_repository_is_offered_below_a_master_session() {
     let OpenChoice::Registration { .. } = start.opened().await else {
         panic!("no registration offered");
     };
+}
+
+/// A bare `--copy` outside a workspace is picked before anything that
+/// reads the settings the copied workspace gives, and once copied, a mode
+/// that starts a chat refuses it.
+#[tokio::test]
+async fn a_copy_is_picked_before_the_mode_that_refuses_it() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let workspace =
+        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            mode: Some(ModeName::CHAT),
+            copy: Some(SpaceChoice::Current),
+            directory: Some(temp.path().to_owned()),
+            ..Launch::default()
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Space { purpose } = start.opened().await else {
+        panic!("no space asked");
+    };
+    assert_eq!(purpose, SpacePurpose::Copy);
+    start.answer(Answer::Space(purpose, SpaceSelector::id(&workspace.id)));
+    let refusal = start.refusal().await;
+    assert!(refusal.starts_with("--copy "), "{refusal}");
+}
+
+/// A bare `--in` outside a workspace is picked on a terminal and refused,
+/// naming the flag, without one.
+#[tokio::test]
+async fn a_bare_in_outside_a_workspace_is_picked_or_refused() {
+    let (temp, manager) = manager().await;
+    local_machine(&manager, &temp).await;
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            in_workspace: Some(SpaceChoice::Current),
+            directory: Some(temp.path().to_owned()),
+            ..Launch::default()
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Space { purpose } = start.opened().await else {
+        panic!("no space asked");
+    };
+    assert_eq!(purpose, SpacePurpose::In);
+    start.dialogue.answers = Answers::Nothing;
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("--in"), "{refusal}");
+}
+
+/// A bare `--in` made in a workspace starts there, in a mode only that
+/// workspace's own config defines.
+#[tokio::test]
+async fn a_bare_in_takes_the_workspace_made_in_and_its_modes() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let workspace =
+        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    std::fs::write(
+        workspace.path.join(".shoal.toml"),
+        "[modes.triage]\nkind = 'chat'\n",
+    )
+    .unwrap();
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            in_workspace: Some(SpaceChoice::Current),
+            mode: Some("triage".into()),
+            directory: Some(workspace.path.clone()),
+            ..Launch::default()
+        },
+        dialogue: Dialogue::default(),
+    };
+    let settled = start.settled().await;
+    assert_eq!(settled.mode, "triage");
+}
+
+/// A mode no config of the start's repository defines is refused.
+#[tokio::test]
+async fn an_unknown_mode_is_refused() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            mode: Some("missing".into()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue::default(),
+    };
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("no mode missing"), "{refusal}");
+}
+
+/// A bare `--fork` outside any space is picked on a terminal and refused,
+/// naming the flag that names it, without one.
+#[tokio::test]
+async fn a_fork_made_in_no_space_is_picked_or_refused() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            fork_from: Some(SpaceChoice::Current),
+            directory: Some(temp.path().to_owned()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Space { purpose } = start.opened().await else {
+        panic!("no space asked");
+    };
+    assert_eq!(purpose, SpacePurpose::Fork);
+    start.dialogue.answers = Answers::Nothing;
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("--parent"), "{refusal}");
 }

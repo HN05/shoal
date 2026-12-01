@@ -61,3 +61,16 @@ fn a_repository_answer_replaces_the_one_named_positionally() {
     let (picked, _) = answered(Answer::Repository(id.clone()));
     assert_eq!(picked.repository, Some(id.to_string()));
 }
+
+/// A picked space fills the flag that left it open.
+#[test]
+fn a_picked_space_fills_its_flag() {
+    let space: SpaceSelector = "3".parse().unwrap();
+    let picked = SpaceChoice::Space(space.clone());
+    let (launch, _) = answered(Answer::Space(SpacePurpose::In, space.clone()));
+    assert_eq!(launch.in_workspace, Some(picked.clone()));
+    let (launch, _) = answered(Answer::Space(SpacePurpose::Copy, space.clone()));
+    assert_eq!(launch.copy, Some(picked.clone()));
+    let (launch, _) = answered(Answer::Space(SpacePurpose::Fork, space));
+    assert_eq!(launch.fork_from, Some(picked));
+}

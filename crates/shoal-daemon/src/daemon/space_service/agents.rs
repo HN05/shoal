@@ -40,6 +40,17 @@ impl shoal_spaces::daemon::Agents for Manager {
         Box::pin(self.agents.agent_environments(id))
     }
 
+    fn fork_session<'a>(
+        &'a self,
+        space: &'a SpaceSelector,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<shoal_protocol::model::AgentSession>> {
+        Box::pin(
+            self.agents
+                .agent_session(self, space, caller.execution_id()),
+        )
+    }
+
     fn chat_environment<'a>(
         &'a self,
         chat: Space,

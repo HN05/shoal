@@ -40,6 +40,14 @@ impl Agents for Unsaved {
         Agents::chat_environment(&Absent, chat)
     }
 
+    fn fork_session<'a>(
+        &'a self,
+        space: &'a SpaceSelector,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<shoal_protocol::model::AgentSession>> {
+        Agents::fork_session(&Absent, space, caller)
+    }
+
     fn ensure_may_replace<'a>(
         &'a self,
         caller: &'a Caller,

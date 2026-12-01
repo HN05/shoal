@@ -40,18 +40,3 @@ fn a_branch_option_names_the_branch_as_the_launch_takes_it() {
     );
     assert_eq!(elsewhere.workspace, None);
 }
-
-#[test]
-fn a_repository_is_named_by_the_arguments_or_inherited() {
-    let named = Launch {
-        repository: Some("app".into()),
-        ..Launch::default()
-    };
-    assert!(names_its_repository(&named));
-    let linked = Launch {
-        target: Some("https://forge.example/team/app/pulls/7".parse().unwrap()),
-        ..Launch::default()
-    };
-    assert!(names_its_repository(&linked));
-    assert!(!names_its_repository(&Launch::default()));
-}

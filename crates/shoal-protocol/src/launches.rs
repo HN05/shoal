@@ -98,6 +98,11 @@ pub struct Launch {
     /// The session the agent starts from a fork of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fork: Option<AgentSessionId>,
+    /// The space whose agent's session the agent starts from a fork of,
+    /// which settles `fork`: [`SpaceChoice::Current`] for the one the start
+    /// copies, starts in or goes below, else the one it is made in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork_from: Option<SpaceChoice>,
     /// The new space's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<SpaceName>,

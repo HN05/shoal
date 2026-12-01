@@ -209,6 +209,16 @@
             }
           ]
         },
+        "fork_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceChoice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "forwarded": {
           "anyOf": [
             {

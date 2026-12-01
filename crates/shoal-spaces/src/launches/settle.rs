@@ -1,18 +1,19 @@
 //! Settling a start's launch with its caller, one round at a time. Each
 //! round runs the steps on the launch with the answers so far, and ends at
-//! the first refusal or open choice, else with the settled start. What a
-//! launch refuses comes before what it asks, and the mode before the
-//! choices it decides. `docs/design/spaces.md` (Settling a start) describes
+//! the first refusal or open choice, else with the settled start. What the
+//! arguments refuse comes first, a repository they name included, then the
+//! spaces the start copies, starts in or forks from, which its repository
+//! and settings otherwise follow from, then what those settings refuse or
+//! leave open; the mode comes before the choices it decides. `docs/design/spaces.md` (Settling a start) describes
 //! the dialogue.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{
-    Launch, SpaceChoice,
+    Launch,
     settling::{Dialogue, OpenChoice, Settled, Settling, Starts},
 };
-use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     config::modes::{ModeName, ModeShapes},
@@ -25,6 +26,7 @@ use shoal_core::launches::{self, SpaceRepository, fit};
 
 mod decide;
 mod reads;
+mod spaces;
 
 /// The value a step settles, or the end of the round with the choice it
 /// leaves open.
@@ -62,9 +64,15 @@ impl Spaces {
         settled!(decide::arguments(&mut launch, dialogue)?);
         let below_repository = self.below_repository(daemon, &launch).await?;
         let asks = Asks::of(dialogue, caller.registers_repositories(), below_repository);
-        if dialogue.arguments_only {
-            return self.check_arguments(daemon, launch, asks, caller).await;
+        // A repository the arguments name holds whatever spaces follow.
+        if let Some(named) = self.named_repository(daemon, &launch).await? {
+            settled!(decide::registration(named, asks)?);
         }
+        let picks = dialogue.answers.picks();
+        settled!(
+            self.settle_given_spaces(daemon, &mut launch, picks, caller)
+                .await?
+        );
         let elsewhere = self.place_settling(daemon, &mut launch, caller).await?;
         let found = self.settling_repository(daemon, &launch, caller).await?;
         let found = settled!(decide::registration(found, asks)?);
@@ -81,54 +89,6 @@ impl Spaces {
             Starts::Agent => self.settle_agent_start(daemon, launch, found, &round).await,
             Starts::Workspace => self.settle_created(daemon, launch, found, &round).await,
         }
-    }
-
-    /// What a round that checks only the arguments refuses: a repository
-    /// they name or link that none registered is, which the caller may
-    /// register first, and what the kind of space of the mode they name
-    /// cannot take.
-    async fn check_arguments(
-        &self,
-        daemon: &dyn Daemon,
-        mut launch: Launch,
-        asks: Asks,
-        caller: &Caller,
-    ) -> Result<Settling> {
-        let found = self.settling_repository(daemon, &launch, caller).await?;
-        settled!(decide::registration(found, asks)?);
-        let named = reads::names_its_repository(&launch);
-        self.check_named_mode(daemon, &mut launch, named, caller)
-            .await?;
-        Ok(Settling::Checked)
-    }
-
-    /// Refuses a mode the launch names whose kind of space cannot take its
-    /// arguments, or that the machine it goes to does not define where the
-    /// arguments `named` its repository. A repository it names that defines
-    /// the mode is registered by then. One it inherits may still change
-    /// with what the caller's own pickers fill in, such as a fork's parent.
-    async fn check_named_mode(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &mut Launch,
-        named: bool,
-        caller: &Caller,
-    ) -> Result<()> {
-        let Some(mode) = launch.mode.clone() else {
-            return Ok(());
-        };
-        // A bare `--in` outside a workspace leaves the workspace, and so
-        // its modes, to the caller's picker.
-        if launch.in_workspace == Some(SpaceChoice::Current) {
-            let Some(workspace) = self.launch_directory_workspace(launch).await? else {
-                return Ok(());
-            };
-            launch.in_workspace = Some(SpaceChoice::Space(SpaceSelector::Id(workspace)));
-        }
-        self.route_to_blockers(daemon, launch, caller).await?;
-        let modes = self.launch_modes(daemon, launch, caller).await?;
-        let known = named || launch.in_workspace.is_some();
-        decide::named_mode_fits(launch, &mode, &modes, known)
     }
 
     /// Where the launch goes before its steps read anything: the machine

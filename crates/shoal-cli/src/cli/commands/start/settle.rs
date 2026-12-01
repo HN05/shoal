@@ -26,10 +26,7 @@ pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
     args: StartArgs,
 ) -> Result<i32> {
     arguments::ensure_nothing_dropped(&args)?;
-    let mut given = args.launch();
-    located::made_here(&mut given)?;
-    settling::check_arguments(ctx, given, Settles::Agent).await?;
-    let launch = located::launch(ctx, &args).await?;
+    let launch = located::launch(ctx, &args)?;
     settle(ctx, launch, &StartOptions::of(&args)).await
 }
 
@@ -48,7 +45,6 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
         settling::Outcome::Resume(workspace) => {
             resume_agent(ctx, workspace, &launch, options).await
         }
-        settling::Outcome::Checked => anyhow::bail!("the daemon settled no start"),
     }
 }
 

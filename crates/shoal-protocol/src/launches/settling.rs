@@ -8,7 +8,8 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 
-use super::{ItemChoice, Launch, StartTarget};
+use super::{ItemChoice, Launch, SpaceChoice, StartTarget};
+use crate::space_names::SpaceSelector;
 use crate::{
     agent::Agent,
     config::modes::ModeName,
@@ -46,12 +47,6 @@ pub struct Dialogue {
     /// launch names nothing for yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<PickedSource>,
-    /// The caller's own pickers, such as the copy's, have yet to fill the
-    /// launch, so the round refuses only what its arguments refuse, the
-    /// kind of space of the mode it names included, and answers
-    /// [`Settling::Checked`].
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub arguments_only: bool,
 }
 
 /// A branch a caller picked as a new workspace's source.
@@ -97,8 +92,6 @@ pub enum Settling {
     Open(OpenChoice),
     /// The launch leaves nothing open.
     Settled(Box<Settled>),
-    /// The arguments of a round that checks only them refuse nothing.
-    Checked,
 }
 
 /// A settled start, with what its caller reads to run or attach to its
@@ -127,6 +120,10 @@ pub struct Settled {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "choice", rename_all = "snake_case")]
 pub enum OpenChoice {
+    /// The space a bare `--in`, `--copy` or `--fork` names, which the
+    /// directory the start was made in does not, among those the request
+    /// for `purpose` reaches.
+    Space { purpose: SpacePurpose },
     /// Whether to register `source`, a checkout or URL the launch names
     /// that no registered repository is. Declining refuses the start with
     /// `refusal`.
@@ -164,6 +161,18 @@ pub enum OpenChoice {
     StoppedAgent { id: SpaceId, number: SpaceNumber },
 }
 
+/// What the space a start leaves open is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpacePurpose {
+    /// The existing workspace the agent starts in.
+    In,
+    /// The workspace a new workspace copies.
+    Copy,
+    /// The space whose agent's session the agent starts from a fork of.
+    Fork,
+}
+
 /// A mode a start may take, with the space it starts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ModeOption {
@@ -191,6 +200,8 @@ pub struct BranchOption {
 /// The caller's answer to an [`OpenChoice`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
+    /// The space picked for a purpose.
+    Space(SpacePurpose, SpaceSelector),
     /// The repository registered or picked.
     Repository(RepositoryId),
     /// The number of the issue or PR picked.
@@ -214,6 +225,13 @@ impl Answer {
     /// Put the answer into the `launch` and `dialogue` of the next round.
     pub fn apply(self, launch: &mut Launch, dialogue: &mut Dialogue) {
         match self {
+            Self::Space(SpacePurpose::In, space) => {
+                launch.in_workspace = Some(SpaceChoice::Space(space))
+            }
+            Self::Space(SpacePurpose::Copy, space) => launch.copy = Some(SpaceChoice::Space(space)),
+            Self::Space(SpacePurpose::Fork, space) => {
+                launch.fork_from = Some(SpaceChoice::Space(space))
+            }
             Self::Repository(id) => repository(launch, id),
             Self::Item(ItemKind::Pr, number) => launch.pr = Some(named(number)),
             Self::Item(_, number) => launch.issue = Some(named(number)),

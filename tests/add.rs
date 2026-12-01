@@ -49,23 +49,18 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             vec!["list_repositories"],
             "shoal repo add http://other.example:3000/team/repo",
         ),
-        // A start without a terminal has the daemon check its arguments and
-        // settle it, reads the settings it settled under, and sends it.
+        // A start without a terminal has the daemon settle it, reads the
+        // settings it settled under, and sends it.
         (
             vec!["start", "--wait", "test", "--branch", "new"],
-            vec!["settle check", "settle", "layered_config id:test", "launch"],
+            vec!["settle", "layered_config id:test", "launch"],
             "creation reached",
         ),
         (
             vec![
                 "start", "--wait", "test", "--branch", "new", "--here", "--agent", "codex",
             ],
-            vec![
-                "settle check",
-                "settle",
-                "layered_config id:test",
-                "launch here now=false",
-            ],
+            vec!["settle", "layered_config id:test", "launch here now=false"],
             "creation reached",
         ),
         // A contribution without a terminal registers its repository, then
@@ -81,7 +76,6 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             ],
             vec![
                 "register_contribution https://other.example/team/repo",
-                "settle check",
                 "settle",
                 "layered_config id:registered",
                 "launch",
@@ -149,12 +143,7 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
     assert!(!output.status.success(), "{}", printed(&output));
     assert_eq!(
         daemon.methods(),
-        [
-            "settle check",
-            "settle",
-            "layered_config id:test",
-            "launch here now=false",
-        ],
+        ["settle", "layered_config id:test", "launch here now=false",],
         "{}",
         printed(&output)
     );
@@ -167,9 +156,8 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
 #[test]
 fn unregistered_repositories_are_registered_on_confirmation() {
     let registered = vec![
-        "settle check",
+        "settle",
         "register_repository https://other.example/team/repo",
-        "settle check",
         "settle",
         "layered_config id:registered",
     ];
@@ -187,9 +175,9 @@ fn unregistered_repositories_are_registered_on_confirmation() {
     ];
     for (args, answer, expected) in [
         (url_args, "y\n", registered.clone()),
-        (url_args, "n\n", vec!["settle check"]),
+        (url_args, "n\n", vec!["settle"]),
         (explicit_args, "y\n", registered),
-        (explicit_args, "n\n", vec!["settle check"]),
+        (explicit_args, "n\n", vec!["settle"]),
     ] {
         let daemon = FakeDaemon::start();
         let (output, transcript) = prompt::answer(
@@ -209,7 +197,7 @@ fn interactive_commands_refuse_their_arguments_before_prompting() {
     for (args, expected, refusal) in [
         (
             &["start", "--wait", "missing"][..],
-            &["settle check"][..],
+            &["settle"][..],
             "repository is not registered",
         ),
         (
@@ -315,11 +303,7 @@ impl FakeDaemon {
                     }
                     "settle" => {
                         let settle = &request["method"]["settle"];
-                        let reply = settled(settle, registered);
-                        if settle["dialogue"]["arguments_only"] == true {
-                            method = "settle check".into();
-                        }
-                        reply
+                        settled(settle, registered)
                     }
                     "check_launch" => {
                         let launch = &request["method"]["check_launch"]["launch"];
@@ -382,8 +366,8 @@ impl FakeDaemon {
 
 /// The fake daemon's answer to a round of `settle`: it offers to register
 /// a repository of other.example that is not `registered` yet, or refuses
-/// it without a terminal; refuses a repository named `missing`; else checks
-/// or settles the start in the repository it names, under its ID.
+/// it without a terminal; refuses a repository named `missing`; else
+/// settles the start in the repository it names, under its ID.
 fn settled(settle: &Value, registered: bool) -> Value {
     let launch = &settle["launch"];
     let named = [
@@ -404,9 +388,6 @@ fn settled(settle: &Value, registered: bool) -> Value {
         }
         return json!({"type": "settling", "data": {"settling": "open", "choice": "registration",
             "source": "https://other.example/team/repo", "refusal": unregistered}});
-    }
-    if settle["dialogue"]["arguments_only"] == true {
-        return json!({"type": "settling", "data": {"settling": "checked"}});
     }
     let repository = match (other, launch["repository"].as_str()) {
         (true, _) => "registered",

@@ -25,10 +25,26 @@ use crate::{
 use shoal_core::launches;
 
 impl Spaces {
+    /// The repository the arguments name, if they name one, whatever
+    /// spaces the start copies, starts in or forks from. A checkout or URL
+    /// that no registered repository is comes back as such.
+    pub(super) async fn named_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+    ) -> Result<Option<Found>> {
+        let Some(named) = named(launch) else {
+            return Ok(None);
+        };
+        let repos = daemon.repositories().all().await?;
+        let selector = crate::repository::named_in(named, launch.directory.as_deref())?;
+        named_repository(&repos, selector).await.map(Some)
+    }
+
     /// The repository of the workspace `--in` names, else the one the
-    /// launch names, else the one its link or issue URL belongs to, else
-    /// the one it inherits. A checkout or URL it names or links that no
-    /// registered repository is comes back as such.
+    /// launch names, else the copied workspace's, else the one its link or
+    /// issue URL belongs to, else the one it inherits. A checkout or URL it
+    /// names or links that no registered repository is comes back as such.
     pub(super) async fn settling_repository(
         &self,
         daemon: &dyn Daemon,
@@ -43,6 +59,9 @@ impl Spaces {
         if let Some(named) = named(launch) {
             let selector = crate::repository::named_in(named, launch.directory.as_deref())?;
             return named_repository(&repos, selector).await;
+        }
+        if let Some(copied) = self.launch_copy(daemon, launch, caller).await? {
+            return Ok(Found::Repository(Some(copied.repository)));
         }
         if let Some((linked, retry)) = linked_repository(launch) {
             return remote_repository(&repos, linked, retry).await;
@@ -133,12 +152,6 @@ pub(super) fn installed_agents(settings: &Effective, launch: &Launch) -> Vec<Age
         .or_else(|| std::env::var_os("PATH"))
         .unwrap_or_default();
     crate::agents::installed_agents(settings, &path)
-}
-
-/// Whether the arguments name the repository the launch starts in, or
-/// link an item of it, rather than leave it to be inherited.
-pub(super) fn names_its_repository(launch: &Launch) -> bool {
-    named(launch).is_some() || linked_repository(launch).is_some()
 }
 
 /// The repository `--repo` or the positional argument names.

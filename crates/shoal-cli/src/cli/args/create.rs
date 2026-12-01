@@ -436,6 +436,7 @@ impl StartArgs {
             agent: self.agent.clone(),
             model: self.model.clone().into(),
             fork: None,
+            fork_from: self.fork.then_some(SpaceChoice::Current),
             carried_copy: None,
             name: self.name.clone(),
             priority: self.priority,

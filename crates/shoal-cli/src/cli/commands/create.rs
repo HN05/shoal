@@ -73,19 +73,12 @@ async fn picked_creation(
 ) -> Result<NewCreation> {
     let mut launch = args.launch(args.parent.clone());
     launch.directory = ui::current_directory()?;
-    super::settling::check_arguments(ctx, launch.clone(), Starts::Workspace).await?;
-    if let Some(copied) = super::copies::source(ctx, args.copy.clone()).await? {
-        copied.copy_into(&mut launch)?;
-    }
-    launch.directory = ui::current_directory()?;
     launch.path = (launch.path.take())
         .map(|path| super::repositories::absolute(ctx, path))
         .transpose()?;
     match super::settling::settle(ctx, &mut launch, Starts::Workspace).await? {
         super::settling::Outcome::Settled(_) => {}
-        super::settling::Outcome::Resume(_) | super::settling::Outcome::Checked => {
-            bail!("the daemon settled no creation")
-        }
+        super::settling::Outcome::Resume(_) => bail!("a creation starts no agent to resume"),
     }
     let below = parent.filter(|_| args.parent.is_none());
     Ok(NewCreation { launch, below })

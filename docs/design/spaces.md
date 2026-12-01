@@ -280,6 +280,8 @@ nothing between rounds, so a round goes through the hub as any request does.
 An open choice is one of a closed set of kinds, with its options, the default
 first:
 
+- the workspace a bare `--in` or `--copy` names, or the space whose session
+  `--fork` forks, where the directory the start was made in gives none;
 - a repository the launch names that none registered is, to register;
 - the repository, the issue, PR or CI run the launch asks for without naming
   it, or the mode;
@@ -288,12 +290,14 @@ first:
 - the stopped agent of the workspace the start goes into, which the caller
   resumes or the start replaces.
 
-What a launch refuses comes before what it asks, so no picker asks for what
-would be refused. The CLI's own pickers, such as the copy's, come before the
-dialogue, so a first round checks only what the arguments refuse: a repository they
-name that none registered is, and what the kind of space of the mode they name
-cannot take. The mode comes before the choices it decides, such as a new
-workspace's source.
+The steps run in one order. What the arguments refuse comes first, a
+repository they name included. The spaces the start copies, starts in or
+forks from come next, since its repository and settings otherwise follow from
+them. What those settings refuse or leave open comes last, the mode before the
+choices it decides, such as a new workspace's source. A picker thus never asks
+for what would be refused whatever it picks. A refusal that depends on the
+pick, such as a copy in a mode the copied workspace's repository defines as a
+chat, follows it.
 
 The caller says what it answers: nothing without a terminal, prompts on a
 terminal without a picker, and every choice on one with a picker. Where it

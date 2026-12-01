@@ -1,0 +1,96 @@
+//! The spaces a start copies, starts in or forks from, which it settles
+//! before anything that reads settings: its repository and settings follow
+//! from them. A bare flag names the space the start was made in, else the
+//! caller picks one.
+use crate::Spaces;
+use crate::daemon::Daemon;
+use anyhow::{Result, bail};
+use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
+
+use super::decide::{self, ForkSource, Step};
+use crate::scope::Caller;
+
+impl Spaces {
+    /// Puts the spaces in `launch` by name, with the session and agent a
+    /// fork starts from and the space it goes below. `picks` says whether
+    /// the caller picks a space the start's directory does not give.
+    pub(super) async fn settle_given_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        picks: bool,
+        caller: &Caller,
+    ) -> Result<Step<()>> {
+        for purpose in [SpacePurpose::Copy, SpacePurpose::In] {
+            let given = match purpose {
+                SpacePurpose::Copy => &mut launch.copy,
+                _ => &mut launch.in_workspace,
+            };
+            if *given != Some(SpaceChoice::Current) {
+                continue;
+            }
+            let made_in = self.launch_directory_workspace(launch).await?;
+            let space = match decide::made_in_space(made_in, purpose, picks)? {
+                Step::Settled(space) => space,
+                Step::Open(open) => return Ok(Step::Open(open)),
+            };
+            match purpose {
+                SpacePurpose::Copy => launch.copy = Some(SpaceChoice::Space(space)),
+                _ => launch.in_workspace = Some(SpaceChoice::Space(space)),
+            }
+        }
+        self.settle_fork(daemon, launch, picks, caller).await
+    }
+
+    /// As a launch settles them, which nobody answers, refusing what the
+    /// start's directory does not give.
+    pub(in crate::launches) async fn launch_given_spaces(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        match self
+            .settle_given_spaces(daemon, launch, false, caller)
+            .await?
+        {
+            Step::Settled(()) => Ok(()),
+            Step::Open(_) => bail!("the launch leaves a space open that only a terminal picks"),
+        }
+    }
+
+    /// A fork that goes below the space it forks from names that space as
+    /// its parent, and takes its agent unless it names one.
+    async fn settle_fork(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        picks: bool,
+        caller: &Caller,
+    ) -> Result<Step<()>> {
+        let Some(choice) = launch.fork_from.clone() else {
+            return Ok(Step::Settled(()));
+        };
+        let (space, keeps_parent) = match decide::fork_source(launch, choice) {
+            ForkSource::Named {
+                space,
+                keeps_parent,
+            } => (space, keeps_parent),
+            ForkSource::MadeIn { keeps_parent } => {
+                let made_in = self.launch_directory_workspace(launch).await?;
+                match decide::made_in_space(made_in, SpacePurpose::Fork, picks)? {
+                    Step::Settled(space) => (space, keeps_parent),
+                    Step::Open(open) => return Ok(Step::Open(open)),
+                }
+            }
+        };
+        let forked = daemon.agents().fork_session(&space, caller).await?;
+        launch.agent.get_or_insert(forked.agent);
+        launch.fork = Some(forked.session);
+        launch.fork_from = None;
+        if !keeps_parent {
+            launch.parent = Some(space);
+        }
+        Ok(Step::Settled(()))
+    }
+}

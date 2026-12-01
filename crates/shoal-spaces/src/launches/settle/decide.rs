@@ -2,11 +2,12 @@
 //! read: the value it settles, what it leaves open for the caller to pick,
 //! or the refusal.
 use anyhow::{Result, bail};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::launches::{
-    ItemChoice, LabelledMode, Launch, SeveralModes,
-    settling::{Dialogue, ModeOption, OpenChoice, PickedSource, Starts},
+    ItemChoice, LabelledMode, Launch, SeveralModes, SpaceChoice,
+    settling::{Dialogue, ModeOption, OpenChoice, PickedSource, SpacePurpose, Starts},
 };
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     agent::Agent,
@@ -182,6 +183,61 @@ impl Picked {
     }
 }
 
+/// The space a bare flag for `purpose` names: the one the start was
+/// `made_in`, else one the caller picks, else refused, naming the flag.
+pub(super) fn made_in_space(
+    made_in: Option<SpaceId>,
+    purpose: SpacePurpose,
+    picks: bool,
+) -> Result<Step<SpaceSelector>> {
+    if let Some(space) = made_in {
+        return Ok(Step::Settled(SpaceSelector::Id(space)));
+    }
+    if picks {
+        return Ok(Step::Open(OpenChoice::Space { purpose }));
+    }
+    let named = match purpose {
+        SpacePurpose::In => "the workspace to start in with --in <workspace>",
+        SpacePurpose::Copy => "the one to copy with --copy <workspace>",
+        SpacePurpose::Fork => "the space whose agent it forks with --parent <space>",
+    };
+    bail!("the start was made in no workspace; name {named}")
+}
+
+/// Where the session a fork starts from comes from.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum ForkSource {
+    Named {
+        space: SpaceSelector,
+        keeps_parent: bool,
+    },
+    /// The space the start was made in.
+    MadeIn { keeps_parent: bool },
+}
+
+/// The space whose agent's session a fork starts from: the one `choice`
+/// names, else the one the start copies, else the one it was made in for a
+/// start in an existing workspace, else the one it goes below. A start that
+/// copies or goes into an existing workspace keeps its parent; another goes
+/// below the space it forks.
+pub(super) fn fork_source(launch: &Launch, choice: SpaceChoice) -> ForkSource {
+    let keeps_parent = launch.copy.is_some() || launch.in_workspace.is_some();
+    let named = |space: &SpaceSelector| ForkSource::Named {
+        space: space.clone(),
+        keeps_parent,
+    };
+    if let SpaceChoice::Space(space) = &choice {
+        return named(space);
+    }
+    match (&launch.copy, &launch.in_workspace, &launch.parent) {
+        (Some(SpaceChoice::Space(copied)), _, _) => named(copied),
+        (Some(SpaceChoice::Current), _, _) | (None, Some(_), _) | (None, None, None) => {
+            ForkSource::MadeIn { keeps_parent }
+        }
+        (None, None, Some(parent)) => named(parent),
+    }
+}
+
 /// Whether a caller that `prompts` chooses between resuming and replacing
 /// the stopped agent that refused the launch with `error`.
 pub(super) fn asks_about_stopped(error: &anyhow::Error, prompts: bool) -> bool {
@@ -289,23 +345,6 @@ pub(super) fn hosts_chat(launch: &Launch, modes: &ModeShapes) -> bool {
 /// prompts its agent where the launch names nothing to start on.
 pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {
     workspace.is_some_and(|workspace| workspace.links.issue().is_some())
-}
-
-/// Refuse what the kind of space `mode` starts cannot take, and a mode
-/// `modes` lack once the launch's repository is `known`. Before then, as
-/// for a fork whose parent the caller has yet to pick, the repository that
-/// defines it may come later.
-pub(super) fn named_mode_fits(
-    launch: &Launch,
-    mode: &ModeName,
-    modes: &ModeShapes,
-    known: bool,
-) -> Result<()> {
-    match configured(launch, mode, modes) {
-        Err(_) if !known => Ok(()),
-        Err(error) => Err(error),
-        Ok(_) => ensure_fits(launch, mode, modes),
-    }
 }
 
 /// Refuse what the kind of space `mode` starts cannot take.
