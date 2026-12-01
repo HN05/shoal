@@ -3,64 +3,28 @@
 use shoal_store::Write;
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-use anyhow::{Result, bail};
-use rusqlite::{Connection, params};
+use anyhow::Result;
+use rusqlite::Connection;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_repositories::daemon::{
     AlertRecords, ApprovalRecords, JobRecords, LeaseRecords, QueueRecords, Records, SpaceRecords,
 };
-use shoal_spaces::workspace::lifecycle::{self, WorkspaceLifecycle};
-use shoal_store::transitions::Transition;
 
 use crate::{
     daemon::{
         agent_queue,
         lease_service::DaemonRecords,
         resources::{self, Scope},
-        store,
+        store, workspace,
     },
     model::Workspace,
-    state::WorkspaceState::{self, Failed, Ready, Reconciling},
+    state::WorkspaceState,
 };
 
 /// The records of the daemon's other subsystems, as the repositories read
 /// and write them in their own transactions, with the spaces' records of
 /// theirs.
 pub(crate) struct RepositoryRecords(pub(crate) Arc<dyn shoal_spaces::daemon::Records>);
-
-/// Hold each workspace of the repository `id`, whose directory moves, as
-/// reconciling, refusing one another operation holds.
-fn reconcile_moving(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-    let workspaces = tx
-        .prepare("SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1")?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
-    for workspace in workspaces {
-        // A failed workspace keeps its error, which the restore returns it with.
-        match WorkspaceLifecycle::transition(tx, &workspace, &[Ready, Failed], Reconciling)? {
-            Transition::Moved | Transition::Gone => {}
-            Transition::Stale(state) => {
-                bail!("a workspace of the repository is {state}; wait for it to finish")
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Return the workspace `id`, whose repository's directory moved, to
-/// `state`. A daemon restart quarantined it as failed meanwhile, with an
-/// error that no longer applies once it is ready.
-fn restore_moved(tx: &Write<'_>, id: &SpaceId, state: WorkspaceState) -> Result<()> {
-    let from = [Reconciling, Failed];
-    let moved = match state {
-        Ready => lifecycle::move_to(tx, id, &from, state, None)?,
-        state => WorkspaceLifecycle::transition(tx, id, &from, state)?,
-    };
-    match moved {
-        // A workspace another operation took since is that operation's.
-        Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
-    }
-}
 
 impl Records for RepositoryRecords {
     fn spaces(&self) -> &dyn SpaceRecords {
@@ -90,7 +54,7 @@ impl Records for RepositoryRecords {
 
 impl SpaceRecords for RepositoryRecords {
     fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
-        super::super::workspace::workspaces_within(db, &*self.0, None)
+        workspace::workspaces_within(db, &*self.0, None)
     }
 
     fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32> {
@@ -98,7 +62,7 @@ impl SpaceRecords for RepositoryRecords {
     }
 
     fn reconcile_workspaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-        reconcile_moving(tx, id)
+        workspace::repository_move::reconcile(tx, id)
     }
 
     fn restore_workspace_state(
@@ -107,7 +71,7 @@ impl SpaceRecords for RepositoryRecords {
         id: &SpaceId,
         state: WorkspaceState,
     ) -> Result<()> {
-        restore_moved(tx, id, state)
+        workspace::repository_move::restore(tx, id, state)
     }
 
     fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
@@ -151,17 +115,7 @@ impl SpaceRecords for RepositoryRecords {
         source: &Path,
         destination: &Path,
     ) -> Result<()> {
-        let (from, to) = (source.to_string_lossy(), destination.to_string_lossy());
-        tx.execute(
-            &format!(
-                "UPDATE workspaces SET path={}, git_dir={}
-                    WHERE id IN (SELECT id FROM spaces WHERE repository_id=?1)",
-                shoal_repositories::moves::paths::path_rebased("path"),
-                shoal_repositories::moves::paths::path_rebased("git_dir")
-            ),
-            params![id, from, to],
-        )?;
-        crate::daemon::workspace_files::rebase(tx, id, source, destination)
+        workspace::repository_move::rebase_paths(tx, id, source, destination)
     }
 }
 
@@ -229,6 +183,3 @@ impl AlertRecords for RepositoryRecords {
         crate::daemon::alerts::rebase_attachments(tx, source, destination)
     }
 }
-
-#[cfg(test)]
-mod tests;

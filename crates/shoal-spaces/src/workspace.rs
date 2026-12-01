@@ -18,6 +18,7 @@ pub mod merge;
 pub mod ownership;
 mod parents;
 pub mod refresh;
+pub mod repository_move;
 pub mod reservation;
 pub mod setup;
 pub mod stack;
