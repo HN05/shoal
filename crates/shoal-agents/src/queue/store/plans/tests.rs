@@ -1,3 +1,4 @@
+use crate::forge::items::reference::ItemInput;
 use crate::model::{QueueEntry, QueuedStart};
 use crate::protocol::operations::{LaunchIssue, QueuedLaunch};
 use crate::queue::tests::{claude, queued_in};
@@ -115,4 +116,24 @@ async fn the_queue_names_the_issues_its_launches_start_on() {
 
     let issue = "https://forge.example/team/repo/issues/7".parse().unwrap();
     assert_eq!(issues, [issue].into());
+}
+
+#[tokio::test]
+async fn the_queue_names_the_item_each_launch_starts_on_by_its_entry() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("work").await;
+    let mut request = queued_in(&workspace, claude());
+    let mut start = everything();
+    let pr: crate::forge::items::reference::ItemRef =
+        "https://forge.example/team/repo/pull/8".parse().unwrap();
+    start.pr = Some(ItemInput::Url(pr.clone()));
+    request.start = start;
+    let daemon = &*fixture.daemon;
+    let admission = fixture.agents.queue_add(daemon, request).await.unwrap();
+    let entry = admission.entry.unwrap().id;
+
+    let items = fixture.agents.queued_items().await.unwrap();
+
+    let issue = "https://forge.example/team/repo/issues/7".parse().unwrap();
+    assert_eq!(items, [(entry.clone(), issue), (entry, pr)]);
 }

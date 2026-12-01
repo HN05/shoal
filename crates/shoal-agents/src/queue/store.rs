@@ -94,6 +94,20 @@ pub fn queued_issues(db: &rusqlite::Connection) -> Result<HashSet<ItemRef>> {
     Ok(issues.into_iter().flatten().collect())
 }
 
+/// The issue and the PR, given by URL, that each of the queue's launches
+/// starts on, by its entry.
+pub fn queued_items(db: &rusqlite::Connection) -> Result<Vec<(QueueEntryId, ItemRef)>> {
+    let mut statement =
+        db.prepare("SELECT id, plan FROM agent_queue WHERE kind=?1 ORDER BY seq")?;
+    let rows = statement.query_map([QueueKind::Launch], |row| {
+        Ok((row.get::<_, QueueEntryId>(0)?, plans::planned_items(row)?))
+    })?;
+    let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((rows.into_iter())
+        .flat_map(|(id, items)| items.into_iter().map(move |item| (id.clone(), item)))
+        .collect())
+}
+
 /// A waiting launch in a repository, with the labels of its issue as it
 /// was queued with them.
 #[derive(Debug, Clone, PartialEq, Eq)]

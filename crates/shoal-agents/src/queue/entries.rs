@@ -583,6 +583,12 @@ impl Agents {
         self.store.read(super::store::queued_issues).await
     }
 
+    /// The issue and the PR each of the queue's launches starts on, by its
+    /// entry.
+    pub async fn queued_items(&self) -> Result<Vec<(QueueEntryId, ItemRef)>> {
+        self.store.read(super::store::queued_items).await
+    }
+
     /// The workspace the launch `entry`, which left the queue, started its
     /// agent in, while it is recorded.
     pub async fn started_launch(&self, entry: &QueueEntryId) -> Result<Option<SpaceId>> {

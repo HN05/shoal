@@ -163,6 +163,20 @@ pub fn planned_issue(row: &Row<'_>) -> rusqlite::Result<Option<ItemRef>> {
     Ok(stored.and_then(|stored| stored.into_inner().launch.issue))
 }
 
+/// The issue the launch's `row` starts on, and its PR where the start
+/// gives the PR's URL, which a number alone does not.
+pub fn planned_items(row: &Row<'_>) -> rusqlite::Result<Vec<ItemRef>> {
+    let Some(stored) = row.get::<_, Option<Json<PlanRecord>>>("plan")? else {
+        return Ok(Vec::new());
+    };
+    let StoredStart { launch, pr } = stored.into_inner();
+    let pr = match pr {
+        Some(ItemInput::Url(url)) => Some(url),
+        Some(ItemInput::Number(_)) | None => None,
+    };
+    Ok(launch.issue.into_iter().chain(pr).collect())
+}
+
 /// The error of `row`'s empty `column`, which the start it plans needs.
 fn missing(row: &Row<'_>, column: &str) -> rusqlite::Error {
     let index = row.as_ref().column_index(column).unwrap_or_default();
