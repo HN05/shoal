@@ -52,6 +52,13 @@ pub enum Msg {
         load: LoadId,
         result: Result<Vec<Running>, String>,
     },
+    /// The forward of `space`'s demo `name` serves at the location given,
+    /// or failed or stopped for the reason given.
+    DemoForwarded {
+        space: SpaceId,
+        name: String,
+        result: Result<String, String>,
+    },
     /// The settings the shell stored.
     SettingsLoaded(Settings),
 
@@ -98,6 +105,12 @@ pub enum Msg {
     CloseSettings,
     ChangeSetting(Change),
     OpenUrl(String),
+    /// Open `space`'s demo `name`, which another machine runs, through a
+    /// forward to this machine.
+    OpenDemo {
+        space: SpaceId,
+        name: String,
+    },
     DismissNotice(u64),
 }
 

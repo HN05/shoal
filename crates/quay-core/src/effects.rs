@@ -35,6 +35,13 @@ pub enum DaemonEffect {
     /// List the demos running in `space`, answering with
     /// `Msg::DemosLoaded`.
     LoadDemos { space: SpaceId, load: LoadId },
+    /// Forward `space`'s demo `name`, which another machine runs, to a
+    /// port of this one until `StopForward` or the runtime's end,
+    /// answering with `Msg::DemoForwarded` once it serves and again if it
+    /// fails.
+    ForwardDemo { space: SpaceId, name: String },
+    /// End the forward of `space`'s demo `name`.
+    StopForward { space: SpaceId, name: String },
 }
 
 /// What tells one read of a panel apart from another of the same space,

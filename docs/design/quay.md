@@ -93,9 +93,19 @@ under way, a queued agent, completion, a ready-for-review mark, a stopped
 agent. Otherwise it is idle.
 
 The timeline and work log will take the agent's session events from
-`agent-sessions`, which the core does not read yet. A preview of a demo on another machine has no link
-until the client forwards it through the demo's stream, since its URL names
-that machine's ports.
+`agent-sessions`, which the core does not read yet.
+
+A demo on another machine names that machine's ports, so its preview opens
+through a forward to this one, which [demos.md](demos.md) describes. The
+native runtime starts the forward when the user opens the preview, never for
+every listed demo: each forward holds a port, and a simulator demo's starts
+its viewer. The core keeps one forward per demo of a space and shows where it
+serves on the row; opening the preview again reuses it. A web demo, or a
+simulator demo's viewer, then opens as a page. A server demo's row shows its
+address here, which no browser opens. A listing of the
+space without the demo stops its forward, and so does the runtime's end. The
+web client cannot listen on a port, so its previews of other machines' demos
+have no link.
 
 ## Toolkits
 

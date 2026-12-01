@@ -13,7 +13,12 @@ use shoal_protocol::{
 };
 
 use super::{Action, Role};
-use crate::{Model, Msg, messages::PanelTab, model::Load, time::ago};
+use crate::{
+    Model, Msg,
+    messages::PanelTab,
+    model::{Forward, Load},
+    time::ago,
+};
 
 #[derive(Debug, Clone)]
 pub struct Panel {
@@ -62,13 +67,15 @@ pub struct FileRow {
 pub struct PreviewRow {
     pub name: String,
     pub kind: &'static str,
-    /// Where it opens; none for a demo on another machine, whose URL names
-    /// that machine's own ports.
+    /// Where it opens; for a demo on another machine, where its forward
+    /// serves, since the demo's own URL names that machine's ports.
     pub url: Option<String>,
     /// The other machine that runs it.
     pub machine: Option<String>,
-    /// Opens the preview; none for a demo without a page.
+    /// Opens the preview; none for a demo without a page here.
     pub open: Option<Action>,
+    /// Why the forward of a demo on another machine failed.
+    pub failure: Option<String>,
 }
 
 pub(crate) fn panel(model: &Model) -> Option<Panel> {
@@ -105,7 +112,9 @@ fn content(model: &Model, tab: PanelTab) -> Content {
             files.iter().map(|file| file_row(model, file)).collect()
         })),
         PanelTab::Preview => Content::Preview(loadable(loads.demos.get(space), |demos| {
-            demos.iter().filter_map(preview_row).collect()
+            (demos.iter())
+                .filter_map(|demo| preview_row(demo, model.forwards.get(space, &demo.launch.name)))
+                .collect()
         })),
         PanelTab::Pr => Content::Pr(links::prs(model, space)),
     }
@@ -146,23 +155,61 @@ fn size(bytes: u64) -> String {
 }
 
 /// The preview of a running demo, unless it is a terminal, which the
-/// terminal drawer shows.
-fn preview_row(demo: &Running) -> Option<PreviewRow> {
+/// terminal drawer shows. A demo on another machine opens through
+/// `forward`, its forward here.
+fn preview_row(demo: &Running, forward: Option<&Forward>) -> Option<PreviewRow> {
     let kind = match demo.kind {
         Kind::Terminal => return None,
         Kind::Server => "Server",
         Kind::Web => "Web page",
         Kind::Simulator => "Simulator",
     };
-    let url = demo.url.clone().filter(|_| demo.machine.is_none());
-    let open = (url.clone()).map(|url| Action::with_role("Open", Msg::OpenUrl(url), Role::Primary));
+    let (url, open) = match &demo.machine {
+        None => {
+            let open = (demo.url.clone()).map(|url| primary("Open", Msg::OpenUrl(url)));
+            (demo.url.clone(), open)
+        }
+        Some(_) => (forwarded(forward), forward_action(demo)),
+    };
+    let failure = match forward {
+        Some(Forward::Failed(reason)) => Some(reason.clone()),
+        _ => None,
+    };
     Some(PreviewRow {
         name: demo.launch.name.clone(),
         kind,
         url,
         machine: demo.machine.as_ref().map(|machine| machine.name.clone()),
         open,
+        failure,
     })
+}
+
+fn forwarded(forward: Option<&Forward>) -> Option<String> {
+    match forward? {
+        Forward::Running { location } => Some(location.clone()),
+        Forward::Starting { .. } | Forward::Failed(_) => None,
+    }
+}
+
+/// What forwards a demo on another machine: opening a web demo, or a
+/// simulator demo's viewer while it has one, or forwarding a server
+/// demo to an address here.
+fn forward_action(demo: &Running) -> Option<Action> {
+    let label = match demo.kind {
+        Kind::Simulator if demo.viewer.is_none() => return None,
+        Kind::Server => "Forward",
+        Kind::Web | Kind::Simulator | Kind::Terminal => "Open",
+    };
+    let msg = Msg::OpenDemo {
+        space: demo.workspace_id.clone(),
+        name: demo.launch.name.clone(),
+    };
+    Some(primary(label, msg))
+}
+
+fn primary(label: &str, msg: Msg) -> Action {
+    Action::with_role(label, msg, Role::Primary)
 }
 
 /// The terminal demos of `space`, for the terminal drawer.

@@ -1,13 +1,13 @@
 use serde_json::json;
-use shoal_protocol::{demos::Running, subscriptions::records::Record};
+use shoal_protocol::subscriptions::records::Record;
 
 use super::{Content, Loadable, preview_row, size};
 use crate::effects::{DaemonEffect, Effect, LoadId};
 use crate::{
     Msg,
-    fixtures::{chat, model_with, pr, space, workspace},
+    fixtures::{chat, demo, model_with, pr, space, workspace},
     messages::PanelTab,
-    model::Model,
+    model::{Forward, Model},
     views::{panel::links::checks, sidebar::PrState},
 };
 
@@ -119,26 +119,41 @@ fn sizes_keep_a_whole_number_before_the_point() {
 
 #[test]
 fn a_terminal_demo_is_no_preview() {
-    let demo = |kind: &str, url: Option<&str>| -> Running {
-        serde_json::from_value(json!({
-            "workspace_id": "w1", "workspace": "fix", "execution_id": "e1", "started_at": 0,
-            "has_run": true, "kind": kind, "url": url, "id": "l1", "name": "site", "host": "zmx",
-        }))
-        .unwrap()
-    };
-    assert!(preview_row(&demo("terminal", None)).is_none());
-    let web = preview_row(&demo("web", Some("http://localhost:8080"))).unwrap();
+    assert!(preview_row(&demo("w1", "shell", "terminal", None), None).is_none());
+    let web = preview_row(&demo("w1", "site", "web", None), None).unwrap();
     assert_eq!(
         (web.kind, web.url.as_deref()),
         ("Web page", Some("http://localhost:8080"))
     );
-    assert!(web.open.is_some());
-    let mut elsewhere = demo("web", Some("http://localhost:8080"));
-    elsewhere.machine = Some(serde_json::from_value(json!({"id": "m2", "name": "mini"})).unwrap());
-    let remote = preview_row(&elsewhere).unwrap();
+    assert!(matches!(web.open.unwrap().msg, Msg::OpenUrl(_)));
+}
+
+#[test]
+fn a_demo_elsewhere_opens_through_its_forward() {
+    let elsewhere = demo("w1", "site", "web", Some("mini"));
+    let unforwarded = preview_row(&elsewhere, None).unwrap();
     assert_eq!(
-        (remote.url, remote.machine.as_deref()),
+        (unforwarded.url, unforwarded.machine.as_deref()),
         (None, Some("mini"))
     );
-    assert!(remote.open.is_none());
+    assert!(matches!(
+        unforwarded.open.unwrap().msg,
+        Msg::OpenDemo { .. }
+    ));
+    let running = Forward::Running {
+        location: "http://localhost:4100".to_owned(),
+    };
+    let forwarded = preview_row(&elsewhere, Some(&running)).unwrap();
+    assert_eq!(forwarded.url.as_deref(), Some("http://localhost:4100"));
+    let failed = Forward::Failed("machine mini is offline".to_owned());
+    let failed = preview_row(&elsewhere, Some(&failed)).unwrap();
+    assert_eq!(failed.failure.as_deref(), Some("machine mini is offline"));
+}
+
+#[test]
+fn a_simulator_elsewhere_without_a_viewer_cannot_open() {
+    let mut simulator = demo("w1", "app", "simulator", Some("mini"));
+    assert!(preview_row(&simulator, None).unwrap().open.is_some());
+    simulator.viewer = None;
+    assert!(preview_row(&simulator, None).unwrap().open.is_none());
 }

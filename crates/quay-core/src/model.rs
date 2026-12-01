@@ -1,6 +1,7 @@
 //! The model a client renders, and [`Model::update`], which applies a
 //! message to it.
 mod composing;
+mod forwards;
 mod panels;
 mod syncing;
 mod ui;
@@ -15,6 +16,7 @@ use crate::{
     writes::Writes,
 };
 pub(crate) use composing::start_of;
+pub(crate) use forwards::{Forward, Forwards};
 pub(crate) use ui::{Draft, Load, Selection, Ui};
 
 /// How a client runs the core.
@@ -35,6 +37,8 @@ pub struct Model {
     pub(crate) writes: Writes,
     pub(crate) settings: Settings,
     pub(crate) ui: Ui,
+    /// The forwards of other machines' demos, which the runtime runs.
+    pub(crate) forwards: Forwards,
 }
 
 impl Model {
@@ -52,6 +56,7 @@ impl Model {
             writes: Writes::default(),
             settings: Settings::default(),
             ui: Ui::default(),
+            forwards: Forwards::default(),
         };
         let subscribe = DaemonEffect::Subscribe {
             topics: Topic::ALL.to_vec(),
@@ -87,9 +92,14 @@ impl Model {
                 load,
                 result,
             } => {
-                self.ui.loads.demos.finish(space, load, result);
-                Vec::new()
+                self.ui.loads.demos.finish(space.clone(), load, result);
+                self.stop_gone_forwards(&space)
             }
+            Msg::DemoForwarded {
+                space,
+                name,
+                result,
+            } => self.demo_forwarded(space, name, result),
             Msg::SettingsLoaded(settings) => self.load_settings(settings),
             Msg::SelectSpace(space) => self.select_space(space),
             Msg::ToggleProject(project) => {
@@ -152,6 +162,7 @@ impl Model {
             }
             Msg::ChangeSetting(change) => self.change_setting(change),
             Msg::OpenUrl(url) => self.open_url(url),
+            Msg::OpenDemo { space, name } => self.open_forwarded(space, name),
             Msg::DismissNotice(id) => {
                 self.ui.dismiss_notice(id);
                 Vec::new()

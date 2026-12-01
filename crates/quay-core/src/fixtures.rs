@@ -6,6 +6,7 @@ use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     alerts::Alert,
     approvals::ApprovalRequest,
+    demos::Running,
     model::Repository,
     space_names::SpaceName,
     subscriptions::{
@@ -207,4 +208,19 @@ pub(crate) fn changed(record: Record) -> Msg {
 
 pub(crate) fn space(record: SpaceRecord) -> Record {
     Record::Space(Box::new(record))
+}
+
+/// The demo `name` of `kind` that workspace `space` runs, on the machine
+/// `machine` names, else here. A web demo serves on port 8080 there, and a
+/// simulator demo has a viewer.
+pub(crate) fn demo(space: &str, name: &str, kind: &str, machine: Option<&str>) -> Running {
+    let url = (kind == "web").then_some("http://localhost:8080");
+    let viewer = (kind == "simulator").then(|| json!({"tool": "serve-sim"}));
+    let machine = machine.map(|machine| json!({"id": machine, "name": machine}));
+    serde_json::from_value(json!({
+        "workspace_id": space, "workspace": "fix", "execution_id": "e1", "started_at": 0,
+        "has_run": true, "kind": kind, "url": url, "viewer": viewer, "machine": machine,
+        "id": "l1", "name": name, "host": "zmx",
+    }))
+    .unwrap()
 }

@@ -3,6 +3,7 @@
 //! reports each result as a message. The terminal client, the Linux app and
 //! the Apple apps' bindings run the core through it.
 mod app;
+mod forwarding;
 mod reading;
 mod subscribing;
 mod writing;
@@ -13,6 +14,9 @@ use quay_core::{
     writes::{Write, WriteId},
 };
 use shoal_client::connection::Connector;
+use std::collections::BTreeMap;
+
+use shoal_ids::space_ids::SpaceId;
 use tokio::{sync::mpsc, task::AbortHandle};
 
 pub use app::App;
@@ -27,6 +31,8 @@ pub struct Runtime {
     /// never lands before an earlier one, such as two renames of a space.
     writes: mpsc::UnboundedSender<(WriteId, Write)>,
     writer: AbortHandle,
+    /// The running forward of each demo, by its space and name.
+    forwards: BTreeMap<(SpaceId, String), AbortHandle>,
 }
 
 impl Runtime {
@@ -47,6 +53,7 @@ impl Runtime {
             subscription: None,
             writes,
             writer: writer.abort_handle(),
+            forwards: BTreeMap::new(),
         };
         (runtime, received)
     }
@@ -106,6 +113,18 @@ impl Runtime {
                     });
                 });
             }
+            DaemonEffect::ForwardDemo { space, name } => {
+                let forwarding = forwarding::run(connector, space.clone(), name.clone(), messages);
+                let task = tokio::spawn(forwarding).abort_handle();
+                if let Some(previous) = self.forwards.insert((space, name), task) {
+                    previous.abort();
+                }
+            }
+            DaemonEffect::StopForward { space, name } => {
+                if let Some(forward) = self.forwards.remove(&(space, name)) {
+                    forward.abort();
+                }
+            }
         }
     }
 }
@@ -116,6 +135,9 @@ impl Drop for Runtime {
             subscription.abort();
         }
         self.writer.abort();
+        for forward in self.forwards.values() {
+            forward.abort();
+        }
     }
 }
 
