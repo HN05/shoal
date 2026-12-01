@@ -1370,6 +1370,12 @@ CREATE TABLE claim_subjects (
     PRIMARY KEY (claim, subject)
 );
 
+CREATE TABLE hub_dark_tried (
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    space_id TEXT NOT NULL,
+    PRIMARY KEY (member_id, space_id)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);

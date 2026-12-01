@@ -59,6 +59,7 @@ fn dark_machine(lags: &[(&str, Option<UnixTime>)]) -> DarkMachine {
         dark_at: UnixTime::from_seconds(10_000),
         wait: TakeoverAfter::default().duration(),
         busy: HashSet::new(),
+        tried: HashSet::new(),
         lags: (lags.iter())
             .map(|(space, since)| (id(space), *since))
             .collect(),
@@ -234,13 +235,57 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
 }
 
 #[test]
-fn a_space_no_machine_could_take_is_tried_again() {
-    let dark = DarkMachines::default();
-    let (desk, fix) = (MemberId::from("desk".to_owned()), id("fix"));
-    assert!(dark.try_once(&desk, &fix));
-    assert!(!dark.try_once(&desk, &fix));
-    dark.try_again(&desk, std::slice::from_ref(&fix));
-    assert!(dark.try_once(&desk, &fix));
+fn a_group_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
+    let directory = Directory {
+        spaces: vec![
+            listed("laptop", "fix", json!({"agent_state": "working"})),
+            listed("laptop", "talk", json!({"agent_state": "idle"})),
+            listed("laptop", "plan", json!({"agent_state": "working"})),
+        ],
+        ..Directory::default()
+    };
+    let kept = kept(&[("fix", None), ("talk", Some("fix")), ("plan", None)]);
+    let mut machine = dark_machine(&[]);
+    machine.tried.insert(id("talk"));
+    let groups = movable(&directory, &machine, &kept, &HashSet::new());
+    assert_eq!(moved(groups), [["plan"]]);
+}
+
+/// The spaces the hub records it tried to take over from the dark
+/// machine `member`.
+async fn tried(hub: &Hub, member: &MemberId) -> HashSet<SpaceId> {
+    let dark = hub.store.read(dark_machines).await.unwrap();
+    (dark.into_iter())
+        .find(|machine| &machine.member == member)
+        .map(|machine| machine.tried)
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_tried_takeover_outlasts_a_restart_until_no_machine_could_take_the_space() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::packages::tests::hub(&root, "", &["desk"]).await;
+    let desk = MemberId::from("desk".to_owned());
+    let member = desk.clone();
+    (hub.store)
+        .write(move |tx| {
+            super::super::record(tx, &member, UnixTime::from_seconds(10_000), (&[], &[]))?;
+            record_tried(tx, &member, &[id("fix"), id("talk")])
+        })
+        .await
+        .unwrap();
+    drop(hub);
+    let config = shoal_core::config::Config::default();
+    let hub = crate::stand_in::hub(&root, config).await;
+    assert_eq!(tried(&hub, &desk).await, [id("fix"), id("talk")].into());
+    hub.try_again(&desk, vec![id("fix")]).await;
+    assert_eq!(tried(&hub, &desk).await, [id("talk")].into());
+    hub.hear_back(&desk).await;
+    let left: i64 = (hub.store)
+        .read(|tx| Ok(tx.query_row("SELECT COUNT(*) FROM hub_dark_tried", [], |row| row.get(0))?))
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 #[tokio::test]

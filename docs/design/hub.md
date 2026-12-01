@@ -685,6 +685,8 @@ than 15 minutes before it went dark. It moves it as a [hand-over](#hand-over)
 does, and holds what it held for the space for the machine it went to. A chat
 in a workspace's worktree goes only with that workspace.
 
+The hub tries to take each space over once while its machine stays dark. Its
+store keeps the spaces it tried, so a restart of the hub tries none again.
 A space no machine can take waits on the dark machine, and the hub tries
 again as each machine reports its capacity. A space that lags more stays, for
 the alert and a manual restore. The machine retires the copies taken over

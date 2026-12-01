@@ -73,6 +73,7 @@ shoal-hub = [
     "hub_ci_job_reruns",
     "hub_dark_busy",
     "hub_dark_lags",
+    "hub_dark_tried",
     "hub_escalated_threads",
     "hub_forward_nonces",
     "hub_freed_alert_numbers",

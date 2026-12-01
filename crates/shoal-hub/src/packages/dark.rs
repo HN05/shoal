@@ -3,10 +3,7 @@
 //! store so a restart of the hub's daemon changes nothing.
 use rusqlite::Connection;
 use shoal_store::Write;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Mutex,
-};
+use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::params;
@@ -22,9 +19,6 @@ pub(crate) struct DarkMachines {
     /// Wakes the look for spaces to take over, as once the hub holds an
     /// update for a machine that went dark.
     look: Notify,
-    /// The spaces of each dark machine whose takeover the hub tried,
-    /// which it does not try again before that machine's link opens.
-    tried: Mutex<HashMap<MemberId, HashSet<SpaceId>>>,
 }
 
 impl DarkMachines {
@@ -55,7 +49,6 @@ impl Hub {
     /// As the hub: forget that `member` went dark, once its link opened or
     /// it said it stays.
     pub(crate) async fn hear_back(&self, member: &MemberId) {
-        self.dark.tried.lock().unwrap().remove(member);
         let id = member.clone();
         if let Err(error) = self.store.write(move |tx| forget(tx, &id)).await {
             log!("hub: could not forget that machine {member} went dark: {error:#}");
@@ -179,6 +172,7 @@ pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("UPDATE hub_members SET dark_at=NULL WHERE id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
+    tx.execute("DELETE FROM hub_dark_tried WHERE member_id=?1", [member])?;
     Ok(())
 }
 

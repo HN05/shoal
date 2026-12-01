@@ -21,10 +21,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::snapshot::Request;
 
-use super::{
-    super::{Continuation, drops},
-    DarkMachines,
-};
+use super::super::{Continuation, drops};
 use crate::{
     Hub,
     daemon::Daemon,
@@ -32,7 +29,7 @@ use crate::{
     log, queue,
     time::UnixTime,
 };
-use shoal_store::records::Json;
+use shoal_store::{Write, records::Json};
 
 /// How much older than the notice a space's oldest change its package
 /// lacks may be for the hub to take the space over from that package.
@@ -55,8 +52,8 @@ pub(super) struct Group {
 
 /// A dark machine: since when, how long the hub waits for it to come
 /// back, since when the packages of its spaces lack changes, none for an
-/// unknown lag, of those that lack any, and the spaces that had something
-/// to do before its shutdown's stop.
+/// unknown lag, of those that lack any, the spaces that had something to
+/// do before its shutdown's stop, and those whose takeover the hub tried.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct DarkMachine {
     pub member: MemberId,
@@ -64,6 +61,7 @@ pub(super) struct DarkMachine {
     pub wait: Duration,
     pub lags: HashMap<SpaceId, Option<UnixTime>>,
     pub busy: HashSet<SpaceId>,
+    pub tried: HashSet<SpaceId>,
 }
 
 /// The dark machines the store records, each with the wait it last
@@ -75,6 +73,7 @@ pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
     let dark = members.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let mut lags = tx.prepare("SELECT space_id, since FROM hub_dark_lags WHERE member_id=?1")?;
     let mut busy = tx.prepare("SELECT space_id FROM hub_dark_busy WHERE member_id=?1")?;
+    let mut tried = tx.prepare("SELECT space_id FROM hub_dark_tried WHERE member_id=?1")?;
     let mut dark_machines = Vec::new();
     for dark in dark {
         let (member, dark_at, minutes): (MemberId, UnixTime, Option<u32>) = dark?;
@@ -82,10 +81,13 @@ pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
         let lags = rows.collect::<rusqlite::Result<_>>()?;
         let busy =
             (busy.query_map([&member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
+        let tried =
+            (tried.query_map([&member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
         let wait = minutes.map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
         dark_machines.push(DarkMachine {
             lags,
             busy,
+            tried,
             member,
             dark_at,
             wait: wait.duration(),
@@ -107,21 +109,26 @@ pub(super) fn due(
         .collect()
 }
 
-impl DarkMachines {
-    /// Record that the hub tried to take the space `id` of `member` over,
-    /// false when it already did while it is dark.
-    fn try_once(&self, member: &MemberId, id: &SpaceId) -> bool {
-        let mut tried = self.tried.lock().unwrap();
-        tried.entry(member.clone()).or_default().insert(id.clone())
+/// Record that the hub tried to take the spaces `ids` of `member` over,
+/// which it does not try again while `member` is dark.
+fn record_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) -> Result<()> {
+    let mut insert = tx.prepare(
+        "INSERT INTO hub_dark_tried(member_id, space_id) VALUES (?1,?2) ON CONFLICT DO NOTHING",
+    )?;
+    for id in ids {
+        insert.execute(params![member, id])?;
     }
+    Ok(())
+}
 
-    /// Record that no machine could take the spaces `ids` of `member`, so
-    /// the next look tries again.
-    fn try_again(&self, member: &MemberId, ids: &[SpaceId]) {
-        if let Some(tried) = self.tried.lock().unwrap().get_mut(member) {
-            tried.retain(|id| !ids.contains(id));
-        }
+/// Record that no machine could take the spaces `ids` of `member`, so the
+/// next look tries again.
+fn forget_tried(tx: &Write<'_>, member: &MemberId, ids: &[SpaceId]) -> Result<()> {
+    let mut delete = tx.prepare("DELETE FROM hub_dark_tried WHERE member_id=?1 AND space_id=?2")?;
+    for id in ids {
+        delete.execute(params![member, id])?;
     }
+    Ok(())
 }
 
 impl Hub {
@@ -176,22 +183,26 @@ impl Hub {
                     ))
                 })
                 .await?;
-            for group in movable(&directory, &machine, &kept, &held) {
-                let fresh = (group.spaces.iter()).all(|id| self.dark.try_once(&machine.member, id));
-                if fresh {
-                    let labels = group
-                        .spaces
-                        .iter()
-                        .map(|id| label(&directory, id))
-                        .collect();
-                    let (hub, daemon, from) =
-                        (self.clone(), daemon.clone(), machine.member.clone());
-                    let dark_at = machine.dark_at;
-                    tokio::spawn(async move {
-                        let from = (&from, dark_at);
-                        hub.take_over_group(&*daemon, from, (group, labels)).await
-                    });
-                }
+            let groups = movable(&directory, &machine, &kept, &held);
+            if groups.is_empty() {
+                continue;
+            }
+            let (member, trying) = (machine.member.clone(), group_spaces(&groups));
+            (self.store)
+                .write(move |tx| record_tried(tx, &member, &trying))
+                .await?;
+            for group in groups {
+                let labels = group
+                    .spaces
+                    .iter()
+                    .map(|id| label(&directory, id))
+                    .collect();
+                let (hub, daemon, from) = (self.clone(), daemon.clone(), machine.member.clone());
+                let dark_at = machine.dark_at;
+                tokio::spawn(async move {
+                    let from = (&from, dark_at);
+                    hub.take_over_group(&*daemon, from, (group, labels)).await
+                });
             }
         }
         Ok(())
@@ -211,7 +222,7 @@ impl Hub {
         let decision = match self.place_elsewhere(daemon, from, group.start).await {
             Ok(Some(decision)) => decision,
             // The placement's log line says why.
-            Ok(None) => return self.dark.try_again(from, &group.spaces),
+            Ok(None) => return self.try_again(from, group.spaces).await,
             Err(error) => {
                 return log!("hub: could not place space {}: {error:#}", group.spaces[0]);
             }
@@ -248,6 +259,16 @@ impl Hub {
                 message,
             ))
             .await;
+        }
+    }
+
+    /// Have the next look try the spaces `ids` of `from` again, which no
+    /// machine could take.
+    async fn try_again(&self, from: &MemberId, ids: Vec<SpaceId>) {
+        let member = from.clone();
+        let forgot = (self.store).write(move |tx| forget_tried(tx, &member, &ids));
+        if let Err(error) = forgot.await {
+            log!("hub: could not try the spaces of dark machine {from} again: {error:#}");
         }
     }
 
@@ -306,7 +327,8 @@ fn label(directory: &Directory, id: &SpaceId) -> String {
 /// The groups of `machine`'s spaces in `directory` that go to another
 /// machine: those with something to do, by its last report, its notice or
 /// an update `held` for one, whose packages, as `kept`, are each current
-/// enough and whose first space has a start.
+/// enough, whose first space has a start and none of whose spaces the hub
+/// tried to take over.
 pub(super) fn movable(
     directory: &Directory,
     machine: &DarkMachine,
@@ -339,12 +361,21 @@ pub(super) fn movable(
         let busy = (spaces.iter())
             .any(|space| machine.busy.contains(space) || drops::had_work(listed[space], held));
         let current = (spaces.iter()).all(|space| current_enough(machine, space));
-        if let (true, true, Some(start)) = (busy, current, kept_start.start.clone()) {
+        let untried = !spaces.iter().any(|space| machine.tried.contains(space));
+        if let (true, true, true, Some(start)) = (busy, current, untried, kept_start.start.clone())
+        {
             groups.push(Group { start, spaces });
         }
     }
     groups.sort_by(|one, other| one.spaces.cmp(&other.spaces));
     groups
+}
+
+/// The spaces of `groups`.
+fn group_spaces(groups: &[Group]) -> Vec<SpaceId> {
+    (groups.iter())
+        .flat_map(|group| group.spaces.iter().cloned())
+        .collect()
 }
 
 /// Whether the package of the space `id` of `machine` is current, or
