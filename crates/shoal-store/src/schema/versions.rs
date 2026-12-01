@@ -6,7 +6,8 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 /// The table, made with the version it first records, so a migration that
-/// fails takes it back with the rest of its transaction.
+/// fails takes it back with the rest of its transaction. A new database
+/// takes it with core's generated schema.
 const TABLE: &str = "CREATE TABLE schema_versions (
     name TEXT PRIMARY KEY,
     version INTEGER NOT NULL

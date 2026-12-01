@@ -290,6 +290,11 @@ CREATE TABLE machine_pause (
     paused_at INTEGER NOT NULL
 );
 
+CREATE TABLE schema_versions (
+    name TEXT PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
 CREATE TABLE applied_reports (
     id TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL DEFAULT (unixepoch())

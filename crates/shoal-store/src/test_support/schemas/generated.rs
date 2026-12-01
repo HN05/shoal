@@ -14,7 +14,8 @@ use crate::schema::{Schema, migrate::migrate};
 /// migrations.
 const WRITE_SCHEMA: &str = "SHOAL_WRITE_SCHEMA";
 
-/// The store's own table, which no generated schema makes.
+/// The table of each schema's version, which core's generated schema makes
+/// empty: the store records the versions as it creates each schema.
 const VERSIONS: &str = "schema_versions";
 
 /// Check that a new database takes the schema the migrations of `schema`
@@ -78,7 +79,7 @@ fn write(schema: &'static Schema, migrated: &Connection) -> Result<()> {
         .filter(|table| !CORE.handed_over.contains(&table.as_str()))
         .collect();
     let is_core = schema.name == CORE.name;
-    let owns = |table: &str| table != VERSIONS && core.contains(table) == is_core;
+    let owns = |table: &str| core.contains(table) == is_core;
     let path = package_dir(schema)?.join("src/migrations/schema.sql");
     std::fs::write(&path, schema_of(schema, migrated, owns)?)
         .with_context(|| format!("write {}", path.display()))
@@ -142,7 +143,10 @@ fn schema_of(schema: &Schema, db: &Connection, owns: impl Fn(&str) -> bool) -> R
     let mut sql = statements(db, "table", &owns)?;
     sql.extend(statements(db, "index", &owns)?);
     sql.extend(statements(db, "view", &owns)?);
-    for table in tables(db, &owns)? {
+    let filled = tables(db, &owns)?
+        .into_iter()
+        .filter(|table| table != VERSIONS);
+    for table in filled {
         let inserts = rows(db, &table)?.into_iter();
         sql.extend(inserts.map(|row| format!("INSERT INTO \"{table}\" VALUES {row}")));
     }
