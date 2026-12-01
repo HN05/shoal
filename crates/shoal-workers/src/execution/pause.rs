@@ -2,7 +2,7 @@
 mod place;
 
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{ffi::OsString, io::Write, path::PathBuf};
 
 use anyhow::Result;
@@ -79,7 +79,7 @@ pub(super) async fn pause_agent(
             );
         }
         Ok(_) if !automatic => {
-            let restore = stop.manual_restore(&plan.space.id, &plan.id);
+            let restore = stop.manual_restore(&plan.space.id, plan.space.number, &plan.id);
             let _ = writeln!(std::io::stderr(), "{restore}");
         }
         Ok(_) => {}
@@ -148,7 +148,7 @@ async fn await_restore(
                     "shoal: agent stopped{}; automatic restore cancelled{}; {}",
                     stop.stated_reason(),
                     cancelled.unwrap_or_default(),
-                    restore_steps(&plan.space.id, &plan.id, removed)
+                    restore_steps(&plan.space.id, plan.space.number, &plan.id, removed)
                 );
             }
             Ok(AfterPause::Finish)
@@ -414,8 +414,14 @@ impl Halt {
         }
     }
 
-    /// The line for an agent that does not restore itself.
-    fn manual_restore(&self, workspace: &SpaceId, execution: &ExecutionId) -> String {
+    /// The line for an agent of the space `workspace`, numbered `number`,
+    /// that does not restore itself.
+    fn manual_restore(
+        &self,
+        workspace: &SpaceId,
+        number: SpaceNumber,
+        execution: &ExecutionId,
+    ) -> String {
         let condition = match self {
             Self::Protection { resumes_when, .. } => format!("once {resumes_when}, "),
             Self::Pause { .. } | Self::Ended { .. } | Self::Shutdown { .. } => String::new(),
@@ -425,6 +431,7 @@ impl Halt {
             self.stated_reason(),
             restore_steps(
                 workspace,
+                number,
                 execution,
                 matches!(self, Self::Pause { removed: true, .. })
             )
@@ -432,14 +439,19 @@ impl Halt {
     }
 }
 
-/// How to restore the agent by hand: restore it in the workspace `workspace`
-/// selects by ID, since names select nothing, or when it was `removed`,
-/// restore the workspace, which restores its agent with it.
-fn restore_steps(workspace: &SpaceId, execution: &ExecutionId, removed: bool) -> String {
+/// How to restore the agent by hand: resume it in the workspace `workspace`,
+/// numbered `number`, or when it was `removed`, restore the workspace by its
+/// ID, since it loses its number, which restores its agent with it.
+fn restore_steps(
+    workspace: &SpaceId,
+    number: SpaceNumber,
+    execution: &ExecutionId,
+    removed: bool,
+) -> String {
     if removed {
         format!("restore with shoal restore {workspace}")
     } else {
-        format!("resume with shoal resume {workspace} --execution {execution}")
+        format!("resume with shoal resume {number} --execution {execution}")
     }
 }
 

@@ -2,7 +2,7 @@
 //! once the destination has them, so a failed move leaves them here.
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use super::{
     Steps,
@@ -161,9 +161,14 @@ pub(super) async fn end(
     steps: &impl Steps,
 ) -> Result<RemovalResult> {
     steps.reached(Step::MoveEnding).await;
-    crate::client::transfer::end_moved(paths, SpaceSelector::id(&moving.id))
-        .await
-        .with_context(|| both_places(moving.destination, &moving.file, &moving.id))
+    let ended = crate::client::transfer::end_moved(paths, SpaceSelector::id(&moving.id)).await;
+    match ended {
+        Ok(removal) => Ok(removal),
+        Err(error) => {
+            let space = crate::client::spaces::shown(paths, &moving.id).await;
+            Err(error.context(both_places(moving.destination, &moving.file, &space)))
+        }
+    }
 }
 
 /// Hand the package of the space `id` in `file` to `destination`: import
@@ -230,20 +235,21 @@ pub(super) async fn maybe_there(
     if let Err(abandoned) = crate::client::transfer::abandon_move(paths, space).await {
         super::warn(&format!("warning: {abandoned:#}"));
     }
+    let space = crate::client::spaces::shown(paths, id).await;
     error.context(format!(
-        "{holder} may already have it, so its agents stay stopped here; if it arrived there, shoal rm {id} removes it here, and otherwise shoal resume {id} continues it here"
+        "{holder} may already have it, so its agents stay stopped here; if it arrived there, shoal rm {space} removes it here, and otherwise shoal resume {space} continues it here"
     ))
 }
 
-/// What a move to `destination` of the space `id`, whose package went to
-/// `file`, says when the space could not end here after all.
-fn both_places(destination: &MoveDestination, file: &Path, id: &SpaceId) -> String {
+/// What a move to `destination` of the space `space` selects, whose package
+/// went to `file`, says when the space could not end here after all.
+fn both_places(destination: &MoveDestination, file: &Path, space: &SpaceSelector) -> String {
     let there = match super::packages::other_machine(destination) {
         Some(machine) => format!("on {machine}"),
         None => format!("in {}", file.display()),
     };
     format!(
-        "it now exists here and {there}; once the work you want is there, shoal rm {id} removes it here"
+        "it now exists here and {there}; once the work you want is there, shoal rm {space} removes it here"
     )
 }
 

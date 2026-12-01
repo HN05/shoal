@@ -78,8 +78,14 @@ pub(super) async fn deliver(
     let file = take_package(paths, selector.clone(), stays, reserved).await?;
     let streamed = matches!(order.destination, MoveDestination::Client { .. });
     if !stays && !streamed {
-        let ending = crate::client::transfer::end_moved(paths, selector).await;
-        packed.removal = Some(ending.with_context(|| both_places(&file, &packed.id))?);
+        let removal = match crate::client::transfer::end_moved(paths, selector).await {
+            Ok(removal) => removal,
+            Err(error) => {
+                let space = crate::client::spaces::shown(paths, &packed.id).await;
+                return Err(error.context(both_places(&file, &space)));
+            }
+        };
+        packed.removal = Some(removal);
     }
     packed.file = Some(file);
     Ok(packed)
@@ -107,11 +113,11 @@ async fn take_package(
     Err(reserved.discard(error))
 }
 
-/// What a move of the space `id`, whose package went to `file`, says when
-/// the space could not end where it runs after all.
-fn both_places(file: &Path, id: &SpaceId) -> String {
+/// What a move of the space `space` selects, whose package went to `file`,
+/// says when the space could not end where it runs after all.
+fn both_places(file: &Path, space: &SpaceSelector) -> String {
     format!(
-        "it now exists where it runs and in {}; once the work you want is there, shoal rm {id} removes it there",
+        "it now exists where it runs and in {}; once the work you want is there, shoal rm {space} removes it there",
         file.display()
     )
 }

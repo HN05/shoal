@@ -7,7 +7,7 @@ use crate::space_names::{SpaceName, SpaceSelector};
 pub use record::{Space, Workdir, WorktreePart};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_refs::BranchName;
 
 /// Where the space a request names runs, among those the caller sees.
@@ -26,6 +26,13 @@ impl Located {
         match self {
             Self::Here(space) => &space.id,
             Self::Elsewhere { space, .. } => &space.space.id,
+        }
+    }
+
+    pub fn number(&self) -> SpaceNumber {
+        match self {
+            Self::Here(space) => space.number,
+            Self::Elsewhere { space, .. } => space.space.number,
         }
     }
 }

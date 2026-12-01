@@ -67,14 +67,13 @@ async fn end_moved_space(ctx: &Context, moved: &SpaceMoved) -> Result<()> {
         return Ok(());
     }
     let selector = SpaceSelector::id(&moved.id);
-    let ending = crate::client::transfer::end_moved(&ctx.paths, selector);
-    ending.await.with_context(|| {
-        format!(
-            "it now exists where it runs and wherever its package went; once the work you want is there, shoal rm {} removes it there",
-            moved.id
-        )
-    })?;
-    Ok(())
+    let Err(error) = crate::client::transfer::end_moved(&ctx.paths, selector).await else {
+        return Ok(());
+    };
+    let space = crate::client::spaces::shown(&ctx.paths, &moved.id).await;
+    Err(error.context(format!(
+        "it now exists where it runs and wherever its package went; once the work you want is there, shoal rm {space} removes it there"
+    )))
 }
 
 fn exported(order: &MoveOrder, moved: &SpaceMoved) -> String {

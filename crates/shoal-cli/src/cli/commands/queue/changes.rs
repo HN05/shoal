@@ -47,12 +47,17 @@ pub(super) async fn cancel<C: Prints<QueueEntry>>(
     require_scope_token(ctx)?;
     let selected = selection::selected(ctx, entry, "Cancel> ").await?;
     let entry = queue::remove(&ctx.paths, selected.id, selected.machine).await?;
+    let space = match &entry.space_id {
+        Some(id) => crate::client::spaces::shown(&ctx.paths, id)
+            .await
+            .to_string(),
+        None => String::new(),
+    };
     let message = match entry.kind {
         QueueKind::Launch => format!("Removed {} from the agent queue", entry.name),
         QueueKind::Restore => format!(
-            "Removed the restore of {} from the agent queue; resume it with shoal resume {}",
-            entry.name,
-            (entry.space_id.as_ref()).map_or("", |id| id.as_str())
+            "Removed the restore of {} from the agent queue; resume it with shoal resume {space}",
+            entry.name
         ),
         QueueKind::Job => format!(
             "Passed over {}; the forge keeps it for other runners",

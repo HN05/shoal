@@ -2,7 +2,7 @@
 //! until a started queue entry's agent runs in a session.
 use std::time::Duration;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, bail};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
@@ -140,13 +140,17 @@ pub async fn entry_session(
         if let Some(found) = settled(&entry.name, &start, found)? {
             return Ok(found);
         }
-        let attach = workspace.as_ref().map_or("", SpaceId::as_str);
-        ensure!(
-            tokio::time::Instant::now() < deadline,
-            "{} has no agent session after {} seconds; shoal attach {attach} attaches once it has one",
-            entry.name,
-            WAIT.as_secs()
-        );
+        if tokio::time::Instant::now() >= deadline {
+            let attach = match &workspace {
+                Some(id) => crate::client::spaces::shown(paths, id).await.to_string(),
+                None => String::new(),
+            };
+            bail!(
+                "{} has no agent session after {} seconds; shoal attach {attach} attaches once it has one",
+                entry.name,
+                WAIT.as_secs()
+            );
+        }
         tokio::time::sleep(POLL).await;
     }
 }

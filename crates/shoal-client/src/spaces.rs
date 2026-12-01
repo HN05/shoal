@@ -2,6 +2,7 @@
 use anyhow::Result;
 
 use crate::connection::{Daemon, Prepared, pages, request};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{Everywhere, Located, RenamedSpace, Space, SpaceOffer, SpaceTarget, Spaces},
@@ -109,6 +110,14 @@ pub fn rename_space(space: SpaceSelector, name: SpaceName) -> Prepared<RenamedSp
 pub async fn locate(daemon: &impl Daemon, space: SpaceSelector) -> Result<Located> {
     let located: Box<Located> = request(daemon, SpaceMethod::LocateSpace { space }).await?;
     Ok(*located)
+}
+
+/// What a message selects the space `id` by: its number while a machine of
+/// the hub has it, else its ID, as
+/// [Numbers](../../../docs/design/spaces.md#numbers) says.
+pub async fn shown(daemon: &impl Daemon, id: &SpaceId) -> SpaceSelector {
+    let located = locate(daemon, SpaceSelector::id(id)).await;
+    SpaceSelector::shown(id, located.ok().map(|space| space.number()))
 }
 
 pub async fn find_spaces(daemon: &impl Daemon, target: SpaceTarget) -> Result<Vec<Space>> {
