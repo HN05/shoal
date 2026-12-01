@@ -48,9 +48,7 @@ impl Spaces {
         }
         if let MoveDestination::Machine(destination) = &order.destination {
             self.receiving_machine(daemon, &destination.machine).await?;
-            if let Some(caller) = caller.scoped()
-                && self.move_stops_caller(daemon, caller, &order).await?
-            {
+            if self.move_stops_caller(daemon, caller, &order).await? {
                 return Ok(MoveStart::AfterTurn(
                     self.move_after_turn(caller, order).await?,
                 ));

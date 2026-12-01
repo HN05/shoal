@@ -78,7 +78,7 @@ impl Spaces {
             .await?;
         // A rename may have finished while this request waited.
         let workspace = self.workspace_by_id(&workspace.id).await?;
-        let own = caller.scoped().and_then(Caller::execution_id);
+        let own = caller.execution_id();
         let previous = reserved.previous();
         let result = self
             .refresh_reserved(daemon, &repo, &workspace, previous, target, own)

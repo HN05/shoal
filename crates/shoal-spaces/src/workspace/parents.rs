@@ -139,9 +139,6 @@ impl Spaces {
         workspace: &Workspace,
         caller: &Caller,
     ) -> Result<()> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(());
-        };
         let space = crate::model::Space::from(workspace.clone());
         daemon
             .coordination()

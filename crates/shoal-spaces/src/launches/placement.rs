@@ -279,7 +279,7 @@ impl Spaces {
         this: &MemberId,
     ) -> Result<Option<MemberId>> {
         let mut parent = launch.parent.clone();
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)

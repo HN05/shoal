@@ -4,6 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
+use crate::scope::Requester;
 use shoal_protocol::progress::Blocker;
 use std::sync::Arc;
 
@@ -125,7 +126,8 @@ impl Spaces {
         let mut profile = None;
         let start = self.launch_start(&**daemon, launch, placement, follows, &mut profile);
         let mut start = start.await?;
-        if let Some(caller) = caller.scoped() {
+        // A scope that reaches every space confines no launch.
+        if !caller.reaches_every_space() {
             ScopeRefusal::of(self.confine_launch(&**daemon, caller, &mut start).await)?;
         }
         self.gates.admit()?;

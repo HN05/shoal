@@ -23,9 +23,7 @@ impl Spaces {
     ) -> Result<LocatedRemoved> {
         let missing = match self.restorable_space(daemon, selector).await {
             Ok(space) => {
-                if let Some(caller) = caller.scoped() {
-                    self.ensure_restorable_by(daemon, selector, caller).await?;
-                }
+                self.ensure_restorable_by(daemon, selector, caller).await?;
                 return Ok(LocatedRemoved::Here(Box::new(space)));
             }
             Err(missing) => missing,

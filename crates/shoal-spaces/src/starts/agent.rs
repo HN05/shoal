@@ -140,7 +140,7 @@ impl Spaces {
         preparing: &Preparing,
         (kind, repository): (SpaceKind, Option<&RepositoryId>),
     ) -> Result<()> {
-        let (Some(caller), Some(agent)) = (caller.scoped(), &preparing.agent) else {
+        let Some(agent) = &preparing.agent else {
             return Ok(());
         };
         let (giver, given) = (caller, &agent.narrowing);
@@ -174,9 +174,7 @@ impl Spaces {
         preparing: &Preparing,
         caller: &Caller,
     ) -> Result<()> {
-        let (Some(caller), Some(agent), Some(mode)) =
-            (caller.scoped(), &preparing.agent, preparing.mode())
-        else {
+        let (Some(agent), Some(mode)) = (&preparing.agent, preparing.mode()) else {
             return Ok(());
         };
         let (giver, space) = (caller, SpaceSelector::id(&space.id));

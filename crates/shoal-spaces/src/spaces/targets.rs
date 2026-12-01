@@ -54,7 +54,7 @@ impl Spaces {
         check: TargetCheck,
         spaces: &[Space],
     ) -> Facts {
-        let own = caller.scoped().and_then(Caller::execution_id);
+        let own = caller.execution_id();
         Facts {
             busy: match check {
                 TargetCheck::SetupWorkspace => self.busy_spaces(own).await,

@@ -81,7 +81,7 @@ impl Spaces {
             return Ok(priority);
         };
         // Another machine vouches for its own space's, the root.
-        let own = match caller.scoped().and_then(|caller| caller.vouched.as_ref()) {
+        let own = match &caller.vouched {
             Some(vouched) => vouched.priority,
             None => self.space_priority(&root).await?,
         };

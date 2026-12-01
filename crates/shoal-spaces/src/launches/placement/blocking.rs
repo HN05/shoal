@@ -185,14 +185,9 @@ fn start_on(launch: &mut Launch, machine: &Member) {
 
 /// Whether `caller` reaches the space `id` of this machine.
 async fn reached_here(daemon: &dyn Daemon, id: &SpaceId, caller: &Caller) -> Result<bool> {
-    match caller.scoped() {
-        Some(caller) => {
-            (daemon.coordination())
-                .reaches(daemon.coordination_daemon(), caller, id)
-                .await
-        }
-        None => Ok(true),
-    }
+    (daemon.coordination())
+        .reaches(daemon.coordination_daemon(), caller, id)
+        .await
 }
 
 /// The other machine the hub lists the space on, where `caller` reaches it.
@@ -206,10 +201,7 @@ async fn reached_elsewhere(
     let Ok(Some((machine, listed))) = daemon.hub().machine_of(selector).await else {
         return Ok(None);
     };
-    let reached = match caller.scoped() {
-        Some(caller) => (daemon.hub().reaches_elsewhere(caller, &listed.space.id)).await?,
-        None => true,
-    };
+    let reached = (daemon.hub().reaches_elsewhere(caller, &listed.space.id)).await?;
     Ok(reached.then_some(machine))
 }
 

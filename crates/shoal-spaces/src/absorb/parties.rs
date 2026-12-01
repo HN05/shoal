@@ -2,6 +2,7 @@
 //! each refused before anything changes.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
@@ -154,9 +155,10 @@ impl Spaces {
         into: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<Space> {
-        match (into, caller.scoped()) {
+        // Space 0, the user's, takes no work.
+        match (into, caller.space_id.clone().unless_root()) {
             (Some(into), _) => self.space(into).await,
-            (None, Some(caller)) => self.space(&SpaceSelector::id(&caller.space_id)).await,
+            (None, Some(own)) => self.space(&SpaceSelector::id(&own)).await,
             (None, None) => {
                 let parent = (target.parent.as_ref()).with_context(|| {
                     format!(
@@ -296,9 +298,9 @@ impl Spaces {
         going: &[SpaceId],
         caller: &Caller,
     ) -> Result<bool> {
-        let Some(caller) = caller.scoped() else {
+        if caller.removes_over_holds() {
             return Ok(true);
-        };
+        }
         for id in std::iter::once(&target.id).chain(going) {
             if self.user_holds(id).await? {
                 daemon

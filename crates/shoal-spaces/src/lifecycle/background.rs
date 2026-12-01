@@ -40,7 +40,7 @@ impl Spaces {
         let id = self.space(selector).await?.id;
         let (checked, passed) = oneshot::channel();
         let daemon = daemon.clone();
-        let requester = caller.scoped().map(|caller| caller.space_id.clone());
+        let requester = caller.space_id.clone().unless_root();
         // The reservation lives in the task, which reports the first checks'
         // outcome and goes on after them.
         tokio::spawn(async move {

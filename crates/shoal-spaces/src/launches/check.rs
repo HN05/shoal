@@ -4,6 +4,7 @@
 //! whose mode a terminal has yet to pick checks what every kind shares.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
@@ -174,7 +175,7 @@ impl Spaces {
         let parent = launch.parent.as_ref();
         (self.ensure_parent_not_host(daemon, named_workspace(launch), parent)).await?;
         let mut parent = parent.cloned();
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut parent)

@@ -2,6 +2,7 @@
 //! created, in place of its stopped agent where the launch replaces that.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use anyhow::{Context as _, Result};
 use shoal_protocol::launches::{Launch, LaunchSource, SpaceChoice};
 use shoal_protocol::protocol::{Launched, Started};
@@ -30,7 +31,7 @@ impl Spaces {
         let mut selector = worker_selector(&launch)?;
         let workspace = self.workspace(&selector).await?;
         let request = agent_request(&launch, &shape.mode, source);
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             let allowed = self
                 .ensure_worker_allowed(daemon, caller, &mut selector, &request)
                 .await;
@@ -56,7 +57,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Workspace> {
         let mut selector = worker_selector(launch)?;
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             let (mode, given) = (Some(&shape.mode), &launch.permissions);
             daemon
                 .agents()

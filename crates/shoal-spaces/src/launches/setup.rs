@@ -10,16 +10,16 @@ use crate::{config::permissions::PermissionKey, scope::Caller};
 use shoal_core::launches;
 
 impl Spaces {
-    /// A scoped `caller` starts a setup as its `admin` permission allows, in
-    /// the repository it sets up, or without one for the global config. Any
-    /// other launch, and the user's, needs nothing here.
+    /// `caller` starts a setup as its `admin` permission allows, in the
+    /// repository it sets up, or without one for the global config. Any
+    /// other launch needs nothing here.
     pub(super) async fn authorize_setup(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<()> {
-        let (Some(setup), Some(caller)) = (launch.setup, caller.scoped()) else {
+        let Some(setup) = launch.setup else {
             return Ok(());
         };
         match setup {

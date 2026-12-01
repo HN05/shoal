@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::approvals::ApprovalRequestExt;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use anyhow::{Result, anyhow, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::permitted_actions::Action;
@@ -172,8 +173,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// A scoped caller releases a hold the user placed only as its
-    /// `user_holds` permission allows.
+    /// The user releases their own holds; an agent releases a hold the user
+    /// placed only as its `user_holds` permission allows.
     pub async fn release_hold_as(
         &self,
         daemon: &dyn Daemon,
@@ -181,9 +182,9 @@ impl Spaces {
         selector: &SpaceSelector,
         name: String,
     ) -> Result<()> {
-        let Some(caller) = caller.scoped() else {
+        if caller.actor() == shoal_protocol::model::Actor::User {
             return self.release_hold(selector, name, HoldPlacer::User).await;
-        };
+        }
         let space = self.space(selector).await?;
         let users = (space.holds.iter())
             .any(|hold| hold.name == name && hold.placed_by == HoldPlacer::User);

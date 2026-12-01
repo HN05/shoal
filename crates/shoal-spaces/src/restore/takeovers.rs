@@ -125,9 +125,6 @@ impl Spaces {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<()> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(());
-        };
         let request = RemovalMethod::RestoreSpace {
             space: selector.clone(),
         };

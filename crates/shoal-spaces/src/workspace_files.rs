@@ -174,11 +174,7 @@ impl Spaces {
 
     /// The agent a request comes from, whatever its space, else the user.
     pub async fn attacher(&self, daemon: &dyn Daemon, caller: &Caller) -> Attacher {
-        let agent = match caller.scoped() {
-            Some(caller) => daemon.callers().caller_agent(caller).await,
-            None => None,
-        };
-        let Some(agent) = agent else {
+        let Some(agent) = daemon.callers().caller_agent(caller).await else {
             return Attacher::User;
         };
         Attacher::Agent {

@@ -3,6 +3,7 @@
 //! the import registers as a clone of that origin when none here has it.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use std::{collections::BTreeMap, path::Path};
 
 use anyhow::{Context, Result};
@@ -100,7 +101,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<RepositoryId> {
         let selector = crate::repository::named(origin.clone())?;
-        if let Some(caller) = caller.scoped() {
+        if !caller.clones_repositories() {
             const REFUSAL: &str = "scoped processes import only into their own repository";
             let own = daemon
                 .coordination()

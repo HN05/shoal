@@ -27,10 +27,7 @@ impl Spaces {
         if let Err(error) = self.journal_absorb(absorbed).await {
             log!("absorb of {} not journaled: {error:#}", absorbed.space.id);
         }
-        if caller
-            .scoped()
-            .is_some_and(|caller| caller.space_id == absorbed.into.id)
-        {
+        if caller.space_id == absorbed.into.id {
             return;
         }
         let message = taken_over(absorbed);

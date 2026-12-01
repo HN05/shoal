@@ -103,7 +103,7 @@ impl Spaces {
         caller: &Caller,
         space: &Space,
     ) -> Result<ExecutionId> {
-        let execution = caller.scoped().and_then(Caller::execution_id);
+        let execution = caller.execution_id();
         let (execution, agent) = daemon.callers().agent_turn(space, execution).await?;
         let settings = daemon.settings().space_settings(space).await?;
         ensure!(

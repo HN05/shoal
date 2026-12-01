@@ -209,9 +209,9 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<()> {
         let replaces = (preparing.agent.as_ref()).is_some_and(|agent| agent.replace);
-        let Some(caller) = caller.scoped().filter(|_| replaces) else {
+        if !replaces {
             return Ok(());
-        };
+        }
         let mut selector = SpaceSelector::id(&space.id);
         let allowed = daemon
             .agents()

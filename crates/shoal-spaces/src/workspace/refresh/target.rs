@@ -115,17 +115,15 @@ impl Spaces {
             ))),
             (Some(number), None) => Ok(Target::Fixed(format!("checkpoint {number}"))),
             (None, Some(source)) => {
-                if let Some(caller) = caller.scoped() {
-                    ensure!(
-                        daemon
-                            .coordination()
-                            .reaches(daemon.coordination_daemon(), caller, &source.id)
-                            .await?,
-                        "workspace processes copy only their own workspace and those below it, and {} is outside this one's scope; ask the user to refresh {}",
-                        source.name,
-                        workspace.name
-                    );
-                }
+                ensure!(
+                    daemon
+                        .coordination()
+                        .reaches(daemon.coordination_daemon(), caller, &source.id)
+                        .await?,
+                    "workspace processes copy only their own workspace and those below it, and {} is outside this one's scope; ask the user to refresh {}",
+                    source.name,
+                    workspace.name
+                );
                 Ok(Target::Copy(source.id.clone()))
             }
             (None, None) => match self.removed_source_name(&workspace.id).await? {

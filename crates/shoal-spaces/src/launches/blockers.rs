@@ -164,10 +164,8 @@ impl Spaces {
         repository: &RepositoryId,
         caller: &Caller,
     ) -> Result<ItemContext> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(ItemContext::Checkout(repository.clone()));
-        };
-        // Another machine's space reads through the checkout here.
+        // Another machine's space, and space 0, read through the checkout
+        // here.
         let own = self.find_space(&caller.space_id).await?;
         Ok(match own.and_then(|space| space.repository_id) {
             Some(own_repository) if own_repository == *repository => {

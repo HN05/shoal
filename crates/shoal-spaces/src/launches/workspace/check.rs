@@ -2,6 +2,7 @@
 //! settles it, short of fetching a PR's branches or creating anything.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use anyhow::Result;
 use shoal_protocol::launches::Launch;
 
@@ -105,7 +106,11 @@ impl Spaces {
         }: Settled,
         caller: &Caller,
     ) -> Result<()> {
-        if let (Some(caller), Some(copy)) = (caller.scoped(), &mut creation.copy) {
+        // A scope that reaches every space copies any workspace, removed
+        // ones too.
+        if let Some(copy) = &mut creation.copy
+            && !caller.reaches_every_space()
+        {
             daemon
                 .coordination()
                 .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)

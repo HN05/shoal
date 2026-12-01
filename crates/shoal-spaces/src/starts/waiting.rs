@@ -75,7 +75,7 @@ impl Spaces {
                 Ok(false)
             }
             Gate::Closed(waits) => {
-                let scope = caller.scoped().map(|caller| caller.space_id.clone());
+                let scope = caller.space_id.clone().unless_root();
                 (self.record_waiting_preparation(&workspace.id, start, scope, &waits)).await?;
                 Ok(true)
             }

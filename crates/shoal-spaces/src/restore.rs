@@ -176,17 +176,13 @@ impl Spaces {
         })
     }
 
-    /// Every one for the user; for a scoped caller, those
-    /// [`Self::scoped_restore_refusal`] lets it.
+    /// Those [`Self::scoped_restore_refusal`] lets `caller` restore.
     pub async fn restorable_spaces(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
     ) -> Result<Vec<RemovedSpace>> {
         let removed = self.removed_spaces().await?;
-        let Some(caller) = caller.scoped() else {
-            return Ok(removed);
-        };
         let mut restorable = Vec::new();
         for space in removed {
             if self
@@ -232,6 +228,9 @@ impl Spaces {
         removed: &RemovedSpace,
         caller: &Caller,
     ) -> Result<Option<String>> {
+        if caller.restores_at_top_level() {
+            return Ok(None);
+        }
         let name = &removed.name;
         let Some(parent) = &removed.parent else {
             return Ok(Some(format!(

@@ -76,10 +76,10 @@ impl Spaces {
         to: AlertTarget,
         attachments: Vec<NewFile>,
     ) -> Result<ChatMarked> {
-        let own = caller
-            .scoped()
+        // Space 0, the user's, has no chat.
+        let own = (caller.space_id.clone().unless_root())
             .context("only an agent Shoal runs writes in its chat")?;
-        let space = self.space(&SpaceSelector::id(&own.space_id)).await?;
+        let space = self.space(&SpaceSelector::id(&own)).await?;
         let turn = self.marked_turn(daemon, caller, &space).await?;
         crate::workspace_files::check_sent(&attachments)?;
         let (to, recipients) = self.marked_recipients(daemon, &space, to).await?;

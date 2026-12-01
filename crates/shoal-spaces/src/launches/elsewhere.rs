@@ -5,6 +5,7 @@
 //! commit this machine carries there. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::scope::Requester;
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::config::modes::ModeShapes;
@@ -65,7 +66,7 @@ impl Spaces {
         let Some(mut copied) = self.launch_copy(daemon, launch, caller).await? else {
             return Ok(None);
         };
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             daemon
                 .coordination()
                 .copy_within(
@@ -140,7 +141,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<()> {
         self.select_launch_spaces(daemon, launch).await?;
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
@@ -271,7 +272,7 @@ impl Spaces {
         if !self.inherits_unregistered(daemon, launch).await? {
             return Ok(());
         }
-        if let Some(caller) = caller.scoped() {
+        if !caller.reaches_every_space() {
             let mut named = launch.parent.clone();
             daemon
                 .coordination()

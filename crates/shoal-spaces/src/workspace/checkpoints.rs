@@ -283,12 +283,7 @@ impl Spaces {
             .reserve_lifecycle(&workspace.id, WorkspaceState::Restoring)
             .await?;
         let result = self
-            .rewind(
-                daemon,
-                &workspace,
-                &checkpoint,
-                caller.scoped().and_then(Caller::execution_id),
-            )
+            .rewind(daemon, &workspace, &checkpoint, caller.execution_id())
             .await;
         self.release_lifecycle(
             reserved,
