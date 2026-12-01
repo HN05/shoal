@@ -16,6 +16,7 @@ use crate::cli::{
 use shoal_protocol::files::{AttachedFile, FileSource};
 use shoal_protocol::space_names::SpaceSelector;
 
+mod fetching;
 mod menu;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,7 +25,8 @@ pub(super) enum Listing {
     Menu,
     /// A list.
     Print,
-    /// Only where Shoal keeps them.
+    /// Only the paths of this machine's copies, fetching those another
+    /// machine keeps.
     Paths,
 }
 
@@ -58,6 +60,10 @@ pub(super) async fn list(
         return menu::choose(ctx, space.clone(), &files).await;
     }
     let paths = listing == Listing::Paths;
+    let files = match paths {
+        true => kept_here(ctx, files).await?,
+        false => files,
+    };
     ctx.show(files, |files| {
         if paths {
             for path in files.iter().filter_map(AttachedFile::path) {
@@ -75,6 +81,15 @@ pub(super) async fn list(
         }
     })?;
     Ok(0)
+}
+
+/// Fails on the first file it cannot fetch, so it never leaves one out.
+async fn kept_here(ctx: &Context, files: Vec<AttachedFile>) -> Result<Vec<AttachedFile>> {
+    let mut here = Vec::with_capacity(files.len());
+    for file in files {
+        here.push(fetching::kept_here(ctx, file).await?);
+    }
+    Ok(here)
 }
 
 /// Each file is checked before a workspace is picked.

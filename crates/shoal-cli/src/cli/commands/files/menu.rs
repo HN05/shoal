@@ -1,16 +1,10 @@
 //! The picker `shoal files` opens on a terminal.
 
 use crate::cli::{args::coordination::FilesArgs, context::CommandContext};
-use std::{
-    io::Write as _,
-    path::{Path, PathBuf},
-};
 
-use crate::client::files::FileRead;
-use crate::fetched_copies;
 use anyhow::{Context as _, Result, ensure};
 
-use super::{add, cells, remove};
+use super::{add, cells, fetching, remove};
 use crate::cli::{
     args::SpaceFilter,
     context::Context,
@@ -52,7 +46,8 @@ pub(super) async fn choose(
         }
         FileAction::Print => print(ctx, picked_file(files, &picked.id)?).await,
         FileAction::PrintPath => {
-            outln!("{}", kept_here(picked_file(files, &picked.id)?)?.display());
+            let path = fetching::local_path(ctx, picked_file(files, &picked.id)?).await?;
+            outln!("{}", path.display());
             Ok(0)
         }
         FileAction::Open => open(ctx, picked_file(files, &picked.id)?).await,
@@ -94,7 +89,7 @@ fn resolve_action(action: FileAction, id: &str) -> Result<FileAction> {
 
 /// Only text prints: other files would garble the terminal.
 async fn print(ctx: &Context, file: &AttachedFile) -> Result<i32> {
-    let bytes = read(ctx, file).await?.to_end().await?;
+    let bytes = fetching::read(ctx, file).await?.to_end().await?;
     let text = String::from_utf8(bytes).ok().with_context(|| {
         format!(
             "{} is not text; open it with ctrl-o or print its path with ctrl-y",
@@ -112,52 +107,10 @@ async fn open(ctx: &Context, file: &AttachedFile) -> Result<i32> {
         !crate::process::scoped::inherits_scope(&ctx.paths.state),
         "workspace processes cannot open files on the user's screen; ask the user"
     );
-    let path = match file.path() {
-        Some(path) => path.to_path_buf(),
-        None => fetch(ctx, file).await?,
-    };
+    let path = fetching::local_path(ctx, file).await?;
     outln!("{}", path.display());
     crate::cli::desktop::open(&path)?;
     Ok(0)
-}
-
-async fn read(ctx: &Context, file: &AttachedFile) -> Result<FileRead> {
-    let space = SpaceSelector::id(&file.space.id);
-    crate::client::files::read(&ctx.paths, space, file.id).await
-}
-
-/// Fetch the file from the machine that keeps it into the directory where
-/// this machine keeps such copies, replacing an earlier one; its path.
-async fn fetch(ctx: &Context, file: &AttachedFile) -> Result<PathBuf> {
-    let space = SpaceSelector::id(&file.space.id);
-    let directory = crate::client::files::fetched_directory(&ctx.paths, space).await?;
-    let name = Path::new(&file.name)
-        .file_name()
-        .context("the file has no name")?;
-    let path = directory.join(file.id.to_string()).join(name);
-    write_whole(&path, read(ctx, file).await?).await?;
-    Ok(path)
-}
-
-/// Write what `read` brings to `path`, which takes it only once it has
-/// come whole, stamped as fetched.
-async fn write_whole(path: &Path, mut read: FileRead) -> Result<()> {
-    let parent = path.parent().context("a fetched file has a directory")?;
-    std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
-    let partial = parent.join(fetched_copies::FETCHING);
-    let mut out =
-        std::fs::File::create(&partial).with_context(|| format!("create {}", partial.display()))?;
-    while let Some(bytes) = read.next().await? {
-        out.write_all(&bytes)
-            .with_context(|| format!("write {}", partial.display()))?;
-    }
-    std::fs::rename(&partial, path).with_context(|| format!("write {}", path.display()))?;
-    fetched_copies::stamp(path).with_context(|| format!("stamp {}", path.display()))
-}
-
-fn kept_here(file: &AttachedFile) -> Result<&std::path::Path> {
-    file.path()
-        .with_context(|| format!("{} is kept {}", file.name, file.copy.label()))
 }
 
 fn picked_file<'a>(files: &'a [AttachedFile], id: &str) -> Result<&'a AttachedFile> {

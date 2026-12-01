@@ -134,6 +134,31 @@ fn reading_a_file_on_an_offline_machine_fails_at_once_naming_it() {
     assert!(error.contains("machine laptop is offline"), "{error}");
 }
 
+#[test]
+fn listing_paths_fetches_the_files_another_machine_keeps() {
+    let hub = machine(true, "app");
+    let (_laptop, space) = laptop_with_notes(&hub);
+    let output = hub.run(&["files", &space, "--path"]);
+    let shown = printed(&output).to_string();
+    assert!(output.status.success(), "{shown}");
+    let path = String::from_utf8(output.stdout).unwrap();
+    assert!(path.contains("/.fetched/"), "{shown}");
+    assert_eq!(fs::read_to_string(path.trim_end()).unwrap(), "plan");
+}
+
+#[test]
+fn listing_paths_fails_naming_a_file_it_cannot_fetch() {
+    let hub = machine(true, "app");
+    let (laptop, space) = laptop_with_notes(&hub);
+    // The record stays, so the hub lists the file, but its copy is gone.
+    let copy = laptop.ok(&["files", &space])[0]["path"].clone();
+    fs::remove_file(copy.as_str().unwrap()).unwrap();
+    let output = hub.run(&["files", &space, "--path"]);
+    let shown = printed(&output).to_string();
+    assert!(!output.status.success(), "{shown}");
+    assert!(shown.contains("could not fetch notes.md"), "{shown}");
+}
+
 /// A picker that takes its first row, the first file, with the key
 /// `SHOAL_TEST_PICK_KEY`, as fzf's `--expect` reports it.
 const PICKER: &str = "#!/bin/sh\nrows=$(cat)\nprintf '%s\\n' \"$SHOAL_TEST_PICK_KEY\"\nprintf '%s\\n' \"$rows\" | head -n 1\n";

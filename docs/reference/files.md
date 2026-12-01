@@ -5,7 +5,7 @@ This file says what the `files` commands do.
 ```sh
 shoal files [space]          # Pick among a workspace's or chat's files, or list them
 shoal files [space] --print  # List them on a terminal too
-shoal files [space] --path   # Only the paths of Shoal's copies
+shoal files [space] --path   # Only the paths of this machine's copies
 shoal done --attach report.md    # Hand back a file with the completion
 shoal files add notes.md [--space S]      # Attach files without a message
 shoal files add 'chart.html#Latency by region'  # Attach a file with a title
@@ -31,14 +31,14 @@ On a terminal, `shoal files` opens a picker over the space's files, with a
 `+ Add file` row. Its keys act on the selected file:
 
 - Enter prints a text file.
-- Ctrl-Y prints the path of its copy.
+- Ctrl-Y prints the path of this machine's copy.
 - Ctrl-O opens it in the application the desktop chooses and prints its path.
 - Ctrl-D deletes its copy, as `rm` does.
 - Ctrl-A, or Enter on the add row, asks for a file to add.
 
 Workspace processes cannot open files.
 
-Ctrl-O first fetches a file another machine keeps. The fetched copy goes into
+Ctrl-Y and Ctrl-O first fetch a file another machine keeps. The fetched copy goes into
 `.fetched` beside the workspaces of its repository, or into `root_dir` where
 this machine lacks the repository. A later fetch of the same file replaces it.
 A fetched copy stays for the
@@ -62,7 +62,11 @@ The source says how the file came:
 - `handoff`: a copy of an agent's session that a
   [handoff to another tool](chats.md#convert-a-chat-or-a-workspace) made.
 
-`--path` lists only the paths of the copies this machine keeps.
+`--path` lists only the paths of this machine's copies, one per file. It
+first fetches each file another machine keeps, as Ctrl-O does, and lists the
+fetched copy. A file it cannot fetch, such as one on an offline machine, fails
+the command with an error that names the file. With `--json`, it gives each
+record with the `path` it lists.
 
 `--json` gives each file as a record:
 

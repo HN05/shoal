@@ -128,7 +128,8 @@ pub struct FilesArgs {
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
     pub space: Option<SpaceSelector>,
-    /// Print only the paths of Shoal's copies, one per line.
+    /// Print only the paths of this machine's copies, one per line,
+    /// fetching first the files another machine keeps.
     #[arg(long)]
     pub path: bool,
     /// Print the list instead of opening the picker on a terminal.

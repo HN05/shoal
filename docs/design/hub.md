@@ -399,9 +399,10 @@ keeps that record. Either machine checks the caller's scope as for its other
 removed spaces.
 
 What a space passes up to another machine carries its files' records. So the
-user or coordinator there reads them the same way. A terminal there opens a
-file only after fetching it into a directory marked as Shoal's: its
-repository's where that machine has the repository, else `root_dir`'s.
+user or coordinator there reads them the same way. A client there opens a
+file, or prints its path, only after fetching it into a directory marked as
+Shoal's: its repository's where that machine has the repository, else
+`root_dir`'s.
 
 ### Attaching to another machine's session
 
