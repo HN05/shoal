@@ -21,6 +21,7 @@ use crate::{
 };
 
 mod labelled;
+pub mod settling;
 mod target;
 
 pub use labelled::{LabelledMode, SeveralModes};
