@@ -383,8 +383,8 @@ pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<
 }
 
 /// Where a push to the head of the fork's PR that the workspace's branch
-/// pushes to goes, which its request names besides the remote and ref; empty
-/// for any other push.
+/// pushes to goes, which its request names besides the remote and ref: one
+/// to that remote and that head branch; empty for any other push.
 async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> String {
     let Ok(Some(pull)) = git::fork_head::pull_pushed_to(workspace).await else {
         return String::new();
@@ -393,10 +393,10 @@ async fn fork_head_reason(workspace: &Workspace, push: &PushSpecification) -> St
         return String::new();
     };
     let target = git::push_target(&workspace.path, branch).await;
-    if target
-        .ok()
-        .is_none_or(|target| target.remote != push.remote)
-    {
+    let to_head = |target: git::PushTarget| {
+        target.remote == push.remote && git::local_ref(&target.branch) == push.destination
+    };
+    if !target.ok().is_some_and(to_head) {
         return String::new();
     }
     let urls = git::remote_push_urls(&workspace.path, &push.remote).await;

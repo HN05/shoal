@@ -86,3 +86,28 @@ async fn a_push_under_the_branchs_own_name_is_outdated_by_a_new_commit() -> Resu
     assert!(!push_current(&workspace, &request).await?);
     Ok(())
 }
+
+/// The reason a push to `destination` on `pr-9` gets from a workspace whose
+/// `pr-9` pushes to PR #9's head, `main`.
+async fn reason_for(destination: &str) -> Result<String> {
+    let root = tempfile::tempdir()?;
+    let (mut workspace, request) = push_to(root.path(), "pr-9", destination);
+    workspace.builds_on = Some(shoal_forge_types::numbers::PullNumber::new(9));
+    workspace.links.prs.push(shoal_protocol::model::LinkedItem {
+        url: "https://forge.example/team/repo/pulls/9".parse()?,
+        title: None,
+    });
+    let push = request.pending_push().context("a push request")?;
+    Ok(fork_head_reason(&workspace, push).await)
+}
+
+#[tokio::test]
+async fn only_a_push_to_the_prs_head_names_the_pr_and_the_forks_url() -> Result<()> {
+    let reason = reason_for("refs/heads/main").await?;
+    assert!(
+        reason.contains("PR #9") && reason.contains("https://forge.example/someone/repo.git"),
+        "{reason}"
+    );
+    assert_eq!(reason_for("refs/heads/other").await?, "");
+    Ok(())
+}
