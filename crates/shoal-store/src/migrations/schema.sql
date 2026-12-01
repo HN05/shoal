@@ -1187,18 +1187,6 @@ CREATE TABLE "agent_queue" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "agent_restarts" (
-    space_id TEXT PRIMARY KEY,
-    restart TEXT NOT NULL CHECK (json_valid(restart)),
-    asked_by TEXT,
-    recorded_at INTEGER NOT NULL,
-    generation TEXT NOT NULL,
-    execution TEXT NOT NULL,
-    begun INTEGER NOT NULL DEFAULT 0 CHECK(begun IN (0,1)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_wake_timers" (
     space_id TEXT PRIMARY KEY,
     due_at INTEGER NOT NULL,
@@ -1424,6 +1412,18 @@ CREATE TABLE "container_projects" (
     for_agent INTEGER NOT NULL DEFAULT 0 CHECK(for_agent IN (0,1)),
     reason TEXT,
     error TEXT
+);
+
+CREATE TABLE "agent_restarts" (
+    space_id TEXT PRIMARY KEY,
+    restart TEXT NOT NULL CHECK (json_valid(restart)),
+    asked_by TEXT NOT NULL,
+    recorded_at INTEGER NOT NULL,
+    generation TEXT NOT NULL,
+    execution TEXT NOT NULL,
+    begun INTEGER NOT NULL DEFAULT 0 CHECK(begun IN (0,1)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;

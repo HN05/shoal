@@ -39,7 +39,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 387;
+pub const SCHEMA_VERSION: i64 = 388;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -480,6 +480,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     (
         387,
         include_str!("migrations/0387_lease_acquirers.sql"),
+        None,
+    ),
+    (
+        388,
+        include_str!("migrations/0388_restart_askers.sql"),
         None,
     ),
 ];

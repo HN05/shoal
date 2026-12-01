@@ -94,7 +94,7 @@ pub fn put(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
         params![
             recorded.space_id,
             StoredRestart::column(&recorded.restart),
-            recorded.asked_by,
+            SpaceId::or_root(recorded.asked_by.as_ref()),
             UnixTime::now(),
             generation,
             recorded.execution,
@@ -236,13 +236,7 @@ pub fn find(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
 const COLUMNS: &str = "space_id,execution,restart,asked_by,begun";
 
 /// A row of [`COLUMNS`].
-type Row = (
-    SpaceId,
-    ExecutionId,
-    Json<RestartRecord>,
-    Option<SpaceId>,
-    bool,
-);
+type Row = (SpaceId, ExecutionId, Json<RestartRecord>, SpaceId, bool);
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     Ok((
@@ -259,7 +253,7 @@ fn recorded((space_id, execution, restart, asked_by, begun): Row) -> Result<Reco
         space_id,
         execution,
         restart: StoredRestart::restart(restart),
-        asked_by,
+        asked_by: asked_by.unless_root(),
         begun,
     })
 }
