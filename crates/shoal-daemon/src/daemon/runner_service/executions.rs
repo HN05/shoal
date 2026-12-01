@@ -159,6 +159,7 @@ impl Manager {
             .collect();
         let wrapper = crate::execution::Wrapper {
             env: &env,
+            job: true,
             ..Default::default()
         };
         let execution = crate::execution::launch_detached(

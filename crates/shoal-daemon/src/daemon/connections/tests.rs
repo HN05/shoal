@@ -104,6 +104,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         recover: false,
         source: None,
         reattach: true,
+        job: false,
         queue_entry: None,
         demo: None,
         origin: None,

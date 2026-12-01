@@ -42,14 +42,19 @@ pub(super) async fn launch(
     workspace: &Workspace,
     command: JobCommand,
 ) -> anyhow::Result<ExecutionId> {
+    let request = crate::daemon::executions::ExecutionRequest {
+        job: true,
+        ..Default::default()
+    };
     let started = manager
         .agents
-        .begin_execution(
+        .begin_execution_placed(
             manager,
-            workspace.id.as_str(),
+            &SpaceSelector::from(workspace.id.as_str()),
             None,
             ExecutionKind::Command,
             None,
+            request,
         )
         .await?;
     let id = started.plan.id.clone();
@@ -1215,6 +1220,24 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         .await
         .unwrap();
     assert!(!step.plan.reports_signals);
+    // Nor does a command the user runs there, which the runner did not
+    // launch.
+    let users = manager
+        .agents
+        .begin_execution(
+            &**manager,
+            claimed[0].workspace_id.as_str(),
+            None,
+            ExecutionKind::Command,
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(!users.plan.reports_signals);
+    (manager.agents)
+        .finish_execution(&**manager, users.plan.id, ExecutionKind::Command, Some(0))
+        .await
+        .unwrap();
     let step = Caller {
         execution: Some(ScopedExecution {
             id: step.plan.id.clone(),
@@ -1347,6 +1370,7 @@ async fn connect_runner(
             agent: None,
             recover: false,
             reattach,
+            job: true,
             queue_entry: None,
             demo: None,
             origin: None,

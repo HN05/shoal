@@ -42,6 +42,10 @@ pub enum ExecutionMethod {
         /// manual and unscoped.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<crate::launches::LaunchSource>,
+        /// It runs a CI job the daemon's runner claimed, whose wrapper
+        /// reports the signals that stop it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        job: bool,
         /// The wrapper keeps its command running when the daemon goes away
         /// and returns with [`Reattachment::Reattach`](super::Reattachment::Reattach).
         #[serde(default)]

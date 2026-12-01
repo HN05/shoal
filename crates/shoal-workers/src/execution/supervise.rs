@@ -314,7 +314,7 @@ async fn start_answer(link: &mut Link) -> Result<Control> {
 }
 
 fn report_detached_launch(plan: &ExecutionPlan, mode: &Mode, group: &ProcessGroup) -> Result<()> {
-    if let Mode::Detached { log } = mode {
+    if let Mode::Detached { log, .. } = mode {
         report_launch(&DetachedLaunch {
             execution_id: plan.id.clone(),
             pid: group.pid(),

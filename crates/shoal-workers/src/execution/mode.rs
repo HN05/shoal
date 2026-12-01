@@ -22,7 +22,8 @@ pub(super) enum Mode {
     },
     /// A caller-chosen command without a terminal: no stdin, output appended
     /// to `log`, and the launch reported on stdout for the spawning CLI.
-    Detached { log: PathBuf },
+    /// `job` says it runs a CI job the daemon's runner claimed.
+    Detached { log: PathBuf, job: bool },
     /// Merging, whose worker writes what it merged, or why it could not,
     /// to `result`; `options` say how it runs.
     Merge {
@@ -89,6 +90,11 @@ impl Mode {
     /// interrupts it.
     pub(super) fn records_stopped_command(&self) -> bool {
         matches!(self, Self::Command { record: true } | Self::Admitted { .. })
+    }
+
+    /// Whether it runs a CI job the daemon's runner claimed.
+    pub(super) fn runs_job(&self) -> bool {
+        matches!(self, Self::Detached { job: true, .. })
     }
 
     /// What made the restore this mode runs, if it says.

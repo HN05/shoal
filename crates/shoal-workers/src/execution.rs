@@ -136,9 +136,17 @@ pub async fn run_detached_wrapper(
     log: PathBuf,
     command: Vec<OsString>,
     agent: Option<TrackedAgent>,
+    job: bool,
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
-    run_tracked(paths, workspace, command, Mode::Detached { log }, agent).await
+    run_tracked(
+        paths,
+        workspace,
+        command,
+        Mode::Detached { log, job },
+        agent,
+    )
+    .await
 }
 
 /// A demo's wrapper, which records `launch` with its execution and restarts

@@ -41,6 +41,7 @@ pub async fn register(
         agent,
         recover,
         reattach,
+        job,
         queue_entry,
         demo,
         origin,
@@ -98,6 +99,7 @@ pub async fn register(
         }),
         merge,
         agent: tracks_agent,
+        job,
     };
     let begun = agents
         .begin_execution_placed(

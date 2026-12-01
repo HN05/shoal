@@ -264,7 +264,8 @@ fn detached_round_trips_literal_arguments_and_globals() {
         new_session: true,
     };
     for json in [false, true] {
-        for agent in [None, Some(&happy)] {
+        // A CI job's runner runs no agent.
+        for (agent, job) in [(None, true), (Some(&happy), false)] {
             let InternalCommand::Detached(DetachedArgs {
                 workspace,
                 log: parsed_log,
@@ -273,12 +274,14 @@ fn detached_round_trips_literal_arguments_and_globals() {
                 mode,
                 narrowing,
                 new_session,
+                job: parsed_job,
                 command: parsed_command,
             }) = parse(
                 Worker::Detached {
                     workspace: &SpaceId::from("workspace-id"),
                     log,
                     agent,
+                    job,
                     command: &command,
                 },
                 json,
@@ -288,6 +291,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
             };
             assert_eq!(workspace, "workspace-id");
             assert_eq!(parsed_log, log);
+            assert_eq!(parsed_job, job);
             assert_eq!(
                 parsed_agent.as_ref().map(|agent| agent.name()),
                 agent.map(|agent| agent.name.name())

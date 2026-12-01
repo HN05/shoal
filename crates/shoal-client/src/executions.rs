@@ -44,6 +44,7 @@ pub fn command_run(space: SpaceSelector) -> Prepared<std::convert::Infallible> {
         new_session: false,
         recover: false,
         source: None,
+        job: false,
         reattach: false,
         queue_entry: None,
         demo: None,

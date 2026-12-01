@@ -610,6 +610,7 @@ async fn exit_before_reporting(
             agent: Some(agent),
             recover: false,
             reattach: true,
+            job: false,
             caller: None,
             queue_entry: None,
             demo: None,

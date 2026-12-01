@@ -382,7 +382,7 @@ pub(super) fn spawn(
         process.env_remove(env::OUTPUT).envs(&launch.environment);
     }
     let (stdin, stdout, stderr) = match mode {
-        Mode::Detached { log } => {
+        Mode::Detached { log, .. } => {
             let file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

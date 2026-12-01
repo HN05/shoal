@@ -53,6 +53,8 @@ pub struct ExecutionContext {
     pub agent: Option<TrackedAgent>,
     pub recover: bool,
     pub reattach: bool,
+    /// It runs a CI job the daemon's runner claimed.
+    pub job: bool,
     /// The starting queue entry whose slot this agent takes over.
     pub queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
     /// The demo the command runs.

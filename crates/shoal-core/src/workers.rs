@@ -73,6 +73,8 @@ pub enum Worker<'a> {
         workspace: &'a SpaceId,
         log: &'a Path,
         agent: Option<&'a TrackedAgent>,
+        /// It runs a CI job the daemon's runner claimed.
+        job: bool,
         command: &'a [OsString],
     },
     /// A tool run through its secret launcher in `launchers`; the launcher
@@ -342,6 +344,7 @@ pub(crate) fn internal_command_for(
             workspace,
             log,
             agent,
+            job,
             command,
         } => {
             args.extend([
@@ -356,6 +359,9 @@ pub(crate) fn internal_command_for(
                 args.extend(["--mode".into(), agent.mode.as_str().into()]);
                 args.extend(narrowing_args(agent));
                 args.extend(new_session_arg(agent));
+            }
+            if job {
+                args.push("--job".into());
             }
             args.push("--".into());
             args.extend_from_slice(command);

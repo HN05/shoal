@@ -112,6 +112,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             mode,
             narrowing,
             new_session,
+            job,
             command,
         }) => {
             let agent = agent.map(|name| TrackedAgent {
@@ -127,6 +128,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 log,
                 command,
                 agent,
+                job,
             )
             .await
         }

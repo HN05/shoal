@@ -23,6 +23,7 @@ fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMeth
         recover: true,
         source,
         reattach: true,
+        job: false,
         queue_entry: None,
         demo: None,
         origin: None,

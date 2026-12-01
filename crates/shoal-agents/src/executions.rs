@@ -89,6 +89,9 @@ pub struct ExecutionRequest {
     pub merge: Option<crate::model::MergeOptions>,
     /// Whether it runs a tracked agent, as a chat's one execution does.
     pub agent: bool,
+    /// Whether it runs a CI job the daemon's runner claimed, as the
+    /// runner's wrapper says.
+    pub job: bool,
 }
 
 #[derive(Default)]
@@ -362,6 +365,7 @@ impl Agents {
             place,
             merge,
             agent,
+            job,
         } = request;
         // An agent's execution is its own, wherever the process that started
         // it runs.
@@ -419,7 +423,7 @@ impl Agents {
                 merge,
                 unmerge,
                 // Only the runner the daemon launched, not a step's command.
-                reports_signals: caller.is_none() && daemon.jobs().runs_job(&space_id).await,
+                reports_signals: job && daemon.jobs().runs_job(&space_id).await,
             },
             space: registered.space,
             stop: registered.stop,

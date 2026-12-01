@@ -119,6 +119,7 @@ async fn launch_session(
     let wrapper = execution::Wrapper {
         clear: not_inherited,
         env: &env,
+        job: false,
     };
     let launched = execution::launch_detached(
         caller.paths,

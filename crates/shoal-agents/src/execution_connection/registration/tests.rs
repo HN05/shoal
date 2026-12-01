@@ -16,6 +16,7 @@ fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> Execut
         agent: agent.map(shoal_protocol::executions::TrackedAgent::named),
         recover: true,
         reattach: true,
+        job: false,
         queue_entry: None,
         demo: None,
         origin: None,

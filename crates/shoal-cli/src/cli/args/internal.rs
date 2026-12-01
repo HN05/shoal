@@ -343,6 +343,9 @@ pub struct DetachedArgs {
     /// The agent begins a new session.
     #[arg(long)]
     pub new_session: bool,
+    /// It runs a CI job the daemon's runner claimed.
+    #[arg(long)]
+    pub job: bool,
     #[arg(last = true, required = true)]
     pub command: Vec<OsString>,
 }

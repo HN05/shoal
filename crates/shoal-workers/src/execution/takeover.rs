@@ -115,7 +115,7 @@ fn continue_with(
     handover: Handover<'_>,
 ) -> Result<std::io::Error> {
     let log = match mode {
-        Mode::Detached { log } => Some(log.as_path()),
+        Mode::Detached { log, .. } => Some(log.as_path()),
         _ => None,
     };
     let argv = internal_command(

@@ -373,6 +373,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         agent: None,
         recover: false,
         reattach: true,
+        job: false,
         caller: None,
         queue_entry: None,
         demo: Some(launch(Some(ECHO_VIEWER))),

@@ -47,6 +47,9 @@ pub async fn launch_detached(
 pub struct Wrapper<'a> {
     pub clear: &'a [&'a str],
     pub env: &'a [(&'a str, String)],
+    /// It runs a CI job the daemon's runner claimed, so it reports the
+    /// signals that stop the job.
+    pub job: bool,
 }
 
 /// A detached execution this process launched, whose wrapper it can still
@@ -139,6 +142,7 @@ impl DetachedCommand {
                 workspace: &space.id,
                 log: &log,
                 agent,
+                job: wrapper.job,
                 command: &command,
             },
         )?;
