@@ -213,7 +213,7 @@ impl Settings for Manager {
         &'a self,
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<crate::config::Effective>> {
-        Box::pin(self.repositories.repository_settings(id))
+        Box::pin(self.repositories.repository_settings_with_templates(id))
     }
 
     fn acts_on_global_config(&self) -> bool {

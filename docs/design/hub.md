@@ -802,7 +802,9 @@ its default agent, and its modes, each with its label, weight and the kind
 of space it starts. It lists the same for a launch outside a repository,
 under the global config. The machine works them out at each measurement, so
 an agent tool installed on the daemon's `PATH` or a mode added to a config
-shows in the next report. The hub matches agents and modes by name alone:
+shows in the next report. The report reads the settings as a launch does,
+with the mode and rule files beside the global config. The hub matches
+agents and modes by name alone:
 the machine that runs a start launches that name under its own definition.
 
 A machine's room is what its admission would start now: the heavy agents,

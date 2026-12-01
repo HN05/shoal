@@ -137,7 +137,8 @@ pub trait Agents: Send + Sync {
 /// The settings of the repositories launches start in.
 #[interface]
 pub trait Settings: Send + Sync {
-    /// The settings a launch in the repository `id` starts under.
+    /// The settings a launch in the repository `id` starts under, with the
+    /// mode and rule files beside the global config.
     fn repository_settings<'a>(
         &'a self,
         id: &'a RepositoryId,

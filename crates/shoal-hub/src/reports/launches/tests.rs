@@ -73,3 +73,18 @@ async fn a_machine_reports_the_modes_and_default_agent_of_each_repository() {
     assert_eq!(mode(&launchable.launches, "review"), None);
     assert_eq!(app.default_agent.as_deref(), Some("claude"));
 }
+
+#[tokio::test]
+async fn a_machine_reports_a_mode_only_a_global_mode_file_defines() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let review = "Review the change.\n";
+    shoal_core::test_support::write_beside_global_config(&hub.paths, "modes/review.md", review);
+    let daemon = StandIn::registering(Vec::new());
+    let launchable = (hub.launchable(&daemon, &mut Origins::default()))
+        .await
+        .unwrap();
+    let modes = &launchable.launches.modes;
+    let names: Vec<&str> = modes.iter().map(|mode| mode.name.as_str()).collect();
+    assert!(names.contains(&"review"), "{names:?}");
+}

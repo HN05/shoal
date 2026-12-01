@@ -47,7 +47,8 @@ impl Hub {
         daemon: &dyn Daemon,
         origins: &mut Origins,
     ) -> Result<Settings> {
-        let global = self.config.current().resolve(&Default::default())?;
+        let global = (self.config.current())
+            .resolve_with_template_files(&Default::default(), &self.paths)?;
         let mut repositories = Vec::new();
         for repository in daemon.registrations().repositories().await? {
             let Some(origin) = origins.of(&repository).await.origin else {
