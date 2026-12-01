@@ -39,6 +39,20 @@ async fn listed(fixture: &Fixture, workspace: &SpaceId) -> Running {
     demos.unwrap().into_iter().next().expect("the demo runs")
 }
 
+/// A loopback port bound by sockets that do not listen, so nothing else
+/// can listen there and connections to it are refused while they live.
+fn held_port() -> (u16, Vec<tokio::net::TcpSocket>) {
+    let v4 = tokio::net::TcpSocket::new_v4().unwrap();
+    v4.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let port = v4.local_addr().unwrap().port();
+    // Without IPv6, nothing listens on its loopback either.
+    let v6 = tokio::net::TcpSocket::new_v6().ok().filter(|v6| {
+        v6.bind((std::net::Ipv6Addr::LOCALHOST, port).into())
+            .is_ok()
+    });
+    (port, std::iter::once(v4).chain(v6).collect())
+}
+
 /// What the viewer on `port` writes to a connection.
 async fn read(port: u16) -> String {
     let mut connection = connect(port).await.expect("the viewer takes connections");
@@ -367,8 +381,11 @@ async fn a_viewer_port_another_process_listens_on_starts_no_viewer() {
 async fn a_viewer_that_exits_fails_the_open_with_what_it_printed() {
     let fixture = Fixture::new().await;
     let viewer = ["sh", "-c", "echo 'no device {udid}' >&2; exit 3"];
-    let (_, demo) = running(&fixture, Some(&viewer)).await;
-    let refused = open(&fixture, &demo).await.err().unwrap();
+    let workspace = fixture.workspace("tried").await;
+    let demo = fixture.demo(&workspace.id, launch(Some(&viewer))).await;
+    let (port, _held) = held_port();
+    fixture.reserved(&demo.launch.name, port);
+    let refused = open(&fixture, &demo).await.expect_err("the viewer exited");
     assert_eq!(Reason::of(&refused), Some(Reason::NotReady));
     assert!(
         refused.to_string().contains("no device UDID-1"),

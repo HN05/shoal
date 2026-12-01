@@ -97,6 +97,11 @@ impl Fixture {
             .expect("the demo runs")
     }
 
+    /// Reserve `port` under `name`, as a port the test holds.
+    pub(crate) fn reserved(&self, name: &str, port: u16) {
+        (self.recorded.0.ports.lock().unwrap()).insert(name.to_owned(), port);
+    }
+
     /// Say that `execution` is completing, as its wrapper's end does.
     pub(crate) fn complete(&self, execution: &ExecutionId) {
         (self.recorded.0.completing.lock().unwrap()).insert(execution.clone());
