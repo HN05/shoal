@@ -43,9 +43,10 @@ impl Reviews {
         self.ended.send_modify(|ended| *ended += 1);
     }
 
-    /// Record that the reviewer ran for the post `awaited`, so it does not
-    /// run for it again. An answer still waiting for admission has not
-    /// run, so a restart meanwhile leaves the post to answer.
+    /// Record that the reviewer ran for the post `awaited`, or that a
+    /// removal stopped its answer, so it does not run for it again. An
+    /// answer still waiting for admission has not run, so a restart
+    /// meanwhile leaves the post to answer.
     async fn ran_for(&self, awaited: AwaitedPost) {
         let recorded = (self.store).write(move |tx| answered::record(tx, awaited));
         if let Err(error) = recorded.await {
@@ -118,6 +119,9 @@ impl Reviews {
         self.answering.lock().unwrap().insert(awaited, run);
         let admitted = self.await_admission(daemon, review.id, &workspace, &cancel, &mut cancelled);
         let Some(admission) = admitted.await? else {
+            // Only a removal cancels an answer before its admission: one
+            // started again would hold the removal up.
+            self.ran_for(awaited).await;
             return Ok(None);
         };
         // The holder may have resolved the thread or posted again while the

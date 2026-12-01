@@ -672,6 +672,35 @@ async fn an_answer_waiting_for_admission_is_asked_for_again_after_a_restart() {
 }
 
 #[tokio::test]
+async fn an_answer_a_removal_stopped_before_admission_is_not_asked_for_again() {
+    let script = "case \"$1\" in *'post your reply once'*) ;;\n*) {write};; esac";
+    let fixture = fixture(&[("fake", script)], "agent = 'fake'").await;
+    let thread = fixture.review().await.threads.remove(0);
+    let mut admissions = fixture.recorded.admissions.subscribe();
+    let asked = admissions.borrow().len();
+    fixture
+        .recorded
+        .holding
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    fixture.records.post_as_holder(thread.number, "Really?");
+    fixture.reviews.answer_posts();
+    admissions
+        .wait_for(|admissions| admissions.len() > asked)
+        .await
+        .unwrap();
+    let mut ended = fixture.reviews.ends();
+    let stopped = fixture.reviews.stop_answers(|_| true);
+    assert_eq!(stopped.len(), 1);
+    ended.changed().await.unwrap();
+    let records = fixture.records.clone();
+    let pending = (fixture.reviews.store)
+        .write(move |tx| crate::answer::answered::pending(tx, &*records))
+        .await
+        .unwrap();
+    assert_eq!(pending, Vec::new());
+}
+
+#[tokio::test]
 async fn an_answer_that_cannot_be_posted_is_not_asked_for_again_after_a_restart() {
     // Asked to answer, it exits without posting; else it reviews.
     let script = "case \"$1\" in *'post your reply once'*) ;;\n*) {write};; esac";
