@@ -468,8 +468,9 @@ pub trait Queue: Send + Sync {
     -> BoxFuture<'a, Result<Option<Readiness>>>;
 
     /// Lets the launch that waits for a machine to claim the pooled start of
-    /// `space` go, as once this machine claimed it.
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+    /// `space` go as the queue admits it, as a start the hub's pool does not
+    /// keep goes on here.
+    fn start_unplaced<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
     /// Waits for the space's preparation when it awaits one, and links `pr`
     /// once `blockers` are done and the agent starts.

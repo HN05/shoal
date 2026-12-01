@@ -44,6 +44,7 @@ async fn outside(
     parent: Option<&SpaceId>,
 ) -> (Space, ProcessGroup) {
     let new = NewChat {
+        pooled: None,
         disposable: false,
         priority: None,
         narrowing: Default::default(),

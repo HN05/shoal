@@ -86,6 +86,7 @@ pub async fn chat(
     parent: Option<&SpaceId>,
 ) -> crate::model::Space {
     let new = crate::daemon::chats::NewChat {
+        pooled: None,
         disposable: false,
         priority: None,
         name: name.into(),

@@ -519,6 +519,7 @@ impl StandIn {
         let new = crate::chats::NewChat {
             priority: None,
             disposable,
+            pooled: None,
             name: name.into(),
             agent: "claude".into(),
             mode,
@@ -635,6 +636,7 @@ impl StandIn {
         let new = crate::chats::NewChat {
             priority: None,
             disposable: false,
+            pooled: None,
             name: name.into(),
             agent: "claude".into(),
             mode: crate::model::chat_mode(),

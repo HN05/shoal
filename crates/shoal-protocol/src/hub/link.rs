@@ -525,6 +525,10 @@ pub enum Call {
     /// its holder cancelled or removed it before a claim. Answered with
     /// [`Reply::Delivered`].
     Unpool { space: SpaceId },
+    /// Withdraw the task of `space`, which the calling machine holds and
+    /// removed, or whose launch it cancelled, after another machine claimed
+    /// it, which then ends it there. Answered with [`Reply::Delivered`].
+    Withdraw { space: SpaceId },
     /// Every pooled task, claimed or not. Answered with [`Reply::Pool`].
     PoolEntries,
     /// A machine's claim of `space`, which it imports, so that its report
@@ -663,6 +667,7 @@ impl Call {
             | Self::ClaimTask { space }
             | Self::Unclaim { space }
             | Self::Unpool { space }
+            | Self::Withdraw { space }
             | Self::Settle { space, .. } => Some(space.clone()),
             Self::Pool { task } => Some(task.space.clone()),
             Self::Forward { request, .. }

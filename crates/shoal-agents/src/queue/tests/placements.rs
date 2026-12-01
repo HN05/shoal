@@ -35,7 +35,11 @@ async fn a_pooled_start_waits_for_a_claim_and_its_release_lets_it_go_at_once() {
         matches!(readiness.await.unwrap(), Some(Readiness::Waiting(_))),
         "the preparation waits for the claim too"
     );
-    fixture.agents.release_placement(&child.id).await.unwrap();
+    fixture
+        .agents
+        .release_placement(&child.id, true)
+        .await
+        .unwrap();
     assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Preparing));
     let id = entry.id.clone();
     let at_once: bool = (fixture.agents.store)
@@ -63,4 +67,21 @@ async fn a_space_without_its_launch_has_started_and_none_stands_without_the_spac
     assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Started));
     let gone = SpaceId::from("gone".to_owned());
     assert_eq!(fixture.agents.pooled_start(&gone).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_pooled_chats_launch_waits_for_a_claim_too() {
+    let fixture = Fixture::new().await;
+    let chat = fixture.stopped_chat("talk", "chat", None).await;
+    let launch = QueuedLaunch {
+        pooled: Some(PooledRole::Waits),
+        ..QueuedLaunch::new("claude".parse().unwrap())
+    };
+    let space = fixture.space(&chat);
+    (fixture.agents)
+        .queue_start_agent(&*fixture.daemon, (&space, false), launch, (None, Vec::new()))
+        .await
+        .unwrap();
+    let stands = fixture.agents.pooled_start(&chat).await.unwrap();
+    assert_eq!(stands, Some(PooledStart::Waits));
 }

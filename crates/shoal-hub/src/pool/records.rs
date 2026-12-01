@@ -42,8 +42,8 @@ pub(super) fn put(
 /// wrote is left out, as the hub's other kept messages are.
 pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
     let mut statement = tx.prepare(
-        "SELECT holder, pooled_at, claimed_by, claimed_at, task, space_id FROM hub_pool
-            ORDER BY pooled_at, space_id",
+        "SELECT holder, pooled_at, claimed_by, claimed_at, task, space_id, withdrawn
+         FROM hub_pool ORDER BY pooled_at, space_id",
     )?;
     let rows = statement.query_map([], entry)?;
     let mut entries = Vec::new();
@@ -63,7 +63,7 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<ReadEntry> {
     let claimed_by: Option<MemberId> = row.get(2)?;
     let claimed_at: Option<UnixTime> = row.get(3)?;
     let kept: Json<KeptMessage> = row.get(4)?;
-    let (holder, pooled_at) = (row.get(0)?, row.get(1)?);
+    let (holder, pooled_at, withdrawn) = (row.get(0)?, row.get(1)?, row.get(6)?);
     let read = kept_messages::read::<PooledTask>(kept).map(|task| PoolEntry {
         task,
         holder,
@@ -71,6 +71,7 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<ReadEntry> {
         claim: claimed_by
             .zip(claimed_at)
             .map(|(machine, at)| Claim { machine, at }),
+        withdrawn,
     });
     Ok((row.get(5)?, read))
 }
@@ -122,6 +123,17 @@ pub(super) fn unpool(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> Res
         "DELETE FROM hub_pool WHERE space_id=?1
             AND (claimed_by=?2 OR (claimed_by IS NULL AND holder=?2))",
         params![space, machine],
+    )?;
+    Ok(())
+}
+
+/// Mark the task of `space` that `holder` holds withdrawn, while another
+/// machine claims it.
+pub(super) fn withdraw(tx: &Write<'_>, space: &SpaceId, holder: &MemberId) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_pool SET withdrawn=1
+         WHERE space_id=?1 AND holder=?2 AND claimed_by IS NOT NULL AND claimed_by IS NOT ?2",
+        params![space, holder],
     )?;
     Ok(())
 }

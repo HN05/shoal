@@ -148,6 +148,10 @@ impl Spaces for Manager {
         Box::pin(self.spaces.space_priority(id))
     }
 
+    fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>> {
+        Box::pin(self.spaces.priority_set_on(id))
+    }
+
     fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Box::pin(async move {
             let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
@@ -460,12 +464,23 @@ impl shoal_hub::daemon::Queue for Manager {
                     Here::Waits => PooledStart::Waits,
                     Here::Preparing => PooledStart::Preparing,
                     Here::Started => PooledStart::Started,
+                    Here::Removed => PooledStart::Removed,
                 }))
         })
     }
 
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.agents.release_placement(space))
+    fn release_placement<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        admitted: bool,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.release_placement(space, admitted))
+    }
+
+    fn placeholders(
+        &self,
+    ) -> BoxFuture<'_, Result<Vec<(SpaceId, shoal_protocol::time::UnixTime)>>> {
+        Box::pin(self.agents.placeholders())
     }
 }
 

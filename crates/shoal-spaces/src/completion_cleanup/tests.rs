@@ -734,6 +734,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
     let mut chats = Vec::new();
     for name in ["sub", "nested"] {
         let start = crate::chats::NewChat {
+            pooled: None,
             priority: None,
             disposable: false,
             narrowing: Default::default(),

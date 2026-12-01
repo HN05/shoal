@@ -73,8 +73,9 @@ impl Spaces {
 
     /// Keep the start of `plan`, which `launched` recorded here waiting, in
     /// the hub's pool for `caller`, which `launched` then reports. Where the
-    /// hub does not take it, the start goes on here, as with no hub, and says
-    /// why.
+    /// call never reached the hub, the start goes on here, as with no hub,
+    /// and says why. Where the hub may have kept it, the start waits, and
+    /// goes on here once the pool turns out not to list it.
     pub(super) async fn pool_recorded(
         &self,
         daemon: &dyn Daemon,
@@ -108,17 +109,28 @@ impl Spaces {
             };
             daemon.machines().pool_task(task).await
         };
-        let Err(error) = pooled.await else {
-            launched.unplaced = true;
-            return;
+        let error = match pooled.await {
+            Ok(()) => {
+                launched.unplaced = true;
+                return;
+            }
+            Err(error) => error,
         };
+        if !daemon.relay().never_sent(&error) {
+            let warning = format!(
+                "the hub did not confirm it keeps the start for a machine to claim, so it starts on this machine unless the hub lists it within a minute: {error:#}"
+            );
+            log!("{warning}");
+            launched.unplaced = true;
+            return launched.warnings.push(warning);
+        }
         launched.placement = None;
         let warning = format!(
             "the hub did not keep the start for a machine to claim, so it starts on this machine: {error:#}"
         );
         log!("{warning}");
         launched.warnings.push(warning);
-        if let Err(error) = daemon.queue().release_placement(&space.id).await {
+        if let Err(error) = daemon.queue().start_unplaced(&space.id).await {
             log!("space {} still waits for a machine: {error:#}", space.id);
         }
     }

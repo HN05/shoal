@@ -123,12 +123,17 @@ impl Spaces {
             parent,
             priority,
             disposable,
+            pooled,
         } = new;
         let home = self.reserve_chat_home(daemon, repository).await?;
         let started_at = crate::time::UnixTime::now();
+        let (id, number) = match pooled {
+            Some(pooled) => (pooled.id, pooled.number),
+            None => (SpaceId::generate(), SpaceNumber::default()),
+        };
         let chat = Space {
-            id: SpaceId::generate(),
-            number: SpaceNumber::default(),
+            id,
+            number,
             repository_id: (home.repository.as_ref()).map(|repository| repository.id.clone()),
             name,
             mode: Some(mode),
@@ -417,6 +422,8 @@ pub struct NewChat {
     pub priority: Option<shoal_schedule::priority::Priority>,
     /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,
+    /// The space of a pooled start, whose ID and number it takes.
+    pub pooled: Option<shoal_protocol::launches::PooledSpace>,
 }
 
 struct ChatHome {

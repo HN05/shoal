@@ -44,6 +44,7 @@ fn entry(space: &str, holder: &str, claimer: Option<&str>) -> PoolEntry {
             machine: member(machine),
             at: UnixTime::from_seconds(1),
         }),
+        withdrawn: false,
     }
 }
 

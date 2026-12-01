@@ -13,6 +13,7 @@ pub mod waiting;
 pub use agent::Preparing;
 pub use home::{Child, Home, Opening, Recorded};
 pub use link::StartIssue;
+use shoal_protocol::launches::PooledSpace;
 pub use waiting::note_stopped;
 
 use crate::Spaces;
@@ -53,6 +54,9 @@ pub struct NewSpace {
     pub priority: Option<Priority>,
     /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,
+    /// The space of a pooled start, which every machine that records the
+    /// start records under its ID and number.
+    pub pooled: Option<PooledSpace>,
 }
 
 /// As the start left it, with its agent's queue entry, what linking its
@@ -227,6 +231,7 @@ impl Spaces {
             parent: opening.parent.take(),
             priority: opening.new.options.priority,
             disposable: opening.new.options.disposable,
+            pooled: None,
         };
         let home = Home::Opening(repository, Box::new(opening));
         let start = SpaceStart {
@@ -260,6 +265,7 @@ impl Spaces {
             parent: Some(parent.id),
             priority: child.options.priority,
             disposable: child.options.disposable,
+            pooled: None,
         };
         let start = SpaceStart {
             home: Home::Child(repo.id, child),

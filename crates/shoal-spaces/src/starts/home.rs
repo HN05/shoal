@@ -204,6 +204,9 @@ impl Spaces {
         match home {
             Home::Opening(repository, mut opening) => {
                 opening.new.options.name = new.name;
+                if let Some(pooled) = new.pooled {
+                    (opening.new.id, opening.new.number) = (Some(pooled.id), Some(pooled.number));
+                }
                 let opened = self.open_for_start(daemon, repository, *opening, new.parent, caller);
                 Ok(opened.await?.into())
             }
@@ -232,6 +235,7 @@ impl Spaces {
             name,
             parent,
             disposable,
+            pooled,
             ..
         }: NewSpace,
         agent: Option<&QueuedLaunch>,
@@ -251,6 +255,7 @@ impl Spaces {
             parent,
             priority: None,
             disposable,
+            pooled,
         };
         let (repository, workspace) = match home {
             Home::Worktree(workspace) => (None, Some(workspace)),

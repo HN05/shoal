@@ -450,6 +450,7 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
     let mut chats = Vec::new();
     for (name, below) in [("below", true), ("removing", true), ("beside", false)] {
         let new = crate::daemon::chats::NewChat {
+            pooled: None,
             disposable: false,
             priority: None,
             narrowing: Default::default(),

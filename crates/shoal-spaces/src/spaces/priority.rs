@@ -14,14 +14,18 @@ use shoal_schedule::priority::Priority;
 
 /// The one set on it, else the default.
 pub fn current(db: &Connection, id: &SpaceId) -> Result<Priority> {
-    let set: Option<Priority> = db
+    Ok(set_on(db, id)?.unwrap_or_default())
+}
+
+/// The one set on it, none where it has none of its own.
+pub fn set_on(db: &Connection, id: &SpaceId) -> Result<Option<Priority>> {
+    Ok(db
         .query_row(
             "SELECT priority FROM space_priority WHERE space_id=?1",
             [id],
             |row| row.get(0),
         )
-        .optional()?;
-    Ok(set.unwrap_or_default())
+        .optional()?)
 }
 
 pub fn set(db: &Write<'_>, id: &SpaceId, priority: Priority) -> Result<()> {
@@ -54,6 +58,12 @@ impl Spaces {
     pub async fn space_priority(&self, id: &SpaceId) -> Result<Priority> {
         let id = id.clone();
         self.store.read(move |tx| current(tx, &id)).await
+    }
+
+    /// The priority set on the space, none where it has none of its own.
+    pub async fn priority_set_on(&self, id: &SpaceId) -> Result<Option<Priority>> {
+        let id = id.clone();
+        self.store.read(move |tx| set_on(tx, &id)).await
     }
 
     /// What `priority` asks, or with none the default. A caller whose scope

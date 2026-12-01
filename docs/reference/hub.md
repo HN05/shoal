@@ -679,8 +679,8 @@ offline since its last report.
 
 A heavy start without `--now` or `--focus` waits at the hub, unplaced, when
 no connected machine it may go to by rule 1 would start it now. Your machine
-records its space as `preparing`, with its number, name, parent and links,
-and without a worktree. `shoal list` and `shoal status` show it blocked by
+records its space, with its number, name, parent and links: a workspace as
+`preparing`, without a worktree. `shoal list` and `shoal status` show it blocked by
 `placement`, and `shoal queue` lists its launch there. `shoal status`, `rm`,
 `priority` and `queue cancel` act on it as on any waiting launch. `shoal
 start` reports that it waits and returns, as a queued background start does.
@@ -688,6 +688,9 @@ start` reports that it waits and returns, as a queued background start does.
 
 A start stays out of the pool, and goes where placement puts it, when its
 base only your machine has, as for unpushed commits.
+
+When the hub does not confirm that it keeps the start, your machine starts
+it once the pool has not listed it for a minute.
 
 The pool survives a restart of the hub. Each machine looks at it every few
 seconds. A machine whose admission would start a heavy agent beside the heavy

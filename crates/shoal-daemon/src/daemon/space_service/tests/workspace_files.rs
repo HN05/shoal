@@ -643,6 +643,7 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
 async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
     let (temp, manager) = manager().await;
     let new = crate::daemon::chats::NewChat {
+        pooled: None,
         disposable: false,
         priority: None,
         narrowing: Default::default(),
@@ -731,6 +732,7 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
 async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_in() {
     let (temp, manager) = manager().await;
     let new = crate::daemon::chats::NewChat {
+        pooled: None,
         disposable: false,
         priority: None,
         narrowing: Default::default(),

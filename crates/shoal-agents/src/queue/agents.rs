@@ -63,7 +63,7 @@ impl Agents {
         (pr, blockers): (Option<ItemInput>, Vec<Blocker>),
     ) -> Result<QueueAdmission> {
         let awaits = match (awaits_preparation, launch.pooled) {
-            (true, Some(PooledRole::Waits)) => Awaits::Claim,
+            (_, Some(PooledRole::Waits)) => Awaits::Claim,
             // The claim admitted it.
             (true, Some(PooledRole::Claimed)) => Awaits::Preparation { at_once: true },
             (true, None) => Awaits::Preparation {

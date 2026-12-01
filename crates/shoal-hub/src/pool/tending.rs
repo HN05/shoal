@@ -8,14 +8,16 @@ use shoal_protocol::hub::pool::{Claimable, PoolEntry};
 use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
-use crate::daemon::PooledStart;
+use crate::{daemon::PooledStart, time::UnixTime};
 
 /// What a machine does about one pooled task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tending {
     /// Take it out of the pool: its agent started here, or its space went.
     Unpool,
-    /// Return its claim to the pool: this machine admits no new work.
+    /// Return its claim to the pool, holding it waiting here: this machine
+    /// admits no new work, or never recorded the start it claimed, as after
+    /// a crash.
     Unclaim,
     /// Remove this machine's record of it, which another machine claimed
     /// and records again.
@@ -23,14 +25,20 @@ pub(super) enum Tending {
     /// Remove what this machine made of it and record it waiting again: the
     /// hub returned its claim, as once the machine announced a sleep.
     Rewait,
-    /// Keep it in the pool at the priority its space has here now.
+    /// Keep it in the pool at the priority set on its space here now.
     Reprioritize(Priority),
+    /// Tell the hub that this machine, its holder, removed it or cancelled
+    /// its launch after another machine claimed it.
+    Withdraw,
+    /// End the copy this machine claimed, which its holder withdrew, and
+    /// take it out of the pool.
+    End,
     Nothing,
 }
 
-/// What `me` does about `entry`, whose space this machine holds as `here`
-/// at `priority`, none without it; `admits` says whether it admits new
-/// work.
+/// What `me` does about `entry`, whose space this machine holds as `here`,
+/// none without it or its removal record, with `priority` set on it, if
+/// any; `admits` says whether it admits new work.
 pub(super) fn tend(
     entry: &PoolEntry,
     me: &MemberId,
@@ -38,21 +46,59 @@ pub(super) fn tend(
     admits: bool,
 ) -> Tending {
     let claimer = entry.claim.as_ref().map(|claim| &claim.machine);
-    let mine = claimer == Some(me);
-    let holds = claimer.is_none() && &entry.holder == me;
-    match (mine, here) {
-        (true, None | Some(PooledStart::Started)) => Tending::Unpool,
-        (true, Some(_)) if !admits => Tending::Unclaim,
-        (true, Some(_)) => Tending::Nothing,
-        // The holder's record stands in for the start until a claim.
-        (false, None | Some(PooledStart::Started)) if holds => Tending::Unpool,
-        (false, Some(PooledStart::Preparing)) if holds => Tending::Rewait,
-        (false, Some(PooledStart::Waits)) if holds && priority != entry.task.priority => {
-            priority.map_or(Tending::Nothing, Tending::Reprioritize)
-        }
-        (false, Some(_)) if claimer.is_some() => Tending::Retire,
-        (false, _) => Tending::Nothing,
+    if claimer == Some(me) {
+        return claimed(entry, here, admits);
     }
+    let holds = &entry.holder == me;
+    match (claimer, here) {
+        // The holder's record stands in for the start until a claim.
+        (None, None | Some(PooledStart::Started | PooledStart::Removed)) if holds => {
+            Tending::Unpool
+        }
+        (None, Some(PooledStart::Preparing)) if holds => Tending::Rewait,
+        (None, Some(PooledStart::Waits)) if holds => match priority {
+            Some(set) if priority != entry.task.priority => Tending::Reprioritize(set),
+            _ => Tending::Nothing,
+        },
+        (Some(_), Some(PooledStart::Started | PooledStart::Removed))
+            if holds && !entry.withdrawn =>
+        {
+            Tending::Withdraw
+        }
+        (Some(_), Some(PooledStart::Waits | PooledStart::Preparing)) => Tending::Retire,
+        _ => Tending::Nothing,
+    }
+}
+
+/// What the machine that claimed `entry` does about it, by where its start
+/// stands there.
+fn claimed(entry: &PoolEntry, here: Option<PooledStart>, admits: bool) -> Tending {
+    match here {
+        _ if entry.withdrawn => Tending::End,
+        Some(PooledStart::Started | PooledStart::Removed) => Tending::Unpool,
+        None => Tending::Unclaim,
+        Some(_) if !admits => Tending::Unclaim,
+        Some(_) => Tending::Nothing,
+    }
+}
+
+/// How long a launch may wait for a claim while the pool does not list its
+/// start, as when the hub never kept it, before it goes on here.
+pub(super) const UNLISTED_FOR: Duration = Duration::from_secs(60);
+
+/// The spaces among `placeholders`, each with when its launch was queued,
+/// whose start the pool's `entries` have not listed for [`UNLISTED_FOR`]
+/// by `now`.
+pub(super) fn unlisted(
+    placeholders: &[(SpaceId, UnixTime)],
+    entries: &[PoolEntry],
+    now: UnixTime,
+) -> Vec<SpaceId> {
+    let listed = |space: &SpaceId| entries.iter().any(|entry| &entry.task.space == space);
+    (placeholders.iter())
+        .filter(|(space, queued)| !listed(space) && *queued + UNLISTED_FOR <= now)
+        .map(|(space, _)| space.clone())
+        .collect()
 }
 
 /// Whether a machine of `room` claims a heavy start: it admits new work,

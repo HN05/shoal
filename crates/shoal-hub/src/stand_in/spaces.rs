@@ -34,6 +34,10 @@ impl Spaces for NoSpaces {
         Absent.priority(id)
     }
 
+    fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>> {
+        Absent.priority_set_on(id)
+    }
+
     fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
         Absent.coordinator(id)
     }

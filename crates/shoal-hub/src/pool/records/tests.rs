@@ -9,7 +9,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::snapshot::{Lifetime, Request};
 
-use super::{claim, entries, forget, put, unclaim, unpool};
+use super::{claim, entries, forget, put, unclaim, unpool, withdraw};
 use crate::time::UnixTime;
 
 fn database() -> Connection {
@@ -187,4 +187,20 @@ fn a_revoked_claimer_leaves_its_tasks_unclaimed() {
     forget(&tx, &member("server")).unwrap();
     tx.commit().unwrap();
     assert_eq!(claimed_by(&db), None);
+}
+
+#[test]
+fn only_the_holder_withdraws_a_task_another_machine_claimed() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let pooled_at = UnixTime::from_seconds(20);
+    put(&tx, &member("laptop"), &task(None), pooled_at).unwrap();
+    // Unclaimed, there is nothing to withdraw.
+    withdraw(&tx, &space(), &member("laptop")).unwrap();
+    assert!(!entries(&tx).unwrap()[0].withdrawn);
+    claim(&tx, &space(), &member("server"), UnixTime::from_seconds(30)).unwrap();
+    withdraw(&tx, &space(), &member("desk")).unwrap();
+    assert!(!entries(&tx).unwrap()[0].withdrawn);
+    withdraw(&tx, &space(), &member("laptop")).unwrap();
+    assert!(entries(&tx).unwrap()[0].withdrawn);
 }

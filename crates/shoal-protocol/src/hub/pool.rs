@@ -36,6 +36,18 @@ pub struct PooledTask {
     pub work: PooledWork,
 }
 
+impl PooledTask {
+    /// This task at `priority`, which ranks it in the pool and which its
+    /// start gives the space it records.
+    pub fn at_priority(mut self, priority: Priority) -> Self {
+        self.priority = Some(priority);
+        match &mut self.work {
+            PooledWork::Start { launch, .. } => launch.priority = Some(priority),
+        }
+        self
+    }
+}
+
 /// What a pooled task does on the machine that claims it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -59,6 +71,10 @@ pub struct PoolEntry {
     pub pooled_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claim: Option<Claim>,
+    /// Whether its holder removed it, or cancelled its launch, after
+    /// another machine claimed it, which that machine then ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
 }
 
 /// The claim of a pooled task by the machine that prepares it.

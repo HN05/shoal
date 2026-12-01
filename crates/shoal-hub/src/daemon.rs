@@ -83,6 +83,9 @@ pub trait Spaces: Send + Sync {
 
     fn priority<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Priority>>;
 
+    /// The priority set on the space, none where it has none of its own.
+    fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>>;
+
     /// The nearest space above the space `id` here with an agent running.
     fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
 
@@ -411,8 +414,17 @@ pub trait Queue: Send + Sync {
     -> BoxFuture<'a, Result<Option<PooledStart>>>;
 
     /// Let the launch that waits for a claim of the pooled start of `space`
-    /// go, as once this machine claimed it.
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+    /// go: at once where this machine's claim `admitted` it, and else as
+    /// the queue admits it.
+    fn release_placement<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        admitted: bool,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// The spaces whose launch waits for a claim of their pooled start,
+    /// each with when the launch was queued.
+    fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, crate::time::UnixTime)>>>;
 }
 
 /// Where the pooled start of a space stands on this machine.
@@ -425,6 +437,9 @@ pub enum PooledStart {
     /// The space is here without its launch: its agent started, or a cancel
     /// took the launch.
     Started,
+    /// The space is gone, and its removal record stays here: someone
+    /// removed it.
+    Removed,
 }
 
 /// Rerunning the CI jobs that machines asleep or shut down cut off.

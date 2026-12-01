@@ -6,7 +6,10 @@ use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::{Capacity, Demand};
 
-use crate::daemon::{PooledStart, Queue};
+use crate::{
+    daemon::{PooledStart, Queue},
+    time::UnixTime,
+};
 
 /// The queue has no room and no repository asks anything of it.
 pub(super) struct Idle;
@@ -24,7 +27,11 @@ impl Queue for Idle {
         Box::pin(async { Ok(None) })
     }
 
-    fn release_placement<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn release_placement<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
+    }
+
+    fn placeholders(&self) -> BoxFuture<'_, Result<Vec<(SpaceId, UnixTime)>>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 }

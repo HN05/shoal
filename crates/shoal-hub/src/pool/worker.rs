@@ -20,6 +20,7 @@ use crate::{
     Hub,
     daemon::{Daemon, PooledStart},
     log,
+    time::UnixTime,
 };
 
 /// When this machine first could claim each task it may claim now, which
@@ -57,10 +58,12 @@ impl Hub {
             return Ok(());
         };
         let room = daemon.queue().queue_room().await?;
-        for entry in self.pool_entries(&**daemon).await? {
-            self.tend_entry(daemon, &this.id, &entry, tending::admits(&room))
+        let entries = self.pool_entries(&**daemon).await?;
+        for entry in &entries {
+            self.tend_entry(daemon, &this.id, entry, tending::admits(&room))
                 .await;
         }
+        self.start_unlisted(&**daemon, &entries).await?;
         if !tending::has_room(&room) {
             seen.clear();
             return Ok(());
@@ -81,7 +84,7 @@ impl Hub {
         let tended = async {
             let here = daemon.queue().pooled_start(space).await?;
             let priority = match here {
-                Some(_) => Some(daemon.spaces().priority(space).await?),
+                Some(_) => daemon.spaces().priority_set_on(space).await?,
                 None => None,
             };
             let tending = tending::tend(entry, me, (here, priority), admits);
@@ -90,6 +93,18 @@ impl Hub {
         if let Err(error) = tended.await {
             log!("hub: could not tend the pooled start of space {space}: {error:#}");
         }
+    }
+
+    /// Let each launch here that waits for a claim of a start the pool's
+    /// `entries` have long not listed go on here, as a start the hub never
+    /// kept, or forgot, does.
+    async fn start_unlisted(&self, daemon: &dyn Daemon, entries: &[PoolEntry]) -> Result<()> {
+        let placeholders = daemon.queue().placeholders().await?;
+        for space in tending::unlisted(&placeholders, entries, UnixTime::now()) {
+            log!("hub: the pool does not list the start of space {space}, so it goes on here");
+            daemon.queue().release_placement(&space, false).await?;
+        }
+        Ok(())
     }
 
     /// Claim the task this machine, `me`, may claim now, if any, once its
@@ -127,11 +142,13 @@ impl Hub {
             Tending::Unclaim => self.give_back(daemon, &entry.task).await,
             Tending::Retire => self.retire_waiting(&**daemon, space).await,
             Tending::Rewait => self.wait_again(daemon, &entry.task).await,
+            Tending::Withdraw => self.withdraw(&**daemon, space).await,
+            Tending::End => {
+                self.retire_waiting(&**daemon, space).await?;
+                self.unpool(&**daemon, space).await
+            }
             Tending::Reprioritize(priority) => {
-                let task = PooledTask {
-                    priority: Some(priority),
-                    ..entry.task.clone()
-                };
+                let task = entry.task.clone().at_priority(priority);
                 self.pool_task(&**daemon, task).await
             }
             Tending::Nothing => Ok(()),
@@ -152,7 +169,7 @@ impl Hub {
         };
         log!("hub: machine {me} claimed the pooled start of space {space}");
         let started = match daemon.queue().pooled_start(space).await? {
-            Some(PooledStart::Waits) => daemon.queue().release_placement(space).await,
+            Some(PooledStart::Waits) => daemon.queue().release_placement(space, true).await,
             _ => self.run_pooled(daemon, task, PooledRole::Claimed).await,
         };
         if let Err(error) = started {

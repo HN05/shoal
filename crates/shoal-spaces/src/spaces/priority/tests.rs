@@ -40,6 +40,7 @@ async fn a_workspace_at_a_commit_records_the_priority_it_is_given() {
 async fn a_chat_started_with_a_priority_records_it() {
     let manager = Fixture::new().await;
     let new = crate::chats::NewChat {
+        pooled: None,
         priority: Some(Priority::URGENT),
         disposable: false,
         name: "urgent".into(),

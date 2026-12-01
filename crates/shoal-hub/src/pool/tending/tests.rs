@@ -14,7 +14,7 @@ use shoal_schedule::{
 };
 use tokio::time::Instant;
 
-use super::{Tending, has_room, next_claim, tend};
+use super::{Tending, UNLISTED_FOR, has_room, next_claim, tend, unlisted};
 use crate::{daemon::PooledStart, time::UnixTime};
 
 fn member(id: &str) -> MemberId {
@@ -54,6 +54,7 @@ fn entry(holder: &str, claimer: Option<&str>) -> PoolEntry {
             machine: member(machine),
             at: UnixTime::from_seconds(1),
         }),
+        withdrawn: false,
     }
 }
 
@@ -185,4 +186,61 @@ fn a_claim_waits_out_its_delay_from_when_the_machine_first_saw_it() {
     assert!(next_claim(&tasks, &seen, now).is_none());
     let later = now + Duration::from_secs(15);
     assert!(next_claim(&tasks, &seen, later).is_some());
+}
+
+#[test]
+fn a_claimer_that_never_recorded_its_start_gives_it_back() {
+    let claimed = entry("laptop", Some("server"));
+    assert_eq!(
+        tend(&claimed, &member("server"), (None, None), true),
+        Tending::Unclaim
+    );
+    // One someone removed there leaves the pool.
+    let removed = Some(PooledStart::Removed);
+    assert_eq!(
+        tend(&claimed, &member("server"), (removed, None), true),
+        Tending::Unpool
+    );
+}
+
+#[test]
+fn a_holder_that_removed_a_claimed_start_withdraws_it_and_its_claimer_ends_it() {
+    let claimed = entry("laptop", Some("server"));
+    let removed = Some(PooledStart::Removed);
+    assert_eq!(
+        tend(&claimed, &member("laptop"), (removed, None), true),
+        Tending::Withdraw
+    );
+    let withdrawn = PoolEntry {
+        withdrawn: true,
+        ..claimed
+    };
+    assert_eq!(
+        tend(&withdrawn, &member("laptop"), (removed, None), true),
+        Tending::Nothing
+    );
+    let preparing = Some(PooledStart::Preparing);
+    assert_eq!(
+        tend(&withdrawn, &member("server"), (preparing, None), true),
+        Tending::End
+    );
+}
+
+#[test]
+fn a_launch_goes_on_here_once_the_pool_has_long_not_listed_its_start() {
+    let queued = UnixTime::from_seconds(100);
+    let placeholders = [
+        ("listed".to_owned().into(), queued),
+        ("unlisted".to_owned().into(), queued),
+    ];
+    let mut listed = entry("laptop", None);
+    listed.task.space = "listed".to_owned().into();
+    let entries = [listed];
+    let soon = queued + UNLISTED_FOR - Duration::from_secs(1);
+    assert!(unlisted(&placeholders, &entries, soon).is_empty());
+    let later = queued + UNLISTED_FOR;
+    let spaces: Vec<String> = (unlisted(&placeholders, &entries, later).into_iter())
+        .map(|space| space.to_string())
+        .collect();
+    assert_eq!(spaces, ["unlisted"]);
 }

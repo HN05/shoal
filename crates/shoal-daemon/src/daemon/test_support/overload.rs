@@ -183,6 +183,7 @@ pub async fn chat_fixture(
     )
     .unwrap();
     let new = crate::daemon::chats::NewChat {
+        pooled: None,
         disposable: false,
         name: "talk".into(),
         agent: "fixture".into(),

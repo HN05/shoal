@@ -27,7 +27,6 @@ use crate::{
     },
 };
 use shoal_core::launches;
-use shoal_protocol::launches::PooledSpace;
 
 /// Where the space lives, and the issue it starts on, read.
 pub(super) struct Placement {
@@ -146,8 +145,7 @@ impl Spaces {
         }: Follows,
         profile: &'a mut Option<String>,
     ) -> Result<SpaceStart<'a>> {
-        let pooled = (launch.pooled.as_ref()).and_then(|pooled| pooled.space.clone());
-        let (home, pr, name) = placed_home(home, (launch.name.clone(), pooled), profile);
+        let (home, pr, name) = placed_home(home, launch.name.clone(), profile);
         let issue = issue.map(|issue| StartIssue {
             claim: launch.claim,
             ..issue
@@ -157,6 +155,7 @@ impl Spaces {
             parent: self.parent_space_id(daemon, launch.parent.as_ref()).await?,
             priority: launch.priority,
             disposable: launch.disposable,
+            pooled: (launch.pooled.as_ref()).and_then(|pooled| pooled.space.clone()),
         };
         let preparing = Preparing {
             issue: None,
@@ -255,7 +254,7 @@ impl Spaces {
 /// read.
 fn placed_home(
     placed: PlacedHome,
-    (named, pooled): (Option<SpaceName>, Option<PooledSpace>),
+    named: Option<SpaceName>,
     profile: &mut Option<String>,
 ) -> (Home<'_>, Option<ItemInput>, Option<SpaceName>) {
     let (repository, opening) = match placed {
@@ -273,14 +272,11 @@ fn placed_home(
     } = opening;
     *profile = git_profile;
     let name = options.name.take();
-    let (id, number) = pooled.map(|space| (space.id, space.number)).unzip();
     let new = NewWorkspace {
         git_profile: profile.as_deref(),
         path,
         options,
         files,
-        id,
-        number,
         ..Default::default()
     };
     let opening = Opening {

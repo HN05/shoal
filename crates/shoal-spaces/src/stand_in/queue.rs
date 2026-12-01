@@ -34,8 +34,8 @@ impl Queue for Empty {
         Queue::opening_readiness(&Absent, id)
     }
 
-    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Queue::release_placement(&Absent, space)
+    fn start_unplaced<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Queue::start_unplaced(&Absent, space)
     }
 
     fn queue_start_agent<'a>(

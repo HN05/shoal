@@ -95,6 +95,19 @@ impl Hub {
         delivered(self.through_hub(call).await?)
     }
 
+    /// Withdraw the task of `space`, which this machine holds and removed,
+    /// or whose launch it cancelled, after another machine claimed it.
+    pub async fn withdraw(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
+        if self.is_hub(daemon) {
+            let own = self.own_member().await?;
+            return self.record_withdrawn(&own, space).await;
+        }
+        let call = Call::Withdraw {
+            space: space.clone(),
+        };
+        delivered(self.through_hub(call).await?)
+    }
+
     /// Every pooled task, claimed or not; none on a machine in no hub.
     pub async fn pool_entries(&self, daemon: &dyn Daemon) -> Result<Vec<PoolEntry>> {
         if self.is_hub(daemon) {
@@ -185,6 +198,14 @@ impl Hub {
         let (machine, space) = (machine.clone(), space.clone());
         (self.store)
             .write(move |tx| records::unpool(tx, &space, &machine))
+            .await
+    }
+
+    /// As the hub: mark the task of `space` that `holder` holds withdrawn.
+    pub(crate) async fn record_withdrawn(&self, holder: &MemberId, space: &SpaceId) -> Result<()> {
+        let (holder, space) = (holder.clone(), space.clone());
+        (self.store)
+            .write(move |tx| records::withdraw(tx, &space, &holder))
             .await
     }
 

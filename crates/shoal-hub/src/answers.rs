@@ -188,6 +188,11 @@ impl Hub {
                 self.record_unpooled(&member.id, &space).await?;
                 Reply::Delivered
             }
+            Call::Withdraw { space } => {
+                ensure_machine(member)?;
+                self.record_withdrawn(&member.id, &space).await?;
+                Reply::Delivered
+            }
             Call::PoolEntries => Reply::Pool(self.local_pool_entries().await?),
             Call::Settle {
                 space,

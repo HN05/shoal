@@ -816,15 +816,27 @@ machine at once, as above. So does one whose base only the caller's machine
 has, since a claimer starts it from the origin, and one with blockers, which
 stay with the machine of the work they wait for.
 
-The caller's machine records the space as it records any new workspace, with
-its number, name, parent and links, and holds its launch behind a
-`placement` blocker. So `status`, `rm`, `priority` and `queue cancel` act on
-it there, and its preparation creates no worktree until a claim. The hub
-keeps the start as another machine would run it: the repository by its
-origin, the base as a branch or commit of that origin, and what the caller's
-machine vouches for its caller. That machine is the task's holder. Once the
-holder's launch is gone, as after `rm` or `queue cancel`, the holder takes
-the task out of the pool.
+The caller's machine records the space as it records any new workspace or
+chat, with its number, name, parent and links, and holds its launch behind
+a `placement` blocker. So `status`, `rm`, `priority` and `queue cancel` act
+on it there, and a workspace's preparation creates no worktree until a
+claim. A pooled start takes none of that machine's room. The hub keeps the
+start as another machine would run it: the repository by its origin, the
+base as a branch or commit of that origin, and what the caller's machine
+vouches for its caller. That machine is the task's holder, and keeps the
+priority set on the space in step with the pool.
+
+The record and the publication are separate steps, so a crash or a lost
+answer between them must lose and duplicate nothing. A call that never
+reached the hub lets the launch go on here at once, as with no hub. Any
+other failure leaves it waiting: the hub may have kept it. A launch whose
+start the pool has not listed for a minute then goes on here.
+
+Once the holder's launch is gone, as after `rm` or `queue cancel`, the
+holder takes the task out of the pool. When another machine claimed it
+meanwhile, the holder withdraws it instead, and that machine ends its copy.
+A removal leaves its record here, which tells it from a claim's retirement,
+which keeps none.
 
 Machines pull pooled tasks, as CI jobs are
 [claimed](runner.md#placement-delays-a-claim). Every few seconds, a machine
@@ -848,7 +860,10 @@ early and moving a prepared space would cost more.
 
 Until its agent starts, the claimer gives back a start it cannot start: once
 it pauses or its user walks away, it removes what preparation made there,
-records the start waiting again as its holder, and returns the claim. The hub
+records the start waiting again as its holder, and returns the claim. So
+does a claimer that finds no record of a start it claimed, as after a crash
+between the claim and the record. One that a removal record shows someone
+removed leaves the pool. The hub
 returns the claims of a machine that announces a sleep or a shutdown itself,
 since that machine keeps its link closed, and the machine records the start
 waiting again once it is back. A returned start keeps its space, number,
