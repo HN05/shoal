@@ -1,4 +1,7 @@
-use std::ffi::OsStr;
+use std::{
+    ffi::{OsStr, OsString},
+    path::{Path, PathBuf},
+};
 
 use super::*;
 
@@ -13,11 +16,9 @@ fn rewrites_send_pushes_to_the_remotes_and_their_hosts_through_the_helper() {
         push: vec!["ssh://forge/o/r".into()],
         push_rewrites: Vec::new(),
     };
-    let pushes = |value: &str| {
-        (
-            format!("url.shoal::{value}.pushInsteadOf"),
-            value.to_owned(),
-        )
+    let pushes = |url: &str| Rewrite {
+        url: url.to_owned(),
+        uses: Uses::Pushes,
     };
     assert_eq!(
         rewrites_of(&urls).unwrap(),
@@ -29,40 +30,34 @@ fn rewrites_send_pushes_to_the_remotes_and_their_hosts_through_the_helper() {
             pushes("https://forge/"),
             pushes("ssh://git@forge/"),
             pushes("https://user@forge:3000/"),
-            (
-                "url.shoal::ssh://forge/o/r.insteadOf".to_owned(),
-                "ssh://forge/o/r".to_owned()
-            ),
+            Rewrite {
+                url: "ssh://forge/o/r".to_owned(),
+                uses: Uses::All,
+            },
         ]
     );
 }
 
 #[test]
-fn a_push_rewrite_on_a_gated_host_is_outdone_one_character_longer() {
+fn a_push_rewrite_on_a_gated_host_is_restated() {
     let urls = crate::git::RemoteUrls {
         fetch: vec!["https://forge/o/r".into()],
         push: Vec::new(),
         push_rewrites: vec![
             ("git@forge:".into(), "https://forge/team/".into()),
             ("git@other:".into(), "https://other/".into()),
+            ("shoal::https://forge/o/".into(), "https://forge/o/".into()),
         ],
     };
-    let rewrites = rewrites_of(&urls).unwrap();
-    let outdone = |prefix: &str| {
-        (rewrites.iter())
-            .filter(|(_, value)| value.len() == prefix.len() + 1 && value.starts_with(prefix))
-            .count()
-    };
-    // One for each printable ASCII character after the prefix.
-    assert_eq!(
-        (outdone("https://forge/team/"), outdone("https://other/")),
-        (94, 0)
+    let gated: Vec<String> = (rewrites_of(&urls).unwrap().into_iter())
+        .map(|rewrite| rewrite.url)
+        .collect();
+    assert!(
+        gated.contains(&"https://forge/team/".to_owned()),
+        "{gated:?}"
     );
-    let letter = (
-        "url.shoal::https://forge/team/x.pushInsteadOf".to_owned(),
-        "https://forge/team/x".to_owned(),
-    );
-    assert!(rewrites.contains(&letter), "{rewrites:?}");
+    assert!(!gated.contains(&"https://other/".to_owned()), "{gated:?}");
+    assert!(!gated.contains(&"https://forge/o/".to_owned()), "{gated:?}");
 }
 
 #[test]
@@ -91,7 +86,7 @@ fn rewrites_are_recognized_whatever_the_case_of_their_names() {
 }
 
 #[test]
-fn strip_drops_the_rewrites_and_renumbers_the_other_settings() {
+fn strip_drops_the_gate_and_renumbers_the_other_settings() {
     let mut command = tokio::process::Command::new("git");
     for (index, (key, value)) in [
         ("user.name", "Agent"),
@@ -108,7 +103,10 @@ fn strip_drops_the_rewrites_and_renumbers_the_other_settings() {
             .env(format!("GIT_CONFIG_KEY_{index}"), key)
             .env(format!("GIT_CONFIG_VALUE_{index}"), value);
     }
-    command.env("GIT_CONFIG_COUNT", "3");
+    command
+        .env("GIT_CONFIG_COUNT", "3")
+        .env("GIT_CONFIG_SYSTEM", "/gate/gitconfig")
+        .env(UNGATED_GIT_CONFIG_SYSTEM, "/etc/gitconfig");
 
     strip(&mut command);
 
@@ -124,22 +122,122 @@ fn strip_drops_the_rewrites_and_renumbers_the_other_settings() {
     assert_eq!(get("GIT_CONFIG_KEY_1").as_deref(), Some("commit.gpgsign"));
     assert_eq!(get("GIT_CONFIG_VALUE_1").as_deref(), Some("true"));
     assert_eq!(get("GIT_CONFIG_KEY_2"), None);
+    assert_eq!(get("GIT_CONFIG_SYSTEM").as_deref(), Some("/etc/gitconfig"));
+    assert_eq!(get(UNGATED_GIT_CONFIG_SYSTEM), None);
 }
 
-/// Where a push to `remote` of `repo` goes: with `rewrites` in its Git
-/// environment, as the agent pushes, or without, as the helper pushes.
-fn push_urls(repo: &std::path::Path, rewrites: &[(String, String)], remote: &str) -> Vec<String> {
-    let mut command = std::process::Command::new(crate::git::PROGRAM);
+#[test]
+fn strip_reads_no_system_config_where_the_gate_included_none() {
+    let mut command = tokio::process::Command::new("git");
+    command
+        .env("GIT_CONFIG_SYSTEM", "/gate/gitconfig")
+        .env(UNGATED_GIT_CONFIG_SYSTEM, "");
+
+    strip(&mut command);
+
+    let envs: Vec<_> = command.as_std().get_envs().collect();
+    let get = |name: &str| {
+        envs.iter()
+            .find(|(set, _)| *set == name)
+            .map(|(_, value)| *value)
+    };
+    assert_eq!(get("GIT_CONFIG_SYSTEM"), Some(None));
+    assert_eq!(get("GIT_CONFIG_NOSYSTEM"), Some(Some(OsStr::new("1"))));
+}
+
+#[test]
+fn the_gate_includes_the_system_config_git_reads_without_it() {
+    let own = || Some(Path::new("/etc/gitconfig"));
+    let ungated = |variables: &[(&str, &str)]| {
+        let variables: Vec<(String, OsString)> = (variables.iter())
+            .map(|(name, value)| ((*name).to_owned(), (*value).into()))
+            .collect();
+        let variable = |name: &str| {
+            (variables.iter())
+                .find(|(set, _)| set == name)
+                .map(|(_, value)| value.clone())
+        };
+        ungated_system_config_of(variable, own).unwrap()
+    };
+    let etc = Some(PathBuf::from("/etc/gitconfig"));
+    assert_eq!(ungated(&[]), etc);
+    assert_eq!(ungated(&[("GIT_CONFIG_NOSYSTEM", "false")]), etc);
+    assert_eq!(ungated(&[("GIT_CONFIG_NOSYSTEM", "1")]), None);
+    assert_eq!(
+        ungated(&[("GIT_CONFIG_SYSTEM", "/opt/gitconfig")]),
+        Some(PathBuf::from("/opt/gitconfig"))
+    );
+    // An enclosing gate's file names the one its own Git read.
+    let enclosed = [
+        ("GIT_CONFIG_SYSTEM", "/gate/gitconfig"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+    ];
+    let inside = |ungated_value: &str| {
+        let mut variables = enclosed.to_vec();
+        variables.push((UNGATED_GIT_CONFIG_SYSTEM, ungated_value));
+        ungated(&variables)
+    };
+    assert_eq!(
+        inside("/opt/gitconfig"),
+        Some(PathBuf::from("/opt/gitconfig"))
+    );
+    assert_eq!(inside(""), None);
+}
+
+#[test]
+fn the_rendered_file_reads_back_as_the_rewrites_and_includes_the_ungated_file() {
+    let root = tempfile::tempdir().unwrap();
+    let ungated = root.path().join("odd \"system\" config");
+    std::fs::write(&ungated, "[user]\n\tname = Included\n").unwrap();
+    let rewrites = [
+        Rewrite {
+            url: r#"https://forge/"quoted"\path/"#.to_owned(),
+            uses: Uses::Pushes,
+        },
+        Rewrite {
+            url: "ssh://forge/o/r".to_owned(),
+            uses: Uses::All,
+        },
+    ];
+    let file = root.path().join("gitconfig");
+    std::fs::write(&file, render(&rewrites, Some(&ungated)).unwrap()).unwrap();
+
+    let listed = crate::test_support::git(
+        root.path(),
+        &[
+            "config",
+            "--file",
+            file.to_str().unwrap(),
+            "--includes",
+            "--list",
+        ],
+    );
+    assert_eq!(
+        listed.lines().collect::<Vec<_>>(),
+        [
+            r#"url.shoal::https://forge/"quoted"\path/.pushinsteadof=https://forge/"quoted"\path/"#,
+            "url.shoal::ssh://forge/o/r.insteadof=ssh://forge/o/r",
+            &format!("include.path={}", ungated.display()),
+            "user.name=Included",
+        ],
+        "{listed}"
+    );
+}
+
+/// Where a push to `remote` of `repo` goes: with the gate `config` as the
+/// agent pushes, or without, as the helper pushes.
+async fn push_urls(repo: &Path, config: Option<&SystemConfig>, remote: &str) -> Vec<String> {
+    let mut command = Command::new(crate::git::PROGRAM);
     command
         .current_dir(repo)
-        .args(["remote", "get-url", "--push", "--all", remote])
-        .env("GIT_CONFIG_COUNT", rewrites.len().to_string());
-    for (index, (key, value)) in rewrites.iter().enumerate() {
-        command
-            .env(format!("GIT_CONFIG_KEY_{index}"), key)
-            .env(format!("GIT_CONFIG_VALUE_{index}"), value);
+        .args(["remote", "get-url", "--push", "--all", remote]);
+    let directory = tempfile::tempdir().unwrap();
+    if let Some(config) = config {
+        let file = directory.path().join("gitconfig");
+        std::fs::write(&file, config.contents()).unwrap();
+        config.apply(&mut command, &file);
     }
-    let output = command.output().unwrap();
+    let output = command.output().await.unwrap();
     assert!(output.status.success(), "{output:?}");
     String::from_utf8(output.stdout)
         .unwrap()
@@ -149,11 +247,8 @@ fn push_urls(repo: &std::path::Path, rewrites: &[(String, String)], remote: &str
 }
 
 /// A repository with `origin` at `https://forge.test/team/app.git` and the
-/// push rewrites `user` configures, and the agent's rewrites for it.
-async fn gated(
-    root: &std::path::Path,
-    user: &[(&str, &str)],
-) -> (std::path::PathBuf, Vec<(String, String)>) {
+/// push rewrites `user` configures, and the agent's gate for it.
+async fn gated(root: &Path, user: &[(&str, &str)]) -> (PathBuf, SystemConfig) {
     let repo = crate::test_support::repository(root, "repo");
     let git = |args: &[&str]| crate::test_support::git(&repo, args);
     git(&["remote", "add", "origin", "https://forge.test/team/app.git"]);
@@ -165,14 +260,14 @@ async fn gated(
             prefix,
         ]);
     }
-    let rewrites = rewrites(&repo).await.unwrap();
-    (repo, rewrites)
+    let config = SystemConfig::of(&repo).await.unwrap().unwrap();
+    (repo, config)
 }
 
 #[tokio::test]
 async fn a_remote_added_after_the_rewrites_pushes_through_the_helper() {
     let root = tempfile::tempdir().unwrap();
-    let (repo, rewrites) = gated(root.path(), &[]).await;
+    let (repo, config) = gated(root.path(), &[]).await;
     let git = |args: &[&str]| crate::test_support::git(&repo, args);
     git(&["remote", "add", "fork", "git@forge.test:someone/app.git"]);
     git(&[
@@ -183,11 +278,11 @@ async fn a_remote_added_after_the_rewrites_pushes_through_the_helper() {
     ]);
 
     assert_eq!(
-        push_urls(&repo, &rewrites, "fork"),
+        push_urls(&repo, Some(&config), "fork").await,
         ["shoal::git@forge.test:someone/app.git"]
     );
     assert_eq!(
-        push_urls(&repo, &rewrites, "elsewhere"),
+        push_urls(&repo, Some(&config), "elsewhere").await,
         ["https://other.test/team/app.git"]
     );
 }
@@ -199,7 +294,7 @@ async fn a_push_rewrite_of_the_users_own_applies_once_after_the_helper() {
         ("git@forge.test:", "https://forge.test/"),
         ("mirror.test:", "git@forge.test:"),
     ];
-    let (repo, rewrites) = gated(root.path(), &user).await;
+    let (repo, config) = gated(root.path(), &user).await;
     let git = |args: &[&str]| crate::test_support::git(&repo, args);
     git(&[
         "remote",
@@ -212,13 +307,13 @@ async fn a_push_rewrite_of_the_users_own_applies_once_after_the_helper() {
         let original = git(&["config", &format!("remote.{remote}.url")]);
         let original = original.trim();
         assert_eq!(
-            push_urls(&repo, &rewrites, remote),
+            push_urls(&repo, Some(&config), remote).await,
             [format!("shoal::{original}")]
         );
     }
     // The helper pushes to the URL it was given, which Git rewrites once.
     assert_eq!(
-        push_urls(&repo, &[], "fork"),
+        push_urls(&repo, None, "fork").await,
         ["git@forge.test:someone/app.git"]
     );
 }
@@ -231,7 +326,7 @@ async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
         ("ssh://git@forge.test/", "https://forge.test/"),
         ("git@forge.test:", "https://forge.test/"),
     ];
-    let (repo, rewrites) = gated(root.path(), &user).await;
+    let (repo, config) = gated(root.path(), &user).await;
     let git = |args: &[&str]| crate::test_support::git(&repo, args);
     git(&[
         "remote",
@@ -241,12 +336,30 @@ async fn equally_long_push_rewrites_still_go_to_the_base_git_meets_first() {
     ]);
 
     assert_eq!(
-        push_urls(&repo, &rewrites, "fork"),
+        push_urls(&repo, Some(&config), "fork").await,
         ["shoal::https://forge.test/someone/app.git"]
     );
     assert_eq!(
-        push_urls(&repo, &[], "fork"),
+        push_urls(&repo, None, "fork").await,
         ["git@forge.test:someone/app.git"]
+    );
+}
+
+#[tokio::test]
+async fn a_url_that_equals_a_users_push_rewrite_prefix_pushes_through_the_helper() {
+    let root = tempfile::tempdir().unwrap();
+    let mirror = "https://forge.test/team/mirror.git";
+    let user = [("git@forge.test:team/app.git", mirror)];
+    let (repo, config) = gated(root.path(), &user).await;
+    crate::test_support::git(&repo, &["remote", "add", "mirror", mirror]);
+
+    assert_eq!(
+        push_urls(&repo, Some(&config), "mirror").await,
+        [format!("shoal::{mirror}")]
+    );
+    assert_eq!(
+        push_urls(&repo, None, "mirror").await,
+        ["git@forge.test:team/app.git"]
     );
 }
 

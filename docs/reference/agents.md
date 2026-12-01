@@ -836,8 +836,9 @@ credentials follow profile settings such as `core.sshCommand`. An undefined
 profile fails the launch before the agent starts.
 
 Where the agent's [`push` permission](approvals.md#approval-for-agent-pushes)
-at launch is `"propose"` or `"deny"`, the same variables carry the rewrites
-that hold or refuse its pushes.
+at launch is `"propose"` or `"deny"`, the rewrites that hold or refuse its
+pushes reach it in a system Git config file instead, which
+`GIT_CONFIG_SYSTEM` names.
 
 ## Agent secrets
 

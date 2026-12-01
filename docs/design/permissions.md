@@ -312,13 +312,18 @@ opens.
 
 ### Plain `git push`
 
-Shoal holds plain `git push` by rewriting the agent's push URLs, through its
-Git environment, to a Shoal remote helper. The helper asks the daemon about
-each ref. It reads the refs where the push goes, after the user's push
-rewrites, since those decide what the push changes. Git applies no fetch
-rewrite to a push rewrite's result, so the helper reads that URL past them,
-with a rule that maps the whole URL to itself. A fetch rewrite of exactly that
-URL still applies to the read, since Git reads Shoal's settings last.
+Shoal holds plain `git push` by rewriting the agent's push URLs to a Shoal
+remote helper. The rewrites sit in a system Git config file that Shoal writes
+for the launch and names in the agent's `GIT_CONFIG_SYSTEM`. That file then
+includes the system file Git would read without it, or none under
+`GIT_CONFIG_NOSYSTEM`.
+
+The helper asks the daemon about each ref. It reads the refs where the push
+goes, after the user's push rewrites, since those decide what the push changes.
+Git applies no fetch rewrite to a push rewrite's result, so the helper reads
+that URL past them, with a rule that maps the whole URL to itself. A fetch
+rewrite of exactly that URL still applies to the read, since Git reads that
+rule last.
 
 The rewrite covers each remote's URL and every repository on its host, in that
 URL's own form and in the HTTPS and SSH forms forges serve. The rewrites are
@@ -327,21 +332,26 @@ for a fork or by hand, thus reaches the helper too, and a push to it waits for
 the same approval. A remote given by a path covers only that path.
 
 Git takes the longest matching prefix, and of equally long ones the first
-configured, which is the user's own. A push rewrite the user configured on such
-a host would thus win over the host's rewrite. Shoal gates that rewrite's
-prefix with every printable character appended, which is longer, so those
-pushes reach the helper with their URL unchanged. The user's rewrite applies
-once, when the helper pushes, so the push goes where it would without Shoal.
+configured. Git reads the system file first, so Shoal's rewrites come first.
+Shoal restates the prefix of each push rewrite the user configured on such a
+host. A push to a URL that starts with or equals that prefix thus reaches the
+helper with its URL unchanged. The user's rewrite applies once, when the helper
+pushes without Shoal's file, so the push goes where it would without Shoal.
 
-Two pushes to a remote added later stay out of the rewrite's reach. Git
-rewrites a remote with its own push URL only through `insteadOf`, which would
-rewrite fetches from the host too, so a host-wide rule would break them. A URL
-that equals the prefix of a user's push rewrite exactly takes that rewrite,
-since no restatement is longer and Git reads Shoal's settings last.
+Shoal chose the system file over the `GIT_CONFIG_COUNT` settings that carry
+the agent Git profile. Git reads those last, so a user's rewrite with an equally
+long prefix would win over Shoal's.
+
+The gate thus covers every push to a URL on the host of a remote the repository
+had at launch, in the forms above, and to each push URL configured then. It
+does not cover a push to another host, or to a remote added later with its own
+push URL. Git rewrites a push URL only through `insteadOf`, which would rewrite
+fetches from the host too, so a host-wide rule would break them.
 
 Shoal chose the rewrite over a pre-push hook for two reasons. `--no-verify`
 skips hooks, and a Shoal hook would replace the repository's own. Like scope,
-the rewrite stops accidents, not a process that clears its Git settings.
+the rewrite stops accidents, not a process that clears its Git settings or
+names another system file.
 
 A push URL that a fetch URL starts with cannot be rewritten without breaking
 fetches. The agent's launch refuses it rather than leave those pushes unheld.

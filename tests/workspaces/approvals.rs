@@ -1523,7 +1523,8 @@ fn bare_origin(fixture: &Fixture) -> String {
 }
 
 /// What an agent launch adds for pushes to `remote`: the helper on the
-/// PATH, and the rewrite that sends pushes to the remote through it.
+/// PATH, and the system config file whose rewrite sends pushes to the remote
+/// through it.
 fn push_gate(fixture: &Fixture, command: &mut Command, remote: &str) {
     let helper = fixture.root.path().join("push-gate");
     fs::create_dir_all(&helper).unwrap();
@@ -1538,14 +1539,17 @@ fn push_gate(fixture: &Fixture, command: &mut Command, remote: &str) {
         std::iter::once(helper.clone()).chain(std::env::split_paths(&support::runner_path())),
     )
     .unwrap();
+    let config = helper.join("gitconfig");
+    fs::write(
+        &config,
+        format!("[url \"shoal::{remote}\"]\n\tpushInsteadOf = \"{remote}\"\n"),
+    )
+    .unwrap();
     command
         .env("PATH", &path_with_helper)
-        .env("GIT_CONFIG_COUNT", "1")
-        .env(
-            "GIT_CONFIG_KEY_0",
-            format!("url.shoal::{remote}.pushInsteadOf"),
-        )
-        .env("GIT_CONFIG_VALUE_0", remote);
+        .env("GIT_CONFIG_SYSTEM", &config)
+        .env("SHOAL_UNGATED_GIT_CONFIG_SYSTEM", "")
+        .env_remove("GIT_CONFIG_NOSYSTEM");
 }
 
 /// The agent of workspace `name` pushing its HEAD to `branch` of `remote`,

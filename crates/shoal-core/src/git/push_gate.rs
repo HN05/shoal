@@ -1,10 +1,16 @@
-//! The push gate's Git: the URL rewrites that send an agent's pushes to
-//! `git-remote-shoal`, the push gate's remote helper, and the Git commands
-//! that helper runs without them, so they reach the real remote. See
-//! `docs/design/permissions.md`.
-use std::{ffi::OsStr, io, path::Path, process::Stdio};
+//! The push gate's Git: the system config file whose URL rewrites send an
+//! agent's pushes to `git-remote-shoal`, the push gate's remote helper, and
+//! the Git commands that helper runs without them, so they reach the real
+//! remote. See `docs/design/permissions.md`.
+use std::{
+    ffi::{OsStr, OsString},
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use anyhow::{Context, Result};
+use shoal_protocol::env::UNGATED_GIT_CONFIG_SYSTEM;
 use shoal_refs::CommitId;
 use tokio::process::Command;
 
@@ -12,23 +18,84 @@ use tokio::process::Command;
 /// a URL that starts with it.
 const TRANSPORT: &str = "shoal::";
 
-/// The section of the settings that rewrite URLs to [`TRANSPORT`].
+/// The section of the settings that rewrite URLs to [`TRANSPORT`], which
+/// agents launched before the system config file pass on as settings.
 const PREFIX: &str = "url.shoal::";
 
-/// The Git settings that send pushes to the hosts of the remotes of the
-/// repository at `worktree` through `git-remote-shoal`, as `(key, value)`.
-pub async fn rewrites(worktree: &Path) -> Result<Vec<(String, String)>> {
-    rewrites_of(&super::remote_urls(worktree).await?)
+/// The system Git config file that sends an agent's pushes through the
+/// helper: the rewrites, then an include of the file Git reads without
+/// them. Git reads the system file first, and of equally long prefixes
+/// takes the first configured, so the rewrites win every tie with the
+/// user's own.
+#[derive(Debug)]
+pub struct SystemConfig {
+    contents: String,
+    /// The system config file Git reads without the gate, none where it
+    /// reads none.
+    ungated: Option<PathBuf>,
 }
 
-/// Settings that send pushes to `urls` through the helper. A remote's URL
+impl SystemConfig {
+    /// The file for the remotes of the repository at `worktree`; none
+    /// where it has no remotes.
+    pub async fn of(worktree: &Path) -> Result<Option<Self>> {
+        let rewrites = rewrites_of(&super::remote_urls(worktree).await?)?;
+        if rewrites.is_empty() {
+            return Ok(None);
+        }
+        let ungated = ungated_system_config()?;
+        let contents = render(&rewrites, ungated.as_deref())?;
+        Ok(Some(Self { contents, ungated }))
+    }
+
+    pub fn contents(&self) -> &str {
+        &self.contents
+    }
+
+    /// Have `command`'s Git read the file at `path`, which holds
+    /// [`Self::contents`], as its system config, and tell [`strip`] the
+    /// file it includes.
+    pub fn apply(&self, command: &mut Command, path: &Path) {
+        let ungated = self.ungated.as_deref().map(Path::as_os_str);
+        command
+            .env("GIT_CONFIG_SYSTEM", path)
+            .env(UNGATED_GIT_CONFIG_SYSTEM, ungated.unwrap_or_default())
+            .env_remove("GIT_CONFIG_NOSYSTEM");
+    }
+}
+
+/// A rewrite of the URLs that start with `url` to the same URLs through
+/// [`TRANSPORT`].
+#[derive(Debug, PartialEq, Eq)]
+struct Rewrite {
+    url: String,
+    uses: Uses,
+}
+
+/// The uses of a URL a [`Rewrite`] applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Uses {
+    Pushes,
+    All,
+}
+
+impl Uses {
+    fn variable(self) -> &'static str {
+        match self {
+            Self::Pushes => "pushInsteadOf",
+            Self::All => "insteadOf",
+        }
+    }
+}
+
+/// Rewrites that send pushes to `urls` through the helper. A remote's URL
 /// is rewritten for pushes only, both whole and by its host, so a push to
 /// another repository there, such as a remote added later, reaches the
 /// helper too. An explicit push URL ignores push rewrites, so it is
 /// rewritten for every use, which Git applies to every URL that starts with
 /// it. That fails for a fetch URL: the helper only pushes, so the agent does
 /// not start.
-fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
+fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<Rewrite>> {
     for url in &urls.push {
         if let Some(fetch) = urls
             .fetch
@@ -47,36 +114,98 @@ fn rewrites_of(urls: &super::RemoteUrls) -> Result<Vec<(String, String)>> {
         .collect();
     let mut gated: Vec<String> = Vec::new();
     let competing = competing_prefixes(&urls.push_rewrites, &hosts);
-    for prefix in urls.fetch.iter().chain(&hosts).chain(&competing) {
+    for prefix in urls.fetch.iter().chain(&hosts).chain(competing) {
         if !gated.contains(prefix) {
             gated.push(prefix.clone());
         }
     }
-    let fetched =
-        (gated.into_iter()).map(|prefix| (format!("{PREFIX}{prefix}.pushInsteadOf"), prefix));
-    let pushed = urls
-        .push
-        .iter()
-        .map(|url| (format!("{PREFIX}{url}.insteadOf"), url.clone()));
+    let fetched = (gated.into_iter()).map(|url| Rewrite {
+        url,
+        uses: Uses::Pushes,
+    });
+    let pushed = urls.push.iter().map(|url| Rewrite {
+        url: url.clone(),
+        uses: Uses::All,
+    });
     Ok(fetched.chain(pushed).collect())
 }
 
-/// Prefixes that take the configured push rewrites' place for URLs on one
-/// of `hosts`. Git takes the longest prefix a URL starts with, and the
-/// first configured of equally long ones, which the configuration's own
-/// are. Each configured prefix one character longer, for every printable
-/// ASCII character, is longer, so every URL longer than it reaches the
-/// helper unchanged. The configured rewrite then applies once, when the
-/// helper pushes without Shoal's rewrites.
-fn competing_prefixes(rewrites: &[(String, String)], hosts: &[String]) -> Vec<String> {
-    let competing = (rewrites.iter()).filter(|(base, prefix)| {
-        !base.starts_with(TRANSPORT) && hosts.iter().any(|host| prefix.starts_with(host.as_str()))
-    });
-    competing
-        .flat_map(|(_, prefix)| {
-            (b'!'..=b'~').map(move |next| format!("{prefix}{}", char::from(next)))
+/// The prefixes of the configured push rewrites for URLs on one of
+/// `hosts`. Git takes the longest prefix a URL starts with, and the first
+/// configured of equally long ones, which the gate's are. Restated, they
+/// thus send every URL that starts with them to the helper unchanged. The
+/// configured rewrite then applies once, when the helper pushes without the
+/// gate.
+fn competing_prefixes<'a>(
+    rewrites: &'a [(String, String)],
+    hosts: &'a [String],
+) -> impl Iterator<Item = &'a String> {
+    (rewrites.iter())
+        .filter(|(base, prefix)| {
+            !base.starts_with(TRANSPORT)
+                && hosts.iter().any(|host| prefix.starts_with(host.as_str()))
         })
-        .collect()
+        .map(|(_, prefix)| prefix)
+}
+
+/// The system config file this process's Git reads, by
+/// [`ungated_system_config_of`].
+fn ungated_system_config() -> Result<Option<PathBuf>> {
+    ungated_system_config_of(|name| std::env::var_os(name), super::reader::system_config)
+}
+
+/// The system config file Git reads with the variables `variable` gives:
+/// the one an enclosing gate includes, none under `GIT_CONFIG_NOSYSTEM`, the
+/// one `GIT_CONFIG_SYSTEM` names, else Git's own, which `own` gives.
+fn ungated_system_config_of(
+    variable: impl Fn(&str) -> Option<OsString>,
+    own: impl FnOnce() -> Option<&'static Path>,
+) -> Result<Option<PathBuf>> {
+    if let Some(ungated) = variable(UNGATED_GIT_CONFIG_SYSTEM) {
+        return Ok((!ungated.is_empty()).then(|| ungated.into()));
+    }
+    if super::reader::disables_system_config(variable("GIT_CONFIG_NOSYSTEM")) {
+        return Ok(None);
+    }
+    if let Some(named) = variable("GIT_CONFIG_SYSTEM") {
+        return Ok(Some(std::path::absolute(named)?));
+    }
+    let own = own().context("Git names no system config file")?;
+    Ok(Some(own.to_owned()))
+}
+
+/// The text of a Git config file that sets `rewrites`, then includes
+/// `ungated`.
+fn render(rewrites: &[Rewrite], ungated: Option<&Path>) -> Result<String> {
+    let mut text = String::new();
+    for rewrite in rewrites {
+        let base = subsection(&format!("{TRANSPORT}{}", rewrite.url))?;
+        let variable = rewrite.uses.variable();
+        let value = quoted(&rewrite.url);
+        text.push_str(&format!("[url \"{base}\"]\n\t{variable} = {value}\n"));
+    }
+    if let Some(ungated) = ungated {
+        let path =
+            (ungated.to_str()).with_context(|| format!("{} is not UTF-8", ungated.display()))?;
+        text.push_str(&format!("[include]\n\tpath = {}\n", quoted(path)));
+    }
+    Ok(text)
+}
+
+/// `name` as the quoted subsection of a Git config section header, which
+/// holds no newline.
+fn subsection(name: &str) -> Result<String> {
+    anyhow::ensure!(
+        !name.contains('\n'),
+        "a Git config section cannot name {name:?}"
+    );
+    Ok(name.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// `value` as a quoted Git config value.
+fn quoted(value: &str) -> String {
+    let escaped = (value.replace('\\', "\\\\").replace('"', "\\\"")).replace('\n', "\\n");
+    format!("\"{escaped}\"")
 }
 
 /// What the URL of every repository on the host of `url` starts with: its
@@ -113,15 +242,36 @@ fn host_prefixes(url: &str) -> Vec<String> {
     ]
 }
 
-/// Remove the rewrites from the Git settings `command` passes on, for a
-/// push Shoal already authorized or the helper runs itself.
+/// Remove the gate from what `command` passes its Git, for a push Shoal
+/// already authorized or the helper runs itself: the system config file
+/// gives way to the one it includes.
 pub fn strip(command: &mut Command) {
+    // Agents launched before the system config file pass the rewrites on as
+    // settings, and run the helper of the Shoal installed now (#4303).
     super::config_env::retain(command, |(key, _)| !is_rewrite(key));
+    restore_ungated_system_config(command);
+}
+
+/// Have `command`'s Git read the system config file the gate it inherits
+/// includes, in place of the gate's.
+fn restore_ungated_system_config(command: &mut Command) {
+    let Some(ungated) = super::config_env::variable(command, UNGATED_GIT_CONFIG_SYSTEM) else {
+        return;
+    };
+    command.env_remove(UNGATED_GIT_CONFIG_SYSTEM);
+    match ungated.is_empty() {
+        true => command
+            .env_remove("GIT_CONFIG_SYSTEM")
+            .env("GIT_CONFIG_NOSYSTEM", "1"),
+        false => command
+            .env("GIT_CONFIG_SYSTEM", ungated)
+            .env_remove("GIT_CONFIG_NOSYSTEM"),
+    };
 }
 
 /// Whether the Git setting `key` is one of the rewrites; Git compares the
 /// section and variable names without case.
-pub fn is_rewrite(key: &OsStr) -> bool {
+fn is_rewrite(key: &OsStr) -> bool {
     let key = key.to_string_lossy();
     let Some(rest) = key
         .get(..PREFIX.len())
