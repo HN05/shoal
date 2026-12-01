@@ -148,3 +148,98 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
     assert!(chat["chat"]["workspace"].get("id").is_none(), "{chat}");
     Ok(())
 }
+
+/// The number each thread of the space `id` is numbered in, `None` for an
+/// unnumbered one, by the thread's ID.
+async fn thread_numbers(manager: &Fixture, id: &SpaceId) -> Vec<Option<u32>> {
+    let id = id.clone();
+    (manager.store)
+        .read(move |db| {
+            Ok(db
+                .prepare("SELECT space_number FROM threads WHERE space_id=?1 ORDER BY id")?
+                .query_map([&id], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+        .unwrap()
+}
+
+/// The number the space `id` has now.
+async fn space_number(manager: &Fixture, id: &SpaceId) -> u32 {
+    let id = id.clone();
+    (manager.store)
+        .read(move |db| {
+            Ok(
+                db.query_row("SELECT number FROM spaces WHERE id=?1", [&id], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .await
+        .unwrap()
+}
+
+/// A chat without a repository that asked the user a question, then was
+/// removed with a removal record.
+async fn removed_chat(manager: &Fixture) -> SpaceId {
+    let chat = manager.chat("talk", "chat", None, None).await;
+    manager.ask(&chat.id, "Which database?").await;
+    (manager.spaces.remove_selected(
+        &**manager,
+        &SpaceSelector::id(&chat.id),
+        UnsavedWork::default(),
+        InspectionPolicy::GitOnly,
+    ))
+    .await
+    .unwrap();
+    chat.id
+}
+
+#[tokio::test]
+async fn a_removed_space_s_threads_lose_its_number_until_a_restore_and_follow_it() {
+    let manager = Fixture::new().await;
+    let chat = removed_chat(&manager).await;
+    assert_eq!(thread_numbers(&manager, &chat).await, [None]);
+
+    (manager
+        .spaces
+        .restore_space(&*manager, &SpaceSelector::id(&chat), None))
+    .await
+    .unwrap();
+    let number = space_number(&manager, &chat).await;
+    assert_eq!(thread_numbers(&manager, &chat).await, [Some(number)]);
+    let renumbered = chat.clone();
+    (manager.store)
+        .write(move |tx| {
+            let to = shoal_ids::space_ids::SpaceNumber::new(number + 40);
+            crate::spaces::records::renumber(tx, &renumbered, to)
+        })
+        .await
+        .unwrap();
+    assert_eq!(thread_numbers(&manager, &chat).await, [Some(number + 40)]);
+}
+
+#[tokio::test]
+async fn forgetting_a_removal_record_deletes_the_threads_it_kept() {
+    let manager = Fixture::new().await;
+    let chat = removed_chat(&manager).await;
+    let forgotten = chat.clone();
+    (manager.store)
+        .write(move |tx| super::forget(tx, &forgotten))
+        .await
+        .unwrap();
+    assert!(thread_numbers(&manager, &chat).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_space_removed_without_a_removal_record_takes_its_threads() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    manager.ask(&chat.id, "Which database?").await;
+    let removed = chat.id.clone();
+    (manager.store)
+        .write(move |tx| crate::spaces::records::remove(tx, &removed))
+        .await
+        .unwrap();
+    assert!(thread_numbers(&manager, &chat.id).await.is_empty());
+}

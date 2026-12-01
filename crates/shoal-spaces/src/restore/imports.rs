@@ -118,10 +118,7 @@ impl Spaces {
     /// them.
     async fn forget_unclaimed(&self, id: &SpaceId) {
         let space = id.clone();
-        let forgotten = (self.store).write(move |tx| {
-            tx.execute("DELETE FROM removed_spaces WHERE space_id=?1", [&space])?;
-            Ok(())
-        });
+        let forgotten = (self.store).write(move |tx| super::records::forget(tx, &space));
         if let Err(error) = forgotten.await {
             crate::log!("forget the unclaimed import of space {id}: {error:#}");
         }

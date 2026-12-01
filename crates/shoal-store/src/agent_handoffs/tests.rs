@@ -5,7 +5,7 @@ use shoal_ids::{
 };
 use shoal_protocol::{integrations::IntegrationKind, transcripts::HandedOverSession};
 
-use super::{Sides, continued_from, record, started};
+use super::{Sides, continued_from, forget, record, started};
 
 /// Handoffs as their rows keep them, which take every part of their shape.
 pub(super) fn samples() -> Vec<Sides> {
@@ -126,18 +126,21 @@ fn a_new_handoff_drops_one_that_never_started_a_session() -> Result<()> {
 }
 
 #[test]
-fn handoffs_go_with_their_space() -> Result<()> {
+fn forgetting_a_space_deletes_its_handoffs_alone() -> Result<()> {
     let mut db = chat()?;
     let db = &crate::test_support::write(&mut db).unwrap();
+    db.execute("INSERT INTO spaces(id,name) VALUES ('other','other')", [])?;
+    let other = SpaceId::from("other".to_owned());
     let from = side("claude", Some("before"), IntegrationKind::Claude);
-    record(
-        db,
-        &space(),
-        &from,
-        &side("codex", None, IntegrationKind::Codex),
-    )?;
-    db.execute("DELETE FROM spaces WHERE id='chat'", [])?;
-    let count: i64 = db.query_row("SELECT COUNT(*) FROM agent_handoffs", [], |row| row.get(0))?;
-    assert_eq!(count, 0);
+    let to = side("codex", None, IntegrationKind::Codex);
+    for space in [space(), other.clone()] {
+        record(db, &space, &from, &to)?;
+    }
+    forget(db, &space())?;
+    let left: Vec<SpaceId> = db
+        .prepare("SELECT space_id FROM agent_handoffs")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    assert_eq!(left, [other]);
     Ok(())
 }

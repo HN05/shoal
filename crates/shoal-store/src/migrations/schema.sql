@@ -1547,25 +1547,6 @@ CREATE TRIGGER hub_packages_handed_over AFTER UPDATE OF member_id ON hub_spaces
         WHERE space_id=OLD.space_id AND member_id=OLD.member_id;
 END;
 
-CREATE TRIGGER thread_removal_forgotten AFTER DELETE ON removed_spaces BEGIN
-    DELETE FROM threads WHERE space_id=OLD.space_id
-        AND NOT EXISTS (SELECT 1 FROM spaces WHERE id=OLD.space_id);
-END;
-
-CREATE TRIGGER space_changes_removal_forgotten AFTER DELETE ON removed_spaces BEGIN
-    DELETE FROM space_changes WHERE space_id=OLD.space_id AND thread_id IS NULL
-        AND id NOT IN (SELECT change_id FROM thread_post_changes)
-        AND NOT EXISTS (SELECT 1 FROM spaces WHERE id=OLD.space_id);
-    DELETE FROM space_change_numbers WHERE space_id=OLD.space_id
-        AND NOT EXISTS (SELECT 1 FROM spaces WHERE id=OLD.space_id)
-        AND NOT EXISTS (SELECT 1 FROM space_changes WHERE space_id=OLD.space_id);
-END;
-
-CREATE TRIGGER agent_handoff_removal_forgotten AFTER DELETE ON removed_spaces BEGIN
-    DELETE FROM agent_handoffs WHERE space_id=OLD.space_id
-        AND NOT EXISTS (SELECT 1 FROM spaces WHERE id=OLD.space_id);
-END;
-
 CREATE TRIGGER simulator_acquired AFTER UPDATE OF state ON simulators
 WHEN NEW.state='leased' AND OLD.state IS NOT 'leased' BEGIN
     SELECT journal_append('simulator_acquired', NEW.workspace_id,
@@ -1761,38 +1742,8 @@ CREATE TRIGGER space_removed AFTER DELETE ON spaces BEGIN
     DELETE FROM agent_queue WHERE scope_space_id=OLD.id AND space_id IS NULL;
 END;
 
-CREATE TRIGGER thread_space_numbered AFTER UPDATE OF number ON spaces
-WHEN OLD.number IS NOT NEW.number BEGIN
-    UPDATE threads SET space_number=NEW.number WHERE space_id=NEW.id;
-END;
-
-CREATE TRIGGER thread_space_restored AFTER INSERT ON spaces
-WHEN NEW.number IS NOT NULL BEGIN
-    UPDATE threads SET space_number=NEW.number WHERE space_id=NEW.id;
-END;
-
-CREATE TRIGGER thread_space_removed AFTER DELETE ON spaces BEGIN
-    UPDATE threads SET space_number=NULL WHERE space_id=OLD.id;
-    DELETE FROM threads WHERE space_id=OLD.id
-        AND NOT EXISTS (SELECT 1 FROM removed_spaces WHERE space_id=OLD.id);
-END;
-
 CREATE TRIGGER hub_package_states_removed AFTER DELETE ON spaces BEGIN
     DELETE FROM hub_package_states WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER space_changes_space_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM space_changes WHERE space_id=OLD.id AND thread_id IS NULL
-        AND id NOT IN (SELECT change_id FROM thread_post_changes)
-        AND NOT EXISTS (SELECT 1 FROM removed_spaces WHERE space_id=OLD.id);
-    DELETE FROM space_change_numbers WHERE space_id=OLD.id
-        AND NOT EXISTS (SELECT 1 FROM removed_spaces WHERE space_id=OLD.id)
-        AND NOT EXISTS (SELECT 1 FROM space_changes WHERE space_id=OLD.id);
-END;
-
-CREATE TRIGGER agent_handoff_space_removed AFTER DELETE ON spaces BEGIN
-    DELETE FROM agent_handoffs WHERE space_id=OLD.id
-        AND NOT EXISTS (SELECT 1 FROM removed_spaces WHERE space_id=OLD.id);
 END;
 
 CREATE TRIGGER space_renamed AFTER UPDATE OF name ON spaces

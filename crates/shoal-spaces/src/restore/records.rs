@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use crate::execution::recovery::{LastSession, LastSessionExt, StoppedAgent};
 use crate::model::EventCause;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
@@ -265,7 +266,7 @@ impl Spaces {
         self.store
             .write(move |tx| {
                 for id in &ids {
-                    tx.execute("DELETE FROM removed_spaces WHERE space_id=?1", [id])?;
+                    forget(tx, id)?;
                 }
                 Ok(())
             })
@@ -336,6 +337,65 @@ pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
         Columns::of(removed).values().as_slice(),
     )?;
     Ok(())
+}
+
+/// Deletes the removal record of `id`, and with it, unless the space has
+/// its record again, what it kept of the space: its threads, changes and
+/// handoffs.
+pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    if delete(db, id)? && !crate::spaces::records::exists(db, id)? {
+        forget_kept(db, id)?;
+    }
+    Ok(())
+}
+
+/// Deletes the removal record of `id`. Returns whether it had one.
+fn delete(db: &Write<'_>, id: &SpaceId) -> Result<bool> {
+    Ok(db.execute("DELETE FROM removed_spaces WHERE space_id=?1", [id])? == 1)
+}
+
+/// Deletes the removal records that expired, as [`forget`] does.
+pub fn forget_expired(db: &Write<'_>) -> Result<()> {
+    forget_selected(db, "expires_at <= unixepoch()", [])
+}
+
+/// Deletes the removal records of the repository `id`'s spaces, as
+/// [`forget`] does, once the repository goes.
+pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
+    forget_selected(db, "repository_id=?1", [id])
+}
+
+/// Deletes the removal records that `filter` keeps, as [`forget`] does.
+fn forget_selected(db: &Write<'_>, filter: &str, params: impl rusqlite::Params) -> Result<()> {
+    for id in &selected(db, filter, params)? {
+        forget(db, id)?;
+    }
+    Ok(())
+}
+
+/// The IDs of the removal records that `filter` keeps, expired or not.
+fn selected(db: &Connection, filter: &str, params: impl rusqlite::Params) -> Result<Vec<SpaceId>> {
+    Ok(db
+        .prepare(&format!(
+            "SELECT space_id FROM removed_spaces WHERE {filter}"
+        ))?
+        .query_map(params, |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Deletes what this machine keeps of the space `id` while either its
+/// record or its removal record lasts, once neither does.
+pub(crate) fn forget_kept(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    // Its threads go first: the changes and posts they take with them free
+    // changes the space's posts kept.
+    crate::threads::forget_space(db, id)?;
+    crate::changes::records::forget_space(db, id)?;
+    shoal_store::agent_handoffs::forget(db, id)
+}
+
+/// Whether the space `id` has a removal record, expired or not.
+pub(crate) fn kept(db: &Connection, id: &SpaceId) -> Result<bool> {
+    shoal_store::exists(db, "SELECT 1 FROM removed_spaces WHERE space_id=?1", [id])
 }
 
 /// Writes `removed` over the record of `id`, which keeps its place among

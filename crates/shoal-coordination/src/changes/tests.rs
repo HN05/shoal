@@ -246,3 +246,42 @@ async fn an_addition_to_a_thread_resolved_since_it_was_checked_is_refused() {
     assert!(refused.contains("is resolved"), "{refused}");
     assert!(fixture.of_thread(&thread).await.is_empty());
 }
+
+impl Fixture {
+    /// Forget the workspace's changes, as once no record of it is left, and
+    /// return the numbers of the changes it keeps and whether its numbering
+    /// stays.
+    async fn forget_space(&self) -> (Vec<u32>, bool) {
+        let space = self.workspace.id.clone();
+        let forgotten = self.inner.coordination.store.write(move |tx| {
+            super::records::forget_space(tx, &space)?;
+            let numbers = tx
+                .prepare("SELECT number FROM space_changes WHERE space_id=?1 ORDER BY number")?
+                .query_map([&space], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let numbered = "SELECT 1 FROM space_change_numbers WHERE space_id=?1";
+            Ok((numbers, shoal_store::exists(tx, numbered, [&space])?))
+        });
+        forgotten.await.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn forgetting_a_space_keeps_the_changes_a_thread_holds_and_their_numbering() {
+    let fixture = fixture().await;
+    let thread = fixture.thread("Parse it").await;
+    fixture.switch(Some(&thread)).await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    fixture.switch(None).await;
+    fixture.command("2", "lib.rs", "a\nb\nc\n").await;
+    assert_eq!(fixture.forget_space().await, (vec![1], true));
+}
+
+#[tokio::test]
+async fn forgetting_a_space_without_a_kept_change_drops_its_numbering() {
+    let fixture = fixture().await;
+    fixture.write("lib.rs", "a\n");
+    fixture.command("1", "lib.rs", "a\nb\n").await;
+    assert_eq!(fixture.forget_space().await, (vec![], false));
+}

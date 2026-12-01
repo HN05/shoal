@@ -355,14 +355,21 @@ impl Repositories {
                     "repository still has spaces"
                 );
                 records.leases().forget_repository_pools(tx, &id)?;
+                records.spaces().forget_removed_spaces(tx, &id)?;
                 ensure!(
-                    tx.execute("DELETE FROM repositories WHERE id=?1", [&id])? == 1,
+                    delete_registration(tx, &id)?,
                     "repository registration disappeared during removal"
                 );
                 Ok(())
             })
             .await
     }
+}
+
+/// Deletes the registration of the repository `id`, which the rows that
+/// name it follow. Returns whether it had one.
+fn delete_registration(tx: &store::Write<'_>, id: &RepositoryId) -> Result<bool> {
+    Ok(tx.execute("DELETE FROM repositories WHERE id=?1", [id])? == 1)
 }
 
 impl Progress {

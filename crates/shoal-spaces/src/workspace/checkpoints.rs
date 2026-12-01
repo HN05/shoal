@@ -435,8 +435,7 @@ impl Spaces {
                     crate::model::EventCause::Manual,
                     None,
                 )?;
-                tx.execute("DELETE FROM removed_spaces WHERE space_id=?1", [&id])?;
-                Ok(())
+                crate::restore::records::forget(tx, &id)
             })
             .await
     }
@@ -604,10 +603,13 @@ pub fn reassign(db: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
 /// Also deletes the numbering of workspaces that neither exist nor have a
 /// removal record or checkpoint left.
 fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
-    db.execute(
-        "DELETE FROM removed_spaces WHERE expires_at <= unixepoch()",
-        [],
-    )?;
+    crate::restore::records::forget_expired(db)?;
+    delete_unowned_numbering(db)
+}
+
+/// Deletes the checkpoint numbering of workspaces that neither exist nor
+/// have a removal record or checkpoint left.
+fn delete_unowned_numbering(db: &Write<'_>) -> Result<()> {
     db.execute(
         "DELETE FROM checkpoint_numbers WHERE workspace_id NOT IN (SELECT id FROM workspaces)
             AND workspace_id NOT IN (SELECT space_id FROM removed_spaces)

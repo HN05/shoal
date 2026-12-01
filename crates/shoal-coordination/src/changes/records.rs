@@ -472,6 +472,23 @@ pub fn expire(db: &Write<'_>, repository: &RepositoryId, before: UnixTime) -> Re
     Ok(())
 }
 
+/// Delete the changes of the space `id` that neither a thread nor a post
+/// keeps, and its numbering once it has no change left, once this machine
+/// keeps no record of the space.
+pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM space_changes WHERE space_id=?1 AND thread_id IS NULL
+            AND id NOT IN (SELECT change_id FROM thread_post_changes)",
+        [id],
+    )?;
+    tx.execute(
+        "DELETE FROM space_change_numbers WHERE space_id=?1
+            AND NOT EXISTS (SELECT 1 FROM space_changes WHERE space_id=?1)",
+        [id],
+    )?;
+    Ok(())
+}
+
 /// Record that an editor reported the user edited the file `path` of the
 /// space `space`'s worktree at `at`.
 pub(super) fn report_edit(tx: &Write<'_>, space: &SpaceId, path: &str, at: UnixTime) -> Result<()> {

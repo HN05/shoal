@@ -40,7 +40,7 @@ pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
 pub use delivery::Delivered as ThreadsDelivered;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces};
-pub use records::{renumber_alert, thread_space};
+pub use records::{forget_space, number_space, renumber_alert, thread_space};
 
 impl Coordination {
     /// Open a thread of `kind` named `name` from `caller`, or from the

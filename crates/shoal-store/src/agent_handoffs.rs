@@ -27,6 +27,13 @@ struct Sides {
     to: HandedOverSession,
 }
 
+/// Delete the handoffs of the space `id`, once this machine keeps no
+/// record of the space.
+pub fn forget(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    tx.execute("DELETE FROM agent_handoffs WHERE space_id=?1", [id])?;
+    Ok(())
+}
+
 /// Record that the agent `to` names takes the work of the space `space_id`
 /// over from the session `from`. An earlier handoff of the space whose
 /// agent never reported a session goes: nothing continues from it.

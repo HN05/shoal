@@ -287,6 +287,10 @@ cleanup keeps the workspace instead.
 A workspace's record expires with its checkpoint. A chat's record, taken before
 its state is deleted, expires with its attached files.
 
+A record also keeps the space's threads, changes and handoffs, which go once
+neither the space nor its record is left. The threads lose the space's number
+until a restore gives it one.
+
 ### Reopening a space
 
 A restored space keeps its ID and takes a new number, so its checkpoints,

@@ -715,6 +715,23 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
     Ok(number)
 }
 
+/// Number the threads of the space `id` by `number`, the space's number
+/// from now on; 0, a space without one, leaves them unnumbered.
+pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
+    tx.execute(
+        "UPDATE threads SET space_number=NULLIF(?2,0) WHERE space_id=?1",
+        params![id, number],
+    )?;
+    Ok(())
+}
+
+/// Delete the threads of the space `id`, with their posts and the changes
+/// made for them, once this machine keeps no record of the space.
+pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    tx.execute("DELETE FROM threads WHERE space_id=?1", [id])?;
+    Ok(())
+}
+
 /// The space `id` by its number and name while this machine has it.
 pub fn thread_space(db: &Connection, id: &SpaceId) -> Result<ThreadSpace> {
     let named: Option<(Option<SpaceNumber>, SpaceName)> = db
@@ -751,3 +768,6 @@ pub(super) fn named(db: &Connection, id: &SpaceId) -> Result<Option<String>> {
         (None, name) => name.to_string(),
     }))
 }
+
+#[cfg(test)]
+mod tests;

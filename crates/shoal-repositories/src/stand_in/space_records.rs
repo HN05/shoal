@@ -33,6 +33,10 @@ impl SpaceRecords for Stored {
         Absent.spaces_kept(db, id)
     }
 
+    fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+        Absent.forget_removed_spaces(tx, id)
+    }
+
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
         Absent.chats_in(db, id)
     }
@@ -85,6 +89,10 @@ impl SpaceRecords for Unused {
 
     fn spaces_kept(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {
         Ok(false)
+    }
+
+    fn forget_removed_spaces(&self, _: &Write<'_>, _: &RepositoryId) -> Result<()> {
+        Ok(())
     }
 
     fn chats_in(&self, _: &Connection, _: &RepositoryId) -> Result<bool> {

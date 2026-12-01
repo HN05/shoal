@@ -187,21 +187,13 @@ shoal-store = [
 [exceptions]
 # The triggers that write a table another crate owns.
 triggers = [
-    "agent_handoff_removal_forgotten",
-    "agent_handoff_space_removed",
     "hub_package_states_removed",
     "repository_triggers_removed",
-    "space_changes_removal_forgotten",
-    "space_changes_space_removed",
     "space_engagement_removed",
     "space_oom_kills_removed",
     "space_removed",
     "space_restart_removed",
     "space_wake_timer_removed",
-    "thread_removal_forgotten",
-    "thread_space_numbered",
-    "thread_space_removed",
-    "thread_space_restored",
 ]
 
 # The tables each crate writes that another crate owns.

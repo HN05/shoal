@@ -84,6 +84,10 @@ impl SpaceRecords for RepositoryRecords {
         )
     }
 
+    fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+        shoal_spaces::restore::records::forget_repository(tx, id)
+    }
+
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool> {
         let chats =
             "SELECT 1 FROM spaces WHERE repository_id=?1 AND id NOT IN (SELECT id FROM workspaces)";

@@ -6,7 +6,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::daemon::Records;
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
@@ -14,7 +14,7 @@ use shoal_store::Write;
 
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
-    store,
+    restore, store, threads,
 };
 
 pub struct NewSpace<'a> {
@@ -49,6 +49,15 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
             .unwrap_or_default(),
         _ => space.number,
     };
+    let number = insert(tx, space, number)?;
+    // A restored space's threads outlived its record.
+    threads::number_space(tx, space.id, number)?;
+    Ok(number)
+}
+
+/// Inserts the row of `space` under `number`, 0 for the smallest one free.
+/// Returns the number it took.
+fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<SpaceNumber> {
     tx.execute(
         "INSERT INTO spaces(id,repository_id,name,number,mode,narrowing,created_at,within_id,
             root_dir)
@@ -123,6 +132,11 @@ pub fn record_mode(
 
 /// The space `id` takes the number `to`, which its threads follow.
 pub fn renumber(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
+    set_number(tx, id, to)?;
+    threads::number_space(tx, id, to)
+}
+
+fn set_number(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
     tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
     Ok(())
 }
@@ -142,9 +156,22 @@ fn ensure_worktree_has_repository(
 }
 
 /// Removes its kind's row and what the tables of spaces hold for it too.
-/// Returns whether it was recorded.
+/// Its threads, changes and handoffs stay while it has a removal record,
+/// though its threads lose its number. Returns whether it was recorded.
 pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
-    Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
+    if tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 0 {
+        return Ok(false);
+    }
+    threads::number_space(tx, id, SpaceNumber::default())?;
+    if !restore::records::kept(tx, id)? {
+        restore::records::forget_kept(tx, id)?;
+    }
+    Ok(true)
+}
+
+/// Whether the space `id` has its record here.
+pub fn exists(db: &Connection, id: &SpaceId) -> Result<bool> {
+    store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [id])
 }
 
 #[cfg(test)]

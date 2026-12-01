@@ -298,6 +298,10 @@ pub trait SpaceRecords: Send + Sync {
     /// unexpired checkpoint, removal record or removed space's files.
     fn spaces_kept(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
 
+    /// Forget the removal records of the repository `id`'s spaces, with
+    /// what they kept, as the repository goes.
+    fn forget_removed_spaces(&self, tx: &Write<'_>, id: &RepositoryId) -> Result<()>;
+
     /// Whether a chat runs in the repository `id`.
     fn chats_in(&self, db: &Connection, id: &RepositoryId) -> Result<bool>;
 
