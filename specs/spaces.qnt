@@ -174,6 +174,9 @@ module spaces {
     // Whether a restore or an import that reopened the space resumes its
     // saved agents once the space is ready, the one choice it took.
     resumeOnReady: str -> bool,
+    // Whether the space's start waits in the hub's pool, or was claimed
+    // from it, until its agent starts.
+    pooled: str -> bool,
   }
 
   // ---- The world the model explores
@@ -338,6 +341,7 @@ module spaces {
     blockedRestore: SPACES.mapBy(s => false),
     wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
+    pooled: SPACES.mapBy(s => false),
   }
 
   // ---- Presence
@@ -345,21 +349,32 @@ module spaces {
   // `shoal start` queues a launch; `shoal create` makes the space without
   // one. A new workspace's preparation may first wait for blockers. The
   // parent takes children as `takesChildren` says.
-  action create(m: str, s: str, withAgent: bool, waits: bool): bool = all {
+  def mayCreate(m: str, s: str): bool = and {
     at(m, s) == Absent,
     gone(s),
     not(hasParent(s)) or takesChildren(m, PARENT.get(s)),
-    st' = { ...st,
-      presence: setPresence(m, s,
-        if (isChat(s)) Ready else Preparing(if (waits) AwaitingBlockers else SettingUp)),
-      agent: setAgent(s, if (withAgent) LaunchQueued else NoAgent),
-      agentAt: st.agentAt.set(s, m),
-      prepForAgent: st.prepForAgent.set(s, withAgent),
-      prepStopped: st.prepStopped.set(s, false),
-    },
   }
 
+  def created(m: str, s: str, withAgent: bool, waits: bool, pooled: bool): State = { ...st,
+    presence: setPresence(m, s,
+      if (isChat(s)) Ready else Preparing(if (waits) AwaitingBlockers else SettingUp)),
+    agent: setAgent(s, if (withAgent) LaunchQueued else NoAgent),
+    agentAt: st.agentAt.set(s, m),
+    prepForAgent: st.prepForAgent.set(s, withAgent),
+    prepStopped: st.prepStopped.set(s, false),
+    pooled: st.pooled.set(s, pooled),
+  }
+
+  action create(m: str, s: str, withAgent: bool, waits: bool): bool = all {
+    mayCreate(m, s),
+    st' = created(m, s, withAgent, waits, false),
+  }
+
+  // A copy whose start another machine claimed from the pool never lets
+  // its preparation go: its placement blocker stays until its machine
+  // removes it.
   def mayClaimPreparation(m: str, s: str): bool = and {
+    isHome(m, s),
     at(m, s) == Preparing(AwaitingBlockers),
     not(st.prepStopped.get(s)),
     not(st.prepForAgent.get(s)) or agentOf(s) == LaunchQueued,
@@ -734,6 +749,50 @@ module spaces {
     val savedSince = isStopped(agentOf(s)) and not(st.savedBeforeMove.get(s))
     val restored = if (savedSince) queueSaved(s, resumed(agentOf(s))) else st
     st' = { ...restored, presence: setPresence(src, s, Ready) },
+  }
+
+  // ---- The hub's pool
+
+  // A heavy start that no machine starts now waits in the hub's pool: the
+  // caller's machine records the workspace waiting for blockers, the
+  // placement blocker among them (`pool_recorded`). Its own claim is that
+  // blocker clearing (`blockersLetPreparationGo`). A pooled chat waits
+  // behind the same blocker, which the model leaves out with the chat.
+  action poolStart(m: str, s: str): bool = all {
+    not(isChat(s)),
+    mayCreate(m, s),
+    st' = created(m, s, true, true, true),
+  }
+
+  // Another machine claims the start: it records the space under the same
+  // ID as its home, prepares it and admits the launch at once
+  // (`claim_and_start`, `run_pooled`). The copy it was claimed from waits
+  // until its machine removes it (`retire_pooled`).
+  action poolClaimed(s: str, src: str, dst: str): bool = all {
+    st.pooled.get(s),
+    src != dst,
+    isHome(src, s),
+    at(src, s) == Preparing(AwaitingBlockers),
+    agentOf(s) == LaunchQueued,
+    canOpen(at(dst, s)),
+    not(hasParent(s)) or takesChildren(dst, PARENT.get(s)),
+    st' = { ...st,
+      presence: setPresence(dst, s, Preparing(SettingUp)),
+      agentAt: st.agentAt.set(s, dst),
+      prepStopped: st.prepStopped.set(s, false),
+    },
+  }
+
+  // A claimer that pauses before the agent starts gives the start back: it
+  // removes what preparation made and records the space waiting again, as
+  // its holder (`give_back`). Removal refuses a running setup, so it waits
+  // for setup to end.
+  action claimReturned(m: str, s: str): bool = all {
+    st.pooled.get(s),
+    isHome(m, s),
+    agentOf(s) == LaunchQueued,
+    Set(Ready, Failed, Preparing(AwaitingBlockers)).contains(at(m, s)),
+    st' = { ...st, presence: setPresence(m, s, Preparing(AwaitingBlockers)) },
   }
 
   // ---- Agent
@@ -1184,6 +1243,9 @@ module spaces {
       sourceEnds(s, m),
       sourceStays(s, m),
       moveAborts(s, m),
+      poolStart(m, s),
+      poolClaimed(s, m, d),
+      claimReturned(m, s),
       admit(s),
       registers(s),
       startFails(s),
@@ -1274,6 +1336,30 @@ module spaces {
     },
   }
 
+  run aPooledStartRunsWhereItIsClaimedTest =
+    init
+      .then(poolStart("m1", "solo"))
+      .expect(not(mayAdmit("solo")))
+      .then(poolClaimed("solo", "m1", "m2"))
+      .expect(not(mayClaimPreparation("m1", "solo")))
+      .then(remove("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .then(setupEnds("m2", "solo"))
+      .then(admit("solo"))
+      .then(registers("solo"))
+      .expect(at("m1", "solo") == Removed and at("m2", "solo") == Ready
+        and agentOf("solo") == Idle)
+  run aReturnedStartWaitsForTheNextClaimTest =
+    init
+      .then(poolStart("m1", "solo"))
+      .then(poolClaimed("solo", "m1", "m2"))
+      .then(remove("m1", "solo"))
+      .then(removalEnds("m1", "solo"))
+      .then(setupEnds("m2", "solo"))
+      .then(claimReturned("m2", "solo"))
+      .expect(not(mayAdmit("solo")) and at("m2", "solo") == Preparing(AwaitingBlockers))
+      .then(poolClaimed("solo", "m2", "m1"))
+      .expect(isHome("m1", "solo"))
   run startRunsAnAgentTest =
     init
       .then(create("m1", "solo", true, false))
