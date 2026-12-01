@@ -35,10 +35,10 @@ fn snapshot() -> Snapshot {
             origin: Some(ORIGIN.into()),
             base: None,
             agent: Some(AgentStart {
-                agent: "claude".into(),
-                mode: "worker".into(),
+                agent: Some("claude".into()),
+                mode: Some("worker".into()),
+                ..AgentStart::default()
             }),
-            heavy: true,
             lifetime: Lifetime::Lasting,
             caller: "laptop".into(),
             parent: None,
@@ -255,10 +255,9 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
         BTreeMap::from([(ORIGIN.to_owned(), 200)])
     );
     let chosen = |heavy| {
-        let request = Request {
-            heavy,
-            ..snapshot().request
-        };
+        let mut request = snapshot().request;
+        let mode = if heavy { "worker" } else { "chat" };
+        (request.agent.iter_mut()).for_each(|start| start.mode = Some(mode.into()));
         let machines = placed_machines(members.iter(), request.origin.as_deref());
         let placement = Balanced.place(&Snapshot { request, machines });
         placement.chosen().map(|placed| placed.machine.to_string())
@@ -316,4 +315,51 @@ fn only_other_always_on_machines_share_a_machine_s_repositories() {
             (vec!["web".to_owned()], 60),
         ]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
+    use shoal_schedule::placement::snapshot::{Kind, Mode, Weight};
+
+    use crate::stand_in::{self, StandIn};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::packages::tests::hub(&root, "", &["laptop", "desk"]).await;
+    // Neither machine has a heavy slot free, so only a light start has room.
+    let review = Mode {
+        name: "review".into(),
+        kind: Kind::Chat,
+        repository: true,
+        label: Some("review".into()),
+        weight: Weight::Light,
+    };
+    let mut links = Vec::new();
+    for (id, modes) in [("laptop", vec![]), ("desk", vec![review])] {
+        let member = shoal_ids::member_ids::MemberId::from(id.to_owned());
+        links.push(hub.links.register(&member, id).unwrap());
+        let mut launches = stand_in::launching(&["claude"]);
+        launches.modes.extend(modes);
+        let capacity = Capacity {
+            repositories: vec![Registered {
+                origin: ORIGIN.into(),
+                launches,
+                ..Registered::default()
+            }],
+            light_free: true,
+            ..Capacity::default()
+        };
+        let link = (&member, hub.links.token(&member));
+        (hub.capacities).keep(link, &Report::Whole(Vec::new()), Some(capacity), None);
+    }
+    let request = Request {
+        agent: Some(AgentStart {
+            agent: Some("claude".into()),
+            labels: vec!["review".into(), "area/cli".into()],
+            ..AgentStart::default()
+        }),
+        lifetime: Lifetime::Disposable,
+        ..snapshot().request
+    };
+    let decision = hub.place_for(&StandIn::default(), request).await.unwrap();
+    assert_eq!(decision.unwrap().machine, "desk");
 }

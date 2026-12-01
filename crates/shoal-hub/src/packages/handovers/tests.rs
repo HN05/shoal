@@ -18,10 +18,10 @@ fn start() -> Request {
         origin: None,
         base: None,
         agent: Some(AgentStart {
-            agent: "claude".into(),
-            mode: "worker".into(),
+            agent: Some("claude".into()),
+            mode: Some("chat".into()),
+            ..AgentStart::default()
         }),
-        heavy: true,
         lifetime: Lifetime::Lasting,
         caller: "laptop".into(),
         parent: None,

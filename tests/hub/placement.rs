@@ -15,7 +15,7 @@ use shoal_protocol::{
     paths::Paths,
     protocol::Launched,
 };
-use shoal_schedule::placement::Placement;
+use shoal_schedule::placement::{Placement, snapshot::Weight};
 
 use super::{
     directory::{give_origin, hub_machine, join, workspace},
@@ -399,8 +399,12 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
     assert_eq!(late["unanswered"], "late", "{late}");
     let (asked, _placing) = runtime.block_on(asked).unwrap();
     let asked = asked.unwrap();
-    assert!(asked.snapshot.request.heavy);
-    assert_eq!(asked.snapshot.machines.len(), 2);
+    let snapshot = &asked.snapshot;
+    assert_eq!(snapshot.machines.len(), 2);
+    // The server's report carries its modes, which weigh the start there.
+    let server = (snapshot.machines.iter()).find(|machine| machine.id == *machines.server_id);
+    let weight = snapshot.request.weight_on(server.unwrap());
+    assert_eq!(weight, Ok(Weight::Heavy));
     let refused = runtime.block_on(answer_placement(&app, asked.number, Placement::default()));
     assert!(refused.is_err(), "{refused:?}");
 }

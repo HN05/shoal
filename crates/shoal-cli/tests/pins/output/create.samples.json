@@ -837,6 +837,10 @@
         "why": "no_agent"
       },
       {
+        "name": "fix-login",
+        "why": "no_mode"
+      },
+      {
         "name": "laptop",
         "why": "undescribed"
       },

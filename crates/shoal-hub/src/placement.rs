@@ -381,7 +381,10 @@ fn machine_name(members: &[Member], id: &MemberId) -> String {
 fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[Member]) -> String {
     let name = |id: &MemberId| machine_name(members, id);
     let work = match &request.agent {
-        Some(start) => format!("a start of agent {}", start.agent),
+        Some(start) => match &start.agent {
+            Some(agent) => format!("a start of agent {agent}"),
+            None => "a start of the default agent".to_owned(),
+        },
         None => "a CI job".to_owned(),
     };
     let start = format!(
@@ -407,12 +410,12 @@ fn logged(request: &Request, placement: &Placement, policy: Policy, members: &[M
 }
 
 /// Why the log says a start of `request` skipped a machine: what `skipped`
-/// records, and for `no_agent` the agent tool that machine lacks.
+/// records, and for `no_agent` the agent tool the start names, which that
+/// machine lacks.
 fn why(skipped: &shoal_schedule::placement::Skipped, request: &Request) -> String {
-    match (skipped.why, &request.agent) {
-        (SkippedBy::NoAgent, Some(start)) => {
-            format!("{}: {}", skipped.why, missing_agent(&start.agent))
-        }
+    let named = (request.agent.as_ref()).and_then(|start| start.agent.as_deref());
+    match (skipped.why, named) {
+        (SkippedBy::NoAgent, Some(agent)) => format!("{}: {}", skipped.why, missing_agent(agent)),
         (why, _) => why.to_string(),
     }
 }
@@ -441,7 +444,7 @@ fn decision(
                 why: skipped.why,
             })
             .collect(),
-        agent: (request.agent.as_ref()).map(|start| start.agent.clone()),
+        agent: (request.agent.as_ref()).and_then(|start| start.agent.clone()),
     })
 }
 

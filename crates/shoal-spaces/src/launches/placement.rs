@@ -10,14 +10,14 @@ mod blocking;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_ids::member_ids::MemberId;
+use shoal_core::launches;
+use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
 use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::Launched;
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
 use crate::{
-    config::{Effective, modes::Weight},
     model::SpaceKind,
     {log, scope::Caller},
 };
@@ -147,8 +147,8 @@ impl Spaces {
         Ok(decision)
     }
 
-    /// Made on the machine `this`. None where it starts here whatever the
-    /// policy.
+    /// Made on the machine `this`, of what the start names whatever machine
+    /// it goes to. None where it starts here whatever the policy.
     async fn placement_request(
         &self,
         daemon: &dyn Daemon,
@@ -157,31 +157,52 @@ impl Spaces {
         this: &MemberId,
     ) -> Result<Option<Request>> {
         self.select_launch_spaces(daemon, launch).await?;
+        // A workspace it would reopen is this machine's, so this machine's
+        // modes decide whether it starts one.
         let shape = self.launch_shape(daemon, launch, caller).await?;
         if shape.kind == SpaceKind::Workspace
             && self.opens_workspace_here(daemon, launch, caller).await
         {
             return Ok(None);
         }
-        let placed = self.placed_repository(daemon, launch, caller, shape.repository);
-        let Some((origin, settings)) = placed.await? else {
-            return Ok(None);
+        let (repository, origin) = match self.placed_repository(daemon, launch, caller).await? {
+            PlacedIn::Here => return Ok(None),
+            PlacedIn::Outside => (None, None),
+            PlacedIn::Repository { id, origin } => (Some(id), Some(origin)),
         };
-        let Some(agent) = (launch.agent.clone()).or_else(|| settings.agent.default.clone()) else {
-            return Ok(None);
-        };
+        let agent = self.agent_start(daemon, launch, caller, repository.as_ref());
         Ok(Some(Request {
             origin,
             base: launch.base.clone(),
-            agent: Some(AgentStart {
-                agent: agent.name().to_owned(),
-                mode: shape.mode.to_string(),
-            }),
-            heavy: heavy(&settings, &shape.mode),
+            agent: Some(agent.await?),
             lifetime: lifetime(launch.disposable),
             caller: this.clone(),
             parent: self.parent_machine(daemon, launch, caller, this).await?,
         }))
+    }
+
+    /// What it names of its agent, with the labels of the issue or PR it
+    /// starts on, read in `repository`, where it names no mode.
+    async fn agent_start(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: Option<&Caller>,
+        repository: Option<&RepositoryId>,
+    ) -> Result<AgentStart> {
+        let labels = match (&launch.mode, repository) {
+            (None, Some(repository)) => self
+                .launch_item_labels(daemon, launch, repository, caller)
+                .await?
+                .map(|(_, labels)| labels),
+            _ => None,
+        };
+        Ok(AgentStart {
+            agent: (launch.agent.as_ref()).map(|agent| agent.name().to_owned()),
+            mode: launch.mode.as_ref().map(ToString::to_string),
+            labels: labels.unwrap_or_default(),
+            fit: launches::fit::fit(launch)?.into(),
+        })
     }
 
     /// The one on the branch it names, or the one its issue's earlier work
@@ -197,38 +218,27 @@ impl Spaces {
         !matches!(opened, Ok(None))
     }
 
-    /// By the key machines match repositories by, with the settings it starts
-    /// under: none for a start without a repository, under the global
-    /// config. Nothing for a repository this machine has not registered or
-    /// that has no origin, which keeps the start here.
+    /// The repository it finds here, which machines match by its origin.
     async fn placed_repository(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: Option<&Caller>,
-        repository: bool,
-    ) -> Result<Option<(Option<String>, Effective)>> {
-        if !repository {
-            return Ok(Some((
-                None,
-                self.config.current().resolve(&Default::default())?,
-            )));
-        }
+    ) -> Result<PlacedIn> {
         let Some(repository) = self.found_repository(daemon, launch, caller).await? else {
-            return Ok(None);
+            return Ok(match launches::fit::requires_repository(launch)? {
+                true => PlacedIn::Here,
+                false => PlacedIn::Outside,
+            });
         };
         let url = crate::repository::remote_url_from_source(&repository.source).await?;
-        let Some(url) = url else {
-            return Ok(None);
-        };
-        let settings = daemon
-            .settings()
-            .repository_settings(&repository.id)
-            .await?;
-        Ok(Some((
-            Some(shoal_protocol::repository::url_key(&url)),
-            settings,
-        )))
+        Ok(match url {
+            Some(url) => PlacedIn::Repository {
+                id: repository.id,
+                origin: shoal_protocol::repository::url_key(&url),
+            },
+            None => PlacedIn::Here,
+        })
     }
 
     /// Its own when it names none. `this` machine where it holds that space.
@@ -255,6 +265,17 @@ impl Spaces {
         let elsewhere = daemon.hub().machine_of(&parent).await?;
         Ok(elsewhere.map(|(machine, _)| machine.id))
     }
+}
+
+/// The repository a placed start goes to.
+enum PlacedIn {
+    /// None, so the start stays here: it needs a repository this machine
+    /// has not registered, or it found one without an origin.
+    Here,
+    /// None, for the modes that start without one.
+    Outside,
+    /// The registered repository `id`, which machines match by `origin`.
+    Repository { id: RepositoryId, origin: String },
 }
 
 /// Record why each machine `decision` skipped could not launch the start's
@@ -290,10 +311,6 @@ pub fn lifetime(disposable: bool) -> Lifetime {
         true => Lifetime::Disposable,
         false => Lifetime::Lasting,
     }
-}
-
-pub fn heavy(settings: &Effective, mode: &crate::config::modes::ModeName) -> bool {
-    (settings.modes.get(mode.as_str())).is_none_or(|mode| mode.weight != Weight::Light)
 }
 
 #[cfg(test)]

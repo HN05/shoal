@@ -134,6 +134,9 @@ fn unanswered_why(unanswered: Unanswered) -> &'static str {
 fn skipped_why(why: SkippedBy, agent: Option<&str>) -> Cow<'static, str> {
     Cow::Borrowed(match why {
         SkippedBy::NoRepository => "repository not registered; `shoal repo add` there registers it",
+        SkippedBy::NoMode => {
+            "its config lacks the start's mode: the one it names, else one its labels select, else the default"
+        }
         SkippedBy::NoAgent => match agent {
             Some(agent) => return Cow::Owned(missing_agent(agent)),
             None => "cannot launch the agent there",

@@ -1,0 +1,182 @@
+use super::DEFAULT_MODE;
+use crate::placement::{
+    SkippedBy,
+    snapshot::{
+        AgentStart, Capacity, Fit, Kind, Launches, Lifetime, Machine, Mode, Registered, Request,
+        Weight,
+    },
+};
+
+const ORIGIN: &str = "example.com/owner/repo";
+
+/// A mode of `kind` in a repository, of `weight`, which `label` selects.
+fn mode(name: &str, kind: Kind, weight: Weight, label: Option<&str>) -> Mode {
+    Mode {
+        name: name.into(),
+        kind,
+        repository: true,
+        label: label.map(Into::into),
+        weight,
+    }
+}
+
+fn worker() -> Mode {
+    mode(DEFAULT_MODE, Kind::Workspace, Weight::Heavy, None)
+}
+
+/// A machine that has the repository, whose settings there launch claude
+/// by default in `modes`, and outside it launch claude in the worker alone.
+fn machine(id: &str, modes: Vec<Mode>) -> Machine {
+    let launches = |modes| Launches {
+        agents: vec!["claude".into()],
+        default_agent: Some("claude".into()),
+        modes,
+    };
+    Machine {
+        id: id.into(),
+        name: id.into(),
+        always_on: true,
+        capacity: Some(Capacity {
+            repositories: vec![Registered {
+                origin: ORIGIN.into(),
+                launches: launches(modes),
+                ..Registered::default()
+            }],
+            launches: launches(vec![worker()]),
+            ..Capacity::default()
+        }),
+        speed: None,
+        exclusive: Default::default(),
+    }
+}
+
+/// A start in the repository from another machine, of `start`.
+fn request(start: AgentStart) -> Request {
+    Request {
+        origin: Some(ORIGIN.into()),
+        base: None,
+        agent: Some(start),
+        lifetime: Lifetime::Lasting,
+        caller: "laptop".into(),
+        parent: None,
+    }
+}
+
+fn labelled(labels: &[&str]) -> AgentStart {
+    AgentStart {
+        labels: labels.iter().map(|label| (*label).into()).collect(),
+        ..AgentStart::default()
+    }
+}
+
+#[test]
+fn a_named_mode_weighs_the_start_by_each_machines_definition() {
+    let start = request(AgentStart {
+        mode: Some("review".into()),
+        ..AgentStart::default()
+    });
+    let light = machine(
+        "light",
+        vec![mode("review", Kind::Chat, Weight::Light, None)],
+    );
+    let heavy = machine(
+        "heavy",
+        vec![mode("review", Kind::Chat, Weight::Heavy, None)],
+    );
+    let without = machine("without", vec![worker()]);
+    assert_eq!(start.weight_on(&light), Ok(Weight::Light));
+    assert_eq!(start.weight_on(&heavy), Ok(Weight::Heavy));
+    assert_eq!(start.weight_on(&without), Err(SkippedBy::NoMode));
+}
+
+#[test]
+fn labels_select_the_mode_each_machine_labels() {
+    let start = request(labelled(&["needs-plan", "area/cli"]));
+    let plan = mode("plan", Kind::Chat, Weight::Light, Some("needs-plan"));
+    let planning = machine("planning", vec![worker(), plan.clone()]);
+    assert_eq!(start.weight_on(&planning), Ok(Weight::Light));
+    // Where no label selects a mode, the start takes the default.
+    let plain = machine("plain", vec![worker()]);
+    assert_eq!(start.weight_on(&plain), Ok(Weight::Heavy));
+    // A named mode goes before what the labels select.
+    let named = request(AgentStart {
+        mode: Some(DEFAULT_MODE.into()),
+        ..labelled(&["needs-plan"])
+    });
+    assert_eq!(named.weight_on(&planning), Ok(Weight::Heavy));
+    // Without the default, a start that labels select nothing for fits nowhere.
+    let bare = machine("bare", vec![plan]);
+    assert_eq!(
+        request(labelled(&[])).weight_on(&bare),
+        Err(SkippedBy::NoMode)
+    );
+}
+
+#[test]
+fn labels_select_only_the_modes_the_start_fits() {
+    let start = request(AgentStart {
+        fit: Fit {
+            kind: Some(Kind::Workspace),
+            repository: Some(true),
+        },
+        ..labelled(&["needs-plan"])
+    });
+    let plan = mode("plan", Kind::Chat, Weight::Light, Some("needs-plan"));
+    let machine = machine("server", vec![worker(), plan]);
+    assert_eq!(start.weight_on(&machine), Ok(Weight::Heavy));
+}
+
+#[test]
+fn a_start_whose_labels_select_several_modes_is_heavy() {
+    let start = request(labelled(&["needs-plan", "review"]));
+    let machine = machine(
+        "server",
+        vec![
+            worker(),
+            mode("plan", Kind::Chat, Weight::Light, Some("needs-plan")),
+            mode("review", Kind::Chat, Weight::Light, Some("review")),
+        ],
+    );
+    assert_eq!(start.weight_on(&machine), Ok(Weight::Heavy));
+}
+
+#[test]
+fn a_start_launches_the_agent_it_names_else_each_machines_default() {
+    let mut server = machine("server", vec![worker()]);
+    assert_eq!(request(labelled(&[])).weight_on(&server), Ok(Weight::Heavy));
+    let codex = request(AgentStart {
+        agent: Some("codex".into()),
+        ..AgentStart::default()
+    });
+    assert_eq!(codex.weight_on(&server), Err(SkippedBy::NoAgent));
+    for capacity in server.capacity.iter_mut() {
+        capacity.repositories[0].launches.default_agent = None;
+    }
+    let unnamed = request(labelled(&[]));
+    assert_eq!(unnamed.weight_on(&server), Err(SkippedBy::NoAgent));
+}
+
+#[test]
+fn a_machine_without_the_repository_fits_only_a_mode_without_one() {
+    let mut server = machine("server", vec![worker()]);
+    for capacity in server.capacity.iter_mut() {
+        capacity.repositories.clear();
+        let notes = Mode {
+            repository: false,
+            ..mode("notes", Kind::Chat, Weight::Light, None)
+        };
+        capacity.launches.modes.push(notes);
+    }
+    let named = |name: &str| {
+        request(AgentStart {
+            mode: Some(name.into()),
+            ..AgentStart::default()
+        })
+    };
+    assert_eq!(named("notes").weight_on(&server), Ok(Weight::Light));
+    let worker = named(DEFAULT_MODE);
+    assert_eq!(worker.weight_on(&server), Err(SkippedBy::NoRepository));
+    // One its settings outside the repository lack may be the repository's.
+    let review = named("review");
+    assert_eq!(review.weight_on(&server), Err(SkippedBy::NoRepository));
+}

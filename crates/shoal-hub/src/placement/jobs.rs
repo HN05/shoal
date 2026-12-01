@@ -67,7 +67,6 @@ fn job_request(origin: String, caller: MemberId) -> Request {
         origin: Some(origin),
         base: None,
         agent: None,
-        heavy: true,
         lifetime: Lifetime::Disposable,
         caller,
         parent: None,

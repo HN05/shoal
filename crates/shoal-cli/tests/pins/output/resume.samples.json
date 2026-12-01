@@ -1459,6 +1459,10 @@
         "why": "no_agent"
       },
       {
+        "name": "Plan",
+        "why": "no_mode"
+      },
+      {
         "name": "fix-login",
         "why": "undescribed"
       },

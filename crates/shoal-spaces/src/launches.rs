@@ -19,7 +19,7 @@ pub mod elsewhere;
 pub mod labels;
 mod launchable;
 pub mod placement;
-pub use placement::{heavy, lifetime};
+pub use placement::lifetime;
 mod run;
 pub mod setup;
 mod shape;

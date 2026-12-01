@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 
 use super::{
     Placed, Placement, Placer, Reason, Skipped,
-    snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, Snapshot},
+    snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, Snapshot, Weight},
 };
 
 /// The share of the [`DEMAND_WINDOW`], in percent, of each step by which a
@@ -32,12 +32,12 @@ impl Placer for Balanced {
         let overflow = overflows(request, &snapshot.machines);
         let mut ranked = Vec::new();
         for machine in &snapshot.machines {
-            match request.unfit(machine) {
-                Some(why) => placement.skipped.push(Skipped {
+            match request.weight_on(machine) {
+                Err(why) => placement.skipped.push(Skipped {
                     machine: machine.id.clone(),
                     why,
                 }),
-                None => ranked.extend(rank(request, machine, overflow)),
+                Ok(weight) => ranked.extend(rank(request, (machine, weight), overflow)),
             }
         }
         ranked.sort_by(|(first, _), (second, _)| first.cmp(second));
@@ -66,17 +66,22 @@ struct Rank<'a> {
 /// prefers the machine.
 type Stage<K> = (K, Option<Reason>);
 
-/// Where `machine` ranks, with the reason of the first stage that prefers
-/// it. None for a machine the hard rules keep the start from.
-fn rank<'a>(request: &Request, machine: &'a Machine, overflow: bool) -> Option<(Rank<'a>, Placed)> {
-    let room = room(request, machine);
-    let fit = fit(request, machine, room.is_some(), overflow)?;
+/// Where `machine`, where the start takes `weight`, ranks, with the reason
+/// of the first stage that prefers it. None for a machine the hard rules
+/// keep the start from.
+fn rank<'a>(
+    request: &Request,
+    (machine, weight): (&'a Machine, Weight),
+    overflow: bool,
+) -> Option<(Rank<'a>, Placed)> {
+    let room = room(weight, machine);
+    let fit = fit(request, (machine, weight), room.is_some(), overflow)?;
     let exclusive_waiting = exclusive_waiting(request, machine);
     let lifetime = lifetime(request, machine);
     let caller = caller(request, machine);
     let exclusive_demand = exclusive_demand(request, machine);
-    let waits = waits(request, machine);
-    let speed = speed(request, machine);
+    let waits = waits(weight, machine);
+    let speed = speed(weight, machine);
     let (room, room_reason) = room.unzip();
     let rank = Rank {
         fit: fit.0,
@@ -120,20 +125,26 @@ enum Fit {
 /// `always_on` machine among `machines` that fits it admits it now.
 fn overflows(request: &Request, machines: &[Machine]) -> bool {
     let admits = |machine: &Machine| {
-        lasts(machine) && request.unfit(machine).is_none() && admits_now(request, machine)
+        lasts(machine)
+            && (request.weight_on(machine)).is_ok_and(|weight| admits_now(weight, machine))
     };
     request.lifetime == Lifetime::Lasting && !machines.iter().any(admits)
 }
 
 /// The hard rules, past `Request::unfit`: lasting work goes only to an
 /// `always_on` machine with room that is not at risk, or while it
-/// `overflow`s to an `intermittent` one not at risk that admits it now ahead
-/// of those where it would wait. Disposable work goes to any with room.
-/// Otherwise the start stays on the caller's machine. None for any other
-/// machine.
-fn fit(request: &Request, machine: &Machine, room: bool, overflow: bool) -> Option<Stage<Fit>> {
+/// `overflow`s to an `intermittent` one not at risk that admits it now, at
+/// the start's `weight` there, ahead of those where it would wait.
+/// Disposable work goes to any with room. Otherwise the start stays on the
+/// caller's machine. None for any other machine.
+fn fit(
+    request: &Request,
+    (machine, weight): (&Machine, Weight),
+    room: bool,
+    overflow: bool,
+) -> Option<Stage<Fit>> {
     let lifetime = request.lifetime;
-    if overflow && !machine.always_on && !at_risk(machine) && admits_now(request, machine) {
+    if overflow && !machine.always_on && !at_risk(machine) && admits_now(weight, machine) {
         return Some((Fit::Room, Some(Reason::Overflow)));
     }
     let may_go = room && (lasts(machine) || lifetime == Lifetime::Disposable);
@@ -184,8 +195,11 @@ fn exclusive_demand(request: &Request, machine: &Machine) -> Stage<u64> {
 /// A heavy start avoids a machine where it would wait, since the heavy work
 /// waiting there takes the slots free ahead of it, so it starts now on a
 /// slower machine over waiting on a faster one.
-fn waits(request: &Request, machine: &Machine) -> Stage<bool> {
-    (request.heavy && !admits_now(request, machine), None)
+fn waits(weight: Weight, machine: &Machine) -> Stage<bool> {
+    (
+        weight == Weight::Heavy && !admits_now(weight, machine),
+        None,
+    )
 }
 
 /// Whether `machine` may go dark soon, so it takes no lasting work.
@@ -199,13 +213,13 @@ fn lasts(machine: &Machine) -> bool {
     machine.always_on && !at_risk(machine)
 }
 
-/// Whether `machine` starts `request` now: a heavy start where it admits a
-/// heavy agent now, a light one where it admits a light agent.
-fn admits_now(request: &Request, machine: &Machine) -> bool {
+/// Whether `machine` starts a start of `weight` now: a heavy start where it
+/// admits a heavy agent now, a light one where it admits a light agent.
+fn admits_now(weight: Weight, machine: &Machine) -> bool {
     let capacity = machine.capacity.as_ref();
-    match request.heavy {
-        true => capacity.is_some_and(admits_heavy_now),
-        false => capacity.is_some_and(|capacity| capacity.light_free),
+    match weight {
+        Weight::Heavy => capacity.is_some_and(admits_heavy_now),
+        Weight::Light => capacity.is_some_and(|capacity| capacity.light_free),
     }
 }
 
@@ -218,24 +232,24 @@ fn admits_heavy_now(capacity: &Capacity) -> bool {
 /// Heavy work prefers the machines fastest at its repository, and light
 /// work the slowest, which keeps the fast ones free. A machine without a
 /// speed there ranks as one of average speed.
-fn speed(request: &Request, machine: &Machine) -> Stage<i32> {
+fn speed(weight: Weight, machine: &Machine) -> Stage<i32> {
     let Some(speed) = machine.speed else {
         return (0, None);
     };
     let steps = (f64::from(speed) / 100.0).log(SPEED_STEP).trunc() as i32;
-    match request.heavy {
-        true => (-steps, (steps > 0).then_some(Reason::Faster { speed })),
-        false => (steps, (steps < 0).then_some(Reason::Slower { speed })),
+    match weight {
+        Weight::Heavy => (-steps, (steps > 0).then_some(Reason::Faster { speed })),
+        Weight::Light => (steps, (steps < 0).then_some(Reason::Slower { speed })),
     }
 }
 
-/// How a machine with room for `request` ranks among the others by its
-/// room, lowest first, with why; none for a machine without room.
-fn room(request: &Request, machine: &Machine) -> Option<(RoomKey, Reason)> {
+/// How a machine with room for a start of `weight` ranks among the others
+/// by its room, lowest first, with why; none for a machine without room.
+fn room(weight: Weight, machine: &Machine) -> Option<(RoomKey, Reason)> {
     let capacity = machine.capacity.as_ref()?;
-    match request.heavy {
-        true => heavy_room(capacity),
-        false => light_room(capacity),
+    match weight {
+        Weight::Heavy => heavy_room(capacity),
+        Weight::Light => light_room(capacity),
     }
 }
 

@@ -625,10 +625,16 @@ start with `--disposable` is disposable, and any other is lasting. It ranks
 the machines by these rules, each ordering only the machines the rules before
 it rank equal:
 
-1. The machine has the start's repository, can launch its agent there and
-   has reported since its link opened, and its user has neither walked away
-   nor paused it. Lasting work goes to an `always_on` machine with room that
-   is not [at risk](#at-risk), and disposable work to any machine with room.
+1. The machine has the start's repository and mode, can launch its agent
+   there and has reported since its link opened, and its user has neither
+   walked away nor paused it. Each machine resolves the start's mode as a
+   start there would: the one it names, else the one its issue's or PR's
+   labels select, else `worker`, so the start's weight can differ between
+   machines. Where the labels select several modes, placement takes the
+   start as heavy there.
+
+   Lasting work goes to an `always_on` machine with room that is not
+   [at risk](#at-risk), and disposable work to any machine with room.
    Without one, the start stays on your machine.
 
    When no `always_on` machine that fits would start lasting work now, it

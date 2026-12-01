@@ -37,7 +37,6 @@ fn job() -> Request {
         origin: Some("example.com/owner/repo".into()),
         base: None,
         agent: None,
-        heavy: true,
         lifetime: Lifetime::Disposable,
         caller: "laptop".into(),
         parent: None,
@@ -45,24 +44,15 @@ fn job() -> Request {
 }
 
 #[test]
-fn an_agent_start_keeps_its_tool_and_mode_beside_the_request() {
+fn an_agent_start_that_names_nothing_differs_from_a_job() {
     let start = Request {
-        agent: Some(AgentStart {
-            agent: "claude".into(),
-            mode: "worker".into(),
-        }),
+        agent: Some(AgentStart::default()),
         ..job()
     };
     let written = serde_json::to_value(&start).unwrap();
-    assert_eq!(written["agent"], "claude");
-    assert_eq!(written["mode"], "worker");
+    assert_eq!(written["agent"], serde_json::json!({}));
     assert_eq!(serde_json::from_value::<Request>(written).unwrap(), start);
-}
-
-#[test]
-fn a_job_names_no_agent() {
     let written = serde_json::to_value(job()).unwrap();
     assert_eq!(written.get("agent"), None);
-    assert_eq!(written.get("mode"), None);
     assert_eq!(serde_json::from_value::<Request>(written).unwrap(), job());
 }

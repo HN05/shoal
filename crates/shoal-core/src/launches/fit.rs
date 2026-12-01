@@ -25,6 +25,15 @@ impl ModeFit {
     }
 }
 
+impl From<ModeFit> for shoal_schedule::placement::snapshot::Fit {
+    fn from(fit: ModeFit) -> Self {
+        Self {
+            kind: fit.kind.map(Into::into),
+            repository: fit.repository,
+        }
+    }
+}
+
 /// The spaces a mode of `launch` must start: of the kind its arguments
 /// other than the mode fit, and in a repository where they
 /// [require](requires_repository) one.

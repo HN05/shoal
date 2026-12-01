@@ -1966,6 +1966,7 @@
     "SkippedBy": {
       "enum": [
         "no_repository",
+        "no_mode",
         "no_agent",
         "undescribed",
         "away",

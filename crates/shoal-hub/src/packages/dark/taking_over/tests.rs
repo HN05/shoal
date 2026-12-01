@@ -29,10 +29,10 @@ fn start(mode: &str) -> Request {
         origin: None,
         base: None,
         agent: Some(AgentStart {
-            agent: "claude".into(),
-            mode: mode.into(),
+            agent: Some("claude".into()),
+            mode: Some(mode.into()),
+            ..AgentStart::default()
         }),
-        heavy: true,
         lifetime: Lifetime::Lasting,
         caller: MemberId::from(String::new()),
         parent: None,

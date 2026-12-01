@@ -12,10 +12,10 @@ fn snapshot() -> Snapshot {
             origin: None,
             base: None,
             agent: Some(AgentStart {
-                agent: "claude".into(),
-                mode: "chat".into(),
+                agent: Some("claude".into()),
+                mode: Some("chat".into()),
+                ..AgentStart::default()
             }),
-            heavy: false,
             lifetime: Lifetime::Lasting,
             caller: "laptop".into(),
             parent: None,

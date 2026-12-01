@@ -7,7 +7,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_states::states;
 use shoal_time::UnixTime;
 
-use super::{SkippedBy, speeds::Speed};
+use super::speeds::Speed;
 
 /// The start to place and the machines connected to the hub, the caller's
 /// among them.
@@ -17,7 +17,8 @@ pub struct Snapshot {
     pub machines: Vec<Machine>,
 }
 
-/// A start that names no machine.
+/// A start that names no machine, by what it says whatever machine it goes
+/// to. Each machine resolves the rest under its own settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Request {
     /// The origin of the repository it starts in, by the key machines
@@ -28,12 +29,10 @@ pub struct Request {
     /// The ref a new branch starts from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
-    /// The agent it starts; none for a CI job, which starts none.
-    #[serde(flatten)]
+    /// The agent it starts; none for a CI job, which starts none and is
+    /// always heavy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentStart>,
-    /// Whether it holds a heavy slot: its agent's mode is `heavy`, or it
-    /// is a CI job, which is never light.
-    pub heavy: bool,
     /// How long its work lasts, which decides the machines it may go to.
     pub lifetime: Lifetime,
     /// The machine the start was made on.
@@ -43,24 +42,44 @@ pub struct Request {
     pub parent: Option<MemberId>,
 }
 
-/// The agent a start starts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// The agent a start starts, as far as the start names it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentStart {
-    /// Its tool.
-    pub agent: String,
-    /// The mode it starts in.
-    pub mode: String,
+    /// Its tool; none for each machine's default agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// Its mode; none for the one its labels select on each machine, else
+    /// the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// The labels of the issue or PR it starts on, as the forge gives them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+    /// The modes its labels may select by the space they start.
+    #[serde(default, skip_serializing_if = "Fit::is_any")]
+    pub fit: Fit,
 }
 
-states! {
-    /// How long a start's work lasts.
-    Lifetime {
-        /// Work its user comes back to, such as an agent's workspace, which
-        /// needs a machine that stays reachable.
-        Lasting => "lasting",
-        /// Work nothing keeps once it ends, such as a `--disposable`
-        /// workspace, which any machine may run while it is connected.
-        Disposable => "disposable",
+/// The spaces a mode a start's labels select must start: of `kind`, and in
+/// a repository or not as `repository` says; either where none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Fit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Kind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<bool>,
+}
+
+impl Fit {
+    /// Whether it admits every mode.
+    pub fn is_any(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether `mode` starts a space it admits.
+    pub fn admits(&self, mode: &Mode) -> bool {
+        self.kind.is_none_or(|kind| kind == mode.kind)
+            && (self.repository).is_none_or(|repository| repository == mode.repository)
     }
 }
 
@@ -77,6 +96,18 @@ states! {
     Weight {
         Light => "light",
         Heavy => "heavy",
+    }
+}
+
+states! {
+    /// How long a start's work lasts.
+    Lifetime {
+        /// Work its user comes back to, such as an agent's workspace, which
+        /// needs a machine that stays reachable.
+        Lasting => "lasting",
+        /// Work nothing keeps once it ends, such as a `--disposable`
+        /// workspace, which any machine may run while it is connected.
+        Disposable => "disposable",
     }
 }
 
@@ -257,61 +288,8 @@ impl Exclusive {
     }
 }
 
-impl Request {
-    /// Why the start cannot go to `machine`, none when it can. The caller's
-    /// machine needs no registered repository: the start found it there.
-    pub fn unfit(&self, machine: &Machine) -> Option<SkippedBy> {
-        let caller = machine.id == self.caller;
-        let Some(capacity) = machine.capacity.as_ref() else {
-            return Some(SkippedBy::Undescribed);
-        };
-        if capacity.paused.is_some() {
-            Some(SkippedBy::Paused)
-        } else if capacity.away {
-            Some(SkippedBy::Away)
-        } else if !caller && !machine.has_repository(self.origin.as_deref()) {
-            Some(SkippedBy::NoRepository)
-        } else if (self.agent.as_ref())
-            .is_some_and(|start| !machine.launches(self.origin.as_deref(), &start.agent))
-        {
-            Some(SkippedBy::NoAgent)
-        } else {
-            None
-        }
-    }
-}
-
-impl Machine {
-    pub fn has_repository(&self, origin: Option<&str>) -> bool {
-        let registered = |origin| (self.capacity.iter()).any(|c| c.registered(origin).is_some());
-        origin.is_none_or(registered)
-    }
-
-    /// Whether it can launch `agent` in the repository of `origin`, or
-    /// outside one. A repository it has not reported, as the caller's may
-    /// be, goes by the agents it launches outside one.
-    pub fn launches(&self, origin: Option<&str>, agent: &str) -> bool {
-        let Some(capacity) = &self.capacity else {
-            return false;
-        };
-        let agents = capacity
-            .agents_in(origin)
-            .unwrap_or(&capacity.launches.agents);
-        agents.iter().any(|launched| launched == agent)
-    }
-}
-
 impl Capacity {
-    /// The agents it launches in the repository of `origin`, or outside a
-    /// repository without one; none for a repository it has not reported.
-    pub fn agents_in(&self, origin: Option<&str>) -> Option<&[String]> {
-        match origin {
-            Some(origin) => (self.registered(origin)).map(|r| &r.launches.agents[..]),
-            None => Some(&self.launches.agents),
-        }
-    }
-
-    fn registered(&self, origin: &str) -> Option<&Registered> {
+    pub(super) fn registered(&self, origin: &str) -> Option<&Registered> {
         (self.repositories.iter()).find(|registered| registered.origin == origin)
     }
 }

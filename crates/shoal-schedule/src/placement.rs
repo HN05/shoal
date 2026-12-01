@@ -6,6 +6,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_states::states;
 
 mod balanced;
+pub mod fitting;
 pub mod snapshot;
 pub mod speeds;
 
@@ -117,6 +118,9 @@ states! {
     SkippedBy {
         /// It has not registered the start's repository.
         NoRepository => "no_repository",
+        /// It defines no mode the start can take: the one it names, else
+        /// the one its labels select, else the default.
+        NoMode => "no_mode",
         /// It cannot launch the start's agent in the start's repository.
         NoAgent => "no_agent",
         /// It has not reported its repositories and agents since its link

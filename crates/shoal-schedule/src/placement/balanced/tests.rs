@@ -1,24 +1,25 @@
 use super::Balanced;
 use crate::placement::{
     Placer, Reason, Skipped, SkippedBy,
-    snapshot::Launches,
     snapshot::{
-        AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Lifetime, Machine, Registered,
-        Request, Snapshot,
+        AgentStart, Capacity, DEMAND_WINDOW, Demand, Exclusive, Kind, Launches, Lifetime, Machine,
+        Mode, Registered, Request, Snapshot, Weight,
     },
 };
 
 const ORIGIN: &str = "example.com/owner/repo";
 
+/// A start of claude in the repository, in the mode `heavy` or `light`.
 fn request(heavy: bool) -> Request {
+    let mode = if heavy { "heavy" } else { "light" };
     Request {
         origin: Some(ORIGIN.into()),
         base: None,
         agent: Some(AgentStart {
-            agent: "claude".into(),
-            mode: "worker".into(),
+            agent: Some("claude".into()),
+            mode: Some(mode.into()),
+            ..AgentStart::default()
         }),
-        heavy,
         lifetime: Lifetime::Lasting,
         caller: "laptop".into(),
         parent: None,
@@ -50,11 +51,24 @@ fn registered(agents: &[&str]) -> Registered {
     }
 }
 
-/// Settings that launch `agents`.
+/// Settings that launch `agents`, with the modes `heavy` and `light` in a
+/// repository, and `chat`, a light one without.
 fn launches(agents: &[&str]) -> Launches {
+    let mode = |name: &str, kind, repository, weight| Mode {
+        name: name.into(),
+        kind,
+        repository,
+        label: None,
+        weight,
+    };
     Launches {
         agents: agents.iter().map(|agent| (*agent).into()).collect(),
-        ..Launches::default()
+        default_agent: None,
+        modes: vec![
+            mode("heavy", Kind::Workspace, true, Weight::Heavy),
+            mode("light", Kind::Chat, true, Weight::Light),
+            mode("chat", Kind::Chat, false, Weight::Light),
+        ],
     }
 }
 
@@ -199,7 +213,7 @@ fn lasting_work_leaves_a_caller_whose_memory_is_unhealthy_for_a_machine_with_roo
     let machines = vec![workstation, machine("server", true, capacity(1, 8, 0))];
     let order = |heavy| -> Vec<String> {
         let request = Request {
-            heavy,
+            agent: self::request(heavy).agent,
             ..request.clone()
         };
         (ranked(request, machines.clone()).into_iter())
@@ -277,7 +291,7 @@ fn a_lasting_start_overflows_to_an_intermittent_machine_while_every_always_on_on
     // A light start overflows only past every always_on machine that holds
     // light agents back.
     let light = Request {
-        heavy: false,
+        agent: self::request(false).agent,
         ..request
     };
     assert_eq!(self::ranked(light.clone(), machines.clone())[0].0, "server");
@@ -448,6 +462,7 @@ fn a_start_skips_machines_without_its_repository_or_agent_tool() {
     // A chat without a repository needs none.
     let mut chat = request(true);
     chat.origin = None;
+    (chat.agent.iter_mut()).for_each(|start| start.mode = Some("chat".into()));
     assert_eq!(ranked(chat, machines)[0].0, "elsewhere");
 }
 
@@ -457,11 +472,12 @@ fn a_machine_launches_the_agents_of_each_repository_by_its_settings() {
     (server.capacity.as_mut().into_iter())
         .for_each(|capacity| capacity.repositories = vec![registered(&["claude", "reviewer"])]);
     let mut start = request(true);
-    (start.agent.iter_mut()).for_each(|start| start.agent = "reviewer".into());
+    (start.agent.iter_mut()).for_each(|start| start.agent = Some("reviewer".into()));
     let machines = vec![laptop(), server];
     assert_eq!(ranked(start.clone(), machines.clone())[0].0, "server");
     // Outside the repository, its config defines no such agent.
     start.origin = None;
+    (start.agent.iter_mut()).for_each(|start| start.mode = Some("chat".into()));
     let placement = Balanced.place(&Snapshot {
         request: start,
         machines,
@@ -618,4 +634,44 @@ fn a_ci_job_ranks_machines_without_agent_tools_by_where_it_has_room() {
     assert_eq!(placement.rank_of(&"server".into()), 1);
     // A machine without room ranks after all that have it.
     assert_eq!(placement.rank_of(&"tablet".into()), 2);
+}
+
+#[test]
+fn a_start_takes_the_weight_of_the_mode_each_machine_resolves() {
+    // Neither always_on machine has a heavy slot free.
+    let review = |weight| {
+        move |mut machine: Machine| {
+            for capacity in machine.capacity.iter_mut() {
+                let modes = &mut capacity.repositories[0].launches.modes;
+                modes.push(Mode {
+                    name: "review".into(),
+                    kind: Kind::Chat,
+                    repository: true,
+                    label: None,
+                    weight,
+                });
+            }
+            machine
+        }
+    };
+    let machines = vec![
+        laptop(),
+        review(Weight::Heavy)(machine("heavy", true, capacity(0, 64, 0))),
+        review(Weight::Light)(machine("light", true, capacity(0, 8, 0))),
+    ];
+    let mut start = request(true);
+    (start.agent.iter_mut()).for_each(|start| start.mode = Some("review".into()));
+    let placement = Balanced.place(&Snapshot {
+        request: start,
+        machines,
+    });
+    let ranked: Vec<String> = (placement.ranked.iter())
+        .map(|placed| placed.machine.to_string())
+        .collect();
+    assert_eq!(ranked, ["light"]);
+    let laptop = Skipped {
+        machine: "laptop".into(),
+        why: SkippedBy::NoMode,
+    };
+    assert_eq!(placement.skipped, [laptop]);
 }

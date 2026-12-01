@@ -863,9 +863,24 @@ says.
 
 `balanced` places by the task's profile. Its lifetime is `lasting` or
 `disposable`: a `--disposable` start is disposable, and any other start is
-lasting. Its weight is heavy or light, by its mode. Its requirements are its
-repository, by origin, and its agent tool. A hand-over, takeover or pause
-places a space by its own profile.
+lasting. Its requirements are its repository, by origin, its mode and its
+agent tool. A hand-over, takeover or pause places a space by its own
+profile.
+
+The start carries only what holds on every machine: its repository's
+origin, the mode and agent it names, the labels of its issue or PR as the
+forge gives them, and the kind of space its arguments call for. Each machine
+then resolves the rest from its report, as a launch there would: the named
+mode, else the one its labels select among the modes that start a fitting
+space, else the default mode; and the named agent, else its default agent.
+A machine where that mode or agent is missing fits the start no more than
+one without its repository, and placement skips it as `no_mode` or
+`no_agent`. A machine without the repository resolves the start under its
+global config, so it fits only a mode that starts without one. The start's
+weight is its mode's on each machine, so it can be light on one machine and
+heavy on another. Where its labels select several modes on a machine,
+placement takes it as heavy there, and that machine asks which mode on a
+terminal. A CI job is always heavy.
 
 `balanced` ranks the machines by stages, each a function that yields a key
 and a reason. A later stage only orders the machines an earlier one ranks
@@ -875,7 +890,7 @@ A stage that only ranks a machine later gives no reason; `hub ls --json`
 shows what it read. The stages, in order:
 
 1. The hard rules. The machine must fit the start: not paused or away, with
-   its repository and agent tool. Lasting work goes to an `always_on`
+   its repository, its mode and its agent tool. Lasting work goes to an `always_on`
    machine with room that is not [at risk](#at-risk), since its user comes
    back to it. Disposable work goes to
    any connected machine with room, since nothing keeps it. Otherwise the

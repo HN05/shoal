@@ -58,7 +58,7 @@ impl Spaces {
 
     /// The PR it names, else the issue, as refusals name it, read as
     /// `caller` reads it. None where it names neither.
-    async fn launch_item_labels(
+    pub(super) async fn launch_item_labels(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,

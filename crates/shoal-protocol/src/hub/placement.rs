@@ -22,8 +22,9 @@ pub struct Decision {
     /// The connected machines the start could not go to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
-    /// The agent the start launches, which a `no_agent` skip names; none
-    /// for work that launches none.
+    /// The agent the start names, which a `no_agent` skip names; none for
+    /// one that takes each machine's default, and for work that launches
+    /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
 }

@@ -83,6 +83,10 @@
           "why": "no_agent"
         },
         {
+          "name": "laptop",
+          "why": "no_mode"
+        },
+        {
           "name": "Plan",
           "why": "undescribed"
         },
@@ -482,6 +486,10 @@
         {
           "name": "laptop",
           "why": "no_agent"
+        },
+        {
+          "name": "laptop",
+          "why": "no_mode"
         },
         {
           "name": "Plan",
@@ -1814,6 +1822,10 @@
           "why": "no_agent"
         },
         {
+          "name": "laptop",
+          "why": "no_mode"
+        },
+        {
           "name": "Plan",
           "why": "undescribed"
         },
@@ -2198,6 +2210,10 @@
         {
           "name": "laptop",
           "why": "no_agent"
+        },
+        {
+          "name": "laptop",
+          "why": "no_mode"
         },
         {
           "name": "Plan",
