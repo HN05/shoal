@@ -19,6 +19,7 @@ pub mod ownership;
 mod parents;
 pub mod refresh;
 pub mod reservation;
+pub mod setup;
 pub mod stack;
 pub mod status;
 pub mod unfinished;

@@ -27,7 +27,7 @@ fn a_setup_reserves_no_workspace_a_removal_holds() {
     let mut db = migrated().unwrap();
     let id = removing(&mut db, Ready);
     let tx = write(&mut db).unwrap();
-    assert!(!AgentRecords.reserve_setup(&tx, &id).unwrap());
+    assert!(!reserve(&tx, &id).unwrap());
     assert_eq!(recorded(&tx, &id).0, WorkspaceState::Removing);
 }
 
@@ -36,7 +36,7 @@ fn a_setup_that_ends_leaves_a_workspace_a_removal_took() {
     let mut db = migrated().unwrap();
     let id = removing(&mut db, Preparing);
     let tx = write(&mut db).unwrap();
-    AgentRecords.end_setup(&tx, &id, None).unwrap();
+    end(&tx, &id, None).unwrap();
     assert_eq!(recorded(&tx, &id), (WorkspaceState::Removing, None, false));
 }
 
@@ -47,8 +47,8 @@ fn a_failed_setup_records_its_error_with_the_failure() {
         .unwrap()
         .id;
     let tx = write(&mut db).unwrap();
-    assert!(AgentRecords.reserve_setup(&tx, &id).unwrap());
-    AgentRecords.end_setup(&tx, &id, Some("exit 1")).unwrap();
+    assert!(reserve(&tx, &id).unwrap());
+    end(&tx, &id, Some("exit 1")).unwrap();
     let failed = (WorkspaceState::Failed, Some("exit 1".into()), false);
     assert_eq!(recorded(&tx, &id), failed);
 }
