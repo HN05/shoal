@@ -26,19 +26,20 @@ fn rejects_an_unknown_kind() {
 }
 
 #[test]
-fn only_the_user_goes_without_an_id() -> Result<()> {
-    let execution = ExecutionId::generate();
-    assert_eq!(
-        Acquirer::from_parts(AcquirerKind::Demo, Some(execution.to_string()))?,
-        Acquirer::Demo {
-            execution_id: execution.clone()
-        }
-    );
+fn each_acquirer_is_stored_with_its_id_and_the_user_with_space_0() -> Result<()> {
+    let demo = Acquirer::Demo {
+        execution_id: ExecutionId::generate(),
+    };
     let space = SpaceId::generate();
-    let agent = Acquirer::from_parts(AcquirerKind::Agent, Some(space.to_string()))?;
-    assert_eq!(agent.agent_space(), Some(&space));
-    assert!(Acquirer::from_parts(AcquirerKind::User, Some(execution.to_string())).is_err());
-    assert!(Acquirer::from_parts(AcquirerKind::Agent, None).is_err());
+    let agent = Acquirer::Agent {
+        space_id: space.clone(),
+    };
+    for acquirer in [demo, agent, Acquirer::User] {
+        let stored = Acquirer::from_parts(acquirer.kind(), acquirer.id().to_owned())?;
+        assert_eq!(stored, acquirer);
+    }
+    assert_eq!(Acquirer::User.id(), SpaceId::ROOT);
+    assert!(Acquirer::from_parts(AcquirerKind::User, space.to_string()).is_err());
     Ok(())
 }
 

@@ -93,9 +93,15 @@ impl Leases {
         self.store
             .write(move |tx| {
                 tx.execute(
-                    "UPDATE resource_leases SET acquirer=?4,acquirer_id=NULL
+                    "UPDATE resource_leases SET acquirer=?4,acquirer_id=?5
                         WHERE workspace_id=?1 AND pool=?2 AND name=?3",
-                    params![workspace, pool, name, Acquirer::User.kind()],
+                    params![
+                        workspace,
+                        pool,
+                        name,
+                        Acquirer::User.kind(),
+                        Acquirer::User.id()
+                    ],
                 )?;
                 Ok(())
             })

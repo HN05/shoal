@@ -30,29 +30,28 @@ pub enum Acquirer {
 }
 
 impl Acquirer {
-    /// The acquirer stored as `kind` and `id`, an agent's space or a demo's
-    /// execution, which only the user goes without.
-    pub fn from_parts(kind: AcquirerKind, id: Option<String>) -> Result<Self> {
-        Ok(match (kind, id) {
-            (AcquirerKind::User, None) => Self::User,
-            (AcquirerKind::Agent, Some(id)) => Self::Agent {
+    /// The acquirer stored as `kind` and `id`: an agent's space, a demo's
+    /// execution, or space 0 for the user.
+    pub fn from_parts(kind: AcquirerKind, id: String) -> Result<Self> {
+        Ok(match kind {
+            AcquirerKind::User if id == SpaceId::ROOT => Self::User,
+            AcquirerKind::User => bail!("a lease the user acquired names space {id}"),
+            AcquirerKind::Agent => Self::Agent {
                 space_id: id.into(),
             },
-            (AcquirerKind::Demo, Some(id)) => Self::Demo {
+            AcquirerKind::Demo => Self::Demo {
                 execution_id: id.into(),
             },
-            (AcquirerKind::User, Some(_)) => bail!("a lease the user acquired names an acquirer"),
-            (kind, None) => bail!("a lease acquired by {kind} names no {kind}"),
         })
     }
 
-    /// The ID stored beside its kind: the agent's space or the demo's
-    /// execution, none for the user.
-    pub fn id(&self) -> Option<&str> {
+    /// The ID stored beside its kind: the agent's space, the demo's
+    /// execution, or space 0, which stands for the user.
+    pub fn id(&self) -> &str {
         match self {
-            Self::User => None,
-            Self::Agent { space_id } => Some(space_id.as_str()),
-            Self::Demo { execution_id } => Some(execution_id.as_str()),
+            Self::User => SpaceId::ROOT,
+            Self::Agent { space_id } => space_id.as_str(),
+            Self::Demo { execution_id } => execution_id.as_str(),
         }
     }
 

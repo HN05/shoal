@@ -12,15 +12,6 @@ CREATE TABLE ports (
             env_var TEXT NOT NULL, reason TEXT, PRIMARY KEY(workspace_id, name), UNIQUE(workspace_id, env_var)
         );
 
-CREATE TABLE resource_leases (
-            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-            scope TEXT NOT NULL, pool TEXT NOT NULL, name TEXT NOT NULL, resource TEXT NOT NULL,
-            reason TEXT, created_at INTEGER NOT NULL, mode TEXT NOT NULL DEFAULT 'permit' CHECK(mode IN ('permit','read','write')), acquirer TEXT NOT NULL DEFAULT 'user'
-    CHECK(acquirer IN ('user','agent','demo')), acquirer_id TEXT
-    CHECK((acquirer='user') = (acquirer_id IS NULL)), UNIQUE(workspace_id,pool,name),
-            FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
-        );
-
 CREATE TABLE repository_resource_leases (
             lease_id TEXT PRIMARY KEY REFERENCES resource_leases(id) ON DELETE CASCADE,
             repository_id TEXT NOT NULL REFERENCES repositories(id), path TEXT NOT NULL
@@ -151,19 +142,6 @@ CREATE TABLE trigger_keys (
     key TEXT NOT NULL,
     expires_at INTEGER NOT NULL,
     PRIMARY KEY(scope, name, key)
-);
-
-CREATE TABLE container_projects (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    project TEXT NOT NULL UNIQUE,
-    runtime TEXT NOT NULL CHECK(runtime IN ('docker','podman')),
-    compose TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('starting','running','stopped','failed')),
-    acquirer TEXT NOT NULL CHECK(acquirer IN ('user','agent','demo')),
-    acquirer_id TEXT CHECK((acquirer='user') = (acquirer_id IS NULL)),
-    for_agent INTEGER NOT NULL DEFAULT 0 CHECK(for_agent IN (0,1)),
-    reason TEXT,
-    error TEXT
 );
 
 CREATE TABLE agent_assigned_issues (url TEXT PRIMARY KEY);
@@ -1419,18 +1397,42 @@ CREATE TABLE "reviews" (
     CHECK(opener='shoal' OR state IN ('pending','finished','cancelled'))
 );
 
-CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
+CREATE TABLE "resource_leases" (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    pool TEXT NOT NULL,
+    name TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'permit' CHECK(mode IN ('permit','read','write')),
+    acquirer TEXT NOT NULL DEFAULT 'user' CHECK(acquirer IN ('user','agent','demo')),
+    acquirer_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+    UNIQUE(workspace_id,pool,name),
+    FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
+);
 
-CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
+CREATE TABLE "container_projects" (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    project TEXT NOT NULL UNIQUE,
+    runtime TEXT NOT NULL CHECK(runtime IN ('docker','podman')),
+    compose TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('starting','running','stopped','failed')),
+    acquirer TEXT NOT NULL CHECK(acquirer IN ('user','agent','demo')),
+    acquirer_id TEXT NOT NULL,
+    for_agent INTEGER NOT NULL DEFAULT 0 CHECK(for_agent IN (0,1)),
+    reason TEXT,
+    error TEXT
+);
+
+CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
 
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);
 
 CREATE INDEX space_scopes_space ON space_scopes(space_id);
-
-CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id)
-    WHERE acquirer_id IS NOT NULL;
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);
 
@@ -1564,6 +1566,10 @@ CREATE UNIQUE INDEX reviews_active ON reviews(workspace_id)
 
 CREATE UNIQUE INDEX reviews_pending ON reviews(workspace_id, opener, COALESCE(opener_id, ''))
     WHERE state='pending';
+
+CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
+
+CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

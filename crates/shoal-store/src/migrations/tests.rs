@@ -269,6 +269,7 @@ mod journal_columns;
 mod journal_shapes;
 mod json_columns;
 mod known_machines;
+mod lease_acquirers;
 mod move_destination_kind;
 mod moving_spaces;
 mod one_space_record;
