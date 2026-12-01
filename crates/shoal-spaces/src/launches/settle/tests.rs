@@ -1,7 +1,6 @@
 use super::*;
 use crate::config::modes::ModeShape;
 use crate::model::SpaceKind;
-use shoal_protocol::launches::SpaceChoice;
 
 fn shape(kind: SpaceKind, repository: bool) -> ModeShape {
     ModeShape {
@@ -11,19 +10,11 @@ fn shape(kind: SpaceKind, repository: bool) -> ModeShape {
     }
 }
 
-fn in_workspace() -> Launch {
-    Launch {
-        in_workspace: Some(SpaceChoice::Space("3".parse().unwrap())),
-        ..Launch::default()
-    }
-}
-
-/// The settings of a start are those of the existing workspace it goes
-/// into, else its repository's; a chat in a workspace's worktree takes its
-/// repository's, and a mode without a repository the global config.
+/// A mode without a repository places its agent under the global config,
+/// and an existing workspace, a chat in its worktree included, under the
+/// workspace's settings; a start into neither leaves them to its launch.
 #[test]
-fn a_settled_start_runs_under_the_settings_of_where_it_goes() {
-    let repository: RepositoryId = "repo".into();
+fn a_settled_start_names_the_settings_its_mode_or_workspace_decides() {
     let workspace = shoal_protocol::test_support::workspace(
         "w1",
         "repo",
@@ -31,16 +22,11 @@ fn a_settled_start_runs_under_the_settings_of_where_it_goes() {
         std::path::Path::new("/tmp/topic"),
     );
     let worker = shape(SpaceKind::Workspace, true);
-    let target = |launch: &Launch, mode: &ModeShape, workspace| {
-        settled_target(launch, Some(mode), workspace, Some(repository.clone()))
-    };
-    let into = target(&in_workspace(), &worker, Some(&workspace));
-    assert!(matches!(into, ConfigTarget::Space(_)), "{into:?}");
-    let chat = shape(SpaceKind::Chat, true);
-    let hosted = target(&in_workspace(), &chat, Some(&workspace));
-    assert!(matches!(hosted, ConfigTarget::Repository(_)), "{hosted:?}");
-    let new = target(&Launch::default(), &worker, None);
-    assert!(matches!(new, ConfigTarget::Repository(_)), "{new:?}");
-    let master = target(&Launch::default(), &shape(SpaceKind::Chat, false), None);
-    assert!(matches!(master, ConfigTarget::Global), "{master:?}");
+    let into = settled_target(Some(&worker), Some(&workspace));
+    assert!(matches!(into, Some(ConfigTarget::Space(_))), "{into:?}");
+    let hosted = settled_target(Some(&shape(SpaceKind::Chat, true)), Some(&workspace));
+    assert!(matches!(hosted, Some(ConfigTarget::Space(_))), "{hosted:?}");
+    assert!(settled_target(Some(&worker), None).is_none());
+    let master = settled_target(Some(&shape(SpaceKind::Chat, false)), None);
+    assert!(matches!(master, Some(ConfigTarget::Global)), "{master:?}");
 }

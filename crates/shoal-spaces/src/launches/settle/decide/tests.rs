@@ -2,12 +2,13 @@ use super::*;
 use crate::config::modes::ModeShape;
 use crate::refusal::{Reason, Refusal};
 use shoal_protocol::launches::settling::Answers;
+use shoal_protocol::launches::settling::PickedSource;
 
 fn creating() -> Dialogue {
     Dialogue {
         answers: Answers::Picks,
         starts: Starts::Workspace,
-        new_branch: true,
+        source: Some(PickedSource::NewBranch),
         ..Dialogue::default()
     }
 }
@@ -252,7 +253,7 @@ fn a_start_naming_nothing_asks_its_source_or_begins_as_a_chat() {
     let picked = source(&Launch::default(), &start, true).unwrap();
     assert_eq!(picked, Source::Pick);
     let new_branch = Dialogue {
-        new_branch: true,
+        source: Some(PickedSource::NewBranch),
         ..start.clone()
     };
     let begins = source(&Launch::default(), &new_branch, true).unwrap();
@@ -275,7 +276,7 @@ fn a_start_naming_nothing_asks_its_source_or_begins_as_a_chat() {
 #[test]
 fn a_creation_asks_for_its_branch_or_is_refused() {
     let unnamed = Dialogue {
-        new_branch: false,
+        source: None,
         ..creating()
     };
     let launch = Launch::default();
@@ -288,6 +289,23 @@ fn a_creation_asks_for_its_branch_or_is_refused() {
         ..Launch::default()
     };
     assert_eq!(source(&named, &creating(), true).unwrap(), Source::Settled);
+}
+
+/// An existing branch picked as the source is picked among the branches
+/// next, for a start and a creation alike.
+#[test]
+fn an_existing_branch_source_asks_for_the_branch() {
+    for starts in [Starts::Agent, Starts::Workspace] {
+        let existing = Dialogue {
+            starts,
+            source: Some(PickedSource::ExistingBranch),
+            ..creating()
+        };
+        assert_eq!(
+            source(&Launch::default(), &existing, true).unwrap(),
+            Source::Branch
+        );
+    }
 }
 
 /// The caller picks among the installed agents; with none, as for a caller

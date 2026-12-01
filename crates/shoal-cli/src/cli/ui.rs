@@ -23,7 +23,8 @@
 //! - [`modes`]: the mode a start takes, picked among those the daemon
 //!   offers ([`pick_mode`]).
 //! - [`sources`]: what a new workspace starts from: a new branch, an
-//!   existing one, an issue or a PR ([`pick_source`]).
+//!   existing one, an issue or a PR ([`pick_source`]), and the existing
+//!   branch ([`pick_branch`]).
 //! - [`views`]: choosing a row across views ([`pick_in_views`]), reading
 //!   the next view ([`next_picker_view`]) and encoding its transition
 //!   ([`PickerView::transition`]).
@@ -78,7 +79,7 @@ pub use picker::*;
 pub use prompt::*;
 pub use rows::*;
 pub use several::{Report, confirm_losses, failure, pick_many, pick_many_selected};
-pub use sources::pick_source;
+pub use sources::{pick_branch, pick_source};
 pub use spaces::*;
 pub use views::*;
 pub use workspaces::*;

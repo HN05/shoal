@@ -42,16 +42,26 @@ pub struct Dialogue {
     #[serde(default)]
     pub answers: Answers,
     pub starts: Starts,
-    /// The caller picked a new branch as a new workspace's source, which
-    /// the launch names nothing for.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub new_branch: bool,
+    /// The branch the caller picked as a new workspace's source, which the
+    /// launch names nothing for yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PickedSource>,
     /// The caller's own pickers, such as the copy's, have yet to fill the
     /// launch, so the round refuses only what its arguments refuse, the
     /// kind of space of the mode it names included, and answers
     /// [`Settling::Checked`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub arguments_only: bool,
+}
+
+/// A branch a caller picked as a new workspace's source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PickedSource {
+    /// A new branch, which a start names later and a creation names next.
+    NewBranch,
+    /// An existing branch, which the caller picks next.
+    ExistingBranch,
 }
 
 /// What the caller answers of what the daemon leaves open. Where it
@@ -134,9 +144,11 @@ pub enum OpenChoice {
     Run { options: Vec<Run> },
     /// The mode the agent starts in.
     Mode { options: Vec<ModeOption> },
-    /// What a new workspace starts from: a new branch, one of `branches`,
-    /// an issue or a PR.
-    Source { branches: Vec<BranchOption> },
+    /// What a new workspace starts from: a new branch, an existing one, an
+    /// issue or a PR.
+    Source,
+    /// The existing branch a new workspace starts on.
+    Branch { options: Vec<BranchOption> },
     /// The name of a new workspace's branch; `refused` says why the last
     /// one was refused.
     BranchName {
@@ -183,9 +195,8 @@ pub enum Answer {
     Item(ItemKind, u64),
     Run(ItemRef),
     Mode(ModeName),
-    /// A new branch as the source, which a start names later and a
-    /// creation names next.
-    NewBranch,
+    /// A new or existing branch as the source.
+    Source(PickedSource),
     /// An existing branch as the source, as the launch names it.
     Branch(String),
     /// An issue or PR as the source, which is picked next.
@@ -206,7 +217,7 @@ impl Answer {
             Self::Item(_, number) => launch.issue = Some(named(number)),
             Self::Run(run) => launch.ci = Some(ItemChoice::Named(ItemInput::Url(run))),
             Self::Mode(mode) => launch.mode = Some(mode),
-            Self::NewBranch => dialogue.new_branch = true,
+            Self::Source(source) => dialogue.source = Some(source),
             Self::Branch(branch) | Self::BranchName(branch) => launch.branch = Some(branch),
             Self::SourceItem(ItemKind::Pr) => launch.pr = Some(ItemChoice::Pick),
             Self::SourceItem(_) => launch.issue = Some(ItemChoice::Pick),

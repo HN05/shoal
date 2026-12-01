@@ -5,7 +5,7 @@ use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{
     ItemChoice, LabelledMode, Launch, SeveralModes,
-    settling::{Dialogue, ModeOption, OpenChoice, Starts},
+    settling::{Dialogue, ModeOption, OpenChoice, PickedSource, Starts},
 };
 
 use crate::{
@@ -31,17 +31,18 @@ pub(super) struct Asks {
     /// It answers yes or no, or types text.
     pub prompts: bool,
     /// It registers a repository the launch names that none is, as only
-    /// the user's own terminal does.
+    /// the user's own terminal does, for a start below no space, which
+    /// would take that space's repository.
     pub registers: bool,
 }
 
 impl Asks {
-    pub(super) fn of(dialogue: &Dialogue, user: bool) -> Self {
+    pub(super) fn of(dialogue: &Dialogue, user: bool, below_space: bool) -> Self {
         let prompts = dialogue.answers.prompts();
         Self {
             picks: dialogue.answers.picks(),
             prompts,
-            registers: prompts && user,
+            registers: prompts && user && !below_space,
         }
     }
 }
@@ -65,7 +66,8 @@ pub(super) fn arguments(launch: &mut Launch, dialogue: &Dialogue) -> Result<Step
 /// Whether the launch's branch is the one the caller typed for a new
 /// workspace a creation makes.
 fn typed_branch(launch: &Launch, dialogue: &Dialogue) -> bool {
-    dialogue.starts == Starts::Workspace && dialogue.new_branch && launch.branch.is_some()
+    let new_branch = dialogue.source == Some(PickedSource::NewBranch);
+    dialogue.starts == Starts::Workspace && new_branch && launch.branch.is_some()
 }
 
 /// The repository the launch names, links or inherits, as a step found it.
@@ -307,10 +309,11 @@ pub(super) fn source(launch: &Launch, dialogue: &Dialogue, asks: bool) -> Result
     if !(unnamed && asks) {
         return settled_source(launch, creates);
     }
-    match (dialogue.new_branch, creates) {
-        (false, _) => Ok(Source::Pick),
-        (true, true) => Ok(Source::Name),
-        (true, false) => settled_source(launch, creates),
+    match (dialogue.source, creates) {
+        (None, _) => Ok(Source::Pick),
+        (Some(PickedSource::ExistingBranch), _) => Ok(Source::Branch),
+        (Some(PickedSource::NewBranch), true) => Ok(Source::Name),
+        (Some(PickedSource::NewBranch), false) => settled_source(launch, creates),
     }
 }
 
@@ -318,8 +321,10 @@ pub(super) fn source(launch: &Launch, dialogue: &Dialogue, asks: bool) -> Result
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Source {
     Settled,
-    /// The source, among the repository's branches, an issue or a PR.
+    /// The source: a new branch, an existing one, an issue or a PR.
     Pick,
+    /// The existing branch the caller picked to start on.
+    Branch,
     /// The name of the new branch the caller picked.
     Name,
 }

@@ -17,7 +17,7 @@ use crate::{
     config::modes::{ModeName, ModeShapes},
     model::{Repository, Workspace},
     protocol::ConfigTarget,
-    scope::Caller,
+    scope::{Caller, Requester},
 };
 use decide::{Asks, ModeChoice, Pickable, Picked, Source, Step};
 use shoal_core::launches::{self, SpaceRepository, fit};
@@ -59,11 +59,11 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Settling> {
         settled!(decide::arguments(&mut launch, dialogue)?);
+        let asks = Asks::of(dialogue, caller.space_id.is_root(), launch.parent.is_some());
         if dialogue.arguments_only {
-            return self.check_arguments(daemon, launch, dialogue, caller).await;
+            return self.check_arguments(daemon, launch, asks, caller).await;
         }
         let elsewhere = self.place_settling(daemon, &mut launch, caller).await?;
-        let asks = Asks::of(dialogue, caller.space_id.is_root());
         let found = self.settling_repository(daemon, &launch, caller).await?;
         let found = settled!(decide::registration(found, asks)?);
         let unregistered = self.below_unregistered(daemon, &launch).await?;
@@ -89,14 +89,11 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         mut launch: Launch,
-        dialogue: &Dialogue,
+        asks: Asks,
         caller: &Caller,
     ) -> Result<Settling> {
         let found = self.settling_repository(daemon, &launch, caller).await?;
-        settled!(decide::registration(
-            found,
-            Asks::of(dialogue, caller.space_id.is_root())
-        )?);
+        settled!(decide::registration(found, asks)?);
         self.check_named_mode(daemon, &mut launch, caller).await?;
         Ok(Settling::Checked)
     }
@@ -123,8 +120,10 @@ impl Spaces {
     }
 
     /// Where the launch goes before its steps read anything: the machine
-    /// its blockers run on, its spaces by ID, and the repository of a parent
-    /// another machine runs, which this machine registers. Returns whether
+    /// its blockers run on, the space a new space goes below, which for a
+    /// scoped caller is its own unless it names another, its spaces by ID,
+    /// and the repository of a parent another machine runs, which this
+    /// machine registers. Returns whether
     /// it goes to another machine, which settles the rest there.
     async fn place_settling(
         &self,
@@ -135,6 +134,12 @@ impl Spaces {
         self.route_to_blockers(daemon, launch, caller).await?;
         if self.launches_elsewhere(daemon, launch).await? {
             return Ok(true);
+        }
+        if launch.in_workspace.is_none() && !caller.reaches_every_space() {
+            daemon
+                .coordination()
+                .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
+                .await?;
         }
         self.select_launch_spaces(daemon, launch).await?;
         self.take_parent_repository(daemon, launch, caller).await?;
@@ -171,7 +176,10 @@ impl Spaces {
         let found = settled!(self.chosen_repository(&mut launch, &choice, found, &modes, round)?);
         self.check_agent(daemon, &launch, (found.as_ref(), &modes), round)
             .await?;
-        let workspace = settled!(self.checked(daemon, &launch, round).await?);
+        let workspace = match round.asks.prompts {
+            true => settled!(self.checked(daemon, &launch, round).await?),
+            false => None,
+        };
         let modes = match &workspace {
             Some(workspace) => self.workspace_modes(daemon, workspace).await?,
             None => modes,
@@ -189,7 +197,13 @@ impl Spaces {
                     .await?
             );
         }
-        let target = settled_target(&launch, configured, workspace.as_ref(), found);
+        let target = match settled_target(configured, workspace.as_ref()) {
+            Some(target) => target,
+            None => {
+                self.launch_target(daemon, &launch, found.as_ref(), round)
+                    .await?
+            }
+        };
         let agent = settled!(self.settled_agent(daemon, &launch, &target, round).await?);
         let issue_linked = worker && decide::links_issue(workspace.as_ref());
         Ok(Settling::Settled(Box::new(Settled {
@@ -219,8 +233,10 @@ impl Spaces {
         let found = settled!(decide::repository(found, true, round.pickable, options)?);
         // The daemon checks a creation as the workspace of a worker's start.
         launch.mode = Some(ModeName::DEFAULT);
-        self.check_creation_launch(daemon, launch.clone(), round.caller)
-            .await?;
+        if round.asks.prompts {
+            self.check_creation_launch(daemon, launch.clone(), round.caller)
+                .await?;
+        }
         settled!(
             self.open_source(daemon, &launch, found.as_ref(), round.asks.picks, round)
                 .await?
@@ -327,9 +343,11 @@ impl Spaces {
         decide::repository(found, configured.is_some(), round.pickable, options)
     }
 
-    /// Refuses the agent and model the launch names, and an agent that
-    /// cannot start from the fork it names, under the settings of where it
-    /// goes so far. Another machine checks its own.
+    /// Refuses an agent that is off or that no command starts, a model it
+    /// cannot take, and an agent that cannot start from the fork the launch
+    /// names, under the settings of where it goes so far. Whether its
+    /// programs are installed the launch checks where it runs. Another
+    /// machine checks its own.
     async fn check_agent(
         &self,
         daemon: &dyn Daemon,
@@ -347,8 +365,14 @@ impl Spaces {
             .settings()
             .target_settings_with_templates(target)
             .await?;
-        let agent = crate::agents::checked_agent(&settings, launch.agent.clone(), &launch.model)?;
-        if let Some(agent) = agent.filter(|_| launch.fork.is_some()) {
+        let default = settings.agent.default.clone();
+        let Some(agent) = launch.agent.clone().or(default) else {
+            return Ok(());
+        };
+        crate::agents::ensure_known(&agent, &settings)?;
+        let model = crate::agents::resolve_model(&settings, &agent, launch.model.clone());
+        crate::agents::check_model(&settings, &agent, &model)?;
+        if launch.fork.is_some() {
             crate::agents::ensure_forks(&settings, &agent)?;
         }
         Ok(())
@@ -365,8 +389,28 @@ impl Spaces {
         (found, modes): (Option<&RepositoryId>, &ModeShapes),
         round: &Round<'_>,
     ) -> Result<ConfigTarget> {
-        let workspace = launches::shape::workspace_target(launch);
-        if let Some(target) = workspace.filter(|_| !decide::hosts_chat(launch, modes)) {
+        let hosted = decide::hosts_chat(launch, modes);
+        let launch = match hosted {
+            true => Launch {
+                in_workspace: None,
+                ..launch.clone()
+            },
+            false => launch.clone(),
+        };
+        self.launch_target(daemon, &launch, found, round).await
+    }
+
+    /// Whose settings the launch names: the existing workspace it starts
+    /// in, else the one that has the branch it names, else its
+    /// repository's, else the global config.
+    async fn launch_target(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        found: Option<&RepositoryId>,
+        round: &Round<'_>,
+    ) -> Result<ConfigTarget> {
+        if let Some(target) = launches::shape::workspace_target(launch) {
             return Ok(target);
         }
         let repository = (round.repositories.iter())
@@ -439,12 +483,13 @@ impl Spaces {
         Ok(match decide::source(launch, round.dialogue, asks)? {
             Source::Settled => Step::Settled(()),
             Source::Name => Step::Open(OpenChoice::BranchName { refused: None }),
-            Source::Pick => {
+            Source::Pick => Step::Open(OpenChoice::Source),
+            Source::Branch => {
                 let repository = found.context("a source is picked in a repository")?;
                 let branches = self
                     .branch_options(daemon, repository, round.caller)
                     .await?;
-                Step::Open(OpenChoice::Source { branches })
+                Step::Open(OpenChoice::Branch { options: branches })
             }
         })
     }
@@ -492,30 +537,22 @@ fn chosen_mode(launch: &Launch, choice: ModeChoice, modes: &ModeShapes) -> Resul
     }
 }
 
-/// Whose settings the settled start runs under: the global config for a
-/// mode without a repository, the repository's for a chat in an existing
-/// workspace's worktree, else the existing workspace's it goes into, else
-/// its repository's.
+/// Whose settings place the settled start's agent where its mode or the
+/// existing workspace it goes into decide them: the global config for a
+/// mode without a repository, else the workspace's, a chat in its worktree
+/// included, which names the machine that has it. None leaves them to the
+/// launch.
 fn settled_target(
-    launch: &Launch,
     configured: Option<&crate::config::modes::ModeShape>,
     workspace: Option<&Workspace>,
-    found: Option<RepositoryId>,
-) -> ConfigTarget {
-    let hosted = launch.in_workspace.is_some()
-        && configured.is_some_and(|mode| mode.kind == crate::model::SpaceKind::Chat);
-    match (
-        configured.is_some_and(|mode| !mode.repository),
-        workspace,
-        found,
-    ) {
-        (true, _, _) => ConfigTarget::Global,
-        (false, Some(workspace), _) if !hosted => ConfigTarget::Space(
-            shoal_protocol::space_names::SpaceSelector::id(&workspace.id),
-        ),
-        (false, _, Some(found)) => ConfigTarget::Repository(found.into()),
-        (false, _, None) => ConfigTarget::Global,
+) -> Option<ConfigTarget> {
+    if configured.is_some_and(|mode| !mode.repository) {
+        return Some(ConfigTarget::Global);
     }
+    let workspace = workspace?;
+    Some(ConfigTarget::Space(
+        shoal_protocol::space_names::SpaceSelector::id(&workspace.id),
+    ))
 }
 
 #[cfg(test)]

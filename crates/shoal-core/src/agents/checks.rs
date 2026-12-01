@@ -15,20 +15,31 @@ use crate::{
 
 /// Refuse an agent that cannot run under `settings` before anything starts.
 pub fn ensure_available(name: &Agent, settings: &Effective) -> Result<()> {
+    ensure_known(name, settings)?;
+    ensure_installed(name, settings)
+}
+
+/// Refuse an agent that cannot run under `settings` wherever it runs: one
+/// that is off, or that no command starts. Whether its programs are
+/// installed depends on the process that starts it.
+pub fn ensure_known(name: &Agent, settings: &Effective) -> Result<()> {
     if let Some(reason) = agent_off(settings, name) {
         anyhow::bail!("cannot start {name}: {reason}");
     }
     launch_proxy(settings, name)?;
-    ensure_installed(name, settings)
+    programs(name, &settings.launchers, None).with_context(|| unknown(name))?;
+    Ok(())
+}
+
+fn unknown(name: &Agent) -> String {
+    format!("unknown agent {name:?}; set [agents.{name}] command in Shoal config")
 }
 
 /// Refuse an agent whose executables are missing, the session host a launch
 /// here under `settings` starts it in among them.
 fn ensure_installed(name: &Agent, settings: &Effective) -> Result<()> {
     let launcher = crate::terminal::launcher_program(settings);
-    let programs = programs(name, &settings.launchers, launcher).with_context(|| {
-        format!("unknown agent {name:?}; set [agents.{name}] command in Shoal config")
-    })?;
+    let programs = programs(name, &settings.launchers, launcher).with_context(|| unknown(name))?;
     for program in programs {
         ensure_program(name.name(), program)?;
     }

@@ -17,7 +17,6 @@ fn an_issue_numbered_zero_is_refused_before_any_request() {
     for args in [
         vec!["start", "--wait", url],
         vec!["start", "--wait", "--issue", url, "--agent", "custom"],
-        vec!["start", "--wait", "0", "--repo", "test"],
     ] {
         let daemon = FakeDaemon::start();
         let output = daemon
@@ -50,17 +49,11 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             vec!["list_repositories"],
             "shoal repo add http://other.example:3000/team/repo",
         ),
-        // A start without a terminal reads its repository's settings once,
-        // then leaves the rest of it to the daemon.
+        // A start without a terminal has the daemon check its arguments and
+        // settle it, reads the settings it settled under, and sends it.
         (
             vec!["start", "--wait", "test", "--branch", "new"],
-            vec![
-                "list_repositories",
-                "list_repositories",
-                "list_spaces",
-                "layered_config id:test",
-                "launch",
-            ],
+            vec!["settle check", "settle", "layered_config id:test", "launch"],
             "creation reached",
         ),
         (
@@ -68,35 +61,12 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
                 "start", "--wait", "test", "--branch", "new", "--here", "--agent", "codex",
             ],
             vec![
-                "list_repositories",
-                "list_repositories",
-                "list_spaces",
+                "settle check",
+                "settle",
                 "layered_config id:test",
-                "check_launch test new",
                 "launch here now=false",
             ],
             "creation reached",
-        ),
-        // A positional repository and --repo cannot both name it.
-        (
-            vec![
-                "start", "--wait", "test", "--repo", "test", "--branch", "new", "--here",
-            ],
-            vec![],
-            "cannot be combined with --repo",
-        ),
-        // Nor does a link go with --branch.
-        (
-            vec![
-                "start",
-                "--wait",
-                "https://forge.example/team/repo/issues/5",
-                "--branch",
-                "topic",
-                "--here",
-            ],
-            vec![],
-            "cannot be combined with --branch",
         ),
         // A contribution without a terminal registers its repository, then
         // leaves the start to the daemon as a start does.
@@ -111,9 +81,8 @@ fn add_reuses_resolution_requests_without_reordering_failures() {
             ],
             vec![
                 "register_contribution https://other.example/team/repo",
-                "list_repositories",
-                "list_repositories",
-                "list_spaces",
+                "settle check",
+                "settle",
                 "layered_config id:registered",
                 "launch",
             ],
@@ -181,11 +150,9 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
     assert_eq!(
         daemon.methods(),
         [
-            "list_repositories",
-            "list_repositories",
-            "list_spaces",
+            "settle check",
+            "settle",
             "layered_config id:test",
-            "check_launch test new",
             "launch here now=false",
         ],
         "{}",
@@ -193,16 +160,19 @@ fn a_scoped_start_here_takes_its_own_slot_without_skipping_the_limits() {
     );
 }
 
+/// The daemon offers to register a repository the start names that none
+/// is, which the terminal registers on confirmation before the daemon
+/// settles the start in it, whose missing agent placing it then refuses;
+/// declining refuses the start.
 #[test]
 fn unregistered_repositories_are_registered_on_confirmation() {
     let registered = vec![
-        "list_repositories",
+        "settle check",
         "register_repository https://other.example/team/repo",
-        "list_repositories",
+        "settle check",
+        "settle",
         "layered_config id:registered",
     ];
-    // A repository named by URL is looked up again as registering offers it.
-    let named = [&["list_repositories"][..], &registered].concat();
     let url_args: &[&str] = &[
         "start",
         "--wait",
@@ -217,13 +187,9 @@ fn unregistered_repositories_are_registered_on_confirmation() {
     ];
     for (args, answer, expected) in [
         (url_args, "y\n", registered.clone()),
-        (url_args, "n\n", vec!["list_repositories"]),
-        (explicit_args, "y\n", named),
-        (
-            explicit_args,
-            "n\n",
-            vec!["list_repositories", "list_repositories"],
-        ),
+        (url_args, "n\n", vec!["settle check"]),
+        (explicit_args, "y\n", registered),
+        (explicit_args, "n\n", vec!["settle check"]),
     ] {
         let daemon = FakeDaemon::start();
         let (output, transcript) = prompt::answer(
@@ -236,67 +202,18 @@ fn unregistered_repositories_are_registered_on_confirmation() {
     }
 }
 
+/// What the daemon refuses of a start's arguments fails before the
+/// terminal prompts for anything.
 #[test]
 fn interactive_commands_refuse_their_arguments_before_prompting() {
-    for (args, answer, expected, refusal) in [
+    for (args, expected, refusal) in [
         (
             &["start", "--wait", "missing"][..],
-            "",
-            &["list_repositories"][..],
+            &["settle check"][..],
             "repository is not registered",
-        ),
-        // Without a branch it begins as a chat, which takes no base.
-        (
-            &["start", "--wait", "test", "--base", "main"],
-            "",
-            &[
-                "list_repositories",
-                "list_repositories",
-                "layered_config id:test",
-                "check_launch test",
-            ],
-            "--base applies to a new workspace's branch",
-        ),
-        // A named agent that cannot start is refused before anything is created.
-        (
-            &[
-                "start", "--wait", "test", "--branch", "topic", "--agent", "missing",
-            ],
-            "",
-            &[
-                "list_repositories",
-                "list_repositories",
-                "list_spaces",
-                "layered_config id:test",
-            ],
-            "unknown agent",
-        ),
-        // So is a blocker the daemon knows nothing of, which its check of
-        // the launch refuses.
-        (
-            &[
-                "start",
-                "--wait",
-                "test",
-                "--branch",
-                "topic",
-                "--add-blocker",
-                "missing",
-            ],
-            "",
-            &[
-                "list_repositories",
-                "list_repositories",
-                "list_spaces",
-                "layered_config id:test",
-                "launch_modes",
-                "check_launch test topic",
-            ],
-            "missing is neither a workspace nor a queued agent",
         ),
         (
             &["repo", "rename", "missing"],
-            "",
             &["list_repositories"],
             "repository is not registered: missing",
         ),
@@ -304,7 +221,7 @@ fn interactive_commands_refuse_their_arguments_before_prompting() {
         let daemon = FakeDaemon::start();
         let (output, transcript) = prompt::answer(
             daemon.command().args(args),
-            answer,
+            "",
             prompt::AnswerOptions::default(),
         );
         assert_eq!(daemon.methods(), expected, "{args:?}: {transcript}");
@@ -351,6 +268,7 @@ impl FakeDaemon {
         let repo_path = root.path().to_owned();
         let server = thread::spawn(move || {
             let mut methods = Vec::new();
+            let mut registered = false;
             loop {
                 let (stream, _) = listener.accept().unwrap();
                 let Some(request) = support::fake_daemon::read_request(&stream) else {
@@ -378,6 +296,7 @@ impl FakeDaemon {
                         "workspaces_dir": repo_path.join("shoal-registered")
                     }]}),
                     "register_repository" | "register_contribution" => {
+                        registered = true;
                         let source = &request["method"][&method]["source"];
                         method = format!("{method} {}", source.as_str().unwrap());
                         json!({"type": "repository", "data": {
@@ -393,6 +312,14 @@ impl FakeDaemon {
                                 "agent": {"default": "custom"}, "agents": {"custom": {"command": ["false"]}}
                             }
                         }})
+                    }
+                    "settle" => {
+                        let settle = &request["method"]["settle"];
+                        let reply = settled(settle, registered);
+                        if settle["dialogue"]["arguments_only"] == true {
+                            method = "settle check".into();
+                        }
+                        reply
                     }
                     "check_launch" => {
                         let launch = &request["method"]["check_launch"]["launch"];
@@ -451,6 +378,43 @@ impl FakeDaemon {
         writeln!(sentinel).unwrap();
         self.server.join().unwrap()
     }
+}
+
+/// The fake daemon's answer to a round of `settle`: it offers to register
+/// a repository of other.example that is not `registered` yet, or refuses
+/// it without a terminal; refuses a repository named `missing`; else checks
+/// or settles the start in the repository it names, under its ID.
+fn settled(settle: &Value, registered: bool) -> Value {
+    let launch = &settle["launch"];
+    let named = [
+        &launch["target"],
+        &launch["repository"],
+        &launch["issue"]["named"],
+    ];
+    let texts: Vec<&str> = named.iter().filter_map(|value| value.as_str()).collect();
+    let other = texts.iter().any(|text| text.contains("other.example"));
+    let refusal = |message: &str| json!({"type": "error", "data": {"code": "operation_failed", "message": message}});
+    if texts.contains(&"missing") {
+        return refusal("repository is not registered: missing");
+    }
+    if other && !registered {
+        let unregistered = "repository is not registered: https://other.example/team/repo";
+        if settle["dialogue"]["answers"] == "nothing" {
+            return refusal(unregistered);
+        }
+        return json!({"type": "settling", "data": {"settling": "open", "choice": "registration",
+            "source": "https://other.example/team/repo", "refusal": unregistered}});
+    }
+    if settle["dialogue"]["arguments_only"] == true {
+        return json!({"type": "settling", "data": {"settling": "checked"}});
+    }
+    let repository = match (other, launch["repository"].as_str()) {
+        (true, _) => "registered",
+        (false, Some(repository)) => repository,
+        (false, None) => launch["target"].as_str().unwrap_or("test"),
+    };
+    json!({"type": "settling", "data": {"settling": "settled",
+        "target": {"repository": {"id": repository}}, "mode": "worker"}})
 }
 
 /// A repository selector as the requests record it: its text, or a known

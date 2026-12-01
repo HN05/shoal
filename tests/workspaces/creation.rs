@@ -1907,7 +1907,7 @@ fn interactive_add_picks_existing_branch_and_reopens_workspace() {
     let picker = bin.join("fzf");
     install_test_script(
         &picker,
-        "#!/bin/sh\nawk -F '\\t' '$2 == \"Use an existing branch\" || $1 == \"refs/heads/coworker/topic\" {print}'\n",
+        "#!/bin/sh\nawk -F '\\t' '$2 == \"Use an existing branch\" || $1 == \"coworker/topic\" {print}'\n",
     );
     let directive = fixture.root.path().join("destination");
     for _ in 0..2 {

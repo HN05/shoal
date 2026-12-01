@@ -26,10 +26,8 @@ pub(in crate::cli::commands) async fn start<C: Resumes + Starts>(
     args: StartArgs,
 ) -> Result<i32> {
     arguments::ensure_nothing_dropped(&args)?;
-    let given = Launch {
-        directory: crate::cli::ui::current_directory()?,
-        ..args.launch()
-    };
+    let mut given = args.launch();
+    located::made_here(&mut given)?;
     settling::check_arguments(ctx, given, Settles::Agent).await?;
     let launch = located::launch(ctx, &args).await?;
     settle(ctx, launch, &StartOptions::of(&args)).await

@@ -12,7 +12,7 @@ use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::forge::items::link::ItemKind;
 use shoal_protocol::launches::{
     ItemChoice, Launch, SpaceChoice, StartTarget,
-    settling::{Answer, Answers, Dialogue, OpenChoice, Settled, Settling, Starts},
+    settling::{Answer, Answers, Dialogue, OpenChoice, PickedSource, Settled, Settling, Starts},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -113,14 +113,18 @@ async fn a_terminal_start_picks_its_mode_source_and_agent() {
     };
     assert_eq!(options[0].name, ModeName::DEFAULT, "{options:?}");
     start.answer(Answer::Mode(ModeName::DEFAULT));
-    let OpenChoice::Source { branches } = start.opened().await else {
+    let OpenChoice::Source = start.opened().await else {
         panic!("no source asked");
     };
+    start.answer(Answer::Source(PickedSource::ExistingBranch));
+    let OpenChoice::Branch { options } = start.opened().await else {
+        panic!("no branch asked");
+    };
     assert!(
-        branches.iter().any(|branch| branch.branch == "main"),
-        "{branches:?}"
+        options.iter().any(|branch| branch.branch == "main"),
+        "{options:?}"
     );
-    start.answer(Answer::NewBranch);
+    start.dialogue.source = Some(PickedSource::NewBranch);
     let OpenChoice::Agent { options } = start.opened().await else {
         panic!("no agent asked");
     };
@@ -232,7 +236,7 @@ async fn an_unregistered_checkout_is_offered_for_registration() {
 
 /// A start in a workspace whose agent stopped asks whether to resume or
 /// replace it, also on a terminal without a picker; replacing it settles
-/// the start, and without a terminal the stopped agent refuses it.
+/// the start. Without a terminal nothing asks, and the launch refuses it.
 #[tokio::test]
 async fn a_stopped_agent_is_resumed_or_replaced() {
     let (temp, manager) = manager().await;
@@ -266,9 +270,6 @@ async fn a_stopped_agent_is_resumed_or_replaced() {
         panic!("no stopped agent asked about");
     };
     assert_eq!(id, workspace.id);
-    start.dialogue.answers = Answers::Nothing;
-    let refusal = start.refusal().await;
-    assert!(refusal.contains("--replace"), "{refusal}");
     start.dialogue.answers = Answers::Prompts;
     start.answer(Answer::Replace);
     let settled = start.settled().await;
@@ -287,10 +288,10 @@ async fn a_creation_picks_its_source_and_names_its_branch() {
         launch: in_repository(&repo, temp.path()),
         dialogue: terminal(Starts::Workspace),
     };
-    let OpenChoice::Source { .. } = start.opened().await else {
+    let OpenChoice::Source = start.opened().await else {
         panic!("no source asked");
     };
-    start.answer(Answer::NewBranch);
+    start.answer(Answer::Source(PickedSource::NewBranch));
     let OpenChoice::BranchName { refused: None } = start.opened().await else {
         panic!("no branch name asked");
     };
