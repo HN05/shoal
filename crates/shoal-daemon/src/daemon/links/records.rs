@@ -20,7 +20,7 @@ use crate::daemon::{
     item_numbers::ItemNumber,
     messages,
     tree::{self, OwnAgents},
-    workspace::record_base_changed,
+    workspace,
 };
 use crate::model::EventCause;
 
@@ -93,14 +93,7 @@ impl BaseRecords for LinkRecords {
         new_base: Option<&SpaceId>,
         cause: EventCause,
     ) -> Result<bool> {
-        let changed = tx.execute(
-            "UPDATE workspaces SET base_workspace_id=?3 WHERE id=?1 AND base_workspace_id=?2",
-            rusqlite::params![id, base, new_base],
-        )?;
-        if changed > 0 {
-            record_base_changed(tx, id, cause)?;
-        }
-        Ok(changed > 0)
+        workspace::stack::replace_base(tx, id, base, new_base, cause)
     }
 }
 

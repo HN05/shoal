@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 use shoal_daemon_base::alerts::{AlertKind, NewAlert};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_hub::daemon::{
@@ -33,7 +33,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::priority::Priority;
 
-use super::{Manager, approvals, messages, scope::Caller, tree, workspace_files};
+use super::{Manager, approvals, messages, scope::Caller, spaces, tree, workspace_files};
 
 pub(crate) use shoal_hub::{Elsewhere, Event, Incoming, Outgoing, Unanswered, numbering};
 
@@ -539,8 +539,7 @@ impl SpaceRecords for HubRecords {
         from: SpaceNumber,
         to: SpaceNumber,
     ) -> Result<()> {
-        // Its threads follow its number.
-        tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
+        spaces::records::renumber(tx, id, to)?;
         approvals::renumber(tx, id, from, to)
     }
 

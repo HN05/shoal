@@ -145,7 +145,27 @@ pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause)
     record_base_changed(tx, id, cause)
 }
 
-pub fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {
+/// Move the workspace `id`, while it builds on `base`, onto `new_base`, or
+/// off any base for `None`, journaling the change for `cause`. Returns
+/// whether it still built on `base`.
+pub fn replace_base(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    base: &SpaceId,
+    new_base: Option<&SpaceId>,
+    cause: EventCause,
+) -> Result<bool> {
+    let changed = tx.execute(
+        "UPDATE workspaces SET base_workspace_id=?3 WHERE id=?1 AND base_workspace_id=?2",
+        params![id, base, new_base],
+    )?;
+    if changed > 0 {
+        record_base_changed(tx, id, cause)?;
+    }
+    Ok(changed > 0)
+}
+
+fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {
     let base_workspace = store::journal::base_of(db, id)?;
     let event = SpaceEvent::BaseChanged { base_workspace };
     store::journal::append_caused(db, id, event, Some(cause), None)

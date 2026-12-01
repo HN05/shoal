@@ -107,6 +107,26 @@ pub fn convert(
     Ok(())
 }
 
+/// The space `id` runs its agents in `mode`, narrowed by `narrowing`.
+pub fn record_mode(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    mode: &ModeName,
+    narrowing: &PermissionsConfig,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE spaces SET mode=?2,narrowing=?3 WHERE id=?1",
+        params![id, mode, store::narrowing_column(narrowing)],
+    )?;
+    Ok(())
+}
+
+/// The space `id` takes the number `to`, which its threads follow.
+pub fn renumber(tx: &Write<'_>, id: &SpaceId, to: SpaceNumber) -> Result<()> {
+    tx.execute("UPDATE spaces SET number=?2 WHERE id=?1", params![id, to])?;
+    Ok(())
+}
+
 /// Refuses a worktree for a space without a repository, which has none to
 /// check out.
 fn ensure_worktree_has_repository(
@@ -126,3 +146,6 @@ fn ensure_worktree_has_repository(
 pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
     Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
 }
+
+#[cfg(test)]
+mod tests;

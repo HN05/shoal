@@ -116,3 +116,29 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
         ]
     );
 }
+
+#[test]
+fn a_base_replaces_only_the_base_the_workspace_still_builds_on() {
+    use super::{replace_base, stack_on};
+    use shoal_ids::space_ids::SpaceId;
+    use shoal_store::test_support::{migrated, seeds, write};
+    let mut db = migrated().unwrap();
+    for id in ["stacked", "base", "next"] {
+        seeds::ready_workspace(&db, "repo", id, id).unwrap();
+    }
+    let tx = write(&mut db).unwrap();
+    let [stacked, base, next] = ["stacked", "base", "next"].map(SpaceId::from);
+    stack_on(&tx, &stacked, &base, EventCause::Manual).unwrap();
+    let cause = EventCause::Merged;
+    assert!(!replace_base(&tx, &stacked, &next, None, cause).unwrap());
+    assert!(replace_base(&tx, &stacked, &base, Some(&next), cause).unwrap());
+    let based = crate::store::journal::base_of(&tx, &stacked).unwrap();
+    let changed = crate::events::newest_of(&tx, &stacked, &[EventKind::BaseChanged]).unwrap();
+    assert_eq!(
+        (
+            based.map(|base| base.id),
+            changed.and_then(|event| event.cause)
+        ),
+        (Some(next), Some(cause))
+    );
+}

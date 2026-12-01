@@ -43,11 +43,7 @@ impl SpaceRecords for AgentRecords {
         mode: &ModeName,
         narrowing: &PermissionsConfig,
     ) -> Result<()> {
-        db.execute(
-            "UPDATE spaces SET mode=?2,narrowing=?3 WHERE id=?1",
-            params![id, mode, shoal_store::narrowing_column(narrowing)],
-        )?;
-        Ok(())
+        spaces::records::record_mode(db, id, mode, narrowing)
     }
 
     fn converting_to_workspaces(&self, db: &Connection) -> Result<HashSet<SpaceId>> {
