@@ -94,7 +94,10 @@ async fn a_large_snapshot_arrives_in_pages() {
 /// How many of the user's alerts a snapshot of alerts holds for `caller`.
 async fn users_alerts_seen(manager: &Manager, caller: Option<&Caller>) -> usize {
     let topics = snapshot::Topics::new(&[Topic::Alerts], None);
-    let records = snapshot::take(manager, caller, &topics).await.unwrap();
+    let follows = open_items::OpenItemFollows::default();
+    let records = (snapshot::take(manager, caller, &topics, &follows))
+        .await
+        .unwrap();
     (records.values())
         .filter(|(record, _)| matches!(record, Record::Alert(alert) if alert.recipient.is_none()))
         .count()
