@@ -197,6 +197,21 @@ since forges differ in whether adding one twice fails. A view reads reactions
 with its comments, which costs a request per comment on forges that list them
 per comment.
 
+### Dependencies
+
+An issue's "blocked by" dependencies are Forgejo's and GitHub's issue
+dependencies and GitLab's "is blocked by" links. Forgejo records a PR as a
+blocker, since its PRs are issues; GitHub and GitLab link only issues. A
+listed dependency carries what removing it takes, such as GitHub's issue ID or
+GitLab's link ID.
+
+Adding one the forge already records changes nothing and says so, since forges
+differ in whether a second copy fails. Where the forge cannot record one, the
+add returns a typed reason instead of an error: the forge has none, the blocker
+is on another forge or of a kind it does not take, the repository turned them
+off, its plan lacks them, or it refuses a link to another repository. The
+caller then keeps the blocker another way.
+
 ### Attached files
 
 The daemon reads attached files from paths the CLI checked, anywhere on disk. A

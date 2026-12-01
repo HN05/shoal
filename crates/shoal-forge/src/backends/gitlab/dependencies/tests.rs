@@ -28,6 +28,50 @@ fn listed_blockers_are_the_is_blocked_by_links_with_their_ids() {
     assert_eq!((open.path.as_str(), open.open), ("g/p", true));
 }
 
+#[test]
+fn an_added_blocker_is_an_is_blocked_by_link_to_its_project() {
+    let repo = ForgeRepo::on(
+        ForgeKind::GitLab,
+        "gitlab.example".into(),
+        "team/repo",
+        "https",
+    );
+    let repo = repo.unwrap();
+    let mut other = repo.clone();
+    other.path = "group/sub/project".into();
+    let blocker = ItemRef::numbered(&other, LinkKind::Issue, 3).unwrap();
+    let request = add_request(&repo, IssueNumber::new(4), &blocker);
+    assert_eq!(request.method, HttpMethod::Post);
+    assert!(
+        request.endpoint.ends_with("/issues/4/links"),
+        "{}",
+        request.endpoint
+    );
+    assert_eq!(
+        request.body,
+        Some(
+            json!({"target_project_id": "group/sub/project", "target_issue_iid": 3,
+            "link_type": "is_blocked_by"})
+        )
+    );
+}
+
+#[test]
+fn a_plan_without_blocking_links_refuses_them() {
+    let refusal = |status, message: &str| Refusal {
+        status,
+        message: message.into(),
+    };
+    assert_eq!(
+        unrecordable(&refusal(
+            403,
+            "Blocked issues not available for current license"
+        )),
+        Some(Unrecordable::Plan)
+    );
+    assert_eq!(unrecordable(&refusal(403, "403 Forbidden")), None);
+}
+
 #[tokio::test]
 async fn listing_keeps_only_links_that_block_the_issue() {
     let links = json!([
