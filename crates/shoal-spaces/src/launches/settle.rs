@@ -60,8 +60,7 @@ impl Spaces {
     ) -> Result<Settling> {
         settled!(decide::arguments(&mut launch, dialogue)?);
         if dialogue.arguments_only {
-            self.check_named_mode(daemon, &mut launch, caller).await?;
-            return Ok(Settling::Checked);
+            return self.check_arguments(daemon, launch, dialogue, caller).await;
         }
         let elsewhere = self.place_settling(daemon, &mut launch, caller).await?;
         let asks = Asks::of(dialogue, caller.space_id.is_root());
@@ -80,6 +79,26 @@ impl Spaces {
             Starts::Agent => self.settle_agent_start(daemon, launch, found, &round).await,
             Starts::Workspace => self.settle_created(daemon, launch, found, &round).await,
         }
+    }
+
+    /// What a round that checks only the arguments refuses: a repository
+    /// they name or link that none registered is, which the caller may
+    /// register first, and what the kind of space of the mode they name
+    /// cannot take.
+    async fn check_arguments(
+        &self,
+        daemon: &dyn Daemon,
+        mut launch: Launch,
+        dialogue: &Dialogue,
+        caller: &Caller,
+    ) -> Result<Settling> {
+        let found = self.settling_repository(daemon, &launch, caller).await?;
+        settled!(decide::registration(
+            found,
+            Asks::of(dialogue, caller.space_id.is_root())
+        )?);
+        self.check_named_mode(daemon, &mut launch, caller).await?;
+        Ok(Settling::Checked)
     }
 
     /// Refuses what the kind of space of the mode the launch names cannot
@@ -428,7 +447,8 @@ impl Spaces {
 
     /// The agent the start runs: the one it names, else the default under
     /// the settings of `target`, else one the caller picks. Another machine
-    /// settles its own.
+    /// settles its own, and one the hub may place the start on may have a
+    /// default, so a start without any leaves its agent to the launch.
     async fn settled_agent(
         &self,
         daemon: &dyn Daemon,
@@ -450,7 +470,7 @@ impl Spaces {
             true => reads::installed_agents(&settings, launch),
             false => Vec::new(),
         };
-        Ok(Step::Open(decide::agent_choice(installed)?))
+        Ok(decide::agent_choice(installed))
     }
 }
 

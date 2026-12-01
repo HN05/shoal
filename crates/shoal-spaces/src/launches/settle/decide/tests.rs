@@ -291,15 +291,14 @@ fn a_creation_asks_for_its_branch_or_is_refused() {
 }
 
 /// The caller picks among the installed agents; with none, as for a caller
-/// that does not pick, the start is refused, naming `--agent`.
+/// that does not pick, the agent stays unnamed for the launch to resolve.
 #[test]
-fn without_a_default_the_agent_is_picked_or_refused() {
-    let OpenChoice::Agent { options } = agent_choice(vec![Agent::from("claude")]).unwrap() else {
+fn without_a_default_the_agent_is_picked_or_left_to_the_launch() {
+    let OpenChoice::Agent { options } = open(agent_choice(vec![Agent::from("claude")])) else {
         panic!("no agent choice");
     };
     assert_eq!(options, [Agent::from("claude")]);
-    let refused = agent_choice(Vec::new()).unwrap_err();
-    assert!(refused.to_string().contains("--agent"), "{refused}");
+    assert!(matches!(agent_choice(Vec::new()), Step::Settled(None)));
 }
 
 #[test]

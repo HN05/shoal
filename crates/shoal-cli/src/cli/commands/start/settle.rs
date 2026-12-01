@@ -50,6 +50,7 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
         settling::Outcome::Resume(workspace) => {
             resume_agent(ctx, workspace, &launch, options).await
         }
+        settling::Outcome::Checked => anyhow::bail!("the daemon settled no start"),
     }
 }
 

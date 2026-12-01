@@ -21,54 +21,66 @@ pub(in crate::cli::commands) enum Outcome {
     Settled(Box<Settled>),
     /// The user resumed the stopped agent of this workspace instead.
     Resume(SpaceId),
+    /// A dialogue that checks only the arguments found nothing to refuse.
+    Checked,
 }
 
-/// Settle `launch`, which takes each answer, as the daemon asks. Without a
-/// terminal the caller answers nothing, so the daemon takes the defaults or
-/// refuses; one without a picker answers only prompts.
+/// Settle `launch`, which takes each answer, as the daemon asks.
 pub(in crate::cli::commands) async fn settle(
     ctx: &Context,
     launch: &mut Launch,
     starts: Starts,
 ) -> Result<Outcome> {
+    held(ctx, launch, dialogue(ctx, starts, false)).await
+}
+
+/// Refuse what the arguments of `launch` refuse, before this process's own
+/// pickers, such as the copy's, fill the rest of it. A repository it names
+/// that none registered is is offered for registration first.
+pub(in crate::cli::commands) async fn check_arguments(
+    ctx: &Context,
+    mut launch: Launch,
+    starts: Starts,
+) -> Result<()> {
+    match held(ctx, &mut launch, dialogue(ctx, starts, true)).await? {
+        Outcome::Checked => Ok(()),
+        Outcome::Settled(_) | Outcome::Resume(_) => {
+            bail!("the daemon settled a start whose arguments it was to check")
+        }
+    }
+}
+
+/// Without a terminal the caller answers nothing, so the daemon takes the
+/// defaults or refuses; one without a picker answers only prompts.
+fn dialogue(ctx: &Context, starts: Starts, arguments_only: bool) -> Dialogue {
     let answers = match (ui::can_pick(ctx), ctx.interactive()) {
         (true, _) => Answers::Picks,
         (false, true) => Answers::Prompts,
         (false, false) => Answers::Nothing,
     };
-    let mut dialogue = Dialogue {
+    Dialogue {
         answers,
         starts,
+        arguments_only,
         ..Dialogue::default()
-    };
+    }
+}
+
+/// Hold `dialogue` with the daemon until it ends, putting each answer
+/// into `launch`.
+async fn held(ctx: &Context, launch: &mut Launch, mut dialogue: Dialogue) -> Result<Outcome> {
     loop {
         let round = crate::client::launches::settle(&ctx.paths, launch.clone(), dialogue.clone());
         let open = match round.await? {
             Settling::Settled(settled) => return Ok(Outcome::Settled(settled)),
+            Settling::Checked => return Ok(Outcome::Checked),
             Settling::Open(open) => open,
-            Settling::Checked => bail!("the daemon checked the start instead of settling it"),
         };
         match answer(ctx, open).await? {
             Answered::Answer(answer) => answer.apply(launch, &mut dialogue),
             Answered::Resume(workspace) => return Ok(Outcome::Resume(workspace)),
         }
     }
-}
-
-/// Refuse what the arguments of `launch` refuse, before this process's own
-/// pickers, such as the copy's, fill the rest of it.
-pub(in crate::cli::commands) async fn check_arguments(
-    ctx: &Context,
-    launch: Launch,
-    starts: Starts,
-) -> Result<()> {
-    let dialogue = Dialogue {
-        starts,
-        arguments_only: true,
-        ..Dialogue::default()
-    };
-    crate::client::launches::settle(&ctx.paths, launch, dialogue).await?;
-    Ok(())
 }
 
 /// The answer to an open choice, or the stopped agent resumed instead.

@@ -83,7 +83,9 @@ async fn picked_creation(
         .transpose()?;
     match super::settling::settle(ctx, &mut launch, Starts::Workspace).await? {
         super::settling::Outcome::Settled(_) => {}
-        super::settling::Outcome::Resume(_) => bail!("a creation starts no agent to resume"),
+        super::settling::Outcome::Resume(_) | super::settling::Outcome::Checked => {
+            bail!("the daemon settled no creation")
+        }
     }
     let below = parent.filter(|_| args.parent.is_none());
     Ok(NewCreation { launch, below })

@@ -290,15 +290,17 @@ first:
 
 What a launch refuses comes before what it asks, so no picker asks for what
 would be refused. The CLI's own pickers, such as the copy's, come before the
-dialogue, so a first round checks only what the arguments refuse, the kind of
-space of the mode they name included. The mode comes before the choices it decides, such as a new
+dialogue, so a first round checks only what the arguments refuse: a repository they
+name that none registered is, and what the kind of space of the mode they name
+cannot take. The mode comes before the choices it decides, such as a new
 workspace's source.
 
 The caller says what it answers: nothing without a terminal, prompts on a
 terminal without a picker, and every choice on one with a picker. Where it
 answers nothing, the daemon takes the default, or refuses where there is none,
-naming the flag that gives it. Only the user's own terminal registers a
-repository.
+naming the flag that gives it. An agent that no default here names stays
+unnamed instead, since the machine the hub places the start on may have one.
+Only the user's own terminal registers a repository.
 
 The CLI puts each answer back into the launch, which leaves unnamed the mode
 and agent the user did not pick. The machine the start goes to thus resolves

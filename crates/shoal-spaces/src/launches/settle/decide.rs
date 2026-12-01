@@ -330,11 +330,14 @@ fn settled_source(launch: &Launch, creates: bool) -> Result<Source> {
 }
 
 /// The agent picked among the `installed` ones, for a start that names
-/// none and that no default names one for. Without any, which a caller that
-/// does not pick reads none of, the start is refused, naming `--agent`.
-pub(super) fn agent_choice(installed: Vec<Agent>) -> Result<OpenChoice> {
-    anyhow::ensure!(!installed.is_empty(), crate::agents::NO_AGENT);
-    Ok(OpenChoice::Agent { options: installed })
+/// none and that no default here names one for. Without any, as for a
+/// caller that does not pick, it stays unnamed for the launch, which the
+/// machine it goes to resolves or refuses, naming `--agent`.
+pub(super) fn agent_choice(installed: Vec<Agent>) -> Step<Option<Agent>> {
+    match installed.is_empty() {
+        true => Step::Settled(None),
+        false => Step::Open(OpenChoice::Agent { options: installed }),
+    }
 }
 
 #[cfg(test)]

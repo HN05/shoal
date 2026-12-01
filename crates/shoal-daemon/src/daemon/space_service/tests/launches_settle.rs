@@ -134,11 +134,12 @@ async fn a_terminal_start_picks_its_mode_source_and_agent() {
     assert_eq!(start.launch.mode, Some(ModeName::DEFAULT));
 }
 
-/// Without a terminal, a start takes the default mode and agent, and
-/// without a default agent it is refused, naming `--agent`; the launch
-/// keeps leaving both unnamed for the machine it goes to.
+/// Without a terminal, a start takes the default mode and agent. Without a
+/// default agent here it leaves the agent unnamed for the launch, which the
+/// machine the hub places it on resolves or refuses; the launch keeps
+/// leaving both unnamed for the machine it goes to.
 #[tokio::test]
-async fn a_start_without_a_terminal_takes_the_defaults_or_is_refused() {
+async fn a_start_without_a_terminal_takes_the_defaults() {
     let (temp, manager) = manager().await;
     let repo = offline_machine(&manager, &temp).await;
     let start = Start {
@@ -146,8 +147,8 @@ async fn a_start_without_a_terminal_takes_the_defaults_or_is_refused() {
         launch: in_repository(&repo, temp.path()),
         dialogue: Dialogue::default(),
     };
-    let refusal = start.refusal().await;
-    assert!(refusal.contains("--agent"), "{refusal}");
+    let unnamed = start.settled().await;
+    assert_eq!((unnamed.mode, unnamed.agent), (ModeName::DEFAULT, None));
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
          [agents.claude]\ncommand = ['sh']\n[agent]\ndefault = 'claude'\n",
@@ -391,4 +392,33 @@ async fn a_check_of_the_arguments_refuses_what_the_named_modes_kind_cannot_take(
     assert!(refusal.starts_with("--copy "), "{refusal}");
     let checked = copied(ModeName::DEFAULT).round().await.unwrap();
     assert!(matches!(checked, Settling::Checked), "{checked:?}");
+}
+
+/// A round before the caller's own pickers refuses a repository the
+/// arguments name that none registered is, which the user's terminal may
+/// register first.
+#[tokio::test]
+async fn a_check_of_the_arguments_refuses_an_unregistered_repository() {
+    let (temp, manager) = manager().await;
+    local_machine(&manager, &temp).await;
+    let other = repository(temp.path(), "other");
+    let mut start = Start {
+        manager: &manager,
+        launch: Launch {
+            repository: Some(other.to_str().unwrap().to_owned()),
+            copy: Some(SpaceChoice::Current),
+            ..Launch::default()
+        },
+        dialogue: Dialogue {
+            starts: Starts::Workspace,
+            arguments_only: true,
+            ..Dialogue::default()
+        },
+    };
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("other"), "{refusal}");
+    start.dialogue.answers = Answers::Prompts;
+    let OpenChoice::Registration { .. } = start.opened().await else {
+        panic!("no registration offered");
+    };
 }
