@@ -24,27 +24,43 @@ pub struct Start<'a> {
     pub issue_linked: bool,
 }
 
-/// How `terminal`'s caller runs or attaches to the agent of `start`, under
-/// `settings`. Only a caller that `starts_in_its_terminal`, as the user's
-/// does, places agents beside it, runs one that runs its own way, or skips
-/// the queue for one the user waits for.
-pub fn placing(
-    settings: &Effective,
-    terminal: &Terminal,
-    start: Start,
-    starts_in_its_terminal: bool,
-) -> Result<Placing> {
+/// The caller a start is placed for.
+#[derive(Debug, Clone, Copy)]
+pub struct Calling<'a> {
+    pub terminal: &'a Terminal,
+    /// It starts agents in its own terminal, as the user's does: only such
+    /// a caller places agents beside it, runs one that runs its own way, or
+    /// skips the queue for one the user waits for.
+    pub starts_in_its_terminal: bool,
+    /// Why no host would start the agent in the background, which a start
+    /// that [`leaves`] its caller probes.
+    pub background_refused: Option<&'a str>,
+}
+
+/// Whether a start leaves the caller of `terminal`, so the daemon starts its
+/// agent: `--here` keeps it, as does the user's terminal.
+pub fn leaves(terminal: &Terminal, starts_in_its_terminal: bool) -> bool {
+    !terminal.here && !(starts_in_its_terminal && terminal.attended)
+}
+
+/// How the caller `calling` runs or attaches to the agent of `start`, under
+/// `settings`.
+pub fn placing(settings: &Effective, calling: Calling, start: Start) -> Result<Placing> {
+    let Calling {
+        terminal,
+        starts_in_its_terminal,
+        ..
+    } = calling;
     let runs_own_way = |agent: &Agent| {
         crate::agents::agent_integration(settings, agent)
             .detached()
             .is_some()
     };
-    let user = starts_in_its_terminal && terminal.attended;
     let caller = Caller {
         terminal,
         own_way: starts_in_its_terminal && start.agent.is_some_and(runs_own_way),
-        user,
-        leaves: !terminal.here && !user,
+        user: starts_in_its_terminal && terminal.attended,
+        leaves: leaves(terminal, starts_in_its_terminal),
     };
     if start.launch.machine.is_some() && shown_elsewhere(settings, &caller, start) {
         return Ok(Placing {
@@ -63,11 +79,9 @@ pub fn placing(
             start.agent.is_none() || !terminal.focus,
             "a call without a terminal starts its agent detached, with nothing to focus; leave out --focus, or pass --here to run it in place"
         );
-        let env = start.launch.env.clone().unwrap_or_default();
-        let refused = crate::terminal::queued::ensure_queued_background(settings, &env).err();
-        placing.unplaceable = refused
+        placing.unplaceable = (calling.background_refused)
             .filter(|_| attach.is_none())
-            .map(|refused| format!("{refused:#}"));
+            .map(str::to_owned);
     }
     if attach.is_some() {
         placing.here = true;

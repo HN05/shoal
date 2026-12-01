@@ -51,8 +51,13 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
         agent: None,
         issue_linked: false,
     };
-    let user = !crate::env::is_scoped();
-    let placing = crate::launches::placing::placing(settings, &terminal, created, user)?;
+    // A workspace's shell leaves nothing to the daemon's background start.
+    let calling = crate::launches::placing::Calling {
+        terminal: &terminal,
+        starts_in_its_terminal: !crate::env::is_scoped(),
+        background_refused: None,
+    };
+    let placing = crate::launches::placing::placing(settings, calling, created)?;
     let Some(attach) = placing.attach else {
         return Ok(None);
     };

@@ -40,7 +40,12 @@ fn placed(global: &str, launch: &Launch, terminal: &Terminal, user: bool) -> Pla
         agent: Some(&agent),
         issue_linked: false,
     };
-    placing(&settings(global), terminal, start, user).unwrap()
+    let calling = Calling {
+        terminal,
+        starts_in_its_terminal: user,
+        background_refused: None,
+    };
+    placing(&settings(global), calling, start).unwrap()
 }
 
 #[test]
@@ -157,7 +162,12 @@ fn a_detached_start_refuses_focus() {
         agent: Some(&agent),
         issue_linked: false,
     };
-    let refused = placing(&settings(""), &terminal, start, true).unwrap_err();
+    let calling = Calling {
+        terminal: &terminal,
+        starts_in_its_terminal: true,
+        background_refused: None,
+    };
+    let refused = placing(&settings(""), calling, start).unwrap_err();
     assert!(refused.to_string().contains("--focus"), "{refused}");
 }
 
@@ -177,4 +187,36 @@ fn a_start_elsewhere_is_shown_here_when_asked() {
     let detached = placed("", &launch, &terminal, true);
     assert!(!detached.elsewhere);
     assert_eq!(detached.attach, None);
+}
+
+/// A start its caller leaves to the daemon carries why no host would start
+/// its agent in the background; one the caller runs carries nothing.
+#[test]
+fn a_start_left_to_the_daemon_carries_its_background_refusal() {
+    let launch = told(ModeName::DEFAULT, &[]);
+    let mode = ModeName::DEFAULT;
+    let agent = Agent::from("claude");
+    let start = Start {
+        launch: &launch,
+        mode: &mode,
+        agent: Some(&agent),
+        issue_linked: false,
+    };
+    let unplaceable = |terminal: &Terminal| {
+        let calling = Calling {
+            terminal,
+            starts_in_its_terminal: false,
+            background_refused: Some("no host"),
+        };
+        placing(&settings(""), calling, start).unwrap().unplaceable
+    };
+    assert_eq!(
+        unplaceable(&Terminal::default()).as_deref(),
+        Some("no host")
+    );
+    let here = Terminal {
+        here: true,
+        ..Terminal::default()
+    };
+    assert_eq!(unplaceable(&here), None);
 }

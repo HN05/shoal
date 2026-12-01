@@ -2,7 +2,7 @@
 //! the daemon decides from what the caller's terminal reports.
 //! `docs/design/spaces.md` (What the CLI keeps) describes the split.
 use anyhow::Result;
-use shoal_protocol::launches::placing::Placing;
+use shoal_protocol::launches::{Launch, placing::Placing};
 
 use super::{Round, reads};
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
     config::{Effective, modes::ModeName},
     scope::Requester,
 };
-use shoal_core::launches::placing::{Start, placing};
+use shoal_core::launches::placing::{Calling, Start, leaves, placing};
 
 /// Placed from the launch as its caller sent it, which names the machine
 /// it asked for rather than one its blockers route it to. An agent the
@@ -28,18 +28,43 @@ pub(super) fn settled_placing(
         issue_linked,
     };
     let terminal = &round.dialogue.terminal;
-    let placed = placing(
-        settings,
+    let starts_in_its_terminal = round.caller.starts_in_its_terminal();
+    let background_refused = (leaves(terminal, starts_in_its_terminal))
+        .then(|| background_refused(settings, round.given))
+        .flatten();
+    let calling = Calling {
         terminal,
-        start,
-        round.caller.starts_in_its_terminal(),
-    )?;
+        starts_in_its_terminal,
+        background_refused: background_refused.as_deref(),
+    };
+    let placed = placing(settings, calling, start)?;
     if placed.attach.is_some()
         && let Some(agent) = agent
-        && let Some(path) = reads::caller_path(round.given)
     {
-        let launcher = shoal_core::terminal::hosts::launcher_program_for(settings, terminal);
-        crate::agents::ensure_installed_on(agent, settings, launcher, &path)?;
+        ensure_installed_for_caller(settings, agent, round)?;
     }
     Ok(placed)
+}
+
+/// Why no host would start the agent of `launch` in the background, from
+/// the place its caller's terminal runs in, which the launch records.
+fn background_refused(settings: &Effective, launch: &Launch) -> Option<String> {
+    let env = launch.env.clone().unwrap_or_default();
+    let refused = shoal_core::terminal::queued::ensure_queued_background(settings, &env).err();
+    refused.map(|refused| format!("{refused:#}"))
+}
+
+/// Refuse an agent the caller runs whose programs, its session host's
+/// among them, the caller's search path lacks.
+fn ensure_installed_for_caller(
+    settings: &Effective,
+    agent: &Agent,
+    round: &Round<'_>,
+) -> Result<()> {
+    let Some(path) = reads::caller_path(round.given) else {
+        return Ok(());
+    };
+    let terminal = &round.dialogue.terminal;
+    let launcher = shoal_core::terminal::hosts::launcher_program_for(settings, terminal);
+    crate::agents::ensure_installed_on(agent, settings, launcher, &path)
 }
