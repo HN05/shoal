@@ -11,7 +11,7 @@ use shoal_store::Write;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::state::{BlockerKind, QueueKind};
+use crate::state::{BlockerKind, QueueKind, QueueState};
 
 /// Where the pooled start of a space stands on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +53,8 @@ impl Agents {
     }
 
     /// Whether `agent.max_heavy_running` of `repository` lets one more heavy
-    /// agent run beside those running there, as a claim it admits would.
+    /// agent run beside those running there and the claims still preparing
+    /// there, which start at once, as a claim it admits would.
     pub async fn repository_has_room(
         &self,
         daemon: &dyn Daemon,
@@ -72,7 +73,9 @@ impl Agents {
         let running = (slots.iter())
             .filter(|slot| slot.repository.as_ref() == Some(repository))
             .count();
-        Ok(running < usize::try_from(*limit).unwrap_or(usize::MAX))
+        let id = repository.clone();
+        let preparing = self.store.read(move |db| claims_preparing(db, &id)).await?;
+        Ok(running + preparing < usize::try_from(*limit).unwrap_or(usize::MAX))
     }
 }
 
@@ -94,6 +97,18 @@ fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>>
         Some(false) => PooledStart::Preparing,
         None => PooledStart::Started,
     }))
+}
+
+/// The launches of `repository` that wait to start at once once prepared,
+/// as a claim admitted them.
+fn claims_preparing(db: &Connection, repository: &RepositoryId) -> Result<usize> {
+    let count: i64 = db.query_row(
+        "SELECT COUNT(*) FROM agent_queue
+         WHERE repository_id=?1 AND kind=?2 AND state=?3 AND starts_at_once=1",
+        params![repository, QueueKind::Launch, QueueState::Queued],
+        |row| row.get(0),
+    )?;
+    Ok(usize::try_from(count).unwrap_or(usize::MAX))
 }
 
 fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {

@@ -118,3 +118,19 @@ async fn a_repository_at_its_limit_has_no_room_for_a_claim() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn a_claim_still_preparing_takes_its_repositorys_room() {
+    let fixture = Fixture::new().await;
+    let limited = fixture.repository_named("limited").await;
+    limit_globally(&fixture, 3);
+    fixture.configure_repository(&limited.id, "agent.max_heavy_running = 1\n");
+    let child = fixture.workspace_in(&limited, "child").await;
+    pooled(&fixture, &child, PooledRole::Claimed).await;
+    let daemon = &*fixture.daemon;
+    let room = fixture.agents.repository_has_room(daemon, &limited.id);
+    assert!(
+        !room.await.unwrap(),
+        "the claim prepares and starts at once"
+    );
+}
