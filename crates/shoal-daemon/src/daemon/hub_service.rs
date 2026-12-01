@@ -472,7 +472,7 @@ impl shoal_hub::daemon::Queue for Manager {
         Box::pin(self.agents.release_placement(space))
     }
 
-    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.hold_placement(space))
     }
 

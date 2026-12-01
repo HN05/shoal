@@ -102,10 +102,10 @@ impl Hub {
     }
 
     /// Settle this machine's claims before it announces that it goes dark,
-    /// after which the hub returns those it has not started. It marks ended
-    /// each whose agent started since the last look, so the hub keeps it
-    /// here, and holds the launch of every other for a claim again, so the
-    /// queue starts none that another machine may claim meanwhile.
+    /// after which the hub returns those it has not marked ended. It holds
+    /// the launch of each its queue has yet to admit for a claim again, so
+    /// the queue starts none that another machine may claim meanwhile, and
+    /// marks ended each its queue admitted, so the hub keeps it here.
     pub(crate) async fn settle_claims_before_dark(&self, daemon: &dyn Daemon) {
         let _turn = self.pool_turn.lock().await;
         let settled = async {
@@ -118,10 +118,13 @@ impl Hub {
                 if !mine || entry.ended {
                     continue;
                 }
-                match daemon.queue().pooled_start(space).await? {
-                    Some(PooledStart::Started) => self.unpool(daemon, space).await?,
-                    Some(_) => daemon.queue().hold_placement(space).await?,
-                    None => {}
+                let admitted = match daemon.queue().pooled_start(space).await? {
+                    Some(PooledStart::Started) => true,
+                    Some(_) => !daemon.queue().hold_placement(space).await?,
+                    None => false,
+                };
+                if admitted {
+                    self.unpool(daemon, space).await?;
                 }
             }
             Ok(())

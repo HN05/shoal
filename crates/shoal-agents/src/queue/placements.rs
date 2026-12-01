@@ -47,8 +47,11 @@ impl Agents {
 
     /// Hold the launch of the pooled start of `space`, which this machine
     /// claimed, behind its placement blocker again while the queue has yet
-    /// to admit it, as before the hub returns the claim.
-    pub async fn hold_placement(&self, space: &SpaceId) -> Result<()> {
+    /// to admit it, as before the hub returns the claim. Returns whether it
+    /// holds it: false once the queue admitted it, or it went.
+    pub async fn hold_placement(&self, space: &SpaceId) -> Result<bool> {
+        // Under the gate, no admission pass admits the launch meanwhile.
+        let _gate = self.claim_admission().await?;
         let space = space.clone();
         self.store.write(move |db| hold_placement(db, &space)).await
     }
@@ -115,7 +118,7 @@ fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
     Ok(rows?.collect::<rusqlite::Result<_>>()?)
 }
 
-fn hold_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {
+fn hold_placement(db: &Write<'_>, space: &SpaceId) -> Result<bool> {
     let queued: Option<QueueEntryId> = db
         .query_row(
             "SELECT id FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
@@ -123,10 +126,11 @@ fn hold_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {
             |row| row.get(0),
         )
         .optional()?;
-    if let Some(entry) = queued {
-        super::blockers::wait_for_placement(db, &entry, space)?;
-    }
-    Ok(())
+    let Some(entry) = queued else {
+        return Ok(false);
+    };
+    super::blockers::wait_for_placement(db, &entry, space)?;
+    Ok(true)
 }
 
 fn release_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {

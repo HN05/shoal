@@ -874,9 +874,9 @@ claimer that finds no record of a start it claimed, as after a crash or a
 lost answer, runs it again; one whose recorded space went leaves the pool. The hub
 returns the claims of a machine that announces a sleep or a shutdown itself,
 since that machine keeps its link closed. Before its notice, the machine
-holds the launch of each claimed start whose agent has not started behind
-its placement blocker again, and it looks at the pool no more until it is
-back. So its queue, which admits work again as it wakes, starts none that
+holds the launch of each claimed start its queue has yet to admit behind its
+placement blocker again, and marks ended each its queue admitted, which the
+hub then leaves here. It looks at the pool no more until it is back. So its queue, which admits work again as it wakes, starts none that
 another machine claimed meanwhile. Once back, it retires a start another
 machine claimed, keeps one that still waits, and lets go one the hub never
 returned. A link that only drops returns none, since

@@ -1,8 +1,8 @@
 use shoal_protocol::launches::PooledRole;
 
 use super::*;
-use shoal_store::transitions::Transition;
 use crate::queue::{Readiness, placements::PooledStart, store::QueueLifecycle};
+use shoal_store::transitions::Transition;
 
 /// Queue the agent of the new `workspace` as a pooled start in `role`.
 async fn pooled(fixture: &Fixture, workspace: &Workspace, role: PooledRole) -> QueueEntry {
@@ -121,7 +121,8 @@ async fn a_held_claim_waits_for_a_claim_again_but_one_admitted_stays_admitted() 
     let fixture = Fixture::new().await;
     let child = fixture.workspace("child").await;
     pooled(&fixture, &child, PooledRole::Claimed).await;
-    fixture.agents.hold_placement(&child.id).await.unwrap();
+    let held = fixture.agents.hold_placement(&child.id).await.unwrap();
+    assert!(held);
     assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Waits));
     let admitted = fixture.workspace("admitted").await;
     let entry = pooled(&fixture, &admitted, PooledRole::Claimed).await;
@@ -135,7 +136,8 @@ async fn a_held_claim_waits_for_a_claim_again_but_one_admitted_stays_admitted() 
         })
         .await
         .unwrap();
-    fixture.agents.hold_placement(&admitted.id).await.unwrap();
+    let held = fixture.agents.hold_placement(&admitted.id).await.unwrap();
+    assert!(!held, "the queue admitted it, so it stays here");
     assert_eq!(
         stands(&fixture, &admitted).await,
         Some(PooledStart::Preparing)

@@ -419,7 +419,8 @@ pub trait Queue: Send + Sync {
 
     /// Hold the launch of the pooled start of `space`, which this machine
     /// claimed, for a claim again while the queue has yet to admit it.
-    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+    /// Returns whether it holds it: false once the queue admitted it.
+    fn hold_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Whether admission here would start one more heavy agent in the
     /// repository of `origin` by that repository's own limit; true for a

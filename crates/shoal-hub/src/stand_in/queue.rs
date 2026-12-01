@@ -31,8 +31,8 @@ impl Queue for Idle {
         Box::pin(async { Ok(()) })
     }
 
-    fn hold_placement<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+    fn hold_placement<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(true) })
     }
 
     fn repository_has_room<'a>(&'a self, _: Option<&'a str>) -> BoxFuture<'a, Result<bool>> {
