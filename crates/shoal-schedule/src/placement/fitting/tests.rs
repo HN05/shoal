@@ -157,7 +157,7 @@ fn a_start_launches_the_agent_it_names_else_each_machines_default() {
 }
 
 #[test]
-fn a_machine_without_the_repository_fits_only_a_mode_without_one() {
+fn a_start_in_a_repository_goes_only_where_the_repository_is() {
     let mut server = machine("server", vec![worker()]);
     for capacity in server.capacity.iter_mut() {
         capacity.repositories.clear();
@@ -167,18 +167,21 @@ fn a_machine_without_the_repository_fits_only_a_mode_without_one() {
         };
         capacity.launches.modes.push(notes);
     }
-    let named = |name: &str| {
-        request(AgentStart {
+    let named = |name: &str, origin: Option<&str>| Request {
+        origin: origin.map(Into::into),
+        ..request(AgentStart {
             mode: Some(name.into()),
             ..AgentStart::default()
         })
     };
-    assert_eq!(named("notes").weight_on(&server), Ok(Weight::Light));
-    let worker = named(DEFAULT_MODE);
+    // Even in a mode without one, since its tracked config may define the
+    // mode otherwise there.
+    let notes = named("notes", Some(ORIGIN));
+    assert_eq!(notes.weight_on(&server), Err(SkippedBy::NoRepository));
+    let worker = named(DEFAULT_MODE, Some(ORIGIN));
     assert_eq!(worker.weight_on(&server), Err(SkippedBy::NoRepository));
-    // One its settings outside the repository lack may be the repository's.
-    let review = named("review");
-    assert_eq!(review.weight_on(&server), Err(SkippedBy::NoRepository));
+    // A start without one goes there in a mode without one.
+    assert_eq!(named("notes", None).weight_on(&server), Ok(Weight::Light));
 }
 
 #[test]

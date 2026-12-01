@@ -880,8 +880,10 @@ mode, else the one its labels select among the modes that start a fitting
 space, else the default mode; and the named agent, else its default agent.
 A machine where that mode or agent is missing fits the start no more than
 one without its repository, and placement skips it as `no_mode` or
-`no_agent`. A machine without the repository resolves the start under its
-global config, so it fits only a mode that starts without one. Such a mode
+`no_agent`. A start made in a repository with an origin goes only to a
+machine that has the repository, whatever its mode: a launch sent to a
+machine without it carries the repository's tracked config, which may define
+the mode otherwise, and placement never clones. A mode without a repository
 starts under the global config alone, as [chats](chats.md) says, so that
 config's definition decides its weight and agent on every machine. Its
 repository's work is then not its own, so the stages below that read the
