@@ -129,6 +129,8 @@ The export refuses, before it ends anything:
 
 It also refuses, listing each failing space, when a space it takes:
 
+- is [disposable](removal.md#disposable-spaces), whose removal keeps no
+  record to package,
 - is a workspace whose uncommitted files a checkpoint cannot keep,
 - is held by another lifecycle operation,
 - holds the file,

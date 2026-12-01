@@ -44,6 +44,7 @@ fn spaces() -> Spaces {
         tmp_dir: None,
         completion: None,
         coordinator_state: None,
+        disposable: false,
         worktree: None,
     };
     Spaces(vec![

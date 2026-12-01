@@ -104,6 +104,7 @@ pub async fn check_export(
 /// What ending `space` for a move would do, refusing a move that would lose
 /// its work or end the space `file` goes into.
 async fn check_ending(paths: &CommandPaths, space: Space, file: Option<&Path>) -> Result<Ending> {
+    ensure_kept(&space)?;
     Ok(match space.into_workspace() {
         Ok(workspace) => {
             Ending::Workspace(check_workspace_export(paths, &workspace.id, file).await?)
@@ -116,10 +117,22 @@ async fn check_ending(paths: &CommandPaths, space: Space, file: Option<&Path>) -
 /// refuses a space it ends, or a workspace while another lifecycle
 /// operation holds it.
 async fn check_carried(paths: &CommandPaths, space: &Space, file: Option<&Path>) -> Result<()> {
+    ensure_kept(space)?;
     if space.worktree().is_some() {
         let check = check_workspace_export(paths, &space.id, file).await?;
         check.ensure_settled()?;
     }
+    Ok(())
+}
+
+/// Refuses a disposable space, whose removal keeps no record, which the
+/// package is built from.
+fn ensure_kept(space: &Space) -> Result<()> {
+    ensure!(
+        !space.disposable,
+        "space {} is disposable, so its removal keeps nothing to move",
+        space.name
+    );
     Ok(())
 }
 
@@ -143,12 +156,6 @@ async fn check_workspace_export(
     let checking = crate::client::removal::check(SpaceSelector::id(workspace), true);
     let check = *checking.send(paths).await?;
     let worktree = (check.worktree.as_ref()).context("the workspace has no worktree")?;
-    // Its removal keeps no record, which the package is built from.
-    ensure!(
-        !worktree.workspace.disposable,
-        "workspace {} is disposable, so its removal keeps nothing to move",
-        check.space.name
-    );
     ensure!(
         !worktree.dirty || worktree.unsaved_files_archived,
         "a checkpoint cannot keep the uncommitted files (they include a repository or a changed submodule); commit or remove them before moving it"

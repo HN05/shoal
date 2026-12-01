@@ -106,6 +106,8 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         started_at: crate::time::UnixTime::now(),
         tmp_dir: None,
         completion: None,
+        // A disposable space keeps no removal record to restore.
+        disposable: false,
         coordinator_state: None,
         worktree: None,
     }

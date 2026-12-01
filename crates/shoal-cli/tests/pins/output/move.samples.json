@@ -1087,6 +1087,7 @@
               "head": "4083579493ce993013b9bfcee66789b25d020efb",
               "integrated": true
             },
+            "disposable": false,
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
             "kind": "chat",
             "links": {
@@ -1229,6 +1230,7 @@
               "reason": "reason 3",
               "wakes_when": "wakes_when 3"
             },
+            "disposable": false,
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
             "kind": "chat",
             "links": {
@@ -1544,6 +1546,7 @@
               ],
               "summary": "summary 5"
             },
+            "disposable": false,
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
             "kind": "chat",
             "links": {
@@ -3031,6 +3034,7 @@
               "head": "4083579493ce993013b9bfcee66789b25d020efb",
               "integrated": true
             },
+            "disposable": false,
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
             "kind": "chat",
             "links": {
@@ -3173,6 +3177,7 @@
               "reason": "reason 3",
               "wakes_when": "wakes_when 3"
             },
+            "disposable": false,
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
             "kind": "chat",
             "links": {
@@ -3487,6 +3492,7 @@
               ],
               "summary": "summary 5"
             },
+            "disposable": false,
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
             "kind": "chat",
             "links": {

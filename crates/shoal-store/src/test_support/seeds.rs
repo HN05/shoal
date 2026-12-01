@@ -60,8 +60,8 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
     in_savepoint(db, || {
         db.execute(
             "INSERT INTO workspaces(id,path,branch,observed_branch,start_commit,made_for,state,
-            error,base_commit,base_ref,git_dir,setup_skipped,disposable)
-            VALUES (?1,?2,?3,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            error,base_commit,base_ref,git_dir,setup_skipped)
+            VALUES (?1,?2,?3,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![
                 workspace.id,
                 workspace.path.to_str(),
@@ -74,7 +74,6 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
                 base.reference,
                 git_dir.to_str(),
                 workspace.setup_skipped,
-                workspace.disposable,
             ],
         )?;
         space(db, workspace, (None, None))
@@ -145,8 +144,8 @@ fn space<P>(
     (within, root_dir): (Option<&SpaceId>, Option<&str>),
 ) -> Result<SpaceNumber> {
     db.execute(
-        "INSERT INTO spaces(id,repository_id,name,mode,narrowing,within_id,root_dir)
-            VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        "INSERT INTO spaces(id,repository_id,name,mode,narrowing,within_id,root_dir,disposable)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             space.id,
             space.repository_id,
@@ -155,6 +154,7 @@ fn space<P>(
             narrowing_column(&space.narrowing),
             within,
             root_dir,
+            space.disposable,
         ],
     )?;
     Ok(db.query_row(

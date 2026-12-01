@@ -138,13 +138,12 @@ impl Spaces {
     }
 }
 
-/// Refuses a disposable workspace: the package is built from its removal
-/// record, which a disposable workspace's removal does not keep.
+/// Refuses a disposable space: the package is built from its removal
+/// record, which a disposable space's removal does not keep.
 pub(super) fn ensure_packable(space: &Space) -> Result<()> {
-    let disposable = space.worktree().is_some_and(|worktree| worktree.disposable);
     ensure!(
-        !disposable,
-        "workspace {} is disposable, so its removal keeps nothing to export",
+        !space.disposable,
+        "space {} is disposable, so its removal keeps nothing to export",
         space.name
     );
     Ok(())

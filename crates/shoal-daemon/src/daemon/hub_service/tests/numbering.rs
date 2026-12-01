@@ -32,6 +32,7 @@ fn record(
         created_at: crate::time::UnixTime::now(),
         within: None,
         root_dir: Some(std::path::Path::new("/root")),
+        disposable: false,
     };
     spaces::records::record(tx, records, &new)
 }

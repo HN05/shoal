@@ -36,7 +36,7 @@ impl Spaces {
                 mode: mode.to_string(),
             }),
             heavy: heavy(&settings, &mode),
-            lifetime: lifetime(space.worktree().is_some_and(|worktree| worktree.disposable)),
+            lifetime: lifetime(space.disposable),
             // The hub, which places it, names its caller.
             caller: MemberId::from(String::new()),
             parent: None,

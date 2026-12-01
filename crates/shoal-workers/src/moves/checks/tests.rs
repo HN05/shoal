@@ -78,3 +78,35 @@ fn a_batch_writes_a_file_for_each_space_no_other_selected_space_carries() {
         ["worker", "nested"]
     );
 }
+
+#[tokio::test]
+async fn a_disposable_chat_is_refused() {
+    let temp = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::from(crate::paths::Paths::for_test(temp.path()));
+    let mut scratch = chat("scratch", None);
+    scratch.disposable = true;
+    let spaces = Spaces(vec![scratch.clone()]);
+
+    let refused = check_export(&paths, scratch, None, &spaces, &Carrying::Subtree).await;
+
+    let refused = format!("{:#}", refused.err().unwrap());
+    assert!(refused.contains("disposable"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_disposable_chat_below_the_moved_one_is_refused() {
+    let temp = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::from(crate::paths::Paths::for_test(temp.path()));
+    let (top, mut scratch) = (chat("top", None), chat("scratch", None));
+    scratch.parent = Some(reference("top", SpaceKind::Chat));
+    scratch.disposable = true;
+    let spaces = Spaces(vec![top.clone(), scratch]);
+
+    let refused = check_export(&paths, top, None, &spaces, &Carrying::Subtree).await;
+
+    let refused = format!("{:#}", refused.err().unwrap());
+    assert!(
+        refused.contains("scratch: space scratch is disposable"),
+        "{refused}"
+    );
+}

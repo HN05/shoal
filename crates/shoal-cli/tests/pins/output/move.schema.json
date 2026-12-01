@@ -2493,6 +2493,10 @@
             }
           ]
         },
+        "disposable": {
+          "default": false,
+          "type": "boolean"
+        },
         "holds": {
           "items": {
             "$ref": "#/$defs/SpaceHold"
@@ -2622,6 +2626,7 @@
         "repository_id",
         "running",
         "links",
+        "disposable",
         "started_at",
         "parent",
         "workdir"
@@ -3185,10 +3190,6 @@
             }
           ]
         },
-        "disposable": {
-          "default": false,
-          "type": "boolean"
-        },
         "error": {
           "type": [
             "string",
@@ -3258,7 +3259,6 @@
         "error",
         "checkout",
         "setup_skipped",
-        "disposable",
         "base_workspace"
       ],
       "type": "object"

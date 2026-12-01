@@ -667,6 +667,7 @@
       "integrated": false
     },
     "coordinator_state": "working",
+    "disposable": false,
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
     "kind": "chat",
     "links": {
@@ -1460,6 +1461,7 @@
       "summary": "summary 9"
     },
     "coordinator_state": "working",
+    "disposable": false,
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa5",
     "kind": "chat",
     "links": {
@@ -1642,6 +1644,7 @@
       "summary": "summary 21"
     },
     "coordinator_state": "working",
+    "disposable": false,
     "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fab",
     "kind": "chat",
     "links": {
@@ -1944,6 +1947,7 @@
         "head": "4083579493ce993013b9bfcee66789b25d020efb",
         "integrated": false
       },
+      "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb9",
       "kind": "chat",
       "links": {
@@ -2026,6 +2030,7 @@
         "summary": "summary 9"
       },
       "coordinator_state": "working",
+      "disposable": false,
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fbb",
       "kind": "chat",
       "links": {

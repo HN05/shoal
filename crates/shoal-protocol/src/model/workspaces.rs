@@ -36,10 +36,6 @@ pub struct Worktree {
     /// What its preparation waits for before it creates the worktree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preparation_waits: Option<PreparationWait>,
-    /// Whether every removal deletes it whatever it holds, keeping no
-    /// checkpoint.
-    #[serde(default)]
-    pub disposable: bool,
     /// The workspace whose branch this one's branch builds on.
     #[serde(default)]
     pub base_workspace: Option<WorkspaceRef>,
@@ -368,6 +364,7 @@ impl Workspace {
             coordinator_state: None,
             agent: None,
             completion: None,
+            disposable: false,
             started_at: crate::time::UnixTime::now(),
             tmp_dir: None,
             parent: None,
@@ -383,7 +380,6 @@ impl Workspace {
                 latest_review: None,
                 setup_skipped: false,
                 preparation_waits: None,
-                disposable: false,
                 base_workspace: None,
                 builds_on: None,
                 stacked_workspaces: Vec::new(),

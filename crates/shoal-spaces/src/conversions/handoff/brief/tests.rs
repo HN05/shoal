@@ -33,6 +33,7 @@ fn chat() -> Space {
         tmp_dir: None,
         completion: None,
         coordinator_state: None,
+        disposable: false,
         worktree: None,
         ..workspace()
     };

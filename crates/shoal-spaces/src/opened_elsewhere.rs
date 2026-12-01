@@ -39,13 +39,12 @@ impl Spaces {
         join_all(told).await;
     }
 
-    /// Skips a CI job's disposable workspace: it runs no agent, so it never
-    /// wrote a review or opened a thread on another machine.
+    /// Skips a disposable workspace, such as a CI job's, which runs no
+    /// agent, so it never wrote a review or opened a thread on another
+    /// machine. A disposable chat starts with an agent, so its removal tells
+    /// them.
     pub async fn tell_removed(&self, daemon: &dyn Daemon, space: &Space) {
-        if space
-            .to_workspace()
-            .is_some_and(|workspace| workspace.disposable)
-        {
+        if space.disposable && space.worktree().is_some() {
             return;
         }
         let closed = Followed::Closed(CloseCause::Removal);

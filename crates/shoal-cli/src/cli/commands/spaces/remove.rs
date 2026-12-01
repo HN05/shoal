@@ -222,13 +222,13 @@ fn confirm_removals(ctx: &Context, checks: &[SpaceRemovalCheck]) -> Result<()> {
     Ok(())
 }
 
-/// Nothing in a disposable workspace counts.
+/// Nothing in a disposable space counts.
 fn removal_losses(ctx: &Context, check: &SpaceRemovalCheck) -> Vec<String> {
     let mut lines: Vec<String> = children_loss(check).into_iter().collect();
     let worktree = check.worktree.as_ref();
     lines.extend(worktree.and_then(disowned_loss));
     lines.extend(worktree.map(unsaved_losses).unwrap_or_default());
-    if !worktree.is_some_and(|worktree| worktree.workspace.disposable) {
+    if !check.space.disposable {
         lines.extend(super::super::holds::losses(&check.space.holds));
     }
     if ctx.interactive() {

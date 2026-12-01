@@ -430,7 +430,7 @@ impl Spaces {
                 let (branch, start_commit, made_for) = columns::head_columns(&record.head);
                 let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
                 tx.execute(
-                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,observed_branch,base_workspace_id,start_commit,made_for,setup_skipped,disposable,pending_plan,pending_source,pending_checkpoint) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?3,?9,?10,?11,?12,?13,?14,?15,?16)",
+                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,observed_branch,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan,pending_source,pending_checkpoint) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?3,?9,?10,?11,?12,?13,?14,?15)",
                     params![
                         record.id,
                         record.path.to_str(),
@@ -444,7 +444,6 @@ impl Spaces {
                         start_commit,
                         made_for,
                         record.setup_skipped,
-                        record.disposable,
                         pending.plan,
                         pending.source,
                         pending.checkpoint,
@@ -465,6 +464,7 @@ impl Spaces {
                         created_at: crate::time::UnixTime::now(),
                         within: None,
                         root_dir: None,
+                        disposable: record.disposable,
                     })?,
                 };
                 if let Some(repository) = &record.repository_id {

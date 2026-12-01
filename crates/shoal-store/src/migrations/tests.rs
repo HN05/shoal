@@ -284,6 +284,7 @@ mod schema;
 mod simulator_columns;
 mod space_blockers;
 mod space_cascades;
+mod space_disposable;
 mod thread_outcomes;
 
 /// A thread at the floor where the holder offered choices twice, the user

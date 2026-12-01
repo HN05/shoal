@@ -129,6 +129,7 @@ fn chat(
         tmp_dir,
         completion: None,
         coordinator_state: None,
+        disposable: false,
         worktree: None,
     }
 }

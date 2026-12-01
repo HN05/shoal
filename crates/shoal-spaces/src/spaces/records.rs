@@ -34,6 +34,7 @@ pub struct NewSpace<'a> {
     /// in.
     pub within: Option<&'a SpaceId>,
     pub root_dir: Option<&'a Path>,
+    pub disposable: bool,
 }
 
 /// The `workspaces` row of a space with a worktree is already recorded.
@@ -60,8 +61,8 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
 fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<SpaceNumber> {
     tx.execute(
         "INSERT INTO spaces(id,repository_id,name,number,mode,narrowing,created_at,within_id,
-            root_dir)
-         VALUES (?1,?2,?3,NULLIF(?4,0),?5,?6,?7,?8,?9)",
+            root_dir,disposable)
+         VALUES (?1,?2,?3,NULLIF(?4,0),?5,?6,?7,?8,?9,?10)",
         params![
             space.id,
             space.repository_id,
@@ -74,6 +75,7 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
             space
                 .root_dir
                 .map(|root| root.to_string_lossy().into_owned()),
+            space.disposable,
         ],
     )?;
     Ok(

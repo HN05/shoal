@@ -74,6 +74,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         tmp_dir: None,
         completion: None,
         coordinator_state: None,
+        disposable: false,
         worktree: None,
     };
     let candidates = stopped_chat_candidates(vec![chat("talk", false), chat("running", true)]);

@@ -1567,10 +1567,6 @@
             }
           ]
         },
-        "disposable": {
-          "default": false,
-          "type": "boolean"
-        },
         "error": {
           "type": [
             "string",
@@ -1640,7 +1636,6 @@
         "error",
         "checkout",
         "setup_skipped",
-        "disposable",
         "base_workspace"
       ],
       "type": "object"
@@ -1718,6 +1713,10 @@
           "type": "null"
         }
       ]
+    },
+    "disposable": {
+      "default": false,
+      "type": "boolean"
     },
     "holds": {
       "items": {
@@ -1848,6 +1847,7 @@
     "repository_id",
     "running",
     "links",
+    "disposable",
     "started_at",
     "parent",
     "workdir"

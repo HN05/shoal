@@ -39,6 +39,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         tmp_dir: None,
         completion: None,
         coordinator_state: None,
+        disposable: false,
         worktree: None,
     };
     (chat, repository)

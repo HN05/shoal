@@ -84,6 +84,10 @@ pub struct Space<W = Option<Worktree>> {
     /// What `shoal done` recorded, until `shoal done --undo`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completion: Option<Completion>,
+    /// Whether every removal deletes it whatever it holds, keeping nothing
+    /// for `shoal restore`, as `--disposable` asked.
+    #[serde(default)]
+    pub disposable: bool,
     /// When it was recorded, which a conversion keeps.
     pub started_at: crate::time::UnixTime,
     /// Its own directory for temporary files, which goes with it; none in a
@@ -191,6 +195,7 @@ impl<W> Space<W> {
             asleep,
             restart,
             completion,
+            disposable,
             started_at,
             tmp_dir,
             parent,
@@ -218,6 +223,7 @@ impl<W> Space<W> {
             asleep,
             restart,
             completion,
+            disposable,
             started_at,
             tmp_dir,
             parent,

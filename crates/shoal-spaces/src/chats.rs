@@ -149,6 +149,7 @@ impl Spaces {
             started_at,
             tmp_dir: None,
             completion: None,
+            disposable: false,
             coordinator_state: None,
             worktree: None,
         };
@@ -469,6 +470,7 @@ fn insert(
             created_at: chat.started_at,
             within: workspace,
             root_dir: chat.workdir.root_dir(),
+            disposable: chat.disposable,
         },
     )?;
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
@@ -560,7 +562,7 @@ fn recorded(
                     space_completion.record,space_completion.error,
                     workspaces.id AS workspace_id,home.name AS workspace_name,
                     workspaces.branch,workspaces.path AS worktree,
-                    space.number,space.mode,space.root_dir,space.narrowing
+                    space.number,space.mode,space.root_dir,space.narrowing,space.disposable
              FROM spaces space
                 LEFT JOIN workspaces ON workspaces.id=space.within_id
                 LEFT JOIN spaces home ON home.id=workspaces.id
@@ -606,6 +608,7 @@ fn recorded(
             started_at: row.get("started_at")?,
             tmp_dir,
             completion,
+            disposable: row.get("disposable")?,
             coordinator_state: None,
             worktree: None,
         })

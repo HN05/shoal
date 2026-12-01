@@ -942,7 +942,6 @@ CREATE TABLE "workspaces" (
     made_for TEXT CHECK(made_for IS NULL OR start_commit IS NOT NULL)
         CHECK((branch IS NULL) <> (start_commit IS NULL)) CHECK (json_valid(made_for)),
     setup_skipped INTEGER NOT NULL DEFAULT 0 CHECK(setup_skipped IN (0,1)),
-    disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
     copied_from TEXT,
     copied_from_checkpoint INTEGER,
     starting_checkpoint INTEGER,
@@ -978,7 +977,8 @@ CREATE TABLE "spaces" (
     narrowing TEXT CHECK (json_valid(narrowing)),
     created_at INTEGER NOT NULL DEFAULT 0,
     within_id TEXT REFERENCES workspaces(id),
-    root_dir TEXT,
+    root_dir TEXT, disposable INTEGER NOT NULL DEFAULT 0
+    CHECK(disposable IN (0,1)),
     CHECK(within_id IS NULL OR root_dir IS NULL)
 );
 
