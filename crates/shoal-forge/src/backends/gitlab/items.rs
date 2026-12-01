@@ -28,7 +28,7 @@ use shoal_forge_types::{
         link::ItemKind,
         list::{Search, StateFilter},
     },
-    numbers::{IssueNumber, PullNumber},
+    numbers::PullNumber,
     raw::HttpMethod,
 };
 
@@ -42,23 +42,6 @@ impl Items for GitLab {
     ) -> Result<Vec<Item>> {
         let endpoint = search_endpoint(kind, search);
         rest::list_items(repo, account, kind, &endpoint, search).await
-    }
-
-    /// GitLab lists blocking issues among an issue's links.
-    async fn open_issue_blockers(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Vec<String>> {
-        let links = repo
-            .pages(
-                account,
-                &repo.repo_endpoint(&format!("issues/{number}/links")),
-            )
-            .await
-            .hint_login(self)?;
-        open_blocking(&links)
     }
 
     /// A merge request names the project it comes from only by ID, so one
@@ -445,18 +428,5 @@ fn search_endpoint(kind: ItemKind, search: &Search) -> String {
 }
 
 /// The URLs of the open issues among `links` that block the linked issue.
-fn open_blocking(links: &[Value]) -> Result<Vec<String>> {
-    links
-        .iter()
-        .filter(|link| link["link_type"] == "is_blocked_by" && link["state"] == "opened")
-        .map(|link| {
-            link["web_url"]
-                .as_str()
-                .map(str::to_owned)
-                .context("linked issue has no URL")
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests;

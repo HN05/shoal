@@ -1,10 +1,10 @@
-//! Reading an issue's details and blockers.
+//! Reading an issue's details.
 use anyhow::{Result, ensure};
 
 use crate::{RepoRequests, items::Items, transport::account::Account};
 use shoal_forge_types::{
     ForgeRepo,
-    items::{issue::IssueDetails, item::ItemState, link::LinkKind, reference::ItemRef},
+    items::{issue::IssueDetails, item::ItemState, reference::ItemRef},
     numbers::IssueNumber,
 };
 
@@ -52,21 +52,6 @@ impl ForgeRepo {
     pub async fn state_of_issue(&self, account: &Account, issue: &ItemRef) -> Result<ItemState> {
         issue.belongs_to(self)?;
         self.issue_state(account, issue.issue()?).await
-    }
-
-    /// The open issues the forge records as blocking issue `number`.
-    pub async fn open_issue_blockers(
-        &self,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Vec<ItemRef>> {
-        let urls = self
-            .kind()
-            .open_issue_blockers(self, account, number)
-            .await?;
-        (urls.iter())
-            .map(|url| ItemRef::parse_kind(LinkKind::Issue, url))
-            .collect()
     }
 
     /// An issue's state; a PR's number is refused.

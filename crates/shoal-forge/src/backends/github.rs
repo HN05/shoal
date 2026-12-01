@@ -9,6 +9,7 @@ mod attachments;
 mod branches;
 mod checks;
 mod conventions;
+mod dependencies;
 mod graphql;
 mod items;
 mod merging;

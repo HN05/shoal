@@ -47,3 +47,19 @@ fn a_blocker_is_an_issue_by_number_an_item_by_url_or_else_a_space() {
             .is_err()
     );
 }
+
+#[test]
+fn an_item_is_the_blocker_of_its_kind() {
+    for url in [
+        "https://github.com/team/app/issues/7",
+        "https://github.com/team/app/pull/8",
+        "https://github.com/team/app/actions/runs/9",
+    ] {
+        let item: ItemRef = url.parse().unwrap();
+        assert_eq!(
+            Blocker::from(item),
+            url.parse::<Blocker>().unwrap(),
+            "{url}"
+        );
+    }
+}

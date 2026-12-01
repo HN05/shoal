@@ -9,6 +9,7 @@ use crate::{
     capability,
     ci::runner::Runners,
     hosts::Hosting,
+    items::dependency::Dependencies,
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -102,6 +103,9 @@ impl Backend for Bitbucket {
 
 /// Shoal registers no runners for Bitbucket, whose jobs run on its own.
 impl Runners for Bitbucket {}
+
+/// Bitbucket records no dependencies between issues.
+impl Dependencies for Bitbucket {}
 
 fn listed(comments: &[Value]) -> Vec<&Value> {
     comments

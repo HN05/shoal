@@ -6,6 +6,7 @@ use shoal_forge::{
     RepoRequests,
     capability::CapabilityRequests,
     items::{
+        dependency::DependencyRequests,
         issue::IssueRequests,
         item::ItemRequests,
         review::{reviewers::ReviewerRequests, thread::ThreadRequests},
@@ -152,7 +153,7 @@ impl Links {
             .await
     }
 
-    /// The open issues the forge records as blocking the issue `item` names
+    /// The open items the forge records as blocking the issue `item` names
     /// in the repository of `context`, by number or URL.
     pub async fn issue_blockers(
         &self,
@@ -165,9 +166,7 @@ impl Links {
         let issue = ItemRef::in_repository(&forge, LinkKind::Issue, item)?;
         let account = self.forges.account(caller.actor());
         let blockers = forge.open_issue_blockers(&account, issue.issue()?).await?;
-        Ok((blockers.into_iter())
-            .map(|issue| Blocker::Issue(issue.into()))
-            .collect())
+        Ok(blockers.into_iter().map(Blocker::from).collect())
     }
 
     /// The PR `item` names in the repository of `context`, with where its

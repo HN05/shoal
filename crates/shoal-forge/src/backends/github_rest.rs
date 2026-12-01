@@ -650,32 +650,6 @@ pub(crate) fn head_spec(pull: &NewPull) -> String {
 }
 
 /// The URLs of the open issues the list of blocking issues at `endpoint` names.
-pub(crate) async fn open_blockers(
-    repo: &ForgeRepo,
-    account: &crate::transport::account::Account,
-    endpoint: &str,
-) -> Result<Vec<String>> {
-    let issues = repo
-        .pages(account, &repo.repo_endpoint(endpoint))
-        .await
-        .hint_login(&repo.kind())?;
-    open_urls(&issues)
-}
-
-/// The URL of each listed issue that is open.
-fn open_urls(issues: &[Value]) -> Result<Vec<String>> {
-    issues
-        .iter()
-        .filter(|issue| issue["state"] == "open")
-        .map(|issue| {
-            issue["html_url"]
-                .as_str()
-                .map(str::to_owned)
-                .context("listed issue has no URL")
-        })
-        .collect()
-}
-
 /// The latest status of each context in a commit's combined status.
 pub(crate) fn commit_statuses(combined: &Value, forge: &impl GitHubShapes) -> Result<Vec<CiCheck>> {
     let statuses = match &combined["statuses"] {

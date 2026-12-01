@@ -4,6 +4,7 @@ pub mod assignment;
 pub mod attach;
 pub mod comment;
 pub mod create;
+pub mod dependency;
 pub(crate) mod discussion;
 pub mod issue;
 pub mod item;
@@ -125,17 +126,6 @@ pub(crate) trait Items: ItemShapes + Backend {
         repo.read(account, ItemKind::Issue, number.get())
             .await
             .hint_login(self)
-    }
-
-    /// The URLs of the open issues the forge records as blocking an issue.
-    /// A forge that records no blocking issues lists none.
-    async fn open_issue_blockers(
-        &self,
-        _repo: &ForgeRepo,
-        _account: &Account,
-        _number: IssueNumber,
-    ) -> Result<Vec<String>> {
-        Ok(Vec::new())
     }
 
     /// The PR `number`, for checking out its head.

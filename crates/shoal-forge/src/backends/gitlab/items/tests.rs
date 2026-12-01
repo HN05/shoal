@@ -51,20 +51,6 @@ fn comment_edits_replace_the_body_of_an_items_note() {
 }
 
 #[test]
-fn open_blocking_issues_are_the_open_is_blocked_by_links() {
-    let links = [
-        json!({"link_type": "is_blocked_by", "state": "opened", "web_url": "https://gitlab.com/g/p/-/issues/1"}),
-        json!({"link_type": "is_blocked_by", "state": "closed", "web_url": "https://gitlab.com/g/p/-/issues/2"}),
-        json!({"link_type": "blocks", "state": "opened", "web_url": "https://gitlab.com/g/p/-/issues/3"}),
-        json!({"link_type": "relates_to", "state": "opened", "web_url": "https://gitlab.com/g/p/-/issues/4"}),
-    ];
-    assert_eq!(
-        open_blocking(&links).unwrap(),
-        ["https://gitlab.com/g/p/-/issues/1"]
-    );
-}
-
-#[test]
 fn closed_merge_request_searches_list_all_to_include_merged_ones() {
     let mut search = Search {
         state: StateFilter::Closed,

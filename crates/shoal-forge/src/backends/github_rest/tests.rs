@@ -30,18 +30,6 @@ fn statuses_report_failed_running_and_waiting_checks() {
 }
 
 #[test]
-fn blockers_keep_open_issues() {
-    let issues = [
-        json!({"state": "open", "html_url": "https://forge.example/o/r/issues/1"}),
-        json!({"state": "closed", "html_url": "https://forge.example/o/r/issues/2"}),
-    ];
-    assert_eq!(
-        open_urls(&issues).unwrap(),
-        ["https://forge.example/o/r/issues/1"]
-    );
-}
-
-#[test]
 fn forgejo_keeps_inline_comments_and_their_reactions_with_issue_comments() {
     let github = ForgeRepo::parse("https://github.com/team/repo").unwrap();
     let endpoint = |repo, subject, forge: &GitHub| {

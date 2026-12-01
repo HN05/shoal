@@ -170,6 +170,17 @@ impl TryFrom<BlockerFields> for Blocker {
     }
 }
 
+impl From<ItemRef> for Blocker {
+    /// The blocker that `item` is, by its kind.
+    fn from(item: ItemRef) -> Self {
+        match item.kind() {
+            LinkKind::Issue => Self::Issue(ItemInput::Url(item)),
+            LinkKind::Pr => Self::Pr(item),
+            LinkKind::Ci => Self::CiRun(item),
+        }
+    }
+}
+
 impl std::str::FromStr for Blocker {
     type Err = anyhow::Error;
 

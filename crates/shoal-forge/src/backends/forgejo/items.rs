@@ -25,7 +25,7 @@ use shoal_forge_types::{
         link::ItemKind,
         list::Search,
     },
-    numbers::{CommentId, IssueNumber, PullNumber},
+    numbers::{CommentId, PullNumber},
     raw::HttpMethod,
 };
 
@@ -47,15 +47,6 @@ impl Items for Forgejo {
         rest::read_pulls(repo, account, numbers)
             .await
             .hint_login(self)
-    }
-
-    async fn open_issue_blockers(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Vec<String>> {
-        github_rest::open_blockers(repo, account, &format!("issues/{number}/dependencies")).await
     }
 
     /// Forgejo keeps one exclusive label of a scope from the set it is

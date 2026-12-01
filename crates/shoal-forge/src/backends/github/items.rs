@@ -24,7 +24,7 @@ use shoal_forge_types::{
         link::ItemKind,
         list::{Matching, Search, StateFilter},
     },
-    numbers::{CommentId, IssueNumber},
+    numbers::CommentId,
     raw::HttpMethod,
 };
 
@@ -51,16 +51,6 @@ impl Items for GitHub {
         rest::read_pulls(repo, account, numbers)
             .await
             .hint_login(self)
-    }
-
-    async fn open_issue_blockers(
-        &self,
-        repo: &ForgeRepo,
-        account: &Account,
-        number: IssueNumber,
-    ) -> Result<Vec<String>> {
-        let endpoint = format!("issues/{number}/dependencies/blocked_by");
-        github_rest::open_blockers(repo, account, &endpoint).await
     }
 
     fn edit(&self, repo: &ForgeRepo, current: &Current, edit: &Edit) -> Result<Vec<Request>> {

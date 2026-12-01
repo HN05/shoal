@@ -4,6 +4,7 @@ pub mod attach;
 pub mod change;
 pub mod comment;
 pub mod create;
+pub mod dependency;
 pub mod issue;
 pub mod item;
 pub mod link;
