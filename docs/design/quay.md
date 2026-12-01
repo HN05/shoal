@@ -126,10 +126,19 @@ A write shows in the model at once, as pending: a message in the timeline, a
 decision on its request, a new name, a new thread in the sidebar. It is
 confirmed once the daemon accepts it and a subscription brings its change,
 such as the user's post in the thread or the space a start created. Neither
-confirms alone: a change can arrive before the daemon refuses the write. A
-message to an agent is confirmed on acceptance, since the agent can read its
-alert before any subscription reports it. A later rename of a space replaces
-a pending one.
+confirms alone: a change can arrive before the daemon refuses the write.
+
+The daemon's acceptance alone confirms a write whose change a later one can
+hide from every subscription:
+
+- a message to an agent, whose alert the agent can read before any
+  subscription reports it;
+- a rename, which another client can follow with its own before any update
+  shows it;
+- a decision whose approved work the daemon started, such as a push, whose
+  request stays pending while the work runs and again if it fails.
+
+A later rename of a space replaces a pending one.
 
 When the daemon refuses a write, it rolls back with the daemon's reason.
 What the user typed returns to where it came from, ahead of anything typed

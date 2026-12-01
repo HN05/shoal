@@ -1,7 +1,7 @@
 //! Writes the user made that are not yet confirmed. Each shows in the view
-//! models at once as pending. It is confirmed once the daemon accepts it and
-//! its change arrives through a subscription, or rolled back with the
-//! daemon's reason when the daemon refuses it.
+//! models at once as pending, until it is confirmed or rolled back with the
+//! daemon's reason. `docs/design/quay.md`, under Cache, says what confirms
+//! each.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::Sender,
@@ -113,8 +113,9 @@ pub struct Pending {
 
 impl Pending {
     /// Whether the daemon accepted the write and the replica shows its
-    /// change. A change can arrive before a refusal, as when another client
-    /// resolves the thread an answer goes to, so neither confirms alone.
+    /// change, or else, for a write whose change a later one can hide, the
+    /// daemon accepted it. A change can arrive before a refusal, as when
+    /// another client resolves the thread an answer goes to.
     fn confirmed(&self, replica: &Replica) -> bool {
         let Some(accepted) = &self.accepted else {
             return false;
