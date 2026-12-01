@@ -9,6 +9,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
+
 use anyhow::Result;
 use shoal_daemon_base::slow_record;
 
@@ -31,11 +33,10 @@ const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 
 /// When the latest of each space's state reports that this daemon
 /// recorded was made, which orders the reports that arrive late among the
-/// others, and the lock that keeps each space's reports in that order.
+/// others.
 #[derive(Default)]
 pub struct ReportTimes {
     made: Mutex<HashMap<SpaceId, SystemTime>>,
-    order: Mutex<HashMap<SpaceId, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl ReportTimes {
@@ -49,18 +50,6 @@ impl ReportTimes {
         *last = (*last).max(made);
     }
 
-    /// The order of `space`'s reports, held until the guard drops.
-    pub(crate) async fn order(&self, space: &SpaceId) -> tokio::sync::OwnedMutexGuard<()> {
-        let order = {
-            let mut order = self
-                .order
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            order.entry(space.to_owned()).or_default().clone()
-        };
-        order.lock_owned().await
-    }
-
     /// `space` is gone.
     pub(crate) fn forget(&self, space: &SpaceId) {
         let mut times = self
@@ -68,11 +57,6 @@ impl ReportTimes {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         times.remove(space);
-        let mut order = self
-            .order
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        order.remove(space);
     }
 
     /// Whether a report for `space` made at `made` is newer than every
@@ -114,6 +98,14 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Agents {
+    /// Claim the order of the state reports of the space `id`, so that a
+    /// report found the newest stays so while it and what it changes, such
+    /// as a thread's post, are recorded.
+    pub(crate) async fn claim_report_order(&self, id: &SpaceId) -> Result<Claim> {
+        let order = Wanted::exclusive(ClaimKind::ReportOrder, [id]);
+        self.claims.take(order).await
+    }
+
     /// Tell the user about the reports hooks left, and record each that no
     /// later report superseded, oldest first.
     pub async fn recover_lost_reports(&self, daemon: &dyn Daemon) {
@@ -175,7 +167,7 @@ impl Agents {
     }
 
     /// Record `kept` if it is the latest report of `space` from the agent
-    /// that runs there, holding the space's report order until it is
+    /// that runs there, claiming the space's report order until it is
     /// recorded. Its time outlasts this daemon, as a delivered
     /// report's does, even when a later report overtook it: a mark at its
     /// own time leaves it the latest, so a record that fails is retried.
@@ -186,7 +178,7 @@ impl Agents {
         selector: &SpaceSelector,
         kept: Kept,
     ) -> Result<()> {
-        let _order = self.report_times.order(space).await;
+        let _order = self.claim_report_order(space).await?;
         let runs = matches!(self.reporter(space, Some(&kept)).await?, Reporter::Runs);
         let latest = runs && self.latest_report(space, kept.at).await?;
         hook_reports::mark_delivered(&self.paths, space, &kept)?;
@@ -236,7 +228,7 @@ impl Agents {
         Ok(self.report_times.is_latest(space, current.as_ref(), made))
     }
 
-    /// Record `kept` as its request would have, while the caller holds the
+    /// Record `kept` as its request would have, while the caller claims the
     /// space's report order.
     async fn record_lost_report(
         &self,

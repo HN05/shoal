@@ -1,5 +1,6 @@
 //! The turn state agents report from their hooks: a status signal for
 //! integrations that never notifies, completes, or changes cleanup.
+use shoal_daemon_base::claims::Claim;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_store::Write;
@@ -332,23 +333,22 @@ impl Agents {
         Ok(recorded.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
 
-    /// Hold the order of the state reports of the space `selector` names
-    /// until the guard drops, so that a report that arrives late and is
-    /// found the newest stays so while it and what it changes are recorded.
+    /// Claim the order of the state reports of the space `selector` names
+    /// until the claim drops, as [`Self::claim_report_order`] does.
     pub(crate) async fn report_order(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>> {
+    ) -> Result<Claim> {
         let space = daemon.spaces().space(selector).await?;
-        Ok(self.report_times.order(&space.id).await)
+        self.claim_report_order(&space.id).await
     }
 
     /// Record that the agent reporting from `execution` ended a turn and is
     /// idle, its prompt cache expiring the lifetime of its AI tool from now,
     /// and post the turn's final message in the thread it marked, for a
     /// report made at `made`, as [`Self::record_agent_state`] takes it,
-    /// while the caller holds the space's [`Self::report_order`].
+    /// while the caller claims the space's [`Self::report_order`].
     pub(crate) async fn end_turn(
         &self,
         daemon: &dyn Daemon,
@@ -486,7 +486,7 @@ impl Agents {
     }
 
     /// Record `state` as [`Self::report_agent_state`] does, for a report that
-    /// `ending` says how it ends the agent's turn, while the caller holds
+    /// `ending` says how it ends the agent's turn, while the caller claims
     /// the space's [`Self::report_order`]. A report that arrives late, from
     /// a hook that could not send it, counts from when it was `made`.
     #[expect(
@@ -614,7 +614,7 @@ impl Agents {
     }
 
     /// [`Self::report_turn_failure`] for a report made at `made`, as
-    /// [`Self::record_agent_state`] takes it, while the caller holds the
+    /// [`Self::record_agent_state`] takes it, while the caller claims the
     /// space's [`Self::report_order`].
     #[expect(
         clippy::too_many_arguments,

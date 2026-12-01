@@ -627,3 +627,29 @@ async fn a_report_whose_hook_died_after_its_answer_still_orders_a_restart() {
         AgentState::Working
     );
 }
+
+#[tokio::test]
+async fn a_lost_report_waits_for_the_report_that_claims_its_space_s_order() {
+    let fixture = Fixture::new().await;
+    let workspace = workspace(&fixture).await;
+    report(&fixture, &workspace, AgentState::Working).await;
+    lose(&fixture, &workspace, ended_turn(), "timed out");
+    let claims = &fixture.agents.claims;
+    let reporting = (fixture.agents.claim_report_order(&workspace.id))
+        .await
+        .unwrap();
+
+    let recovering = fixture.agents.recover_lost_reports(&*fixture.daemon);
+    tokio::pin!(recovering);
+    tokio::select! {
+        () = &mut recovering => panic!("recorded a report while another claimed the order"),
+        () = claims.refused.notified() => {}
+    }
+    let shown = state(&fixture, &workspace).await.unwrap();
+    assert_eq!(shown.state, AgentState::Working);
+    reporting.release().await.unwrap();
+    recovering.await;
+
+    let shown = state(&fixture, &workspace).await.unwrap();
+    assert_eq!(shown.state, AgentState::Idle);
+}
