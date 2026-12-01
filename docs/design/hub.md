@@ -884,11 +884,12 @@ global config, so it fits only a mode that starts without one. Such a mode
 starts under the global config alone, as [chats](chats.md) says, so that
 config's definition decides its weight and agent on every machine. Its
 repository's work is then not its own, so the stages below that read the
-start's repository read it only on the machines where it starts in it. The start's
-weight is its mode's on each machine, so it can be light on one machine and
-heavy on another. Where its labels select several modes on a machine,
-placement takes it as heavy there, and that machine asks which mode on a
-terminal. A CI job is always heavy.
+start's repository read it only on the machines where it starts in it.
+
+The start's weight is its mode's on each machine, so it can be light on one
+machine and heavy on another. Where its labels select several modes on a
+machine, placement takes it as heavy there, and that machine asks which mode
+on a terminal. A CI job is always heavy.
 
 `balanced` ranks the machines by stages, each a function that yields a key
 and a reason. A later stage only orders the machines an earlier one ranks
