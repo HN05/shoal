@@ -530,17 +530,25 @@ async fn an_unknown_mode_is_refused() {
 }
 
 /// A bare `--fork` outside any space is picked on a terminal and refused,
-/// naming the flag that names it, without one.
+/// naming the flag that names it, without one. The checkout it is made in
+/// decides no mode: the space picked may be another repository's.
 #[tokio::test]
 async fn a_fork_made_in_no_space_is_picked_or_refused() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
+    std::fs::write(
+        repo.path.join(".shoal.toml"),
+        "[modes.custom]\nkind = 'chat'\n",
+    )
+    .unwrap();
     let mut start = Start {
         manager: &manager,
         launch: Launch {
             fork_from: Some(SpaceChoice::Current),
-            directory: Some(temp.path().to_owned()),
-            ..in_repository(&repo, temp.path())
+            mode: Some("custom".into()),
+            branch: Some("child".into()),
+            directory: Some(repo.path.clone()),
+            ..Launch::default()
         },
         dialogue: terminal(Starts::Agent),
     };
