@@ -337,3 +337,20 @@ async fn a_start_whose_client_hangs_up_ends_once_it_placed_its_demo() {
     // Its start goes on, so the request sent again waits for it.
     assert_eq!(state(&fixture, "launch").await, Some(State::Placing));
 }
+
+#[tokio::test]
+async fn a_timeout_leaves_a_start_whose_demo_ran_meanwhile() {
+    let (fixture, workspace) = configured().await;
+    let mut answer = spawn(&fixture, &workspace, None, start("launch"));
+    let placement = placed(&fixture, &mut answer).await;
+    let execution = record(&fixture, &placement).await;
+    run(&fixture, &execution).await;
+    // A timeout the driver decided before the demo ran comes late.
+    (fixture.demos)
+        .time_out("launch", "demo site did not start".into())
+        .await
+        .unwrap();
+    let demo = granted(answer.await.unwrap().unwrap());
+    assert_eq!(demo.execution_id, execution);
+    assert_eq!(state(&fixture, "launch").await, Some(State::Running));
+}

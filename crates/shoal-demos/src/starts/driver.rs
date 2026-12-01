@@ -7,7 +7,7 @@ use futures_util::future::{Either, pending};
 use shoal_protocol::demos::Launch;
 
 use super::decide::{self, Effect, Failure, Move};
-use super::records::{self, Start, Step};
+use super::records::{self, Start, State, Step};
 use crate::{Demos, daemon::Daemon, log, time::UnixTime};
 
 /// What a pass leaves to do once its transaction commits.
@@ -90,10 +90,35 @@ impl Demos {
                         None => String::new(),
                     };
                     let error = Failure::NotStarted.message(&start.name, &screen);
-                    self.fail(&start.launch, Step::Placing, error).await?;
+                    self.time_out(&start.launch, error).await?;
                 }
             }
         }
         Ok(next)
+    }
+
+    /// Fail the start of `launch` with `error`, while it still times out
+    /// as its transaction reads it: its demo may have run while the pass
+    /// read its screen.
+    pub(super) async fn time_out(&self, launch: &str, error: String) -> Result<()> {
+        let launch = launch.to_owned();
+        (self.store)
+            .write(move |tx| {
+                let Some(start) = records::find(tx, &launch)? else {
+                    return Ok(());
+                };
+                let demos = crate::records::list(tx, Some(&start.workspace))?;
+                let now = UnixTime::now();
+                if !matches!(
+                    decide::advance(&start, &demos, now),
+                    Some(Move::TimedOut(_))
+                ) {
+                    return Ok(());
+                }
+                let failed = State::Failed(error);
+                records::transition(tx, &launch, Step::Placing, &failed, now)?;
+                Ok(())
+            })
+            .await
     }
 }

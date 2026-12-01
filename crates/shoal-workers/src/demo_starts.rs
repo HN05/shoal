@@ -76,6 +76,11 @@ async fn start(
         &worker,
     );
     let place = host.await?;
+    // The demo is placed: a failure to report its place, as when an update
+    // changed the protocol, must not hand the worker over to place it again.
     let workspace = SpaceSelector::id(&workspace.id);
-    demos::record_place(paths, workspace, demo.id.clone(), place).await
+    if let Err(error) = demos::record_place(paths, workspace, demo.id.clone(), place).await {
+        eprintln!("warning: cannot tell the daemon where the demo runs: {error:#}");
+    }
+    Ok(())
 }
