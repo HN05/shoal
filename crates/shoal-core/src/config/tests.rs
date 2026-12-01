@@ -37,6 +37,47 @@ fn additional_hook_paths_are_validated_in_global_config() {
 }
 
 #[test]
+fn every_file_in_configs_is_packaged_under_its_stem() {
+    let package = std::env::var_os("CARGO_MANIFEST_DIR").expect("no CARGO_MANIFEST_DIR");
+    let mut files: Vec<(String, String)> = std::fs::read_dir(Path::new(&package).join("configs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "toml")
+        })
+        .map(|path| {
+            let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            (name, std::fs::read_to_string(&path).unwrap())
+        })
+        .collect();
+    files.sort();
+    let mut packaged: Vec<_> = PACKAGED
+        .iter()
+        .map(|&(name, text)| (name.to_owned(), text.to_owned()))
+        .collect();
+    packaged.sort();
+    let names = |configs: &[(String, String)]| -> Vec<String> {
+        configs.iter().map(|(name, _)| name.clone()).collect()
+    };
+    assert_eq!(names(&packaged), names(&files));
+    assert!(
+        packaged == files,
+        "a packaged config's text differs from its file"
+    );
+    // `shoal config` takes the names as values.
+    for name in names(&packaged) {
+        assert!(
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'),
+            "config names must contain only ASCII letters, digits, hyphens or underscores: {name}"
+        );
+    }
+}
+
+#[test]
 fn the_template_sets_nothing() {
     let names: Vec<_> = PACKAGED.iter().map(|(name, _)| name).collect();
     assert!(PACKAGED.contains(&("default", TEMPLATE)), "{names:?}");

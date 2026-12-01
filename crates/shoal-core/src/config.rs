@@ -454,5 +454,8 @@ fn read_file(path: &Path) -> Result<String> {
     ))
 }
 
-/// Named templates shipped in this binary, independent of the source checkout.
-pub const PACKAGED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/packaged_configs.rs"));
+/// Named templates shipped in this binary, independent of the source checkout:
+/// one per file in `configs/`, named by its stem, as a test checks. A literal
+/// list rather than a build script keeps Cargo's freshness of this crate by
+/// content, which CI relies on (docs/ci.md).
+pub const PACKAGED: &[(&str, &str)] = &[("default", include_str!("../configs/default.toml"))];
