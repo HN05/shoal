@@ -64,17 +64,30 @@ impl OwnAgents {
     }
 }
 
+/// The parent links that lead to a space, as `space_id, parent_id`: each
+/// but those of the top-level spaces, whose parent is space 0. Space 0
+/// stands for the user, whom callers still name as no party, so every read
+/// of a space's parent takes these links.
+pub fn parent_links() -> String {
+    format!(
+        "(SELECT space_id,parent_id FROM space_parents WHERE parent_id<>'{}')",
+        SpaceId::ROOT
+    )
+}
+
 /// The one walk up: a recursive query `up(id, depth)` of the space `?1` at
 /// depth 0 and the spaces above it, nearest first, going on above a space
-/// only while `climb`, an SQL condition on `up.id`, holds.
+/// only while `climb`, an SQL condition on `up.id`, holds. It ends below
+/// space 0, as [`parent_links`] says.
 pub fn up(climb: &str) -> String {
     format!(
         "WITH RECURSIVE up(id, depth) AS (
             SELECT ?1, 0
-            UNION ALL SELECT space_parents.parent_id, up.depth + 1 FROM up
-                JOIN space_parents ON space_parents.space_id=up.id
+            UNION ALL SELECT link.parent_id, up.depth + 1 FROM up
+                JOIN {} AS link ON link.space_id=up.id
                 WHERE {climb}
-        )"
+        )",
+        parent_links()
     )
 }
 
@@ -134,7 +147,8 @@ fn among_agents(column: &str) -> String {
 }
 
 /// The first space above the space `id` that this machine does not have,
-/// as when its parent runs on another joined machine.
+/// as when its parent runs on another joined machine. Every machine has
+/// space 0, so this is never space 0.
 pub fn first_absent_above(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
     Ok(db
         .query_row(

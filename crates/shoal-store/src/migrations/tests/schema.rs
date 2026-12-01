@@ -41,7 +41,8 @@ fn new_spaces_take_the_smallest_number_no_space_holds() -> Result<()> {
             ("chat".into(), 3),
             ("next".into(), 4),
             ("renamed".into(), 1),
-            ("reused".into(), 2)
+            ("reused".into(), 2),
+            ("user".into(), 0)
         ]
     );
     Ok(())

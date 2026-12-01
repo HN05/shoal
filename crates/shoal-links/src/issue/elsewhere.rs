@@ -201,11 +201,14 @@ impl Owned {
     }
 }
 
-/// Each space of this machine with the space above it, which may run on
-/// another machine.
+/// Each space of this machine below another with the space above it, which
+/// may run on another machine.
 fn local_parents(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, SpaceId)>> {
     Ok(db
-        .prepare("SELECT space_id,parent_id FROM space_parents")?
+        .prepare(&format!(
+            "SELECT space_id,parent_id FROM {}",
+            shoal_store::tree::parent_links()
+        ))?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }

@@ -51,6 +51,7 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
         _ => space.number,
     };
     let number = insert(tx, space, number)?;
+    below_root(tx, space.id)?;
     // A restored space's threads outlived its record.
     threads::number_space(tx, space.id, number)?;
     Ok(number)
@@ -83,6 +84,16 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
             row.get(0)
         })?,
     )
+}
+
+/// Every space has a parent: until one is recorded, space 0, which stands
+/// for the user. A creation may record the parent first.
+fn below_root(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
+        [id, &SpaceId::root()],
+    )?;
+    Ok(())
 }
 
 /// The space takes or loses its worktree, starting in `mode` there. Runs

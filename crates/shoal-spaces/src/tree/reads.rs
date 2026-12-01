@@ -7,16 +7,22 @@ use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::tree::{
     OwnAgents, Receiver, TrackedAgents, down, first_absent_above, has_agent, has_own_agent,
-    runs_agent, space_ref, up,
+    parent_links, runs_agent, space_ref, up,
 };
 
 use crate::model::SpaceRef;
 
 /// Each space a removal of another takes first, as `space_id, parent_id`:
 /// the spaces below it, and the chats in a workspace's worktree, which are
-/// not below it but cannot outlive it.
-pub const TAKEN_FIRST: &str = "(SELECT space_id,parent_id FROM space_parents
-    UNION ALL SELECT id,within_id FROM spaces WHERE within_id IS NOT NULL)";
+/// not below it but cannot outlive it. Space 0 is never removed, so the
+/// top-level spaces are taken first by none.
+pub fn taken_first() -> String {
+    format!(
+        "(SELECT space_id,parent_id FROM {}
+            UNION ALL SELECT id,within_id FROM spaces WHERE within_id IS NOT NULL)",
+        parent_links()
+    )
+}
 
 /// The recursive query `taken(id, depth)` of the space `?1` and each space
 /// its removal takes before it. The parents a space may take keep it free
@@ -26,8 +32,9 @@ pub fn taken() -> String {
         "WITH RECURSIVE taken(id, depth) AS (
             SELECT ?1, 0
             UNION ALL SELECT first.space_id, taken.depth + 1
-                FROM taken JOIN {TAKEN_FIRST} AS first ON first.parent_id=taken.id
-        )"
+                FROM taken JOIN {} AS first ON first.parent_id=taken.id
+        )",
+        taken_first()
     )
 }
 
@@ -49,17 +56,25 @@ pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
     )
 }
 
+/// None for a top-level space.
 pub fn parent_id(db: &Connection, id: &SpaceId) -> Result<Option<SpaceId>> {
     Ok(db
-        .prepare_cached("SELECT parent_id FROM space_parents WHERE space_id=?1")?
+        .prepare_cached(&format!(
+            "SELECT parent_id FROM {} WHERE space_id=?1",
+            parent_links()
+        ))?
         .query_row([id], |row| row.get(0))
         .optional()?)
 }
 
-/// By the ID of the space below. The parent may run on another machine.
+/// By the ID of the space below, which a top-level space is not. The parent
+/// may run on another machine.
 pub fn parent_ids(db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
     Ok(db
-        .prepare("SELECT space_id, parent_id FROM space_parents")?
+        .prepare(&format!(
+            "SELECT space_id, parent_id FROM {}",
+            parent_links()
+        ))?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -146,15 +161,17 @@ pub fn children(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// None for a top-level space.
 pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
-                FROM space_parents
-                JOIN spaces ON spaces.id=space_parents.parent_id
+                FROM {} AS link
+                JOIN spaces ON spaces.id=link.parent_id
                 LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE space_parents.space_id=?1",
-        )?
+                WHERE link.space_id=?1",
+            parent_links()
+        ))?
         .query_row([id], space_ref)
         .optional()?)
 }
@@ -216,14 +233,15 @@ fn delegation_paths(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Ve
 }
 
 /// The longest chain of spaces whose removals take the space first, each
-/// the next one's, as [`TAKEN_FIRST`] links them.
+/// the next one's, as [`taken_first`] links them.
 pub fn removal_depth(db: &Connection, id: &SpaceId) -> Result<u32> {
     let sql = format!(
         "WITH RECURSIVE taking(id, depth) AS (
             SELECT ?1, 0
             UNION ALL SELECT first.parent_id, taking.depth + 1
-                FROM taking JOIN {TAKEN_FIRST} AS first ON first.space_id=taking.id
-        ) SELECT MAX(depth) FROM taking"
+                FROM taking JOIN {} AS first ON first.space_id=taking.id
+        ) SELECT MAX(depth) FROM taking",
+        taken_first()
     );
     Ok(db.query_row(&sql, [id], |row| row.get(0))?)
 }

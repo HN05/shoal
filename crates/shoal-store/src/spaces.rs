@@ -53,11 +53,12 @@ fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
     })
 }
 
-/// The facts of every space, in the order the spaces were recorded.
+/// The facts of every space but space 0, which stands for the user, in the
+/// order the spaces were recorded.
 pub fn all_facts(db: &Connection) -> Result<Vec<SpaceFacts>> {
     Ok(db
-        .prepare(&format!("{SPACE_FACTS} ORDER BY s.rowid"))?
-        .query_map([], space_facts)?
+        .prepare(&format!("{SPACE_FACTS} WHERE s.id<>?1 ORDER BY s.rowid"))?
+        .query_map([SpaceId::ROOT], space_facts)?
         .collect::<rusqlite::Result<_>>()?)
 }
 

@@ -594,6 +594,37 @@ async fn a_workspace_keeps_the_parent_its_creation_recorded_on_another_machine()
     assert_eq!(parent, Some(elsewhere));
 }
 
+#[tokio::test]
+async fn a_top_level_space_goes_below_space_0_which_no_read_of_its_parent_names() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "top".into(), None, None, None)
+        .await
+        .unwrap();
+    let id = workspace.id.clone();
+    let (linked, parent, ancestors) = (manager.store)
+        .read(move |db| {
+            let linked: SpaceId = db.query_row(
+                "SELECT parent_id FROM space_parents WHERE space_id=?1",
+                [&id],
+                |row| row.get(0),
+            )?;
+            let ancestors = shoal_store::tree::ancestors(db, &id)?;
+            Ok((linked, crate::tree::parent(db, &id)?, ancestors))
+        })
+        .await
+        .unwrap();
+    assert!(linked.is_root(), "{linked}");
+    assert_eq!(parent, None);
+    assert!(ancestors.is_empty(), "{ancestors:?}");
+    assert!(manager.spaces.chats().await.unwrap().is_empty());
+}
+
 async fn repositories(manager: &Fixture, names: &[&str]) -> Vec<crate::model::Repository> {
     let mut repos = Vec::new();
     for name in names {

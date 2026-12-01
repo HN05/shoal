@@ -166,11 +166,12 @@ fn progress_blockers(db: &Connection, blocking: &Blocking) -> Result<Vec<Edge>> 
 /// other worker.
 fn children(db: &Connection) -> Result<Vec<Edge>> {
     Ok(db
-        .prepare(
+        .prepare(&format!(
             "SELECT p.parent_id,p.space_id,w.id IS NULL
-             FROM space_parents p JOIN spaces s ON s.id=p.parent_id
+             FROM {} p JOIN spaces s ON s.id=p.parent_id
                 LEFT JOIN workspaces w ON w.id=p.parent_id",
-        )?
+            shoal_store::tree::parent_links()
+        ))?
         .query_map([], |row| {
             Ok(Edge {
                 waiting: Node::Space(row.get(0)?),

@@ -28,7 +28,7 @@ fn with_spaces() -> Result<Connection> {
 fn a_chat_keeps_where_it_runs_in_columns_of_its_space() -> Result<()> {
     let mut db = with_spaces()?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 352)?;
 
     let mut reading = db.prepare(
         "SELECT spaces.id,spaces.number,within_id,root_dir,workspaces.id IS NOT NULL
@@ -68,7 +68,7 @@ fn a_chat_keeps_where_it_runs_in_columns_of_its_space() -> Result<()> {
 #[test]
 fn removing_a_space_after_the_migration_still_journals_and_clears_its_rows() -> Result<()> {
     let mut db = with_spaces()?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, 352)?;
     db.execute_batch(
         "INSERT INTO space_parents(space_id,parent_id) VALUES ('beside','root');
          INSERT INTO agent_restarts(space_id,restart,recorded_at,generation,execution)

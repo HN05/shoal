@@ -119,7 +119,10 @@ impl Source for Created {
             .flatten();
         let parent: Option<SpaceId> = db
             .query_row(
-                "SELECT parent_id FROM space_parents WHERE space_id=?1",
+                &format!(
+                    "SELECT parent_id FROM {} WHERE space_id=?1",
+                    crate::tree::parent_links()
+                ),
                 [id],
                 |row| row.get(0),
             )
@@ -203,7 +206,7 @@ impl Source for RemovedBase {
     }
 }
 
-/// The parent the space has now; none once it has none.
+/// The parent the space has now; none once it is top-level, below space 0.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Parent {
@@ -212,7 +215,7 @@ struct Parent {
 
 impl Source for Parent {
     fn event(self, db: &Connection, _: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        let parent = match self.parent_id {
+        let parent = match self.parent_id.and_then(SpaceId::unless_root) {
             Some(parent) => space_ref(db, &parent)?,
             None => None,
         };

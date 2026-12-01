@@ -57,9 +57,9 @@ fn rows(db: &Connection) -> Result<Vec<Row>> {
                         AND kind=?1),
                 (SELECT created_at FROM space_events WHERE space_id=s.id AND NOT bulk
                     ORDER BY id LIMIT 1)
-             FROM spaces s",
+             FROM spaces s WHERE s.id<>?2",
         )?
-        .query_map(params![EventKind::AgentStarted], |row| {
+        .query_map(params![EventKind::AgentStarted, SpaceId::ROOT], |row| {
             Ok(Row {
                 id: row.get(0)?,
                 number: row.get(1)?,

@@ -39,7 +39,7 @@ mod space_blockers;
 mod thread_outcomes;
 
 /// The schema version this build writes.
-pub const SCHEMA_VERSION: i64 = 381;
+pub const SCHEMA_VERSION: i64 = 382;
 
 /// The schema version [`FLOOR_RELEASE`] wrote, the oldest a migration
 /// starts from. Raising it also replaces the fixture the tests start from.
@@ -456,6 +456,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0381_branch_change_kinds.sql"),
         Some(Step::After(request_branches::fill)),
     ),
+    (382, include_str!("migrations/0382_root_space.sql"), None),
 ];
 
 /// The migrations that rebuild a table others reference, which run on their

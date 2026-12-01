@@ -52,10 +52,28 @@ is an issue, as `shoal start` takes one.
 Spaces form one tree through one parent link, `space_parents`. It records a
 workspace created below another and a chat opened below one alike.
 
-Every space has at most one parent, never a space below it. The parent is a
-ready workspace or a chat of the space's own repository, or a chat without a
-repository. Shoal refuses a child in another repository, so spaces of several
-repositories share a parent only in a chat without one.
+Every space but space 0 has one parent, never a space below it. A top-level
+space's parent is space 0. Any other parent is a ready workspace or a chat
+of the space's own repository, or a chat without a repository. Shoal refuses
+a child in another repository, so spaces of several repositories share a
+parent only in a chat without one, or in space 0.
+
+### Space 0
+
+Space 0 is the root of the tree and stands for the user, as root does on
+Linux. Every machine records it under the same ID and the number 0, without
+a repository, in the built-in `root` mode. That mode holds every permission
+at `direct`, and config cannot change it, so every request has a party that
+can decide it and the user cannot lock themselves out.
+
+Space 0 holds no work of its own. Lists and `shoal status` show no row for
+it, no selector names it, and cleanup, removal, moves and conversions never
+reach it. A space restored where its parent is gone goes below it.
+
+The daemon still names the user as no caller. It writes space 0's ID where a
+column names the user as a party, and reads it back as the user. The reads
+of a space's parent likewise give none for a top-level space, so every walk
+up the tree ends below space 0.
 
 Every space has one row in `spaces`, with what every space has. A
 `workspaces` row extends it with its worktree, as

@@ -10,12 +10,12 @@ use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::{model::SpaceRef, state::WorkspaceState};
-use reads::{TAKEN_FIRST, taken};
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
     parent_id, parent_ids, receiver_from, receiving_paths, removal_depth, subtree_query,
     with_agents,
 };
+use reads::{taken, taken_first};
 use shoal_store::tree::space_ref;
 pub use shoal_store::tree::{
     OwnAgents, Receiver, TrackedAgents, coordinator_of, first_absent_above, subtree,
@@ -64,10 +64,11 @@ impl Spaces {
                 Ok(db
                     .prepare(&format!(
                         "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
-                            FROM {TAKEN_FIRST} AS first
+                            FROM {} AS first
                             JOIN spaces ON spaces.id=first.space_id
                             LEFT JOIN workspaces ON workspaces.id=spaces.id
-                            WHERE first.parent_id=?1 ORDER BY workspaces.id IS NOT NULL, spaces.name"
+                            WHERE first.parent_id=?1 ORDER BY workspaces.id IS NOT NULL, spaces.name",
+                        taken_first()
                     ))?
                     .query_map([id], space_ref)?
                     .collect::<rusqlite::Result<_>>()?)
@@ -178,24 +179,23 @@ pub fn parent_in_repository(
     Ok((name, state))
 }
 
-/// Makes the space top-level when `parent` is `None`.
+/// Makes the space top-level, below space 0, when `parent` is `None`.
 pub fn set_parent(db: &Write<'_>, space: &SpaceId, parent: Option<&SpaceId>) -> Result<()> {
-    match parent {
-        Some(parent) => db.execute(
-            "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
-                ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
-            [space, parent],
-        )?,
-        None => db.execute("DELETE FROM space_parents WHERE space_id=?1", [space])?,
-    };
+    db.execute(
+        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
+            ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
+        [space, &SpaceId::or_root(parent)],
+    )?;
     Ok(())
 }
 
-/// Forgets that the spaces below `parent`, which goes, are below it. Their
-/// links name it without a foreign key, since a parent may run on another
-/// machine.
+/// Makes the spaces below `parent`, which goes, top-level. Their links name
+/// it without a foreign key, since a parent may run on another machine.
 pub fn unlink_children(db: &Write<'_>, parent: &SpaceId) -> Result<()> {
-    db.execute("DELETE FROM space_parents WHERE parent_id=?1", [parent])?;
+    db.execute(
+        "UPDATE space_parents SET parent_id=?2 WHERE parent_id=?1",
+        [parent, &SpaceId::root()],
+    )?;
     Ok(())
 }
 

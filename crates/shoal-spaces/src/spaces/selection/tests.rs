@@ -61,3 +61,26 @@ async fn a_removed_workspace_keeps_no_number() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn space_0_is_selected_neither_by_number_nor_by_id() {
+    let manager = Fixture::new().await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    for selector in [SpaceSelector::Number(0.into()), SpaceSelector::id(&root)] {
+        let refusal = manager
+            .spaces
+            .space(&selector)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(refusal.contains("stands for the user"), "{refusal}");
+        assert!(
+            manager
+                .spaces
+                .held_space_id(&selector)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+}

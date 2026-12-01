@@ -550,9 +550,10 @@ pub fn recorded_within(
         .collect()
 }
 
-/// Leaves out the agents, which [`Spaces::with_agents`] adds. `owner`, the
-/// daemon's state directory, marks the temporary directory of a chat
-/// without a repository in the `root_dir` it started in.
+/// Leaves out the agents, which [`Spaces::with_agents`] adds, and space 0,
+/// which stands for the user and is no chat. `owner`, the daemon's state
+/// directory, marks the temporary directory of a chat without a repository
+/// in the `root_dir` it started in.
 fn recorded(
     db: &Connection,
     records: &dyn Records,
@@ -577,10 +578,10 @@ fn recorded(
                 LEFT JOIN workspaces ON workspaces.id=space.within_id
                 LEFT JOIN spaces home ON home.id=workspaces.id
                 LEFT JOIN space_completion ON space_completion.space_id=space.id
-             WHERE space.id NOT IN (SELECT id FROM workspaces)
+             WHERE space.id NOT IN (SELECT id FROM workspaces) AND space.id<>?1
              ORDER BY space.created_at, space.rowid",
     )?
-    .query_map([], |row| {
+    .query_map([SpaceId::ROOT], |row| {
         let id: SpaceId = row.get("id")?;
         let repository_id: Option<RepositoryId> = row.get("repository_id")?;
         let root_dir = row.get::<_, Option<String>>("root_dir")?.map(PathBuf::from);

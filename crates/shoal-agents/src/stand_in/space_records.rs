@@ -23,7 +23,10 @@ impl SpaceRecords for Recorded {
 
     fn parent_ids(&self, db: &Connection) -> Result<HashMap<SpaceId, SpaceId>> {
         Ok(db
-            .prepare("SELECT space_id, parent_id FROM space_parents")?
+            .prepare(&format!(
+                "SELECT space_id, parent_id FROM {}",
+                shoal_store::tree::parent_links()
+            ))?
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?)
     }

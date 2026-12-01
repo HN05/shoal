@@ -1581,6 +1581,8 @@ INSERT INTO "app_revisions" VALUES (1, 0);
 
 INSERT INTO "alert_sequence" VALUES (1, 0);
 
+INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 'user', 0, 'root', NULL, 0, NULL, NULL, 0);
+
 CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
     SELECT journal_append('converted', NEW.space_id,
@@ -1767,19 +1769,10 @@ CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
         FROM space_parents WHERE space_id=NEW.id;
 END;
 
-CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents BEGIN
-    SELECT journal_append('parent_changed', NEW.space_id,
-        json_object('parent_id', NEW.parent_id));
-END;
-
 CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
 WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
     SELECT journal_append('parent_changed', NEW.space_id,
         json_object('parent_id', NEW.parent_id));
-END;
-
-CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents BEGIN
-    SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
 END;
 
 CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
@@ -1843,4 +1836,15 @@ CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
 WHEN OLD.execution_id IS NOT NULL BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
         AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
+END;
+
+CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents
+WHEN NEW.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
+    SELECT journal_append('parent_changed', NEW.space_id,
+        json_object('parent_id', NEW.parent_id));
+END;
+
+CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents
+WHEN OLD.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
+    SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
 END;

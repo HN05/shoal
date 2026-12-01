@@ -16,7 +16,7 @@ fn each_workspace_keeps_its_flag_on_its_space() -> Result<()> {
          COMMIT;",
     )?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 374)?;
 
     let mut reading = db.prepare("SELECT id,disposable FROM spaces ORDER BY id")?;
     let spaces = reading

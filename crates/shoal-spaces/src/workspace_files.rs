@@ -44,7 +44,8 @@ pub struct Space {
     /// The `root_dir` a chat without a repository started in, which keeps
     /// its files. None for a space of a repository.
     pub root_dir: Option<PathBuf>,
-    /// The space's parent when it attached the files.
+    /// The space's parent when it attached the files; none for a
+    /// top-level space.
     pub parent_id: Option<SpaceId>,
 }
 

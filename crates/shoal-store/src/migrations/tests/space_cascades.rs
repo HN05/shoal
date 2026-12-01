@@ -31,7 +31,7 @@ fn rows_of_a_gone_space_go_and_the_rest_leave_with_their_space() -> Result<()> {
                  ('lost','launch','new','claude','{}','{}','queued',1,NULL,'gone');",
     )?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 372)?;
     assert_eq!(values(&db, "space_parents", "space_id")?, ["talk"]);
     assert_eq!(values(&db, "space_sleep", "space_id")?, ["talk"]);
     assert_eq!(values(&db, "executions", "id")?, ["run"]);

@@ -5,7 +5,7 @@ use crate::daemon::Daemon;
 use crate::model::EventCause;
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 use crate::{
     model::{Space, Workspace},
@@ -53,6 +53,9 @@ impl Spaces {
         };
         let message = match removal {
             Ok(Some(removal)) => removed(&removal),
+            Ok(None) if selects_root(selector) => {
+                format!("space {selector} stands for the user, and no command takes it as a space")
+            }
             Ok(None) => format!("no space {selector}"),
             Err(error) => return error,
         };
@@ -164,7 +167,8 @@ fn removed(removal: &EventDetails) -> String {
     }
 }
 
-/// The ID of the space `selector` names, while it exists.
+/// The ID of the space `selector` names, while it exists. It never names
+/// space 0, which stands for the user.
 pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
     let (id, number) = match selector {
         SpaceSelector::Number(number) => (None, Some(*number)),
@@ -173,11 +177,15 @@ pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<Spac
     };
     Ok(db
         .query_row(
-            "SELECT id FROM spaces WHERE id=?1 OR number=?2 LIMIT 1",
-            params![id, number],
+            "SELECT id FROM spaces WHERE (id=?1 OR number=?2) AND id<>?3 LIMIT 1",
+            params![id, number, SpaceId::ROOT],
             |row| row.get(0),
         )
         .optional()?)
+}
+
+fn selects_root(selector: &SpaceSelector) -> bool {
+    selector.selects(&SpaceId::root(), SpaceNumber::default())
 }
 
 #[cfg(test)]

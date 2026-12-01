@@ -111,6 +111,15 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
 /// `spaces`, for a test whose rows in other tables name it.
 pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
     db.execute("INSERT INTO spaces(id,name) VALUES (?1,?1)", [id])?;
+    top_level(db, id)
+}
+
+/// Record the space `id` below space 0, as each new space starts.
+fn top_level(db: &Connection, id: &SpaceId) -> Result<()> {
+    db.execute(
+        "INSERT OR IGNORE INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
+        [id, &SpaceId::root()],
+    )?;
     Ok(())
 }
 
@@ -157,6 +166,7 @@ fn space<P>(
             space.disposable,
         ],
     )?;
+    top_level(db, &space.id)?;
     Ok(db.query_row(
         "SELECT number FROM spaces WHERE id=?1",
         [&space.id],
@@ -284,7 +294,8 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
 /// Record the space `child` below `parent`.
 pub fn parent(db: &Connection, child: &SpaceId, parent: &SpaceId) -> Result<()> {
     db.execute(
-        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)",
+        "INSERT INTO space_parents(space_id,parent_id) VALUES (?1,?2)
+            ON CONFLICT(space_id) DO UPDATE SET parent_id=excluded.parent_id",
         [child, parent],
     )?;
     Ok(())
