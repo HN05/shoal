@@ -1,8 +1,13 @@
 //! The memory of Shoal's work: the limit `[machine] memory_limit` comes to
 //! on this machine, as `docs/design/protection.md` describes, which caps the
 //! work slice on Linux.
+use std::collections::HashMap;
+
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::protocol::{ScopeMemory, SliceMemoryCap, WorkMemoryLimit};
+use shoal_protocol::space_names::SpaceSelector;
+use shoal_spaces::workspace_usage::MissedReading;
 
 use super::{Manager, log};
 use crate::{
@@ -54,14 +59,14 @@ impl UnreadContainers {
     /// Follow a sample that could not read the containers `missed` names,
     /// or read them all without it, telling the user when unread work
     /// begins to hold back starts.
-    pub(crate) async fn observe(&mut self, manager: &Manager, missed: Option<String>) {
+    pub(crate) async fn observe(&mut self, manager: &Manager, missed: Option<Vec<MissedReading>>) {
         let holding = missed.filter(|_| unread_work_holds(&manager.config()));
         if !self.begins(holding.is_some()) {
             return;
         }
+        let missed = missed_text(manager, holding.unwrap_or_default()).await;
         let message = format!(
-            "Shoal's work memory cannot be read under its memory limit, so no agent starts and no stopped agent recovers until every running container project can be read, or memory_limit = \"none\" lifts the limit: {}",
-            holding.unwrap_or_default()
+            "Shoal's work memory cannot be read under its memory limit, so no agent starts and no stopped agent recovers until every running container project can be read, or memory_limit = \"none\" lifts the limit: {missed}"
         );
         let kind = crate::daemon::alerts::AlertKind::LoadWarning;
         manager
@@ -77,6 +82,23 @@ impl UnreadContainers {
         self.warned = holding;
         began
     }
+}
+
+/// What `missed` says, naming each workspace by its number while it has one.
+async fn missed_text(manager: &Manager, missed: Vec<MissedReading>) -> String {
+    let read = (manager.store).read(move |db| {
+        let numbers: HashMap<SpaceId, SpaceNumber> = (shoal_store::spaces::all_facts(db)?)
+            .into_iter()
+            .map(|space| (space.id, space.number))
+            .collect();
+        let shown = |id: &SpaceId| SpaceSelector::shown(id, numbers.get(id).copied());
+        let texts: Vec<String> = missed.iter().map(|reading| reading.text(shown)).collect();
+        Ok(texts.join("; "))
+    });
+    read.await.unwrap_or_else(|error| {
+        log!("spaces unread for the container readings Shoal missed: {error:#}");
+        String::new()
+    })
 }
 
 /// The bytes `config` limits Shoal's work to on this machine; none without

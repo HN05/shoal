@@ -21,6 +21,7 @@ use crate::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::Store;
 
 impl Spaces {
     /// The unmerge runs in the workspace, so one cleanup removed has to be
@@ -69,7 +70,7 @@ impl Spaces {
         let checkout = clean_checkout(&repo, &default).await?;
         let tip = local_commit(&repo, &default).await?;
         if tip != merge.merge.result {
-            ensure_replayable(&repo, &tip, merge, later).await?;
+            ensure_replayable(&self.store, &repo, &tip, merge, later).await?;
         }
         Ok(UnmergePlan {
             workspace,
@@ -160,6 +161,7 @@ async fn revert_command(repo: &Repository, merge: &RecordedMerge) -> Result<Stri
 /// them back. A recorded merge is named by its workspace, so the user can
 /// unmerge it first.
 async fn ensure_replayable(
+    store: &Store,
     repo: &Repository,
     tip: &CommitId,
     merge: &RecordedMerge,
@@ -176,10 +178,12 @@ async fn ensure_replayable(
         .with_context(|| format!("the history after {branch} merged does not follow its first parents, so it cannot be replayed"))?;
     for recorded in later {
         if holds_commits_of(path, recorded.merge.source.as_str(), source, previous).await? {
+            let workspace = recorded.merge.workspace_id.clone();
+            let shown = store.read(move |db| shoal_store::spaces::shown(db, &workspace));
             bail!(
                 "the later merge of {} contains {branch}'s commits, so replaying it would bring them back; unmerge it first with shoal unmerge -s {}",
                 recorded.merge.branch,
-                recorded.merge.workspace_id
+                shown.await?
             );
         }
     }

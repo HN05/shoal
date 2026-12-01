@@ -2,6 +2,7 @@
 //! cadence, with what of it its commands hold, and the memory of one-shot
 //! agent runs, which belong to no space.
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -37,6 +38,31 @@ const _: () = assert!(
 /// The usage of each workspace whose project may run, or why its runtime
 /// could not say.
 pub type ContainerReadings = Result<Vec<(SpaceId, Result<ContainerUsage>)>>;
+
+/// A container reading that failed, with why.
+#[derive(Debug)]
+pub enum MissedReading {
+    /// No container could be read.
+    Runtime(String),
+    /// The containers of the workspace with this ID could not be read.
+    Workspace(SpaceId, String),
+}
+
+impl MissedReading {
+    /// Why the reading failed and what clears it, naming a workspace as
+    /// `shown` selects it.
+    pub fn text(&self, shown: impl Fn(&SpaceId) -> SpaceSelector) -> String {
+        match self {
+            Self::Runtime(error) => format!("the container runtime ({error}); start it"),
+            Self::Workspace(workspace, error) => {
+                let workspace = shown(workspace);
+                format!(
+                    "the containers of workspace {workspace} ({error}); stop them with shoal release containers --space {workspace}"
+                )
+            }
+        }
+    }
+}
 
 pub struct Sample {
     pub time: Instant,
@@ -130,7 +156,7 @@ impl WorkspaceUsages {
         &mut self,
         sample: Result<Sample>,
         containers: ContainerReadings,
-    ) -> Option<String> {
+    ) -> Option<Vec<MissedReading>> {
         match sample {
             Ok(sample) => {
                 let previous = self
@@ -144,7 +170,7 @@ impl WorkspaceUsages {
                 (self.peaks)
                     .observe(agents.map(|(id, usage)| (id.clone(), usage.agent_memory_bytes())));
                 self.latest = Some(sample);
-                (!self.containers_complete).then(|| missed.join("; "))
+                (!self.containers_complete).then_some(missed)
             }
             Err(error) => {
                 // Log once per gap: a platform without readings would repeat
@@ -164,7 +190,7 @@ impl WorkspaceUsages {
     fn read_containers(
         &mut self,
         readings: ContainerReadings,
-    ) -> (Vec<(SpaceId, ContainerUsage)>, Vec<String>) {
+    ) -> (Vec<(SpaceId, ContainerUsage)>, Vec<MissedReading>) {
         self.containers_complete = false;
         let readings = match readings {
             Ok(readings) => readings,
@@ -174,7 +200,7 @@ impl WorkspaceUsages {
                 }
                 return (
                     Vec::new(),
-                    vec![format!("the container runtime ({error:#}); start it")],
+                    vec![MissedReading::Runtime(format!("{error:#}"))],
                 );
             }
         };
@@ -191,9 +217,7 @@ impl WorkspaceUsages {
                     if self.unread_containers.insert(workspace.clone()) {
                         log!("container usage of {workspace}: {error:#}");
                     }
-                    missed.push(format!(
-                        "the containers of workspace {workspace} ({error:#}); stop them with shoal release containers --space {workspace}"
-                    ));
+                    missed.push(MissedReading::Workspace(workspace, format!("{error:#}")));
                 }
             }
         }

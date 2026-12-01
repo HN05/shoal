@@ -80,8 +80,9 @@ pub fn repository_moving(db: &Connection, repository_id: &RepositoryId) -> Resul
 /// agents never run on two machines.
 pub fn ensure_space_not_moving(db: &Connection, id: &SpaceId) -> Result<()> {
     if space_moving(db, id)? {
+        let space = crate::spaces::shown(db, id)?;
         let message =
-            format!("a move of space {id} is in progress; its agents start where the move ends");
+            format!("a move of space {space} is in progress; its agents start where the move ends");
         return Err(Refusal::new(Reason::MoveInProgress, message).into());
     }
     Ok(())

@@ -5,6 +5,7 @@ use crate::process::usage;
 use crate::process::usage::Reading;
 use crate::workspace_usage::*;
 use shoal_daemon_base::containers::ContainerUsage;
+use shoal_protocol::space_names::SpaceSelector;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -547,7 +548,24 @@ async fn a_sample_says_which_containers_it_missed() {
     };
     let failed = Ok(vec![("a".into(), Err(anyhow::anyhow!("no such project")))]);
     let missed = record(failed).unwrap();
-    assert!(missed.contains("--space a"), "{missed}");
-    assert!(record(Err(anyhow::anyhow!("timed out"))).is_some());
-    assert_eq!(record(Ok(Vec::new())), None);
+    assert!(
+        matches!(&missed[..], [MissedReading::Workspace(id, _)] if id.as_str() == "a"),
+        "{missed:?}"
+    );
+    let unread = record(Err(anyhow::anyhow!("timed out"))).unwrap();
+    assert!(
+        matches!(&unread[..], [MissedReading::Runtime(_)]),
+        "{unread:?}"
+    );
+    assert!(record(Ok(Vec::new())).is_none());
+}
+
+#[test]
+fn a_missed_reading_names_its_workspace_as_shown() {
+    let missed = MissedReading::Workspace(SpaceId::from("a"), "no such project".into());
+    let text = missed.text(|id| SpaceSelector::shown(id, Some(4.into())));
+    assert!(
+        text.contains("workspace 4 (no such project)") && text.ends_with("--space 4"),
+        "{text}"
+    );
 }

@@ -404,13 +404,15 @@ impl Spaces {
         number: CheckpointNumber,
     ) -> Result<Checkpoint> {
         let owned = id.to_owned();
-        let checkpoint = self
-            .store
-            .read(move |db| super::checkpoints::find(db, &owned, number))
+        let (checkpoint, space) = (self.store)
+            .read(move |db| {
+                let checkpoint = super::checkpoints::find(db, &owned, number)?;
+                Ok((checkpoint, shoal_store::spaces::shown(db, &owned)?))
+            })
             .await?;
         let Some(checkpoint) = checkpoint else {
             anyhow::bail!(
-                "workspace {name} has no checkpoint {number}; shoal restore {id} lists them"
+                "workspace {name} has no checkpoint {number}; shoal restore {space} lists them"
             );
         };
         ensure!(

@@ -83,7 +83,7 @@ impl Spaces {
         if *destination == MoveDestination::Held || destination.machine().is_some() {
             return Err(absent);
         }
-        let Some(machine) = self.other_machine_with(daemon, &selector).await else {
+        let Some((machine, space)) = self.other_machine_with(daemon, &selector).await else {
             return Err(absent);
         };
         match destination {
@@ -91,23 +91,27 @@ impl Spaces {
             | MoveDestination::Directory { .. }
             | MoveDestination::Client { .. } => Ok(()),
             _ => anyhow::bail!(
-                "space {id} is on machine {}; move it to a file, or from that machine",
+                "space {space} is on machine {}; move it to a file, or from that machine",
                 machine.name
             ),
         }
     }
 
-    /// None when the hub lists neither or cannot be asked.
+    /// None when the hub lists neither or cannot be asked. The space comes
+    /// with what a message selects it by: its number while it runs there,
+    /// else its ID.
     async fn other_machine_with(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-    ) -> Option<Member> {
-        if let Ok(Located::Elsewhere { machine, .. }) = self.space_anywhere(daemon, selector).await
+    ) -> Option<(Member, SpaceSelector)> {
+        if let Ok(Located::Elsewhere { machine, space }) =
+            self.space_anywhere(daemon, selector).await
         {
-            return Some(*machine);
+            return Some((*machine, SpaceSelector::Number(space.space.number)));
         }
-        daemon.hub().record_keeper(selector).await.ok().flatten()
+        let keeper = daemon.hub().record_keeper(selector).await.ok().flatten()?;
+        Some((keeper, selector.clone()))
     }
 
     /// Finishes each move whose worker went: one with no lock on it that no
