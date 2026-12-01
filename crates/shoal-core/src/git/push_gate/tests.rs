@@ -145,48 +145,71 @@ fn strip_reads_no_system_config_where_the_gate_included_none() {
     assert_eq!(get("GIT_CONFIG_NOSYSTEM"), Some(Some(OsStr::new("1"))));
 }
 
+/// The system config file [`ungated_system_config_of`] picks in `/work`
+/// for a command that sets `set` over the `inherited` variables, where
+/// Git's own is `/etc/gitconfig`.
+fn ungated(set: &[(&str, Option<&str>)], inherited: &[(&str, &str)]) -> Option<PathBuf> {
+    let set = |name: &str| {
+        (set.iter())
+            .find(|(set, _)| *set == name)
+            .map(|(_, value)| value.map(OsString::from))
+    };
+    let inherited = |name: &str| {
+        (inherited.iter())
+            .find(|(inherited, _)| *inherited == name)
+            .map(|(_, value)| OsString::from(value))
+    };
+    let own = || Some(PathBuf::from("/etc/gitconfig"));
+    ungated_system_config_of(set, inherited, Path::new("/work"), own).unwrap()
+}
+
 #[test]
 fn the_gate_includes_the_system_config_git_reads_without_it() {
-    let own = || Some(Path::new("/etc/gitconfig"));
-    let ungated = |variables: &[(&str, &str)]| {
-        let variables: Vec<(String, OsString)> = (variables.iter())
-            .map(|(name, value)| ((*name).to_owned(), (*value).into()))
-            .collect();
-        let variable = |name: &str| {
-            (variables.iter())
-                .find(|(set, _)| set == name)
-                .map(|(_, value)| value.clone())
-        };
-        ungated_system_config_of(variable, Path::new("/work"), own).unwrap()
-    };
     let etc = Some(PathBuf::from("/etc/gitconfig"));
-    assert_eq!(ungated(&[]), etc);
-    assert_eq!(ungated(&[("GIT_CONFIG_NOSYSTEM", "false")]), etc);
-    assert_eq!(ungated(&[("GIT_CONFIG_NOSYSTEM", "1")]), None);
+    assert_eq!(ungated(&[], &[]), etc);
+    assert_eq!(ungated(&[], &[("GIT_CONFIG_NOSYSTEM", "false")]), etc);
+    assert_eq!(ungated(&[], &[("GIT_CONFIG_NOSYSTEM", "1")]), None);
     assert_eq!(
-        ungated(&[("GIT_CONFIG_SYSTEM", "/opt/gitconfig")]),
+        ungated(&[], &[("GIT_CONFIG_SYSTEM", "/opt/gitconfig")]),
         Some(PathBuf::from("/opt/gitconfig"))
     );
     assert_eq!(
-        ungated(&[("GIT_CONFIG_SYSTEM", "conf/gitconfig")]),
+        ungated(&[("GIT_CONFIG_SYSTEM", Some("conf/gitconfig"))], &[]),
         Some(PathBuf::from("/work/conf/gitconfig"))
     );
-    assert_eq!(ungated(&[("GIT_CONFIG_SYSTEM", "")]), None);
-    // An enclosing gate's file names the one its own Git read.
-    let enclosed = [
-        ("GIT_CONFIG_SYSTEM", "/gate/gitconfig"),
-        ("GIT_CONFIG_NOSYSTEM", "1"),
-    ];
-    let inside = |ungated_value: &str| {
-        let mut variables = enclosed.to_vec();
-        variables.push((UNGATED_GIT_CONFIG_SYSTEM, ungated_value));
-        ungated(&variables)
-    };
+    assert_eq!(ungated(&[("GIT_CONFIG_SYSTEM", Some(""))], &[]), None);
+    // What the command sets wins over what it inherits.
+    let inherited = [("GIT_CONFIG_SYSTEM", "/opt/gitconfig")];
+    assert_eq!(ungated(&[("GIT_CONFIG_SYSTEM", None)], &inherited), etc);
     assert_eq!(
-        inside("/opt/gitconfig"),
-        Some(PathBuf::from("/opt/gitconfig"))
+        ungated(&[("GIT_CONFIG_NOSYSTEM", Some("1"))], &inherited),
+        None
     );
-    assert_eq!(inside(""), None);
+}
+
+#[test]
+fn an_inherited_gate_gives_way_to_the_file_it_includes() {
+    let gate = |ungated_file: &'static str| {
+        [
+            ("GIT_CONFIG_SYSTEM", "/gate/gitconfig"),
+            (UNGATED_GIT_CONFIG_SYSTEM, ungated_file),
+        ]
+    };
+    let opt = Some(PathBuf::from("/opt/gitconfig"));
+    assert_eq!(ungated(&[], &gate("/opt/gitconfig")), opt);
+    assert_eq!(ungated(&[], &gate("")), None);
+    // A nested launch's own variables replace the file the gate includes.
+    let space = Some(PathBuf::from("/space/gitconfig"));
+    let named = [("GIT_CONFIG_SYSTEM", Some("/space/gitconfig"))];
+    assert_eq!(ungated(&named, &gate("/opt/gitconfig")), space);
+    // Git reads no system file under `GIT_CONFIG_NOSYSTEM`, whatever
+    // `GIT_CONFIG_SYSTEM` names, and the gate's empty file stands for it.
+    assert_eq!(ungated(&named, &gate("")), None);
+    let off = [("GIT_CONFIG_NOSYSTEM", Some("1"))];
+    assert_eq!(ungated(&off, &gate("/opt/gitconfig")), None);
+    let removed = [("GIT_CONFIG_SYSTEM", None)];
+    let etc = Some(PathBuf::from("/etc/gitconfig"));
+    assert_eq!(ungated(&removed, &gate("/opt/gitconfig")), etc);
 }
 
 #[test]

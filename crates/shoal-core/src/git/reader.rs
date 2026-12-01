@@ -2,6 +2,7 @@
 //! instead where gix would read the repository otherwise. See
 //! `docs/design/git.md`.
 use std::{
+    ffi::OsStr,
     path::{Path, PathBuf},
     process::Stdio,
     sync::LazyLock,
@@ -173,8 +174,23 @@ fn handed_down_system_config(git: Option<&Path>) -> Option<PathBuf> {
     (git == Some(Path::new(named_by)) && !file.is_empty()).then(|| PathBuf::from(file))
 }
 
+/// The system config file of the Git `search_path` finds: the one
+/// [`system_config`] names where that is the Git on this process's `PATH`,
+/// else that Git's answer, asked now.
+pub(super) fn system_config_of_git_on(search_path: &OsStr) -> Option<PathBuf> {
+    let git = std::fs::canonicalize(super::find(search_path)?).ok()?;
+    if git_on_path().as_ref() == Some(&git) {
+        return system_config().map(Path::to_owned);
+    }
+    ask_system_config_of(&git)
+}
+
 fn ask_system_config() -> Option<PathBuf> {
-    let mut command = std::process::Command::new(super::PROGRAM);
+    ask_system_config_of(Path::new(super::PROGRAM))
+}
+
+fn ask_system_config_of(git: &Path) -> Option<PathBuf> {
+    let mut command = std::process::Command::new(git);
     command
         .args(["--no-optional-locks", "var", "GIT_CONFIG_SYSTEM"])
         .env_remove("GIT_CONFIG_SYSTEM")

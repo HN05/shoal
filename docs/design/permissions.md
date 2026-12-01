@@ -317,8 +317,10 @@ remote helper. The rewrites sit in a system Git config file that Shoal writes
 for the launch and names in the agent's `GIT_CONFIG_SYSTEM`. That file then
 includes the system file Git would read without it: the one the agent's
 environment names, with the space's and the agent's configured variables, or
-Git's own. It includes none where that environment turns the system file off.
-Shoal sets the gate after those variables, so none of them removes it.
+that of the Git its `PATH` finds. It includes none where that environment turns
+the system file off. An enclosing agent's gate first gives way to the file it
+includes, so a nested launch's variables replace that file. Shoal sets the gate
+after those variables, so none of them removes it.
 
 The helper asks the daemon about each ref. It reads the refs where the push
 goes, after the user's push rewrites, since those decide what the push changes.
