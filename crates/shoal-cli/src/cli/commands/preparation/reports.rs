@@ -48,6 +48,7 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
     let settled = start::placement::SettledStart {
         mode: &mode,
         issue_linked: false,
+        agent: None,
     };
     let Some(attach) = start::attach(ctx, (launch, settled), None, settings, &options) else {
         return Ok(None);

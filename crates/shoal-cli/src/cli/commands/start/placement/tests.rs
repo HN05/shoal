@@ -21,6 +21,7 @@ fn now(global: &str, launch: &Launch, attended: bool, options: &StartOptions) ->
     let settled = SettledStart {
         mode: &mode,
         issue_linked: false,
+        agent: None,
     };
     waited_for(attended, (launch, settled), &settings, options)
 }

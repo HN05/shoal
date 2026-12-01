@@ -25,6 +25,7 @@ pub(in crate::cli::commands) async fn place_settled<C: super::Starts>(
     let settled_start = SettledStart {
         mode: &settled.mode,
         issue_linked: settled.issue_linked,
+        agent: settled.agent.as_ref(),
     };
     place(ctx, launch, settled_start, &settings, options).await
 }
@@ -36,7 +37,9 @@ pub(in crate::cli::commands) async fn place<C: super::Starts>(
     settings: &Effective,
     options: &super::StartOptions,
 ) -> Result<i32> {
-    let agent = (launch.agent.clone()).or_else(|| settings.agent.default.clone());
+    let agent = (launch.agent.clone())
+        .or_else(|| settled.agent.cloned())
+        .or_else(|| settings.agent.default.clone());
     let started = (&launch, settled);
     if super::shown::shown_elsewhere(ctx, started, (agent.as_ref(), settings), options) {
         return super::shown::start(ctx, launch).await;

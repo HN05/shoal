@@ -98,10 +98,9 @@ impl Spaces {
         Ok(Settling::Checked)
     }
 
-    /// Refuses what the kind of space of the mode the launch names cannot
-    /// take, among the modes of the machine it goes to. A mode none of them
-    /// defines is left to the rounds that follow, which may first register
-    /// the repository that defines it.
+    /// Refuses a mode the launch names that the machine it goes to does not
+    /// define, or whose kind of space cannot take its arguments. A
+    /// repository it names that defines the mode is registered by then.
     async fn check_named_mode(
         &self,
         daemon: &dyn Daemon,
@@ -113,10 +112,7 @@ impl Spaces {
         };
         self.route_to_blockers(daemon, launch, caller).await?;
         let modes = self.launch_modes(daemon, launch, caller).await?;
-        match decide::configured(launch, &mode, &modes) {
-            Ok(_) => decide::ensure_fits(launch, &mode, &modes),
-            Err(_) => Ok(()),
-        }
+        decide::ensure_fits(launch, &mode, &modes)
     }
 
     /// Where the launch goes before its steps read anything: the machine
@@ -204,7 +200,12 @@ impl Spaces {
                     .await?
             }
         };
-        let agent = settled!(self.settled_agent(daemon, &launch, &target, round).await?);
+        let agent_target = self.agent_target(daemon, &launch, (found.as_ref(), &modes), round);
+        let agent_target = agent_target.await?;
+        let agent = settled!(
+            self.settled_agent(daemon, &launch, &agent_target, round)
+                .await?
+        );
         let issue_linked = worker && decide::links_issue(workspace.as_ref());
         Ok(Settling::Settled(Box::new(Settled {
             target,

@@ -111,7 +111,9 @@ pub struct Settled {
     pub target: ConfigTarget,
     /// The mode its agent starts in.
     pub mode: ModeName,
-    /// The agent it starts, where this machine starts it.
+    /// The agent it starts, where this machine starts it, under the
+    /// settings its agent runs under, which differ from `target`'s for a
+    /// chat in a workspace's worktree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<Agent>,
     /// The existing workspace it goes into links an issue, which prompts

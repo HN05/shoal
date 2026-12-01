@@ -39,6 +39,8 @@ pub(in crate::cli::commands) struct SettledStart<'a> {
     /// The existing workspace it goes into links an issue, which prompts
     /// the agent where the launch names nothing to start on.
     pub issue_linked: bool,
+    /// The agent the daemon settled, where the launch names none.
+    pub agent: Option<&'a crate::agent::Agent>,
 }
 
 /// `None` leaves the agent's start to the daemon.

@@ -52,6 +52,7 @@ pub(super) async fn start(
     let settled = start::placement::SettledStart {
         mode: &modes::ModeName::DEFAULT,
         issue_linked: false,
+        agent: None,
     };
     start::place(ctx, launch, settled, &settings, &options).await
 }

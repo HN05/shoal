@@ -451,12 +451,16 @@ async fn a_check_of_the_arguments_leaves_a_bare_in_to_its_picker() {
 }
 
 /// A chat in an existing workspace's worktree runs under its repository's
-/// settings, so a default agent only the workspace overrides refuses
-/// nothing.
+/// settings, so it takes the repository's default agent, whatever the
+/// workspace's says.
 #[tokio::test]
-async fn a_chat_in_a_workspace_checks_its_agent_under_the_repositorys_settings() {
+async fn a_chat_in_a_workspace_takes_its_repositorys_default_agent() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
+    manager.publish_config(global_config(
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [agents.claude]\ncommand = ['sh']\n[agent]\ndefault = 'claude'\n",
+    ));
     let workspace =
         manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
     let workspace = workspace.await.unwrap();
@@ -470,11 +474,35 @@ async fn a_chat_in_a_workspace_checks_its_agent_under_the_repositorys_settings()
         launch: Launch {
             in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
             mode: Some(ModeName::CHAT),
-            agent: Some("claude".into()),
             ..Launch::default()
         },
         dialogue: Dialogue::default(),
     };
     let settled = start.settled().await;
-    assert_eq!(settled.mode, ModeName::CHAT);
+    assert_eq!(
+        (settled.mode, settled.agent),
+        (ModeName::CHAT, Some("claude".into()))
+    );
+}
+
+/// A round before the caller's own pickers refuses a mode the machine the
+/// start goes to does not define.
+#[tokio::test]
+async fn a_check_of_the_arguments_refuses_an_unknown_mode() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            mode: Some("missing".into()),
+            copy: Some(SpaceChoice::Current),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: Dialogue {
+            arguments_only: true,
+            ..Dialogue::default()
+        },
+    };
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("no mode missing"), "{refusal}");
 }
