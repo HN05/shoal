@@ -1,0 +1,156 @@
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import isolated_git
+from test_migration_numbers import listing
+
+SCRIPT = Path(__file__).resolve().parent / "renumber_migrations.py"
+LIST = "crates/shoal-store/src/migrations.rs"
+DIRECTORY = "crates/shoal-store/src/migrations"
+CITING = "crates/shoal-store/src/migrations/tests/branch.rs"
+
+# Stands in for cargo's schema test: the schema is the migrations' files in
+# list order, which `SHOAL_WRITE_SCHEMA` writes and a plain run checks.
+FAKE_CARGO = f"""#!{sys.executable}
+import os, re, sys
+listed = open("{LIST}").read()
+schema = "\\n".join(re.findall(r'include_str!\\("migrations/([^"]+)"\\)', listed)) + "\\n"
+if os.environ.get("SHOAL_WRITE_SCHEMA"):
+    open("{DIRECTORY}/schema.sql", "w").write(schema)
+sys.exit(0 if open("{DIRECTORY}/schema.sql").read() == schema else 1)
+"""
+
+
+class RenumberTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        tools = self.root / "bin"
+        tools.mkdir()
+        (tools / "cargo").write_text(FAKE_CARGO)
+        (tools / "cargo").chmod(0o755)
+        self.repository = self.root / "repository"
+        self.repository.mkdir()
+        self.environment = isolated_git.environment(
+            self.root, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}")
+        self.git("init", "-q", "-b", "main")
+        for name, value in (("user.name", "Test"), ("user.email", "test@example.com")):
+            self.git("config", name, value)
+        self.commit_migrations([(1, "a")], "Add migration 1")
+        self.git("checkout", "-q", "-b", "branch")
+        self.git("checkout", "-q", "main")
+
+    def git(self, *arguments):
+        return subprocess.run(["git", *arguments], cwd=self.repository, check=True,
+                              env=self.environment, capture_output=True, text=True).stdout
+
+    def write(self, path, text):
+        target = self.repository / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+    def read(self, path):
+        return (self.repository / path).read_text()
+
+    def commit_migrations(self, migrations, message, extra=None):
+        """Commit a list of (number, name) migrations, their files and the
+        schema they make, with `extra` files."""
+        self.write(LIST, listing([(number, name, "None") for number, name in migrations]))
+        for number, name in migrations:
+            self.write(f"{DIRECTORY}/{number:04d}_{name}.sql", f"-- {name}\n")
+        self.write(f"{DIRECTORY}/schema.sql",
+                   "".join(f"{number:04d}_{name}.sql\n" for number, name in migrations))
+        for path, text in (extra or {}).items():
+            self.write(path, text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def renumber(self, *arguments):
+        return subprocess.run([sys.executable, str(SCRIPT), *arguments], cwd=self.repository,
+                              env=self.environment, capture_output=True, text=True)
+
+    def branch_adding(self, number=2):
+        self.git("checkout", "-q", "branch")
+        self.commit_migrations([(1, "a"), (number, "branch")], "Add the branch's migration",
+                               extra={CITING: f"//! Migration {number}: the branch's.\n"
+                                              f"migrate_until(&mut db, {number - 1})?;\n"})
+        self.commit_migrations([(1, "a"), (number, "branch")], "Note the branch's migration",
+                               extra={"notes.md": f"Migration {number} adds a column.\n"})
+
+    def test_a_branch_conflicting_in_migration_numbers_rebases_above_main(self):
+        self.commit_migrations([(1, "a"), (2, "main"), (3, "later")], "Add main's migrations")
+        self.branch_adding()
+
+        result = self.renumber("main")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD~2"), self.git("rev-parse", "main"))
+        self.assertIn('(4, include_str!("migrations/0004_branch.sql"), None)', self.read(LIST))
+        self.assertIn("SCHEMA_VERSION: i64 = 4;", self.read(LIST))
+        self.assertEqual(self.read(f"{DIRECTORY}/schema.sql"),
+                         "0001_a.sql\n0002_main.sql\n0003_later.sql\n0004_branch.sql\n")
+        self.assertFalse((self.repository / f"{DIRECTORY}/0002_branch.sql").exists())
+        self.assertEqual(self.read(CITING),
+                         "//! Migration 4: the branch's.\nmigrate_until(&mut db, 1)?;\n")
+        self.assertEqual(self.read("notes.md"), "Migration 4 adds a column.\n")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        # Each commit holds the schema its migrations make.
+        self.assertEqual(self.git("show", f"HEAD~1:{DIRECTORY}/schema.sql"),
+                         self.read(f"{DIRECTORY}/schema.sql"))
+
+    def test_a_conflict_elsewhere_stops_until_the_user_resolves_it(self):
+        self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration",
+                               extra={"notes.md": "Main's notes.\n"})
+        self.branch_adding()
+
+        stopped = self.renumber("main")
+        self.assertEqual(stopped.returncode, 1, stopped.stdout + stopped.stderr)
+        self.assertIn("notes.md", stopped.stderr)
+        self.write("notes.md", "Both notes.\n")
+        self.git("add", "notes.md")
+        resumed = self.renumber("--continue")
+
+        self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+        self.assertIn("SCHEMA_VERSION: i64 = 3;", self.read(LIST))
+        self.assertEqual(self.read("notes.md"), "Both notes.\n")
+        self.assertEqual(self.git("rev-parse", "HEAD~2"), self.git("rev-parse", "main"))
+
+    def test_a_branch_that_changed_mains_migration_is_refused_unchanged(self):
+        self.commit_migrations([(1, "a"), (2, "main")], "Add main's migration")
+        self.branch_adding()
+        self.write(f"{DIRECTORY}/0001_a.sql", "-- changed\n")
+        self.git("commit", "-q", "-am", "Change migration 1")
+        head = self.git("rev-parse", "HEAD")
+
+        result = self.renumber("main")
+
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("0001_a.sql", result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+    def test_a_branch_whose_migrations_are_not_the_tail_is_refused_unchanged(self):
+        self.git("checkout", "-q", "branch")
+        self.commit_migrations([(1, "a"), (2, "b")], "Add migration 2")
+        self.git("checkout", "-q", "-b", "topic")
+        self.write(LIST, listing([(1, "a", "None"), (3, "c", "None"), (2, "b", "None")],
+                                 version=3))
+        self.git("commit", "-q", "-am", "Insert migration 3")
+        self.git("checkout", "-q", "branch")
+        self.commit_migrations([(1, "a"), (2, "b"), (3, "main")], "Add main's migration")
+        self.git("checkout", "-q", "topic")
+        head = self.git("rev-parse", "HEAD")
+
+        result = self.renumber("branch")
+
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("tail", result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+
+
+if __name__ == "__main__":
+    unittest.main()

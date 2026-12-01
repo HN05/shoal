@@ -429,6 +429,14 @@ migration sample in the floor's shape.
 Another test keeps the columns the schema marks, the pinned columns and those
 with a migration sample one set, so every JSON column has its pin.
 
+Each migration takes the next number, so two branches that each add one
+conflict. `scripts/renumber_migrations.py` rebases a branch onto the default
+branch instead of `git rebase`: it numbers the branch's migrations after the
+default branch's latest, merges the migration list, and writes `schema.sql`
+anew in each commit that changes the migrations. It refuses a branch that
+changed one of the default branch's migrations, or whose migrations are not
+the list's tail.
+
 The store refuses, unchanged, a database below its floor, naming the release
 to start once first. It refuses a database a newer release wrote the same way.
 [After an update](../reference/install.md#after-an-update) names the floor's
