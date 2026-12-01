@@ -138,21 +138,19 @@ impl Links {
             forge,
             elsewhere: true,
         };
-        if let Some(caller) = caller.scoped() {
-            // No registered repository's config applies, so the global one does.
-            let permissions = daemon
-                .permissions()
-                .caller_permissions(caller, None)
-                .await?;
-            anyhow::ensure!(
-                destination.opening(&permissions)? == Opening::Direct,
-                "agents propose issues only in registered repositories from a chat without a \
-                 repository, and {}; ask the user to open it",
-                permissions
-                    .issue_other_repositories
-                    .cited("issue_other_repositories")
-            );
-        }
+        // No registered repository's config applies, so the global one does.
+        let permissions = daemon
+            .permissions()
+            .caller_permissions(caller, None)
+            .await?;
+        anyhow::ensure!(
+            destination.opening(&permissions)? == Opening::Direct,
+            "agents propose issues only in registered repositories from a chat without a \
+             repository, and {}; ask the user to open it",
+            permissions
+                .issue_other_repositories
+                .cited("issue_other_repositories")
+        );
         let account = self.forges.account(caller.actor());
         let Created { item, unfinished } =
             (destination.forge).create_issue(&account, &issue).await?;
@@ -166,7 +164,7 @@ impl Links {
 
     /// Open the issue for the space and record it as opened there, or
     /// assign it with `link`; a chat without a repository records nothing.
-    /// A scoped `caller`'s issue is recorded for approval instead when its
+    /// `caller`'s issue is recorded for approval instead when its
     /// `issue_open` permission, or for another repository its
     /// `issue_other_repositories` permission, says so.
     async fn open_space_issue(
@@ -192,17 +190,12 @@ impl Links {
             !link || !destination.elsewhere,
             "an issue in another repository cannot be linked; open it without --link"
         );
-        let opening = match caller.scoped() {
-            Some(caller) => {
-                let permissions = daemon
-                    .permissions()
-                    .caller_permissions(caller, Some(space.repository_id()));
-                destination.opening(&permissions.await?)?
-            }
-            None => Opening::Direct,
-        };
+        let permissions = daemon
+            .permissions()
+            .caller_permissions(caller, Some(space.repository_id()));
+        let opening = destination.opening(&permissions.await?)?;
         let required = destination.required(&settings);
-        if let Some(proposer) = proposer.filter(|_| opening != Opening::Direct) {
+        if opening != Opening::Direct {
             return (self.propose_issue_at(
                 daemon,
                 &space,

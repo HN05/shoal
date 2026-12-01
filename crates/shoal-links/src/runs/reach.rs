@@ -1,7 +1,7 @@
 //! The branches whose CI runs a scoped caller acts on.
 use anyhow::{Context, Result, ensure};
 use shoal_core::git::{self, default_branch::DefaultBranchLookup};
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_ids::repository_ids::RepositoryId;
 
 use super::place::RunPlace;
@@ -19,6 +19,9 @@ impl Links {
         place: &RunPlace,
         branch: Option<&str>,
     ) -> Result<()> {
+        if caller.acts_on_any_run() {
+            return Ok(());
+        }
         let branch = branch.context("scoped processes act only on CI runs of a branch")?;
         let repository = place.repository_id().context(
             "scoped processes act only on CI runs of the repository of a space their scope reaches",

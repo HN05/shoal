@@ -59,23 +59,21 @@ impl OpenOutcomeExt for OpenOutcome {
     }
 }
 
-/// A scoped caller, which proposes what its permissions keep it from
-/// opening directly.
+/// A caller, which proposes what its permissions keep it from opening
+/// directly.
 #[derive(Debug, Clone, Default)]
 pub struct Proposer {
     /// The agent running the command, when Shoal tracks one.
     pub agent: Option<Agent>,
 }
 
-/// A scoped `caller` as a proposer, naming the agent it runs for; unscoped
-/// callers open directly.
-pub async fn proposer(daemon: &dyn Daemon, caller: &Caller) -> Option<Proposer> {
-    let caller = caller.scoped()?;
+/// `caller` as a proposer, naming the agent it runs for.
+pub async fn proposer(daemon: &dyn Daemon, caller: &Caller) -> Proposer {
     let agent = match caller.execution_id() {
         Some(execution) => daemon.agents().agent_of(execution).await,
         None => None,
     };
-    Some(Proposer { agent })
+    Proposer { agent }
 }
 
 impl Links {

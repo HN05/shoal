@@ -17,7 +17,7 @@ use shoal_protocol::{
     approvals::{
         ApprovalRequest, DecisionStatus, ProposalDecision, PushSpecification, Specification, Target,
     },
-    config::permissions::{Permission, PermissionSource, Pushes},
+    config::permissions::{Permission, Pushes},
     links::{Proposed, PushOutcome},
     model::Workspace,
     protocol::operations::OperationSpec,
@@ -55,7 +55,7 @@ impl Links {
         caller: &Caller,
     ) -> Result<bool> {
         let workspace = daemon.spaces().workspace(selector).await?;
-        let pushes = self.scoped_pushes(daemon, &workspace, caller).await?;
+        let pushes = self.caller_pushes(daemon, &workspace, caller).await?;
         if pushes.value == Pushes::Direct {
             return Ok(false);
         }
@@ -71,20 +71,13 @@ impl Links {
         Ok(true)
     }
 
-    /// The `push` permission `caller` pushes from the workspace under;
-    /// unscoped callers always push, so theirs is `"direct"`.
-    pub(crate) async fn scoped_pushes(
+    /// The `push` permission `caller` pushes from the workspace under.
+    pub(crate) async fn caller_pushes(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         workspace: &Workspace,
         caller: &Caller,
     ) -> Result<Permission<Pushes>> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(Permission {
-                value: Pushes::Direct,
-                from: PermissionSource::Mode,
-            });
-        };
         let permissions = daemon
             .permissions()
             .caller_permissions(caller, Some(workspace.repository()))
@@ -99,17 +92,17 @@ impl Links {
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        proposer: Option<&Proposer>,
+        proposer: &Proposer,
         caller: &Caller,
     ) -> Result<PushSpecification> {
         anyhow::ensure!(
             matches!(
-                self.scoped_pushes(daemon, workspace, caller).await?.value,
+                self.caller_pushes(daemon, workspace, caller).await?.value,
                 Pushes::Propose | Pushes::Gate
             ),
             "the push permission no longer holds back this push; run shoal pr open again"
         );
-        branch_push(workspace, proposer.and_then(|p| p.agent.clone())).await
+        branch_push(workspace, proposer.agent.clone()).await
     }
 
     /// Let `push` from the workspace go ahead, or record it for the user's
@@ -122,7 +115,7 @@ impl Links {
         caller: &Caller,
     ) -> Result<PushOutcome> {
         let (workspace, _claim) = self.claim_workspace_items(daemon, selector).await?;
-        let pushes = self.scoped_pushes(daemon, &workspace, caller).await?;
+        let pushes = self.caller_pushes(daemon, &workspace, caller).await?;
         match pushes.value {
             Pushes::Direct => return Ok(PushOutcome::Direct),
             Pushes::Deny => return Err(denied(pushes)),
@@ -134,9 +127,7 @@ impl Links {
             "a push names the full ref it updates, not {}",
             push.destination
         );
-        let agent = proposer(daemon, caller)
-            .await
-            .and_then(|proposer| proposer.agent);
+        let agent = proposer(daemon, caller).await.agent;
         // Only a push of the branch the workspace has now binds to it.
         let source = push
             .source

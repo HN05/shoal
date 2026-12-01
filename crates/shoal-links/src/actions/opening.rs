@@ -50,7 +50,7 @@ impl Links {
         let head = shoal_daemon_base::workspace_heads::current_head(&workspace).await?;
         let push = match push_held {
             true => Some(
-                self.held_push(daemon, &workspace, proposer.as_ref(), caller)
+                self.held_push(daemon, &workspace, &proposer, caller)
                     .await?,
             ),
             false => None,
@@ -91,7 +91,7 @@ impl Links {
                 // push is approved, which then opens it too.
                 let proposes =
                     push.is_some() || self.proposes_pull(daemon, &workspace, caller).await?;
-                if let Some(proposer) = proposer.filter(|_| proposes) {
+                if proposes {
                     forge.check_uploads(&account, &pull.attachments).await?;
                     self.ensure_workspace_not_pushing(&workspace).await?;
                     let proposed = self
@@ -240,17 +240,14 @@ async fn new_pull(
 }
 
 impl Links {
-    /// Whether a scoped `caller`'s `pr_open` permission has it propose the
-    /// new PR of `workspace` instead of opening it; unscoped callers open.
+    /// Whether `caller`'s `pr_open` permission has it propose the new PR of
+    /// `workspace` instead of opening it.
     async fn proposes_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         workspace: &Workspace,
         caller: &Caller,
     ) -> Result<bool> {
-        let Some(caller) = caller.scoped() else {
-            return Ok(false);
-        };
         let permissions = daemon
             .permissions()
             .caller_permissions(caller, Some(workspace.repository()))

@@ -49,24 +49,22 @@ impl Links {
             );
         }
         let settings = daemon.settings().acting_settings(&space).await?;
-        if let Some(caller) = caller.scoped() {
-            let permissions = daemon
-                .permissions()
-                .caller_permissions(caller, Some(space.repository_id()))
-                .await?;
-            ensure!(
-                permissions.pr_open.value == Opening::Direct,
-                "{}, and a forge's revert cannot wait for approval; ask the user to run shoal pr \
-                 revert",
-                permissions.pr_open.cited("pr_open")
-            );
-            ensure!(
-                permissions.push.value == Pushes::Direct,
-                "{}, and a forge's revert pushes its branch at once; ask the user to run shoal pr \
-                 revert",
-                permissions.push.cited("push")
-            );
-        }
+        let permissions = daemon
+            .permissions()
+            .caller_permissions(caller, Some(space.repository_id()))
+            .await?;
+        ensure!(
+            permissions.pr_open.value == Opening::Direct,
+            "{}, and a forge's revert cannot wait for approval; ask the user to run shoal pr \
+             revert",
+            permissions.pr_open.cited("pr_open")
+        );
+        ensure!(
+            permissions.push.value == Pushes::Direct,
+            "{}, and a forge's revert pushes its branch at once; ask the user to run shoal pr \
+             revert",
+            permissions.push.cited("push")
+        );
         let (forge, account) = (
             forges::of_space(&self.forges, &space).await?,
             self.forges.agent_account(),

@@ -91,7 +91,7 @@ async fn refusal(
             "it is the head or base of open PR #{number}; merge or close the PR first"
         )));
     }
-    if let (Some(space), Some(caller)) = (&branch.space, caller.scoped())
+    if let Some(space) = &branch.space
         && space.state == SpaceWork::Active
         && !daemon.scope().reaches(caller, &space.id).await?
     {
@@ -114,7 +114,7 @@ async fn refusal(
     })
 }
 
-/// Let a scoped `caller` delete `doomed` as its `push` permission allows:
+/// Let `caller` delete `doomed` as its `push` permission allows:
 /// at once, once an approval of each at the commit it points to lets it, or
 /// not at all.
 async fn authorize_deletions(
@@ -123,9 +123,6 @@ async fn authorize_deletions(
     doomed: &[&ListedBranch],
     caller: &Caller,
 ) -> Result<()> {
-    let Some(caller) = caller.scoped() else {
-        return Ok(());
-    };
     let repository = read.checkout.as_ref().map(|checkout| checkout.id.clone());
     (daemon
         .permissions()

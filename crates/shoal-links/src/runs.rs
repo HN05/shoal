@@ -5,7 +5,7 @@ pub mod reach;
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context, Result, bail, ensure};
-use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::callers::{Caller, Requester};
 use shoal_forge::{
     capability::CapabilityRequests,
     ci::{
@@ -63,9 +63,7 @@ impl Links {
         let placed = self.workflow_place(daemon, target, workflow, caller);
         let (place, workflow, linked) = placed.await?;
         let branch = place.run_branch(branch.or(linked)).await?;
-        if let Some(caller) = caller.scoped() {
-            (self.ensure_run_branch_in_reach(daemon, caller, &place, Some(&branch))).await?;
-        }
+        (self.ensure_run_branch_in_reach(daemon, caller, &place, Some(&branch))).await?;
         let run = NewRun {
             workflow,
             branch,
@@ -131,7 +129,7 @@ impl Links {
             .find_run(account, &run, action)
             .await
             .with_context(|| format!("could not {action} CI run {run}"))?;
-        if let Some(caller) = caller.scoped() {
+        if !caller.acts_on_any_run() {
             let branch = forge.run_branch(account, &run).await?;
             let reach = self.ensure_run_branch_in_reach(daemon, caller, &place, branch.as_deref());
             reach.await?;

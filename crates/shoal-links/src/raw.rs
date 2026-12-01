@@ -1,7 +1,10 @@
 //! The requests of `shoal forge api` and `shoal forge download`.
 use anyhow::Result;
 use serde_json::Value;
-use shoal_daemon_base::{callers::Caller, permitted_actions::Action};
+use shoal_daemon_base::{
+    callers::{Caller, Requester},
+    permitted_actions::Action,
+};
 use shoal_forge::{download::DownloadRequests, raw::RawRequests, transport::account::Account};
 use shoal_forge_types::{
     ForgeRepo,
@@ -56,9 +59,6 @@ impl Links {
         let target = self
             .forge_target(daemon, target, None, access, caller)
             .await?;
-        let Some(caller) = caller.scoped() else {
-            return Ok((target.into_forge()?, self.forges.user_account()));
-        };
         if let (Some(write), Some(place)) = (write, target.own_place()) {
             let repository = Some(place.repository_id().clone());
             let action = Action::request(PermissionKey::ApiWrites, write, repository);
@@ -67,6 +67,6 @@ impl Links {
                 .authorize_action(caller, action)
                 .await?;
         }
-        Ok((target.into_forge()?, self.forges.agent_account()))
+        Ok((target.into_forge()?, self.forges.account(caller.actor())))
     }
 }
