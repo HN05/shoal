@@ -618,3 +618,30 @@ async fn a_scoped_fork_of_a_space_outside_its_scope_is_refused() {
     let refused = format!("{refused:#}");
     assert!(refused.contains("outside this space's scope"), "{refused}");
 }
+
+/// A copy made outside the copied workspace's repository takes the modes
+/// that repository defines.
+#[tokio::test]
+async fn a_copy_takes_the_modes_of_the_copied_repository() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    std::fs::write(
+        repo.path.join(".shoal.toml"),
+        "[modes.custom]\nkind = 'workspace'\n",
+    )
+    .unwrap();
+    let workspace =
+        manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
+    let workspace = workspace.await.unwrap();
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            copy: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
+            mode: Some("custom".into()),
+            directory: Some(temp.path().to_owned()),
+            ..Launch::default()
+        },
+        dialogue: Dialogue::default(),
+    };
+    assert_eq!(start.settled().await.mode, "custom");
+}

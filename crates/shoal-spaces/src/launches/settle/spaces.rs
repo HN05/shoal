@@ -39,7 +39,26 @@ impl Spaces {
                 _ => launch.in_workspace = Some(SpaceChoice::Space(space)),
             }
         }
+        self.take_copied_repository(daemon, launch, caller).await?;
         self.settle_fork(daemon, launch, picks, caller).await
+    }
+
+    /// A copy goes into the copied workspace's repository unless the launch
+    /// names one, as a number does beside a branch or issue, so its modes
+    /// and settings are that repository's.
+    async fn take_copied_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        if decide::names_repository(launch)? {
+            return Ok(());
+        }
+        if let Some(copied) = self.launch_copy(daemon, launch, caller).await? {
+            launch.repository = Some(copied.repository.to_string());
+        }
+        Ok(())
     }
 
     /// As a launch settles them, which nobody answers, refusing what the

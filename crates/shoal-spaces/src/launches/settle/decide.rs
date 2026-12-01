@@ -74,6 +74,13 @@ fn typed_branch(launch: &Launch, dialogue: &Dialogue) -> bool {
     dialogue.starts == Starts::Workspace && new_branch && launch.branch.is_some()
 }
 
+/// Whether `launch` names its repository, by `--repo` or positionally.
+pub(super) fn names_repository(launch: &Launch) -> Result<bool> {
+    use shoal_protocol::launches::StartTarget::Repository;
+    let positional = launches::decided_target(launch)?;
+    Ok(launch.repository.is_some() || matches!(positional, Some(Repository(_))))
+}
+
 /// The repository the launch names, links or inherits, as a step found it.
 #[derive(Debug)]
 pub(super) enum Found {
