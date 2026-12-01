@@ -22,6 +22,7 @@ use crate::{
     },
     state::QueueState,
 };
+use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::{Launched, Started};
 use shoal_protocol::space_names::SpaceSelector;
@@ -43,7 +44,12 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
     };
     let settings = &shoal_workers::settings::of(&ctx.paths, target).await?;
     let options = StartOptions::default();
-    let Some(attach) = start::attach(ctx, (launch, false), None, settings, &options) else {
+    let mode = (launch.mode.clone()).unwrap_or(ModeName::DEFAULT);
+    let settled = start::placement::SettledStart {
+        mode: &mode,
+        issue_linked: false,
+    };
+    let Some(attach) = start::attach(ctx, (launch, settled), None, settings, &options) else {
         return Ok(None);
     };
     links::print_warnings(&started.warnings);

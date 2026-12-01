@@ -65,27 +65,6 @@ async fn current_root() -> Result<Option<std::path::PathBuf>> {
     repository::worktree_root(&cwd).await
 }
 
-/// The registered repository whose origin the issue `issue` belongs to,
-/// which the user may register when none has it, if `offer`.
-pub(super) async fn repository_for(
-    ctx: &Context,
-    repos: &mut Vec<Repository>,
-    issue: &ItemRef,
-    offer: bool,
-) -> Result<RepositoryId> {
-    let (forge, retry) = (
-        issue.repository().clone(),
-        "shoal start <repository> --issue <url>",
-    );
-    if !offer {
-        return Ok(repository::with_remote(repos, forge, retry)
-            .await?
-            .id
-            .clone());
-    }
-    registered_remote(ctx, repos, forge, retry).await
-}
-
 /// The ID of the repository [`repository_with_remote`] selects. When none has
 /// the remote, the user may register its URL, which joins `repos`.
 pub(super) async fn registered_remote(

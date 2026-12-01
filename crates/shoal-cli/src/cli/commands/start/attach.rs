@@ -4,32 +4,46 @@ use crate::cli::context::{CommandContext, Context};
 use anyhow::Result;
 use shoal_workers::starts::{self, Placed};
 
-use super::placement::{self, Attach};
+use super::placement::{self, Attach, SettledStart};
 use crate::{
     cli::{commands::links, commands::preparation},
     config::Effective,
 };
 use shoal_protocol::hub::placement::Decision;
-use shoal_protocol::launches::Launch;
+use shoal_protocol::launches::{Launch, settling::Settled};
 use shoal_protocol::protocol::{Launched, Started};
 
-/// An `issue_linked` workspace's own issue prompts the agent where the launch
-/// names nothing to start on.
+/// Place the agent of the start the daemon `settled`, under the settings
+/// it runs under.
+pub(in crate::cli::commands) async fn place_settled<C: super::Starts>(
+    ctx: &CommandContext<C>,
+    launch: Launch,
+    settled: Settled,
+    options: &super::StartOptions,
+) -> Result<i32> {
+    let settings = shoal_workers::settings::of(&ctx.paths, settled.target).await?;
+    let settled_start = SettledStart {
+        mode: &settled.mode,
+        issue_linked: settled.issue_linked,
+    };
+    place(ctx, launch, settled_start, &settings, options).await
+}
+
 pub(in crate::cli::commands) async fn place<C: super::Starts>(
     ctx: &CommandContext<C>,
     mut launch: Launch,
-    issue_linked: bool,
+    settled: SettledStart<'_>,
     settings: &Effective,
     options: &super::StartOptions,
 ) -> Result<i32> {
     let agent = (launch.agent.clone()).or_else(|| settings.agent.default.clone());
-    let started = (&launch, issue_linked);
+    let started = (&launch, settled);
     if super::shown::shown_elsewhere(ctx, started, (agent.as_ref(), settings), options) {
         return super::shown::start(ctx, launch).await;
     }
     let attach = placement::attach(ctx, started, agent.as_ref(), settings, options);
     let placed = (attach, agent.as_ref());
-    super::place_agent(ctx, (&mut launch, issue_linked), placed, settings, options)?;
+    super::place_agent(ctx, (&mut launch, settled), placed, settings, options)?;
     send(
         ctx,
         launch,

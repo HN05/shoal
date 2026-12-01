@@ -32,6 +32,17 @@ pub(in crate::cli) fn start_agent(
     }
 }
 
+/// Refuse a `model` that the launch of `agent` under `settings` cannot pass
+/// on.
+pub(in crate::cli) fn check_model(
+    settings: &Effective,
+    agent: &Agent,
+    model: &crate::agent::ModelChoice,
+) -> Result<()> {
+    let resolved = crate::agents::resolve_model(settings, agent, model.clone());
+    crate::agents::check_model(settings, agent, &resolved)
+}
+
 /// The picker standing in for a missing `agent.default`: the agents whose
 /// programs are installed.
 fn pick_installed_agent(ctx: &Context, settings: &Effective) -> Result<Option<Agent>> {

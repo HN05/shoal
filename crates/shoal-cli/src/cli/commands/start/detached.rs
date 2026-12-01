@@ -37,7 +37,7 @@ fn ensure_unfocused(options: &StartOptions) -> Result<()> {
 /// refuses an agent no host can place for a start that leaves this caller.
 pub(in crate::cli::commands) fn place_agent(
     ctx: &Context,
-    (launch, issue_linked): (&mut Launch, bool),
+    (launch, settled): (&mut Launch, super::placement::SettledStart),
     (attach, agent): (Option<Attach>, Option<&crate::agent::Agent>),
     settings: &Effective,
     options: &StartOptions,
@@ -51,7 +51,7 @@ pub(in crate::cli::commands) fn place_agent(
             crate::agents::ensure_available(agent, settings)?;
         }
         let placed = (agent, settings);
-        super::placement::in_caller(ctx, (launch, issue_linked), placed, options);
+        super::placement::in_caller(ctx, (launch, settled), placed, options);
     }
     Ok(())
 }

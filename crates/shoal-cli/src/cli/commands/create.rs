@@ -1,6 +1,6 @@
 //! `shoal create`: a workspace without an agent.
 use crate::cli::context::CommandContext;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_workers::hosting;
 
@@ -8,6 +8,7 @@ use crate::client::{
     output::create::Child,
     preparation::{self, NewChild, NewCreation, Preparing},
 };
+use crate::launches::SpaceRepository;
 use crate::{
     cli::{
         args::create::CreateArgs,
@@ -25,6 +26,8 @@ use crate::{
     },
     state::WorkspaceState,
 };
+use shoal_protocol::launches::settling::Starts;
+use shoal_protocol::model::Located;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl crate::cli::leaf::LeafCommand for CreateArgs {
@@ -60,18 +63,18 @@ pub(super) async fn run(ctx: &CommandContext<CreateArgs>, args: CreateArgs) -> R
     Ok(0)
 }
 
-/// Made in this process's directory, with a relative path resolved there. Only
-/// a parent named with `--parent` keeps the creation out of the existing
-/// workspace of the branch it names.
+/// Made in this process's directory, with a relative path resolved there,
+/// and settled by the daemon. Only a parent named with `--parent` keeps the
+/// creation out of the existing workspace of the branch it names.
 async fn picked_creation(
     ctx: &Context,
     args: &CreateArgs,
     parent: Option<SpaceSelector>,
 ) -> Result<NewCreation> {
     let mut launch = args.launch(args.parent.clone());
-    // What the arguments refuse fails before a picker opens.
-    super::start::check_start_arguments(&launch)?;
-    check_registered(ctx, launch_repository(&launch)?).await?;
+    // What the arguments alone refuse fails before this process's copy
+    // picker opens; the daemon checks it again as it settles the creation.
+    crate::launches::ensure_arguments_fit(&launch)?;
     if let Some(copied) = super::copies::source(ctx, args.copy.clone()).await? {
         copied.copy_into(&mut launch)?;
     }
@@ -79,7 +82,10 @@ async fn picked_creation(
     launch.path = (launch.path.take())
         .map(|path| super::repositories::absolute(ctx, path))
         .transpose()?;
-    super::start::pick_start_source(ctx, &mut launch).await?;
+    match super::settling::settle(ctx, &mut launch, Starts::Workspace).await? {
+        super::settling::Outcome::Settled(_) => {}
+        super::settling::Outcome::Resume(_) => bail!("a creation starts no agent to resume"),
+    }
     let below = parent.filter(|_| args.parent.is_none());
     Ok(NewCreation { launch, below })
 }
@@ -140,20 +146,10 @@ async fn at_commit(
     Ok(0)
 }
 
-fn launch_repository(
-    launch: &shoal_protocol::launches::Launch,
-) -> Result<Option<crate::repository::Selector>> {
-    use shoal_protocol::launches::StartTarget;
-    let named = match crate::launches::decided_target(launch)? {
-        Some(StartTarget::Repository(named)) => Some(named),
-        _ => launch.repository.clone(),
-    };
-    named.map(crate::repository::named).transpose()
-}
-
-/// Refuse a repository a creation names that is not registered, before a
-/// copy's picker opens, offering an unregistered checkout for registration
-/// first as a start does from the user's own terminal.
+/// Refuse a repository a creation at a commit names that is not
+/// registered, before a copy's picker opens, offering an unregistered
+/// checkout for registration first as a start does from the user's own
+/// terminal.
 async fn check_registered(
     ctx: &Context,
     repository: Option<crate::repository::Selector>,
@@ -196,9 +192,7 @@ async fn commit_repository(
     copied: Option<RepositoryId>,
 ) -> Result<crate::repository::Selector> {
     let own = match parent {
-        Some(parent) => crate::cli::commands::start::space_repository(ctx, parent)
-            .await?
-            .here()?,
+        Some(parent) => space_repository(ctx, parent).await?.here()?,
         None => None,
     };
     let repository = match own.or(copied) {
@@ -206,6 +200,30 @@ async fn commit_repository(
         None => current_repository(ctx).await?,
     };
     Ok(repository.into())
+}
+
+/// Another joined machine's space takes this machine's registration of the
+/// repository the hub lists it in, by its origin.
+async fn space_repository(ctx: &Context, selector: &SpaceSelector) -> Result<SpaceRepository> {
+    let space = match crate::client::spaces::locate(&ctx.paths, selector.clone()).await? {
+        Located::Here(space) => {
+            return Ok(match &space.repository_id {
+                Some(id) => SpaceRepository::Registered(id.clone()),
+                None => SpaceRepository::Without,
+            });
+        }
+        Located::Elsewhere { space, .. } => space,
+    };
+    let origin = (space.space.repository).and_then(|repository| repository.origin);
+    let Some(origin) = origin else {
+        return Ok(SpaceRepository::Without);
+    };
+    let repos = crate::client::repositories::list(&ctx.paths).await?;
+    let registered = crate::repository::with_origin(&repos, &origin).await;
+    Ok(match registered {
+        Some(repository) => SpaceRepository::Registered(repository.id.clone()),
+        None => SpaceRepository::Unregistered,
+    })
 }
 
 async fn current_repository(ctx: &Context) -> Result<RepositoryId> {

@@ -16,7 +16,6 @@ use crate::{
         ui::{self, Fallback},
     },
     model::AgentSession,
-    protocol::ConfigTarget,
 };
 
 pub(super) async fn launch(ctx: &Context, args: &StartArgs) -> Result<Launch> {
@@ -90,8 +89,9 @@ async fn forked_into(
     Ok(())
 }
 
-/// An agent that cannot start from a fork is refused before anything is
-/// created.
+/// The session `space` forks and the agent of the fork: the one named,
+/// else the one that runs the session. The daemon refuses an agent that
+/// cannot start from a fork as it settles the start.
 async fn forked(
     ctx: &Context,
     space: Option<SpaceSelector>,
@@ -110,9 +110,6 @@ async fn forked(
         Some(agent) => agent,
         None => running.name().parse()?,
     };
-    let target = ConfigTarget::Space(space.clone());
-    let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
-    crate::agents::ensure_forks(&settings, &agent)?;
     Ok((space, agent, session))
 }
 

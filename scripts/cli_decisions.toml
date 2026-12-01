@@ -23,15 +23,6 @@
     "crates/shoal-cli/src/cli/commands/start/attach.rs",
     "crates/shoal-cli/src/cli/commands/start/detached.rs",
     "crates/shoal-cli/src/cli/commands/start/placement.rs",
-    "crates/shoal-cli/src/cli/commands/start/reads.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/arguments.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/check.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/located.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/pickers/agent.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/pickers/item.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/pickers/source.rs",
-    "crates/shoal-cli/src/cli/commands/start/settle/repository.rs",
     "crates/shoal-cli/src/cli/commands/start/shown.rs",
 ]
 # Move the CLI's remaining decisions into the daemon.

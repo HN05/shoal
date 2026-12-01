@@ -3,7 +3,10 @@ use anyhow::Result;
 use shoal_protocol::config::modes::ModeShapes;
 use shoal_protocol::protocol::LaunchMethod;
 use shoal_protocol::{
-    launches::{LabelledMode, Launch},
+    launches::{
+        LabelledMode, Launch,
+        settling::{Dialogue, Settling},
+    },
     model::Workspace,
     protocol::Launched,
 };
@@ -21,6 +24,13 @@ pub async fn launch(daemon: &impl Daemon, launch: Launch) -> Result<Launched> {
 pub fn launch_request(launch: Launch) -> Prepared<Launched> {
     let launch = Box::new(launch);
     Prepared::new(LaunchMethod::Launch { launch })
+}
+
+/// One round of the dialogue that settles `launch`: what the caller picks
+/// next, or the settled start.
+pub async fn settle(daemon: &impl Daemon, launch: Launch, dialogue: Dialogue) -> Result<Settling> {
+    let launch = Box::new(launch);
+    request(daemon, LaunchMethod::Settle { launch, dialogue }).await
 }
 
 /// Refuse what the daemon would refuse of the new workspace `launch`

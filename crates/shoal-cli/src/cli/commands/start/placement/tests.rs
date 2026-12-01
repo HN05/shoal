@@ -1,4 +1,4 @@
-use super::{StartOptions, attaches, needs_this_machine, waited_for, waits};
+use super::{SettledStart, StartOptions, attaches, needs_this_machine, waited_for, waits};
 use crate::config::modes::ModeName;
 use shoal_protocol::launches::{Launch, StartTarget};
 
@@ -17,7 +17,12 @@ fn now(global: &str, launch: &Launch, attended: bool, options: &StartOptions) ->
         .unwrap()
         .resolve(&Default::default())
         .unwrap();
-    waited_for(attended, (launch, false), &settings, options)
+    let mode = (launch.mode.clone()).unwrap_or(ModeName::DEFAULT);
+    let settled = SettledStart {
+        mode: &mode,
+        issue_linked: false,
+    };
+    waited_for(attended, (launch, settled), &settings, options)
 }
 
 /// A launch in `mode` whose agent is told `task`.

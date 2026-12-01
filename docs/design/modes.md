@@ -42,19 +42,19 @@ Enter keeps it. Without a terminal, the start takes the default, so scripts and
 agents need not name a mode.
 
 The picker follows the checks of the given arguments, as every prompt does.
-One function in the CLI settles every start, including those of `--in`,
-`repo setup` and `contribute`. It refuses what the arguments alone refuse,
-finds the repository and settings without asking, and checks the agent. It
-then sends one `CheckLaunch` before its first picker.
+The daemon [settles](spaces.md#settling-a-start) every start, including those
+of `--in`, `repo setup` and `contribute`. It refuses what the arguments alone
+refuse, finds the repository and settings, and checks the agent, before it asks
+for the mode.
 
-The daemon settles that launch as it would start it, but records nothing. Once
-the mode is decided, or the arguments name what opens or shapes a worktree, it
-checks the whole placement of the mode's kind. Otherwise it checks what every
-kind shares, such as the repository, the parent and the given permissions.
+Once the mode is decided, or the arguments name what opens or shapes a
+worktree, the daemon checks the whole placement of the mode's kind. Otherwise
+it checks what every kind shares, such as the repository, the parent and the
+given permissions.
 
-The pickers then ask for what the launch leaves open, whatever the kind, such
-as the repository or a new workspace's source. A start that creates a
-workspace thus asks for its mode before its source.
+It then asks for what the launch leaves open, whatever the kind, such as the
+repository or a new workspace's source. A start that creates a workspace thus
+asks for its mode before its source.
 
 ### Mode labels
 
@@ -77,8 +77,8 @@ without a terminal refuses it.
 [Without `--mode`](../reference/modes.md#without---mode) says how each start
 chooses.
 
-The daemon reads the labels, so every caller gets the same mode. `shoal start`
-asks the daemon for that mode before it offers its picker.
+The daemon reads the labels as it settles the start, so every caller gets the
+same mode. Where they call for several, a terminal picks among those modes.
 
 ## Guidance
 

@@ -30,11 +30,21 @@ impl StartOptions {
 
 pub(in crate::cli::commands) use shoal_workers::starts::Attach;
 
-/// `None` leaves the agent's start to the daemon. An `issue_linked` workspace's
-/// own issue prompts the agent where the launch names nothing to start on.
+/// What placing a start's agent reads of the settled start besides its
+/// launch.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::cli::commands) struct SettledStart<'a> {
+    /// The mode its agent starts in.
+    pub mode: &'a ModeName,
+    /// The existing workspace it goes into links an issue, which prompts
+    /// the agent where the launch names nothing to start on.
+    pub issue_linked: bool,
+}
+
+/// `None` leaves the agent's start to the daemon.
 pub(in crate::cli::commands) fn attach(
     ctx: &Context,
-    (launch, issue_linked): (&Launch, bool),
+    (launch, settled): (&Launch, SettledStart),
     agent: Option<&crate::agent::Agent>,
     settings: &Effective,
     options: &StartOptions,
@@ -52,9 +62,9 @@ pub(in crate::cli::commands) fn attach(
         return Some(Attach::Here);
     }
     let requested = options.focus.then_some(crate::terminal::Placement::Focus);
-    let waits_for_user = agent.is_none() || waits(launch, issue_linked);
+    let waits_for_user = agent.is_none() || waits(launch, settled.issue_linked);
     let placement =
-        crate::terminal::Placement::of(settings, &mode(launch), requested, waits_for_user);
+        crate::terminal::Placement::of(settings, settled.mode, requested, waits_for_user);
     // The queue starts only an agent of its own in the background; a
     // shell, or an agent that runs its own way, takes a place from here.
     let queued = agent.is_some() && !own_way;
@@ -68,7 +78,7 @@ pub(in crate::cli::commands) fn attach(
 /// The user's waiting never lets a scoped caller's start skip the queue.
 pub(in crate::cli::commands) fn in_caller(
     ctx: &Context,
-    (launch, issue_linked): (&mut Launch, bool),
+    (launch, settled): (&mut Launch, SettledStart),
     (agent, settings): (Option<&crate::agent::Agent>, &Effective),
     options: &StartOptions,
 ) {
@@ -76,7 +86,7 @@ pub(in crate::cli::commands) fn in_caller(
     // A launch that named this machine needs it already.
     launch.needs_this_machine |=
         needs_this_machine(options, ctx.on_terminal(), own_way(agent, settings));
-    let now = waited_for(ctx.on_terminal(), (launch, issue_linked), settings, options);
+    let now = waited_for(ctx.on_terminal(), (launch, settled), settings, options);
     launch.now |= !crate::env::is_scoped() && now;
 }
 
@@ -85,7 +95,7 @@ pub(in crate::cli::commands) fn in_caller(
 /// and an agent that runs its own way, wait for nothing.
 pub(in crate::cli::commands) fn focuses_elsewhere(
     ctx: &Context,
-    started: (&Launch, bool),
+    started: (&Launch, SettledStart),
     (agent, settings): (Option<&crate::agent::Agent>, &Effective),
     options: &StartOptions,
 ) -> bool {
@@ -99,16 +109,16 @@ pub(in crate::cli::commands) fn focuses_elsewhere(
 /// `attended` caller waits, and not for a start that waits for other work.
 fn waited_for(
     attended: bool,
-    (launch, issue_linked): (&Launch, bool),
+    (launch, settled): (&Launch, SettledStart),
     settings: &Effective,
     options: &StartOptions,
 ) -> bool {
     let requested = options.focus.then_some(crate::terminal::Placement::Focus);
     let placement = crate::terminal::Placement::of(
         settings,
-        &mode(launch),
+        settled.mode,
         requested,
-        waits(launch, issue_linked),
+        waits(launch, settled.issue_linked),
     );
     placement == crate::terminal::Placement::Focus
         && (options.focus || (attended && launch.blockers.is_empty()))
@@ -135,10 +145,6 @@ fn needs_this_machine(options: &StartOptions, on_terminal: bool, own_way: bool) 
 fn own_way(agent: Option<&crate::agent::Agent>, settings: &Effective) -> bool {
     !crate::env::is_scoped()
         && agent.is_some_and(|agent| shoal_workers::launch::runs_its_own_way(agent, settings))
-}
-
-fn mode(launch: &Launch) -> ModeName {
-    (launch.mode.clone()).unwrap_or(ModeName::DEFAULT)
 }
 
 /// Whether the agent of `launch` waits for the user's input: it starts on

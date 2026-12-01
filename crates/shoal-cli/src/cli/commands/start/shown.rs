@@ -14,7 +14,7 @@ use crate::cli::commands::{links, preparation, sessions};
 
 pub(in crate::cli::commands) fn shown_elsewhere(
     ctx: &Context,
-    started: (&Launch, bool),
+    started: (&Launch, super::placement::SettledStart),
     placed: (Option<&crate::agent::Agent>, &Effective),
     options: &StartOptions,
 ) -> bool {

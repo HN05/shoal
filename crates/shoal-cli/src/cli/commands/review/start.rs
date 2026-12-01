@@ -203,7 +203,7 @@ async fn check_reviewer(
     let Some(agent) = agent.or_else(|| configured_reviewer(&settings)) else {
         return Ok(());
     };
-    super::super::start::check_model(&settings, &agent, model)?;
+    crate::cli::agents::check_model(&settings, &agent, model)?;
     crate::cli::agents::ensure_reviewer_available(&agent, &settings)
 }
 
@@ -489,7 +489,7 @@ async fn queue(
         },
     };
     // Refused here, before the daemon queues a review it could not run.
-    super::super::start::check_model(settings, &agent, &model)?;
+    crate::cli::agents::check_model(settings, &agent, &model)?;
     crate::cli::agents::ensure_reviewer_available(&agent, settings)?;
     let review = crate::client::reviews::run(workspace.clone(), target, agent, model)
         .send(&ctx.paths)

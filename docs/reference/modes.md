@@ -77,8 +77,8 @@ repository is refused.
 A start on an issue or PR that carries a mode's `label` takes that mode, with
 or without a terminal. It chooses among the modes that fit its other arguments.
 A [trigger](triggers.md)'s launch without a mode chooses the same way. An item
-that carries the labels of several modes opens the picker on a terminal, and is
-refused without one.
+that carries the labels of several modes offers those modes in the picker on a
+terminal, and is refused without one.
 
 Otherwise a terminal offers the modes in a picker, with the kind of space each
 starts in. Without a terminal the start takes `worker`, which the picker lists

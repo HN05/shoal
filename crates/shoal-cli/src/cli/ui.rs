@@ -20,8 +20,10 @@
 //!   with the values it takes, or a reply in words ([`pick_answer`]).
 //! - [`linked`]: one of the issues and PRs a space links, to view or open in
 //!   the browser ([`pick_linked`]).
-//! - [`modes`]: the mode a start takes, named or picked among the modes
-//!   of the kind of space it starts in ([`ModeChoice`]).
+//! - [`modes`]: the mode a start takes, picked among those the daemon
+//!   offers ([`pick_mode`]).
+//! - [`sources`]: what a new workspace starts from: a new branch, an
+//!   existing one, an issue or a PR ([`pick_source`]).
 //! - [`views`]: choosing a row across views ([`pick_in_views`]), reading
 //!   the next view ([`next_picker_view`]) and encoding its transition
 //!   ([`PickerView::transition`]).
@@ -60,6 +62,7 @@ mod picker;
 mod prompt;
 mod rows;
 mod several;
+mod sources;
 mod spaces;
 mod views;
 mod workspaces;
@@ -70,11 +73,12 @@ use elsewhere::elsewhere_entries;
 pub use keys::Key;
 pub use linked::pick_linked;
 pub use machines::{can_pick_machine, pick_machine};
-pub use modes::ModeChoice;
+pub use modes::pick_mode;
 pub use picker::*;
 pub use prompt::*;
 pub use rows::*;
 pub use several::{Report, confirm_losses, failure, pick_many, pick_many_selected};
+pub use sources::pick_source;
 pub use spaces::*;
 pub use views::*;
 pub use workspaces::*;

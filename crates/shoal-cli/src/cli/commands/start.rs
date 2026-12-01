@@ -46,21 +46,15 @@ pub(super) fn ensure_scope_token(ctx: &Context) -> Result<()> {
 mod attach;
 mod detached;
 pub(in crate::cli::commands) mod placement;
-mod reads;
 mod reports;
 mod settle;
 mod shown;
 
-pub(in crate::cli::commands) use attach::place;
+pub(in crate::cli::commands) use attach::{place, place_settled};
 pub(in crate::cli::commands) use detached::{leaves_caller, place_agent};
 pub(in crate::cli::commands) use placement::{StartOptions, attach};
-pub(in crate::cli::commands) use reads::{
-    launch_repository, launch_settings, space_repository, start_modes, target_settings,
-};
 pub(in crate::cli::commands) use reports::report_queued_in;
-pub(in crate::cli::commands) use settle::{
-    check_model, check_start_arguments, launch_args, pick_start_source, settle, starting,
-};
+pub(in crate::cli::commands) use settle::{launch_args, settle, starting};
 
 #[cfg(test)]
 mod tests;

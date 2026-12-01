@@ -34,10 +34,10 @@ scoped space or the workspace that holds the current directory, then a picker.
 
 An invalid target or other refused argument fails without a fallback, and
 before any prompt for the omitted ones. A picker thus never stands in for a
-mistyped target, and nobody answers prompts for a command that fails. `start`
-first sends the daemon its launch with what the pickers would choose still
-unset. The daemon runs its start's steps up to where they would create or fetch
-anything. Each input a start refuses is thus refused before a picker opens.
+mistyped target, and nobody answers prompts for a command that fails. The daemon
+[settles](spaces.md#settling-a-start) `start` and `create`, and refuses what
+their launch refuses before it leaves anything open. Each input a start refuses
+is thus refused before a picker opens.
 
 The daemon enforces scope. Pickers, completion and operations on every
 workspace keep the caller's scope.

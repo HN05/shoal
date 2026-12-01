@@ -80,6 +80,7 @@ mod secrets;
 mod send;
 mod service;
 pub(in crate::cli) mod sessions;
+mod settling;
 mod setup;
 mod simulators;
 mod skill;

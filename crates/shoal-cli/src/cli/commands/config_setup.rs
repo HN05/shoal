@@ -30,7 +30,7 @@ pub(super) async fn start(
     let agent = crate::cli::agents::start_agent(ctx, &settings, args.agent.take())?;
     let model = std::mem::take(&mut args.model).into();
     if let Some(agent) = &agent {
-        start::check_model(&settings, agent, &model)?;
+        crate::cli::agents::check_model(&settings, agent, &model)?;
     }
     let config = installed_config(ctx)?;
     let launch = Launch {
@@ -49,7 +49,11 @@ pub(super) async fn start(
         focus: !start::leaves_caller(ctx, args.here),
         ..Default::default()
     };
-    start::place(ctx, launch, false, &settings, &options).await
+    let settled = start::placement::SettledStart {
+        mode: &modes::ModeName::DEFAULT,
+        issue_linked: false,
+    };
+    start::place(ctx, launch, settled, &settings, &options).await
 }
 
 /// The global config file, in a directory that exists and is named as the
