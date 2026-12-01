@@ -236,8 +236,9 @@ impl Hub {
     /// machine, stays on `from`, which is back.
     async fn tell_kept_space_stays(&self, daemon: &dyn Daemon, id: &SpaceId, from: &MemberId) {
         let from = self.member_name(daemon, from).await;
+        let space = self.shown_space(id).await;
         let message = format!(
-            "Space {id}, which machine {from} handed over, waited on the hub for a machine that can launch its agent; {from} is back, where shoal resume {id} continues it"
+            "Space {space}, which machine {from} handed over, waited on the hub for a machine that can launch its agent; {from} is back, where shoal resume {space} continues it"
         );
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
@@ -319,10 +320,11 @@ impl Hub {
         error: &anyhow::Error,
     ) -> String {
         let from = self.member_name(daemon, from).await;
+        let space = self.shown_space(id).await;
         let (left, back) = match departure {
             Departure::HandedOver => (
                 format!("which machine {from} handed over"),
-                format!("where shoal resume {id} continues it once that machine is back"),
+                format!("where shoal resume {space} continues it once that machine is back"),
             ),
             Departure::WentDark => (
                 format!("which the hub took over from machine {from} while it was away"),
@@ -330,7 +332,7 @@ impl Hub {
             ),
         };
         format!(
-            "Space {id}, {left}, did not continue on machine {}: {error:#}; it stays on {from}, {back}, while shoal restore {id} takes it over from the hub's package meanwhile",
+            "Space {space}, {left}, did not continue on machine {}: {error:#}; it stays on {from}, {back}, while shoal restore {space} takes it over from the hub's package meanwhile",
             decision.name
         )
     }

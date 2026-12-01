@@ -651,7 +651,7 @@ pub enum Reply {
     AlertsReported(AlertNumbering),
     Availability(Classified),
     Directory(Directory),
-    Owner(Option<super::Member>),
+    Owner(Option<super::directory::SpaceOwner>),
     Placed(Option<super::placement::Decision>),
     Ranked(usize),
     Claimed(Option<SpaceNumber>),

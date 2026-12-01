@@ -48,15 +48,11 @@ fn binding_a_space_leaves_what_a_request_carries_alone() {
 
 #[test]
 fn an_offline_refusal_names_the_takeover_and_keeps_its_reason() {
-    let id = SpaceId::from("space-seven".to_owned());
     let refused: anyhow::Error = Refusal::new(Reason::NotReady, "machine laptop is offline").into();
     assert!(!in_transit(&refused));
-    let named = naming_restore(refused, &id);
+    let named = naming_restore(refused, &SpaceSelector::Number(7.into()));
     assert_eq!(Reason::of(&named), Some(Reason::NotReady));
-    assert!(
-        named.to_string().ends_with("shoal restore space-seven"),
-        "{named}"
-    );
+    assert!(named.to_string().ends_with("shoal restore 7"), "{named}");
 }
 
 #[test]

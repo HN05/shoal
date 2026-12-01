@@ -160,7 +160,7 @@ fn listed_number(tx: &Connection, id: &SpaceId) -> Result<SpaceNumber> {
 }
 
 /// The number the directory lists the space `id` with, if it lists it.
-fn of_listed(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+pub(super) fn of_listed(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     Ok(tx
         .query_row(
             "SELECT number FROM hub_spaces WHERE space_id=?1",

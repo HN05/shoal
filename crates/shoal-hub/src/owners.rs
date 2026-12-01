@@ -7,7 +7,7 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::hub::{
-    Member,
+    directory::SpaceOwner,
     link::{Call, Reply},
 };
 
@@ -45,12 +45,12 @@ impl Hub {
                 None
             }
         };
-        let Some(owner) = owner else {
+        let Some(SpaceOwner { machine, number }) = owner else {
             return Ok(());
         };
-        let name = &owner.name;
+        let name = &machine.name;
         bail!(
-            "space {id} runs on machine {name}; to have it here, run shoal move {id} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {id}"
+            "space {number} runs on machine {name}; to have it here, run shoal move {number} --machine with this machine's name, or keep it there and copy it as a new space with shoal start --copy {number}"
         )
     }
 
@@ -174,7 +174,11 @@ impl Hub {
     /// The other machine the hub lists the space `id` on; none while this
     /// machine claims the space, whose import it retries, and on a machine
     /// that is not the hub and joined none.
-    async fn owner_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Member>> {
+    async fn owner_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Option<SpaceOwner>> {
         let (this, owner) = if self.is_hub(daemon) {
             let own = self.own_member().await?;
             let owner = self.local_space_owner(daemon, id, &own).await?;
@@ -189,7 +193,7 @@ impl Hub {
             };
             (joined.membership.member, owner)
         };
-        Ok(owner.filter(|owner| owner.id != this))
+        Ok(owner.filter(|owner| owner.machine.id != this))
     }
 }
 

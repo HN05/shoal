@@ -134,9 +134,10 @@ impl Hub {
         told: Told,
     ) -> Result<Reply> {
         let own = self.own_member().await?;
-        let Some(machine) = self.local_space_owner(daemon, &told.above, &own).await? else {
+        let Some(owner) = self.local_space_owner(daemon, &told.above, &own).await? else {
             bail!("the hub lists no space {} to pass the event to", told.above);
         };
+        let machine = owner.machine;
         let held = Held {
             sender: from.clone(),
             sender_space: None,

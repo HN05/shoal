@@ -1,5 +1,6 @@
 //! The hub's directory of every joined machine's spaces.
 use anyhow::Result;
+use rusqlite::Connection;
 use shoal_daemon_base::notifications::About;
 use shoal_ids::{
     member_ids::MemberId,
@@ -9,11 +10,12 @@ use shoal_ids::{
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::hub::{
     Member, MemberKind,
-    directory::{Conflict, Directory, KeptRemoved, RegisteredRepository, Report},
+    directory::{Conflict, Directory, KeptRemoved, RegisteredRepository, Report, SpaceOwner},
     numbering::Numbering,
 };
+use shoal_protocol::space_names::SpaceSelector;
 
-use crate::{Hub, daemon::Daemon, time::UnixTime};
+use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 mod fences;
 mod numbers;
@@ -179,6 +181,18 @@ impl Hub {
             .collect())
     }
 
+    /// What a message selects the space `id` by: the number the directory
+    /// lists it with, else its ID, which a directory it cannot read leaves
+    /// it.
+    pub(crate) async fn shown_space(&self, id: &SpaceId) -> SpaceSelector {
+        let owned = id.clone();
+        let shown = (self.store).read(move |tx| shown(tx, &owned));
+        shown.await.unwrap_or_else(|error| {
+            log!("hub: space {id} unread for a message, which names its ID: {error:#}");
+            SpaceSelector::id(id)
+        })
+    }
+
     /// The machine that owns the space `id` in this hub's directory, as
     /// `asker` sees it: none while `asker` claims the space, which it opens
     /// as another machine moves it there.
@@ -187,19 +201,29 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &SpaceId,
         asker: &MemberId,
-    ) -> Result<Option<Member>> {
+    ) -> Result<Option<SpaceOwner>> {
         let (space, asker) = (id.clone(), asker.clone());
-        let owner = (self.store).read(move |tx| records::owner_seen_by(tx, &space, &asker));
-        let Some(owner) = owner.await? else {
+        let owner = (self.store).read(move |tx| {
+            let Some(owner) = records::owner_seen_by(tx, &space, &asker)? else {
+                return Ok(None);
+            };
+            Ok(numbers::of_listed(tx, &space)?.map(|number| (owner, number)))
+        });
+        let Some((owner, number)) = owner.await? else {
             return Ok(None);
         };
         let members = self.local_hub_overview(daemon).await?.members;
-        Ok(members.into_iter().find(|member| member.id == owner))
+        let machine = members.into_iter().find(|member| member.id == owner);
+        Ok(machine.map(|machine| SpaceOwner { machine, number }))
     }
 }
 
-/// The alert that `conflict` raised, naming the command that resolves it on
-/// the machine of the copy.
+/// What a message selects the space `id` by: the number the directory
+/// lists it with, else its ID.
+pub(crate) fn shown(tx: &Connection, id: &SpaceId) -> Result<SpaceSelector> {
+    Ok(SpaceSelector::shown(id, numbers::of_listed(tx, id)?))
+}
+
 /// The spaces `report` reports.
 fn reported_spaces(report: &Report) -> std::collections::HashSet<SpaceId> {
     let spaces = match report {
@@ -209,6 +233,8 @@ fn reported_spaces(report: &Report) -> std::collections::HashSet<SpaceId> {
     spaces.iter().map(|space| space.id.clone()).collect()
 }
 
+/// The alert that `conflict` raised, naming the command that resolves it on
+/// the machine of the copy, which only the ID selects there.
 fn conflict_message(conflict: &Conflict, machines: &[Member]) -> String {
     let name = |id: &MemberId| {
         (machines.iter().find(|machine| &machine.id == id))

@@ -201,6 +201,14 @@ pub struct Listed {
     pub reported_at: UnixTime,
 }
 
+/// The machine that owns a space, with the number the directory lists the
+/// space with.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceOwner {
+    pub machine: Member,
+    pub number: SpaceNumber,
+}
+
 /// A space ID a second machine reports while another owns it. The hub
 /// lists and routes to the owner's space only, until it ends there.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

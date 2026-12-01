@@ -43,10 +43,12 @@ pub(crate) fn record_takeover(
         bail!("the hub keeps no package of space {id} to take it over from");
     };
     ensure!(&owner != claimer, "space {id} is already this machine's");
-    ensure!(
-        handed || !connected.contains(&owner),
-        "the machine of space {id} is connected again, so the space stays there; shoal move {id} --machine moves it"
-    );
+    if !handed && connected.contains(&owner) {
+        let space = super::shown(tx, id)?;
+        bail!(
+            "the machine of space {space} is connected again, so the space stays there; shoal move {space} --machine moves it"
+        );
+    }
     tx.execute(
         "INSERT INTO hub_takeovers(space_id, member_id, taken_at) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,

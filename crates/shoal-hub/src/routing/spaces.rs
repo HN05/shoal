@@ -171,7 +171,7 @@ impl Hub {
             return error;
         }
         match self.kept_package(daemon, id).await {
-            Ok(Some(_)) => naming_restore(error, id),
+            Ok(Some(_)) => naming_restore(error, &self.shown_space(id).await),
             Ok(None) => error,
             Err(lookup) => {
                 log!("hub: could not ask for a package of space {id}: {lookup:#}");
@@ -406,11 +406,12 @@ fn in_transit(error: &anyhow::Error) -> bool {
     (error.chain()).any(|cause| cause.is::<session::Unsent>() || cause.is::<session::Unanswered>())
 }
 
-/// `error`, a refusal of a request for the offline machine's space `id`,
-/// with its reason, naming `shoal restore`, which takes the space over.
-fn naming_restore(error: anyhow::Error, id: &SpaceId) -> anyhow::Error {
+/// `error`, a refusal of a request for the offline machine's space that
+/// `space` selects, with its reason, naming `shoal restore`, which takes the
+/// space over.
+fn naming_restore(error: anyhow::Error, space: &SpaceSelector) -> anyhow::Error {
     let reason = Reason::of(&error).unwrap_or(Reason::NotReady);
-    let message = format!("{error:#}, or take it over here with shoal restore {id}");
+    let message = format!("{error:#}, or take it over here with shoal restore {space}");
     Refusal::new(reason, message).into()
 }
 

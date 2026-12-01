@@ -137,9 +137,9 @@ async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Ve
 /// which changed here after the package the takeover went by, with what
 /// `opens` the work this machine removed.
 fn diverged_message(space: &Space, opens: &str) -> String {
-    let (name, id) = (&space.name, &space.id);
+    let (name, number) = (&space.name, space.number);
     format!(
-        "{name} ({id}) changed on this machine after the package another machine took it over from, so the two diverged; this machine removed its copy, keeping that work: {opens}"
+        "{name} ({number}) changed on this machine after the package another machine took it over from, so the two diverged; this machine removed its copy, keeping that work: {opens}"
     )
 }
 
@@ -147,9 +147,9 @@ fn diverged_message(space: &Space, opens: &str) -> String {
 /// this machine could not remove, failing with `error`, so it runs on both;
 /// the hub asks again the next time this machine connects.
 fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
-    let (name, id) = (&space.name, &space.id);
+    let (name, number) = (&space.name, space.number);
     format!(
-        "{name} ({id}) runs here and on the machine that took it over, since this machine could not remove its copy: {error:#}; shoal rm {id} here removes it, keeping a checkpoint"
+        "{name} ({number}) runs here and on the machine that took it over, since this machine could not remove its copy: {error:#}; shoal rm {number} here removes it, keeping a checkpoint"
     )
 }
 

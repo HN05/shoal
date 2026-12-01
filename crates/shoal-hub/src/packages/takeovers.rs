@@ -110,12 +110,13 @@ impl Hub {
     /// Refused without one, or while its machine is connected, unless that
     /// machine handed the space over to `taker`.
     async fn takeable_package_file(&self, id: &SpaceId, taker: &MemberId) -> Result<PathBuf> {
-        match self.takeable_package(id, Some(taker)).await? {
-            Some(_) => Ok(self.package_path(id)),
-            None => bail!(
-                "the hub keeps no package of space {id} whose machine is offline; while its machine is connected, shoal move {id} --machine moves it"
-            ),
+        if self.takeable_package(id, Some(taker)).await?.is_some() {
+            return Ok(self.package_path(id));
         }
+        let space = self.shown_space(id).await;
+        bail!(
+            "the hub keeps no package of space {space} whose machine is offline; while its machine is connected, shoal move {space} --machine moves it"
+        )
     }
 
     /// The machine the directory lists the space `id` under, and when it built
