@@ -69,9 +69,10 @@ impl Coordination {
     }
 
     /// Whether `caller` may read the user's alerts, as its `notifications`
-    /// permission allows.
+    /// permission allows. A check, which takes no approval, so a listing
+    /// that repeats it changes nothing.
     pub async fn reads_users_alerts(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> bool {
-        (self.authorize_action(daemon, caller, users_alerts()).await).is_ok()
+        (self.check_action(daemon, caller, users_alerts()).await).is_ok()
     }
 
     /// Mark exactly the alerts read that `alerts` name, on the machine
