@@ -511,3 +511,19 @@ async fn a_push_rewrites_destination_is_listed_past_the_fetch_rewrites() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
 }
+
+#[tokio::test]
+async fn a_push_source_names_the_branch_head_has_checked_out() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = crate::test_support::repository(root.path(), "repo");
+    crate::test_support::git(&repo, &["switch", "-q", "-c", "topic"]);
+    // Git runs the helper in the repository; nextest gives the test a
+    // process of its own.
+    std::env::set_current_dir(&repo).unwrap();
+    let branch = |name: &str| Some(shoal_refs::BranchName::from(name));
+    assert_eq!(source_branch("HEAD").await, branch("topic"));
+    assert_eq!(source_branch("refs/heads/other").await, branch("other"));
+    assert_eq!(source_branch(&"a".repeat(40)).await, None);
+    crate::test_support::git(&repo, &["switch", "-q", "--detach"]);
+    assert_eq!(source_branch("HEAD").await, None);
+}

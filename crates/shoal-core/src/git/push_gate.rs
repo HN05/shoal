@@ -460,6 +460,16 @@ pub async fn resolve(rev: &str) -> Result<CommitId> {
     Ok(object.trim().into())
 }
 
+/// The local branch a push's `source` names: a branch's full ref, or `HEAD`
+/// while a branch is checked out; none for anything else, such as a commit.
+pub async fn source_branch(source: &str) -> Option<shoal_refs::BranchName> {
+    let reference = match source {
+        "HEAD" => output(&["symbolic-ref", "--quiet", "HEAD"]).await.ok()?,
+        source => source.to_owned(),
+    };
+    super::strip_local(reference.trim()).map(Into::into)
+}
+
 /// Every push URL of `remote`.
 pub async fn push_urls(remote: &str) -> Result<Vec<String>> {
     let urls = output(&["remote", "get-url", "--push", "--all", remote]).await?;
