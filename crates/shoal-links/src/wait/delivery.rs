@@ -15,7 +15,7 @@ use shoal_protocol::{
 use super::{
     UpdatesExt,
     followed::followed_items,
-    framing::{Batch, RESPONSE_LIMIT, own_batch, with_unread_messages},
+    framing::{Batch, Cut, RESPONSE_LIMIT, frame_cut, own_batch, with_unread_messages},
     poll::{POLL_INTERVAL, until, wait_for_updates, watch_deadline},
     wake_log::WakeWaitLog,
 };
@@ -192,7 +192,8 @@ impl Links {
     /// and so wake nothing that waits for the store to change. A claim
     /// that comes and goes between its two checks goes unseen: what it
     /// changed lands in transactions of its own, each of which a read sees
-    /// whole or not at all.
+    /// whole or not at all. Splitting a delivery too large for one response
+    /// writes the split, so that alone claims the items and reads again.
     async fn unclaimed_agent_updates(
         &self,
         space: &Space,
@@ -203,11 +204,20 @@ impl Links {
         if self.claims.conflicts(&receives).await? {
             return Ok(Vec::new());
         }
-        let updates = (self.gated_agent_updates(space, children, None, reserved)).await?;
-        match self.claims.conflicts(&receives).await? {
-            true => Ok(Vec::new()),
-            false => Ok(updates),
+        let batch = self.queued_batch(space, children, None).await?;
+        let limit = RESPONSE_LIMIT.saturating_sub(reserved);
+        let Cut::Between(fitting) = frame_cut(&batch, limit) else {
+            let Some(_claim) = self.claims.try_take(receives).await? else {
+                return Ok(Vec::new());
+            };
+            return (self.gated_agent_updates(space, children, None, reserved)).await;
+        };
+        if self.claims.conflicts(&receives).await? {
+            return Ok(Vec::new());
         }
+        Ok((batch.into_iter().take(fitting))
+            .map(|(_, update)| update)
+            .collect())
     }
 
     /// Whether updates are queued for the agent of `space`, read without
@@ -231,9 +241,21 @@ impl Links {
         kind: Option<LinkKind>,
         reserved: usize,
     ) -> Result<Vec<Update>> {
+        let batch = self.queued_batch(space, children, kind).await?;
+        self.fit_response(batch, reserved).await
+    }
+
+    /// The updates of `kind`, or every kind, queued for the agent of
+    /// `space`: those on its own cursor, then those of `children`.
+    async fn queued_batch(
+        &self,
+        space: &Space,
+        children: &[SpaceRef],
+        kind: Option<LinkKind>,
+    ) -> Result<Batch> {
         let mut batch = own_batch(&space.id, self.queued_updates(space, kind).await?);
         batch.extend(self.delegated_pending(children, kind).await?);
-        self.fit_response(batch, reserved).await
+        Ok(batch)
     }
 
     /// The updates of `kind`, or every kind, queued for the agent of
