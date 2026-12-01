@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::Connection;
 
 use super::versions::{self, Recorded};
-use super::{FLOOR_RELEASE, Floor, Migration, Schema, Step};
+use super::{FLOOR_RELEASE, Floor, Migration, Schema};
 
 /// Bring `db` to every schema of `schemas`, which start with core: a new
 /// database takes their generated schemas, and another their migrations.
@@ -147,13 +147,14 @@ fn apply(db: &mut Connection, schema: &Schema, batch: &[&Migration], rebuilds: b
     let name = schema.name;
     let tx = db.transaction()?;
     for (target, sql, step) in batch {
-        if let Some(Step::Before(rewrite)) = step {
-            rewrite(&tx).with_context(|| format!("prepare {name} schema migration {target}"))?;
+        if let Some(step) = step {
+            (step.prepare(&tx))
+                .with_context(|| format!("prepare {name} schema migration {target}"))?;
         }
         tx.execute_batch(sql)
             .with_context(|| format!("apply {name} schema migration {target}"))?;
-        if let Some(Step::After(rewrite)) = step {
-            rewrite(&tx).with_context(|| format!("fill {name} schema migration {target}"))?;
+        if let Some(step) = step {
+            (step.fill(&tx)).with_context(|| format!("fill {name} schema migration {target}"))?;
         }
         versions::record(&tx, name, *target)?;
     }

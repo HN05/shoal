@@ -104,6 +104,8 @@ should take another shape, change it now, while that is cheap.
   rows in Rust to query by it. The table's writer fills the columns from the
   typed value. CI's `scripts/check_typed_columns.py` enforces the rule, which
   [`docs/design/daemon.md`](docs/design/daemon.md#stored-json) explains.
+- Rename or drop a record's field with a migration's `Step::Fields`, never a
+  rewrite of the rows of its own.
 - Write a table only from the crate that owns it, as
   [`docs/design/daemon.md`](docs/design/daemon.md#table-owners) says.
 - Change a table's shape with a migration of the schema that holds it: core's

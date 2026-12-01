@@ -463,6 +463,13 @@ A migration rewrites in Rust what SQL cannot, in the same transaction as its
 SQL: before it, to check or change the rows the SQL reads, or after it, to
 fill the columns and tables the SQL adds.
 
+A migration that renames or drops a record's field declares the change as a
+`Step::Fields` instead of rewriting the rows itself. Before its SQL, the
+store edits each record that holds the field, and leaves the others, such as
+records of another kind, as they are. A rename onto a field the record holds
+already fails the migration. The pin and the migration samples check the
+result, as they check any migration.
+
 Each pinned column also has a migration sample beside its pins: rows in the
 shape the column held at the floor, or at the migration that created a newer
 table. A test migrates a database to that version, inserts the rows, applies

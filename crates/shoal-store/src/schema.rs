@@ -4,8 +4,11 @@
 use anyhow::Result;
 use rusqlite::Connection;
 
+mod fields;
 pub(crate) mod migrate;
 pub(crate) mod versions;
+
+pub use fields::{FieldChange, FieldEdit};
 
 /// The release whose state the migrations of every schema start from: the
 /// version it recorded of each is that schema's [`Floor`].
@@ -25,6 +28,28 @@ pub enum Step {
     Before(Rewrite),
     /// After its SQL, to fill the columns and tables it added.
     After(Rewrite),
+    /// Before its SQL, renames and drops of the fields of stored records,
+    /// made to every row in turn.
+    Fields(&'static [FieldEdit]),
+}
+
+impl Step {
+    /// Run what the step runs before its migration's SQL.
+    fn prepare(&self, db: &Connection) -> Result<()> {
+        match self {
+            Self::Before(rewrite) => rewrite(db),
+            Self::Fields(edits) => fields::edit(db, edits),
+            Self::After(_) => Ok(()),
+        }
+    }
+
+    /// Run what the step runs after its migration's SQL.
+    fn fill(&self, db: &Connection) -> Result<()> {
+        match self {
+            Self::After(rewrite) => rewrite(db),
+            Self::Before(_) | Self::Fields(_) => Ok(()),
+        }
+    }
 }
 
 /// A migration: the version it writes, its SQL and the Rust it runs.
