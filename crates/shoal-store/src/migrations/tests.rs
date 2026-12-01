@@ -97,6 +97,36 @@ fn the_floor_s_version_moves_into_the_table_of_versions() -> Result<()> {
     Ok(())
 }
 
+/// A schema whose tables core's migrations made, as the hub's were.
+static HANDED: crate::Schema = crate::Schema {
+    name: "handed",
+    package: "crates/shoal-store",
+    version: 1,
+    floor: crate::schema::Floor::InCore,
+    migrations: &[],
+    rebuilds: &[],
+    generated: "",
+    handed_over: &[],
+};
+
+#[test]
+fn core_s_latest_version_in_user_version_survives_another_schema_s_start() -> Result<()> {
+    // A database the release before schema_versions wrote at core's latest
+    // version, so no core migration runs to move it.
+    let mut db = migrated()?;
+    db.execute_batch("DROP TABLE schema_versions")?;
+    db.pragma_update(None, "user_version", CORE.version)?;
+    let schemas = [&CORE, &HANDED];
+    migrate::migrate(&mut db, &schemas)?;
+    migrate::migrate(&mut db, &schemas)?;
+    let recorded = crate::schema::versions::recorded(&db)?;
+    assert_eq!(
+        recorded.into_iter().collect::<Vec<_>>(),
+        [("core".to_owned(), CORE.version), ("handed".to_owned(), 1)]
+    );
+    Ok(())
+}
+
 #[test]
 fn a_failed_migration_rolls_back_every_step_of_its_batch() -> Result<()> {
     let mut db = at_floor()?;
