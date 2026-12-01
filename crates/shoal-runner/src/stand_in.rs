@@ -174,6 +174,7 @@ impl Fixture {
             launched_at,
             job: job.clone(),
             runner_id: None,
+            taken: false,
         };
         let row = claim.clone();
         let job = shoal_store::jobs::JobColumns::of(job);

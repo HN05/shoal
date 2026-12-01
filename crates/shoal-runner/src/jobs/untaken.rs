@@ -13,9 +13,9 @@ use crate::{Runner, daemon::Daemon, log};
 use shoal_daemon_base::jobs::JobStop;
 
 /// Whether `job` runs a runner, which may have taken it, though the forge
-/// no longer lists it among `listed` and has not said it was `taken`.
-fn awaits_taker(job: &ClaimedJob, listed: &HashSet<String>, taken: bool) -> bool {
-    job.execution_id.is_some() && !listed.contains(&job.job.job.handle) && !taken
+/// no longer lists it among `listed` and has not said it took it.
+fn awaits_taker(job: &ClaimedJob, listed: &HashSet<String>) -> bool {
+    job.execution_id.is_some() && !listed.contains(&job.job.job.handle) && !job.taken
 }
 
 impl Runner {
@@ -32,8 +32,7 @@ impl Runner {
         listed: &HashSet<String>,
     ) -> Result<()> {
         for job in self.claimed_jobs().await? {
-            let taken = self.jobs.taken(&job.id);
-            if job.repository_id != *repository_id || !awaits_taker(&job, listed, taken) {
+            if job.repository_id != *repository_id || !awaits_taker(&job, listed) {
                 continue;
             }
             let ended = async {
@@ -50,7 +49,7 @@ impl Runner {
     }
 
     /// Whether the forge says a runner other than `ours` took `job`, or
-    /// none will, remembering one `ours` took.
+    /// none will, recording one `ours` took.
     async fn taken_elsewhere(
         &self,
         forge: &ForgeRepo,
@@ -61,7 +60,7 @@ impl Runner {
         Ok(match forge.job_taker(&account, &job.job.job).await? {
             JobTaker::Pending => false,
             JobTaker::Runner(uuid) if uuid == ours.uuid => {
-                self.jobs.took(&job.id);
+                self.record_job_taken(&job.id).await?;
                 false
             }
             JobTaker::Runner(_) | JobTaker::Nobody => true,
@@ -103,7 +102,7 @@ impl Runner {
         if job.runner_id.is_some() {
             return took_job(&self.job_directory(&job.id));
         }
-        if self.jobs.taken(&job.id) {
+        if job.taken {
             return true;
         }
         (self.taken_by_ours(job).await).unwrap_or_else(|error| {
@@ -124,3 +123,6 @@ impl Runner {
         Ok(matches!(taker, JobTaker::Runner(uuid) if uuid == ours.uuid))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -530,7 +530,7 @@ CREATE TABLE "ci_jobs" (
     runner_id INTEGER,
     cut_short INTEGER NOT NULL DEFAULT 0 CHECK(cut_short IN (0,1)),
     oom_killed INTEGER NOT NULL DEFAULT 0 CHECK(oom_killed IN (0,1))
-);
+, taken INTEGER NOT NULL DEFAULT 0 CHECK(taken IN (0,1)));
 
 CREATE TABLE "demo_viewers" (
     execution_id TEXT PRIMARY KEY REFERENCES demos(execution_id) ON DELETE CASCADE,

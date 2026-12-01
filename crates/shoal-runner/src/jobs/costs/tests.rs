@@ -23,6 +23,7 @@ async fn claimed(fixture: &Fixture, n: usize, job: &QueuedJob, memory: i64) -> C
         launched_at: None,
         job: job.clone(),
         runner_id: None,
+        taken: false,
     };
     let row = (claimed.id.clone(), claimed.repository_id.clone());
     let workspace = claimed.workspace_id.clone();

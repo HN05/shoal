@@ -22,6 +22,9 @@ pub struct ClaimedJob {
     pub job: QueuedJob,
     /// The runner the forge registered for this job alone, if it did.
     pub runner_id: Option<RunnerId>,
+    /// Whether the forge said this machine's runner took the job, which
+    /// it claimed by handle.
+    pub taken: bool,
 }
 
 impl Runner {
@@ -48,13 +51,26 @@ impl Runner {
             })
             .await
     }
+
+    /// Record that the forge said this machine's runner took the claimed
+    /// job `id`.
+    pub(super) async fn record_job_taken(&self, id: &QueueEntryId) -> Result<()> {
+        let id = id.to_owned();
+        self.store
+            .write(move |db| {
+                db.execute("UPDATE ci_jobs SET taken=1 WHERE id=?1", [id])?;
+                Ok(())
+            })
+            .await
+    }
 }
 
 /// The jobs the runner claimed, in the order it claimed them.
 pub(super) fn claims(db: &rusqlite::Connection) -> Result<Vec<ClaimedJob>> {
     Ok(db
         .prepare(
-            "SELECT id,repository_id,workspace_id,execution_id,job,handle,launched_at,runner_id
+            "SELECT id,repository_id,workspace_id,execution_id,job,handle,launched_at,runner_id,
+                taken
              FROM ci_jobs ORDER BY started_at",
         )?
         .query_map([], |row| {
@@ -65,6 +81,7 @@ pub(super) fn claims(db: &rusqlite::Connection) -> Result<Vec<ClaimedJob>> {
                 execution_id: row.get("execution_id")?,
                 launched_at: row.get("launched_at")?,
                 runner_id: row.get("runner_id")?,
+                taken: row.get("taken")?,
                 job: shoal_store::jobs::job(row)?,
             })
         })?
