@@ -173,8 +173,9 @@ its steps.
 
 The daemon keeps the last 1000 such units until it exits, and logs each.
 `--since 10m` lists only those that ended in the last ten minutes. `--machine`
-reads the record of another machine joined to the hub, by its name or ID, while
-that machine is online. `--json` prints the units as JSON.
+reads the record of another machine joined to the hub, by its number, name or
+ID, while that machine is online; without a value, it reads this machine's.
+`--json` prints the units as JSON.
 
 A space's process sees the units of the spaces it sees and those of no space.
 [The slow record](../design/daemon.md#slow-record) says why.

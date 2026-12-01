@@ -1,6 +1,6 @@
 //! `shoal daemon slow`: the daemon's slow record.
 use anyhow::Result;
-use shoal_protocol::slow_units::SlowUnit;
+use shoal_protocol::{hub::MachineSelector, slow_units::SlowUnit};
 
 use crate::{
     cli::{args::service::DaemonSlowArgs, context::CommandContext, leaf::LeafCommand},
@@ -15,7 +15,8 @@ impl LeafCommand for DaemonSlowArgs {
 
 pub(super) async fn run(ctx: &CommandContext<DaemonSlowArgs>, args: DaemonSlowArgs) -> Result<i32> {
     let since = (args.since).map(|span| UnixTime::now() - span.duration());
-    let units = client::slow_units(&ctx.paths, since, args.machine).await?;
+    let machine = args.machine.and_then(MachineSelector::named);
+    let units = client::slow_units(&ctx.paths, since, machine).await?;
     ctx.show(units, |units| {
         if units.is_empty() {
             outln!("No slow units of work");
