@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
     HubRole, Membership, Route,
@@ -514,15 +514,7 @@ impl Hub {
         }
         let joined = self.store.read(membership::load).await?;
         let problem = self.member.state.lock().unwrap().problem.clone();
-        match (joined, problem) {
-            (None, _) => Err(Refused::new(
-                Reason::NotFound,
-                "this machine is not the hub and joined none; run shoal hub join, or set [machine.hub] enabled on the hub",
-            )
-            .into()),
-            (Some(_), Some(problem)) => Err(anyhow!("this machine is not connected to the hub: {problem}")),
-            (Some(_), None) => Err(anyhow!("this machine is not connected to the hub yet")),
-        }
+        Err(unlinked(joined.is_some(), problem).into())
     }
 
     /// This machine's membership, for `shoal status`.
@@ -541,6 +533,26 @@ impl Hub {
             problem: state.problem.clone(),
             availability,
         }))
+    }
+}
+
+/// Why this machine has no link to the hub: it `joined` none, or its link is
+/// down, for the `problem` it names, if any. A link that is down refuses as
+/// an unreachable machine, which callers wait out, as across a hub restart.
+fn unlinked(joined: bool, problem: Option<String>) -> Refused {
+    match (joined, problem) {
+        (false, _) => Refused::new(
+            Reason::NotFound,
+            "this machine is not the hub and joined none; run shoal hub join, or set [machine.hub] enabled on the hub",
+        ),
+        (true, Some(problem)) => Refused::new(
+            Reason::MachineUnreachable,
+            format!("this machine is not connected to the hub: {problem}"),
+        ),
+        (true, None) => Refused::new(
+            Reason::MachineUnreachable,
+            "this machine is not connected to the hub yet",
+        ),
     }
 }
 

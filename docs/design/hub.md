@@ -393,8 +393,10 @@ the session running. The viewer attaches again to the session at the same
 place, without waking or restoring it twice.
 
 The attach survives the restarts a hub update brings: the hub's, then the
-viewer's and the space's machines as each follows its version. When the
-viewer's own daemon comes back on the new release, the viewer hands itself to
+viewer's and the space's machines as each follows its version. While a
+member's link to the hub is down, its daemon refuses requests for other
+machines as unreachable, which the viewer waits out. When the viewer's own
+daemon comes back on the new release, the viewer hands itself to
 the installed binary, as [Protocol mismatches](daemon.md#protocol-mismatches)
 says. That binary attaches again to the same place. A viewer that follows a
 start, or shows a demo, follows the same start or demo.
