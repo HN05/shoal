@@ -640,8 +640,9 @@ and rules Shoal ships. `worker` always starts in a workspace, and the built-in
 - `rules` names the rules the agent's system text carries, in order. A mode
   that names a rule no layer defines is refused.
 - `instructions` follow the agent's subject in its first message.
-- `focus` decides whether the mode's launches take the terminal. Set it for a
-  mode whose agent needs your input to start, such as one without
+- `focus` decides whether the mode's launches take the terminal. A launch
+  from a terminal that takes it also starts at once, past the limits. Set it
+  for a mode whose agent needs your input to start, such as one without
   instructions.
 - `idle_wake_minutes` is how long the agent may stay idle before Shoal wakes
   it.
@@ -1016,7 +1017,8 @@ default_host = "zmx"     # "zmx", "herdr", "rex", "tmux" or "zellij"
 
 - `focus` decides whether the places `shoal start` opens take the terminal.
   Unset, a workspace shell or an agent waiting for its first prompt takes it,
-  and an agent with input starts in the background. A
+  and an agent with input starts in the background. A launch from a terminal
+  that takes it also starts at once, past the limits. A
   [mode's](#modes-and-rules) `focus` overrides it for its launches.
 - `close_when_done` closes the place Shoal opened for a workspace once `done`
   keeps the workspace and the agent finishes its turn.

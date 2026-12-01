@@ -133,11 +133,12 @@ spaces take the terminal. The built-in chat modes, whose agents the user talks
 with, take it. `repo setup` and `config setup` always focus the agent, since the
 user works with it straight away.
 
-A launch the user waits for starts past `max_heavy_agents`, as `--now` does.
-That is a `--focus` start, or an interactive call's agent that waits for input
-and that the setting does not send to the background. `--add-blocker` still
-makes either wait for its work. The setting alone never skips the limits, so it
-cannot switch them off.
+A launch that opens focused is one the user waits for, since they work with its
+agent and give it input. So it starts past `max_heavy_agents`, as `--now` does,
+on whichever machine it goes to. Without `--focus`, only an interactive call
+waits, and `--add-blocker` still makes the launch wait for its work.
+`focus = false` keeps a mode's launches in the queue and in the
+background.
 
 A host that opens places focuses one or opens it in the background. A host that
 keeps agents in sessions the terminal attaches to, such as zmx, attaches the

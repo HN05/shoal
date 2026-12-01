@@ -568,9 +568,17 @@ fn a_start_on_a_terminal_below_another_machine_s_space_takes_that_space_s_reposi
     let mut command = machines.hub.command();
     command.current_dir(&machines.hub.repo);
     let args = ["start", "--machine", "laptop", "--parent", &there];
-    // A task keeps the chat in the background there, so the terminal returns.
+    // A coordinate chat, which sets no focus, keeps a task in the background
+    // there, so the terminal returns.
     let rest = [
-        "--mode", "chat", "--name", "talk", "--agent", "pi", "--", "talk",
+        "--mode",
+        "coordinate",
+        "--name",
+        "talk",
+        "--agent",
+        "pi",
+        "--",
+        "talk",
     ];
     command.args([&args[..], &rest[..]].concat());
     let (started, transcript) = prompt::answer(&mut command, "", AnswerOptions::default());

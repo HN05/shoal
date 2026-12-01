@@ -1,7 +1,7 @@
 //! A start on another joined machine that this terminal shows, attaching to the
-//! agent through that machine: one `--machine` names with `--here`, or that
-//! the user waits for as `--focus` says, or one whose agent would run here and
-//! skip the queue that the hub placed there.
+//! agent through that machine: one `--machine` names with `--here`, or one
+//! that would open focused here, which the user waits for, wherever
+//! `--machine` or the hub sent it.
 use crate::cli::context::{CommandContext, Context};
 use crate::client::output::starts;
 use crate::config::Effective;

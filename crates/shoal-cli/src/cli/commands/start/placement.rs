@@ -76,15 +76,13 @@ pub(in crate::cli::commands) fn in_caller(
     // A launch that named this machine needs it already.
     launch.needs_this_machine |=
         needs_this_machine(options, ctx.on_terminal(), own_way(agent, settings));
-    let setting = settings.focus(&mode(launch));
-    let waits_for_user = ctx.on_terminal() && waits(launch, issue_linked);
-    let now = starts_now(launch, setting, options, waits_for_user);
+    let now = waited_for(ctx.on_terminal(), (launch, issue_linked), settings, options);
     launch.now |= !crate::env::is_scoped() && now;
 }
 
 /// Whether a start on another machine attaches this terminal to its agent
-/// there: `--focus` asks, or the user waits for it as for one here. A caller
-/// the start leaves, and an agent that runs its own way, wait for nothing.
+/// there: the user waits for it as for one here. A caller the start leaves,
+/// and an agent that runs its own way, wait for nothing.
 pub(in crate::cli::commands) fn focuses_elsewhere(
     ctx: &Context,
     started: (&Launch, bool),
@@ -95,21 +93,25 @@ pub(in crate::cli::commands) fn focuses_elsewhere(
     waited_for(attended, started, settings, options)
 }
 
-/// Whether the user waits for the agent of a start, which only an `attended`
-/// caller does without `--focus`.
+/// Whether the user waits for the agent of a start, which then skips the
+/// queue: one that opens focused, as `--focus`, the `focus` setting or an
+/// agent that waits for input focuses it. Without `--focus`, only an
+/// `attended` caller waits, and not for a start that waits for other work.
 fn waited_for(
     attended: bool,
     (launch, issue_linked): (&Launch, bool),
     settings: &Effective,
     options: &StartOptions,
 ) -> bool {
-    let waits_for_user = attended && waits(launch, issue_linked);
-    starts_now(
-        launch,
-        settings.focus(&mode(launch)),
-        options,
-        waits_for_user,
-    )
+    let requested = options.focus.then_some(crate::terminal::Placement::Focus);
+    let placement = crate::terminal::Placement::of(
+        settings,
+        &mode(launch),
+        requested,
+        waits(launch, issue_linked),
+    );
+    placement == crate::terminal::Placement::Focus
+        && (options.focus || (attended && launch.blockers.is_empty()))
 }
 
 /// Whether the caller runs or attaches to the agent of a launch sent with
@@ -126,19 +128,6 @@ pub(in crate::cli::commands) fn attaches(now: bool, elsewhere: bool) -> bool {
 /// nothing attaches to one that runs its own way.
 fn needs_this_machine(options: &StartOptions, on_terminal: bool, own_way: bool) -> bool {
     options.here || !on_terminal || own_way
-}
-
-/// The user waits for one `--focus` focuses, or for one that waits for input on
-/// a terminal unless the `focus` setting sends it to the background. The
-/// setting alone cannot switch the limit off. A start that waits for work
-/// queues.
-fn starts_now(
-    launch: &Launch,
-    setting: Option<bool>,
-    options: &StartOptions,
-    waits_for_user: bool,
-) -> bool {
-    options.focus || (launch.blockers.is_empty() && waits_for_user && setting != Some(false))
 }
 
 /// Whether `agent` runs its own way in this caller, outside Shoal's terminal

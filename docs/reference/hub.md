@@ -540,10 +540,11 @@ start the agent there at once. Once the workspace is prepared, they attach
 your terminal to the agent as `shoal attach` does. Without a terminal, they
 leave it running there.
 
-From your own terminal, a start you wait for starts and attaches the same
-way: one whose agent waits for your input, unless its mode's `focus` setting
-sends it to the background. So an orchestrate chat on no task opens in your
-terminal on another machine, as it opens focused here. An agent that runs in
+From your own terminal, a start that would open focused here starts and
+attaches the same way: one whose mode or `[terminal]` sets `focus = true`, or,
+with the setting unset, one whose agent waits for your input. So a plan chat,
+or an orchestrate chat on no task, opens in your terminal on another machine,
+as it opens focused here. An agent that runs in
 an app there, such as Happy, has no session to attach to, so the start
 returns as a background start does.
 
@@ -568,8 +569,8 @@ A start without `--machine` goes where the hub's
 policy puts it. The start then continues there as a start with `--machine`
 and the same options does. That includes a start without `--here` whose
 agent would run in your terminal, or in a place beside it. It waits in that
-machine's queue unless it would skip the queue on your machine, as with
-`--focus` or an agent that waits for your input. One that skips it starts on
+machine's queue unless it would skip the queue on your machine, as a start
+that opens focused does. One that skips it starts on
 that machine at once, and your terminal attaches to it, as `--here` with
 `--machine` does. One that queues reports its machine and queue position and
 returns, as a background start does; `shoal attach` reaches its agent once

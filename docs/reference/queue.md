@@ -303,11 +303,13 @@ space's [`limits` permission](modes.md#permitted-actions) allows.
 A start you wait for also starts its agent at once:
 
 - one that `--focus` focuses, or
-- an agent started from a terminal without an issue or arguments, which the
-  `focus` setting does not send to the background.
+- one started from a terminal that opens focused: its mode or `[terminal]`
+  sets `focus = true`, or, with the setting unset, its agent starts without
+  an issue or arguments.
 
-Each of these starts still takes a slot. With `--add-blocker`, the agent
-instead waits for its blockers.
+Each of these starts still takes a slot. With `--add-blocker`, an agent that
+only the setting or a waiting prompt focuses instead waits for its
+blockers.
 
 ## One agent per workspace
 
