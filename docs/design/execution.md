@@ -23,6 +23,8 @@ execution or records its start, it sends the wrapper keepalives. The wrapper's
 time limit bounds the daemon's silence, not the whole wait, so a busy daemon
 never makes a wrapper stop its command. A daemon silent past that limit makes
 the wrapper stop the command, and its error says what it waited for.
+A process that starts a detached wrapper waits for its launch report with no
+limit of its own, since the wrapper's limits end that wait.
 
 ## The terminal
 

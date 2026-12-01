@@ -34,3 +34,23 @@ async fn a_detached_execution_s_wrapper_is_reaped_once_it_exits() -> Result<()> 
     .context("the wrapper was never reaped")?;
     Ok(())
 }
+
+/// A daemon that keeps the wrapper waiting past any fixed limit keeps the
+/// launch waiting too: leaving would break the wrapper's report.
+#[tokio::test(start_paused = true)]
+async fn a_launch_waits_for_its_wrapper_s_report_however_long_it_takes() -> Result<()> {
+    let log = tempfile::NamedTempFile::new()?;
+    let report = r#"{"execution_id":"execution","pid":7,"log":"/log"}"#;
+    let child = Command::new("sh")
+        .args(["-c", &format!("sleep 0.2; echo '{report}'")])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let launch = DetachedCommand {
+        log: log.path().to_owned(),
+        child,
+    };
+    // The paused clock jumps to any timer while the report is pending.
+    let started = launch.start().await?.detach();
+    assert_eq!(started.pid, 7);
+    Ok(())
+}

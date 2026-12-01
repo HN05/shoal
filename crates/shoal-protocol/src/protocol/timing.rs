@@ -67,9 +67,6 @@ pub const PROCESS_KILL_WAIT: Duration = Duration::from_secs(1);
 /// Wait within one scan for processes caught mid-exec to publish their
 /// environment, and again for the ones an inspection finds unattributed.
 pub const PROCESS_SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
-/// Cover a registration and a start acknowledgement that each come within
-/// one EXECUTION_START_TIMEOUT, and wrapper startup.
-pub const DETACHED_LAUNCH_TIMEOUT: Duration = Duration::from_secs(90);
 /// Collect a failed detached wrapper's exit status without waiting indefinitely.
 pub const DETACHED_EXIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Give the child time to handle a stop signal before escalating to SIGKILL.
@@ -103,7 +100,6 @@ const _: () = {
                 + PROCESS_TERM_GRACE.as_millis()
                 + PROCESS_KILL_WAIT.as_millis()
     );
-    assert!(DETACHED_LAUNCH_TIMEOUT.as_millis() > 2 * EXECUTION_START_TIMEOUT.as_millis());
     assert!(
         WORKSPACE_STOP_TIMEOUT.as_millis()
             > EXECUTION_START_TIMEOUT.as_millis()

@@ -146,18 +146,17 @@ impl DetachedCommand {
         Ok(Self { log, child })
     }
 
+    /// Wait for the wrapper to report its launch, or to end without one.
+    /// The wait has no limit of its own: the wrapper bounds each silence of
+    /// the daemon, so it ends unless the daemon keeps it waiting, and
+    /// leaving it then would break its report and stop its command.
     async fn start(mut self) -> Result<DetachedExecution> {
         let stdout = self
             .child
             .stdout
             .take()
             .context("wrapper stdout unavailable")?;
-        let report = timeout(
-            timing::DETACHED_LAUNCH_TIMEOUT,
-            BufReader::new(stdout).lines().next_line(),
-        )
-        .await
-        .context("detached launch was not recorded in time")??;
+        let report = BufReader::new(stdout).lines().next_line().await?;
         match report {
             Some(line) => Ok(DetachedExecution {
                 launch: serde_json::from_str(&line).context("unexpected detached launch report")?,
