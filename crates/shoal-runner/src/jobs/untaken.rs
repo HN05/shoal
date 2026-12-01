@@ -12,6 +12,12 @@ use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
 use shoal_daemon_base::jobs::JobStop;
 
+/// Whether `job` runs a runner, which may have taken it, though the forge
+/// no longer lists it among `listed` and has not said it was `taken`.
+fn awaits_taker(job: &ClaimedJob, listed: &HashSet<String>, taken: bool) -> bool {
+    job.execution_id.is_some() && !listed.contains(&job.job.job.handle) && !taken
+}
+
 impl Runner {
     /// Stop the runner of each running job of `repository_id` that `forge`
     /// no longer lists among the `listed` handles and that a runner other
@@ -26,7 +32,8 @@ impl Runner {
         listed: &HashSet<String>,
     ) -> Result<()> {
         for job in self.claimed_jobs().await? {
-            if job.repository_id != *repository_id || !self.awaits_taker(&job, listed) {
+            let taken = self.jobs.taken(&job.id);
+            if job.repository_id != *repository_id || !awaits_taker(&job, listed, taken) {
                 continue;
             }
             let ended = async {
@@ -40,14 +47,6 @@ impl Runner {
             }
         }
         Ok(())
-    }
-
-    /// Whether `job` runs a runner, which may have taken it, that the forge
-    /// has not said took it, though it no longer lists it among `listed`.
-    fn awaits_taker(&self, job: &ClaimedJob, listed: &HashSet<String>) -> bool {
-        job.execution_id.is_some()
-            && !listed.contains(&job.job.job.handle)
-            && !self.jobs.taken(&job.id)
     }
 
     /// Whether the forge says a runner other than `ours` took `job`, or

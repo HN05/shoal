@@ -76,6 +76,32 @@ struct RunCheck {
     finished: Option<Instant>,
 }
 
+impl RunCheck {
+    /// Whether the run is to be read at `now`: one found finished stays
+    /// so, and one read a moment ago waits.
+    fn due(&self, now: Instant) -> bool {
+        self.finished.is_none() && read_due(self.read, RUN_READ_INTERVAL, now)
+    }
+}
+
+/// Whether a repository whose runner last failed to change at `failed`
+/// may be tried again at `now`.
+fn retry_due(failed: Option<Instant>, now: Instant) -> bool {
+    failed.is_none_or(|failed| now.duration_since(failed) >= RETRY_AFTER)
+}
+
+/// Whether a permit pool found full at `found` still counts as full at
+/// `now`.
+fn still_busy(found: Option<Instant>, now: Instant) -> bool {
+    found.is_some_and(|found| now.duration_since(found) < PERMITS_BUSY_FOR)
+}
+
+/// Whether a read last made at `read`, made every `interval`, is due at
+/// `now`.
+fn read_due(read: Option<Instant>, interval: Duration, now: Instant) -> bool {
+    read.is_none_or(|read| now.duration_since(read) >= interval)
+}
+
 /// What the runner keeps between passes: when each repository's runner last
 /// failed to change or found its permits all held, and the jobs being claimed.
 #[derive(Default)]
@@ -126,9 +152,8 @@ impl Runners {
 
     /// Whether `repository_id`'s runner may be tried again.
     pub fn due(&self, repository_id: &RepositoryId) -> bool {
-        lock(&self.failures)
-            .get(repository_id)
-            .is_none_or(|failed| failed.elapsed() >= RETRY_AFTER)
+        let failed = lock(&self.failures).get(repository_id).copied();
+        retry_due(failed, Instant::now())
     }
 
     pub fn failed(&self, repository_id: &RepositoryId) {
@@ -141,9 +166,8 @@ impl Runners {
 
     /// Whether `repository_id`'s permit pool was full a moment ago.
     pub fn permits_busy(&self, repository_id: &RepositoryId) -> bool {
-        lock(&self.permits_busy)
-            .get(repository_id)
-            .is_some_and(|busy| busy.elapsed() < PERMITS_BUSY_FOR)
+        let found = lock(&self.permits_busy).get(repository_id).copied();
+        still_busy(found, Instant::now())
     }
 
     pub fn found_permits_busy(&self, repository_id: &RepositoryId) {
@@ -158,7 +182,7 @@ impl Runners {
     /// Whether the forge's waiting jobs are due for a read whether or not
     /// one could start.
     pub fn waiting_jobs_due(&self) -> bool {
-        lock(&self.waiting_read).is_none_or(|read| read.elapsed() >= INTERVAL)
+        read_due(*lock(&self.waiting_read), INTERVAL, Instant::now())
     }
 
     pub fn read_waiting_jobs(&self) {
@@ -187,10 +211,11 @@ impl Runners {
     /// Whether the runs of the jobs waiting to rerun are to be read, which
     /// marks them read: as often as a running job's run.
     pub fn take_reruns_read(&self) -> bool {
+        let now = Instant::now();
         let mut read = lock(&self.reruns_read);
-        let due = read.is_none_or(|read| read.elapsed() >= RUN_READ_INTERVAL);
+        let due = read_due(*read, RUN_READ_INTERVAL, now);
         if due {
-            *read = Some(Instant::now());
+            *read = Some(now);
         }
         due
     }
@@ -199,14 +224,12 @@ impl Runners {
     /// marks it read: one found finished stays so, and one read a moment
     /// ago waits.
     pub fn take_run_read(&self, entry: &QueueEntryId) -> bool {
+        let now = Instant::now();
         let mut runs = lock(&self.runs);
         let check = runs.entry(entry.clone()).or_default();
-        let due = check.finished.is_none()
-            && check
-                .read
-                .is_none_or(|read| read.elapsed() >= RUN_READ_INTERVAL);
+        let due = check.due(now);
         if due {
-            check.read = Some(Instant::now());
+            check.read = Some(now);
         }
         due
     }
@@ -293,6 +316,9 @@ impl Runners {
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The label every runner registers besides the configured ones, naming the
 /// machine's system and architecture, such as `shoal-macos-arm64`.

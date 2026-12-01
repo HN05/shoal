@@ -207,3 +207,22 @@ async fn a_github_repository_keeps_no_runner_of_its_own() {
         ["GET /api/v3/repos/team/repo/actions/runners?per_page=1"]
     );
 }
+
+#[test]
+fn an_enabled_runner_registers_once_its_failure_waited_and_a_disabled_one_goes() {
+    let registration = Registration {
+        forge_repository: "https://forge/owner/repo".into(),
+        runner: None,
+    };
+    assert_eq!(
+        runner_change(true, None, true),
+        Some(RunnerChange::Register)
+    );
+    assert_eq!(runner_change(true, None, false), None);
+    assert_eq!(runner_change(true, Some(registration.clone()), true), None);
+    assert_eq!(
+        runner_change(false, Some(registration.clone()), false),
+        Some(RunnerChange::Delete(registration))
+    );
+    assert_eq!(runner_change(false, None, true), None);
+}

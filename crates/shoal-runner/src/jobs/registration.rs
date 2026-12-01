@@ -25,6 +25,28 @@ pub struct Registration {
     pub runner: Option<RegisteredRunner>,
 }
 
+/// What a repository's runner needs on its forge.
+#[derive(Debug, PartialEq, Eq)]
+enum RunnerChange {
+    Register,
+    Delete(Registration),
+}
+
+/// What the runner of a repository with `runner.enabled` set to `enabled`
+/// needs, as `registered` it is, when `due` says one that failed to change
+/// may be tried again.
+fn runner_change(
+    enabled: bool,
+    registered: Option<Registration>,
+    due: bool,
+) -> Option<RunnerChange> {
+    match (enabled, registered) {
+        (true, None) if due => Some(RunnerChange::Register),
+        (false, Some(registration)) => Some(RunnerChange::Delete(registration)),
+        _ => None,
+    }
+}
+
 impl Runner {
     /// Register a runner for each repository that has `runner.enabled` on
     /// and none, and delete the runner of each that turned it off. A failure
@@ -45,13 +67,16 @@ impl Runner {
                 self.forget_job_entries(&repository.id).await?;
             }
             let registered = self.runner_registration(&repository.id).await?;
-            let result = match (enabled, registered) {
-                (true, None) if self.jobs.due(&repository.id) => {
+            let due = self.jobs.due(&repository.id);
+            let result = match runner_change(enabled, registered, due) {
+                Some(RunnerChange::Register) => {
                     self.register_runner_unless_removed(daemon, &repository)
                         .await
                 }
-                (false, Some(registration)) => self.delete_runner(&repository, &registration).await,
-                _ => continue,
+                Some(RunnerChange::Delete(registration)) => {
+                    self.delete_runner(&repository, &registration).await
+                }
+                None => continue,
             };
             if let Err(error) = result {
                 self.jobs.failed(&repository.id);
