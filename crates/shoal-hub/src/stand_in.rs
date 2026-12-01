@@ -49,9 +49,12 @@ pub(crate) const HANG: Duration = Duration::from_secs(60);
 /// The service over a store in `root` and the global `config`, whose
 /// operations take [`StandIn`] for the daemon.
 pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.sqlite3"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.sqlite3"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
     Arc::new(Hub::new(
         store.clone(),

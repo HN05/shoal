@@ -5,7 +5,7 @@ use crate::identity::Identity;
 
 /// A database whose membership is of the member `laptop`, named `laptop`.
 fn joined() -> rusqlite::Connection {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let key = KeyPair::generate().unwrap();
     let joined = Joined {
         membership: Membership {

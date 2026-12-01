@@ -17,6 +17,7 @@ use shoal_store::Store;
 
 pub use forwarding::{Elsewhere, Unanswered};
 pub use machines::Named;
+pub use migrations::SCHEMA;
 pub use owners::ClaimFailure;
 pub use placement::Registration;
 pub use routing::files_stay_here;
@@ -47,6 +48,7 @@ mod machines;
 mod member;
 pub mod members;
 pub mod membership;
+mod migrations;
 pub mod numbering;
 mod open_items;
 mod opened_elsewhere;

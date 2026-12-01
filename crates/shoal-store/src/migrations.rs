@@ -47,7 +47,7 @@ pub static CORE: Schema = Schema {
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
     generated: include_str!("migrations/schema.sql"),
-    handed_over: &[],
+    handed_over: HANDED_OVER,
 };
 
 /// The version of the core schema this build writes.
@@ -482,6 +482,48 @@ pub(super) const MIGRATIONS: &[Migration] = &[
 
 /// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[341, 344, 352, 353, 372, 383, 384, 386, 387];
+
+/// The hub's tables and views, which core's migrations up to 380 make.
+const HANDED_OVER: &[&str] = &[
+    "hub_alert_numbers",
+    "hub_ci_job_reruns",
+    "hub_dark_busy",
+    "hub_dark_lags",
+    "hub_dark_tried",
+    "hub_escalated_threads",
+    "hub_forward_nonces",
+    "hub_freed_alert_numbers",
+    "hub_held_numbers",
+    "hub_identity",
+    "hub_issue_overlap_deliveries",
+    "hub_issue_overlaps",
+    "hub_kept_numbers",
+    "hub_kept_removed",
+    "hub_known_tree",
+    "hub_members",
+    "hub_membership",
+    "hub_move_fences",
+    "hub_numbering",
+    "hub_numbering_spares",
+    "hub_numbers",
+    "hub_outbox",
+    "hub_package_states",
+    "hub_packages",
+    "hub_pool",
+    "hub_pool_steps",
+    "hub_presence",
+    "hub_queue",
+    "hub_repositories",
+    "hub_reserved_numbers",
+    "hub_shared_items",
+    "hub_space_claims",
+    "hub_space_copies",
+    "hub_spaces",
+    "hub_takeovers",
+    "hub_user_alerts",
+    "hub_value_fetches",
+    "shared_items",
+];
 
 #[cfg(test)]
 mod tests;

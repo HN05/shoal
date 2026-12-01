@@ -12,6 +12,7 @@ shoal_store::stored_record! {
     /// The command a membership reaches the hub through, `[machine.hub]
     /// connect`.
     ConnectCommand(Vec<String>) in hub_membership.connect;
+    schema = crate::SCHEMA;
     samples = vec![vec!["ssh".into(), "hub".into(), "shoal".into(), "hub".into(), "relay".into()]];
 }
 

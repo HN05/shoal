@@ -30,6 +30,7 @@ shoal_store::stored_record! {
     /// The tree of the hub's machines and spaces, as this machine last
     /// learned it.
     KnownTree(Known) in hub_known_tree.tree;
+    schema = crate::SCHEMA;
     samples = tests::trees();
 }
 

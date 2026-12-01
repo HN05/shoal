@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::directory::Listed;
-use shoal_store::test_support::migrated;
+use shoal_store::test_support::migrated_with;
 
 use super::{
     Overlap, RECIPIENTS, RETRY_AFTER, claim, delivered, deliveries, due_overlaps, record_delivered,
@@ -67,7 +67,7 @@ fn pairs(overlaps: &[Overlap]) -> Vec<(String, String)> {
 
 #[test]
 fn a_pair_of_two_machines_is_due_once_until_its_delivery_is_late() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("desktop", "b", None, &[ISSUE]),
@@ -85,7 +85,7 @@ fn a_pair_of_two_machines_is_due_once_until_its_delivery_is_late() {
 
 #[test]
 fn a_told_pair_is_never_due_again() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("desktop", "b", None, &[ISSUE]),
@@ -101,7 +101,7 @@ fn a_told_pair_is_never_due_again() {
 
 #[test]
 fn spaces_of_one_machine_are_left_to_that_machine() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("laptop", "b", None, &[ISSUE]),
@@ -112,7 +112,7 @@ fn spaces_of_one_machine_are_left_to_that_machine() {
 
 #[test]
 fn a_space_below_another_on_another_machine_never_overlaps() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         listed("laptop", "top", None, &[ISSUE]),
         listed("desktop", "middle", Some("top"), &[]),
@@ -124,7 +124,7 @@ fn a_space_below_another_on_another_machine_never_overlaps() {
 
 #[test]
 fn a_space_that_works_the_issue_no_more_never_overlaps() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     // A done space reports no issues.
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
@@ -136,7 +136,7 @@ fn a_space_that_works_the_issue_no_more_never_overlaps() {
 
 #[test]
 fn each_side_takes_the_nearest_space_above_with_an_agent_as_its_coordinator() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     // Neither parent has an agent, so both sides share the lead's.
     let spaces = [
         with_agent("laptop", "lead", None),
@@ -162,7 +162,7 @@ fn recipients(overlap: &Overlap) -> Vec<String> {
 
 #[test]
 fn a_shared_coordinator_is_one_recipient_of_the_pair() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         with_agent("laptop", "lead", None),
         listed("laptop", "a", Some("lead"), &[ISSUE]),
@@ -179,7 +179,7 @@ fn a_shared_coordinator_is_one_recipient_of_the_pair() {
 
 #[test]
 fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("desktop", "b", None, &[ISSUE]),
@@ -201,7 +201,7 @@ fn a_recipient_that_received_its_alert_is_left_out_of_a_retry() {
 
 #[test]
 fn a_retry_waits_out_a_delivery_to_every_recipient() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     // Each side has a coordinator of its own: the most recipients a pair has.
     let spaces = [
         with_agent("laptop", "left", None),
@@ -219,7 +219,7 @@ fn a_retry_waits_out_a_delivery_to_every_recipient() {
 
 #[test]
 fn of_two_attempts_on_a_pair_only_one_claims_it() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
         listed("desktop", "b", None, &[ISSUE]),

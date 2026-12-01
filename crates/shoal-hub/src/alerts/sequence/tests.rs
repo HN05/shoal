@@ -37,7 +37,7 @@ fn numbers(range: impl IntoIterator<Item = i64>) -> Vec<i64> {
 
 #[test]
 fn the_first_machine_keeps_its_numbers_and_the_next_takes_the_smallest_free() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     let unconfirmed = &[1, 2, 5];
     let desk = report(
@@ -70,7 +70,7 @@ fn the_first_machine_keeps_its_numbers_and_the_next_takes_the_smallest_free() {
 
 #[test]
 fn a_read_alert_s_number_is_given_again_only_after_its_quiet_period() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     let desk = report(&mut db, "desk", Report::default(), now);
     assert_eq!(desk.spares, numbers(1..21));
@@ -105,7 +105,7 @@ fn a_read_alert_s_number_is_given_again_only_after_its_quiet_period() {
 
 #[test]
 fn a_number_a_machine_took_on_its_own_takes_another_while_held_back() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     db.execute(
         "INSERT INTO hub_freed_alert_numbers(number, freed_at) VALUES (7, ?1)",
@@ -127,7 +127,7 @@ fn a_number_a_machine_took_on_its_own_takes_another_while_held_back() {
 
 #[test]
 fn an_unread_alert_keeps_its_number_unless_another_machine_holds_it() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     let desk = report(&mut db, "desk", Report::default(), now);
     // The laptop's alert holds 3, a number the hub lost track of and
@@ -154,7 +154,7 @@ fn an_unread_alert_keeps_its_number_unless_another_machine_holds_it() {
 
 #[test]
 fn spares_a_machine_used_or_never_heard_of_wait_out_their_quiet_period() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     let first = report(&mut db, "desk", Report::default(), now);
     let used = &first.spares[..5];
@@ -180,7 +180,7 @@ fn spares_a_machine_used_or_never_heard_of_wait_out_their_quiet_period() {
 
 #[test]
 fn a_revoked_machine_s_numbers_wait_out_their_quiet_period() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     report(&mut db, "desk", Report::default(), now);
     let tx = shoal_store::test_support::write(&mut db).unwrap();

@@ -32,7 +32,7 @@ fn revoked_days_ago(db: &Connection, id: &MemberId, days: i64) {
 
 #[test]
 fn a_member_takes_the_smallest_number_no_member_holds() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let hub = joined(&mut db, "hub", 1);
     let desk = joined(&mut db, "desk", 2);
     let laptop = joined(&mut db, "laptop", 3);
@@ -48,7 +48,7 @@ fn a_member_takes_the_smallest_number_no_member_holds() {
 
 #[test]
 fn a_revoked_member_holds_its_number_through_the_quiet_period() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     joined(&mut db, "hub", 1);
     let desk = joined(&mut db, "desk", 2);
     revoked_days_ago(&db, &desk, 6);
@@ -74,7 +74,7 @@ fn a_revoked_member_holds_its_number_through_the_quiet_period() {
 
 #[test]
 fn a_selector_of_digits_selects_by_number_and_never_by_name() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     joined(&mut db, "hub", 1);
     let desk = joined(&mut db, "desk", 2);
     joined(&mut db, "3", 3);
@@ -88,7 +88,7 @@ fn a_selector_of_digits_selects_by_number_and_never_by_name() {
 
 #[test]
 fn the_hubs_own_host_name_of_digits_takes_a_suffix() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     record_own(&tx, &key(1), "1234").unwrap();
     let own = list(&tx, &key(1)).unwrap();

@@ -4,7 +4,7 @@ use super::{Step, all, forget, of, set};
 
 #[test]
 fn a_step_replaces_the_one_before_and_reads_back_until_forgotten() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     let space = SpaceId::from("pooled".to_owned());
     set(&tx, &space, Step::Claiming).unwrap();

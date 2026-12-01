@@ -102,6 +102,11 @@ should take another shape, change it now, while that is cheap.
   a path, and `docs/design/daemon.md` says why.
 - Write a table only from the crate that owns it, as
   [`docs/design/daemon.md`](docs/design/daemon.md#table-owners) says.
+- Change a table's shape with a migration of the schema that holds it: core's
+  in `shoal-store`, or the schema of the subsystem crate that declares one. A
+  migration writes only its own schema's tables, and a table references only
+  its own schema's and core's, as
+  [`docs/design/daemon.md`](docs/design/daemon.md#schemas) says.
 - Declare each record a JSON column holds once with `stored_record!`, and
   write and read it through the declaration's `Json`. Never bind serialized
   JSON into a column directly. `docs/design/daemon.md`, under Stored JSON,
@@ -206,9 +211,9 @@ names its responsibility.
   a subsystem is an interface it declares: a trait whose methods return a
   `Send` `BoxFuture`, which the daemon implements. Its code is no method of
   `Manager`.
-- `shoal-store` holds the `Store`, its schema and migrations, and the row
-  mappers, reads and guards every subsystem shares. A subsystem's own record
-  functions stay with the subsystem.
+- `shoal-store` holds the `Store`, the core schema and its migrations, and the
+  row mappers, reads and guards every subsystem shares. A subsystem's own
+  record functions stay with the subsystem.
 - A test outside `shoal-store` records the rows other subsystems read, such
   as a workspace's or an execution's, through the seeds of `shoal-store`'s
   `test-support`, never with SQL of its own.

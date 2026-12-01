@@ -364,6 +364,25 @@ moves to the owner, and no trigger's. CI's `scripts/check_table_owners.py`
 refuses any other write from production code, and an exception that no
 longer matches a write.
 
+### Schemas
+
+A schema is the tables one crate owns, with their migrations, the schema
+they generate and the pins of the records they hold. A subsystem crate
+declares its schema and keeps all of it in its own directory, so a change to
+one schema conflicts only with changes to the same schema. `shoal-store`
+declares the type and keeps the core schema: the store's own tables, such as
+the journal's and `schema_versions`, and each table that a table of another
+schema references. A subsystem whose tables still sit in core moves them to
+a schema of its own.
+
+A table references only tables of its own schema and of core. A migration
+writes only its own schema's tables, and reads core as core's migrations
+left it.
+
+The daemon passes the store every schema. A subsystem's tests open a store
+with core and their own, and run the checks of `shoal-store`'s
+`test-support` on their schema with `schema_tests!`.
+
 ### Stored JSON
 
 A table keeps each value that a query filters, joins, groups or sorts on in a

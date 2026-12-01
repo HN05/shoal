@@ -14,6 +14,7 @@ shoal_store::stored_record! {
     /// A shared item's value, as the hub's copies and a machine's agreed
     /// copies keep it.
     pub SharedValueRecord(SharedValue) in hub_shared_items.value, shared_items.value;
+    schema = crate::SCHEMA;
     samples = tests::values();
 }
 

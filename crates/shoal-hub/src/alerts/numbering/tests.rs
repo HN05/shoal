@@ -33,7 +33,7 @@ fn ids(db: &rusqlite::Connection) -> Vec<i64> {
 
 #[test]
 fn a_renumbered_alert_leaves_the_spares_below_its_number_to_later_ones() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let reported = numbered(&mut db, &[]);
     let answer = AlertNumbering {
         spares: vec![2, 3],
@@ -53,7 +53,7 @@ fn reported_after(tx: &rusqlite::Connection) -> AlertsReport {
 
 #[test]
 fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let now = UnixTime::now();
     let long_ago = held_back::quiet_since(now) - std::time::Duration::from_secs(60);
     let reported = numbered(&mut db, &[(2, long_ago), (3, now), (4, long_ago)]);
@@ -72,7 +72,7 @@ fn a_number_given_again_displaces_the_read_alert_that_had_it_before() {
 
 #[test]
 fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     tx.execute_batch(
         "INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,0,0);
@@ -95,7 +95,7 @@ fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
 
 #[test]
 fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     tx.execute(
         "INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,20,0)",
@@ -118,7 +118,7 @@ fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() 
 
 #[test]
 fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let reported = numbered(&mut db, &[]);
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     // With no spare left, an alert takes 7 on its own and is withdrawn
@@ -136,7 +136,7 @@ fn a_new_number_an_alert_here_took_meanwhile_waits_for_the_next_report() {
 
 #[test]
 fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     let reported = reported(&tx).unwrap();
     // Before the hub numbers this machine, an alert takes 1 from the store
@@ -159,7 +159,7 @@ fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare(
 
 #[test]
 fn numbering_on_its_own_after_a_first_answer_passes_every_number_the_store_gave() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     let reported = reported(&tx).unwrap();
     // The store gives 1 to 3 while the first report is on its way, and

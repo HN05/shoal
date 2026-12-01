@@ -12,6 +12,7 @@ shoal_store::stored_record! {
     pub KeptMessage(Kept) in hub_outbox.call, hub_queue.call, hub_packages.start, hub_pool.task,
         hub_repositories.summary, hub_spaces.summary, hub_space_copies.summary,
         hub_user_alerts.alert;
+    schema = crate::SCHEMA;
     samples = tests::kept();
 }
 
