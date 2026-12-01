@@ -21,6 +21,24 @@ fn a_limit_stands_until_its_named_end_or_for_a_while_without_one() {
     assert_eq!(standing(unnamed, now).until, Some(now + UNNAMED_LIMIT_FOR));
 }
 
+#[test]
+fn a_limit_past_its_end_no_longer_stands() {
+    let now = UnixTime::from_seconds(1_000);
+    let (ended, standing) = (ExecutionId::from("ended"), ExecutionId::from("standing"));
+    let limit = |until| UpstreamLimit {
+        limit: ServiceLimit::RateLimited,
+        until: Some(UnixTime::from_seconds(until)),
+    };
+    let limits = HashMap::from([(ended, limit(1_000)), (standing.clone(), limit(5_000))]);
+    assert_eq!(
+        still_standing(&limits, now),
+        [(
+            standing,
+            (ServiceLimit::RateLimited, UnixTime::from_seconds(5_000))
+        )]
+    );
+}
+
 #[tokio::test]
 async fn a_reported_limit_stands_until_the_proxy_or_its_execution_ends() {
     let fixture = Arc::new(Fixture::new().await);

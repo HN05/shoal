@@ -262,3 +262,19 @@ async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed(
     let shutdowns = fixture.recorded.shutdowns.lock().unwrap();
     assert_eq!(shutdowns[0].1, [started.id.clone()].into());
 }
+
+#[test]
+fn a_hand_over_leaves_out_the_spaces_an_earlier_one_sent_and_a_shutdown_names_them_all() {
+    let id = |id: &str| SpaceId::from(id.to_owned());
+    let busy = HashSet::from([id("fix"), id("went")]);
+    let gone = HashSet::from([id("went")]);
+    let Leave::HandOver(handing, Leaving::Away) = leave_plan(Shutdown::Away, busy.clone(), &gone)
+    else {
+        panic!("walking away hands spaces over as away");
+    };
+    assert_eq!(handing.0, HashSet::from([id("fix")]));
+    let Leave::ShutDown { busy: named } = leave_plan(Shutdown::System, busy.clone(), &gone) else {
+        panic!("a system shutdown hands nothing over");
+    };
+    assert_eq!(named, busy);
+}

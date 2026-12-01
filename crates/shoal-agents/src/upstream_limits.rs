@@ -122,13 +122,22 @@ impl Agents {
     /// The limits that still stand at `now`, by the execution whose proxy
     /// reported each.
     fn standing_limits(&self, now: UnixTime) -> Vec<(ExecutionId, Standing)> {
-        (self.upstream_limits.lock().unwrap().iter())
-            .filter_map(|(execution, limit)| {
-                let until = limit.until.filter(|until| *until > now)?;
-                Some((execution.clone(), (limit.limit, until)))
-            })
-            .collect()
+        still_standing(&self.upstream_limits.lock().unwrap(), now)
     }
+}
+
+/// Those of `limits` that still stand at `now`, by the execution whose
+/// proxy reported each.
+fn still_standing(
+    limits: &HashMap<ExecutionId, UpstreamLimit>,
+    now: UnixTime,
+) -> Vec<(ExecutionId, Standing)> {
+    (limits.iter())
+        .filter_map(|(execution, limit)| {
+            let until = limit.until.filter(|until| *until > now)?;
+            Some((execution.clone(), (limit.limit, until)))
+        })
+        .collect()
 }
 
 /// A limit with the time it stands until.

@@ -206,12 +206,9 @@ impl Agents {
         stopped
     }
 
-    /// What a stop before `shutdown` does once the work stopped, read
-    /// before the stop leaves no agent working. Once the user walked away or
-    /// paused the machine, or before it sleeps, it hands the spaces with
-    /// something to do over but those an earlier hand-over sent. As the
-    /// machine shuts down, it names them to the hub. None have something to
-    /// do when they cannot be read.
+    /// What a stop before `shutdown` does once the work stopped, as
+    /// [`leave_plan`] decides, read before the stop leaves no agent
+    /// working. None have something to do when they cannot be read.
     async fn plan_leaving(&self, daemon: &dyn Daemon, shutdown: Shutdown) -> Leave {
         let busy = self
             .spaces_to_hand_over(daemon)
@@ -220,13 +217,7 @@ impl Agents {
                 log!("hand-over: the spaces with something to do are unreadable: {error:#}");
                 HashSet::new()
             });
-        match shutdown.leaving() {
-            Some(leaving) => {
-                let gone = self.presences.gone();
-                Leave::HandOver(Handing(busy.difference(&gone).cloned().collect()), leaving)
-            }
-            None => Leave::ShutDown { busy },
-        }
+        leave_plan(shutdown, busy, &self.presences.gone())
     }
 
     /// The spaces whose agent the stop saved mid-turn, read once it ended.
@@ -483,6 +474,19 @@ pub fn waits_for_resume(
     Ok(!saved.commands.is_empty()
         || (saved.agents.iter().chain(&saved.sessions))
             .any(|agent| !requested.contains(&agent.id) && !queued.contains(&agent.id)))
+}
+
+/// What a stop before `shutdown` does with the spaces `busy` that have
+/// something to do: once the user walked away or paused the machine, or
+/// before it sleeps, it hands them over but those `gone` that an earlier
+/// hand-over sent. As the machine shuts down, it names them to the hub.
+fn leave_plan(shutdown: Shutdown, busy: HashSet<SpaceId>, gone: &HashSet<SpaceId>) -> Leave {
+    match shutdown.leaving() {
+        Some(leaving) => {
+            Leave::HandOver(Handing(busy.difference(gone).cloned().collect()), leaving)
+        }
+        None => Leave::ShutDown { busy },
+    }
 }
 
 /// What a stop does once the work it stopped is saved.
