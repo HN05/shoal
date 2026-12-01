@@ -20,14 +20,11 @@ pub enum PooledStart {
     /// The space is here without its launch: its agent started, or a cancel
     /// took the launch.
     Started,
-    /// The space is gone, and its removal record stays here: someone
-    /// removed it.
-    Removed,
 }
 
 impl Agents {
     /// Where the pooled start of `space` stands here; none without the
-    /// space or its removal record.
+    /// space.
     pub async fn pooled_start(&self, space: &SpaceId) -> Result<Option<PooledStart>> {
         let space = space.clone();
         self.store.read(move |db| pooled_start(db, &space)).await
@@ -55,8 +52,7 @@ impl Agents {
 
 fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>> {
     if shoal_store::spaces::facts(db, space)?.is_none() {
-        let removed = shoal_store::spaces::removal_kept(db, space)?;
-        return Ok(removed.then_some(PooledStart::Removed));
+        return Ok(None);
     }
     let waits: Option<bool> = db
         .query_row(

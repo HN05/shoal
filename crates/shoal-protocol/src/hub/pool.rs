@@ -75,6 +75,10 @@ pub struct PoolEntry {
     /// another machine claimed it, which that machine then ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub withdrawn: bool,
+    /// Whether its claimer started it, while its holder has yet to retire
+    /// its record.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
 }
 
 /// The claim of a pooled task by the machine that prepares it.

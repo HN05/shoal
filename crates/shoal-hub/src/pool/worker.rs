@@ -15,7 +15,10 @@ use shoal_protocol::{
 };
 use tokio::time::Instant;
 
-use super::tending::{self, LOOK_EVERY, Tending};
+use super::{
+    steps::Step,
+    tending::{self, Here, LOOK_EVERY, Tending},
+};
 use crate::{
     Hub,
     daemon::{Daemon, PooledStart},
@@ -64,6 +67,7 @@ impl Hub {
                 .await;
         }
         self.start_unlisted(&**daemon, &entries).await?;
+        self.forget_unlisted_steps(&entries).await?;
         if !tending::has_room(&room) {
             seen.clear();
             return Ok(());
@@ -82,17 +86,28 @@ impl Hub {
     ) {
         let space = &entry.task.space;
         let tended = async {
-            let here = daemon.queue().pooled_start(space).await?;
-            let priority = match here {
-                Some(_) => daemon.spaces().priority_set_on(space).await?,
-                None => None,
-            };
-            let tending = tending::tend(entry, me, (here, priority), admits);
-            self.apply_tending(daemon, entry, tending).await
+            let here = self.here(&**daemon, space).await?;
+            let tending = tending::tend(entry, me, here, admits);
+            self.apply_tending(daemon, entry, (tending, here)).await
         };
         if let Err(error) = tended.await {
             log!("hub: could not tend the pooled start of space {space}: {error:#}");
         }
+    }
+
+    /// What this machine knows of the pooled start of `space`.
+    async fn here(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<Here> {
+        let start = daemon.queue().pooled_start(space).await?;
+        let priority = match start {
+            Some(_) => daemon.spaces().priority_set_on(space).await?,
+            None => None,
+        };
+        let step = self.step_of(space).await?;
+        Ok(Here {
+            start,
+            priority,
+            step,
+        })
     }
 
     /// Let each launch here that waits for a claim of a start the pool's
@@ -129,23 +144,45 @@ impl Hub {
         self.claim_and_start(daemon, me, &space).await
     }
 
-    /// Do what `tending` says about `entry`.
+    /// Do what `tending` says about `entry`, given what this machine knew
+    /// of its start, recording each step before its effect.
     async fn apply_tending(
         &self,
         daemon: &Arc<dyn Daemon>,
         entry: &PoolEntry,
-        tending: Tending,
+        (tending, here): (Tending, Here),
     ) -> Result<()> {
         let space = &entry.task.space;
         match tending {
-            Tending::Unpool => self.unpool(&**daemon, space).await,
-            Tending::Unclaim => self.give_back(daemon, &entry.task).await,
-            Tending::Retire => self.retire_waiting(&**daemon, space).await,
-            Tending::Rewait => self.wait_again(daemon, &entry.task).await,
+            Tending::Unpool => {
+                self.unpool(&**daemon, space).await?;
+                self.forget_step(space).await
+            }
+            Tending::Release => {
+                daemon.queue().release_placement(space, true).await?;
+                self.set_step(space, Step::Claimed).await
+            }
+            Tending::Resume => self.start_claimed(daemon, &entry.task).await,
+            Tending::Recorded => self.set_step(space, Step::Claimed).await,
+            Tending::Return => {
+                self.wait_again(daemon, &entry.task, here.start).await?;
+                log!("hub: returned the pooled start of space {space} to the pool");
+                self.unclaim_task(&**daemon, space).await?;
+                self.forget_step(space).await
+            }
+            Tending::Rewait => {
+                self.wait_again(daemon, &entry.task, here.start).await?;
+                self.forget_step(space).await
+            }
+            Tending::Retire => {
+                self.set_step(space, Step::Retired).await?;
+                self.retire_waiting(&**daemon, space).await
+            }
             Tending::Withdraw => self.withdraw(&**daemon, space).await,
             Tending::End => {
                 self.retire_waiting(&**daemon, space).await?;
-                self.unpool(&**daemon, space).await
+                self.unpool(&**daemon, space).await?;
+                self.forget_step(space).await
             }
             Tending::Reprioritize(priority) => {
                 let task = entry.task.clone().at_priority(priority);
@@ -157,52 +194,54 @@ impl Hub {
 
     /// Claim the pooled task of `space` for this machine, `me`, and start
     /// it: the launch this machine holds waiting goes, and another's runs
-    /// here. A start that fails here goes back to the pool.
+    /// here. The claim's step comes first, so a lost answer or a crash
+    /// resumes it.
     async fn claim_and_start(
         &self,
         daemon: &Arc<dyn Daemon>,
         me: &MemberId,
         space: &SpaceId,
     ) -> Result<()> {
+        self.set_step(space, Step::Claiming).await?;
         let Some(task) = self.claim_task(&**daemon, space).await? else {
-            return Ok(());
+            return self.forget_step(space).await;
         };
         log!("hub: machine {me} claimed the pooled start of space {space}");
-        let started = match daemon.queue().pooled_start(space).await? {
-            Some(PooledStart::Waits) => daemon.queue().release_placement(space, true).await,
-            _ => self.run_pooled(daemon, task, PooledRole::Claimed).await,
-        };
-        if let Err(error) = started {
-            log!("hub: the claimed start of space {space} did not start here: {error:#}");
-            self.unclaim_task(&**daemon, space).await?;
+        match daemon.queue().pooled_start(space).await? {
+            Some(PooledStart::Waits) => {
+                daemon.queue().release_placement(space, true).await?;
+                self.set_step(space, Step::Claimed).await
+            }
+            _ => self.start_claimed(daemon, &task).await,
         }
-        Ok(())
     }
 
-    /// Return the claimed `task` to the pool, as this machine admits no new
-    /// work, holding it waiting until another machine claims it.
-    async fn give_back(&self, daemon: &Arc<dyn Daemon>, task: &PooledTask) -> Result<()> {
-        self.wait_again(daemon, task).await?;
-        log!(
-            "hub: returned the pooled start of space {} to the pool",
-            task.space
-        );
-        self.unclaim_task(&**daemon, &task.space).await
+    /// Run the start of `task`, which this machine claimed, here; a start
+    /// that fails stays claimed, and the next look runs it again.
+    async fn start_claimed(&self, daemon: &Arc<dyn Daemon>, task: &PooledTask) -> Result<()> {
+        self.run_pooled(daemon, task.clone(), PooledRole::Claimed)
+            .await?;
+        self.set_step(&task.space, Step::Claimed).await
     }
 
-    /// Remove what this machine made of `task`, and record it waiting
-    /// again, so the space stays listed with its number until a machine
-    /// claims it.
-    async fn wait_again(&self, daemon: &Arc<dyn Daemon>, task: &PooledTask) -> Result<()> {
+    /// Remove what this machine made of `task`, whose start stands here as
+    /// `start`, and record it waiting again, so the space stays listed with
+    /// its number until a machine claims it. A failure leaves the step for
+    /// the next look to resume.
+    async fn wait_again(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        task: &PooledTask,
+        start: Option<PooledStart>,
+    ) -> Result<()> {
         let space = &task.space;
-        self.retire_waiting(&**daemon, space).await?;
-        if let Err(error) = self
-            .run_pooled(daemon, task.clone(), PooledRole::Waits)
-            .await
-        {
-            log!("hub: could not record the returned start of space {space} again: {error:#}");
+        self.set_step(space, Step::Returning).await?;
+        if start == Some(PooledStart::Waits) {
+            return Ok(());
         }
-        Ok(())
+        self.retire_waiting(&**daemon, space).await?;
+        self.run_pooled(daemon, task.clone(), PooledRole::Waits)
+            .await
     }
 
     /// Remove this machine's record of the pooled start of `space`, whose

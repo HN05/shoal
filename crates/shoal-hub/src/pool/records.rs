@@ -42,7 +42,7 @@ pub(super) fn put(
 /// wrote is left out, as the hub's other kept messages are.
 pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
     let mut statement = tx.prepare(
-        "SELECT holder, pooled_at, claimed_by, claimed_at, task, space_id, withdrawn
+        "SELECT holder, pooled_at, claimed_by, claimed_at, task, space_id, withdrawn, ended
          FROM hub_pool ORDER BY pooled_at, space_id",
     )?;
     let rows = statement.query_map([], entry)?;
@@ -64,6 +64,7 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<ReadEntry> {
     let claimed_at: Option<UnixTime> = row.get(3)?;
     let kept: Json<KeptMessage> = row.get(4)?;
     let (holder, pooled_at, withdrawn) = (row.get(0)?, row.get(1)?, row.get(6)?);
+    let ended = row.get(7)?;
     let read = kept_messages::read::<PooledTask>(kept).map(|task| PoolEntry {
         task,
         holder,
@@ -72,6 +73,7 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<ReadEntry> {
             .zip(claimed_at)
             .map(|(machine, at)| Claim { machine, at }),
         withdrawn,
+        ended,
     });
     Ok((row.get(5)?, read))
 }
@@ -110,18 +112,26 @@ pub(super) fn unclaim(
 ) -> Result<()> {
     tx.execute(
         "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?2, pooled_at=?3
-         WHERE space_id=?1 AND claimed_by=?2",
+         WHERE space_id=?1 AND claimed_by=?2 AND ended=0",
         params![space, machine, now],
     )?;
     Ok(())
 }
 
-/// Take the task of `space` out of the pool for `machine`: its claimer,
-/// or its holder while no machine claims it.
+/// Take the task of `space` out of the pool for `machine`. Its claimer
+/// takes it out when it holds it too or its holder withdrew it; another
+/// claimer marks it ended, for its holder to take out once it retired its
+/// record, so the holder never starts it too. Its holder takes it out
+/// while no machine claims it, or once it ended.
 pub(super) fn unpool(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> Result<()> {
     tx.execute(
-        "DELETE FROM hub_pool WHERE space_id=?1
-            AND (claimed_by=?2 OR (claimed_by IS NULL AND holder=?2))",
+        "DELETE FROM hub_pool WHERE space_id=?1 AND (
+            (claimed_by=?2 AND (holder=?2 OR withdrawn=1))
+            OR (holder=?2 AND (claimed_by IS NULL OR ended=1)))",
+        params![space, machine],
+    )?;
+    tx.execute(
+        "UPDATE hub_pool SET ended=1 WHERE space_id=?1 AND claimed_by=?2",
         params![space, machine],
     )?;
     Ok(())
@@ -145,12 +155,12 @@ pub(super) fn withdraw(tx: &Write<'_>, space: &SpaceId, holder: &MemberId) -> Re
 pub(crate) fn return_claims(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_dark_busy WHERE member_id=?1
-            AND space_id IN (SELECT space_id FROM hub_pool WHERE claimed_by=?1)",
+            AND space_id IN (SELECT space_id FROM hub_pool WHERE claimed_by=?1 AND ended=0)",
         [member],
     )?;
     tx.execute(
         "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?1, pooled_at=?2
-         WHERE claimed_by=?1",
+         WHERE claimed_by=?1 AND ended=0",
         params![member, now],
     )?;
     Ok(())
@@ -160,7 +170,7 @@ pub(crate) fn return_claims(tx: &Write<'_>, member: &MemberId, now: UnixTime) ->
 /// it, which then prepares none of them.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute(
-        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL WHERE claimed_by=?1",
+        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL WHERE claimed_by=?1 AND ended=0",
         [member],
     )?;
     Ok(())

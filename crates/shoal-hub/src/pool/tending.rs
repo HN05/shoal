@@ -8,6 +8,7 @@ use shoal_protocol::hub::pool::{Claimable, PoolEntry};
 use shoal_schedule::{placement::snapshot::Capacity, priority::Priority};
 use tokio::time::Instant;
 
+use super::steps::Step;
 use crate::{daemon::PooledStart, time::UnixTime};
 
 /// What a machine does about one pooled task.
@@ -15,16 +16,23 @@ use crate::{daemon::PooledStart, time::UnixTime};
 pub(super) enum Tending {
     /// Take it out of the pool: its agent started here, or its space went.
     Unpool,
-    /// Return its claim to the pool, holding it waiting here: this machine
-    /// admits no new work, or never recorded the start it claimed, as after
-    /// a crash.
-    Unclaim,
-    /// Remove this machine's record of it, which another machine claimed
-    /// and records again.
-    Retire,
+    /// Let its launch here, which waits for a claim, go at once: this
+    /// machine's own claim of it stands.
+    Release,
+    /// Run the start this machine claimed and never recorded, as after a
+    /// crash.
+    Resume,
+    /// Record that this machine recorded the space of the start it claimed.
+    Recorded,
+    /// Remove what this machine made of it, record it waiting again and
+    /// return the claim: this machine admits no new work.
+    Return,
     /// Remove what this machine made of it and record it waiting again: the
     /// hub returned its claim, as once the machine announced a sleep.
     Rewait,
+    /// Remove this machine's record of it, which another machine claimed
+    /// and records again.
+    Retire,
     /// Keep it in the pool at the priority set on its space here now.
     Reprioritize(Priority),
     /// Tell the hub that this machine, its holder, removed it or cancelled
@@ -36,49 +44,72 @@ pub(super) enum Tending {
     Nothing,
 }
 
-/// What `me` does about `entry`, whose space this machine holds as `here`,
-/// none without it or its removal record, with `priority` set on it, if
-/// any; `admits` says whether it admits new work.
-pub(super) fn tend(
-    entry: &PoolEntry,
-    me: &MemberId,
-    (here, priority): (Option<PooledStart>, Option<Priority>),
-    admits: bool,
-) -> Tending {
+/// What a machine knows of a pooled start: where it stands here, none
+/// without its space, the priority set on its space, if any, and the step
+/// this machine recorded of it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Here {
+    pub start: Option<PooledStart>,
+    pub priority: Option<Priority>,
+    pub step: Option<Step>,
+}
+
+/// What `me`, which `admits` new work or not, does about `entry`.
+pub(super) fn tend(entry: &PoolEntry, me: &MemberId, here: Here, admits: bool) -> Tending {
     let claimer = entry.claim.as_ref().map(|claim| &claim.machine);
     if claimer == Some(me) {
         return claimed(entry, here, admits);
     }
-    let holds = &entry.holder == me;
-    match (claimer, here) {
-        // The holder's record stands in for the start until a claim.
-        (None, None | Some(PooledStart::Started | PooledStart::Removed)) if holds => {
-            Tending::Unpool
-        }
-        (None, Some(PooledStart::Preparing)) if holds => Tending::Rewait,
-        (None, Some(PooledStart::Waits)) if holds => match priority {
-            Some(set) if priority != entry.task.priority => Tending::Reprioritize(set),
-            _ => Tending::Nothing,
-        },
-        (Some(_), Some(PooledStart::Started | PooledStart::Removed))
-            if holds && !entry.withdrawn =>
-        {
-            Tending::Withdraw
-        }
-        (Some(_), Some(PooledStart::Waits | PooledStart::Preparing)) => Tending::Retire,
+    if &entry.holder == me {
+        return held(entry, here);
+    }
+    // A copy of a start another machine holds and claims, as one this
+    // machine gave back before the hub returned the claim.
+    match here.start {
+        Some(PooledStart::Waits | PooledStart::Preparing) => Tending::Retire,
         _ => Tending::Nothing,
     }
 }
 
-/// What the machine that claimed `entry` does about it, by where its start
-/// stands there.
-fn claimed(entry: &PoolEntry, here: Option<PooledStart>, admits: bool) -> Tending {
-    match here {
-        _ if entry.withdrawn => Tending::End,
-        Some(PooledStart::Started | PooledStart::Removed) => Tending::Unpool,
-        None => Tending::Unclaim,
-        Some(_) if !admits => Tending::Unclaim,
-        Some(_) => Tending::Nothing,
+/// What the machine that claimed `entry` does about it.
+fn claimed(entry: &PoolEntry, here: Here, admits: bool) -> Tending {
+    if entry.withdrawn {
+        return Tending::End;
+    }
+    if entry.ended {
+        return Tending::Nothing;
+    }
+    match (here.step, here.start) {
+        (Some(Step::Returning), _) => Tending::Return,
+        (_, Some(PooledStart::Started)) => Tending::Unpool,
+        (_, Some(_)) if !admits => Tending::Return,
+        (_, Some(PooledStart::Waits)) => Tending::Release,
+        // Someone removed the space it recorded.
+        (Some(Step::Claimed), None) => Tending::Unpool,
+        (_, None) => Tending::Resume,
+        (Some(Step::Claimed), Some(PooledStart::Preparing)) => Tending::Nothing,
+        (_, Some(PooledStart::Preparing)) => Tending::Recorded,
+    }
+}
+
+/// What the holder of `entry`, which another machine or none claims, does
+/// about it.
+fn held(entry: &PoolEntry, here: Here) -> Tending {
+    let claimed = entry.claim.is_some();
+    match (claimed, here.step, here.start) {
+        (_, Some(Step::Returning), _) => Tending::Rewait,
+        (false, _, Some(PooledStart::Preparing)) => Tending::Rewait,
+        (false, _, Some(PooledStart::Waits)) => match here.priority {
+            Some(set) if here.priority != entry.task.priority => Tending::Reprioritize(set),
+            _ => Tending::Nothing,
+        },
+        // Removed or cancelled here.
+        (false, _, None | Some(PooledStart::Started)) => Tending::Unpool,
+        (true, _, Some(PooledStart::Waits | PooledStart::Preparing)) => Tending::Retire,
+        (true, Some(Step::Retired), None) if entry.ended => Tending::Unpool,
+        (true, Some(Step::Retired), None) => Tending::Nothing,
+        (true, _, None | Some(PooledStart::Started)) if !entry.withdrawn => Tending::Withdraw,
+        (true, _, _) => Tending::Nothing,
     }
 }
 

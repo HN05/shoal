@@ -464,7 +464,6 @@ impl shoal_hub::daemon::Queue for Manager {
                     Here::Waits => PooledStart::Waits,
                     Here::Preparing => PooledStart::Preparing,
                     Here::Started => PooledStart::Started,
-                    Here::Removed => PooledStart::Removed,
                 }))
         })
     }

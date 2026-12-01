@@ -437,9 +437,6 @@ pub enum PooledStart {
     /// The space is here without its launch: its agent started, or a cancel
     /// took the launch.
     Started,
-    /// The space is gone, and its removal record stays here: someone
-    /// removed it.
-    Removed,
 }
 
 /// Rerunning the CI jobs that machines asleep or shut down cut off.

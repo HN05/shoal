@@ -20,6 +20,7 @@ use shoal_schedule::placement::{
 use crate::{Hub, daemon::Daemon, placement::placed_machines, time::UnixTime};
 
 mod records;
+mod steps;
 mod tending;
 mod worker;
 
@@ -140,6 +141,44 @@ impl Hub {
         })
     }
 
+    /// Record that this machine's part in the pooled start of `space` is at
+    /// `step`.
+    async fn set_step(&self, space: &SpaceId, step: steps::Step) -> Result<()> {
+        let space = space.clone();
+        (self.store)
+            .write(move |tx| steps::set(tx, &space, step))
+            .await
+    }
+
+    /// Forget this machine's part in the pooled start of `space`.
+    async fn forget_step(&self, space: &SpaceId) -> Result<()> {
+        let space = space.clone();
+        self.store.write(move |tx| steps::forget(tx, &space)).await
+    }
+
+    /// The step of this machine's part in the pooled start of `space`.
+    async fn step_of(&self, space: &SpaceId) -> Result<Option<steps::Step>> {
+        let space = space.clone();
+        self.store.read(move |db| steps::of(db, &space)).await
+    }
+
+    /// Forget the steps of the starts no entry of the pool lists any more.
+    async fn forget_unlisted_steps(&self, entries: &[PoolEntry]) -> Result<()> {
+        let listed: HashSet<SpaceId> = (entries.iter())
+            .map(|entry| entry.task.space.clone())
+            .collect();
+        (self.store)
+            .write(move |tx| {
+                for (space, _) in steps::all(tx)? {
+                    if !listed.contains(&space) {
+                        steps::forget(tx, &space)?;
+                    }
+                }
+                Ok(())
+            })
+            .await
+    }
+
     /// As the hub: keep `task` with `holder` as its holder.
     pub(crate) async fn record_pooled(&self, holder: &MemberId, task: PooledTask) -> Result<()> {
         let holder = holder.clone();
@@ -240,11 +279,12 @@ fn claimable(entries: Vec<PoolEntry>, members: &[Member], machine: &MemberId) ->
         .collect()
 }
 
-/// The spaces of `entries` that `machine` claimed, or holds unclaimed.
+/// The spaces of `entries` that `machine` claimed and has yet to start, or
+/// holds unclaimed.
 fn here(entries: Vec<PoolEntry>, machine: &MemberId) -> HashSet<SpaceId> {
     (entries.into_iter())
         .filter(|entry| match &entry.claim {
-            Some(claim) => &claim.machine == machine,
+            Some(claim) => &claim.machine == machine && !entry.ended,
             None => &entry.holder == machine,
         })
         .map(|entry| entry.task.space)

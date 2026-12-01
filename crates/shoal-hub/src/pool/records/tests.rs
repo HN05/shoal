@@ -154,7 +154,7 @@ fn putting_a_claimed_task_again_keeps_its_claim() {
 }
 
 #[test]
-fn the_holder_unpools_only_an_unclaimed_task() {
+fn a_started_claim_stays_until_its_holder_takes_it_out() {
     let mut db = database();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     put(
@@ -165,10 +165,13 @@ fn the_holder_unpools_only_an_unclaimed_task() {
     )
     .unwrap();
     claim(&tx, &space(), &member("server"), UnixTime::from_seconds(30)).unwrap();
+    // The holder takes out no task another machine claims.
     unpool(&tx, &space(), &member("laptop")).unwrap();
-    assert_eq!(entries(&tx).unwrap().len(), 1);
-    // Its claimer started it.
+    assert!(!entries(&tx).unwrap()[0].ended);
+    // Its claimer started it, and the holder has yet to retire its record.
     unpool(&tx, &space(), &member("server")).unwrap();
+    assert!(entries(&tx).unwrap()[0].ended);
+    unpool(&tx, &space(), &member("laptop")).unwrap();
     assert!(entries(&tx).unwrap().is_empty());
 }
 

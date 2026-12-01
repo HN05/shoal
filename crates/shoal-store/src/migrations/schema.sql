@@ -1384,8 +1384,16 @@ CREATE TABLE hub_pool (
     -- Its holder removed it, or cancelled its launch, after another
     -- machine claimed it, which that machine then ends.
     withdrawn INTEGER NOT NULL DEFAULT 0 CHECK(withdrawn IN (0,1)),
+    -- Its claimer started it; the row stays until its holder retires its
+    -- record, so the holder never starts it too.
+    ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN (0,1)),
     task TEXT NOT NULL CHECK (json_valid(task)),
     CHECK ((claimed_by IS NULL) = (claimed_at IS NULL))
+);
+
+CREATE TABLE hub_pool_steps (
+    space_id TEXT PRIMARY KEY,
+    step TEXT NOT NULL CHECK(step IN ('claiming','claimed','returning','retired'))
 );
 
 CREATE TABLE "agent_queue_blockers" (

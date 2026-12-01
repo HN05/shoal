@@ -61,15 +61,6 @@ pub fn all_facts(db: &Connection) -> Result<Vec<SpaceFacts>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Whether this machine keeps a removal record of the space `id`.
-pub fn removal_kept(db: &Connection, id: &SpaceId) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM removed_spaces WHERE space_id=?1)",
-        [id],
-        |row| row.get(0),
-    )?)
-}
-
 /// The facts of the space `id`, while it exists.
 pub fn facts(db: &Connection, id: &SpaceId) -> Result<Option<SpaceFacts>> {
     Ok(db

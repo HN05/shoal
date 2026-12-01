@@ -835,8 +835,11 @@ start the pool has not listed for a minute then goes on here.
 Once the holder's launch is gone, as after `rm` or `queue cancel`, the
 holder takes the task out of the pool. When another machine claimed it
 meanwhile, the holder withdraws it instead, and that machine ends its copy.
-A removal leaves its record here, which tells it from a claim's retirement,
-which keeps none.
+
+Each machine records its step in a pooled start before the step's effect:
+claiming, claimed, returning, or retired once it removed its waiting copy.
+So a crash or a lost answer resumes the step. A retirement thus never reads
+as a removal, even a disposable one that keeps no record.
 
 Machines pull pooled tasks, as CI jobs are
 [claimed](runner.md#placement-delays-a-claim). Every few seconds, a machine
@@ -854,19 +857,20 @@ holder's own claim lets its waiting launch go, and any other machine runs the
 start as the caller's machine would forward it, under the same space ID and
 number, starting the agent once setup is done. That machine's claim of the
 space's ID takes the directory's listing over, and the holder retires its
-waiting record. The claimer takes the task out of the pool once its agent
-starts. The added latency of setup after the claim is accepted: preparing
+waiting record. Once its agent starts, the claimer marks the task ended, and
+the holder takes it out once it retired its copy, so a holder that was away
+meanwhile never starts it too. The added latency of setup after the claim is accepted: preparing
 early and moving a prepared space would cost more.
 
 Until its agent starts, the claimer gives back a start it cannot start: once
 it pauses or its user walks away, it removes what preparation made there,
-records the start waiting again as its holder, and returns the claim. So
-does a claimer that finds no record of a start it claimed, as after a crash
-between the claim and the record. One that a removal record shows someone
-removed leaves the pool. The hub
+records the start waiting again as its holder, and returns the claim. A
+claimer that finds no record of a start it claimed, as after a crash or a
+lost answer, runs it again; one whose recorded space went leaves the pool. The hub
 returns the claims of a machine that announces a sleep or a shutdown itself,
 since that machine keeps its link closed, and the machine records the start
-waiting again once it is back. A returned start keeps its space, number,
+waiting again once it is back. A link that only drops returns none, since
+its machine may still prepare them. A returned start keeps its space, number,
 name, parent and links, and competes like any other. No command unclaims.
 
 A pin lets only one machine claim a task, and a return keeps it. The pool,

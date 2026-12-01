@@ -14,7 +14,8 @@ use shoal_schedule::{
 };
 use tokio::time::Instant;
 
-use super::{Tending, UNLISTED_FOR, has_room, next_claim, tend, unlisted};
+use super::{Here, Tending, UNLISTED_FOR, has_room, next_claim, tend, unlisted};
+use crate::pool::steps::Step;
 use crate::{daemon::PooledStart, time::UnixTime};
 
 fn member(id: &str) -> MemberId {
@@ -55,67 +56,124 @@ fn entry(holder: &str, claimer: Option<&str>) -> PoolEntry {
             at: UnixTime::from_seconds(1),
         }),
         withdrawn: false,
+        ended: false,
+    }
+}
+
+/// What a machine knows of a start that stands here as `start`, at
+/// `step`.
+fn here(start: Option<PooledStart>, step: Option<Step>) -> Here {
+    Here {
+        start,
+        priority: None,
+        step,
     }
 }
 
 #[test]
-fn a_claimer_takes_the_task_out_of_the_pool_once_its_agent_started() {
+fn a_claimer_takes_the_task_out_once_its_agent_started_and_its_holder_then_too() {
     let claimed = entry("laptop", Some("server"));
-    let started = Some(PooledStart::Started);
+    let started = here(Some(PooledStart::Started), Some(Step::Claimed));
     assert_eq!(
-        tend(&claimed, &member("server"), (started, None), true),
+        tend(&claimed, &member("server"), started, true),
         Tending::Unpool
     );
-    let preparing = Some(PooledStart::Preparing);
+    let preparing = here(Some(PooledStart::Preparing), Some(Step::Claimed));
     assert_eq!(
-        tend(&claimed, &member("server"), (preparing, None), true),
+        tend(&claimed, &member("server"), preparing, true),
+        Tending::Nothing
+    );
+    // The holder retires its record, then takes the ended task out.
+    let waits = here(Some(PooledStart::Waits), None);
+    assert_eq!(
+        tend(&claimed, &member("laptop"), waits, true),
+        Tending::Retire
+    );
+    let ended = PoolEntry {
+        ended: true,
+        ..entry("laptop", Some("server"))
+    };
+    let retired = here(None, Some(Step::Retired));
+    assert_eq!(
+        tend(&ended, &member("laptop"), retired, true),
+        Tending::Unpool
+    );
+    assert_eq!(
+        tend(&ended, &member("server"), started, true),
         Tending::Nothing
     );
 }
 
 #[test]
-fn a_claimer_that_admits_no_new_work_returns_the_task() {
+fn a_claimer_resumes_a_claim_it_never_recorded_or_released() {
     let claimed = entry("laptop", Some("server"));
-    let preparing = Some(PooledStart::Preparing);
+    let lost = here(None, Some(Step::Claiming));
     assert_eq!(
-        tend(&claimed, &member("server"), (preparing, None), false),
-        Tending::Unclaim
+        tend(&claimed, &member("server"), lost, true),
+        Tending::Resume
+    );
+    let unrecorded = here(Some(PooledStart::Preparing), Some(Step::Claiming));
+    assert_eq!(
+        tend(&claimed, &member("server"), unrecorded, true),
+        Tending::Recorded
+    );
+    // The holder's own claim whose answer it lost.
+    let own = entry("laptop", Some("laptop"));
+    let waits = here(Some(PooledStart::Waits), Some(Step::Claiming));
+    assert_eq!(tend(&own, &member("laptop"), waits, true), Tending::Release);
+}
+
+#[test]
+fn a_claimer_whose_recorded_space_went_takes_the_task_out() {
+    let claimed = entry("laptop", Some("server"));
+    let removed = here(None, Some(Step::Claimed));
+    assert_eq!(
+        tend(&claimed, &member("server"), removed, true),
+        Tending::Unpool
     );
 }
 
 #[test]
-fn a_machine_records_a_start_waiting_again_once_the_hub_returned_its_claim() {
-    // Its claim went back as it announced a sleep; it now holds the task.
-    let returned = entry("server", None);
-    let preparing = Some(PooledStart::Preparing);
+fn a_claimer_that_admits_no_new_work_returns_the_task_until_it_did() {
+    let claimed = entry("laptop", Some("server"));
+    let preparing = here(Some(PooledStart::Preparing), Some(Step::Claimed));
     assert_eq!(
-        tend(&returned, &member("server"), (preparing, None), true),
+        tend(&claimed, &member("server"), preparing, false),
+        Tending::Return
+    );
+    // A return that failed halfway goes on.
+    let returning = here(None, Some(Step::Returning));
+    assert_eq!(
+        tend(&claimed, &member("server"), returning, true),
+        Tending::Return
+    );
+}
+
+#[test]
+fn a_holder_records_a_start_waiting_again_once_the_hub_returned_its_claim() {
+    let returned = entry("server", None);
+    let preparing = here(Some(PooledStart::Preparing), Some(Step::Claimed));
+    assert_eq!(
+        tend(&returned, &member("server"), preparing, true),
         Tending::Rewait
     );
 }
 
 #[test]
-fn the_holder_keeps_a_waiting_task_at_its_spaces_priority() {
+fn the_holder_keeps_a_waiting_task_at_the_priority_set_on_its_space() {
     let unclaimed = entry("laptop", None);
-    let waits = Some(PooledStart::Waits);
+    let set = Here {
+        priority: Some(Priority::URGENT),
+        ..here(Some(PooledStart::Waits), None)
+    };
     assert_eq!(
-        tend(
-            &unclaimed,
-            &member("laptop"),
-            (waits, Some(Priority::URGENT)),
-            true
-        ),
+        tend(&unclaimed, &member("laptop"), set, true),
         Tending::Reprioritize(Priority::URGENT)
     );
-}
-
-#[test]
-fn the_holder_retires_its_waiting_record_once_another_machine_claims_it() {
-    let claimed = entry("laptop", Some("server"));
-    let waits = Some(PooledStart::Waits);
+    let unset = here(Some(PooledStart::Waits), None);
     assert_eq!(
-        tend(&claimed, &member("laptop"), (waits, None), true),
-        Tending::Retire
+        tend(&unclaimed, &member("laptop"), unset, true),
+        Tending::Nothing
     );
 }
 
@@ -123,18 +181,42 @@ fn the_holder_retires_its_waiting_record_once_another_machine_claims_it() {
 fn the_holder_takes_an_unclaimed_task_out_once_its_space_or_launch_went() {
     let unclaimed = entry("laptop", None);
     assert_eq!(
-        tend(&unclaimed, &member("laptop"), (None, None), true),
+        tend(&unclaimed, &member("laptop"), here(None, None), true),
         Tending::Unpool
-    );
-    let waits = Some(PooledStart::Waits);
-    assert_eq!(
-        tend(&unclaimed, &member("laptop"), (waits, None), true),
-        Tending::Nothing
     );
     // Another machine leaves the holder's task alone.
     assert_eq!(
-        tend(&unclaimed, &member("server"), (None, None), true),
+        tend(&unclaimed, &member("server"), here(None, None), true),
         Tending::Nothing
+    );
+}
+
+#[test]
+fn a_holder_that_removed_a_claimed_start_withdraws_it_and_its_claimer_ends_it() {
+    let claimed = entry("laptop", Some("server"));
+    // A disposable removal leaves no record; the holder never retired it.
+    assert_eq!(
+        tend(&claimed, &member("laptop"), here(None, None), true),
+        Tending::Withdraw
+    );
+    // A retirement is no removal.
+    let retired = here(None, Some(Step::Retired));
+    assert_eq!(
+        tend(&claimed, &member("laptop"), retired, true),
+        Tending::Nothing
+    );
+    let withdrawn = PoolEntry {
+        withdrawn: true,
+        ..claimed
+    };
+    assert_eq!(
+        tend(&withdrawn, &member("laptop"), here(None, None), true),
+        Tending::Nothing
+    );
+    let preparing = here(Some(PooledStart::Preparing), Some(Step::Claimed));
+    assert_eq!(
+        tend(&withdrawn, &member("server"), preparing, true),
+        Tending::End
     );
 }
 
@@ -186,44 +268,6 @@ fn a_claim_waits_out_its_delay_from_when_the_machine_first_saw_it() {
     assert!(next_claim(&tasks, &seen, now).is_none());
     let later = now + Duration::from_secs(15);
     assert!(next_claim(&tasks, &seen, later).is_some());
-}
-
-#[test]
-fn a_claimer_that_never_recorded_its_start_gives_it_back() {
-    let claimed = entry("laptop", Some("server"));
-    assert_eq!(
-        tend(&claimed, &member("server"), (None, None), true),
-        Tending::Unclaim
-    );
-    // One someone removed there leaves the pool.
-    let removed = Some(PooledStart::Removed);
-    assert_eq!(
-        tend(&claimed, &member("server"), (removed, None), true),
-        Tending::Unpool
-    );
-}
-
-#[test]
-fn a_holder_that_removed_a_claimed_start_withdraws_it_and_its_claimer_ends_it() {
-    let claimed = entry("laptop", Some("server"));
-    let removed = Some(PooledStart::Removed);
-    assert_eq!(
-        tend(&claimed, &member("laptop"), (removed, None), true),
-        Tending::Withdraw
-    );
-    let withdrawn = PoolEntry {
-        withdrawn: true,
-        ..claimed
-    };
-    assert_eq!(
-        tend(&withdrawn, &member("laptop"), (removed, None), true),
-        Tending::Nothing
-    );
-    let preparing = Some(PooledStart::Preparing);
-    assert_eq!(
-        tend(&withdrawn, &member("server"), (preparing, None), true),
-        Tending::End
-    );
 }
 
 #[test]
