@@ -218,28 +218,32 @@ impl Claims {
     /// Run `operation` in a write transaction once no claim that conflicts
     /// with `wanted` holds any of its subjects, for a decision that fits in
     /// that one transaction and so needs no claim of its own. The
-    /// transaction reads the claims, and the wait subscribes to their
-    /// releases before each attempt.
-    pub async fn write_unclaimed<T: Send + 'static>(
-        &self,
-        wanted: Wanted,
-        operation: impl Fn(&Write<'_>) -> Result<T> + Send + Sync + 'static,
-    ) -> Result<T> {
+    /// transaction reads the claims, and hands `operation` back when one
+    /// holds them, and the wait subscribes to their releases before each
+    /// attempt.
+    pub async fn write_unclaimed<T, F>(&self, wanted: Wanted, operation: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
+    {
         let (kind, mut waited) = (wanted.kind, Duration::ZERO);
-        let (wanted, operation) = (Arc::new(wanted), Arc::new(operation));
+        let (wanted, mut operation) = (Arc::new(wanted), operation);
         let mut released = self.signals.watch_claims();
         loop {
             released.borrow_and_update();
-            let (unclaimed, operation) = (wanted.clone(), operation.clone());
+            let unclaimed = wanted.clone();
             let written = (self.store)
                 .write(move |tx| match records::conflicts(tx, &unclaimed)? {
-                    true => Ok(None),
-                    false => operation(tx).map(Some),
+                    true => Ok(Err(operation)),
+                    false => operation(tx).map(Ok),
                 })
                 .await?;
-            if let Some(written) = written {
-                count_wait(kind, waited);
-                return Ok(written);
+            match written {
+                Ok(written) => {
+                    count_wait(kind, waited);
+                    return Ok(written);
+                }
+                Err(unwritten) => operation = unwritten,
             }
             #[cfg(any(test, feature = "test-support"))]
             self.refused.notify_one();
