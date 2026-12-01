@@ -256,6 +256,7 @@ fn an_approved_push_replays_its_url_and_keeps_a_missing_ref_missing() {
         destination: "refs/heads/topic".into(),
         commit: Some("abc".into()),
         replaces: Some(String::new()),
+        source: None,
         agent: None,
     };
     assert_eq!(
@@ -276,6 +277,7 @@ fn an_approved_push_replays_its_url_and_keeps_a_missing_ref_missing() {
     let forced = PushSpecification {
         url: None,
         replaces: Some("old".into()),
+        source: None,
         ..push
     };
     let subject = forced.subject();

@@ -508,5 +508,18 @@
     "specification": {
       "action": "shoal cleanup"
     }
+  },
+  {
+    "created_at": 1,
+    "decided_at": null,
+    "lifetime": "workspace",
+    "reason": "keep it for review",
+    "space": "worker",
+    "specification": {
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "destination": "refs/heads/main",
+      "remote": "pr-9",
+      "source": "pr-9"
+    }
   }
 ]

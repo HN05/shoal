@@ -11,6 +11,7 @@ fn push(destination: &str, commit: &str) -> ApprovalRequest {
         destination: destination.into(),
         commit: Some(commit.into()),
         replaces: None,
+        source: None,
         agent: None,
     };
     ApprovalRequest::new(

@@ -94,6 +94,7 @@ impl Fixture {
             destination: destination.into(),
             commit: Some(head.trim().into()),
             replaces: None,
+            source: None,
             agent: None,
         };
         let request = ApprovalRequest::new(

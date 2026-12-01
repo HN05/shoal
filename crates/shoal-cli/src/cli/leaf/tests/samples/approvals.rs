@@ -177,7 +177,7 @@ pub(in crate::cli::leaf::tests) fn requests() -> Result<Vec<ApprovalRequest>> {
         request(
             19,
             "push",
-            json!({"destination": "fix-login", "remote": "origin"}),
+            json!({"destination": "fix-login", "remote": "origin", "source": "fix-login"}),
             json!({}),
         ),
         request(20, "hold/review", json!({"hold": "review"}), json!({})),

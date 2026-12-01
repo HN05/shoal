@@ -306,6 +306,11 @@ binds what it replaces. Approval thus cannot push something its decider did
 not see. A newer push to the same ref outdates the request, and so does a
 moved branch at approval.
 
+A push of the workspace's branch also binds that branch, since a remote's
+push refspec may publish it under another name, as one to a fork PR's head
+does. A renamed branch, or one the workspace gives way to, outdates the
+request, whatever ref it names.
+
 A new PR whose push is held becomes one PR proposal that carries the push,
 whatever `pr_open` says. The PR cannot open first, so one approval pushes and
 opens.

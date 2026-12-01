@@ -137,7 +137,15 @@ impl Links {
         let agent = proposer(daemon, caller)
             .await
             .and_then(|proposer| proposer.agent);
-        let push = PushSpecification { agent, ..push };
+        // Only a push of the branch the workspace has now binds to it.
+        let source = push
+            .source
+            .filter(|source| workspace.branch() == Some(source));
+        let push = PushSpecification {
+            agent,
+            source,
+            ..push
+        };
         Ok(PushOutcome::Proposed(
             self.propose_push(daemon, &workspace, push).await?,
         ))
@@ -378,6 +386,7 @@ pub async fn branch_push(workspace: &Workspace, agent: Option<Agent>) -> Result<
         destination: git::local_ref(&target.branch),
         commit: Some(shoal_daemon_base::workspace_heads::current_head(workspace).await?),
         replaces: None,
+        source: Some(branch.clone()),
         agent,
     })
 }
@@ -429,6 +438,10 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     let Some(branch) = workspace.branch() else {
         return Ok(false);
     };
+    // A push of the branch the workspace had then needs that branch still.
+    if push.source.as_ref().is_some_and(|source| source != branch) {
+        return Ok(false);
+    }
     let pushed = pushed_branch(workspace).await?;
     if let Some(pull) = request.proposed_pull()
         && pull.pull.head != pushed
@@ -437,9 +450,10 @@ async fn push_current(workspace: &Workspace, request: &ApprovalRequest) -> Resul
     }
     // A push of the branch goes under the name its remote maps it to, or
     // under its own when named so explicitly.
-    let of_branch = [&pushed, branch]
-        .map(git::local_ref)
-        .contains(&push.destination);
+    let of_branch = push.source.is_some()
+        || [&pushed, branch]
+            .map(git::local_ref)
+            .contains(&push.destination);
     match &push.commit {
         Some(commit) if of_branch => {
             Ok(shoal_daemon_base::workspace_heads::current_head(workspace).await? == *commit)

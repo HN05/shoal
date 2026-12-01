@@ -223,5 +223,9 @@ fn specifications() -> Vec<serde_json::Value> {
         serde_json::json!({"hold": "review"}),
         serde_json::json!({"action": "shoal config set", "repository": "repo"}),
         serde_json::json!({"action": "shoal cleanup"}),
+        serde_json::json!({
+            "remote": "pr-9", "destination": "refs/heads/main", "commit": commit,
+            "source": "pr-9",
+        }),
     ]
 }

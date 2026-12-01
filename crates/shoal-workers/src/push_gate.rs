@@ -186,6 +186,9 @@ impl Session {
             destination: destination.to_owned(),
             commit,
             replaces,
+            // A local branch the push publishes, which the daemon binds the
+            // request to when it is the workspace's.
+            source: shoal_core::git::strip_local(source).map(Into::into),
             agent: None,
         })
     }

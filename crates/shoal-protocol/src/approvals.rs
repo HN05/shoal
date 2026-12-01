@@ -628,6 +628,11 @@ pub struct PushSpecification {
     /// must not exist; a push without one only fast-forwards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// The workspace's branch the push publishes, when it publishes the
+    /// branch the workspace had at the request, which a change of that
+    /// branch then outdates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<BranchName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::agent::Agent>,
 }

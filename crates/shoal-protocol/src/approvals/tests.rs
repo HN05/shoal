@@ -65,6 +65,7 @@ fn push() -> PushSpecification {
         destination: "refs/heads/topic".into(),
         commit: Some("abc".into()),
         replaces: None,
+        source: None,
         agent: Some(Agent::unchecked("claude".into())),
     }
 }
@@ -163,6 +164,7 @@ fn other_requests_run_no_push() {
 #[test]
 fn a_push_by_another_agent_is_the_same_push() {
     let other = PushSpecification {
+        source: None,
         agent: Some(Agent::unchecked("codex".into())),
         ..push()
     };
@@ -218,6 +220,7 @@ fn a_deletion_of_the_ref_is_another_push() {
 fn a_forced_push_is_another_push_than_a_fast_forward() {
     let forced = PushSpecification {
         replaces: Some("old".into()),
+        source: None,
         ..push()
     };
     assert!(!push().is_same_push(&forced));
@@ -227,6 +230,7 @@ fn a_forced_push_is_another_push_than_a_fast_forward() {
 fn forced_pushes_over_different_commits_are_different_pushes() {
     let forced = |replaces: &str| PushSpecification {
         replaces: Some(replaces.into()),
+        source: None,
         ..push()
     };
     assert!(forced("old").is_same_push(&forced("old")));

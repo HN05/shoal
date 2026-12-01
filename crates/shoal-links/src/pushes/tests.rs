@@ -47,6 +47,7 @@ fn push_to(
         destination: destination.into(),
         commit: Some(git(&repo, &["rev-parse", "HEAD"]).trim().into()),
         replaces: None,
+        source: None,
         agent: None,
     };
     let request = proposal(
@@ -109,5 +110,22 @@ async fn only_a_push_to_the_prs_head_names_the_pr_and_the_forks_url() -> Result<
         "{reason}"
     );
     assert_eq!(reason_for("refs/heads/other").await?, "");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_push_of_the_branch_is_outdated_once_the_workspace_takes_another() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (mut workspace, mut request) = mapped_push(root.path());
+    if let Specification::Push(push) = &mut request.specification {
+        push.source = Some("pr-9".into());
+    }
+    assert!(push_current(&workspace, &request).await?);
+    // shoal branch create fix, then a commit there.
+    git(&workspace.path, &["switch", "-q", "-c", "fix"]);
+    workspace.worktree.head = Head::Branch("fix".into());
+    std::fs::write(workspace.path.join("more"), "more\n")?;
+    commit(&workspace.path, "more");
+    assert!(!push_current(&workspace, &request).await?);
     Ok(())
 }
