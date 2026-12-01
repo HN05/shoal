@@ -7,6 +7,7 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
 use crate::model::Space;
+use crate::refusal::{Reason, Refusal};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -26,7 +27,7 @@ impl Agents {
             self.ensure_no_live_worker(space).await?;
         }
         if asleep || !recovery::agent_records(&self.paths, &space.id)?.is_empty() {
-            bail!(HasStoppedAgent::of(space));
+            bail!(stopped_agent(space));
         }
         Ok(())
     }
@@ -208,25 +209,12 @@ impl std::fmt::Display for HasAgent {
 
 impl std::error::Error for HasAgent {}
 
-/// The refusal of a launch in a space whose stopped or asleep agent it
-/// does not replace, which names how to resume or replace that agent.
-#[derive(Debug)]
-pub struct HasStoppedAgent(String);
-
-impl HasStoppedAgent {
-    /// The refusal of a launch in `space`.
-    fn of(space: &Space) -> Self {
-        let (number, kind) = (space.number, space.kind());
-        Self(format!(
-            "{kind} {number} has a stopped agent; resume it with `shoal resume {number}`, or pass `--replace` to discard it and start a new one"
-        ))
-    }
+/// The refusal of a launch in `space`, whose stopped or asleep agent it
+/// does not replace, naming how to resume or replace that agent.
+fn stopped_agent(space: &Space) -> Refusal {
+    let (number, kind) = (space.number, space.kind());
+    let message = format!(
+        "{kind} {number} has a stopped agent; resume it with `shoal resume {number}`, or pass `--replace` to discard it and start a new one"
+    );
+    Refusal::new(Reason::StoppedAgent, message)
 }
-
-impl std::fmt::Display for HasStoppedAgent {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for HasStoppedAgent {}

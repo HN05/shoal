@@ -1,7 +1,5 @@
 use crate::{
-    model::Space,
-    protocol::operations::QueuedLaunch,
-    queue::worker::{HasAgent, HasStoppedAgent},
+    model::Space, protocol::operations::QueuedLaunch, queue::worker::HasAgent, refusal::Reason,
 };
 use shoal_daemon_base::callers::Caller;
 
@@ -33,7 +31,7 @@ async fn replace(fixture: &Fixture, space: &Space) -> anyhow::Result<()> {
 /// Whether `refused` refuses a worker for the stopped agent it would
 /// replace.
 fn refused_for_stopped_agent(refused: &anyhow::Result<()>) -> bool {
-    (refused.as_ref()).is_err_and(|error| error.is::<HasStoppedAgent>())
+    (refused.as_ref()).is_err_and(|error| Reason::of(error) == Some(Reason::StoppedAgent))
 }
 
 #[tokio::test]
