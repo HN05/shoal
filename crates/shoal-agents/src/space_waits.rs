@@ -14,14 +14,15 @@ impl Agents {
     /// Whether the space `id` waits on something that restores its asleep
     /// agent: a `shoal sleep` timer, a turn retry, an open PR or unfinished
     /// CI run it watches, a thread it opened that waits for its holder, a
-    /// request that waits for a decision, or a space below it, here or on
-    /// another machine, whose agent can still report on its own.
+    /// request that waits for a decision, or a space below it on any machine
+    /// whose agent can still report on its own. Below it on another
+    /// machine, a space whose items' activity reaches its agent counts too.
     pub async fn space_waits(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         if self.wake_timer_set(id).await? || self.waiting_turn_retry(id).await?.is_some() {
             return Ok(true);
         }
         let elsewhere = daemon.elsewhere();
-        if elsewhere.works_below_elsewhere(id).await {
+        if elsewhere.awaits_below_elsewhere(id).await {
             return Ok(true);
         }
         let reached = elsewhere.reached_through_elsewhere(id).await;

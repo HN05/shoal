@@ -1,4 +1,6 @@
 //! The items a space's watches, background polls and views follow.
+use std::collections::HashSet;
+
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use shoal_forge::updates::Snapshot;
@@ -84,6 +86,18 @@ pub fn watches_unfinished_run(db: &rusqlite::Connection, id: &SpaceId) -> Result
         }
     }
     Ok(false)
+}
+
+/// The spaces that watch an open PR or a CI run that has not finished, whose
+/// activity is still to come.
+pub fn awaiting_activity(db: &rusqlite::Connection) -> Result<HashSet<SpaceId>> {
+    let mut awaiting = HashSet::new();
+    for space in shoal_store::spaces::all_facts(db)? {
+        if watches_open_pr(db, &space.id)? || watches_unfinished_run(db, &space.id)? {
+            awaiting.insert(space.id);
+        }
+    }
+    Ok(awaiting)
 }
 
 /// The PRs the workspace watches that no poll has seen merged or closed.

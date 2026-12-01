@@ -750,10 +750,10 @@ pub trait Handovers: Send + Sync {
 /// The spaces of the other machines joined to the hub.
 #[interface]
 pub trait Elsewhere: Send + Sync {
-    /// Whether a space below the space `id` on another machine runs an
-    /// execution or waits to start or restore an agent there, whose reports
-    /// reach `id` through the hub.
-    fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
+    /// Whether a space below the space `id`, reached through another
+    /// machine, sends `id`'s agent reports through the hub: its agent can
+    /// still report on its own, or it passes up its items' activity.
+    fn awaits_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 
     /// This machine's spaces below the space `id` through spaces on other
     /// machines.

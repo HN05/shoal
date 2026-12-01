@@ -23,8 +23,8 @@ use crate::{
     Hub,
     daemon::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Dispatch, Files, GlobalConfig,
-        Messages, OpenItemReads, Packages, Queue, QueueView, Records, Registrations, Saved, Scopes,
-        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
+        Links, Messages, OpenItemReads, Packages, Queue, QueueView, Records, Registrations, Saved,
+        Scopes, Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
     },
 };
 
@@ -132,6 +132,7 @@ pub(crate) struct StandIn {
     queue: Box<dyn Queue>,
     cut_off_jobs: Box<dyn CutOffJobs>,
     coordinators: Box<dyn Coordinators>,
+    links: Box<dyn Links>,
 }
 
 impl Default for StandIn {
@@ -175,6 +176,7 @@ impl StandIn {
             queue: Box::new(Absent),
             cut_off_jobs: Box::new(recorded.clone()),
             coordinators: Box::new(Absent),
+            links: Box::new(Absent),
             recorded,
         }
     }
@@ -387,6 +389,10 @@ impl Daemon for StandIn {
 
     fn coordinators(&self) -> &dyn Coordinators {
         &*self.coordinators
+    }
+
+    fn links(&self) -> &dyn Links {
+        &*self.links
     }
 }
 

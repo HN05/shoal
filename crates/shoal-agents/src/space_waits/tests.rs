@@ -107,9 +107,9 @@ async fn a_space_waits_for_a_space_below_whose_untracked_agent_reports() {
 }
 
 #[tokio::test]
-async fn a_space_waits_for_a_space_below_it_working_on_another_machine() {
+async fn a_space_waits_for_what_reports_to_it_through_another_machine() {
     let (fixture, id) = space().await;
-    (fixture.recorded.working_elsewhere.lock().unwrap()).insert(id.clone());
+    (fixture.recorded.awaiting_elsewhere.lock().unwrap()).insert(id.clone());
     assert!(waits(&fixture, &id).await);
 }
 

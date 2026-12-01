@@ -11,7 +11,7 @@ use shoal_daemon_base::alerts::{AlertKind, NewAlert};
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::open_items::Following;
 use shoal_hub::daemon::{
-    Agents, AlertRecords, Approvals, Apps, Daemon, Dispatch, Files, GlobalConfig, Messages,
+    Agents, AlertRecords, Approvals, Apps, Daemon, Dispatch, Files, GlobalConfig, Links, Messages,
     OpenItemReads, Packages, QueueView, Receiver, Records, Registrations, Saved, Scopes, Settings,
     Signals, SpacePermissions, SpaceRecords, Spaces, Threads,
 };
@@ -121,6 +121,19 @@ impl Daemon for Manager {
 
     fn coordinators(&self) -> &dyn Coordinators {
         self
+    }
+
+    fn links(&self) -> &dyn Links {
+        self
+    }
+}
+
+impl Links for Manager {
+    fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+        Box::pin(
+            self.store
+                .read(shoal_links::wait::followed::awaiting_activity),
+        )
     }
 }
 

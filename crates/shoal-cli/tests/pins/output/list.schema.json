@@ -1675,6 +1675,9 @@
           },
           "type": "array"
         },
+        "awaits_activity": {
+          "type": "boolean"
+        },
         "chat_modes": {
           "items": {
             "$ref": "#/$defs/ChainedMode"

@@ -3,7 +3,7 @@ use shoal_forge::updates::Snapshot;
 use shoal_forge_types::updates::SnapshotState;
 use shoal_refs::CommitId;
 
-use super::{conflict_reported, watches_unfinished_run};
+use super::{awaiting_activity, conflict_reported, watches_unfinished_run};
 use crate::wait::background::save_observation;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
@@ -104,4 +104,26 @@ async fn a_running_run_is_unfinished() {
 #[tokio::test]
 async fn a_failed_run_is_finished() {
     assert!(!unfinished(true, Some(run(SnapshotState::Failed))).await);
+}
+
+#[tokio::test]
+async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
+        .await
+        .unwrap();
+    let awaiting = store
+        .write(move |tx| {
+            for space in ["waiting", "idle"] {
+                shoal_store::test_support::seeds::bare_space(tx, &space.into())?;
+            }
+            tx.execute(
+                "INSERT INTO space_items(space_id,relation,kind,url) VALUES ('waiting','related','ci',?1)",
+                [RUN],
+            )?;
+            awaiting_activity(tx)
+        })
+        .await
+        .unwrap();
+    assert_eq!(awaiting, ["waiting".into()].into());
 }

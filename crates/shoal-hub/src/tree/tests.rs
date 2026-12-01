@@ -44,45 +44,83 @@ fn the_spaces_above_end_on_a_cycle() {
     assert_eq!(chain(spaces, "one").len(), 3);
 }
 
-/// A space `id` below `parent` on `machine`, whose agent can still report
-/// as `works` says.
-fn on(machine: &str, id: &str, parent: Option<&str>, works: bool) -> Listed {
-    serde_json::from_value(json!({
+/// A space `id` below `parent` on `machine`, whose fields `fields` sets.
+fn on(machine: &str, id: &str, parent: Option<&str>, fields: serde_json::Value) -> Listed {
+    let mut listed = json!({
         "machine": machine, "id": id, "number": 1, "name": id, "kind": "chat",
         "status": "working", "parent": parent, "reported_at": 0,
-        "works": works,
-    }))
-    .unwrap()
+    });
+    (listed.as_object_mut().unwrap()).extend(fields.as_object().unwrap().clone());
+    serde_json::from_value(listed).unwrap()
 }
 
-fn works(spaces: Vec<Listed>, root: &str) -> bool {
+fn awaits(spaces: Vec<Listed>, root: &str) -> bool {
     let directory = Directory {
         spaces,
         ..Directory::default()
     };
     let here = MemberId::from("desktop".to_owned());
-    works_below(&directory, &here, &SpaceId::from(root.to_owned()))
+    awaits_below(&directory, &here, &SpaceId::from(root.to_owned()))
 }
 
 #[test]
-fn work_below_elsewhere_counts_a_working_space_at_any_depth() {
+fn a_working_space_below_elsewhere_counts_at_any_depth() {
     let spaces = vec![
-        on("desktop", "root", None, false),
-        on("laptop", "child", Some("root"), false),
-        on("laptop", "grandchild", Some("child"), true),
+        on("desktop", "root", None, json!({})),
+        on("laptop", "child", Some("root"), json!({})),
+        on(
+            "laptop",
+            "grandchild",
+            Some("child"),
+            json!({"works": true}),
+        ),
     ];
-    assert!(works(spaces, "root"));
+    assert!(awaits(spaces, "root"));
 }
 
 #[test]
-fn work_below_elsewhere_leaves_out_idle_spaces_this_machine_and_the_root() {
-    let idle = vec![on("laptop", "child", Some("root"), false)];
-    assert!(!works(idle, "root"));
-    let here = vec![on("desktop", "child", Some("root"), true)];
-    assert!(!works(here, "root"));
-    let aside = vec![
-        on("laptop", "root", None, true),
-        on("laptop", "aside", None, true),
+fn a_space_here_below_a_space_elsewhere_counts() {
+    let spaces = vec![
+        on("laptop", "child", Some("root"), json!({})),
+        on(
+            "desktop",
+            "grandchild",
+            Some("child"),
+            json!({"works": true}),
+        ),
     ];
-    assert!(!works(aside, "root"));
+    assert!(awaits(spaces, "root"));
+}
+
+#[test]
+fn idle_spaces_this_machines_own_tree_and_unrelated_spaces_do_not_count() {
+    let idle = vec![on("laptop", "child", Some("root"), json!({}))];
+    assert!(!awaits(idle, "root"));
+    let here = vec![on("desktop", "child", Some("root"), json!({"works": true}))];
+    assert!(!awaits(here, "root"));
+    let aside = vec![
+        on("laptop", "root", None, json!({"works": true})),
+        on("laptop", "aside", None, json!({"works": true})),
+    ];
+    assert!(!awaits(aside, "root"));
+}
+
+#[test]
+fn awaited_activity_below_elsewhere_counts_while_no_agent_takes_it_first() {
+    let awaiting = json!({"awaits_activity": true});
+    let passed_up = vec![
+        on("laptop", "child", Some("root"), json!({})),
+        on("laptop", "grandchild", Some("child"), awaiting.clone()),
+    ];
+    assert!(awaits(passed_up, "root"));
+    let taken = vec![
+        on("laptop", "child", Some("root"), json!({"agent": true})),
+        on("laptop", "grandchild", Some("child"), awaiting.clone()),
+    ];
+    assert!(!awaits(taken, "root"));
+    let own = json!({"awaits_activity": true, "agent": true});
+    assert!(!awaits(
+        vec![on("laptop", "child", Some("root"), own)],
+        "root"
+    ));
 }

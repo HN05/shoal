@@ -6,8 +6,8 @@ use shoal_ids::space_ids::SpaceId;
 use crate::daemon::Manager;
 
 impl Elsewhere for Manager {
-    fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Box::pin(self.hub.works_below_elsewhere(self, id))
+    fn awaits_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(self.hub.awaits_below_elsewhere(self, id))
     }
 
     fn reached_through_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {

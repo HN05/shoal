@@ -32,6 +32,7 @@ fn around() -> Around {
         saved: HashSet::new(),
         stoppable: HashSet::new(),
         working: HashSet::new(),
+        awaiting: HashSet::new(),
         queued: Vec::new(),
         threads: Vec::new(),
         approvals: Vec::new(),
@@ -125,10 +126,13 @@ fn a_space_reports_whether_its_agent_can_still_report() {
     let (working, saved) = (workspace("working", false), workspace("saved", false));
     let around = Around {
         working: [working.id.clone()].into(),
+        awaiting: [saved.id.clone()].into(),
         ..around()
     };
-    assert!(summary(Space::from(working), None, &around).works);
-    assert!(!summary(Space::from(saved), None, &around).works);
+    let working = summary(Space::from(working), None, &around);
+    assert!(working.works && !working.awaits_activity);
+    let saved = summary(Space::from(saved), None, &around);
+    assert!(!saved.works && saved.awaits_activity);
 }
 
 #[test]

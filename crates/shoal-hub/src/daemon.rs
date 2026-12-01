@@ -46,6 +46,7 @@ pub trait Daemon: Send + Sync {
     fn signals(&self) -> &dyn Signals;
     fn scopes(&self) -> &dyn Scopes;
     fn agents(&self) -> &dyn Agents;
+    fn links(&self) -> &dyn Links;
     fn settings(&self) -> &dyn Settings;
     fn registrations(&self) -> &dyn Registrations;
     fn permissions(&self) -> &dyn SpacePermissions;
@@ -138,6 +139,14 @@ pub trait Agents: Send + Sync {
     /// The spaces here whose agent can still report on its own: it runs,
     /// its execution is recorded, or it waits in the agent queue.
     fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
+}
+
+/// The items the spaces of this machine watch.
+#[interface]
+pub trait Links: Send + Sync {
+    /// The spaces here that watch an open PR or a CI run that has not
+    /// finished, whose activity is still to come.
+    fn awaiting_activity(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
 }
 
 /// The settings of the repositories launches start in.

@@ -118,8 +118,9 @@ pub(crate) struct State {
     pub(crate) asleep_leases: std::sync::atomic::AtomicUsize,
     /// The spaces that watch an open PR.
     pub(crate) open_prs: Mutex<HashSet<SpaceId>>,
-    /// The spaces with a space below them on another machine that works.
-    pub(crate) working_elsewhere: Mutex<HashSet<SpaceId>>,
+    /// The spaces with a space below them, reached through another machine,
+    /// whose reports reach them.
+    pub(crate) awaiting_elsewhere: Mutex<HashSet<SpaceId>>,
     /// The spaces here below each space through spaces on other machines.
     pub(crate) reached_elsewhere: Mutex<HashMap<SpaceId, Vec<SpaceId>>>,
     /// The spaces with a thread that waits for its holder.

@@ -187,7 +187,9 @@ A stop alerts when:
   space waits on a `shoal sleep` timer, a turn retry, an open PR or unfinished
   CI run it watches, a thread it opened that waits for its holder, a request
   that waits for a decision, and a space below it, on any machine of the hub,
-  whose agent runs or waits in the agent queue. The alert says that nothing will restore the agent.
+  whose agent runs or waits in the agent queue. A space below without an
+  agent of its own passes the activity of what it watches up, which counts
+  too. The alert says that nothing will restore the agent.
 - protection stopped the agent in a turn, for memory, CPU or disk space.
 - the agent has no automatic restore, such as when the store could not record
   its stop.

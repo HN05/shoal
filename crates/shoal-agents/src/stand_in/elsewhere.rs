@@ -1,5 +1,6 @@
 //! The other machines' spaces: those a test names have a space below them
-//! that works on another machine, or spaces here below them through one.
+//! that reports to them through another machine, or spaces here below them
+//! through one.
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 
@@ -7,9 +8,9 @@ use super::Recorded;
 use crate::daemon::Elsewhere;
 
 impl Elsewhere for Recorded {
-    fn works_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        let works = self.working_elsewhere.lock().unwrap().contains(id);
-        Box::pin(async move { works })
+    fn awaits_below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        let awaits = self.awaiting_elsewhere.lock().unwrap().contains(id);
+        Box::pin(async move { awaits })
     }
 
     fn reached_through_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {

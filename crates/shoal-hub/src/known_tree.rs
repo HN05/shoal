@@ -144,6 +144,7 @@ fn listed(space: KnownSpace) -> Listed {
             running: None,
             stoppable: false,
             works: false,
+            awaits_activity: false,
             resumable: None,
             permissions: None,
             chat_modes: Vec::new(),

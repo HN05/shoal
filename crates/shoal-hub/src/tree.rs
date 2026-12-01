@@ -82,13 +82,14 @@ impl Hub {
         }
     }
 
-    /// Whether a space below the space `root` on another machine has an
-    /// agent that can still report on its own, which reaches `root` through
-    /// the hub. While the hub cannot be asked, the tree this machine last
-    /// learned decides, which keeps no agents.
-    pub async fn works_below_elsewhere(&self, daemon: &dyn Daemon, root: &SpaceId) -> bool {
+    /// Whether a space below the space `root`, reached through another
+    /// machine, sends `root`'s agent reports through the hub: its agent can
+    /// still report on its own, or it watches items whose activity it passes
+    /// up to that agent. While the hub cannot be asked, the tree this machine
+    /// last learned decides, which keeps neither.
+    pub async fn awaits_below_elsewhere(&self, daemon: &dyn Daemon, root: &SpaceId) -> bool {
         match self.directory_or_known(daemon).await {
-            Ok(Some((machine, directory))) => works_below(&directory, &machine, root),
+            Ok(Some((machine, directory))) => awaits_below(&directory, &machine, root),
             Ok(None) => false,
             Err(error) => {
                 log!("hub: could not read the work below {root} elsewhere: {error:#}");
@@ -441,12 +442,27 @@ pub(super) fn reaches_in(directory: &Directory, root: &SpaceId, id: &SpaceId) ->
     chain_from(directory, id.clone()).contains(root)
 }
 
-/// Whether `directory` lists a space below `root` on a machine other than
-/// `here` whose agent can still report on its own.
-fn works_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool {
-    (directory.spaces.iter())
-        .filter(|listed| &listed.machine != here && listed.space.works)
-        .any(|listed| chain_from(directory, listed.space.id.clone())[1..].contains(root))
+/// Whether `directory` lists a space below `root`, on a machine other than
+/// `here` or below one, whose agent can still report on its own, or that
+/// awaits its items' activity and passes it up to `root`'s agent, since
+/// neither it nor a space between them has an agent. This machine's own tree
+/// decides the rest.
+fn awaits_below(directory: &Directory, here: &MemberId, root: &SpaceId) -> bool {
+    let listed: HashMap<&SpaceId, &Listed> = (directory.spaces.iter())
+        .map(|listed| (&listed.space.id, listed))
+        .collect();
+    directory.spaces.iter().any(|below| {
+        let chain = chain_from(directory, below.space.id.clone());
+        let Some(at) = chain.iter().position(|id| id == root).filter(|at| *at > 0) else {
+            return false;
+        };
+        let between: Vec<&Listed> = (chain[1..at].iter())
+            .filter_map(|id| listed.get(id).copied())
+            .collect();
+        let crosses = &below.machine != here || between.iter().any(|up| &up.machine != here);
+        let passes_up = !below.space.agent && between.iter().all(|up| !up.space.agent);
+        crosses && (below.space.works || (below.space.awaits_activity && passes_up))
+    })
 }
 
 /// `first` and the spaces above it in `directory`, nearest first.
