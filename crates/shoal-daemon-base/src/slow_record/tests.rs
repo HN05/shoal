@@ -151,3 +151,42 @@ fn a_reader_reads_back_only_as_far_as_since() {
     let subjects: Vec<_> = read.iter().map(|unit| unit.subject.as_str()).collect();
     assert_eq!(subjects, ["4", "3"]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_unit_nothing_attributed_acts_for_its_owner() {
+    let owner: Owner = Box::pin(async { Some(SpaceId::from("owner")) });
+    let unit = Unit::new(UnitKind::Request, "owned").owned_by(owner);
+
+    timed(unit, &None, sleep(millis(200))).await;
+
+    let spaces: Vec<_> = kept("owned").into_iter().map(|unit| unit.space).collect();
+    assert_eq!(spaces, [Some(SpaceId::from("owner"))]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_unit_within_the_threshold_never_reads_its_owner() {
+    let owner: Owner = Box::pin(async { panic!("a quick unit reads no owner") });
+    let unit = Unit::new(UnitKind::Request, "quick owned").owned_by(owner);
+
+    timed(unit, &None, sleep(THRESHOLD)).await;
+
+    assert_eq!(kept("quick owned"), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_unit_attributed_while_it_ran_keeps_that_space_over_its_owner() {
+    let owner: Owner = Box::pin(async { panic!("an attributed unit reads no owner") });
+    let unit = Unit::new(UnitKind::Request, "attributed").owned_by(owner);
+    let work = async {
+        acts_for(SpaceId::from("named"));
+        sleep(millis(200)).await;
+    };
+
+    timed(unit, &None, work).await;
+
+    let spaces: Vec<_> = kept("attributed")
+        .into_iter()
+        .map(|unit| unit.space)
+        .collect();
+    assert_eq!(spaces, [Some(SpaceId::from("named"))]);
+}

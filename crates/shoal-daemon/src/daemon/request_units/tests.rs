@@ -1,6 +1,6 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
-use shoal_daemon_base::slow_record::Counted;
+use shoal_daemon_base::slow_record::{self, Counted};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::routing::{Vouched, VouchedSpace};
@@ -10,7 +10,7 @@ use shoal_schedule::priority::Priority;
 
 use super::*;
 use crate::daemon::test_daemon::TestDaemon;
-use crate::protocol::{AgentMethod, DaemonMethod};
+use crate::protocol::{AgentMethod, DaemonMethod, Exit, ExitRequest, ExitWhen};
 
 fn progress_of(space: SpaceSelector) -> Operation {
     Operation::Agent(AgentMethod::Progress { space })
@@ -65,22 +65,28 @@ fn an_executions_connection_is_no_unit_of_its_own() {
     assert!(of(&check, "check_merge").is_some());
 }
 
-/// The space a slow refusal of a request from `token`, kept as `subject`,
-/// acts for.
-async fn refused_from(manager: &Manager, token: &ScopeToken, subject: &str) -> Option<SpaceId> {
-    let operation = Operation::Daemon(DaemonMethod::Status);
-    // Its steps take it past the threshold without a clock.
-    let unit = Unit::new(UnitKind::Request, subject).counting(Counted::OwnSteps);
-    let refused = async {
+/// The space the slow request `method` from `token`, kept as `subject`,
+/// acts for when its handler attributes it to nothing, as a refusal before
+/// its caller is known does.
+async fn kept_from(
+    manager: &Arc<Manager>,
+    method: impl Into<Method>,
+    token: &ScopeToken,
+    subject: &str,
+) -> Option<SpaceId> {
+    let request = Request::new(method);
+    let unit = of(&request, subject).expect("a request is a unit");
+    // Counted by its steps, which take it past the threshold without a clock.
+    let unit = owned(unit.counting(Counted::OwnSteps), Some(token), manager);
+    let slow = async {
         profile::step(Kind::StoreRun, Duration::from_secs(1), || {
             Source::Named("read")
         });
-        attribute_refused(manager, &operation, Some(token)).await;
     };
-    slow_record::timed(unit, &None, refused).await;
+    slow_record::timed(unit, &None, slow).await;
     let kept = (slow_record::record().newest_first().into_iter())
         .find(|unit| unit.subject == subject)
-        .expect("the refusal is kept");
+        .expect("the request is kept");
     kept.space
 }
 
@@ -91,7 +97,8 @@ async fn a_refused_scoped_request_acts_for_its_callers_space() {
     let selector = SpaceSelector::id(&workspace.id);
     let token = daemon.manager.spaces.issue_scope(&selector).await.unwrap();
 
-    let space = refused_from(&daemon.manager, &token, "refused here").await;
+    let status = Operation::Daemon(DaemonMethod::Status);
+    let space = kept_from(&daemon.manager, status, &token, "refused here").await;
 
     assert_eq!(space, Some(workspace.id.clone()));
 }
@@ -111,7 +118,24 @@ async fn a_refused_forwarded_request_acts_for_its_vouched_callers_space() {
     });
     let held = daemon.manager.hub.hold_vouch(vouched);
 
-    let refused = refused_from(&daemon.manager, &held.token, "refused forwarded").await;
+    let status = Operation::Daemon(DaemonMethod::Status);
+    let refused = kept_from(&daemon.manager, status, &held.token, "refused forwarded").await;
 
     assert_eq!(refused, Some(space));
+}
+
+#[tokio::test]
+async fn a_daemon_exit_acts_for_its_scoped_callers_space() {
+    let daemon = TestDaemon::start().await;
+    let workspace = daemon.workspace("exiting").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let token = daemon.manager.spaces.issue_scope(&selector).await.unwrap();
+    let exit = ExitRequest {
+        exit: Exit::Restart,
+        when: ExitWhen::Idle,
+    };
+
+    let space = kept_from(&daemon.manager, Method::Exit(exit), &token, "exit").await;
+
+    assert_eq!(space, Some(workspace.id.clone()));
 }

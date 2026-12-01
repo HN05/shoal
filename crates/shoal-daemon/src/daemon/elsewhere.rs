@@ -4,7 +4,6 @@
 //! is never forwarded again.
 
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
 use shoal_protocol::{
     protocol::{self, Body, Forwarding, Operation, Response, Target},
     scope_tokens::ScopeToken,
@@ -59,10 +58,6 @@ pub(super) async fn route(
     let Ok(Some(caller)) = scoped_caller(manager, routing.scope).await else {
         return Routed::Here;
     };
-    // Its answer comes from another machine, before this one attributes it.
-    if let Some(space) = super::request_units::acted_for(operation, caller.as_ref()) {
-        slow_record::acts_for(space);
-    }
     match ask_elsewhere(manager, routing, &space, caller.as_ref()).await {
         Some(answered) => Routed::Elsewhere(answered),
         None => Routed::NoMachine,

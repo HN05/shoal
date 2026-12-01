@@ -18,7 +18,7 @@ use tokio::time::Instant;
 use crate::log;
 use log_lines::LogLimit;
 
-pub use units::{Counted, Unit, acts_for, pass, timed};
+pub use units::{Counted, Owner, Unit, acts_for, pass, timed};
 
 mod log_lines;
 mod units;

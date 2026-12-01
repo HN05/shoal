@@ -620,7 +620,8 @@ async fn serve_request(
 ) -> Result<()> {
     let name = request.method.name();
     let span = request_span(&request, &name);
-    let unit = request_units::of(&request, &name);
+    let unit = (request_units::of(&request, &name))
+        .map(|unit| request_units::owned(unit, request.scope.as_ref(), &server.manager));
     let answered = answer_request(stream, server, request, &name, operation_guard);
     match unit {
         Some(unit) => slow_record::timed(unit, &span, answered).await,
@@ -713,7 +714,6 @@ async fn answer_request(
     let caller = match scope::authorize(&server.manager, scope, &mut operation).await {
         Ok(caller) => caller,
         Err(error) => {
-            request_units::attribute_refused(&server.manager, &operation, scope).await;
             let failed = elsewhere::Failed {
                 error: &error,
                 refused: answer::refusal(&error),

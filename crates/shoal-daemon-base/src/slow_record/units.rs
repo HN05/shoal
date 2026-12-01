@@ -2,10 +2,11 @@
 //! the slow ones in the daemon's record.
 use std::cell::RefCell;
 
+use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     profile::{self, Span},
-    slow_units::UnitKind,
+    slow_units::{THRESHOLD, UnitKind},
 };
 use tokio::time::Instant;
 
@@ -23,7 +24,13 @@ pub struct Unit {
     pub counted: Counted,
     /// The space it acts for, when known before it runs.
     pub space: Option<SpaceId>,
+    /// Who it acts for when nothing names its space, such as its scoped
+    /// caller, read only once it was slow.
+    pub owner: Option<Owner>,
 }
+
+/// The lookup of the space a unit acts for when nothing named it.
+pub type Owner = BoxFuture<'static, Option<SpaceId>>;
 
 /// Which time of a unit counts toward the threshold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +49,7 @@ impl Unit {
             subject: subject.into(),
             counted: Counted::Elapsed,
             space: None,
+            owner: None,
         }
     }
 
@@ -57,11 +65,18 @@ impl Unit {
     pub fn acting_for(self, space: Option<SpaceId>) -> Self {
         Self { space, ..self }
     }
+
+    pub fn owned_by(self, owner: Owner) -> Self {
+        Self {
+            owner: Some(owner),
+            ..self
+        }
+    }
 }
 
 /// Do `work` as `unit`, the work of `span`, and keep it in the daemon's
 /// record when it is slow.
-pub async fn timed<F: Future>(unit: Unit, span: &Option<Span>, work: F) -> F::Output {
+pub async fn timed<F: Future>(mut unit: Unit, span: &Option<Span>, work: F) -> F::Output {
     let started = Instant::now();
     let acting = RefCell::new(unit.space.clone());
     // Boxed, so a unit holds a pointer instead of its work's state: units
@@ -76,6 +91,10 @@ pub async fn timed<F: Future>(unit: Unit, span: &Option<Span>, work: F) -> F::Ou
     let total = match unit.counted {
         Counted::Elapsed => started.elapsed(),
         Counted::OwnSteps => tally.own_work(),
+    };
+    let space = match (space, unit.owner.take()) {
+        (None, Some(owner)) if total > THRESHOLD => owner.await,
+        (space, _) => space,
     };
     RECORD.finish(unit, space, total, &tally);
     output
