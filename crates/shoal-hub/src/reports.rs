@@ -89,15 +89,20 @@ impl Hub {
         // Apart, so a registration read before its checkout had an origin
         // keeps no space's summary from naming it.
         let (mut origins, mut registered_origins) = Default::default();
-        let mut sent = comparable(self.space_summaries(daemon, &mut origins).await?)?;
-        let mut held = self.held().await?;
-        let mut registered = (self.registrations(daemon, &mut registered_origins)).await?;
-        let whole = sent.values().map(|(summary, _)| summary.clone()).collect();
-        let mut medians = None;
-        let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
-        let holds = (held.clone(), Some(registered.clone()));
-        self.report(daemon, sink, report, holds).await?;
-        self.reported.0.send_replace(sent.keys().cloned().collect());
+        let first = async {
+            let sent = comparable(self.space_summaries(daemon, &mut origins).await?)?;
+            let held = self.held().await?;
+            let registered = (self.registrations(daemon, &mut registered_origins)).await?;
+            let whole = sent.values().map(|(summary, _)| summary.clone()).collect();
+            let mut medians = None;
+            let report = (Report::Whole(whole), unsent(&mut measured, &mut medians));
+            let holds = (held.clone(), Some(registered.clone()));
+            self.report(daemon, sink, report, holds).await?;
+            self.reported.0.send_replace(sent.keys().cloned().collect());
+            anyhow::Ok((sent, held, registered, medians))
+        };
+        let (mut sent, mut held, mut registered, mut medians) =
+            slow_record::pass("hub report", first).await?;
         // Counted from the last report, so changes that report nothing do
         // not put the next one off.
         let mut reported = Instant::now();

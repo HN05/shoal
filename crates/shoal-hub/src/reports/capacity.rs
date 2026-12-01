@@ -1,6 +1,7 @@
 //! What a machine's reports carry of its capacity and runs. The machine
 //! measures them beside its reports, so a report never waits for a
 //! measurement.
+use shoal_daemon_base::slow_record;
 use std::{collections::BTreeMap, convert::Infallible, time::Duration};
 
 use anyhow::Result;
@@ -60,7 +61,8 @@ impl Hub {
     ) -> Infallible {
         let mut origins = Origins::default();
         loop {
-            let measurement = self.measure(daemon, &mut origins).await;
+            let measuring = self.measure(daemon, &mut origins);
+            let measurement = slow_record::pass("hub capacity", measuring).await;
             measured.send_if_modified(|current| current.take(measurement));
             tokio::select! {
                 () = tokio::time::sleep(MEASURE_EVERY) => {}

@@ -35,11 +35,12 @@ impl Hub {
     pub(crate) async fn report_alerts(&self, daemon: &dyn Daemon, sink: &Sink<'_>) -> Result<()> {
         // Watch before reading, so a change in between still reports.
         let mut stored = self.store.watch_changes();
-        let current = self.reported_alerts(daemon).await?;
-        let users = UsersAlerts::Whole(current.users.values().cloned().collect());
-        let mut sent = self
-            .report_alerts_once(daemon, sink, current, users)
-            .await?;
+        let first = async {
+            let current = self.reported_alerts(daemon).await?;
+            let users = UsersAlerts::Whole(current.users.values().cloned().collect());
+            self.report_alerts_once(daemon, sink, current, users).await
+        };
+        let mut sent = slow_record::pass("hub alert report", first).await?;
         let mut reported = Instant::now();
         loop {
             tokio::select! {
