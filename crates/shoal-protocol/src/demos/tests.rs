@@ -113,3 +113,57 @@ fn a_listed_simulator_demo_keeps_its_viewer_and_its_command_apart() {
     assert_eq!(viewer.tool, "serve-sim");
     assert_eq!(viewer.url.as_deref(), Some("http://localhost:49400"));
 }
+
+/// A running demo of `preset` that its machine serves on port 3000, with
+/// a simulator demo's viewer there on 49400.
+fn running_elsewhere(preset: Preset) -> Running {
+    let launch = Launch {
+        id: "launch".into(),
+        name: "site".into(),
+        preset: Some(preset),
+        open: None,
+        scheme: (preset == Preset::Web).then_some(Scheme::Https),
+        viewer_command: (preset == Preset::Simulator).then(|| vec!["serve-sim".into()]),
+        environment: BTreeMap::from([(PORT.to_owned(), "3000".to_owned())]),
+        origin: crate::sessions::Origin::created(crate::sessions::HostName::Zmx, "site".into()),
+    };
+    Running {
+        workspace_id: "workspace".into(),
+        workspace: "tried".into(),
+        execution_id: "execution".into(),
+        started_at: crate::time::UnixTime::from_seconds(0),
+        has_run: true,
+        kind: launch.kind(),
+        url: launch.url(),
+        viewer: launch.viewer(Some(49400)),
+        launch,
+        machine: None,
+    }
+}
+
+#[test]
+fn a_forwarded_web_demo_opens_at_the_local_port_with_its_scheme() {
+    let demo = running_elsewhere(Preset::Web);
+    assert_eq!(
+        demo.forwarded_location(4100).as_deref(),
+        Some("https://localhost:4100")
+    );
+}
+
+#[test]
+fn a_forwarded_server_demo_is_reached_at_the_local_address() {
+    let demo = running_elsewhere(Preset::Server);
+    assert_eq!(
+        demo.forwarded_location(4100).as_deref(),
+        Some("localhost:4100")
+    );
+}
+
+#[test]
+fn a_forwarded_simulator_demo_opens_its_viewer_at_the_local_port() {
+    let demo = running_elsewhere(Preset::Simulator);
+    assert_eq!(
+        demo.forwarded_location(4100).as_deref(),
+        Some("http://localhost:4100")
+    );
+}

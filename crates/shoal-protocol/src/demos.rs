@@ -214,6 +214,20 @@ impl Launch {
     }
 }
 
+impl Running {
+    /// Where the user reaches the demo once it is forwarded to `port` of
+    /// their own machine: a simulator demo's viewer, else the demo's
+    /// location with that port.
+    pub fn forwarded_location(&self, port: u16) -> Option<String> {
+        if self.kind == Kind::Simulator {
+            return self.launch.viewer(Some(port))?.url;
+        }
+        let mut launch = self.launch.clone();
+        launch.environment.insert(PORT.to_owned(), port.to_string());
+        launch.location()
+    }
+}
+
 /// How far a launch the starting CLI waits on got.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
