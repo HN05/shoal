@@ -12,6 +12,8 @@ use crate::schema::{Schema, migrate::migrate};
 
 pub mod generated;
 pub mod samples;
+#[cfg(feature = "test-support")]
+pub mod writes;
 
 /// The schema [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE) wrote, which
 /// every migration starts from.

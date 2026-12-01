@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 # Fixtures for the tests of crates over the store.
-test-support = ["shoal-core/test-support", "shoal-protocol/test-support"]
+test-support = ["shoal-core/test-support", "shoal-protocol/test-support", "rusqlite/hooks"]
 
 [dependencies]
 anyhow.workspace = true

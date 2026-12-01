@@ -48,6 +48,21 @@ pub fn check(schema: &'static Schema) -> Result<()> {
     Ok(())
 }
 
+/// Check that a new database with `schemas`, which start with core, takes
+/// all that their migrations make from the floor, the tables core handed
+/// over included.
+pub fn check_together(schemas: &[&'static Schema]) -> Result<()> {
+    let mut migrated = at_floor()?;
+    migrate(&mut migrated, schemas)?;
+    let created = created(schemas)?;
+    ensure!(
+        contents(&created, |_| true)? == contents(&migrated, |_| true)?,
+        "a new database with every schema differs from one their migrations make: \
+         a table core handed over needs the schema that owns it"
+    );
+    Ok(())
+}
+
 /// The command that writes the generated schema of `schema` anew.
 fn command(schema: &Schema) -> String {
     let package = schema.package.rsplit('/').next().unwrap_or(schema.package);

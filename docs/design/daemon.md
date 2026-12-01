@@ -377,7 +377,8 @@ a schema of its own.
 
 A table references only tables of its own schema and of core. A migration
 writes only its own schema's tables, and reads core as core's migrations
-left it.
+left it. Tests in `shoal-daemon` over every schema refuse a reference or a
+write across schemas.
 
 The daemon passes the store every schema. A subsystem's tests open a store
 with core and their own, and run the checks of `shoal-store`'s
