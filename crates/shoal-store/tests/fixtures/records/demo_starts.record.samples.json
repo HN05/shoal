@@ -1,5 +1,6 @@
 [
   {
+    "changed_at": 1795721037,
     "command": [
       "npm",
       "run",
@@ -22,6 +23,7 @@
     "tells": "agent-space"
   },
   {
+    "changed_at": 1795721037,
     "command": [
       "./run"
     ],
@@ -35,6 +37,7 @@
     ]
   },
   {
+    "changed_at": 1,
     "command": [
       "./serve"
     ],
@@ -42,6 +45,7 @@
     "scheme": "http"
   },
   {
+    "changed_at": 1,
     "command": [
       "cargo",
       "run"

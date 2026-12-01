@@ -1034,7 +1034,6 @@ CREATE TABLE demo_starts (
     name TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('placing','running','failed')),
     error TEXT CHECK((state = 'failed') = (error IS NOT NULL)),
-    changed_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 

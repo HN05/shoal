@@ -17,10 +17,17 @@
     },
     "SpaceId": {
       "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "changed_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
     "command": {
       "items": {
         "type": "string"
@@ -89,6 +96,7 @@
     }
   },
   "required": [
+    "changed_at",
     "command"
   ],
   "title": "StoredStart",

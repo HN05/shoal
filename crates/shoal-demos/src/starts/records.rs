@@ -81,10 +81,11 @@ pub(crate) struct Placed {
     pub tells: Option<SpaceId>,
 }
 
-/// What a start's row keeps as JSON of what it places: each part no column
-/// holds.
+/// What a start's row keeps as JSON: when it entered its state, and each
+/// part of what it places that no column holds.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct StoredStart {
+    changed_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     preset: Option<Preset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -103,7 +104,7 @@ struct StoredStart {
 }
 
 impl StoredStart {
-    fn of(placed: &Placed) -> Self {
+    fn of(placed: &Placed, changed_at: UnixTime) -> Self {
         let Unplaced {
             id: _,
             name: _,
@@ -114,6 +115,7 @@ impl StoredStart {
             environment,
         } = placed.demo.clone();
         Self {
+            changed_at,
             preset,
             open,
             scheme,
@@ -128,6 +130,7 @@ impl StoredStart {
     /// What the start of `launch`, of the demo `name`, places.
     fn placed(self, launch: String, name: String) -> Placed {
         let Self {
+            changed_at: _,
             preset,
             open,
             scheme,
@@ -158,16 +161,15 @@ impl StoredStart {
 /// which a start of the same launch recorded before keeps it from.
 pub(crate) fn begin(tx: &Write<'_>, start: &Start) -> Result<bool> {
     let added = tx.execute(
-        "INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,changed_at,record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(launch_id) DO NOTHING",
+        "INSERT INTO demo_starts(launch_id,workspace_id,name,state,error,record)
+         VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(launch_id) DO NOTHING",
         params![
             start.launch,
             start.workspace,
             start.name,
             start.state.step(),
             error(&start.state),
-            start.changed_at,
-            Json::<StartRecord>::new(StoredStart::of(&start.placed)),
+            record(start),
         ],
     )?;
     Ok(added == 1)
@@ -189,11 +191,21 @@ pub(crate) fn transition(
     if moved != Transition::Moved {
         return Ok(false);
     }
-    tx.execute(
-        "UPDATE demo_starts SET changed_at=?2 WHERE launch_id=?1",
-        params![launch, now],
-    )?;
+    if let Some(start) = find(tx, launch)? {
+        let moved = Start {
+            changed_at: now,
+            ..start
+        };
+        tx.execute(
+            "UPDATE demo_starts SET record=?2 WHERE launch_id=?1",
+            params![launch, record(&moved)],
+        )?;
+    }
     Ok(true)
+}
+
+fn record(start: &Start) -> Json<StartRecord> {
+    Json::new(StoredStart::of(&start.placed, start.changed_at))
 }
 
 /// The error a start in `state` keeps.
@@ -214,7 +226,7 @@ pub(crate) fn find(db: &Connection, launch: &str) -> Result<Option<Start>> {
 
 /// The starts that claim their demo's name, which the driver moves on.
 pub(crate) fn claiming(db: &Connection) -> Result<Vec<Start>> {
-    let mut statement = db.prepare(&format!("{SELECT} WHERE state=?1 ORDER BY changed_at"))?;
+    let mut statement = db.prepare(&format!("{SELECT} WHERE state=?1"))?;
     let starts = statement.query_map([Step::Placing], start)?;
     Ok(starts.collect::<rusqlite::Result<_>>()?)
 }
@@ -233,15 +245,21 @@ pub(crate) fn claim(db: &Connection, workspace: &SpaceId, name: &str) -> Result<
 
 /// Forget the starts that ran or failed before `before`.
 pub(crate) fn forget_ended(tx: &Write<'_>, before: UnixTime) -> Result<()> {
-    tx.execute(
-        "DELETE FROM demo_starts WHERE state IN (?1,?2) AND changed_at<?3",
-        params![Step::Running, Step::Failed, before],
-    )?;
+    let ended: Vec<Start> = {
+        let mut statement = tx.prepare(&format!("{SELECT} WHERE state IN (?1,?2)"))?;
+        let starts = statement.query_map(params![Step::Running, Step::Failed], start)?;
+        starts.collect::<rusqlite::Result<_>>()?
+    };
+    for start in ended.iter().filter(|start| start.changed_at < before) {
+        tx.execute(
+            "DELETE FROM demo_starts WHERE launch_id=?1",
+            [&start.launch],
+        )?;
+    }
     Ok(())
 }
 
-const SELECT: &str =
-    "SELECT launch_id,workspace_id,name,state,error,changed_at,record FROM demo_starts";
+const SELECT: &str = "SELECT launch_id,workspace_id,name,state,error,record FROM demo_starts";
 
 fn start(row: &Row<'_>) -> rusqlite::Result<Start> {
     let launch: String = row.get("launch_id")?;
@@ -251,14 +269,14 @@ fn start(row: &Row<'_>) -> rusqlite::Result<Start> {
         Step::Running => State::Running,
         Step::Failed => State::Failed(row.get("error")?),
     };
-    let stored: Json<StartRecord> = row.get("record")?;
+    let stored = row.get::<_, Json<StartRecord>>("record")?.into_inner();
     Ok(Start {
-        placed: stored.into_inner().placed(launch.clone(), name.clone()),
+        changed_at: stored.changed_at,
+        placed: stored.placed(launch.clone(), name.clone()),
         launch,
         workspace: row.get("workspace_id")?,
         name,
         state,
-        changed_at: row.get("changed_at")?,
     })
 }
 

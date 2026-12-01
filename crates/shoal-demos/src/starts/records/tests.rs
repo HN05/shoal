@@ -8,16 +8,18 @@ use super::*;
 pub(super) fn starts() -> Vec<StoredStart> {
     let starts = serde_json::json!([
         {
+            "changed_at": 1795721037,
             "preset": "web", "open": ["sh", "-c", "open $PORT"], "scheme": "https",
             "environment": {"PORT": "49200"}, "command": ["npm", "run", "dev"],
             "env": {"SHOAL_ORIGIN": "null", "SHOAL_OUTPUT": "text"}, "tells": "agent-space",
         },
         {
+            "changed_at": 1795721037,
             "preset": "simulator", "viewer_command": ["serve-sim", "{udid}"],
             "environment": {"SHOAL_SIM_UDID": "UDID-1"}, "command": ["./run"],
         },
-        {"preset": "server", "scheme": "http", "command": ["./serve"]},
-        {"command": ["cargo", "run"]},
+        {"changed_at": 1, "preset": "server", "scheme": "http", "command": ["./serve"]},
+        {"changed_at": 1, "command": ["cargo", "run"]},
     ]);
     serde_json::from_value(starts).unwrap()
 }
