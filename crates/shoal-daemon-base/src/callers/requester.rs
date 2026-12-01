@@ -102,6 +102,11 @@ pub trait Requester: Copy {
     /// Whether its space has a space above it, which what it sends up
     /// reaches: every space's does but space 0's, the root's.
     fn has_space_above(self) -> bool;
+
+    /// Whether its terminal registers a repository its start names that
+    /// none registered is, as the user's does. An agent leaves registering
+    /// to the user.
+    fn registers_repositories(self) -> bool;
 }
 
 impl Caller {
@@ -190,6 +195,10 @@ impl Requester for &Caller {
 
     fn has_space_above(self) -> bool {
         !self.is_root()
+    }
+
+    fn registers_repositories(self) -> bool {
+        self.is_root()
     }
 }
 

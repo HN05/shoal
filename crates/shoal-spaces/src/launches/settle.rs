@@ -60,7 +60,11 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Settling> {
         settled!(decide::arguments(&mut launch, dialogue)?);
-        let asks = Asks::of(dialogue, caller.space_id.is_root(), launch.parent.is_some());
+        let asks = Asks::of(
+            dialogue,
+            caller.registers_repositories(),
+            launch.parent.is_some(),
+        );
         if dialogue.arguments_only {
             return self.check_arguments(daemon, launch, asks, caller).await;
         }
