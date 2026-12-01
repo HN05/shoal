@@ -105,14 +105,15 @@ pub(in crate::cli::commands) async fn target_settings(
     }
 }
 
-/// The daemon asks the hub for the modes of the machine the launch names.
+/// The daemon asks the hub for the modes of the machine the launch names,
+/// or that the spaces it waits for run on.
 pub(in crate::cli::commands) async fn start_modes(
     ctx: &Context,
     launch: &Launch,
     settings: &Effective,
 ) -> Result<ModeShapes> {
-    match launch.machine {
-        Some(_) => crate::client::launches::modes(&ctx.paths, launch.clone()).await,
-        None => Ok(crate::config::modes::shapes(&settings.modes)),
+    match launch.machine.is_some() || !launch.blockers.is_empty() {
+        true => crate::client::launches::modes(&ctx.paths, launch.clone()).await,
+        false => Ok(crate::config::modes::shapes(&settings.modes)),
     }
 }

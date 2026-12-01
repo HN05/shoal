@@ -289,6 +289,7 @@ fn interactive_commands_refuse_their_arguments_before_prompting() {
                 "list_repositories",
                 "list_spaces",
                 "layered_config id:test",
+                "launch_modes",
                 "check_launch test topic",
             ],
             "missing is neither a workspace nor a queued agent",
@@ -414,6 +415,9 @@ impl FakeDaemon {
                         "code": "operation_failed", "message": "issue number must be positive"
                     }}),
                     "list_spaces" => json!({"type": "spaces", "data": []}),
+                    "launch_modes" => json!({"type": "launch_modes", "data": {
+                        "worker": {"kind": "workspace", "repository": true}
+                    }}),
                     "launch" => {
                         let launch = &request["method"]["launch"]["launch"];
                         if launch["here"] == true {

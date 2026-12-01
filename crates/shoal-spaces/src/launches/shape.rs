@@ -115,6 +115,19 @@ impl Spaces {
         }
     }
 
+    /// [`Self::launch_modes`] for a client's start, which reads those of the
+    /// machine its blockers send it to.
+    pub async fn requested_launch_modes(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: Option<&Caller>,
+    ) -> Result<ModeShapes> {
+        let mut launch = launch.clone();
+        self.follow_blockers(daemon, &mut launch, caller).await?;
+        self.launch_modes(daemon, &launch, caller).await
+    }
+
     /// As the machine it starts on defines them: through the hub for another
     /// joined machine it names, else here. Where this machine does not have
     /// the repository, reads the config that repository tracks, as a

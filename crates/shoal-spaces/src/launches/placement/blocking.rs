@@ -106,15 +106,27 @@ impl Spaces {
             && launch.in_workspace.is_none()
             && launch.path.is_none()
             && launch.setup.is_none()
-            && !self.opens_existing_here(daemon, launch, caller).await?;
+            && !self.opens_existing_here(daemon, launch, caller).await;
         Ok(if open { Chosen::Open } else { Chosen::Here })
     }
 
     /// Whether the launch goes into a workspace here, the one with the
-    /// branch it names, its CI run's or the one its issue reopens, as
-    /// placement finds it. Not yet for one whose mode a terminal has yet to
-    /// pick, which the launch decides once it is picked.
+    /// branch it names, its CI run's or the one its issue reopens. Not for
+    /// one this machine cannot settle, such as one in a mode or repository
+    /// only the blockers' machine has, which that machine checks itself;
+    /// nor yet for one whose mode a terminal has yet to pick, which the
+    /// launch decides once it is picked.
     async fn opens_existing_here(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: Option<&Caller>,
+    ) -> bool {
+        let found = self.existing_workspace_here(daemon, launch, caller);
+        found.await.unwrap_or(false)
+    }
+
+    async fn existing_workspace_here(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
@@ -126,8 +138,11 @@ impl Spaces {
         let Some(shape) = self.checked_shape(daemon, &launch, caller).await? else {
             return Ok(false);
         };
-        Ok(shape.kind == SpaceKind::Workspace
-            && self.opens_workspace_here(daemon, &launch, caller).await)
+        if shape.kind != SpaceKind::Workspace {
+            return Ok(false);
+        }
+        let existing = self.check_workspace_creation(daemon, &launch, caller);
+        Ok(existing.await?.is_some())
     }
 }
 

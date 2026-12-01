@@ -246,6 +246,16 @@ fn a_start_follows_its_blocking_spaces_without_naming_where_others_run() {
     assert!(!refusal.contains("this machine"), "{refusal}");
 }
 
+#[test]
+fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
+    let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
+    placed(&machines, &["--branch", "child"]);
+    let child = created_on_server(&machines, "child");
+    let args = ["--branch", "later", "--mode", "remote"];
+    placed(&machines, &[&args[..], &["--add-blocker", &child]].concat());
+    created_on_server(&machines, "later");
+}
+
 /// The ID of the space `name` once the hub lists it on the server.
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {

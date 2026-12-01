@@ -45,7 +45,7 @@ pub(super) async fn handle(
         LaunchMethod::LaunchModes { launch } => Body::LaunchModes(
             manager
                 .spaces
-                .launch_modes(&**manager, &launch, caller)
+                .requested_launch_modes(&**manager, &launch, caller)
                 .await?,
         ),
         LaunchMethod::LabelledMode { launch } => Body::LabelledMode(
