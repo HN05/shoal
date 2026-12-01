@@ -79,6 +79,16 @@ fn a_setup_mode_has_the_permissions_of_its_base() {
 }
 
 #[test]
+fn the_root_mode_holds_every_key_at_direct_whatever_permissions_say() {
+    let settings = settings(
+        "[permissions]\ndaemon = 'deny'\n",
+        "[permissions]\npush = 'deny'\n",
+    );
+    let root = resolve(&settings, mode(&modes::ModeName::ROOT)).unwrap();
+    assert_eq!(root.values(), PermissionsConfig::ROOT);
+}
+
+#[test]
 fn a_mode_no_toml_layer_defines_has_permissions_and_the_key_defaults() {
     // Such as one only a Markdown file beside the global config names.
     let settings = settings("", "[permissions]\npush = 'propose'\n");

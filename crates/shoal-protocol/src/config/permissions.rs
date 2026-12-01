@@ -267,6 +267,26 @@ impl PermissionsConfig {
         ..Self::COORDINATING
     };
 
+    /// The permissions of the `root` mode, space 0's: every key at its
+    /// widest, so that every request has a party that can decide it.
+    pub const ROOT: Self = Self {
+        issue_open: Some(Opening::Direct),
+        pr_open: Some(Opening::Direct),
+        issue_other_repositories: Some(OtherRepositories::Direct),
+        merge: Some(Opening::Direct),
+        push: Some(Pushes::Direct),
+        api_writes: Some(Acting::Direct),
+        daemon: Some(Acting::Direct),
+        admin: Some(Acting::Direct),
+        limits: Some(Acting::Direct),
+        user_holds: Some(Acting::Direct),
+        notifications: Some(Allowed::Direct),
+        decide: Some(Allowed::Direct),
+        ci_approve: Some(Acting::Direct),
+        pr_review: Some(Acting::Direct),
+        triggers: Some(Acting::Direct),
+    };
+
     /// The narrowing that `--permission KEY=VALUE` `assignments` give. A
     /// later assignment of a key replaces an earlier one.
     pub fn assigned(assignments: &[String]) -> Result<Self> {

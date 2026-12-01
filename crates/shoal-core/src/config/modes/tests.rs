@@ -1,4 +1,4 @@
-use super::{ModeName, defining};
+use super::{ModeName, defining, ensure_startable};
 use crate::model::ModeSpace;
 
 #[test]
@@ -11,4 +11,12 @@ fn a_setup_takes_the_definition_of_its_base_mode() {
     assert_eq!(setup(ModeSpace::WORKSPACE), ModeName::DEFAULT);
     assert_eq!(setup(chat), ModeName::ORCHESTRATE);
     assert_eq!(defining(&ModeName::PLAN, chat).unwrap(), ModeName::PLAN);
+}
+
+#[test]
+fn no_agent_starts_in_the_setup_or_root_mode_on_its_own() {
+    for mode in [ModeName::SETUP, ModeName::ROOT] {
+        assert!(ensure_startable(&mode).is_err(), "{mode}");
+    }
+    assert!(ensure_startable(&ModeName::CHAT).is_ok());
 }

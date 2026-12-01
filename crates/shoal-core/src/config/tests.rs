@@ -497,17 +497,25 @@ fn the_runner_takes_its_settings_and_refuses_labels_it_cannot_register() {
 }
 
 #[test]
-fn no_config_layer_or_file_defines_the_setup_mode() {
-    let home = tempfile::tempdir().unwrap();
-    let paths = Paths::for_test(home.path());
-    for config in ["[modes.setup]\nrules = ['work']\n", "[modes.setup]\n"] {
-        assert!(Config::parse(config, &paths).is_err(), "{config}");
-        assert!(crate::config::repo::parse(config).is_err(), "{config}");
+fn no_config_layer_or_file_defines_the_setup_or_root_mode() {
+    for mode in ["setup", "root"] {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::for_test(home.path());
+        for config in [
+            format!("[modes.{mode}]\nrules = ['work']\n"),
+            format!("[modes.{mode}]\n"),
+        ] {
+            assert!(Config::parse(&config, &paths).is_err(), "{config}");
+            assert!(crate::config::repo::parse(&config).is_err(), "{config}");
+        }
+        write_beside_global_config(&paths, "config.toml", "");
+        write_beside_global_config(&paths, &format!("modes/{mode}.md"), "Write anything.");
+        let error = Config::load(&paths).unwrap_err();
+        assert!(
+            format!("{error:#}").contains(&format!("{mode}.md")),
+            "{error:#}"
+        );
     }
-    write_beside_global_config(&paths, "config.toml", "");
-    write_beside_global_config(&paths, "modes/setup.md", "Write anything.");
-    let error = Config::load(&paths).unwrap_err();
-    assert!(format!("{error:#}").contains("setup.md"), "{error:#}");
 }
 
 #[test]

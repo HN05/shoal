@@ -50,6 +50,13 @@ Config cannot change the setup mode. A `[modes.setup]` table in any layer is an
 error that asks for another name, and so is a `modes/setup.md` file.
 `shoal start --mode setup` is refused.
 
+## The root mode
+
+[Space 0](../design/spaces.md#space-0), which stands for you, runs in the
+built-in `root` mode. It holds every permission at `direct`, whatever
+`[permissions]` says. Config cannot change it, as for the setup mode, and
+`shoal start --mode root` is refused.
+
 ## Start in a mode
 
 `shoal start` starts every new agent, in the mode `-m`/`--mode` names. The mode

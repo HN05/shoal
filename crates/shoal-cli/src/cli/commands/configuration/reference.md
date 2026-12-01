@@ -632,7 +632,7 @@ text = "Follow repository instructions in {workspace} at {path}."
 A mode decides what an agent is told and the kind of space it starts in.
 [Modes](../../../../../../docs/reference/modes.md#modes) lists the modes
 and rules Shoal ships. `worker` always starts in a workspace, and the built-in
-`setup` mode cannot be configured.
+`setup` and `root` modes cannot be configured.
 
 - `kind` is `workspace` or `chat`.
 - `repository = false` starts a chat without a repository. Only the global

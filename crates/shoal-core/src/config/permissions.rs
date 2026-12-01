@@ -17,8 +17,12 @@ pub use shoal_protocol::config::permissions::*;
 /// narrows them; a space without a recorded mode has `[permissions]` and
 /// the keys' defaults. Each key resolves, highest first, from
 /// `[modes.NAME.permissions]`, `[permissions]`, the built-in mode's
-/// defaults, then the key's default.
+/// defaults, then the key's default. The `root` mode holds every key at
+/// `direct`, whatever the config says.
 pub fn resolve(settings: &Settings, mode: Option<SpaceMode>) -> Result<Permissions> {
+    if mode.is_some_and(|mode| *mode.name == modes::ModeName::ROOT) {
+        return Ok(Permissions::of_mode(PermissionsConfig::ROOT));
+    }
     let (configured, built_in) = match mode {
         Some(mode) => modes::permission_layers(&settings.modes, mode)?,
         None => Default::default(),

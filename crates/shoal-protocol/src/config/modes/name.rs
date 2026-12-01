@@ -36,6 +36,10 @@ impl ModeName {
     /// setup` and `shoal config setup` start. It adds instructions of its own
     /// to the rules of the base mode `shoal-core`'s `setup_base` picks.
     pub const SETUP: Self = Self::built_in("setup");
+    /// The mode of space 0, the root of the space tree, which stands for the
+    /// user. It holds every permission at `direct`, and no agent starts in
+    /// it.
+    pub const ROOT: Self = Self::built_in("root");
 
     const fn built_in(name: &'static str) -> Self {
         Self(Cow::Borrowed(name))
