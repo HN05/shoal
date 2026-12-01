@@ -94,20 +94,14 @@ impl Operation {
     pub fn leave_caller_machine(&mut self) {
         match self {
             Self::Approval(ApprovalMethod::DecideApproval { env, .. }) => *env = None,
-            Self::Launch(
-                LaunchMethod::Launch { launch }
-                | LaunchMethod::Settle { launch, .. }
-                | LaunchMethod::CheckLaunch { launch },
-            ) => {
+            Self::Launch(LaunchMethod::Launch { launch } | LaunchMethod::Settle { launch, .. }) => {
                 launch.directory = None;
                 launch.env = None;
                 launch.setup_env = None;
                 launch.unplaceable = None;
                 launch.forwarded.get_or_insert_default();
             }
-            Self::Launch(
-                LaunchMethod::LaunchModes { launch } | LaunchMethod::LabelledMode { launch },
-            ) => {
+            Self::Launch(LaunchMethod::LaunchModes { launch }) => {
                 launch.directory = None;
                 launch.forwarded.get_or_insert_default();
             }

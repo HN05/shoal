@@ -10,20 +10,6 @@ use crate::scope::Caller;
 use shoal_core::launches::{self, labels};
 
 impl Spaces {
-    /// Names the spaces the launch names by ID first, for a client that
-    /// settles the rest of the start, among the modes of the machine its
-    /// blockers send it to.
-    pub async fn launch_labelled_mode(
-        &self,
-        daemon: &dyn Daemon,
-        mut launch: Launch,
-        caller: &Caller,
-    ) -> Result<LabelledMode> {
-        self.select_launch_spaces(daemon, &mut launch).await?;
-        self.route_to_blockers(daemon, &mut launch, caller).await?;
-        self.labelled_launch_mode(daemon, &launch, caller).await
-    }
-
     /// The labels of the PR, else of the issue, choose among the
     /// [`labels::labelled`] modes it may start in. Unlabelled without such an
     /// item, a mode with a label it may take, or a registered repository to

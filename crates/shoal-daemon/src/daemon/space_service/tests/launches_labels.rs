@@ -90,8 +90,7 @@ async fn a_launch_without_a_mode_takes_the_one_its_issues_labels_call_for() {
 }
 
 /// An issue carrying the labels of several modes refuses a launch that
-/// names none, naming them, since no default is right; a client reads the
-/// same answer to offer its picker.
+/// names none, naming them, since no default is right.
 #[tokio::test]
 async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     let (_root, manager, _server, repository) = labelled_forge().await;
@@ -106,12 +105,6 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     assert_eq!(several.item, "issue 8");
     let modes: Vec<_> = (several.modes.iter()).map(|(mode, _)| mode).collect();
     assert_eq!(modes, [&ModeName::PLAN, &ModeName::DEFAULT]);
-    let answered = manager
-        .spaces
-        .launch_labelled_mode(&*manager, launch, Caller::root())
-        .await
-        .unwrap();
-    assert_eq!(answered, LabelledMode::Several(several.clone()));
 }
 
 /// A launch that names its mode takes it whatever its issue's labels say,

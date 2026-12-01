@@ -36,37 +36,12 @@ pub(super) async fn handle(
                 .settle_launch(&**manager, *launch, &dialogue, caller)
                 .await?,
         ),
-        LaunchMethod::CheckLaunch { launch } => Body::CheckedLaunch(
-            manager
-                .spaces
-                .check_launch(&**manager, *launch, caller)
-                .await?,
-        ),
-        LaunchMethod::CheckCreation { launch } => Body::CheckedLaunch(
-            manager
-                .spaces
-                .check_creation_launch(&**manager, *launch, caller)
-                .await?,
-        ),
         LaunchMethod::LaunchModes { launch } => Body::LaunchModes(
             manager
                 .spaces
                 .requested_launch_modes(&**manager, &launch, caller)
                 .await?,
         ),
-        LaunchMethod::LabelledMode { launch } => Body::LabelledMode(
-            manager
-                .spaces
-                .launch_labelled_mode(&**manager, *launch, caller)
-                .await?,
-        ),
-        LaunchMethod::TakeParentRepository { launch } => {
-            manager
-                .spaces
-                .take_launch_parent_repository(&**manager, *launch, caller)
-                .await?;
-            Body::Ok
-        }
         LaunchMethod::ReceiveSession { origin, files } => {
             let repository = match origin {
                 Some(origin) => Some(
@@ -97,11 +72,7 @@ impl Checked for LaunchMethod {
             // workspace in any state its handler then decides on.
             Self::Launch { .. }
             | Self::Settle { .. }
-            | Self::CheckLaunch { .. }
-            | Self::CheckCreation { .. }
             | Self::LaunchModes { .. }
-            | Self::LabelledMode { .. }
-            | Self::TakeParentRepository { .. }
             | Self::ReceiveSession { .. } => None,
         }
     }
@@ -116,23 +87,16 @@ impl Scoped for LaunchMethod {
         Ok(match self {
             // A scoped caller starts agents only in its own tree, in the
             // existing workspace it names as in the new spaces it creates,
-            // which the launch puts below its own space or one below it; a
-            // check confines them as the start does.
-            LaunchMethod::Launch { launch }
-            | LaunchMethod::Settle { launch, .. }
-            | LaunchMethod::CheckLaunch { launch }
-            | LaunchMethod::CheckCreation { launch } => {
+            // which the launch puts below its own space or one below it;
+            // settling confines them as the start does.
+            LaunchMethod::Launch { launch } | LaunchMethod::Settle { launch, .. } => {
                 manager.spaces.select_launch_spaces(manager, launch).await?;
                 match &mut launch.in_workspace {
                     Some(SpaceChoice::Space(workspace)) => Some(workspace),
                     _ => None,
                 }
             }
-            // Registering the parent's repository checks the parent against
-            // the caller's scope first.
-            LaunchMethod::LaunchModes { .. }
-            | LaunchMethod::LabelledMode { .. }
-            | LaunchMethod::TakeParentRepository { .. } => None,
+            LaunchMethod::LaunchModes { .. } => None,
             LaunchMethod::ReceiveSession { .. } => {
                 anyhow::ensure!(
                     caller.vouched.is_some(),

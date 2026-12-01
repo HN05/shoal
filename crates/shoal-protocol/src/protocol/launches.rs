@@ -29,29 +29,10 @@ pub enum LaunchMethod {
         #[serde(default)]
         dialogue: Dialogue,
     },
-    /// Refuse what the daemon would refuse of the new workspace `launch`
-    /// starts in, settling it as [`Self::Launch`] does until that would
-    /// create or fetch anything. What a picker has yet to choose stays
-    /// unset. Answers with [`super::Body::CheckedLaunch`], the workspace
-    /// that already has the branch it names, if any.
-    CheckLaunch { launch: Box<Launch> },
-    /// [`Self::CheckLaunch`] for a creation, which starts no agent, so the
-    /// agent of an existing workspace it opens refuses nothing.
-    CheckCreation { launch: Box<Launch> },
     /// The modes `launch` may start in, each with the space it starts, as
-    /// the machine it starts on defines them. Answers with
-    /// [`super::Body::LaunchModes`].
+    /// this machine defines them, for another machine that settles a start
+    /// that goes here. Answers with [`super::Body::LaunchModes`].
     LaunchModes { launch: Box<Launch> },
-    /// The mode the labels of the issue or PR `launch` names call for
-    /// among the modes it may start in that fit its other arguments, which
-    /// a launch that names no mode takes. Answers with
-    /// [`super::Body::LabelledMode`].
-    LabelledMode { launch: Box<Launch> },
-    /// Register the repository of the space `launch` goes below, which
-    /// another machine runs, as a clone of the URL that machine reports.
-    /// A client then settles the rest of the start in that repository.
-    /// Refuses first what the launch would refuse there.
-    TakeParentRepository { launch: Box<Launch> },
     /// Put `files`, those of the session that another machine's start here
     /// forks, where this machine's agents look for them. The repository
     /// whose origin is `origin` gives the settings, registered as a URL
@@ -73,12 +54,7 @@ impl LaunchMethod {
             Self::Launch { .. } => Lifetime::Open,
             // It takes the files the caller writes.
             Self::ReceiveSession { .. } => Lifetime::Open,
-            Self::Settle { .. }
-            | Self::CheckLaunch { .. }
-            | Self::CheckCreation { .. }
-            | Self::LaunchModes { .. }
-            | Self::LabelledMode { .. }
-            | Self::TakeParentRepository { .. } => Lifetime::Reply,
+            Self::Settle { .. } | Self::LaunchModes { .. } => Lifetime::Reply,
         }
     }
 }
@@ -170,29 +146,19 @@ impl From<StartedWorkspace> for Launched {
 impl LaunchMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::CheckLaunch { .. }
-            | Self::CheckCreation { .. }
-            | Self::LaunchModes { .. }
-            | Self::LabelledMode { .. } => true,
+            Self::LaunchModes { .. } => true,
             // It registers the repository of a parent another machine runs.
             Self::Settle { .. } => false,
-            Self::Launch { .. }
-            | Self::TakeParentRepository { .. }
-            | Self::ReceiveSession { .. } => false,
+            Self::Launch { .. } | Self::ReceiveSession { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::CheckLaunch { .. }
-            | Self::CheckCreation { .. }
-            | Self::LaunchModes { .. }
-            | Self::LabelledMode { .. } => true,
+            Self::LaunchModes { .. } => true,
             // It registers the repository of a parent another machine runs.
             Self::Settle { .. } => false,
-            Self::Launch { .. }
-            | Self::TakeParentRepository { .. }
-            | Self::ReceiveSession { .. } => false,
+            Self::Launch { .. } | Self::ReceiveSession { .. } => false,
         }
     }
 }
@@ -202,13 +168,10 @@ impl LaunchMethod {
     /// creation stays with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Launch { .. }
-            | Self::Settle { .. }
-            | Self::CheckLaunch { .. }
-            | Self::LaunchModes { .. }
-            | Self::LabelledMode { .. } => Forwarding::Online,
+            Self::Launch { .. } | Self::Settle { .. } | Self::LaunchModes { .. } => {
+                Forwarding::Online
+            }
             Self::ReceiveSession { .. } => Forwarding::Duplex,
-            Self::CheckCreation { .. } | Self::TakeParentRepository { .. } => Forwarding::Never,
         }
     }
 
@@ -216,11 +179,7 @@ impl LaunchMethod {
         match self {
             Self::Launch { launch }
             | Self::Settle { launch, .. }
-            | Self::CheckLaunch { launch }
-            | Self::CheckCreation { launch }
-            | Self::LaunchModes { launch }
-            | Self::LabelledMode { launch }
-            | Self::TakeParentRepository { launch } => match &launch.in_workspace {
+            | Self::LaunchModes { launch } => match &launch.in_workspace {
                 Some(SpaceChoice::Space(space)) => Some(Target::Space(space)),
                 Some(SpaceChoice::Current) | None => None,
             },

@@ -124,22 +124,6 @@ impl Spaces {
             .await;
     }
 
-    /// As [`Self::take_parent_repository`] does first in a launch that
-    /// starts here, for a client that settles the rest of the start in it.
-    pub async fn take_launch_parent_repository(
-        &self,
-        daemon: &dyn Daemon,
-        mut launch: Launch,
-        caller: &Caller,
-    ) -> Result<()> {
-        if self.launches_elsewhere(daemon, &launch).await? {
-            return Ok(());
-        }
-        self.select_launch_spaces(daemon, &mut launch).await?;
-        self.take_parent_repository(daemon, &mut launch, caller)
-            .await
-    }
-
     /// The space it goes below, here or on another joined machine, and the
     /// workspace it starts in: the one the start was made in when it names
     /// none.

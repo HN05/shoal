@@ -11,7 +11,10 @@ use shoal_client::{
 };
 use shoal_protocol::{
     agent::Agent,
-    launches::{ItemChoice, Launch, StartTarget},
+    launches::{
+        Launch, StartTarget,
+        settling::{Answers, Dialogue, Settled, Settling},
+    },
     paths::Paths,
     protocol::Launched,
 };
@@ -251,15 +254,16 @@ fn a_start_follows_its_blocking_spaces_in_a_mode_only_their_machine_has() {
     let machines = machines("machine.max_heavy_agents = 2\n[modes.remote]\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
-    // A terminal reads the modes before it picks the start's issue.
-    let unpicked = Launch {
-        issue: Some(ItemChoice::Pick),
+    // Settling the start reads the modes of the machine its blockers run
+    // on, whose mode this one lacks.
+    let named = Launch {
+        mode: Some("remote".into()),
         blockers: vec![child.clone()],
         ..terminal_launch(&machines, "later", false)
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let modes = runtime.block_on(launches::modes(&app(&machines), unpicked));
-    assert!(modes.unwrap().contains_key("remote"));
+    let settled = settled(&runtime, &machines, named, Answers::Nothing);
+    assert_eq!(settled.mode, "remote");
     let args = ["--branch", "later", "--mode", "remote"];
     placed(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     created_on_server(&machines, "later");
@@ -314,6 +318,24 @@ fn a_start_follows_its_blocking_spaces_with_a_git_profile_only_their_machine_has
     created_on_server(&machines, "later");
 }
 
+/// The start `launch` settles into from the app's caller answering
+/// `answers`, which leaves nothing open.
+fn settled(
+    runtime: &tokio::runtime::Runtime,
+    machines: &Machines,
+    launch: Launch,
+    answers: Answers,
+) -> Settled {
+    let dialogue = Dialogue {
+        answers,
+        ..Dialogue::default()
+    };
+    match runtime.block_on(launches::settle(&app(machines), launch, dialogue)) {
+        Ok(Settling::Settled(settled)) => *settled,
+        settling => panic!("not settled: {settling:?}"),
+    }
+}
+
 /// The ID of the space `name` once the hub lists it on the server.
 fn created_on_server(machines: &Machines, name: &str) -> String {
     wait_for("the space on the server", || {
@@ -329,22 +351,26 @@ fn a_start_that_waits_for_a_space_placed_on_another_machine_queues_there() {
     let machines = machines("machine.max_heavy_agents = 2\n");
     placed(&machines, &["--branch", "child"]);
     let child = created_on_server(&machines, "child");
-    // The terminal's check before a start leaves the blocker to that machine.
-    let checked = Launch {
+    // Settling the start leaves the blocker to that machine.
+    let blocked = Launch {
         blockers: vec![child.clone()],
         ..terminal_launch(&machines, "later", false)
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let checked = runtime.block_on(launches::check(&app(&machines), checked));
-    assert!(checked.unwrap().is_none());
-    // So does the check of one whose repository and mode it has yet to pick.
+    settled(&runtime, &machines, blocked, Answers::Nothing);
+    // So does a terminal's settling of one whose repository and mode it
+    // has yet to pick.
     let unsettled = Launch {
         agent: Some(Agent::unchecked("pi".into())),
         blockers: vec![child.clone()],
         ..Launch::default()
     };
-    let checked = runtime.block_on(launches::check(&app(&machines), unsettled));
-    assert!(checked.unwrap().is_none());
+    let dialogue = Dialogue {
+        answers: Answers::Picks,
+        ..Dialogue::default()
+    };
+    let round = runtime.block_on(launches::settle(&app(&machines), unsettled, dialogue));
+    round.unwrap();
     placed(&machines, &["--branch", "later", "--add-blocker", &child]);
     let later = created_on_server(&machines, "later");
     let queue = queued_entries(machines.server.ok(&["queue"]));
