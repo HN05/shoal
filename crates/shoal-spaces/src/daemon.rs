@@ -36,6 +36,8 @@ use shoal_protocol::executions::{ProxyRetry, TurnRetry};
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::pool::PooledTask;
+use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{AgentRestart, AgentStatus, Asleep, KeptLease};
@@ -465,6 +467,10 @@ pub trait Queue: Send + Sync {
     fn opening_readiness<'a>(&'a self, id: &'a SpaceId)
     -> BoxFuture<'a, Result<Option<Readiness>>>;
 
+    /// Lets the launch that waits for a machine to claim the pooled start of
+    /// `space` go, as once this machine claimed it.
+    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
     /// Waits for the space's preparation when it awaits one, and links `pr`
     /// once `blockers` are done and the agent starts.
     fn queue_start_agent<'a>(
@@ -883,12 +889,19 @@ pub trait Machines: Send + Sync {
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>>;
 
+    /// Keeps `task` in the hub's pool, with this machine as its holder,
+    /// until a machine claims it. Fails while the hub cannot be asked.
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<()>>;
+
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>>;
 }
 
 /// The requests this machine sends other machines through the hub.
 #[interface]
 pub trait Relay: Send + Sync {
+    /// What this machine vouches for `caller` in the requests it sends.
+    fn vouch<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Result<Vouched>>;
+
     /// Returns the answer `machine` gives once it took the file.
     fn deliver_file<'a>(
         &'a self,

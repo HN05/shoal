@@ -15,7 +15,7 @@ use shoal_protocol::hub::{
     placement::{Decision, Skipped, Unanswered, Unreported, missing_agent},
 };
 use shoal_schedule::placement::{
-    Balanced, Local, Placement, Placer, Policy, SkippedBy,
+    Balanced, Local, Placement, Placer, Policy, SkippedBy, pool,
     snapshot::{Capacity, Exclusive, Machine, Request, Snapshot},
     speeds::{self, Medians, Speed},
 };
@@ -203,7 +203,9 @@ impl Hub {
             "hub: {}",
             logged(&snapshot.request, &placement, decided.0, &members)
         );
-        Ok(decision(placement, decided, &snapshot.request, &members))
+        let waits = decided.0 != Policy::Local && pool::waits_unplaced(&snapshot);
+        let decision = decision(placement, decided, &snapshot.request, &members);
+        Ok(decision.map(|decision| Decision { waits, ..decision }))
     }
 
     /// The snapshot of `request` among the connected machines that are
@@ -352,7 +354,7 @@ fn among(placement: Placement, snapshot: &Snapshot) -> Result<Placement, Unanswe
 
 /// The connected machines among `members`, as placement reads them for a
 /// start in the repository of `origin`.
-fn placed_machines<'a>(
+pub(crate) fn placed_machines<'a>(
     members: impl Iterator<Item = &'a Member>,
     origin: Option<&str>,
 ) -> Vec<Machine> {
@@ -445,6 +447,7 @@ fn decision(
             })
             .collect(),
         agent: (request.agent.as_ref()).and_then(|start| start.agent.clone()),
+        waits: false,
     })
 }
 

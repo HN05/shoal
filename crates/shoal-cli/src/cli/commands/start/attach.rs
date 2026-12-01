@@ -56,7 +56,7 @@ pub(in crate::cli::commands) async fn send<C: super::Starts>(
     if launched.machine.is_some() {
         return attach_elsewhere(ctx, launched).await;
     }
-    let placement = launched.placement.take();
+    let placement = (launched.placement.take(), launched.unplaced);
     with_placement(ctx, placement, run_here(ctx, launched, attach, agent)).await
 }
 
@@ -101,7 +101,7 @@ async fn attach_elsewhere<C: super::Starts>(
     ctx: &CommandContext<C>,
     mut launched: Launched,
 ) -> Result<i32> {
-    let placement = launched.placement.take();
+    let placement = (launched.placement.take(), launched.unplaced);
     with_placement(ctx, placement, super::shown::attach_launched(ctx, launched)).await
 }
 
@@ -113,28 +113,30 @@ pub(super) async fn report_detached<C: super::Starts>(
 ) -> Result<i32> {
     if let Started::Queued { .. } | Started::Detached(_) = &launched.start {
         let placement = launched.placement.clone().filter(|_| !ctx.json);
+        let placement = (placement, launched.unplaced);
         let started = async { super::reports::report_started(ctx, launched) };
         return with_placement(ctx, placement, started).await;
     }
-    let placement = launched.placement.clone();
+    let placement = (launched.placement.clone(), launched.unplaced);
     let reported = preparation::report_launched(ctx, launched, (wait, agent));
     with_placement(ctx, placement, reported).await
 }
 
-/// Text reports the machine the hub placed the start on before `start`, which
-/// may give the agent the terminal. JSON reports it after, so a start's first
-/// document stays its space.
+/// Text reports the machine the hub placed the start on, or that it waits
+/// `unplaced` in the hub's pool, before `start`, which may give the agent
+/// the terminal. JSON reports it after, so a start's first document stays
+/// its space.
 async fn with_placement<C: super::Starts>(
     ctx: &CommandContext<C>,
-    placement: Option<Decision>,
+    (placement, unplaced): (Option<Decision>, bool),
     start: impl Future<Output = Result<i32>>,
 ) -> Result<i32> {
     if let Some(decision) = placement.as_ref().filter(|_| !ctx.json) {
-        super::reports::report_placement(ctx, decision)?;
+        super::reports::report_placement(ctx, decision, unplaced)?;
     }
     let code = start.await?;
     if let Some(decision) = placement.as_ref().filter(|_| ctx.json) {
-        super::reports::report_placement(ctx, decision)?;
+        super::reports::report_placement(ctx, decision, unplaced)?;
     }
     Ok(code)
 }

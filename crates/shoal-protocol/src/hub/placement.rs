@@ -27,6 +27,10 @@ pub struct Decision {
     /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// Whether no connected machine it may go to starts it now, so a start
+    /// that may wait unplaced waits in the hub's pool instead.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
 }
 
 impl Decision {

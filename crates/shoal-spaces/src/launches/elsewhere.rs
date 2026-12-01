@@ -133,7 +133,7 @@ impl Spaces {
 
     /// For `caller`, the space it goes below is its own when it names none.
     /// Waits until the hub lists that space for the other machine to find.
-    async fn forwarded_spaces(
+    pub(super) async fn forwarded_spaces(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
@@ -537,7 +537,7 @@ fn named_repository(launch: &Launch) -> Option<&str> {
 }
 
 /// A URL then names the repository for another machine.
-fn unname_repository(launch: &mut Launch) {
+pub(super) fn unname_repository(launch: &mut Launch) {
     if matches!(launch.target, Some(StartTarget::Repository(_))) {
         launch.target = None;
     }

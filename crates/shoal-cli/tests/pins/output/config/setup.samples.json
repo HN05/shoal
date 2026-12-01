@@ -99,7 +99,8 @@
           "why": "paused"
         }
       ],
-      "unanswered": "no_placer"
+      "unanswered": "no_placer",
+      "waits": true
     },
     "space": {
       "agent": "agent 3",
@@ -325,6 +326,12 @@
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
+          },
+          {
+            "kind": "placement",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
           }
         ],
         "current": 3,
@@ -403,7 +410,8 @@
     "start": {
       "kind": "preparing",
       "reused": true
-    }
+    },
+    "unplaced": true
   },
   {
     "entry": {
@@ -719,6 +727,12 @@
           },
           {
             "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          },
+          {
+            "kind": "placement",
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
@@ -2050,6 +2064,12 @@
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
+          },
+          {
+            "kind": "placement",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
           }
         ],
         "current": 3,
@@ -2449,6 +2469,12 @@
           },
           {
             "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          },
+          {
+            "kind": "placement",
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"

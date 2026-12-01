@@ -62,11 +62,18 @@ pub(in crate::cli::commands) fn report_queued_in<C: Prints<Started>>(
     Ok(0)
 }
 
+/// Where the hub placed the start of `decision`, or that it waits
+/// `unplaced` in the hub's pool, with the machines it skipped.
 pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     decision: &Decision,
+    unplaced: bool,
 ) -> Result<()> {
-    let text = std::iter::once(placed(decision))
+    let first = match unplaced {
+        true => UNPLACED.to_owned(),
+        false => placed(decision),
+    };
+    let text = std::iter::once(first)
         .chain(decision.skipped.iter().map(|skipped| {
             let why = skipped_why(skipped.why, decision.agent.as_deref());
             format!("Skipped machine {}: {why}", skipped.name)
@@ -75,6 +82,9 @@ pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
         .join("\n");
     ctx.emit(&text, Started::Placement(decision.clone()))
 }
+
+/// What a start that waits in the hub's pool reports first.
+const UNPLACED: &str = "Waits at the hub for a machine with room, as no machine starts it now; the first to have room claims it";
 
 fn placed(decision: &Decision) -> String {
     let unanswered =

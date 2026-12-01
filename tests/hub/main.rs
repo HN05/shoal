@@ -14,6 +14,7 @@ mod names;
 mod numbers;
 mod open_items;
 mod placement;
+mod pool;
 mod repositories;
 mod routing;
 mod selection;

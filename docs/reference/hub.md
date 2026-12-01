@@ -618,8 +618,10 @@ that shares no run with another has no speed for that repository.
 alone serves, which no other connected `always_on` machine has, with their
 summed demand.
 
-A start that finds the machine full meanwhile waits in its queue there.
-Placement never moves a space once it is created.
+A heavy start that no connected machine would start now waits at the hub, in
+its [pool](#the-pool), until a machine has room. A start that finds its
+machine full meanwhile waits in its queue there. Placement never moves a
+space once a machine prepared it.
 
 `balanced` places a start by its lifetime, its weight and what it requires. A
 start with `--disposable` is disposable, and any other is lasting. It ranks
@@ -672,6 +674,39 @@ or for a user who walked away or paused it. `--json` gives these as
 A start stays on your machine, with a warning, when the hub cannot be asked.
 So does a start that never reached the chosen machine, such as one that went
 offline since its last report.
+
+### The pool
+
+A heavy start without `--now` or `--focus` waits at the hub, unplaced, when
+no connected machine it may go to by rule 1 would start it now. Your machine
+records its space as `preparing`, with its number, name, parent and links,
+and without a worktree. `shoal list` and `shoal status` show it blocked by
+`placement`, and `shoal queue` lists its launch there. `shoal status`, `rm`,
+`priority` and `queue cancel` act on it as on any waiting launch. `shoal
+start` reports that it waits and returns, as a queued background start does.
+`--json` gives `unplaced: true` with its `placement`.
+
+A start stays out of the pool, and goes where placement puts it, when its
+base only your machine has, as for unpushed commits.
+
+The pool survives a restart of the hub. Each machine looks at it every few
+seconds. A machine whose admission would start a heavy agent beside the heavy
+work waiting in its queue claims the pooled start of highest priority, then
+the one waiting longest, among those whose repository it has registered and
+whose agent it can launch. It waits 15 seconds for each machine that `balanced`
+ranks ahead of it, so the best-ranked machine with room claims first.
+
+The claiming machine records the space under its number, creates the
+worktree, runs setup and starts the agent at once, since its claim admitted
+the start. Your machine's record of the space then goes, and lists, commands
+and `shoal attach` reach the space on that machine. When your own machine
+claims it, its waiting launch goes on there.
+
+Until the agent starts, a claiming machine that is paused, or whose user
+walked away, gives the start back: it removes what it prepared and records
+the start waiting, under the same number, as your machine did. The hub gives
+back the claims of a machine that announces a sleep or a shutdown. The start
+then waits for the next machine with room.
 
 ### External placement
 

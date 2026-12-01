@@ -131,7 +131,7 @@ fn record(
     for id in busy {
         insert.execute(params![id, member])?;
     }
-    Ok(())
+    crate::pool::return_claims(tx, member, at)
 }
 
 /// Record what [`record`] records, unless `member` went dark already.

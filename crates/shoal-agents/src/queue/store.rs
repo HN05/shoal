@@ -182,6 +182,9 @@ pub enum Awaits {
     /// post-setup hook, whatever state the workspace is in, then starting
     /// at once regardless of the limits when `at_once`.
     Preparation { at_once: bool },
+    /// A machine's claim of the pooled start that recorded the new
+    /// workspace, which holds its preparation too.
+    Claim,
 }
 
 /// What a launch asks for, a workspace's or a chat's, as its row records it.
@@ -347,6 +350,7 @@ pub fn insert_launch(
         end_failed_starts(tx, workspace)?;
     }
     let at_once = matches!(launch.awaits, Awaits::Preparation { at_once: true });
+    let claim = matches!(launch.awaits, Awaits::Claim);
     if let Some(space) = &launch.space {
         super::failures::replace(tx, space)?;
     }
@@ -384,6 +388,9 @@ pub fn insert_launch(
         && waits_for_setup
     {
         blockers::wait_for_setup(tx, &launch.id, workspace)?;
+    }
+    if let (Some(space), true) = (&launch.space, claim) {
+        blockers::wait_for_placement(tx, &launch.id, space)?;
     }
     Ok(())
 }
@@ -427,7 +434,7 @@ pub fn ensure_recordable(
     }
     let workspace = launch_workspace(tx, launch)?;
     let waits_for_setup = match (workspace, launch.awaits) {
-        (Some(_), Awaits::Preparation { .. }) => true,
+        (Some(_), Awaits::Preparation { .. } | Awaits::Claim) => true,
         (Some(workspace), Awaits::FailedSetup) => {
             !launch.request.start.launch.now && setup_failed(tx, workspace)?
         }

@@ -134,6 +134,7 @@ fn queued(workspace: Workspace, entry: crate::model::QueueEntry) -> Launched {
         start: Started::Worker,
         machine: None,
         placement: None,
+        unplaced: false,
     }
 }
 

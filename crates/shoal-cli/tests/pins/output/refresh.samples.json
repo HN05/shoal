@@ -239,6 +239,12 @@
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"
+          },
+          {
+            "kind": "placement",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
           }
         ],
         "current": 3,
@@ -542,6 +548,12 @@
           },
           {
             "kind": "setup",
+            "name": "Plan",
+            "reason": "reason 5",
+            "target": "target 5"
+          },
+          {
+            "kind": "placement",
             "name": "Plan",
             "reason": "reason 5",
             "target": "target 5"

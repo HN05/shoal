@@ -536,6 +536,12 @@
               "name": "laptop",
               "reason": "reason 7",
               "target": "target 7"
+            },
+            {
+              "kind": "placement",
+              "name": "laptop",
+              "reason": "reason 7",
+              "target": "target 7"
             }
           ],
           "current": 5,
@@ -1499,6 +1505,12 @@
             },
             {
               "kind": "setup",
+              "name": "laptop",
+              "reason": "reason 7",
+              "target": "target 7"
+            },
+            {
+              "kind": "placement",
               "name": "laptop",
               "reason": "reason 7",
               "target": "target 7"
@@ -4037,6 +4049,12 @@
             },
             {
               "kind": "setup",
+              "name": "laptop",
+              "reason": "reason 7",
+              "target": "target 7"
+            },
+            {
+              "kind": "placement",
               "name": "laptop",
               "reason": "reason 7",
               "target": "target 7"

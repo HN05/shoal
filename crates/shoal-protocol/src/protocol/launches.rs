@@ -95,6 +95,10 @@ pub struct Launched {
     /// Where the hub placed a start that named no machine, and why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<crate::hub::placement::Decision>,
+    /// Whether it waits in the hub's pool until a machine claims it, as no
+    /// machine started it now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unplaced: bool,
 }
 
 /// How a launch started its agent, with what only that kind of start
@@ -148,6 +152,7 @@ impl From<StartedWorkspace> for Launched {
             start: Started::Preparing { operation, reused },
             machine: None,
             placement: None,
+            unplaced: false,
         }
     }
 }

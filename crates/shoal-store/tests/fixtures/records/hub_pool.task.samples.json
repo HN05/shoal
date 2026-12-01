@@ -1,0 +1,17 @@
+[
+  {
+    "message": {
+      "tell": {
+        "told": {}
+      }
+    },
+    "release": "0.22.1"
+  },
+  {
+    "message": {
+      "lifetime": "lasting",
+      "name": "repo",
+      "seq": 1
+    }
+  }
+]

@@ -169,6 +169,10 @@ impl shoal_spaces::daemon::Queue for Manager {
         Box::pin(self.agents.opening_readiness(self, id))
     }
 
+    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.release_placement(space))
+    }
+
     fn queue_start_agent<'a>(
         &'a self,
         place: (&'a Space, bool),

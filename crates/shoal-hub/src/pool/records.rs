@@ -1,0 +1,158 @@
+//! The hub's store of its pool: a row per pooled task, with its holder,
+//! pin and claim in columns and the task as it was sent.
+use anyhow::Result;
+use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::hub::pool::{Claim, PoolEntry, PooledTask};
+use shoal_store::{Write, records::Json};
+
+use crate::{
+    kept_messages::{self, KeptMessage},
+    log,
+    time::UnixTime,
+};
+
+/// Keep `task` in the pool with `holder` as its holder, in place of what
+/// the pool had of it while no machine claims it. A claimed task keeps its
+/// claim and what its claimer took.
+pub(super) fn put(
+    tx: &Write<'_>,
+    holder: &MemberId,
+    task: &PooledTask,
+    now: UnixTime,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO hub_pool(space_id, holder, pinned, pooled_at, task)
+         VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(space_id) DO UPDATE SET holder=excluded.holder,
+            pinned=excluded.pinned, task=excluded.task
+         WHERE claimed_by IS NULL",
+        params![
+            task.space,
+            holder,
+            task.pinned,
+            now,
+            kept_messages::column(task)?
+        ],
+    )?;
+    Ok(())
+}
+
+/// Every pooled task, oldest in the pool first. A row another release
+/// wrote is left out, as the hub's other kept messages are.
+pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
+    let mut statement = tx.prepare(
+        "SELECT holder, pooled_at, claimed_by, claimed_at, task, space_id FROM hub_pool
+            ORDER BY pooled_at, space_id",
+    )?;
+    let rows = statement.query_map([], entry)?;
+    let mut entries = Vec::new();
+    for row in rows {
+        let (space, read) = row?;
+        match read {
+            Ok(entry) => entries.push(entry),
+            Err(error) => log!("hub: left out the pooled task of space {space}: {error:#}"),
+        }
+    }
+    Ok(entries)
+}
+
+type ReadEntry = (SpaceId, Result<PoolEntry>);
+
+fn entry(row: &Row<'_>) -> rusqlite::Result<ReadEntry> {
+    let claimed_by: Option<MemberId> = row.get(2)?;
+    let claimed_at: Option<UnixTime> = row.get(3)?;
+    let kept: Json<KeptMessage> = row.get(4)?;
+    let (holder, pooled_at) = (row.get(0)?, row.get(1)?);
+    let read = kept_messages::read::<PooledTask>(kept).map(|task| PoolEntry {
+        task,
+        holder,
+        pooled_at,
+        claim: claimed_by
+            .zip(claimed_at)
+            .map(|(machine, at)| Claim { machine, at }),
+    });
+    Ok((row.get(5)?, read))
+}
+
+/// Record `machine`'s claim of the task of `space`, which only an
+/// unclaimed task it is not pinned away from takes, returning the task and
+/// its holder; none where it took no claim.
+pub(super) fn claim(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    machine: &MemberId,
+    now: UnixTime,
+) -> Result<Option<(PooledTask, MemberId)>> {
+    let claimed: Option<(Json<KeptMessage>, MemberId)> = tx
+        .query_row(
+            "UPDATE hub_pool SET claimed_by=?2, claimed_at=?3
+             WHERE space_id=?1 AND claimed_by IS NULL AND (pinned IS NULL OR pinned=?2)
+             RETURNING task, holder",
+            params![space, machine, now],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((kept, holder)) = claimed else {
+        return Ok(None);
+    };
+    Ok(Some((kept_messages::read(kept)?, holder)))
+}
+
+/// Return the task of `space` that `machine` claimed to the pool, with
+/// `machine` as its holder, from `now`.
+pub(super) fn unclaim(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    machine: &MemberId,
+    now: UnixTime,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?2, pooled_at=?3
+         WHERE space_id=?1 AND claimed_by=?2",
+        params![space, machine, now],
+    )?;
+    Ok(())
+}
+
+/// Take the task of `space` out of the pool for `machine`: its claimer,
+/// or its holder while no machine claims it.
+pub(super) fn unpool(tx: &Write<'_>, space: &SpaceId, machine: &MemberId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_pool WHERE space_id=?1
+            AND (claimed_by=?2 OR (claimed_by IS NULL AND holder=?2))",
+        params![space, machine],
+    )?;
+    Ok(())
+}
+
+/// Return the tasks `member` claimed to the pool from `now`, with it as
+/// their holder, as once it announced a sleep or a shutdown: it starts none
+/// of them meanwhile. A takeover leaves their spaces to the pool, whose
+/// claims record them again.
+pub(crate) fn return_claims(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_dark_busy WHERE member_id=?1
+            AND space_id IN (SELECT space_id FROM hub_pool WHERE claimed_by=?1)",
+        [member],
+    )?;
+    tx.execute(
+        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?1, pooled_at=?2
+         WHERE claimed_by=?1",
+        params![member, now],
+    )?;
+    Ok(())
+}
+
+/// Return the tasks `member` claimed to the pool, as once the hub revoked
+/// it, which then prepares none of them.
+pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL WHERE claimed_by=?1",
+        [member],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

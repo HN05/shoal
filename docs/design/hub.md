@@ -746,9 +746,15 @@ A space starts on the caller's machine, or on the joined machine
 `shoal start --machine` names. A start that names none goes where the hub's
 placement policy puts it, unless it needs the caller's machine. A start that
 names the caller's machine needs it, so it starts there as any start that
-stays does. The hub decides once, where the worktree goes. Each machine's own [queue](queue.md)
-and admission then decide when the agent starts. Placement never moves a space
-after it is created. Rebalancing running work is a [move](moves.md).
+stays does.
+
+A start that some connected machine would start now goes there at once, and
+that machine's own [queue](queue.md) and admission decide when its agent
+starts. A heavy start that no machine would start now waits unplaced in the
+hub's [pool](#the-pool) instead, so the first machine to free a slot takes
+it, rather than the one that ranked best when the command ran. Placement
+never moves a space once a machine prepared it. Rebalancing running work is
+a [move](moves.md).
 
 A start that `--machine` sends elsewhere keeps the caller's
 [focus](terminals.md#focus) decision. When the start would open focused here,
@@ -796,6 +802,64 @@ capacity report does not say which. The start's report says the same, and
 the daemon that placed the start logs it. Shoal reports a missing agent tool only
 for a start that needs it, never as a standing list: a config shared across
 machines defines tools that some machines are not meant to have.
+
+### The pool
+
+The hub keeps the tasks that wait for a machine in its store, so they
+survive its restart. A task sits in one queue at a time: the hub's pool or
+one machine's.
+
+A heavy start goes to the pool when no connected machine it may go to, by the
+hard rules, would start it now. A light start, one that skips the queue, one
+`--machine` names and one that needs the caller's machine go to their
+machine at once, as above. So does one whose base only the caller's machine
+has, since a claimer starts it from the origin, and one with blockers, which
+stay with the machine of the work they wait for.
+
+The caller's machine records the space as it records any new workspace, with
+its number, name, parent and links, and holds its launch behind a
+`placement` blocker. So `status`, `rm`, `priority` and `queue cancel` act on
+it there, and its preparation creates no worktree until a claim. The hub
+keeps the start as another machine would run it: the repository by its
+origin, the base as a branch or commit of that origin, and what the caller's
+machine vouches for its caller. That machine is the task's holder. Once the
+holder's launch is gone, as after `rm` or `queue cancel`, the holder takes
+the task out of the pool.
+
+Machines pull pooled tasks, as CI jobs are
+[claimed](runner.md#placement-delays-a-claim). Every few seconds, a machine
+whose admission would start a heavy agent beside the heavy work waiting
+there asks the hub for the tasks it may claim: those whose repository it has
+registered and whose agent it can launch, unless pinned to another machine.
+Each comes with a delay of 15 seconds for each machine `balanced` ranks ahead
+of it, counted from when this machine first could claim it, so the
+best-ranked machine with room takes it first. Of the tasks whose delay has
+passed, it claims the one of highest priority, then the one queued longest,
+as the [scheduler](queue.md#order) ranks a new workspace's launch.
+
+A claim takes the task out of the pool atomically. It admits the start: the
+holder's own claim lets its waiting launch go, and any other machine runs the
+start as the caller's machine would forward it, under the same space ID and
+number, starting the agent once setup is done. That machine's claim of the
+space's ID takes the directory's listing over, and the holder retires its
+waiting record. The claimer takes the task out of the pool once its agent
+starts. The added latency of setup after the claim is accepted: preparing
+early and moving a prepared space would cost more.
+
+Until its agent starts, the claimer gives back a start it cannot start: once
+it pauses or its user walks away, it removes what preparation made there,
+records the start waiting again as its holder, and returns the claim. The hub
+returns the claims of a machine that announces a sleep or a shutdown itself,
+since that machine keeps its link closed, and the machine records the start
+waiting again once it is back. A returned start keeps its space, number,
+name, parent and links, and competes like any other. No command unclaims.
+
+A pin lets only one machine claim a task, and a return keeps it. The pool,
+its claims and its returns know a task only by its space, profile, pin and
+priority, so they serve any kind of task.
+
+With no hub, or a hub that does not answer, a start goes on on the caller's
+machine, as it would without a pool.
 
 ### Capacity reports
 
@@ -960,9 +1024,10 @@ shows what it read. The stages, in order:
 `balanced` never clones a repository onto a machine; that stays with
 `--machine`.
 
-`balanced`'s stages also rank the machines for a waiting CI job, which delays
-the claims of those ranked behind, as
-[Placement delays a claim](runner.md#placement-delays-a-claim) says.
+`balanced`'s stages also rank the machines for a waiting CI job and for a
+pooled task, which delays the claims of those ranked behind, as
+[Placement delays a claim](runner.md#placement-delays-a-claim) and
+[The pool](#the-pool) say.
 
 `external` lets an app on the hub's machine take the decision over, registered
 as the placer. A start waits for it only briefly, and otherwise places by

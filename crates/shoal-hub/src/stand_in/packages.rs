@@ -33,6 +33,10 @@ impl Packages for ContinuesNone {
         Absent.retire_space(space)
     }
 
+    fn retire_pooled<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
+        Absent.retire_pooled(space)
+    }
+
     fn package_start<'a>(
         &'a self,
         space: &'a Space,

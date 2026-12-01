@@ -362,6 +362,11 @@ pub trait Packages: Send + Sync {
     /// for the user to read.
     fn retire_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<String>>;
 
+    /// End here the record of a pooled start's space, which another machine
+    /// claimed or this one gives back, keeping nothing of it for `shoal
+    /// restore`.
+    fn retire_pooled<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
+
     /// How placement reads a start of the agent of `space`, which a
     /// package that records it as `packaged` continues on another machine,
     /// as when this machine shuts down or sleeps; the hub names the caller.
@@ -399,6 +404,27 @@ pub trait Queue: Send + Sync {
 
     /// What each repository with any asks of this machine, by its ID.
     fn repository_demand(&self) -> BoxFuture<'_, Result<HashMap<RepositoryId, Demand>>>;
+
+    /// Where the pooled start of `space` stands here; none without the
+    /// space.
+    fn pooled_start<'a>(&'a self, space: &'a SpaceId)
+    -> BoxFuture<'a, Result<Option<PooledStart>>>;
+
+    /// Let the launch that waits for a claim of the pooled start of `space`
+    /// go, as once this machine claimed it.
+    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+}
+
+/// Where the pooled start of a space stands on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PooledStart {
+    /// Its launch waits for a machine's claim.
+    Waits,
+    /// Its launch prepares the space or starts the agent.
+    Preparing,
+    /// The space is here without its launch: its agent started, or a cancel
+    /// took the launch.
+    Started,
 }
 
 /// Rerunning the CI jobs that machines asleep or shut down cut off.

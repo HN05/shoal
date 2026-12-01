@@ -164,6 +164,31 @@ impl Hub {
                 let claim = (ticket.as_ref(), takeover);
                 Reply::Claimed(self.record_space_claim(&member.id, &space, claim).await?)
             }
+            Call::Pool { task } => {
+                ensure_machine(member)?;
+                self.record_pooled(&member.id, task).await?;
+                Reply::Delivered
+            }
+            Call::Claimable => {
+                ensure_machine(member)?;
+                Reply::Claimable(self.claimable_for(&**daemon, &member.id).await?)
+            }
+            Call::ClaimTask { space } => {
+                ensure_machine(member)?;
+                let claimed = self.record_task_claim(&member.id, &space).await?;
+                Reply::TaskClaimed(claimed.map(Box::new))
+            }
+            Call::Unclaim { space } => {
+                ensure_machine(member)?;
+                self.record_unclaim(&member.id, &space).await?;
+                Reply::Delivered
+            }
+            Call::Unpool { space } => {
+                ensure_machine(member)?;
+                self.record_unpooled(&member.id, &space).await?;
+                Reply::Delivered
+            }
+            Call::PoolEntries => Reply::Pool(self.local_pool_entries().await?),
             Call::Settle {
                 space,
                 machine,
@@ -430,6 +455,7 @@ impl Hub {
                 directory::takeovers::forget(tx, &member.id)?;
                 packages::forget_dark(tx, &member.id)?;
                 packages::forget(tx, &member.id)?;
+                super::pool::forget(tx, &member.id)?;
                 let fetched = super::value_fetches::of(tx, &member.id)?;
                 Ok(Revoked { member, fetched })
             })

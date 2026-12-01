@@ -506,6 +506,27 @@ pub enum Call {
     RankJob {
         request: shoal_schedule::placement::snapshot::Request,
     },
+    /// Keep `task` in the hub's pool, with the calling machine as its
+    /// holder, in place of what the pool had of it, until a machine claims
+    /// it. Answered with [`Reply::Delivered`].
+    Pool { task: super::pool::PooledTask },
+    /// The pooled tasks the calling machine may claim, each with how long
+    /// it holds back its claim. Answered with [`Reply::Claimable`].
+    Claimable,
+    /// The calling machine's claim of the pooled task of `space`, which
+    /// takes it out of the pool. Answered with [`Reply::TaskClaimed`] and
+    /// the task, none once another machine claimed it or it left the pool.
+    ClaimTask { space: SpaceId },
+    /// Return the task of `space`, which the calling machine claimed but
+    /// cannot start, to the pool, with the caller as its holder. Answered
+    /// with [`Reply::Delivered`].
+    Unclaim { space: SpaceId },
+    /// Take the task of `space` out of the pool: its claimer started it, or
+    /// its holder cancelled or removed it before a claim. Answered with
+    /// [`Reply::Delivered`].
+    Unpool { space: SpaceId },
+    /// Every pooled task, claimed or not. Answered with [`Reply::Pool`].
+    PoolEntries,
     /// A machine's claim of `space`, which it imports, so that its report
     /// of the space takes the ID over. A claim with a move's `ticket` is
     /// refused once that move's source settled it unclaimed. A `takeover` is
@@ -639,7 +660,11 @@ impl Call {
             | Self::Continue { space, .. }
             | Self::Owner { space }
             | Self::Claim { space, .. }
+            | Self::ClaimTask { space }
+            | Self::Unclaim { space }
+            | Self::Unpool { space }
             | Self::Settle { space, .. } => Some(space.clone()),
+            Self::Pool { task } => Some(task.space.clone()),
             Self::Forward { request, .. }
             | Self::Route { request, .. }
             | Self::RouteStream { request, .. }
@@ -674,6 +699,8 @@ impl Call {
             | Self::Repositories
             | Self::Place { .. }
             | Self::RankJob { .. }
+            | Self::Claimable
+            | Self::PoolEntries
             | Self::App { .. }
             | Self::Share { .. }
             | Self::Shared { .. }
@@ -719,6 +746,9 @@ pub enum Reply {
     Placed(Option<super::placement::Decision>),
     Ranked(usize),
     Claimed(Option<SpaceNumber>),
+    Claimable(Vec<super::pool::Claimable>),
+    TaskClaimed(Option<Box<super::pool::PooledTask>>),
+    Pool(Vec<super::pool::PoolEntry>),
     Settled(bool),
     Kept(Option<Box<super::packages::KeptPackage>>),
     PackagesLacking(Vec<SpaceId>),

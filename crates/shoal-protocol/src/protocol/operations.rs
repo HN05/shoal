@@ -348,6 +348,10 @@ pub struct QueuedLaunch<A = crate::agent::Agent> {
     /// What made the launch, which its agent's start records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::launches::LaunchSource>,
+    /// How it runs as a start of the hub's pool; none for one that does not
+    /// wait there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pooled: Option<crate::launches::PooledRole>,
 }
 
 impl<A> QueuedLaunch<A> {
@@ -367,6 +371,7 @@ impl<A> QueuedLaunch<A> {
             here: false,
             replace: false,
             source: None,
+            pooled: None,
         }
     }
 }
@@ -397,6 +402,7 @@ impl<A> QueuedLaunch<A> {
             here,
             replace,
             source,
+            pooled,
         } = self;
         QueuedLaunch {
             agent: agent(own),
@@ -413,6 +419,7 @@ impl<A> QueuedLaunch<A> {
             here,
             replace,
             source,
+            pooled,
         }
     }
 }

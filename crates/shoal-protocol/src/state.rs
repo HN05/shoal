@@ -104,6 +104,9 @@ states!(BlockerKind {
     /// The setup of the workspace a launch opens, by ID, after it failed,
     /// until a preparation there gets past its post-setup hook.
     Setup => "setup",
+    /// A machine of the hub, by the ID of the space a pooled start runs in,
+    /// until a machine claims the start.
+    Placement => "placement",
 });
 states!(AgentState: ValueEnum {
     /// The agent is working on a turn.

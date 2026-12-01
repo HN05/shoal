@@ -55,6 +55,7 @@ mod packages;
 mod pairing;
 pub mod pieces;
 mod placement;
+mod pool;
 pub mod presence;
 mod queue;
 
@@ -244,6 +245,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
         hub.keep_continuing_own(&daemon),
+        hub.keep_tending_pool(&daemon),
         member::run(hub.clone(), daemon.clone()),
     );
 }

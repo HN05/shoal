@@ -45,6 +45,7 @@ fn went(workspace: &Workspace) -> (Space, Handed) {
         unanswered: None,
         skipped: Vec::new(),
         agent: None,
+        waits: false,
     };
     let destination = shoal_protocol::hub::packages::Destination::Machine(decision);
     (Space::from(workspace.clone()), Handed::Went(destination))

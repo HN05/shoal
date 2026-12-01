@@ -6,8 +6,9 @@ use anyhow::Result;
 
 use super::worktree::checkpointed_work;
 use crate::{
+    lifecycle::Removal,
     model::{RemovedSpace, Space},
-    removal::{InspectionPolicy, UnsavedWork},
+    removal::{InspectionPolicy, NOTHING, UnsavedWork},
     stops::StopRequest,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -31,6 +32,28 @@ impl Spaces {
         removed?;
         let record = self.removed_space(&SpaceSelector::id(&space.id)).await?;
         Ok(opening(&record))
+    }
+
+    /// Remove the record of a pooled start's space, which another machine
+    /// claimed or this one gives back: nothing of it stays for `shoal
+    /// restore`, since the start goes on from the hub's pool.
+    /// Its preparation may not have created a worktree yet, so it goes as
+    /// `shoal rm` removes it, which also refuses one whose setup runs.
+    pub async fn retire_pooled(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
+        let removal = Removal::Manual {
+            unsaved: &NOTHING,
+            inspection: InspectionPolicy::GitOnly,
+            release_holds: false,
+            taking: None,
+            for_repository: false,
+            moved: None,
+            lives_on: true,
+        };
+        self.remove_space(daemon, &space.id, removal).await?;
+        let id = space.id.clone();
+        (self.store)
+            .write(move |db| crate::restore::records::forget(db, &id))
+            .await
     }
 
     /// Runs once a new checkpoint keeps it: a workspace's unsaved files and

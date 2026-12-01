@@ -92,6 +92,7 @@ shoal-hub = [
     "hub_outbox",
     "hub_package_states",
     "hub_packages",
+    "hub_pool",
     "hub_presence",
     "hub_queue",
     "hub_repositories",

@@ -328,7 +328,7 @@ fn space_events() -> Vec<Value> {
             "space_number": 4, "subject": "merge", "reason": "unsure", "verdict": verdict}}),
         )
     }));
-    events.extend(["space", "launch", "setup"].map(|kind| {
+    events.extend(["space", "launch", "setup", "placement"].map(|kind| {
         workspace(
             json!({"kind": "blocker_cleared", "blocker": {"kind": kind, "name": "it",
             "reason": "waits", "target": "it"}}),

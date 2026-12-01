@@ -1,6 +1,7 @@
 //! Queuing the agent of an existing workspace, or of a new space with its
 //! record, in one request.
 use anyhow::{Context as _, Result};
+use shoal_protocol::launches::PooledRole;
 use shoal_protocol::progress::Blocker;
 
 use super::store::Awaits;
@@ -61,11 +62,14 @@ impl Agents {
         mut launch: QueuedLaunch,
         (pr, blockers): (Option<ItemInput>, Vec<Blocker>),
     ) -> Result<QueueAdmission> {
-        let awaits = match awaits_preparation {
-            true => Awaits::Preparation {
+        let awaits = match (awaits_preparation, launch.pooled) {
+            (true, Some(PooledRole::Waits)) => Awaits::Claim,
+            // The claim admitted it.
+            (true, Some(PooledRole::Claimed)) => Awaits::Preparation { at_once: true },
+            (true, None) => Awaits::Preparation {
                 at_once: std::mem::take(&mut launch.now),
             },
-            false => Awaits::FailedSetup,
+            (false, _) => Awaits::FailedSetup,
         };
         let mut request = queued_agent_request(space, launch, pr);
         request.blockers = blockers;

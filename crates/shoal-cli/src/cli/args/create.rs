@@ -455,6 +455,7 @@ impl StartArgs {
             unplaceable: None,
             machine: self.machine.clone().and_then(MachineSelector::named),
             forwarded: None,
+            pooled: None,
         }
     }
 }

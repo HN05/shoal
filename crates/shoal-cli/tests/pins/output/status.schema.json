@@ -425,7 +425,8 @@
         "issue",
         "pr",
         "ci_run",
-        "setup"
+        "setup",
+        "placement"
       ],
       "type": "string"
     },

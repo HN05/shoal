@@ -448,7 +448,7 @@ impl Hub {
 
     /// What this machine vouches for `caller`: the user, or a space's
     /// process with the reach of its scope and its effective permissions.
-    async fn vouch(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> Result<Vouched> {
+    pub async fn vouch(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> Result<Vouched> {
         let Some(caller) = caller else {
             return Ok(Vouched::User);
         };
@@ -478,7 +478,7 @@ impl Hub {
 /// it sent while it still prepared it: one body, a list's pages joined,
 /// which a closing `Ok` ends, each page first joined from the frames it
 /// took, such as pieces of its JSON; its refusal as an error.
-fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
+pub(crate) fn answered_body(frames: Vec<serde_json::Value>) -> Result<Body> {
     let mut answered: Option<Body> = None;
     let mut taking: Option<Body> = None;
     for frame in frames {

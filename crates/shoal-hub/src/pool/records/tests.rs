@@ -1,0 +1,190 @@
+use rusqlite::Connection;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::{
+    hub::{
+        pool::{PooledTask, PooledWork},
+        routing::Vouched,
+    },
+    launches::Launch,
+};
+use shoal_schedule::placement::snapshot::{Lifetime, Request};
+
+use super::{claim, entries, forget, put, unclaim, unpool};
+use crate::time::UnixTime;
+
+fn database() -> Connection {
+    let db = shoal_store::test_support::migrated().unwrap();
+    db.execute_batch(
+        "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
+         VALUES ('desk','machine','desk','k1',0), ('laptop','machine','laptop','k2',0),
+            ('server','machine','server','k3',0);",
+    )
+    .unwrap();
+    db
+}
+
+fn member(id: &str) -> MemberId {
+    id.to_owned().into()
+}
+
+fn space() -> SpaceId {
+    "pooled".to_owned().into()
+}
+
+fn task(pinned: Option<&str>) -> PooledTask {
+    PooledTask {
+        space: space(),
+        number: 7.into(),
+        name: "child".parse().unwrap(),
+        request: Request {
+            origin: Some("example.com/owner/repo".into()),
+            base: None,
+            agent: None,
+            lifetime: Lifetime::Lasting,
+            caller: member("laptop"),
+            parent: None,
+        },
+        pinned: pinned.map(member),
+        priority: None,
+        queued_at: UnixTime::from_seconds(10),
+        work: PooledWork::Start {
+            launch: Box::new(Launch::default()),
+            caller: Vouched::User,
+        },
+    }
+}
+
+fn claimed_by(db: &Connection) -> Option<MemberId> {
+    let entries = entries(db).unwrap();
+    entries[0].claim.as_ref().map(|claim| claim.machine.clone())
+}
+
+#[test]
+fn one_machine_claims_a_task_and_another_finds_it_taken() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(None),
+        UnixTime::from_seconds(20),
+    )
+    .unwrap();
+    let now = UnixTime::from_seconds(30);
+    let first = claim(&tx, &space(), &member("server"), now).unwrap();
+    let (task, holder) = first.unwrap();
+    assert_eq!((task.number, holder), (7.into(), member("laptop")));
+    assert!(
+        claim(&tx, &space(), &member("desk"), now)
+            .unwrap()
+            .is_none()
+    );
+    tx.commit().unwrap();
+    assert_eq!(claimed_by(&db), Some(member("server")));
+}
+
+#[test]
+fn only_the_pinned_machine_claims_a_pinned_task() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(Some("desk")),
+        UnixTime::from_seconds(20),
+    )
+    .unwrap();
+    let now = UnixTime::from_seconds(30);
+    assert!(
+        claim(&tx, &space(), &member("server"), now)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        claim(&tx, &space(), &member("desk"), now)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn an_unclaimed_task_returns_with_its_claimer_as_holder_and_keeps_its_pin() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(Some("desk")),
+        UnixTime::from_seconds(20),
+    )
+    .unwrap();
+    claim(&tx, &space(), &member("desk"), UnixTime::from_seconds(30)).unwrap();
+    // Only its claimer unclaims it.
+    unclaim(&tx, &space(), &member("laptop"), UnixTime::from_seconds(35)).unwrap();
+    unclaim(&tx, &space(), &member("desk"), UnixTime::from_seconds(40)).unwrap();
+    tx.commit().unwrap();
+    let entry = entries(&db).unwrap().remove(0);
+    assert!(entry.claim.is_none(), "{:?}", entry.claim);
+    assert_eq!(entry.holder, member("desk"));
+    assert_eq!(entry.pooled_at, UnixTime::from_seconds(40));
+    assert_eq!(entry.task.pinned, Some(member("desk")));
+}
+
+#[test]
+fn putting_a_claimed_task_again_keeps_its_claim() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(None),
+        UnixTime::from_seconds(20),
+    )
+    .unwrap();
+    claim(&tx, &space(), &member("server"), UnixTime::from_seconds(30)).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(None),
+        UnixTime::from_seconds(40),
+    )
+    .unwrap();
+    tx.commit().unwrap();
+    assert_eq!(claimed_by(&db), Some(member("server")));
+}
+
+#[test]
+fn the_holder_unpools_only_an_unclaimed_task() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(None),
+        UnixTime::from_seconds(20),
+    )
+    .unwrap();
+    claim(&tx, &space(), &member("server"), UnixTime::from_seconds(30)).unwrap();
+    unpool(&tx, &space(), &member("laptop")).unwrap();
+    assert_eq!(entries(&tx).unwrap().len(), 1);
+    // Its claimer started it.
+    unpool(&tx, &space(), &member("server")).unwrap();
+    assert!(entries(&tx).unwrap().is_empty());
+}
+
+#[test]
+fn a_revoked_claimer_leaves_its_tasks_unclaimed() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    put(
+        &tx,
+        &member("laptop"),
+        &task(None),
+        UnixTime::from_seconds(20),
+    )
+    .unwrap();
+    claim(&tx, &space(), &member("server"), UnixTime::from_seconds(30)).unwrap();
+    forget(&tx, &member("server")).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(claimed_by(&db), None);
+}

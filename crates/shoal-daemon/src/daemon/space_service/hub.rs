@@ -12,6 +12,8 @@ use shoal_protocol::hub::directory::Keeps;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::pool::PooledTask;
+use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::model::SpaceRef;
 use shoal_protocol::protocol::{Body, Operation};
@@ -150,12 +152,20 @@ impl shoal_spaces::daemon::Machines for Manager {
         Box::pin(self.hub.place(self, request))
     }
 
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.hub.pool_task(self, task))
+    }
+
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
         Box::pin(self.hub.this_machine(self))
     }
 }
 
 impl shoal_spaces::daemon::Relay for Manager {
+    fn vouch<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Result<Vouched>> {
+        Box::pin(self.hub.vouch(self, caller))
+    }
+
     fn deliver_file<'a>(
         &'a self,
         machine: &'a Member,

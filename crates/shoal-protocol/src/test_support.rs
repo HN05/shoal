@@ -158,6 +158,10 @@ pub fn launches() -> Vec<crate::launches::Launch> {
         }),
         serde_json::json!({"permissions": narrowings[4]}),
         serde_json::json!({}),
+        serde_json::json!({
+            "pooled": {"space": {"id": "space-7", "number": 7}, "role": "claimed"},
+        }),
+        serde_json::json!({"pooled": {"role": "waits"}}),
     ];
     (launches.into_iter())
         .map(|launch| serde_json::from_value(launch).unwrap())

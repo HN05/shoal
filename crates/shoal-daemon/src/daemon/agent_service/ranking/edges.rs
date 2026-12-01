@@ -61,7 +61,7 @@ impl Blocking {
                 .collect(),
             BlockerKind::CiRun => self.run_jobs(target),
             // The launch waits on its own workspace's setup, no other work.
-            BlockerKind::Setup => Vec::new(),
+            BlockerKind::Setup | BlockerKind::Placement => Vec::new(),
         })
     }
 

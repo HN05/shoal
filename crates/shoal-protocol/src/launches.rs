@@ -5,7 +5,11 @@ use std::{collections::BTreeMap, path::PathBuf};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use shoal_ids::{agent_session_ids::AgentSessionId, checkpoint_numbers::CheckpointNumber};
+use shoal_ids::{
+    agent_session_ids::AgentSessionId,
+    checkpoint_numbers::CheckpointNumber,
+    space_ids::{SpaceId, SpaceNumber},
+};
 use shoal_refs::CommitId;
 use shoal_schedule::priority::Priority;
 
@@ -164,6 +168,41 @@ pub struct Launch {
     /// that machine read for it; none for one made on this machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forwarded: Option<Carried>,
+    /// How the start runs as a task of the hub's pool; none for one that
+    /// goes to its machine at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pooled: Option<Pooled>,
+}
+
+/// A start that waits unplaced in the hub's pool, as the machine that
+/// records it runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pooled {
+    /// The space it runs in, as the machine that first recorded it named
+    /// and numbered it; none for that first record, which names a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<PooledSpace>,
+    pub role: PooledRole,
+}
+
+/// The space of a pooled start, which every machine that records the start
+/// keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PooledSpace {
+    pub id: SpaceId,
+    pub number: SpaceNumber,
+}
+
+shoal_states::states! {
+    /// What the machine that records a pooled start does with it.
+    PooledRole {
+        /// It holds the start's space, without a worktree, until a machine
+        /// claims the start.
+        Waits => "waits",
+        /// It claimed the start: it prepares the space and starts the agent
+        /// at once, since the claim admitted it.
+        Claimed => "claimed",
+    }
 }
 
 /// What a launch forwarded from another joined machine carries of what that

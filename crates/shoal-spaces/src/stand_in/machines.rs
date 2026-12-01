@@ -3,6 +3,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_protocol::hub::placement::Decision;
+use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_schedule::placement::snapshot::Request;
 
@@ -30,6 +31,10 @@ impl Machines for Alone {
 
     fn place_start(&self, request: Request) -> BoxFuture<'_, Result<Option<Decision>>> {
         Machines::place_start(&Absent, request)
+    }
+
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<()>> {
+        Machines::pool_task(&Absent, task)
     }
 
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {

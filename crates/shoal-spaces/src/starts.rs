@@ -73,6 +73,7 @@ impl StartedSpace {
             start: self.started,
             machine: None,
             placement: None,
+            unplaced: false,
         }
     }
 

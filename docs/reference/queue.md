@@ -461,6 +461,10 @@ waits until all but one have merged and their workspaces are gone.
 `--base` and an existing `--branch` keep their own starting point. `--now` and
 `--focus` cannot wait for blockers.
 
+A start that waits in the hub's [pool](hub.md#the-pool) is blocked by
+`placement` until a machine claims it. That blocker is Shoal's own: no
+command adds or removes it.
+
 On a machine joined to a hub, a start held on spaces of another machine
 starts on that machine, as `--machine` would send it. A start that cannot go
 there, such as one that reopens a workspace of the caller's machine, or whose
@@ -521,7 +525,8 @@ Each `entry` gives:
   that space is recorded;
 - for a restore, its stopped `execution`; for a job, its `job` with its run;
   for a command, its `command`;
-- `blockers` while any remain, among them the setup of the workspace it opens;
+- `blockers` while any remain, among them the setup of the workspace it opens
+  and `placement` for a start that waits in the hub's pool;
 - `waits_for_update` for a restore of an idle agent;
 - `held_by`, with its `reason`:
   - `memory`, with `needed` and `left` bytes,

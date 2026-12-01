@@ -1475,7 +1475,8 @@
         "why": "paused"
       }
     ],
-    "unanswered": "no_placer"
+    "unanswered": "no_placer",
+    "waits": true
   },
   {
     "entry": {
@@ -1538,7 +1539,8 @@
       "kind": "detached",
       "log": "/home/user/src/repo-5/log",
       "pid": 8
-    }
+    },
+    "unplaced": true
   },
   {
     "agent": "agent 6",
@@ -2342,6 +2344,12 @@
               },
               {
                 "kind": "setup",
+                "name": "Plan",
+                "reason": "reason 5",
+                "target": "target 5"
+              },
+              {
+                "kind": "placement",
                 "name": "Plan",
                 "reason": "reason 5",
                 "target": "target 5"
@@ -3705,6 +3713,12 @@
               },
               {
                 "kind": "setup",
+                "name": "Plan",
+                "reason": "reason 5",
+                "target": "target 5"
+              },
+              {
+                "kind": "placement",
                 "name": "Plan",
                 "reason": "reason 5",
                 "target": "target 5"

@@ -51,6 +51,11 @@ pub(super) fn steps() -> Vec<StoredSteps> {
             "agent": {"agent": "claude", "prompt": null},
             "waiting": {"agent": "claude", "prompt": null, "narrowing": {"merge": "propose"}},
         },
+        {
+            "setup": true, "post_setup": true,
+            "agent": {"agent": "claude", "prompt": null, "pooled": "claimed"},
+            "waiting": {"agent": "claude", "prompt": null, "pooled": "waits"},
+        },
     ]);
     serde_json::from_value(samples).unwrap()
 }

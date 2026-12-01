@@ -125,7 +125,11 @@ impl Hub {
         (intermittent, busy): (bool, &HashSet<SpaceId>),
     ) -> Result<Vec<Space>> {
         let spaces = daemon.spaces().listed_spaces(None).await?;
-        let spaces: Vec<Space> = spaces.into_iter().filter(packageable).collect();
+        // The hub returns the pooled starts to its pool instead.
+        let pooled = self.pooled_here(daemon).await;
+        let spaces: Vec<Space> = (spaces.into_iter())
+            .filter(|space| packageable(space) && !pooled.contains(&space.id))
+            .collect();
         let unsent = match intermittent {
             true => Some(self.store.read(sending::unsent).await?),
             false => None,

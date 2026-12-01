@@ -271,6 +271,8 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"blocker":{"kind":"setup","name":"it","reason":"waits","target":"it"},"branch":"fix","cause":"manual","error":null,"kind":"blocker_cleared","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
+    VALUES ('work','{"blocker":{"kind":"placement","name":"it","reason":"waits","target":"it"},"branch":"fix","cause":"manual","error":null,"kind":"blocker_cleared","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
+INSERT INTO space_events(space_id,record)
     VALUES ('work','{"absorb":{"method":"merge","space":{"id":"chat","kind":"chat","name":"talk"}},"branch":"fix","cause":"manual","error":null,"kind":"absorbed","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"absorb":{"method":"rebase","space":{"id":"chat","kind":"chat","name":"talk"}},"branch":"fix","cause":"manual","error":null,"kind":"absorbed","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');

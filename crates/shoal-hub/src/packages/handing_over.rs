@@ -72,8 +72,14 @@ impl Hub {
                 return Some(Vec::new());
             }
         };
+        // The pool, not a hand-over, places a start that waits for a claim
+        // or prepares one.
+        let pooled = self.pooled_here(daemon).await;
         let spaces = (spaces.into_iter()).filter(|space| {
-            packageable(space) && handing.takes(space) && !kept.contains(&space.id)
+            packageable(space)
+                && handing.takes(space)
+                && !kept.contains(&space.id)
+                && !pooled.contains(&space.id)
         });
         let route = match hands_over {
             true => self

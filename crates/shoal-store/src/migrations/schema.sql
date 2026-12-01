@@ -102,13 +102,6 @@ CREATE TABLE started_launches (
     started_at INTEGER NOT NULL
 );
 
-CREATE TABLE "agent_queue_blockers" (
-    entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK(kind IN ('space','launch','issue','pr','ci_run','setup')),
-    target TEXT NOT NULL,
-    PRIMARY KEY(entry_id, kind, target)
-);
-
 CREATE TABLE agent_stops (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     reason TEXT NOT NULL,
@@ -1381,6 +1374,25 @@ CREATE TABLE review_answered_posts (
     thread_id INTEGER NOT NULL
 );
 
+CREATE TABLE hub_pool (
+    space_id TEXT PRIMARY KEY,
+    holder TEXT NOT NULL REFERENCES hub_members(id),
+    pinned TEXT REFERENCES hub_members(id),
+    claimed_by TEXT REFERENCES hub_members(id),
+    claimed_at INTEGER,
+    pooled_at INTEGER NOT NULL,
+    task TEXT NOT NULL CHECK (json_valid(task)),
+    CHECK ((claimed_by IS NULL) = (claimed_at IS NULL))
+);
+
+CREATE TABLE "agent_queue_blockers" (
+    entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL
+        CHECK(kind IN ('space','launch','issue','pr','ci_run','setup','placement')),
+    target TEXT NOT NULL,
+    PRIMARY KEY(entry_id, kind, target)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
@@ -1388,8 +1400,6 @@ CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
 
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);
-
-CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX space_scopes_space ON space_scopes(space_id);
 
@@ -1524,6 +1534,10 @@ CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
+
+CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
+
+CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

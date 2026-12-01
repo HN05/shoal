@@ -74,6 +74,9 @@ impl PlannedColumns {
             here,
             replace,
             source,
+            // The row keeps what the role decided: its placement blocker and
+            // whether it starts at once.
+            pooled: _,
         } = launch;
         let stored = StoredStart {
             launch: StoredLaunch {
@@ -150,6 +153,7 @@ pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
         here,
         replace,
         source: (row.get::<_, Option<Json<SourceRecord>>>("source")?).map(StoredSource::source),
+        pooled: None,
     };
     Ok(QueuedStart {
         launch,

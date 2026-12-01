@@ -16,6 +16,7 @@ pub mod gate;
 pub mod jobs;
 pub mod limits;
 pub mod openings;
+pub mod placements;
 pub mod ranking;
 pub mod restores;
 pub mod room;

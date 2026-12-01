@@ -426,6 +426,14 @@ clear it.
 A launch that blocks another becomes its workspace once it opens one. Removed
 work clears, since nothing is left to wait for.
 
+A start that waits in the hub's [pool](hub.md#the-pool) waits behind a
+`placement` blocker, which holds its preparation as any blocker does. It
+clears once a machine claims the start: on its holder, the claim lets the
+launch go and starts the agent at once after setup, as `--now` would, since
+the claim admitted it. A blocker keeps the start's space with its number and
+links on its holder, where the commands that act on a waiting launch reach
+it, without a state of its own.
+
 ## Order
 
 The queue starts the work that gets the most done with the fewest agents
@@ -454,7 +462,14 @@ acting on an entry keeps the scope rules.
 Each machine admits its own entries, so each keeps its own queue and the
 positions it gives them. A start the hub placed on another machine would
 otherwise vanish from its caller's view. `shoal queue` therefore lists every
-joined machine's queue, this machine's first, each entry with its machine.
+joined machine's queue, this machine's first, each entry with its machine. A
+start that waits in the hub's pool shows on its holder, blocked by
+`placement`, since it takes no machine's room until a claim.
+
+A machine claims a pooled start only while its admission would start a heavy
+agent beside the heavy work waiting there, so a pooled start never passes the
+machine's own waiting work. Among the pooled starts, priority goes first,
+then arrival, as the scheduler ranks new launches.
 
 The caller's daemon asks each other machine for its queue through the hub, as
 the caller, and waits a few seconds at most. A machine that is offline or does

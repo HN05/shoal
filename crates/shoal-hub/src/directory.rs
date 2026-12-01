@@ -27,6 +27,15 @@ pub(crate) mod takeovers;
 
 pub(super) use records::{forget, listed_spaces, owner};
 
+/// Record that `member` claims the space `id`, as for an import.
+pub(crate) fn claim_space(
+    tx: &shoal_store::Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+) -> Result<()> {
+    records::claim(tx, member, id)
+}
+
 /// What a machine holds of the spaces it has not, which it reports with
 /// its spaces: the numbers no other space may take, as for a removed
 /// space's issue proposals, and the removed spaces whose records or files

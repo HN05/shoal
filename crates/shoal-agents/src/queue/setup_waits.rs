@@ -34,13 +34,17 @@ struct FailedStart {
 impl Agents {
     /// Start at once each launch waiting to open `workspace` that its start
     /// asked to, now that nothing blocks it, unless its caller holds it;
-    /// one that cannot start stays for the queue to admit.
+    /// one that cannot start stays for the queue to admit. While the queue
+    /// holds admission, as on a paused machine, all stay.
     pub async fn start_released_at_once(
         &self,
         daemon: &dyn Daemon,
         workspace: &SpaceId,
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
+        if self.agent_queue.holds_admission() {
+            return Ok(());
+        }
         let workspace = workspace.to_owned();
         let released = (self.store)
             .read(move |db| released_at_once(db, &workspace))

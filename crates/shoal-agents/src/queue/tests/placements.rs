@@ -1,0 +1,66 @@
+use shoal_protocol::launches::PooledRole;
+
+use super::*;
+use crate::queue::{Readiness, placements::PooledStart};
+
+/// Queue the agent of the new `workspace` as a pooled start in `role`.
+async fn pooled(fixture: &Fixture, workspace: &Workspace, role: PooledRole) -> QueueEntry {
+    let launch = QueuedLaunch {
+        pooled: Some(role),
+        ..QueuedLaunch::new("claude".parse().unwrap())
+    };
+    let space = fixture.space(&workspace.id);
+    (fixture.agents)
+        .queue_start_agent(&*fixture.daemon, (&space, true), launch, (None, Vec::new()))
+        .await
+        .unwrap()
+        .entry
+        .unwrap()
+}
+
+async fn stands(fixture: &Fixture, workspace: &Workspace) -> Option<PooledStart> {
+    fixture.agents.pooled_start(&workspace.id).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_pooled_start_waits_for_a_claim_and_its_release_lets_it_go_at_once() {
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    let entry = pooled(&fixture, &child, PooledRole::Waits).await;
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Waits));
+    let readiness = fixture
+        .agents
+        .opening_readiness(&*fixture.daemon, &child.id);
+    assert!(
+        matches!(readiness.await.unwrap(), Some(Readiness::Waiting(_))),
+        "the preparation waits for the claim too"
+    );
+    fixture.agents.release_placement(&child.id).await.unwrap();
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Preparing));
+    let id = entry.id.clone();
+    let at_once: bool = (fixture.agents.store)
+        .read(move |db| {
+            let row = "SELECT starts_at_once FROM agent_queue WHERE id=?1";
+            Ok(db.query_row(row, [id], |row| row.get(0))?)
+        })
+        .await
+        .unwrap();
+    assert!(at_once, "the claim admitted it");
+}
+
+#[tokio::test]
+async fn a_claimed_start_starts_at_once_once_prepared() {
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    pooled(&fixture, &child, PooledRole::Claimed).await;
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Preparing));
+}
+
+#[tokio::test]
+async fn a_space_without_its_launch_has_started_and_none_stands_without_the_space() {
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    assert_eq!(stands(&fixture, &child).await, Some(PooledStart::Started));
+    let gone = SpaceId::from("gone".to_owned());
+    assert_eq!(fixture.agents.pooled_start(&gone).await.unwrap(), None);
+}

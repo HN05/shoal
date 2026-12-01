@@ -20,6 +20,7 @@ pub mod labels;
 mod launchable;
 pub mod placement;
 pub use placement::lifetime;
+mod pooling;
 mod run;
 pub mod setup;
 mod shape;
@@ -36,7 +37,7 @@ impl Spaces {
         source: LaunchSource,
         caller: Option<&Caller>,
     ) -> Result<Launched> {
-        let placement = match self
+        let mut placement = match self
             .launch_where_placed(&**daemon, &mut launch, caller)
             .await?
         {
@@ -45,11 +46,15 @@ impl Spaces {
         };
         let forwarded = launch.forwarded.is_some();
         let held = carried_commits(&launch);
-        let launched =
+        let pool = placement.pool.take();
+        let mut launched =
             (self.launch_here(daemon, launch, source, caller).await).map(|mut launched| {
                 placement.report(&mut launched);
                 launched
             });
+        if let (Some(pool), Ok(launched)) = (pool, &mut launched) {
+            self.pool_recorded(&**daemon, pool, launched, caller).await;
+        }
         // A pending worktree that starts from them keeps them from here.
         if let Some((origin, commits)) = &held {
             for commit in commits {

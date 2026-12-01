@@ -2270,6 +2270,23 @@
     "space_kind": "workspace"
   },
   {
+    "blocker": {
+      "kind": "placement",
+      "name": "it",
+      "reason": "waits",
+      "target": "it"
+    },
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "blocker_cleared",
+    "name": "fix",
+    "path": "/work/fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
     "absorb": {
       "method": "merge",
       "space": {

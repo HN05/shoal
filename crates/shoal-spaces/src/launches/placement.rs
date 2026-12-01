@@ -17,6 +17,7 @@ use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::Launched;
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
+use super::pooling::PoolPlan;
 use crate::{
     model::SpaceKind,
     {
@@ -30,12 +31,13 @@ pub(super) enum Placed {
     Here(PlacedHere),
 }
 
-/// The hub's decision, and why the launch starts here where the hub placed
-/// it elsewhere.
+/// The hub's decision, why the launch starts here where the hub placed it
+/// elsewhere, and the plan of a start that waits in the hub's pool.
 #[derive(Default)]
 pub(super) struct PlacedHere {
     decision: Option<Decision>,
     warning: Option<String>,
+    pub(super) pool: Option<Box<PoolPlan>>,
 }
 
 impl PlacedHere {
@@ -50,6 +52,7 @@ impl PlacedHere {
         Self {
             decision,
             warning: Some(warning),
+            pool: None,
         }
     }
 
@@ -73,7 +76,18 @@ impl Spaces {
     ) -> Result<Placed> {
         let unplaced = launch.clone();
         self.follow_blockers(daemon, launch, caller).await?;
-        let decision = self.place_launch(daemon, launch, caller).await?;
+        let (decision, pool) = self.place_launch(daemon, launch, caller).await?;
+        if pool.is_some() {
+            launch.pooled = Some(super::pooling::waiting());
+            // Its agent starts detached, on whichever machine claims it.
+            launch.here = false;
+            let here = PlacedHere {
+                decision,
+                warning: None,
+                pool,
+            };
+            return Ok(Placed::Here(here));
+        }
         let placed_elsewhere = unplaced.machine.is_none() && launch.machine.is_some();
         if placed_elsewhere && !self.reaches_named_machine(daemon, launch).await? {
             *launch = unplaced;
@@ -88,6 +102,7 @@ impl Spaces {
             Ok(None) => Ok(Placed::Here(PlacedHere {
                 decision,
                 warning: None,
+                pool: None,
             })),
             Err(error) if placed_elsewhere && daemon.relay().never_sent(&error) => {
                 *launch = unplaced;
@@ -103,40 +118,49 @@ impl Spaces {
         Ok(machine.is_some_and(|machine| machine.connected))
     }
 
-    /// Names the machine in `launch` and returns the hub's decision. None for
-    /// a launch that is not placed.
+    /// Names the machine in `launch` and returns the hub's decision, with
+    /// the plan of a start that waits in the hub's pool instead, which
+    /// stays here meanwhile. None for a launch that is not placed.
     async fn place_launch(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
         caller: Option<&Caller>,
-    ) -> Result<Option<Decision>> {
+    ) -> Result<(Option<Decision>, Option<Box<PoolPlan>>)> {
         if !placeable(launch, caller) {
-            return Ok(None);
+            return Ok((None, None));
         }
         let Some(this) = daemon.machines().this_machine().await? else {
-            return Ok(None);
+            return Ok((None, None));
         };
         let placed = async {
             let Some(request) = self
                 .placement_request(daemon, launch, caller, &this.id)
                 .await?
             else {
-                return Ok(None);
+                return anyhow::Ok((None, None));
             };
-            daemon.machines().place_start(request).await
+            let decision = daemon.machines().place_start(request.clone()).await?;
+            Ok((decision, Some(request)))
         };
-        let decision = match placed.await {
-            Ok(decision) => decision,
+        let (decision, request) = match placed.await {
+            Ok(placed) => placed,
             Err(error) => {
                 log!(
                     "could not place a start among the hub's machines, so it starts here: {error:#}"
                 );
-                return Ok(None);
+                return Ok((None, None));
             }
         };
         if let Some(decision) = &decision {
             log_missing_agents(decision);
+        }
+        let waits = decision.as_ref().is_some_and(|decision| decision.waits);
+        if let (true, Some(request)) = (waits, request) {
+            let plan = self.pool_plan(daemon, launch, request, caller).await?;
+            if plan.is_some() {
+                return Ok((decision, plan.map(Box::new)));
+            }
         }
         let elsewhere = decision
             .as_ref()
@@ -147,7 +171,7 @@ impl Spaces {
             // unless the caller's `now` skips it as it would here.
             launch.here = false;
         }
-        Ok(decision)
+        Ok((decision, None))
     }
 
     /// Made on the machine `this`, of what the start names whatever machine

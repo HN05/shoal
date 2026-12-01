@@ -402,6 +402,10 @@ impl Packages for Manager {
         Box::pin(self.spaces.retire_space(self, space))
     }
 
+    fn retire_pooled<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.retire_pooled(self, space))
+    }
+
     fn package_start<'a>(
         &'a self,
         space: &'a Space,
@@ -439,6 +443,29 @@ impl shoal_hub::daemon::Queue for Manager {
     ) -> BoxFuture<'_, Result<HashMap<RepositoryId, shoal_schedule::placement::snapshot::Demand>>>
     {
         Box::pin(self.agents.repository_demand(self))
+    }
+
+    fn pooled_start<'a>(
+        &'a self,
+        space: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<shoal_hub::daemon::PooledStart>>> {
+        use shoal_agents::queue::placements::PooledStart as Here;
+        use shoal_hub::daemon::PooledStart;
+        Box::pin(async move {
+            Ok(self
+                .agents
+                .pooled_start(space)
+                .await?
+                .map(|here| match here {
+                    Here::Waits => PooledStart::Waits,
+                    Here::Preparing => PooledStart::Preparing,
+                    Here::Started => PooledStart::Started,
+                }))
+        })
+    }
+
+    fn release_placement<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.release_placement(space))
     }
 }
 

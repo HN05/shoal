@@ -302,6 +302,16 @@
         "permissions": {
           "$ref": "#/$defs/PermissionsConfig"
         },
+        "pooled": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pooled"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "pr": {
           "anyOf": [
             {
@@ -577,6 +587,49 @@
       },
       "type": "object"
     },
+    "Pooled": {
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/PooledRole"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PooledSpace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "type": "object"
+    },
+    "PooledRole": {
+      "enum": [
+        "waits",
+        "claimed"
+      ],
+      "type": "string"
+    },
+    "PooledSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "id",
+        "number"
+      ],
+      "type": "object"
+    },
     "Priority": {
       "format": "uint8",
       "maximum": 255,
@@ -624,8 +677,16 @@
         }
       ]
     },
+    "SpaceId": {
+      "type": "string"
+    },
     "SpaceName": {
       "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     },
     "SpaceSelector": {
       "type": "string"

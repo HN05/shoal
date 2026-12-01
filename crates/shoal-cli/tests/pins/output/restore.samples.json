@@ -1285,7 +1285,8 @@
         "why": "paused"
       }
     ],
-    "unanswered": "no_placer"
+    "unanswered": "no_placer",
+    "waits": true
   },
   {
     "commands": [],
@@ -1497,7 +1498,8 @@
     "start": {
       "kind": "preparing",
       "reused": true
-    }
+    },
+    "unplaced": true
   },
   {
     "agent": "agent 13",
@@ -2290,6 +2292,12 @@
               },
               {
                 "kind": "setup",
+                "name": "Plan",
+                "reason": "reason 5",
+                "target": "target 5"
+              },
+              {
+                "kind": "placement",
                 "name": "Plan",
                 "reason": "reason 5",
                 "target": "target 5"
@@ -3397,6 +3405,12 @@
               },
               {
                 "kind": "setup",
+                "name": "Plan",
+                "reason": "reason 5",
+                "target": "target 5"
+              },
+              {
+                "kind": "placement",
                 "name": "Plan",
                 "reason": "reason 5",
                 "target": "target 5"

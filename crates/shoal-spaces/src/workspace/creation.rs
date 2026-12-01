@@ -24,7 +24,10 @@ pub use pending::{build_pending_in, pending_revisions};
 use rusqlite::params;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::gates;
-use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
+use shoal_ids::{
+    checkpoint_numbers::CheckpointNumber,
+    space_ids::{SpaceId, SpaceNumber},
+};
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
@@ -46,6 +49,9 @@ pub struct NewWorkspace<'a> {
     pub exact_branch: bool,
     /// The ID it keeps, as a restored space does; a new one otherwise.
     pub id: Option<SpaceId>,
+    /// The number it keeps with `id`, as a pooled start's space does; the
+    /// smallest free one otherwise.
+    pub number: Option<SpaceNumber>,
     /// Leaves the worktree to the preparation, which creates it through
     /// [`crate::Spaces::create_pending_worktree`], so the record returns
     /// before Git runs. Otherwise the creation creates it as a preparation
@@ -199,6 +205,7 @@ impl Spaces {
             converts,
             exact_branch: _,
             id,
+            number,
             pending,
             files,
         } = new;
@@ -239,6 +246,9 @@ impl Spaces {
         );
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
+        if let Some(number) = number {
+            workspace.number = number;
+        }
         let mode = converts
             .as_ref()
             .map(|converting| converting.mode().clone());

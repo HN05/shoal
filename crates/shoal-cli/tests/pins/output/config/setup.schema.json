@@ -137,7 +137,8 @@
         "issue",
         "pr",
         "ci_run",
-        "setup"
+        "setup",
+        "placement"
       ],
       "type": "string"
     },
@@ -492,6 +493,9 @@
               "type": "null"
             }
           ]
+        },
+        "waits": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -928,6 +932,9 @@
         },
         "start": {
           "$ref": "#/$defs/Started"
+        },
+        "unplaced": {
+          "type": "boolean"
         },
         "warnings": {
           "items": {

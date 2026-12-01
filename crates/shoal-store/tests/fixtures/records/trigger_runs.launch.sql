@@ -12,3 +12,7 @@ INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
     VALUES ('global','trigger-4',4,'source','queued','work','{"key":"issue-12","launch":{"permissions":{"pr_open":"gate"}}}');
 INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
     VALUES ('global','trigger-5',5,'source','queued','work','{"key":null,"launch":{}}');
+INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
+    VALUES ('global','trigger-6',6,'source','queued','work','{"key":"issue-12","launch":{"pooled":{"role":"claimed","space":{"id":"space-7","number":7}}}}');
+INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
+    VALUES ('global','trigger-7',7,'source','queued','work','{"key":null,"launch":{"pooled":{"role":"waits"}}}');

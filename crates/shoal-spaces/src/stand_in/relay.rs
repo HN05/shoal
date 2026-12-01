@@ -5,7 +5,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::Member;
+use shoal_protocol::hub::{Member, routing::Vouched};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::space_names::SpaceName;
 
@@ -16,6 +16,10 @@ use crate::scope::Caller;
 pub(crate) struct Alone;
 
 impl Relay for Alone {
+    fn vouch<'a>(&'a self, caller: Option<&'a Caller>) -> BoxFuture<'a, Result<Vouched>> {
+        Relay::vouch(&Absent, caller)
+    }
+
     fn deliver_file<'a>(
         &'a self,
         machine: &'a Member,
