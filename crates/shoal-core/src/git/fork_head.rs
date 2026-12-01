@@ -58,7 +58,11 @@ pub async fn track_fork_head(repo: &Path, branch: &BranchName, head: &ForkHead) 
     for (key, value) in &settings {
         git::run_isolated(repo, &["config", "--replace-all", key, value]).await?;
     }
-    git::run_isolated(repo, &["update-ref", &tracking, commit.as_str()]).await?;
+    git::run_isolated(
+        repo,
+        &["update-ref", "--no-deref", &tracking, commit.as_str()],
+    )
+    .await?;
     Ok(())
 }
 
@@ -96,10 +100,15 @@ pub async fn tracking_ref(repo: &Path, branch: &BranchName) -> Result<String> {
 }
 
 /// Record `commit`, which the forge reports as the fork's head and which is
-/// fetched, as what the fork has where `branch` pushes.
+/// fetched, as what the fork has where `branch` pushes. A symbolic tracking
+/// ref is replaced, never followed to the ref it names.
 pub async fn record_head(repo: &Path, branch: &BranchName, commit: &CommitId) -> Result<()> {
     let tracking = tracking_ref(repo, branch).await?;
-    git::run_isolated(repo, &["update-ref", &tracking, commit.as_str()]).await?;
+    git::run_isolated(
+        repo,
+        &["update-ref", "--no-deref", &tracking, commit.as_str()],
+    )
+    .await?;
     Ok(())
 }
 

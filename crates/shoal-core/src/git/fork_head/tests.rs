@@ -149,3 +149,25 @@ async fn a_rename_stopped_after_git_ran_keeps_the_new_mapping_alone() -> Result<
     assert_eq!(refspecs.trim(), "refs/heads/fix-7:refs/heads/main");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_symbolic_tracking_ref_is_replaced_not_followed() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let (repo, head) = with_fork(root.path());
+    let branch = "pr-7".into();
+    track_fork_head(&repo, &branch, &head).await?;
+    git::branch::create_at_head(&repo, &branch).await?;
+    git(
+        &repo,
+        &["symbolic-ref", "refs/remotes/pr-7/main", "refs/heads/main"],
+    );
+    let main = git(&repo, &["rev-parse", "refs/heads/main"]);
+    std::fs::write(repo.join("change"), "change\n")?;
+    commit(&repo, "change");
+    let moved: CommitId = git(&repo, &["rev-parse", "HEAD"]).trim().into();
+    record_head(&repo, &branch, &moved).await?;
+    assert_eq!(git(&repo, &["rev-parse", "refs/heads/main"]), main);
+    let recorded = git(&repo, &["rev-parse", "refs/remotes/pr-7/main"]);
+    assert_eq!(recorded.trim(), moved.as_str());
+    Ok(())
+}
