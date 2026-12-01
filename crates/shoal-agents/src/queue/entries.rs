@@ -481,6 +481,26 @@ impl Agents {
             .await
     }
 
+    /// The workspaces in which an agent launch or restore waits in the queue
+    /// or starts, leaving out failed launches, which nothing admits.
+    pub async fn admissible_agent_workspaces(&self) -> Result<HashSet<SpaceId>> {
+        self.store
+            .read(|db| {
+                Ok(db
+                    .prepare(
+                        "SELECT DISTINCT space_id FROM agent_queue
+                         WHERE kind IN (?1,?2) AND state<>?3
+                            AND space_id IS NOT NULL",
+                    )?
+                    .query_map(
+                        params![QueueKind::Launch, QueueKind::Restore, QueueState::Failed],
+                        |row| row.get(0),
+                    )?
+                    .collect::<rusqlite::Result<_>>()?)
+            })
+            .await
+    }
+
     /// End a starting entry that cannot start its agent and say why. A launch
     /// in a recorded space stays there as a failed entry, which `shoal resume`
     /// queues again. An entry that already ended, such as with its removed

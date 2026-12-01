@@ -186,8 +186,8 @@ A stop alerts when:
 - the agent stopped idle and nothing its space waits on will restore it. A
   space waits on a `shoal sleep` timer, a turn retry, an open PR or unfinished
   CI run it watches, a thread it opened that waits for its holder, a request
-  that waits for a decision, and a space below it with an agent. The alert
-  says that nothing will restore the agent.
+  that waits for a decision, and a space below it whose agent runs or waits
+  in the agent queue. The alert says that nothing will restore the agent.
 - protection stopped the agent in a turn, for memory, CPU or disk space.
 - the agent has no automatic restore, such as when the store could not record
   its stop.

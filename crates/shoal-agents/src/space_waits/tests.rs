@@ -69,3 +69,16 @@ async fn a_space_waits_for_a_space_below_it_with_an_agent() {
     fixture.place_below(&child, &id).await;
     assert!(waits(&fixture, &id).await);
 }
+
+#[tokio::test]
+async fn a_space_below_whose_agent_exited_is_nothing_to_wait_on() {
+    use crate::execution::recovery::{LastSession, LastSessionExt};
+    let (fixture, id) = space().await;
+    let exited = fixture.workspace("exited").await.id;
+    fixture.place_below(&exited, &id).await;
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    let execution = shoal_ids::execution_ids::ExecutionId::from("exited-agent");
+    LastSession::save(&fixture.agents.paths, &exited, &agent, &execution, None).unwrap();
+    assert!(fixture.agents.own_agents().await.unwrap().has(&exited));
+    assert!(!waits(&fixture, &id).await);
+}
