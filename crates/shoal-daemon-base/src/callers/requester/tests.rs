@@ -20,3 +20,9 @@ fn a_scoped_caller_acts_as_an_agent_and_the_user_as_the_user() {
     assert_eq!(Some(&agent()).actor(), Actor::Agent);
     assert_eq!(USER.actor(), Actor::User);
 }
+
+#[test]
+fn only_the_users_scope_reaches_every_space_unasked() {
+    assert!(!Some(&agent()).reaches_every_space());
+    assert!(USER.reaches_every_space());
+}

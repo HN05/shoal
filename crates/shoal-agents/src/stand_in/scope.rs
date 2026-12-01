@@ -1,7 +1,10 @@
 //! The scope of the user, which reaches every space and queue entry.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::{Absent, callers::Caller};
+use shoal_daemon_base::{
+    Absent,
+    callers::{Caller, Requester},
+};
 use shoal_protocol::model::{QueueEntry, Space};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -21,7 +24,10 @@ impl Scope for Recorded {
         caller: Option<&'a Caller>,
     ) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
         Box::pin(async move {
-            anyhow::ensure!(caller.is_none(), "{NOT_HERE}: a scoped caller's queue");
+            anyhow::ensure!(
+                caller.reaches_every_space(),
+                "{NOT_HERE}: a scoped caller's queue"
+            );
             let daemon = self.daemon();
             self.service().queue_entries(&*daemon).await
         })

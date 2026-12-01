@@ -4,7 +4,7 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 
-use super::Caller;
+use super::{Caller, Requester};
 use crate::{model::Space, store};
 
 impl Coordination {
@@ -12,7 +12,7 @@ impl Coordination {
     /// reaches every space, as the user's and a chat's without a repository
     /// do.
     pub async fn reach_root(&self, caller: Option<&Caller>) -> Result<Option<SpaceId>> {
-        let Some(caller) = caller else {
+        let Some(caller) = caller.filter(|_| !caller.reaches_every_space()) else {
             return Ok(None);
         };
         if let Some(vouched) = &caller.vouched {

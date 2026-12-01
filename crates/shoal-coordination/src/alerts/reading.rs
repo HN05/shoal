@@ -44,11 +44,7 @@ impl Coordination {
             }
             AlertsFor::Every => self.store.read(move |db| listed(db, None, unread_only)),
         };
-        let user = caller.is_none()
-            || self
-                .authorize_action(daemon, caller, users_alerts())
-                .await
-                .is_ok();
+        let user = self.reads_users_alerts(daemon, caller).await;
         let reached = match self.reach_root(caller).await? {
             Some(root) => Some(daemon.spaces().spaces_within(Some(&root)).await?),
             None => None,
@@ -70,6 +66,12 @@ impl Coordination {
             .into_iter()
             .filter(|alert| !unread_only || !alert.read);
         Ok(chosen(merged(here, elsewhere), unread_only, limit))
+    }
+
+    /// Whether `caller` may read the user's alerts, as its `notifications`
+    /// permission allows.
+    pub async fn reads_users_alerts(&self, daemon: &dyn Daemon, caller: Option<&Caller>) -> bool {
+        (self.authorize_action(daemon, caller, users_alerts()).await).is_ok()
     }
 
     /// Mark exactly the alerts read that `alerts` name, on the machine

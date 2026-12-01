@@ -21,6 +21,11 @@ pub trait Requester: Copy {
     /// Who it acts for, and so whose forge account it acts as: an agent
     /// for a scoped caller, else the user.
     fn actor(self) -> Actor;
+
+    /// Whether its scope reaches every space whatever space it acts for:
+    /// the user's does. A scoped caller's reaches what its space reaches,
+    /// which takes the daemon's state to tell.
+    fn reaches_every_space(self) -> bool;
 }
 
 impl Requester for Option<&Caller> {
@@ -33,6 +38,10 @@ impl Requester for Option<&Caller> {
             Some(_) => Actor::Agent,
             None => Actor::User,
         }
+    }
+
+    fn reaches_every_space(self) -> bool {
+        self.is_none()
     }
 }
 

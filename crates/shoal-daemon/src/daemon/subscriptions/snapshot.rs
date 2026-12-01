@@ -10,6 +10,7 @@ use crate::{
     daemon::{Manager, approvals::DecisionStatus, scope::Caller},
     model::{Relation, Space},
 };
+use shoal_daemon_base::callers::Requester;
 use shoal_forge::updates::Snapshot;
 use shoal_protocol::{
     log::LogTopic,
@@ -281,14 +282,14 @@ async fn approvals(
         .into_iter()
         .filter(|request| {
             request.status == DecisionStatus::Pending
-                && (caller.is_none() || visible.contains(&request.space_id))
+                && (caller.reaches_every_space() || visible.contains(&request.space_id))
         })
         .map(|request| Record::Approval(Box::new(request)))
         .collect())
 }
 
-/// Unread alerts to the agents of the visible spaces, and for the user
-/// every alert to the user.
+/// Unread alerts to the agents of the visible spaces, and every alert to
+/// the user for a caller that may read them.
 async fn alerts(
     manager: &Manager,
     caller: Option<&Caller>,
@@ -303,7 +304,11 @@ async fn alerts(
         })
         .map(Record::Alert)
         .collect();
-    if caller.is_none() {
+    if manager
+        .coordination
+        .reads_users_alerts(manager, caller)
+        .await
+    {
         let users = manager.notifications.list(false, u32::MAX).await?;
         alerts.extend(users.into_iter().map(Record::Alert));
     }

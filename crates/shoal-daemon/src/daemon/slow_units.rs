@@ -12,6 +12,7 @@ use shoal_protocol::{
 };
 
 use super::{Manager, scope::Caller};
+use shoal_daemon_base::callers::Requester;
 
 impl Manager {
     /// The slow units of the joined machine `machine` names, or of this
@@ -47,7 +48,7 @@ impl Manager {
         since: Option<UnixTime>,
     ) -> Result<Vec<SlowUnit>> {
         let record = slow_record::record();
-        if caller.is_none() {
+        if caller.reaches_every_space() {
             return Ok(record.read(since, |_| true));
         }
         let visible = self.coordination.visible_spaces(self, caller).await?;
