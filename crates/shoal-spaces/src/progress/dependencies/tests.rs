@@ -364,11 +364,40 @@ fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()>
     crate::progress::rows::write(db, &id, &waiting, crate::time::UnixTime::EPOCH)?;
     writes::attempt(db, &pair(42, 12))?;
     writes::attempt(db, &pair(42, 13))?;
-    let orphans = writes::abandon_orphans(db)?;
-    assert_eq!(orphans, BTreeSet::from([pair(42, 13)]));
-    assert_eq!(removals::queued(db)?, orphans);
+    assert_eq!(writes::orphans(db)?, BTreeSet::from([pair(42, 13)]));
+    writes::abandon_orphan(db, &pair(42, 12))?;
+    writes::abandon_orphan(db, &pair(42, 13))?;
+    assert_eq!(removals::queued(db)?, BTreeSet::from([pair(42, 13)]));
     assert!(writes::attempted(db, &pair(42, 12))?);
     assert!(!writes::attempted(db, &pair(42, 13))?);
+    Ok(())
+}
+
+#[test]
+fn a_write_that_found_the_dependency_there_leaves_it_after_its_blocker_went() -> anyhow::Result<()>
+{
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let (id, now) = (
+        shoal_ids::space_ids::SpaceId::from("space"),
+        crate::time::UnixTime::EPOCH,
+    );
+    let waiting = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Writing)),
+        None,
+    )]);
+    crate::progress::rows::write(db, &id, &waiting, now)?;
+    writes::attempt(db, &pair(42, 12))?;
+    // The blocker goes while its write asks the forge.
+    let (gone, _) = waiting.clone().unblocked();
+    let (gone, _) = crate::progress::settle(db, &id, &waiting, gone)?;
+    crate::progress::rows::write(db, &id, &gone, now)?;
+    assert!(removals::queued(db)?.is_empty());
+    // Someone added it meanwhile, so the forge had it already.
+    let outcomes = HashMap::from([(pair(42, 12), Ok(Recorded::Existing))]);
+    forge::record_written(db, &id, &outcomes, now)?;
+    assert!(removals::queued(db)?.is_empty());
+    assert!(writes::orphans(db)?.is_empty());
     Ok(())
 }
 

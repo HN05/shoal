@@ -48,7 +48,6 @@ impl Spaces {
     /// which a failed forge request or a crash left; the blocker check
     /// runs it.
     pub async fn sync_dependencies(&self, daemon: &dyn Daemon) -> Result<()> {
-        self.store.write(writes::abandon_orphans).await?;
         let blocked = self.store.read(blocked_plans).await?;
         let waiting = (blocked.into_iter()).filter(|blocked| {
             (blocked.plan.dependencies()).any(|(_, state)| state == DependencyState::Writing)
@@ -189,6 +188,7 @@ impl Spaces {
     /// stays queued until that blocker goes or takes it over; one that
     /// fails stays queued for the next blocker check.
     pub(crate) async fn remove_dependencies(&self, daemon: &dyn Daemon) -> Result<()> {
+        self.abandon_orphan_attempts().await?;
         let queued = self.store.read(removals::all).await?;
         let mut failure = None;
         for pair in queued {
@@ -198,6 +198,19 @@ impl Spaces {
             }
         }
         failure.map_or(Ok(()), Err)
+    }
+
+    /// Queue the removal of what each write attempt no blocker waits for
+    /// may have written, once no write under way can answer for it.
+    async fn abandon_orphan_attempts(&self) -> Result<()> {
+        for pair in self.store.read(writes::orphans).await? {
+            let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [pair.claim_subject()]);
+            let _claim = self.claims.take(wanted).await?;
+            (self.store)
+                .write(move |tx| writes::abandon_orphan(tx, &pair))
+                .await?;
+        }
+        Ok(())
     }
 
     /// Remove the dependency `pair` names wherever the forge lists it, and
@@ -321,7 +334,7 @@ pub(super) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
 /// forget Shoal's attempts at them, and queue the removal of each
 /// dependency Shoal wrote that none of them waits for any longer. Returns
 /// whether the plan changed.
-fn record_written(
+pub(super) fn record_written(
     tx: &Write<'_>,
     id: &SpaceId,
     outcomes: &HashMap<Pair, Outcome>,

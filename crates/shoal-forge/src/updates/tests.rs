@@ -986,3 +986,25 @@ fn a_dependency_shoal_adds_or_removes_is_taken_as_seen() {
     seen.adopt_edited(&Edited::dependency(&url(1), false));
     assert!(seen.changes(&blocked_issue(Some(&[2])), "issue").is_empty());
 }
+
+#[test]
+fn an_own_dependency_named_by_another_scheme_is_no_change_on_the_next_poll() {
+    let http = |numbers: &[u64]| {
+        let mut snapshot = blocked_issue(Some(&[]));
+        let dependencies = (numbers.iter()).map(|number| {
+            let url = format!("http://forge.example/o/r/issues/{number}");
+            Dependency {
+                blocker: ItemRef::parse_kind(LinkKind::Issue, &url).unwrap(),
+                open: true,
+                id: None,
+            }
+        });
+        snapshot.record_blocked_by(Ok(dependencies.collect()));
+        snapshot
+    };
+    let mut seen = http(&[1]);
+    let own = "https://forge.example/o/r/issues/2";
+    seen.adopt_edited(&Edited::dependency(own, true));
+    let updates = seen.changes(&http(&[1, 2]), "issue");
+    assert!(updates.is_empty(), "{updates:?}");
+}

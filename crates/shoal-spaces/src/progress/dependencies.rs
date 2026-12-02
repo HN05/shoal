@@ -20,7 +20,6 @@ mod removals;
 mod writes;
 
 pub use removals::{forget as forget_removals, queue as queue_removals, queued as queued_removals};
-pub use writes::abandon as abandon_writes;
 
 /// A dependency by the URLs of the issue it blocks, as the space links it
 /// and its watches name it, and of its blocker, for the forge's requests.
@@ -198,8 +197,8 @@ pub struct Settled {
     /// may leave it to remove now.
     pub released: bool,
     /// The dependencies blockers waited to be written that no blocker of
-    /// the plan ties any longer: a write Shoal asked the forge for may have
-    /// left them behind.
+    /// the plan ties any longer. A write under way answers for what it
+    /// wrote; the removal step settles an attempt that none answers for.
     pub abandoned: BTreeSet<Pair>,
     /// Whether a dependency newly waits to be written; the blocker check
     /// writes those that waited already.

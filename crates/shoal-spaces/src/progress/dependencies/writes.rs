@@ -39,30 +39,25 @@ pub(super) fn forget<'a>(db: &Write<'_>, pairs: impl IntoIterator<Item = &'a Pai
     Ok(())
 }
 
-/// Of `pairs`, whose blockers went before their writes were answered,
-/// those Shoal asked the forge for, which may have written them; their
-/// attempts are forgotten, for the caller to queue their removal.
-pub fn abandon(db: &Write<'_>, pairs: &BTreeSet<Pair>) -> Result<BTreeSet<Pair>> {
-    let mut asked = BTreeSet::new();
-    for pair in pairs {
-        if attempted(db, pair)? {
-            asked.insert(pair.clone());
-        }
-    }
-    forget(db, &asked)?;
-    Ok(asked)
-}
-
-/// Forget the attempts no blocker of any space waits for any longer, as a
-/// blocker that went before its attempt was recorded leaves, and queue the
-/// removal of what they may have written.
-pub(super) fn abandon_orphans(db: &Write<'_>) -> Result<BTreeSet<Pair>> {
+/// The attempts no blocker of any space waits for any longer, as a
+/// blocker that went while its dependency was written leaves.
+pub(super) fn orphans(db: &Connection) -> Result<BTreeSet<Pair>> {
     let attempts: BTreeSet<Pair> = db
         .prepare_cached("SELECT issue,blocker FROM blocker_dependency_writes")?
         .query_map([], |row| Ok(Pair::read(row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let orphans = &attempts - &rows::waiting_dependencies(db)?;
-    forget(db, &orphans)?;
-    super::removals::queue(db, &orphans)?;
-    Ok(orphans)
+    Ok(&attempts - &rows::waiting_dependencies(db)?)
+}
+
+/// Forget the attempt at `pair` while it is still an orphan and queue the
+/// removal of what it may have written: Shoal asked the forge for it and
+/// never heard back. The caller claims the issue's dependencies, so no
+/// write that would answer it is under way.
+pub(super) fn abandon_orphan(db: &Write<'_>, pair: &Pair) -> Result<()> {
+    if !orphans(db)?.contains(pair) {
+        return Ok(());
+    }
+    let abandoned = BTreeSet::from([pair.clone()]);
+    forget(db, &abandoned)?;
+    super::removals::queue(db, &abandoned)
 }

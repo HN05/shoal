@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
-use shoal_forge_types::items::{dependency::Dependency, item::Current};
+use shoal_forge_types::items::{dependency::Dependency, item::Current, reference::ItemRef};
 
 /// The source that reads an issue's dependencies, as a failed read names it.
 const DEPENDENCIES: &str = "dependencies";
@@ -126,7 +126,7 @@ impl ItemDetails {
         if let (Some(seen), Some(before), Some(after)) =
             (&mut self.blocked_by, &before.blocked_by, &after.blocked_by)
         {
-            adopt_names(seen, before, after);
+            adopt_items(seen, before, after);
         }
     }
 }
@@ -230,6 +230,29 @@ fn adopt_names(seen: &mut Vec<String>, before: &[String], after: &[String]) {
     seen.sort();
 }
 
+/// [`adopt_names`] for the URLs of items, compared by identity: a URL the
+/// action named another way, such as by another scheme, takes the place of
+/// none and is no new one.
+fn adopt_items(seen: &mut Vec<String>, before: &[String], after: &[String]) {
+    let keys = |urls: &[String]| {
+        urls.iter()
+            .map(|url| item_identity(url))
+            .collect::<Vec<_>>()
+    };
+    let (was, is) = (keys(before), keys(after));
+    seen.retain(|url| {
+        let key = item_identity(url);
+        is.contains(&key) || !was.contains(&key)
+    });
+    for (url, key) in after.iter().zip(&is) {
+        let known = seen.iter().any(|seen| item_identity(seen) == *key);
+        if !was.contains(key) && !known {
+            seen.push(url.clone());
+        }
+    }
+    seen.sort();
+}
+
 /// The URLs of the blockers of `dependencies`, sorted.
 fn blocker_urls(dependencies: &[Dependency]) -> Vec<String> {
     let mut urls: Vec<_> = (dependencies.iter())
@@ -249,25 +272,37 @@ fn sorted(names: &[String]) -> Vec<String> {
 /// `labels added: bug, docs`.
 fn set_changes(noun: &str, previous: &[String], next: &[String]) -> Vec<String> {
     let leads = (format!("{noun} added:"), format!("{noun} removed:"));
-    described_changes(previous, next, (&leads.0, &leads.1))
+    described_changes(previous, next, (&leads.0, &leads.1), str::to_owned)
 }
 
 /// The blocking items `next` adds to and removes from `previous`, such as
 /// `now blocked by https://forge.example/o/r/issues/12`.
+/// Items compare by identity, so a URL another scheme or letter case names
+/// is no change.
 fn dependency_changes(previous: &[String], next: &[String]) -> Vec<String> {
-    described_changes(previous, next, ("now blocked by", "no longer blocked by"))
+    let leads = ("now blocked by", "no longer blocked by");
+    described_changes(previous, next, leads, item_identity)
 }
 
-/// The names `next` adds to and removes from `previous`, those added after
-/// the first of `leads` and those removed after the second.
+/// The identity of the item `url` names; a URL that names none is its own.
+fn item_identity(url: &str) -> String {
+    url.parse::<ItemRef>()
+        .map_or_else(|_| url.to_owned(), |item| item.identity())
+}
+
+/// The names `next` adds to and removes from `previous`, compared by
+/// `key`, those added after the first of `leads` and those removed after
+/// the second.
 fn described_changes(
     previous: &[String],
     next: &[String],
     (added, removed): (&str, &str),
+    key: fn(&str) -> String,
 ) -> Vec<String> {
     let missing = |from: &[String], set: &[String]| {
+        let keys: Vec<String> = set.iter().map(|name| key(name)).collect();
         from.iter()
-            .filter(|name| !set.contains(name))
+            .filter(|name| !keys.contains(&key(name)))
             .cloned()
             .collect::<Vec<_>>()
     };

@@ -149,14 +149,14 @@ for; the agent hears of it and adds the blocker itself.
 The forge's answer arrives after the blocker is recorded. So a new blocker
 records its dependency as being written, and the write follows the commit.
 Shoal records each write it asks the forge for before it asks, so a retry that
-finds the dependency there after a crash knows Shoal wrote it, and a blocker
-that goes before the retry queues the removal of what that write may have
-left. The blocker check also queues the removal for an attempt no blocker
-waits for, as one whose blocker went before Shoal recorded it. A blocker still
-waiting for its own write never takes over a queued removal, which may be a
-dependency Shoal only tried to write; its write settles it. A removal is
-queued in the transaction that removes its blocker, and the forge request
-follows. The blocker check retries both, so a crash or a failed request
+finds the dependency there after a crash knows Shoal wrote it. A write whose
+blocker went meanwhile answers for itself: what it added goes, and what it
+found there stays. An attempt nothing answers for, as one a crash cut off, is
+queued for removal once its issue's claim shows no write under way. A
+blocker still waiting for its own write never takes over a queued removal,
+which may be a dependency Shoal only tried to write; its write settles it. A
+removal is queued in the transaction that removes its blocker, and the forge
+request follows. The blocker check retries both, so a crash or a failed request
 between the two steps leaves nothing behind.
 
 Changes to one issue's dependencies hold the issue's `issue_dependencies`
