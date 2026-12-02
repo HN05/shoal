@@ -25,11 +25,12 @@
 //!
 //! The side that opens a byte stream names it by a number of its own and
 //! reads it. The writer sends [`Frame::Data`] and ends with [`Frame::End`].
-//! It sends at most [`STREAM_WINDOW`] bytes before the reader's first
-//! [`Frame::Credit`], and from then on no more than the credit granted in
-//! all. A reader that stops reading sends [`Frame::Close`]. A duplex stream
-//! carries the opener's bytes too, with credit of its own; frames about
-//! them say `up` and still name the stream by the opener's number.
+//! It sends at most [`STREAM_WINDOW`] bytes of data, as they cross the link,
+//! before the reader's first [`Frame::Credit`], and from then on no more
+//! than the credit granted in all. A reader that stops reading sends
+//! [`Frame::Close`]. A duplex stream carries the opener's bytes too, with
+//! credit of its own; frames about them say `up` and still name the stream
+//! by the opener's number.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -206,7 +207,9 @@ pub enum Frame {
         more: bool,
     },
     /// The next bytes of the stream `stream`, for the side that opened it,
-    /// or `up` from it, no more than its credit allows.
+    /// or `up` from it, no more than its credit allows. `compressed` says
+    /// whether `data` is those bytes compressed with zstd against the link's
+    /// dictionary.
     Data {
         stream: u64,
         #[serde(with = "serde_bytes")]
@@ -214,6 +217,8 @@ pub enum Frame {
         data: Vec<u8>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         up: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        compressed: bool,
     },
     /// The end of the stream `stream`, or of the bytes its opener sends
     /// `up`, with why it failed, if it did.

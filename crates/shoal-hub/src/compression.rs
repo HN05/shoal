@@ -83,4 +83,4 @@ pub fn decompress(compressed: &[u8], limit: usize) -> Result<Vec<u8>> {
 pub mod samples;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

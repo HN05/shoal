@@ -33,19 +33,22 @@ fn too_few_bytes_go_as_they_are() {
     assert!(compress(&[b'a'; 256], Kind::Message).is_some());
 }
 
-#[test]
-fn bytes_that_do_not_shrink_go_as_they_are() {
-    // A xorshift's output, which no compressor shrinks.
+/// `length` bytes of a xorshift's output, which no compressor shrinks.
+pub(crate) fn noise(length: usize) -> Vec<u8> {
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
-    let noise: Vec<u8> = (0..4096)
+    (0..length)
         .map(|_| {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
             state as u8
         })
-        .collect();
-    assert_eq!(compress(&noise, Kind::Chunk), None);
+        .collect()
+}
+
+#[test]
+fn bytes_that_do_not_shrink_go_as_they_are() {
+    assert_eq!(compress(&noise(4096), Kind::Chunk), None);
 }
 
 #[test]

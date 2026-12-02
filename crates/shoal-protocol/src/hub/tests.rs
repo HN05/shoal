@@ -156,11 +156,13 @@ fn a_stream_s_frames_and_call_keep_their_shape() {
             stream: 3,
             data: vec![1, 2],
             up: false,
+            compressed: false,
         },
         Frame::Data {
             stream: 3,
             data: vec![1, 2],
             up: true,
+            compressed: true,
         },
         Frame::End {
             stream: 3,
@@ -213,7 +215,7 @@ fn a_stream_s_frames_and_call_keep_their_shape() {
         json,
         [
             r#"{"data":{"stream":3,"data":[1,2]}}"#,
-            r#"{"data":{"stream":3,"data":[1,2],"up":true}}"#,
+            r#"{"data":{"stream":3,"data":[1,2],"up":true,"compressed":true}}"#,
             r#"{"end":{"stream":3}}"#,
             r#"{"end":{"stream":3,"error":"lost","up":true}}"#,
             r#"{"credit":{"stream":3,"bytes":131072}}"#,

@@ -71,6 +71,10 @@ same release, so their dictionaries match. The tests' own link messages train
 the dictionary; a stale one only compresses less.
 
 - A message goes at level 3.
+- A stream's chunk goes at level 1, so that a stream keeps its pace. Its data
+  frame says whether the chunk is compressed, so the hub relays the chunk as
+  it came and only seals it again. A stream's credit counts the chunk's bytes
+  as they cross the link.
 - Fewer than 256 bytes, or bytes that compress to no fewer, go as they are.
 
 The local socket compresses nothing.

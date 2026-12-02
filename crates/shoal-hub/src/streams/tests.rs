@@ -3,6 +3,7 @@ use tokio::io::{AsyncReadExt as _, BufReader};
 
 use super::{Incoming, Outgoing};
 use crate::{
+    compression::tests::noise,
     test_support::{Linked, linked},
     transport::{Channel, tests::bulky},
 };
@@ -30,7 +31,7 @@ async fn a_stalled_stream_holds_up_neither_calls_nor_other_streams() {
     let link = linked();
     let (mut stalled, mut stalled_writer) = link.stream();
     let (mut other, other_writer) = link.stream();
-    let more_than_its_credit = vec![1; STREAM_WINDOW as usize * 2];
+    let more_than_its_credit = noise(STREAM_WINDOW as usize * 2);
     let write = tokio::spawn(async move {
         stalled_writer.write(&more_than_its_credit).await.unwrap();
         stalled_writer.end(None).await;
@@ -61,7 +62,7 @@ async fn a_duplex_stream_carries_each_side_s_bytes_under_its_own_credit() {
     let ((mut down, mut up), (mut from_opener, mut to_opener)) = link.duplex();
     // The other side stalls on what the opener sends past its credit,
     // while its own bytes still reach the opener.
-    let more_than_its_credit = vec![1; STREAM_WINDOW as usize * 2];
+    let more_than_its_credit = noise(STREAM_WINDOW as usize * 2);
     let sending = tokio::spawn(async move {
         up.write(&more_than_its_credit).await.unwrap();
         up.end(None).await;
@@ -101,6 +102,38 @@ async fn a_duplex_stream_s_numbers_name_no_stream_the_other_side_opened() {
 }
 
 #[tokio::test]
+async fn credit_counts_a_chunk_s_bytes_as_they_cross_the_link() {
+    let link = linked();
+    let (mut incoming, mut outgoing) = link.stream();
+    // Compressed, these come to far less than the window, so they all go
+    // before the reader takes any.
+    let compressible = vec![7; STREAM_WINDOW as usize * 4];
+    outgoing.write(&compressible).await.unwrap();
+    outgoing.end(None).await;
+    assert_eq!(read_all(&mut incoming).await, compressible);
+}
+
+#[tokio::test]
+async fn a_relay_passes_each_chunk_on_whole() {
+    let (from, to) = (linked(), linked());
+    let (mut reader, relayed) = to.stream();
+    let (incoming, mut writer) = from.stream();
+    tokio::spawn(super::relay(incoming, relayed));
+    // A chunk that compresses, and others that do not, past the window.
+    let mut bytes = vec![7; 1000];
+    bytes.extend(noise(STREAM_WINDOW as usize * 2));
+    let written = bytes.clone();
+    tokio::spawn(async move {
+        writer.write(&written).await.unwrap();
+        writer.end(None).await;
+    });
+    assert!(
+        read_all(&mut reader).await == bytes,
+        "the relay changed the bytes"
+    );
+}
+
+#[tokio::test]
 async fn a_reader_that_stops_stops_its_writer() {
     let link = linked();
     let (incoming, mut outgoing) = link.stream();
@@ -130,6 +163,7 @@ async fn bytes_past_a_stream_s_credit_fail_the_link() {
         stream: incoming.number(),
         data: vec![0; STREAM_WINDOW as usize + 1],
         up: false,
+        compressed: false,
     };
     assert!(link.opener.streams().take(&past).is_err());
 }
@@ -150,6 +184,7 @@ fn data(stream: u64, bytes: &[u8]) -> Frame {
         stream,
         data: bytes.to_vec(),
         up: false,
+        compressed: false,
     }
 }
 

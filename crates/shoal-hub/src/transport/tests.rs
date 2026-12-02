@@ -24,6 +24,7 @@ pub(crate) fn bulky() -> Frame {
         stream: 0,
         data: vec![b'x'; 4096],
         up: false,
+        compressed: false,
     }
 }
 

@@ -75,6 +75,7 @@ fn stream_bytes_go_raw() {
         stream: 1,
         data: bytes.clone(),
         up: false,
+        compressed: false,
     };
     let encoded = encode(&frame).unwrap();
     assert!(encoded.len() < bytes.len() + 32, "{} bytes", encoded.len());

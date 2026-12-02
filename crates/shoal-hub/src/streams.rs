@@ -1,6 +1,7 @@
 //! Byte streams over a link, many at once beside its calls. Each stream has
 //! credit of its own, so a stream whose reader stalls holds up neither the
-//! link's calls nor its other streams.
+//! link's calls nor its other streams. Each chunk of a stream compresses
+//! alone, as `docs/design/hub.md` says, and a relay passes it on as it came.
 use std::{
     collections::HashMap,
     io::{Read as _, Write as _},
@@ -15,10 +16,13 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use shoal_protocol::hub::link::{Frame, STREAM_WINDOW};
 use tokio::sync::{Semaphore, mpsc};
 
-use crate::transport::Sender;
+use crate::{
+    compression::{self, Kind},
+    transport::Sender,
+};
 use shoal_core::fsutil::off_runtime;
 
-/// The most bytes one [`Frame::Data`] carries.
+/// The most of a stream's bytes one [`Frame::Data`] carries.
 const CHUNK: usize = 64 << 10;
 
 /// The streams of one link, on one side.
@@ -71,12 +75,13 @@ impl Key {
         Self { stream, opener }
     }
 
-    /// The data frame of `bytes`, as this side writes them.
-    fn data(self, bytes: &[u8]) -> Frame {
+    /// The data frame of `chunk`, as this side writes it.
+    fn data(self, chunk: Chunk) -> Frame {
         Frame::Data {
             stream: self.stream,
-            data: bytes.to_vec(),
+            data: chunk.bytes,
             up: self.up(true),
+            compressed: chunk.compressed,
         }
     }
 
@@ -132,8 +137,45 @@ struct Reading {
 
 /// What came of a stream this side reads.
 enum Received {
-    Bytes(Vec<u8>),
+    Chunk(Chunk),
     End(Option<String>),
+}
+
+/// Some of a stream's bytes, as they cross the link: compressed, or as they
+/// are.
+struct Chunk {
+    bytes: Vec<u8>,
+    compressed: bool,
+}
+
+impl Chunk {
+    /// The chunk of `bytes`, at most [`CHUNK`] of them, compressed when that
+    /// makes it smaller.
+    fn of(bytes: &[u8]) -> Self {
+        match compression::compress(bytes, Kind::Chunk) {
+            Some(compressed) => Self {
+                bytes: compressed,
+                compressed: true,
+            },
+            None => Self {
+                bytes: bytes.to_vec(),
+                compressed: false,
+            },
+        }
+    }
+
+    /// The bytes it crosses the link as, which its stream's credit counts.
+    fn size(&self) -> u64 {
+        self.bytes.len() as u64
+    }
+
+    /// The stream's bytes it carries.
+    fn open(self) -> Result<Vec<u8>> {
+        match self.compressed {
+            true => compression::decompress(&self.bytes, CHUNK),
+            false => Ok(self.bytes),
+        }
+    }
 }
 
 /// The lock on `state`, which no panic holding it leaves inconsistent.
@@ -231,8 +273,17 @@ impl Streams {
     /// no stream.
     pub fn take(&self, frame: &Frame) -> Result<bool> {
         match frame {
-            Frame::Data { stream, data, up } => {
-                self.received(Key::named(*stream, *up, true), data)?
+            Frame::Data {
+                stream,
+                data,
+                up,
+                compressed,
+            } => {
+                let chunk = Chunk {
+                    bytes: data.clone(),
+                    compressed: *compressed,
+                };
+                self.received(Key::named(*stream, *up, true), chunk)?
             }
             Frame::End { stream, error, up } => {
                 self.ended(Key::named(*stream, *up, true), error.clone())
@@ -246,9 +297,9 @@ impl Streams {
         Ok(true)
     }
 
-    /// Pass the bytes `data` of the stream `key` to its reader, or tell
-    /// the writer that no one reads it any longer.
-    fn received(&self, key: Key, bytes: &[u8]) -> Result<()> {
+    /// Pass `chunk` of the stream `key` to its reader, or tell the writer
+    /// that no one reads it any longer.
+    fn received(&self, key: Key, chunk: Chunk) -> Result<()> {
         let stream = key.stream;
         let mut state = lock(&self.state);
         let Some(reading) = state.reading.get_mut(&key) else {
@@ -256,11 +307,11 @@ impl Streams {
             send_soon(&self.sender, key.close());
             return Ok(());
         };
-        let Some(allowed) = reading.allowed.checked_sub(bytes.len() as u64) else {
+        let Some(allowed) = reading.allowed.checked_sub(chunk.size()) else {
             bail!("stream {stream} sent more than its credit");
         };
         reading.allowed = allowed;
-        let _ = reading.received.send(Received::Bytes(bytes.to_vec()));
+        let _ = reading.received.send(Received::Chunk(chunk));
         Ok(())
     }
 
@@ -326,13 +377,18 @@ impl Incoming {
     /// it returned last earned before it waits for more, and holds them
     /// back from no one.
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>> {
+        self.next_chunk().await?.map(Chunk::open).transpose()
+    }
+
+    /// [`Self::next`], as the bytes came over the link.
+    async fn next_chunk(&mut self) -> Result<Option<Chunk>> {
         if self.ended {
             return Ok(None);
         }
         self.grant().await?;
         let received = self.bytes.recv().await;
-        let bytes = match received {
-            Some(Received::Bytes(bytes)) => bytes,
+        let chunk = match received {
+            Some(Received::Chunk(chunk)) => chunk,
             Some(Received::End(None)) => {
                 self.ended = true;
                 return Ok(None);
@@ -346,8 +402,8 @@ impl Incoming {
                 bail!("the link closed");
             }
         };
-        self.taken += bytes.len() as u64;
-        Ok(Some(bytes))
+        self.taken += chunk.size();
+        Ok(Some(chunk))
     }
 
     /// Write what comes until the stream ends to `file`, then sync it,
@@ -439,34 +495,36 @@ impl Outgoing {
         self.send_data(bytes, true).await
     }
 
-    /// Send `bytes` as data frames, the last written to the transport
-    /// before this returns when `through`.
-    async fn send_data(&mut self, mut bytes: &[u8], through: bool) -> Result<()> {
-        while !bytes.is_empty() {
-            let size = self.take_credit(bytes.len().min(CHUNK)).await?;
-            let (chunk, rest) = bytes.split_at(size);
-            let data = self.key.data(chunk);
-            match through && rest.is_empty() {
-                true => self.sender.send_written(&data).await?,
-                false => self.sender.send(&data).await?,
-            }
-            bytes = rest;
+    /// Send `bytes` as chunks, the last written to the transport before
+    /// this returns when `through`.
+    async fn send_data(&mut self, bytes: &[u8], through: bool) -> Result<()> {
+        let mut chunks = bytes.chunks(CHUNK).peekable();
+        while let Some(chunk) = chunks.next() {
+            let last = chunks.peek().is_none();
+            self.send_chunk(Chunk::of(chunk), through && last).await?;
         }
         Ok(())
     }
 
-    /// Up to `wanted` bytes of credit, at least one, once the reader
-    /// granted any.
-    async fn take_credit(&self, wanted: usize) -> Result<usize> {
-        let bytes = &self.credit.bytes;
-        let stopped = || anyhow!("the stream's reader stopped reading it");
-        bytes.acquire().await.map_err(|_| stopped())?.forget();
-        let more = (wanted - 1).min(bytes.available_permits());
-        if let Ok(permits) = bytes.try_acquire_many(more as u32) {
-            permits.forget();
-            return Ok(1 + more);
+    /// Send `chunk` once the reader granted credit for all of it, written to
+    /// the transport before this returns when `through`.
+    async fn send_chunk(&mut self, chunk: Chunk, through: bool) -> Result<()> {
+        self.take_credit(chunk.size()).await?;
+        let data = self.key.data(chunk);
+        match through {
+            true => self.sender.send_written(&data).await,
+            false => self.sender.send(&data).await,
         }
-        Ok(1)
+    }
+
+    /// `bytes` of credit, once the reader granted them. A chunk is at most
+    /// [`CHUNK`], a quarter of the window, so the reader always grants it.
+    async fn take_credit(&self, bytes: u64) -> Result<()> {
+        let stopped = || anyhow!("the stream's reader stopped reading it");
+        let permits = u32::try_from(bytes).unwrap_or(u32::MAX);
+        let credit = self.credit.bytes.acquire_many(permits).await;
+        credit.map_err(|_| stopped())?.forget();
+        Ok(())
     }
 
     /// Resolves once the reader stopped reading the stream or the link
@@ -519,16 +577,16 @@ fn send_soon(sender: &Sender, frame: Frame) {
 
 /// Write what `incoming` brings to `outgoing` until it ends, ending
 /// `outgoing` as `incoming` ended; once no one reads `outgoing`, stop
-/// reading `incoming`.
+/// reading `incoming`. Each chunk goes on as it came, compressed or not.
 pub async fn relay(mut incoming: Incoming, mut outgoing: Outgoing) {
     let error = loop {
         let next = tokio::select! {
-            next = incoming.next() => next,
+            next = incoming.next_chunk() => next,
             () = outgoing.closed() => return,
         };
         match next {
-            Ok(Some(bytes)) => {
-                if outgoing.write(&bytes).await.is_err() {
+            Ok(Some(chunk)) => {
+                if outgoing.send_chunk(chunk, false).await.is_err() {
                     return;
                 }
             }
