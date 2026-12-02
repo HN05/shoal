@@ -22,6 +22,7 @@ use crate::agent::Agent;
 use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
+use crate::follow_ups::FollowUps;
 use crate::model::QueueEntry;
 use crate::state::QueueKind;
 use crate::state::QueueState;
@@ -42,7 +43,11 @@ pub struct Failed {
 /// End the starting entry `id`, which failed with `error`: a launch in a
 /// recorded space stays as that space's failed launch, and anything else
 /// goes. `None` once the entry is gone, as with its removed space.
-pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Option<Failed>> {
+pub fn end_start(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    error: &str,
+) -> Result<(Option<Failed>, FollowUps)> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
             "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,state,space_id FROM agent_queue WHERE id=?1",
@@ -51,7 +56,7 @@ pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Optio
         )
         .optional()?;
     let Some((name, state, space)) = found else {
-        return Ok(None);
+        return Ok((None, FollowUps::default()));
     };
     anyhow::ensure!(
         state == QueueState::Starting,
@@ -62,7 +67,8 @@ pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Optio
         None => false,
     };
     tx.execute("DELETE FROM agent_queue WHERE id=?1", [id])?;
-    Ok(Some(Failed { name, space, kept }))
+    let failed = Failed { name, space, kept };
+    Ok((Some(failed), FollowUps::wake_queue()))
 }
 
 /// Keep the launch `id` as the failed launch, with `error`, of `space`,
@@ -261,7 +267,7 @@ fn requeue(
     id: &QueueEntryId,
     records: &dyn Records,
     removals: &dyn Removals,
-) -> Result<SpaceId> {
+) -> Result<(SpaceId, FollowUps)> {
     let space: SpaceId = tx
         .query_row(
             "SELECT space_id FROM failed_launches WHERE id=?1",
@@ -278,7 +284,7 @@ fn requeue(
         failed_launch,
     )?;
     insert_launch(tx, records, removals, &launch)?;
-    Ok(space)
+    Ok((space, FollowUps::wake_queue()))
 }
 
 /// The launch the failed launch `row` keeps, waiting in the queue again.
@@ -329,11 +335,13 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         let (owned, records, removals) =
             (id.to_owned(), self.records.clone(), self.removals.clone());
-        let space = (self.store)
+        let (space, follow_ups) = (self.store)
             .write(move |tx| requeue(tx, &owned, &*records, &*removals))
             .await?;
         daemon.links().settle_agent(&space);
-        // Under the gate, so no pass admits it before it starts as asked.
+        // The pass it wakes waits for the gate, so none admits it before
+        // it starts as asked.
+        self.follow_up(follow_ups);
         match start {
             RetryStart::Queued => {}
             RetryStart::Now => {
@@ -344,7 +352,6 @@ impl Agents {
             }
             RetryStart::Here => self.agent_queue.keep_for_attach(id),
         }
-        self.agent_queue.wake();
         let entries = self.queue_entries(daemon).await?;
         (entries.into_iter())
             .find(|entry| entry.id == *id)

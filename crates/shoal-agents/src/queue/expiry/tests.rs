@@ -99,8 +99,10 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
             )?;
             row(tx, Row::restore("wrapper", "wrapper", false))?;
             let held = HashSet::from(["held".into()]);
-            let failures = expire_starts(tx, &held, UnixTime::from_seconds(100))?;
+            let (failures, follow_ups) = expire_starts(tx, &held, UnixTime::from_seconds(100))?;
             assert_eq!(failures.len(), 3);
+            // An ended launch frees its place in the queue.
+            assert_eq!(follow_ups, FollowUps::wake_queue());
             assert!(
                 failures.contains(&FailedStart::UnopenedLaunch("launch".into())),
                 "{failures:?}"
@@ -124,7 +126,8 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
                 remaining(tx)?,
                 ["boundary", "held", "queued", "recent", "unseen", "wrapper"]
             );
-            assert!(expire_starts(tx, &held, UnixTime::from_seconds(100))?.is_empty());
+            let again = expire_starts(tx, &held, UnixTime::from_seconds(100))?;
+            assert_eq!(again, (Vec::new(), FollowUps::default()));
             Ok(())
         })
         .await
@@ -153,7 +156,7 @@ async fn a_failed_deletion_rolls_back_the_whole_expiry() -> Result<()> {
             Ok(db.execute_batch("DROP TRIGGER fail_expiry;")?)
         })
         .await?;
-    let failures = store
+    let (failures, _) = store
         .write(|tx| expire_starts(tx, &HashSet::new(), UnixTime::from_seconds(100)))
         .await?;
     assert_eq!(failures.len(), 3);

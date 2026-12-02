@@ -14,6 +14,7 @@ pub use shoal_daemon_base::blockers::{Lookup, Lookups, Readiness, Target};
 
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
+use crate::follow_ups::FollowUps;
 use crate::git;
 use crate::model::Workspace;
 use crate::state::BlockerKind;
@@ -158,6 +159,15 @@ pub fn wait_for_setup(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId)
     Ok(())
 }
 
+/// Let the launches that wait for the setup of `workspace` go.
+fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> Result<FollowUps> {
+    db.execute(
+        "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
+        params![BlockerKind::Setup, workspace],
+    )?;
+    Ok(FollowUps::wake_queue())
+}
+
 /// Hold back `entry`, and the preparation of `space`, the workspace it
 /// opens, until a machine claims the pooled start that recorded them.
 pub fn wait_for_placement(db: &Write<'_>, entry: &QueueEntryId, space: &SpaceId) -> Result<()> {
@@ -239,17 +249,11 @@ impl Agents {
         workspace: &SpaceId,
     ) -> Result<()> {
         let released = workspace.to_owned();
-        self.store
-            .write(move |db| {
-                db.execute(
-                    "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
-                    params![BlockerKind::Setup, released],
-                )?;
-                Ok(())
-            })
+        let follow_ups = (self.store)
+            .write(move |db| release_setup_blockers(db, &released))
             .await?;
         self.start_released_at_once(daemon, workspace).await?;
-        self.agent_queue.wake();
+        self.follow_up(follow_ups);
         Ok(())
     }
 

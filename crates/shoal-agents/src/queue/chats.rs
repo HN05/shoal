@@ -4,6 +4,7 @@ use rusqlite::params;
 
 use super::{blockers, store};
 use crate::Agents;
+use crate::follow_ups::FollowUps;
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -15,7 +16,7 @@ impl Agents {
     pub async fn attach_chat(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<()> {
         let attached = self.attach_chat_row(id, chat).await;
         self.agent_queue.end_attach_keep(id);
-        self.agent_queue.wake();
+        self.follow_up(FollowUps::wake_queue());
         attached
     }
 

@@ -499,9 +499,10 @@ impl Agents {
         error: &str,
     ) -> Result<()> {
         let (entry, text) = (id.to_owned(), error.to_owned());
-        let failed = (self.store)
+        let (failed, follow_ups) = (self.store)
             .write(move |tx| super::failures::end_start(tx, &entry, &text))
             .await?;
+        self.follow_up(follow_ups);
         let Some(failed) = failed else {
             return Ok(());
         };
@@ -515,7 +516,6 @@ impl Agents {
                 (self.tell_queue_failed(daemon, &failed.name, space.as_ref(), error)).await;
             }
         }
-        self.agent_queue.wake();
         Ok(())
     }
 
