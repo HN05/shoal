@@ -81,7 +81,7 @@ impl Agents {
             .await?;
         self.follow_up(follow_ups);
         if connections.disconnect(id).await {
-            self.agent_queue.wake();
+            self.follow_up(FollowUps::wake_queue());
         }
         Ok(())
     }

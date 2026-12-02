@@ -13,6 +13,7 @@ use shoal_protocol::{agent::Agent, executions::ServiceLimit};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::executions::execution_agent;
+use crate::follow_ups::FollowUps;
 use crate::log;
 pub use shoal_protocol::executions::UpstreamLimit;
 
@@ -37,7 +38,7 @@ impl Agents {
             Some(limit) => self.keep_upstream_limit(execution, standing(limit, UnixTime::now())),
             None => self.forget_upstream_limit(&execution, "its proxy is replaced or gone"),
         }
-        self.agent_queue.wake();
+        self.follow_up(FollowUps::wake_queue());
         Ok(())
     }
 
@@ -61,7 +62,7 @@ impl Agents {
             .read(move |tx| same_tool(tx, &answered, reported))
             .await?;
         self.lift_upstream_limits(same, format!("the upstream answered execution {execution}"));
-        self.agent_queue.wake();
+        self.follow_up(FollowUps::wake_queue());
         Ok(())
     }
 

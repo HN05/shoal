@@ -954,7 +954,7 @@ impl Agents {
         }
         let demo = completed.demo;
         if connections.disconnect(&id).await {
-            self.agent_queue.wake();
+            self.follow_up(FollowUps::wake_queue());
         }
         self.follow_up(follow_ups);
         self.close_demo_session(daemon, demo).await;
@@ -1097,7 +1097,7 @@ impl Agents {
     /// execution awaits reattachment.
     pub async fn detach_execution(&self, id: &ExecutionId) {
         if self.executions.disconnect(id).await {
-            self.agent_queue.wake();
+            self.follow_up(FollowUps::wake_queue());
         }
     }
 

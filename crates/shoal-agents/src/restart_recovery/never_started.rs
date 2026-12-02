@@ -7,6 +7,7 @@ use anyhow::Result;
 use super::{Pending, Waiting};
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::Execution;
 use crate::model::Space;
@@ -106,7 +107,7 @@ impl Agents {
             &unstarted.space.name
         );
         // The execution no longer takes a heavy slot.
-        self.agent_queue.wake();
+        self.follow_up(FollowUps::wake_queue());
         Ok(())
     }
 }

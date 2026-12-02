@@ -11,6 +11,7 @@ use shoal_store::Write;
 
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::state::{BlockerKind, QueueKind, QueueState};
 
 /// Where the pooled start of a space stands on this machine.
@@ -38,10 +39,10 @@ impl Agents {
     /// the start, or the pool does not keep it.
     pub async fn release_placement(&self, space: &SpaceId) -> Result<()> {
         let space = space.clone();
-        self.store
+        let follow_ups = (self.store)
             .write(move |db| release_placement(db, &space))
             .await?;
-        self.agent_queue.wake();
+        self.follow_up(follow_ups);
         Ok(())
     }
 
@@ -134,10 +135,10 @@ fn hold_placement(db: &Write<'_>, space: &SpaceId) -> Result<bool> {
     Ok(true)
 }
 
-fn release_placement(db: &Write<'_>, space: &SpaceId) -> Result<()> {
+fn release_placement(db: &Write<'_>, space: &SpaceId) -> Result<FollowUps> {
     db.execute(
         "DELETE FROM agent_queue_blockers WHERE kind=?1 AND target=?2",
         params![BlockerKind::Placement, space],
     )?;
-    Ok(())
+    Ok(FollowUps::wake_queue())
 }

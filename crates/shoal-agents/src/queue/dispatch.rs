@@ -546,13 +546,14 @@ impl Agents {
     async fn expire_starting_entries(&self, daemon: &dyn Daemon) -> Result<()> {
         let held = self.agent_queue.held();
         let cutoff = UnixTime::now() - START_GRACE;
-        let expired = self
+        let (expired, follow_ups) = self
             .store
             .write(move |tx| expiry::expire_starts(tx, &held, cutoff))
             .await?;
         for failure in expired {
             self.report_expired_start(daemon, failure).await;
         }
+        self.follow_up(follow_ups);
         Ok(())
     }
 

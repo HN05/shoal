@@ -92,6 +92,8 @@ fn record(
         (Some(_), Some(timer)) => wake_timers::set(tx, id, &timer)?,
         (Some(_), None) => FollowUps::default(),
     };
+    // A sleeping agent leaves its slot, and a woken one may take one.
+    let follow_ups = follow_ups.and(FollowUps::wake_queue());
     Ok((current(tx, id)?, wake_timers::due_at(tx, id)?, follow_ups))
 }
 
@@ -115,7 +117,6 @@ impl Agents {
             .write(move |tx| record(tx, &id, sleep, timer))
             .await?;
         self.follow_up(follow_ups);
-        self.agent_queue.wake();
         Ok(Slept {
             space: space.name.to_owned(),
             sleep,
