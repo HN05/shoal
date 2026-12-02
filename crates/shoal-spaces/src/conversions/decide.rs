@@ -1,0 +1,179 @@
+//! The decisions of a conversion: pure functions of where it stands, its
+//! record and an event, which return its next state, its record's change
+//! and the step that follows.
+use super::pending::{Pending, ToAgent, ToChat, ToWorkspace};
+use super::steps::{HandoffState, Step, ToWorkspaceState};
+
+/// What happens to a conversion: a step's result, or a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event<'a> {
+    /// The new workspace's preparation `0` started.
+    PreparationStarted(&'a str),
+    /// The preparation `operation` ended, its post-setup hook failing with
+    /// `hook_failure` when it did.
+    PreparationEnded {
+        operation: &'a str,
+        hook_failure: Option<&'a str>,
+    },
+    /// A stop keeps the agent that carries on down until `shoal resume`.
+    Held,
+    /// The step that follows is due: the agent's turn ended and the new
+    /// place is ready, a stop hands the agent over now, or the preparation
+    /// of a workspace that goes is over.
+    Proceed,
+    /// The new workspace's worktree was not made.
+    WorktreeFailed,
+    /// Cancel the conversion.
+    Cancel,
+}
+
+/// What a decision changes, and the step the shell carries out after the
+/// commit.
+#[derive(Debug, Clone)]
+pub struct Decision {
+    pub next: Next,
+    /// The record, when the decision changed it.
+    pub record: Option<Pending>,
+    pub effect: Option<Effect>,
+}
+
+/// Where the conversion goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Next {
+    Stay,
+    Move(Step),
+    /// It is over, with nothing left to undo.
+    Finish,
+}
+
+/// The step that follows a decision, recorded as the state it moved to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    /// Hand the agent or the work over to the new place.
+    HandOver,
+    /// Remove the new workspace's worktree and give the chat back, once
+    /// its preparation is over.
+    GiveChatBack,
+}
+
+impl Decision {
+    fn stay() -> Self {
+        Self {
+            next: Next::Stay,
+            record: None,
+            effect: None,
+        }
+    }
+
+    fn to(step: Step, effect: Option<Effect>) -> Self {
+        Self {
+            next: Next::Move(step),
+            record: None,
+            effect,
+        }
+    }
+
+    fn recording(record: Pending) -> Self {
+        Self {
+            record: Some(record),
+            ..Self::stay()
+        }
+    }
+}
+
+/// How `event` changes the conversion that stands at `step` and carries
+/// `pending`.
+pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
+    match (step, pending) {
+        (Step::ToWorkspace(state), Pending::Workspace(to)) => to_workspace(*state, to, event),
+        (Step::ToChat(state), Pending::Chat(to)) => to_chat(*state, to, event),
+        (Step::ToAgent(state), Pending::Agent(to)) => to_agent(*state, to, event),
+        // A record that is not its kind's is refused when read.
+        _ => Decision::stay(),
+    }
+}
+
+/// Its point of no return is the hand-over: until then, a cancel or a
+/// worktree that failed gives the chat back.
+fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) -> Decision {
+    use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Undoing};
+    let moved = |state| Step::ToWorkspace(state);
+    match (state, event) {
+        (Creating, Event::PreparationStarted(operation)) => Decision {
+            record: Some(Pending::Workspace(ToWorkspace {
+                preparation: Some((*operation).to_owned()),
+                ..to.clone()
+            })),
+            ..Decision::to(moved(Preparing), None)
+        },
+        (
+            Creating | Preparing | Prepared,
+            Event::PreparationEnded {
+                operation,
+                hook_failure,
+            },
+        ) if (to.preparation.as_deref()).is_none_or(|recorded| recorded == *operation) => {
+            Decision {
+                record: Some(Pending::Workspace(ToWorkspace {
+                    preparation: Some((*operation).to_owned()),
+                    hook_failure: hook_failure.map(str::to_owned),
+                    ..to.clone()
+                })),
+                ..Decision::to(moved(Prepared), None)
+            }
+        }
+        (Creating | Preparing | Prepared | HandingOver, Event::Proceed) => {
+            Decision::to(moved(HandingOver), Some(Effect::HandOver))
+        }
+        (Creating | Preparing | Prepared, Event::Cancel | Event::WorktreeFailed)
+        | (Undoing, Event::Proceed) => Decision::to(moved(Undoing), Some(Effect::GiveChatBack)),
+        _ => Decision::stay(),
+    }
+}
+
+/// Its point of no return is the hand-off: until then, nothing has
+/// changed, and a cancel only forgets it.
+fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
+    let held = || {
+        Pending::Chat(ToChat {
+            held: true,
+            ..to.clone()
+        })
+    };
+    after_turn(state, event, held, Step::ToChat)
+}
+
+/// As [`to_chat`].
+fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
+    let held = || {
+        Pending::Agent(ToAgent {
+            held: true,
+            ..to.clone()
+        })
+    };
+    after_turn(state, event, held, Step::ToAgent)
+}
+
+/// A conversion that acts once the agent's turn ends: `held` gives its
+/// record once a stop held it, and `moved` its step at a state.
+fn after_turn(
+    state: HandoffState,
+    event: &Event<'_>,
+    held: impl FnOnce() -> Pending,
+    moved: fn(HandoffState) -> Step,
+) -> Decision {
+    match (state, event) {
+        (_, Event::Held) => Decision::recording(held()),
+        (_, Event::Proceed) => {
+            Decision::to(moved(HandoffState::HandingOff), Some(Effect::HandOver))
+        }
+        (HandoffState::Waiting, Event::Cancel) => Decision {
+            next: Next::Finish,
+            ..Decision::stay()
+        },
+        _ => Decision::stay(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

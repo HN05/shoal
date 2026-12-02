@@ -816,10 +816,17 @@ the workspace's record.
 ### The agent moves after its turn
 
 A conversion moves its agent only once its turn ends, so the command that asked
-for it finishes. The daemon records the pending conversion, which survives a
-restart. Its row keeps what queries filter on, the kind of space it makes and
-the preparation the agent waits for, in columns, and the rest in a record that
-only Rust reads.
+for it finishes. The daemon records the conversion as an
+[operation](daemon.md#operations-recorded-in-the-store) of the space, whose
+kind is the kind of space it makes, or the agent tool that takes the work
+over. Its state says how far it got, so it resumes after a restart.
+
+A chat's conversion into a workspace records the preparation its agent waits
+for and how it ended. Its point of no return is the hand-over of the chat's
+agent. Until then, a cancel of the preparation, or a worktree that cannot be
+made, removes the worktree and gives the chat its record back. A conversion
+that waits for a turn to end changes nothing until its hand-off, so a cancel
+before then only forgets it.
 
 One task watches agent states. It stops the agent and starts it again in the
 new place from a fork of its session, as `start --fork` and a copy's restore

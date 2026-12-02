@@ -181,7 +181,13 @@ pub(super) async fn handle(
             )
         }
         OperationMethod::CancelOperation { operation } => {
-            (entries::named_operation(manager, &operation, caller).await?).interrupt();
+            let entry = entries::named_operation(manager, &operation, caller).await?;
+            // Recorded first, so the end the interrupt brings finds the
+            // conversion cancelled.
+            (manager.spaces)
+                .cancel_conversion_waiting_on(&entry.workspace, &operation.id)
+                .await?;
+            entry.interrupt();
             Body::Ok
         }
         OperationMethod::ReportProgress { id, report } => {

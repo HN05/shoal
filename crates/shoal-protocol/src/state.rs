@@ -82,13 +82,13 @@ impl QueueKind {
         matches!(self, Self::Launch | Self::Restore)
     }
 }
-states!(ConversionTarget {
+states!(SpaceOperationKind {
     /// A chat becomes a workspace.
-    Workspace => "workspace",
+    ToWorkspace => "to_workspace",
     /// A workspace becomes a chat.
-    Chat => "chat",
+    ToChat => "to_chat",
     /// Another agent tool takes the space's work over.
-    Agent => "agent",
+    ToAgent => "to_agent",
 });
 states!(BlockerKind {
     /// A space, by ID.

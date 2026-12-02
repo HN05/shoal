@@ -249,6 +249,7 @@ mod simulator_columns;
 mod space_blockers;
 mod space_cascades;
 mod space_disposable;
+mod space_operations;
 mod thread_outcomes;
 mod thread_parties;
 

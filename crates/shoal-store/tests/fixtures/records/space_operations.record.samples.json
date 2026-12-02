@@ -64,7 +64,7 @@
     "execution": "e1",
     "hook_failure": "the hook failed",
     "mode": "worker",
-    "prepared": true
+    "preparation": "op-0"
   },
   {
     "chat": {

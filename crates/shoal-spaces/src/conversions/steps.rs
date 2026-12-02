@@ -1,0 +1,90 @@
+//! Where each kind of conversion stands: its closed set of states, and the
+//! moves its operation's state may make.
+use shoal_protocol::state::SpaceOperationKind;
+use shoal_store::operations::OperationId;
+
+shoal_states::states! {
+    /// Where a chat's conversion into a workspace stands.
+    ToWorkspaceState {
+        /// The workspace replaced the chat's record, and its worktree is
+        /// being made.
+        Creating => "creating",
+        /// Its preparation runs, post-setup hook included.
+        Preparing => "preparing",
+        /// Its preparation ended, and the agent moves once its turn ends.
+        Prepared => "prepared",
+        /// The chat's agent is handed over to the workspace, from which the
+        /// conversion no longer turns back.
+        HandingOver => "handing_over",
+        /// The worktree is removed and the chat given back, as a cancel or
+        /// a worktree that failed asks.
+        Undoing => "undoing",
+    }
+}
+
+shoal_states::states! {
+    /// Where a conversion that waits for the agent's turn to end stands:
+    /// a workspace's into a chat, or a switch to another agent tool.
+    HandoffState {
+        /// The agent's turn has yet to end, and nothing has changed yet.
+        Waiting => "waiting",
+        /// The space's work goes to the new place or agent tool, from which
+        /// the conversion no longer turns back.
+        HandingOff => "handing_off",
+    }
+}
+
+shoal_store::lifecycle! {
+    /// A chat's conversion into a workspace. A stop hands the agent over
+    /// in whatever step it finds.
+    pub ToWorkspaceSteps(ToWorkspaceState) in space_operations.state by id: OperationId
+    where kind = SpaceOperationKind::ToWorkspace {
+        Creating => Preparing, Prepared, HandingOver, Undoing;
+        Preparing => Prepared, HandingOver, Undoing;
+        Prepared => HandingOver, Undoing;
+    }
+}
+
+shoal_store::lifecycle! {
+    /// A workspace's conversion into a chat.
+    pub ToChatSteps(HandoffState) in space_operations.state by id: OperationId
+    where kind = SpaceOperationKind::ToChat {
+        Waiting => HandingOff;
+    }
+}
+
+shoal_store::lifecycle! {
+    /// A switch of a space's work to another agent tool.
+    pub ToAgentSteps(HandoffState) in space_operations.state by id: OperationId
+    where kind = SpaceOperationKind::ToAgent {
+        Waiting => HandingOff;
+    }
+}
+
+/// Where a conversion stands, by its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    ToWorkspace(ToWorkspaceState),
+    ToChat(HandoffState),
+    ToAgent(HandoffState),
+}
+
+impl Step {
+    /// Where a conversion of `kind` starts.
+    pub fn first(kind: SpaceOperationKind) -> Self {
+        match kind {
+            SpaceOperationKind::ToWorkspace => Self::ToWorkspace(ToWorkspaceState::Creating),
+            SpaceOperationKind::ToChat => Self::ToChat(HandoffState::Waiting),
+            SpaceOperationKind::ToAgent => Self::ToAgent(HandoffState::Waiting),
+        }
+    }
+}
+
+impl rusqlite::ToSql for Step {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        match self {
+            Self::ToWorkspace(state) => state.to_sql(),
+            Self::ToChat(state) | Self::ToAgent(state) => state.to_sql(),
+        }
+    }
+}

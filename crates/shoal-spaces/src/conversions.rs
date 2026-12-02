@@ -6,17 +6,20 @@ use shoal_store::Write;
 
 use crate::{config::modes::ModeName, model::Workspace, workspace::creation::ReplacedChat};
 
+mod cancel;
+pub mod decide;
 pub mod handoff;
 pub mod handovers;
 pub mod pending;
 pub mod record;
 pub mod relocation;
+pub mod steps;
 pub mod to_agent;
 pub mod to_chat;
 pub mod to_workspace;
 
 pub use handovers::Handovers;
-pub use pending::{Carrying, Pending};
+pub use pending::{Carrying, Conversion, Pending};
 pub use relocation::{ConversionStop, Relocating};
 pub use to_workspace::WorkspaceConversion;
 
@@ -57,11 +60,10 @@ impl ReplacedChat for Converting {
             chat: Box::new(chat),
             execution,
             preparation: None,
-            prepared: false,
             hook_failure: None,
             carrying: self.carrying.clone(),
         });
-        pending::record(tx, &self.chat.id, &pending)
+        pending::record(tx, &self.chat.id, &pending).map(drop)
     }
 }
 

@@ -2,12 +2,13 @@
 //! `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
+use shoal_ids::space_ids::SpaceId;
 
 use crate::git::existing_branch::BranchExt;
 use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
 use crate::{
-    conversions::Converting,
+    conversions::{Conversion, Converting, Pending, decide::Event},
     git::{
         self,
         worktree::{BranchRemoval, FileRemoval},
@@ -82,7 +83,7 @@ impl Spaces {
         let created =
             (self.create_branch_workspace(daemon, &repo, name, branch, source, new, git)).await;
         if created.is_err() {
-            self.give_chat_back(daemon, &repo, &chat).await;
+            self.undo_failed_worktree(daemon, &chat).await;
         }
         created
     }
@@ -151,56 +152,73 @@ impl Spaces {
         Ok(names.iter().any(|name| name == branch))
     }
 
+    /// Gives the chat back once its workspace's worktree failed, recording
+    /// that step first. A failure is logged, and the next relocation pass
+    /// tries again.
+    async fn undo_failed_worktree(&self, daemon: &dyn Daemon, chat: &SpaceId) {
+        let undone = match self.begin_step(chat, Event::WorktreeFailed).await {
+            Ok(Some((claim, conversion))) => {
+                let undone = self.give_chat_back(daemon, chat, &conversion).await;
+                drop(claim);
+                undone
+            }
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = undone {
+            crate::log!("chat {chat} not given back: {error:#}");
+        }
+    }
+
     /// Removes what was made of the worktree once it is proven the
-    /// workspace's. Without that proof, or when a step fails, the workspace
-    /// stays, failed, for the user to remove, and the failure is logged.
-    async fn give_chat_back(
+    /// workspace's, then gives the chat its row back, which ends
+    /// `conversion`. Without that proof, or when a step fails, the
+    /// workspace stays and the conversion stays undoing. Call with the
+    /// hand-overs held and the conversion's undo step claimed.
+    pub(in crate::conversions) async fn give_chat_back(
         &self,
         daemon: &dyn Daemon,
-        repo: &Repository,
-        chat: &shoal_ids::space_ids::SpaceId,
-    ) {
-        let id = chat.clone();
-        let pending = self
-            .store
-            .read(move |db| crate::conversions::pending(db, &id))
-            .await;
-        let row = match pending {
-            Ok(Some(crate::conversions::Pending::Workspace(to))) => to.chat,
-            Ok(_) => return,
-            Err(error) => {
-                crate::log!("chat {chat} not given back: {error:#}");
-                return;
-            }
+        chat: &SpaceId,
+        conversion: &Conversion,
+    ) -> Result<()> {
+        let Pending::Workspace(to) = &conversion.pending else {
+            return Ok(());
         };
         if let Ok(workspace) = self.workspace_by_id(chat).await
             && workspace.path.exists()
         {
-            if let Err(error) = self.prove_own_worktree(daemon, &workspace).await {
-                crate::log!("worktree of {} kept: {error:#}", workspace.name);
-                return;
-            }
-            daemon.seeds().destroy_seed_outputs(&workspace).await;
-            let removed = git::worktree::remove(
-                &repo.path,
-                &workspace.path,
-                FileRemoval::Force,
-                BranchRemoval::Keep,
-            )
-            .await;
-            if let Err(error) = removed {
-                crate::log!("worktree of {} not removed: {error:#}", workspace.name);
-                return;
-            }
+            let selector = crate::repository::Selector::from(workspace.repository().clone());
+            let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
+            self.remove_converted_worktree(daemon, &repo, &workspace)
+                .await?;
         }
-        let (id, records) = (chat.clone(), self.records.clone());
-        let given = self
-            .store
+        let (id, records, row) = (chat.clone(), self.records.clone(), to.chat.clone());
+        self.store
             .write(move |tx| crate::conversions::record::restore_chat(tx, &*records, &id, &row))
-            .await;
-        if let Err(error) = given {
-            crate::log!("chat {chat} not given back: {error:#}");
-        }
+            .await?;
+        self.signals.agent_changed();
+        Ok(())
+    }
+
+    /// Removes the worktree once it is proven the workspace's.
+    async fn remove_converted_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        workspace: &Workspace,
+    ) -> Result<()> {
+        (self.prove_own_worktree(daemon, workspace).await)
+            .with_context(|| format!("worktree of {} kept", workspace.name))?;
+        daemon.seeds().destroy_seed_outputs(workspace).await;
+        git::worktree::remove(
+            &repo.path,
+            &workspace.path,
+            FileRemoval::Force,
+            BranchRemoval::Keep,
+        )
+        .await
+        .with_context(|| format!("worktree of {} not removed", workspace.name))
+        .map(drop)
     }
 
     /// It must be registered with the repository and have the identity the

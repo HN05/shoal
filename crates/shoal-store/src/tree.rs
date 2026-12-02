@@ -7,7 +7,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
-use shoal_protocol::state::ConversionTarget;
+use shoal_protocol::state::SpaceOperationKind;
 
 /// The workspaces whose agent the daemon tracks. An agent counts whether it
 /// reports turn states from hooks or not, as custom and Happy agents do not.
@@ -150,9 +150,9 @@ pub fn has_own_agent(column: &str) -> String {
 fn among_agents(column: &str) -> String {
     format!(
         "({column} IN (SELECT value FROM json_each(?2))
-            OR EXISTS (SELECT 1 FROM space_conversions WHERE space_conversions.space_id={column}
-                AND space_conversions.target='{}'))",
-        ConversionTarget::Workspace,
+            OR EXISTS (SELECT 1 FROM space_operations WHERE space_operations.subject={column}
+                AND space_operations.kind='{}'))",
+        SpaceOperationKind::ToWorkspace,
     )
 }
 

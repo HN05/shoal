@@ -1,34 +1,31 @@
 //! The record of a conversion whose agent has yet to start in the new
-//! place.
-use anyhow::{Context as _, Result, ensure};
-use rusqlite::{Connection, params};
+//! place, which its operation in the spaces' operations table keeps.
+use anyhow::{Result, bail, ensure};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
-use shoal_store::records::Json;
+use shoal_store::operations::{self, Operation, OperationId};
+use shoal_store::transitions::Transition;
 
+use super::decide::{Decision, Event, Next};
 use super::handoff::Taking;
 use super::record::ChatRow;
+use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
+use crate::space_operations::SpaceOperations;
 use crate::{
     agent::Agent,
     config::{modes::ModeName, permissions::PermissionsConfig},
     sessions::Origin,
-    state::ConversionTarget,
+    state::SpaceOperationKind,
 };
 
-shoal_store::stored_record! {
-    /// A conversion whose agent has yet to start in the new place, as its
-    /// row keeps it.
-    ConversionRecord(Pending) in space_conversions.record;
-    samples = tests::samples();
-}
-
-/// The agent still runs where the space was, until its turn ends. Its row
-/// keeps its kind in a column, and its record tells the kinds apart by
-/// their fields.
+/// The agent still runs where the space was, until its turn ends. Its
+/// operation keeps its kind in a column, and its record tells the kinds
+/// apart by their fields.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Pending {
@@ -47,12 +44,9 @@ pub struct ToWorkspace {
     pub chat: Box<ChatRow>,
     pub execution: ExecutionId,
     /// The agent waits for this preparation to end, post-setup hook
-    /// included. Its own column holds it.
-    #[serde(skip)]
+    /// included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preparation: Option<String>,
-    /// Kept beyond the operation's own record.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub prepared: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_failure: Option<String>,
     #[serde(default, skip_serializing_if = "Carrying::is_default")]
@@ -93,32 +87,13 @@ impl Pending {
         }
     }
 
-    /// Its row's columns: the kind of conversion, the preparation the agent
-    /// waits for and the record of the rest.
-    fn columns(&self) -> (ConversionTarget, Option<&str>, Json<ConversionRecord>) {
-        let (target, preparation) = match self {
-            Self::Workspace(to) => (ConversionTarget::Workspace, to.preparation.as_deref()),
-            Self::Chat(_) => (ConversionTarget::Chat, None),
-            Self::Agent(_) => (ConversionTarget::Agent, None),
-        };
-        (target, preparation, Json::new(self.clone()))
-    }
-
-    /// The conversion of `target` its row keeps, refusing a record of
-    /// another kind.
-    fn from_columns(
-        target: ConversionTarget,
-        preparation: Option<String>,
-        record: Json<ConversionRecord>,
-    ) -> Result<Self> {
-        Ok(match (target, record.into_inner()) {
-            (ConversionTarget::Workspace, Self::Workspace(to)) => {
-                Self::Workspace(ToWorkspace { preparation, ..to })
-            }
-            (ConversionTarget::Chat, chat @ Self::Chat(_)) => chat,
-            (ConversionTarget::Agent, agent @ Self::Agent(_)) => agent,
-            (target, _) => anyhow::bail!("the record of a conversion to a {target} is another's"),
-        })
+    /// The kind of its operation.
+    pub fn kind(&self) -> SpaceOperationKind {
+        match self {
+            Self::Workspace(_) => SpaceOperationKind::ToWorkspace,
+            Self::Chat(_) => SpaceOperationKind::ToChat,
+            Self::Agent(_) => SpaceOperationKind::ToAgent,
+        }
     }
 }
 
@@ -137,6 +112,42 @@ impl<'de> Deserialize<'de> for Pending {
             serde_json::from_value(record).map(Self::Chat)
         };
         decoded.map_err(D::Error::custom)
+    }
+}
+
+/// A space's conversion as its operation records it: where it stands, what
+/// it carries and whether a step of it runs.
+#[derive(Debug, Clone)]
+pub struct Conversion {
+    pub id: OperationId,
+    pub step: Step,
+    pub pending: Pending,
+    /// A step of it runs under a claim of this daemon run.
+    pub claimed: bool,
+}
+
+impl Conversion {
+    /// Refuses a state its kind lacks, and a record of another kind.
+    fn read(operation: Operation<SpaceOperations>) -> Result<Self> {
+        let step = match operation.kind {
+            SpaceOperationKind::ToWorkspace => Step::ToWorkspace(operation.state()?),
+            SpaceOperationKind::ToChat => Step::ToChat(operation.state()?),
+            SpaceOperationKind::ToAgent => Step::ToAgent(operation.state()?),
+        };
+        let (id, kind) = (operation.id, operation.kind);
+        let pending = operation.record;
+        if pending.kind() != kind {
+            bail!(
+                "the record of the {kind} operation {id} is a {}'s",
+                pending.kind()
+            );
+        }
+        Ok(Self {
+            id,
+            step,
+            pending,
+            claimed: operation.claimed,
+        })
     }
 }
 
@@ -167,70 +178,116 @@ pub struct ConvertedChat {
     pub narrowing: PermissionsConfig,
 }
 
-pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<()> {
-    let (target, preparation, record) = pending.columns();
-    tx.execute(
-        "INSERT INTO space_conversions(space_id,target,preparation,record)
-         VALUES (?1,?2,?3,?4)",
-        params![id, target, preparation, record],
-    )?;
-    Ok(())
+/// Records the conversion of the space `id` in its first step, refusing a
+/// space that converts already.
+pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<OperationId> {
+    ensure!(
+        conversion(tx, id)?.is_none(),
+        "the space is converting already; its agent restarts in the new place once its turn ends"
+    );
+    let step = Step::first(pending.kind());
+    operations::start::<SpaceOperations>(tx, id, pending.kind(), &step, pending.clone())
 }
 
-/// Writes `id`'s conversion back when `edit` changed it.
-fn change(tx: &Write<'_>, id: &SpaceId, edit: impl FnOnce(&mut Pending) -> bool) -> Result<()> {
-    let Some(mut pending) = pending(tx, id)? else {
-        return Ok(());
-    };
-    if !edit(&mut pending) {
-        return Ok(());
-    }
-    let (target, preparation, record) = pending.columns();
-    tx.execute(
-        "UPDATE space_conversions SET target=?2,preparation=?3,record=?4 WHERE space_id=?1",
-        params![id, target, preparation, record],
-    )?;
-    Ok(())
-}
-
-const COLUMNS: &str = "space_id,target,preparation,record";
-
-fn row(row: &rusqlite::Row<'_>) -> Result<(SpaceId, Pending)> {
-    let id: SpaceId = row.get(0)?;
-    let pending = Pending::from_columns(row.get(1)?, row.get(2)?, row.get(3)?)
-        .with_context(|| format!("space_conversions row {id}"))?;
-    Ok((id, pending))
+/// The space's conversion, while it runs.
+pub fn conversion(db: &Connection, id: &SpaceId) -> Result<Option<Conversion>> {
+    let mut found = operations::of_subject::<SpaceOperations>(db, id)?.into_iter();
+    found.next().map(Conversion::read).transpose()
 }
 
 /// One whose agent has yet to start in the new place.
 pub fn pending(db: &Connection, id: &SpaceId) -> Result<Option<Pending>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM space_conversions WHERE space_id=?1"
-    ))?;
-    let mut rows = statement.query([id])?;
-    rows.next()?.map(|found| Ok(row(found)?.1)).transpose()
+    Ok(conversion(db, id)?.map(|conversion| conversion.pending))
 }
 
-/// Those whose agent has yet to start in the new place.
-pub fn all_pending(db: &Connection) -> Result<Vec<(SpaceId, Pending)>> {
-    let mut statement = db.prepare(&format!("SELECT {COLUMNS} FROM space_conversions"))?;
-    let mut rows = statement.query([])?;
-    let mut all = Vec::new();
-    while let Some(found) = rows.next()? {
-        all.push(row(found)?);
+/// The spaces that convert, with their conversions, oldest first.
+pub fn all_conversions(db: &Connection) -> Result<Vec<(SpaceId, Conversion)>> {
+    (operations::all::<SpaceOperations>(db)?.into_iter())
+        .map(|operation| Ok((operation.subject.clone(), Conversion::read(operation)?)))
+        .collect()
+}
+
+/// Decides how `event` changes the space's conversion and records what the
+/// decision changed, returning the decision, or none without a
+/// conversion.
+pub fn change(tx: &Write<'_>, id: &SpaceId, event: &Event<'_>) -> Result<Option<Decision>> {
+    let Some(conversion) = conversion(tx, id)? else {
+        return Ok(None);
+    };
+    let decision = super::decide::decide(&conversion.step, &conversion.pending, event);
+    apply(tx, &conversion, &decision)?;
+    Ok(Some(decision))
+}
+
+/// Records what `decision` changed of `conversion`.
+pub fn apply(tx: &Write<'_>, conversion: &Conversion, decision: &Decision) -> Result<()> {
+    let id = conversion.id;
+    match decision.next {
+        Next::Finish => return operations::finish::<SpaceOperations>(tx, id),
+        Next::Stay => {}
+        Next::Move(to) => transition(tx, id, conversion.step, to)?,
     }
-    Ok(all)
+    match &decision.record {
+        Some(record) => operations::rewrite::<SpaceOperations>(tx, id, record.clone()),
+        None => Ok(()),
+    }
+}
+
+/// Moves the operation `id` from `from` to `to`, which its decision,
+/// read and recorded in one transaction, chose.
+fn transition(tx: &Write<'_>, id: OperationId, from: Step, to: Step) -> Result<()> {
+    let moved = match (from, to) {
+        (Step::ToWorkspace(from), Step::ToWorkspace(to)) => {
+            ToWorkspaceSteps::transition(tx, &id, &[from], to)? == Transition::Moved
+        }
+        (Step::ToChat(from), Step::ToChat(to)) => {
+            ToChatSteps::transition(tx, &id, &[from], to)? == Transition::Moved
+        }
+        (Step::ToAgent(from), Step::ToAgent(to)) => {
+            ToAgentSteps::transition(tx, &id, &[from], to)? == Transition::Moved
+        }
+        (from, to) => bail!("a conversion never moves from {from:?} to {to:?}"),
+    };
+    ensure!(
+        moved,
+        "conversion {id} changed while its decision was recorded"
+    );
+    Ok(())
+}
+
+/// Records that `claim` carries out the step `event` starts, as its
+/// decision moves the conversion there, returning the conversion with what
+/// it now holds. None when the decision starts no step, or without a
+/// conversion.
+pub fn begin_step(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    event: &Event<'_>,
+    claim: shoal_daemon_base::claims::ClaimId,
+) -> Result<Option<Conversion>> {
+    let Some(conversion) = conversion(tx, id)? else {
+        return Ok(None);
+    };
+    let decision = super::decide::decide(&conversion.step, &conversion.pending, event);
+    let Next::Move(step) = decision.next else {
+        return Ok(None);
+    };
+    if decision.effect.is_none() {
+        return Ok(None);
+    }
+    apply(tx, &conversion, &decision)?;
+    operations::claim::<SpaceOperations>(tx, conversion.id, &claim)?;
+    Ok(Some(Conversion {
+        step,
+        pending: decision.record.unwrap_or(conversion.pending),
+        claimed: true,
+        ..conversion
+    }))
 }
 
 /// The agent's restart in the workspace waits for its end.
 pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<()> {
-    change(tx, id, |pending| match pending {
-        Pending::Workspace(to) => {
-            to.preparation = Some(operation.to_owned());
-            true
-        }
-        Pending::Chat(_) | Pending::Agent(_) => false,
-    })
+    change(tx, id, &Event::PreparationStarted(operation)).map(drop)
 }
 
 /// Records why its post-setup hook failed, when it did. An end reported
@@ -242,36 +299,23 @@ pub fn record_prepared(
     operation: &str,
     hook_failure: Option<&str>,
 ) -> Result<()> {
-    change(tx, id, |pending| match pending {
-        Pending::Workspace(to)
-            if to
-                .preparation
-                .as_deref()
-                .is_none_or(|recorded| recorded == operation) =>
-        {
-            to.preparation = Some(operation.to_owned());
-            to.prepared = true;
-            to.hook_failure = hook_failure.map(str::to_owned);
-            true
-        }
-        Pending::Workspace(_) | Pending::Chat(_) | Pending::Agent(_) => false,
-    })
+    let ended = Event::PreparationEnded {
+        operation,
+        hook_failure,
+    };
+    change(tx, id, &ended).map(drop)
 }
 
 /// The agent that carries on stays stopped once the conversion is made.
 pub fn hold(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    change(tx, id, |pending| match pending {
-        Pending::Chat(ToChat { held, .. }) | Pending::Agent(ToAgent { held, .. }) => {
-            *held = true;
-            true
-        }
-        Pending::Workspace(_) => false,
-    })
+    change(tx, id, &Event::Held).map(drop)
 }
 
-/// Runs once its agent started in the new place.
+/// Runs once its agent started in the new place, or it failed for good.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute("DELETE FROM space_conversions WHERE space_id=?1", [id])?;
+    if let Some(conversion) = conversion(db, id)? {
+        operations::finish::<SpaceOperations>(db, conversion.id)?;
+    }
     Ok(())
 }
 
@@ -297,7 +341,7 @@ pub fn record_chat_conversion(
         held: false,
         carrying,
     });
-    record(tx, id, &pending)
+    record(tx, id, &pending).map(drop)
 }
 
 /// Records only while that agent's execution runs.
@@ -315,7 +359,7 @@ pub fn record_agent_switch(
         taking: Box::new(taking),
         held: false,
     });
-    record(tx, id, &pending)
+    record(tx, id, &pending).map(drop)
 }
 
 /// No agent starts there until the space's sessions are copied.
@@ -330,8 +374,8 @@ pub fn record_stopped_switch(
         taking: Box::new(taking),
         held: false,
     });
-    record(tx, id, &pending)
+    record(tx, id, &pending).map(drop)
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

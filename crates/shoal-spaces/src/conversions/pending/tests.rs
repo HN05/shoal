@@ -1,3 +1,4 @@
+use super::super::steps::ToWorkspaceState;
 use super::*;
 use crate::stand_in::Fixture;
 use serde_json::json;
@@ -27,7 +28,7 @@ fn other_permissions() -> [serde_json::Value; 3] {
 
 /// Conversions as their rows keep them, which take every part of their
 /// shape.
-pub(super) fn samples() -> Vec<Pending> {
+pub(crate) fn samples() -> Vec<Pending> {
     let [some, more, rest] = other_permissions();
     let completion = |cause: &str| {
         json!({"record": {"head": "a".repeat(40), "cleanup": true, "integrated": false},
@@ -41,7 +42,7 @@ pub(super) fn samples() -> Vec<Pending> {
                 "space_completion": {"record": {"head": "a".repeat(40), "cleanup": true,
                     "integrated": true, "results": [{"id": 3, "name": "report.md"}],
                     "summary": "found it"}, "error": "cleanup failed", "cause": "manual"}},
-            "execution": "e1", "prepared": true, "hook_failure": "the hook failed",
+            "execution": "e1", "preparation": "op-0", "hook_failure": "the hook failed",
             "carrying": {"model": {"model": "opus", "effort": "high"},
                 "taking": {"agent": "codex", "mode": "worker", "model": {"model": "gpt"},
                     "narrowing": some, "note": "Carry on"}},
@@ -91,20 +92,19 @@ pub(super) fn samples() -> Vec<Pending> {
     serde_json::from_value(serde_json::Value::Array(samples)).unwrap()
 }
 
-fn to_workspace() -> ToWorkspace {
+pub(crate) fn to_workspace() -> ToWorkspace {
     ToWorkspace {
         mode: crate::model::chat_mode(),
         chat: serde_json::from_value(json!({"scope_token": "token", "id": "w", "mode": "chat"}))
             .unwrap(),
         execution: ExecutionId::generate(),
         preparation: Some("operation".into()),
-        prepared: false,
         hook_failure: None,
         carrying: Carrying::default(),
     }
 }
 
-fn to_chat() -> ToChat {
+pub(crate) fn to_chat() -> ToChat {
     ToChat {
         chat: Box::new(ConvertedChat {
             agent: "claude".into(),
@@ -118,7 +118,7 @@ fn to_chat() -> ToChat {
     }
 }
 
-fn to_agent() -> ToAgent {
+pub(crate) fn to_agent() -> ToAgent {
     ToAgent {
         execution: ExecutionId::generate(),
         taking: Box::new(Taking {
@@ -132,38 +132,21 @@ fn to_agent() -> ToAgent {
     }
 }
 
-/// What a conversion holds, comparable: its target, preparation and the
-/// rest as JSON.
-fn shown(pending: &Pending) -> (ConversionTarget, Option<String>, serde_json::Value) {
-    let (target, preparation, record) = pending.columns();
-    (
-        target,
-        preparation.map(str::to_owned),
-        serde_json::to_value(record.into_inner()).unwrap(),
-    )
-}
-
 /// `pending` after recording it as space `id`'s conversion in `store`,
-/// `edit` and reading it back, with the target and preparation its columns
-/// hold.
+/// `edit` and reading it back.
 async fn stored_in(
     store: &shoal_store::Store,
     id: &str,
     pending: Pending,
     edit: impl FnOnce(&Write<'_>, &SpaceId) -> Result<()> + Send + 'static,
-) -> (Pending, (ConversionTarget, Option<String>)) {
+) -> Conversion {
     let id = SpaceId::from(id);
     store
         .write(move |tx| {
             shoal_store::test_support::seeds::bare_space(tx, &id)?;
             record(tx, &id, &pending)?;
             edit(tx, &id)?;
-            let columns = tx.query_row(
-                "SELECT target,preparation FROM space_conversions WHERE space_id=?1",
-                [&id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
-            Ok((super::pending(tx, &id)?.unwrap(), columns))
+            Ok(conversion(tx, &id)?.unwrap())
         })
         .await
         .unwrap()
@@ -172,58 +155,117 @@ async fn stored_in(
 async fn stored(
     pending: Pending,
     edit: impl FnOnce(&Write<'_>, &SpaceId) -> Result<()> + Send + 'static,
-) -> (Pending, (ConversionTarget, Option<String>)) {
+) -> Conversion {
     let manager = Fixture::new().await;
     stored_in(&manager.store, "w", pending, edit).await
 }
 
+fn json(pending: &Pending) -> serde_json::Value {
+    serde_json::to_value(pending).unwrap()
+}
+
 #[tokio::test]
-async fn each_conversion_round_trips_through_its_columns_and_record() {
+async fn each_conversion_round_trips_through_its_operation_in_its_first_step() {
     let manager = Fixture::new().await;
     for (id, pending) in [
         ("w", Pending::Workspace(to_workspace())),
         ("c", Pending::Chat(to_chat())),
         ("a", Pending::Agent(to_agent())),
     ] {
-        let expected = shown(&pending);
-        let (read, columns) = stored_in(&manager.store, id, pending, |_, _| Ok(())).await;
-        assert_eq!(shown(&read), expected);
-        assert_eq!(columns, (expected.0, expected.1));
+        let expected = json(&pending);
+        let first = Step::first(pending.kind());
+        let read = stored_in(&manager.store, id, pending, |_, _| Ok(())).await;
+        assert_eq!(json(&read.pending), expected);
+        assert_eq!(read.step, first);
+        assert!(!read.claimed);
     }
 }
 
 #[tokio::test]
-async fn a_preparation_s_end_keeps_its_preparation_and_records_the_hook_failure() {
-    let (read, columns) = stored(Pending::Workspace(to_workspace()), |tx, id| {
-        record_prepared(tx, id, "operation", Some("hook exited 1"))
-    })
-    .await;
-    let Pending::Workspace(to) = read else {
-        panic!("expected the workspace's conversion: {read:?}");
-    };
-    assert!(to.prepared);
-    assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
-    assert_eq!(
-        columns,
-        (ConversionTarget::Workspace, Some("operation".into()))
+async fn a_space_converts_once_at_a_time() {
+    let manager = Fixture::new().await;
+    stored_in(&manager.store, "w", Pending::Chat(to_chat()), |_, _| Ok(())).await;
+    let again = (manager.store)
+        .write(|tx| record(tx, &SpaceId::from("w"), &Pending::Agent(to_agent())))
+        .await;
+    let error = again.unwrap_err();
+    assert!(
+        format!("{error:#}").contains("converting already"),
+        "{error:#}"
     );
 }
 
 #[tokio::test]
-async fn the_end_of_another_preparation_changes_nothing() {
-    let (read, _) = stored(Pending::Workspace(to_workspace()), |tx, id| {
-        record_prepared(tx, id, "other", None)
+async fn a_preparation_s_end_moves_the_conversion_on_with_its_hook_failure() {
+    let read = stored(Pending::Workspace(to_workspace()), |tx, id| {
+        record_prepared(tx, id, "operation", Some("hook exited 1"))
     })
     .await;
-    let Pending::Workspace(to) = read else {
-        panic!("expected the workspace's conversion: {read:?}");
+    assert_eq!(read.step, Step::ToWorkspace(ToWorkspaceState::Prepared));
+    let Pending::Workspace(to) = read.pending else {
+        panic!("expected the workspace's conversion: {:?}", read.pending);
     };
-    assert!(!to.prepared);
+    assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
     assert_eq!(to.preparation.as_deref(), Some("operation"));
 }
 
 #[tokio::test]
+async fn a_cancel_of_a_waiting_switch_forgets_it() {
+    let manager = Fixture::new().await;
+    let space = SpaceId::from("a");
+    stored_in(&manager.store, "a", Pending::Agent(to_agent()), |_, _| {
+        Ok(())
+    })
+    .await;
+    let left = (manager.store)
+        .write(move |tx| {
+            change(tx, &space, &Event::Cancel)?;
+            conversion(tx, &space)
+        })
+        .await
+        .unwrap();
+    assert!(left.is_none(), "{left:?}");
+}
+
+#[tokio::test]
 async fn a_hold_keeps_the_agent_that_carries_on_stopped() {
-    let (read, _) = stored(Pending::Agent(to_agent()), hold).await;
-    assert!(!read.restarts_agent());
+    let read = stored(Pending::Agent(to_agent()), hold).await;
+    assert!(!read.pending.restarts_agent());
+}
+
+#[tokio::test]
+async fn a_step_begun_under_a_claim_records_it_and_its_state() {
+    let manager = Fixture::new().await;
+    stored_in(&manager.store, "c", Pending::Chat(to_chat()), |_, _| Ok(())).await;
+    let wanted = shoal_daemon_base::claims::Wanted::exclusive(
+        shoal_daemon_base::claims::ClaimKind::OperationStep,
+        ["c"],
+    );
+    let space = SpaceId::from("c");
+    let begun = manager
+        .spaces
+        .claims
+        .try_take_recorded(wanted, move |tx, claim| {
+            begin_step(tx, &space, &Event::Proceed, claim)
+        })
+        .await
+        .unwrap();
+    let (claim, begun) = begun.expect("a begun step");
+    assert_eq!(
+        begun.step,
+        Step::ToChat(super::super::steps::HandoffState::HandingOff)
+    );
+    let read = (manager.store)
+        .read(|db| conversion(db, &SpaceId::from("c")))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(read.claimed);
+    claim.release().await.unwrap();
+    let read = (manager.store)
+        .read(|db| conversion(db, &SpaceId::from("c")))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!read.claimed);
 }

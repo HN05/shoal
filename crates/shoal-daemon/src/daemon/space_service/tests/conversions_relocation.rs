@@ -893,26 +893,27 @@ async fn a_preparation_end_reported_before_its_record_is_kept() {
     let (workspace, _process, _token, _issued) = converted(root.path(), &manager).await;
     let id = workspace.id.clone();
 
-    let pending = (manager.store)
+    let conversion = (manager.store)
         .write(move |tx| {
             use crate::daemon::conversions::pending;
             pending::record_prepared(tx, &id, "early", Some("hook exited 1"))?;
             pending::record_preparation(tx, &id, "early")?;
-            crate::daemon::conversions::pending(tx, &id)
+            pending::conversion(tx, &id)
         })
         .await
-        .unwrap();
+        .unwrap()
+        .expect("the conversion");
 
-    let Some(crate::daemon::conversions::Pending::Workspace(
-        crate::daemon::conversions::pending::ToWorkspace {
-            prepared,
-            hook_failure,
-            ..
-        },
-    )) = pending
-    else {
-        panic!("expected the conversion: {pending:?}");
+    use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
+    assert_eq!(
+        conversion.step,
+        Step::ToWorkspace(ToWorkspaceState::Prepared)
+    );
+    let crate::daemon::conversions::Pending::Workspace(to) = conversion.pending else {
+        panic!(
+            "expected the workspace's conversion: {:?}",
+            conversion.pending
+        );
     };
-    assert!(prepared);
-    assert_eq!(hook_failure.as_deref(), Some("hook exited 1"));
+    assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
 }

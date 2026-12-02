@@ -9,11 +9,12 @@ use shoal_store::Write;
 use std::path::Path;
 
 use crate::refusal::{Reason, Refusal};
+use crate::space_operations::SpaceOperations;
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::state::ConversionTarget;
+use shoal_protocol::state::SpaceOperationKind;
 
 use crate::{
     git,
@@ -273,8 +274,8 @@ pub(super) fn owner(
     Ok(db
         .query_row(
             "SELECT id FROM spaces JOIN workspaces USING(id) WHERE repository_id=?1 AND branch=?2
-                AND id NOT IN (SELECT space_id FROM space_conversions WHERE target=?3)",
-            params![repository_id, branch, ConversionTarget::Chat],
+                AND id NOT IN (SELECT subject FROM space_operations WHERE kind=?3)",
+            params![repository_id, branch, SpaceOperationKind::ToChat],
             |row| row.get(0),
         )
         .optional()?)
@@ -282,11 +283,8 @@ pub(super) fn owner(
 
 /// Once it does, nothing may build on it, as its worktree goes then.
 fn converting_to_chat(db: &Connection, id: &SpaceId) -> Result<bool> {
-    store::exists(
-        db,
-        "SELECT 1 FROM space_conversions WHERE space_id=?1 AND target=?2",
-        params![id, ConversionTarget::Chat],
-    )
+    let kind = SpaceOperationKind::ToChat;
+    shoal_store::operations::exists::<SpaceOperations>(db, id, kind)
 }
 
 #[cfg(test)]

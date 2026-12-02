@@ -480,15 +480,6 @@ CREATE TABLE "space_agent_state" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_conversions" (
-    space_id TEXT PRIMARY KEY,
-    target TEXT NOT NULL,
-    preparation TEXT,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_completion" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -784,6 +775,16 @@ CREATE TABLE demo_starts (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE space_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -887,6 +888,10 @@ CREATE INDEX space_files_space ON space_files(space_id, id);
 CREATE UNIQUE INDEX demo_start_claims ON demo_starts(workspace_id, name)
     WHERE state = 'placing';
 
+CREATE INDEX space_operations_subjects ON space_operations(subject, kind);
+
+CREATE INDEX space_operations_ages ON space_operations(created_at);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
@@ -906,6 +911,8 @@ INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 

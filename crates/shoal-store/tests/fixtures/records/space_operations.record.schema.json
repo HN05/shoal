@@ -571,8 +571,11 @@
         "mode": {
           "$ref": "#/$defs/ModeName"
         },
-        "prepared": {
-          "type": "boolean"
+        "preparation": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

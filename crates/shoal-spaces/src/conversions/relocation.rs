@@ -9,12 +9,15 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use anyhow::Result;
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 
 use super::{
-    Pending,
+    Conversion, Pending,
+    decide::Event,
     handoff::Taking,
     pending::{Carrying, ConvertedChat, ToAgent, ToChat, ToWorkspace},
     record::ChatRow,
+    steps::{Step, ToWorkspaceState},
 };
 use crate::protocol::operations::{Ended, Failure};
 use crate::{
@@ -82,10 +85,10 @@ impl Spaces {
     /// and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        let pending = self.store.read(super::pending::all_pending).await?;
+        let converting = self.store.read(super::pending::all_conversions).await?;
         #[cfg(any(test, feature = "test-support"))]
         LISTED.notify_one();
-        for id in pending.into_iter().map(|(id, _)| id) {
+        for id in converting.into_iter().map(|(id, _)| id) {
             let _operation = self.gates.operation().await;
             let handovers = &self.conversion_handovers;
             handovers.hold(self.relocate(daemon, &id)).await?;
@@ -93,29 +96,42 @@ impl Spaces {
         Ok(())
     }
 
-    /// Reads the conversion again under the hand-overs.
+    /// Reads the conversion again under the hand-overs, and carries out
+    /// its next step once it is due.
     async fn relocate(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let space = id.clone();
-        let pending = self
-            .store
-            .read(move |db| super::pending(db, &space))
+        let conversion = (self.store)
+            .read(move |db| super::pending::conversion(db, &space))
             .await?;
-        let Some(pending) = pending else {
+        // A claimed one has a step running.
+        let Some(conversion) = conversion.filter(|conversion| !conversion.claimed) else {
             return Ok(());
         };
-        if !self.ready_to_relocate(daemon, id, &pending).await? {
+        if !self.step_due(daemon, id, &conversion).await? {
             return Ok(());
         }
         // Read again once the turn ended, with the reports that change it,
         // its agent's sessions and its preparation's end, held off.
-        let space = id.clone();
-        let pending = self
-            .store
-            .read(move |db| super::pending(db, &space))
-            .await?;
-        let Some(pending) = pending else {
+        let Some((claim, conversion)) = self.begin_step(id, Event::Proceed).await? else {
             return Ok(());
         };
+        let carried = match conversion.step {
+            Step::ToWorkspace(ToWorkspaceState::Undoing) => {
+                self.give_chat_back(daemon, id, &conversion).await
+            }
+            _ => {
+                self.hand_over_conversion(daemon, id, conversion.pending)
+                    .await;
+                Ok(())
+            }
+        };
+        claim.release().await?;
+        carried
+    }
+
+    /// Carries the agent or the work over to the new place, telling the
+    /// user of a failure, which forgets the conversion.
+    async fn hand_over_conversion(&self, daemon: &dyn Daemon, id: &SpaceId, pending: Pending) {
         // Attaches wait for the agent's next session while this moves it.
         let _moving = (pending.restarts_agent()).then(|| self.relocating.mark(id));
         let relocated = match pending.clone() {
@@ -157,28 +173,49 @@ impl Spaces {
         }
         // An agent kept down or not restarted no longer works its issues.
         daemon.assignees().settle_agents(id);
-        Ok(())
     }
 
-    /// The agent ended its turn, or its process its run, and the new place is
-    /// ready: a new workspace once it is ready, after its setup or the
-    /// repair of a setup that failed.
-    async fn ready_to_relocate(
+    /// Records the step `event` starts under a claim of this daemon run, as
+    /// its decision moves the conversion there, and returns the claim, which
+    /// the step holds until it ends, with the conversion as the step finds
+    /// it. None when the decision starts no step, or the conversion went.
+    pub(super) async fn begin_step(
+        &self,
+        id: &SpaceId,
+        event: Event<'static>,
+    ) -> Result<Option<(Claim, Conversion)>> {
+        let space = id.clone();
+        let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
+        (self.claims)
+            .try_take_recorded(wanted, move |tx, claim| {
+                super::pending::begin_step(tx, &space, &event, claim)
+            })
+            .await
+    }
+
+    /// Whether the conversion's next step is due: the agent ended its turn,
+    /// or its process its run, and the new place is ready, which a new
+    /// workspace is once its setup, or the repair of a setup that failed,
+    /// is over. A workspace that goes waits for its preparation to end.
+    async fn step_due(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        pending: &Pending,
+        conversion: &Conversion,
     ) -> Result<bool> {
-        match pending {
-            Pending::Workspace(ToWorkspace {
-                preparation,
-                prepared,
-                ..
-            }) => {
+        match (&conversion.step, &conversion.pending) {
+            (Step::ToWorkspace(ToWorkspaceState::Undoing), Pending::Workspace(to)) => {
+                Ok(self.preparation_over(to.preparation.as_deref()).await)
+            }
+            (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
+                let prepared = matches!(
+                    state,
+                    ToWorkspaceState::Prepared | ToWorkspaceState::HandingOver
+                );
                 // A setup that failed waits for its repair, which readies it.
                 let workspace = self.workspace_by_id(id).await?;
                 if workspace.state != WorkspaceState::Ready
-                    || !(*prepared || self.preparation_over(preparation.as_deref()).await)
+                    || !(prepared || self.preparation_over(preparation.as_deref()).await)
                 {
                     return Ok(false);
                 }
@@ -187,18 +224,20 @@ impl Spaces {
                     .turn_ended(id, &|agent: &RunningAgent| agent.space_id == *id)
                     .await
             }
-            Pending::Chat(ToChat { chat, .. }) => {
+            (_, Pending::Chat(ToChat { chat, .. })) => {
                 (daemon
                     .executions()
                     .turn_ended(id, &|agent: &RunningAgent| agent.ran_as(&chat.execution)))
                 .await
             }
-            Pending::Agent(ToAgent { execution, .. }) => {
+            (_, Pending::Agent(ToAgent { execution, .. })) => {
                 (daemon
                     .executions()
                     .turn_ended(id, &|agent: &RunningAgent| agent.ran_as(execution)))
                 .await
             }
+            // A record that is not its kind's is refused when read.
+            (_, Pending::Workspace(_)) => Ok(false),
         }
     }
 
@@ -307,7 +346,8 @@ impl Spaces {
         handovers.hold(self.settle_for_stop(daemon, id, stop)).await
     }
 
-    /// Call once the hand-overs are held.
+    /// Call once the hand-overs are held. Hands the agent over under the
+    /// claim of that step, which it records first.
     async fn settle_for_stop(
         &self,
         daemon: &dyn Daemon,
@@ -322,14 +362,27 @@ impl Spaces {
             .store
             .read(move |db| super::pending(db, &space))
             .await?;
-        let Some(Pending::Workspace(ToWorkspace {
-            mode,
-            chat,
-            execution,
-            carrying,
+        if !matches!(pending, Some(Pending::Workspace(_))) {
+            return Ok(false);
+        }
+        let Some((claim, conversion)) = self.begin_step(id, Event::Proceed).await? else {
+            return Ok(false);
+        };
+        let Conversion {
+            step: Step::ToWorkspace(ToWorkspaceState::HandingOver),
+            pending:
+                Pending::Workspace(ToWorkspace {
+                    mode,
+                    chat,
+                    execution,
+                    carrying,
+                    ..
+                }),
             ..
-        })) = pending
+        } = conversion
         else {
+            // A chat being given back keeps its agent.
+            claim.release().await?;
             return Ok(false);
         };
         // A removal keeps no copies for another agent tool, which never
@@ -345,6 +398,7 @@ impl Spaces {
             carrying,
         };
         self.hand_over(daemon, id, converted).await?;
+        claim.release().await?;
         Ok(true)
     }
 
