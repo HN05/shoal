@@ -3,6 +3,8 @@ use std::path::Path;
 
 use crate::model::{Completion, Space, Workspace};
 
+pub mod states;
+
 /// A ready workspace `id` of the repository `repository` on the branch
 /// `branch`, with its worktree at `path`.
 pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Workspace {

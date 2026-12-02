@@ -850,3 +850,65 @@ fn an_asleep_agent_due_to_wake_shows_what_holds_its_restore() {
     );
     assert!(!label.contains("an update arrives"), "{label}");
 }
+
+#[test]
+fn the_list_shows_each_state() {
+    let samples = shoal_protocol::test_support::states::samples();
+    let statuses = Statuses {
+        stopped: (samples.iter())
+            .filter(|sample| sample.stopped)
+            .map(|sample| sample.space.id.clone())
+            .collect(),
+        queued: (samples.iter())
+            .filter_map(|sample| sample.queued.clone())
+            .collect(),
+    };
+    let spaces = samples
+        .into_iter()
+        .map(|sample| sample.space.into_workspace());
+    let (workspaces, chats): (Vec<_>, Vec<_>) = spaces.partition(Result::is_ok);
+    let workspaces: Vec<_> = workspaces.into_iter().flatten().collect();
+    let chats: Vec<_> = chats.into_iter().filter_map(Result::err).collect();
+    let repositories = [("repo".to_owned(), "repo".to_owned())];
+    let rows = workspace_tree_rows(
+        &workspaces,
+        &chats,
+        &statuses,
+        &repositories,
+        Palette::stdout(true),
+        None,
+    );
+    assert_eq!(
+        rows,
+        [
+            "◐ 4   working           working",
+            "◐ 21  chat working      working",
+            "◐ 14  process running   process running",
+            "◐ 15  unconfirmed       process running",
+            "◐ 16  parent working    parent working",
+            "● 5   needs input       needs input",
+            "● 24  chat needs input  needs input",
+            "● 9   ready             ready",
+            "● 22  chat ready        ready",
+            "● 12  stopped           stopped",
+            "● 25  chat stopped      stopped",
+            "✗ 2   failed setup      failed",
+            "◌ 20  starting          starting",
+            "◌ 1   preparing         preparing",
+            "◌ 3   removing          removing",
+            "○ 19  queued            queued (1)",
+            "○ 10  blocked           blocked",
+            "○ 27  chat blocked      blocked",
+            "○ 6   waiting           waiting",
+            "○ 7   idle asleep       asleep",
+            "○ 8   stopped asleep    asleep",
+            "○ 28  chat asleep       asleep",
+            "○ 17  parent idle       inactive",
+            "○ 18  inactive          inactive",
+            "○ 11  finished          finished",
+            "○ 13  stopped done      finished",
+            "○ 23  chat done         finished",
+            "○ 26  chat finished     finished",
+        ]
+    );
+}

@@ -930,3 +930,146 @@ fn a_space_on_another_machine_names_the_machine() {
     let last = text.lines().last().unwrap_or_default();
     assert!(last.starts_with("Runs on machine laptop"), "{text}");
 }
+
+/// The view `shoal status` gets of `space`.
+fn view_of(space: &Space) -> StatusView {
+    match space.clone().into_workspace() {
+        Ok(workspace) => {
+            let mut view = workspace_view();
+            worktree(&mut view).workspace = workspace;
+            view
+        }
+        Err(chat) => view(SpaceDetail::Chat {
+            chat: Box::new(chat),
+        }),
+    }
+}
+
+#[test]
+fn status_shows_each_state() {
+    let shown: Vec<String> = (test_support::states::samples().iter())
+        .map(|sample| {
+            let text = shown(&view_of(&sample.space));
+            let lines =
+                text.lines().take(1).chain((text.lines()).filter(|line| {
+                    line.starts_with("Agent state:") || line.starts_with("Asleep:")
+                }));
+            lines.collect::<Vec<_>>().join(" | ")
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "preparing  preparing | Agent state:   none",
+            "failed setup  failed | Agent state:   none",
+            "removing  removing | Agent state:   none",
+            "working  ready | Agent state:   working",
+            "needs input  ready | Agent state:   needs input",
+            "waiting  ready | Agent state:   waiting",
+            "idle asleep  ready | Agent state:   waiting",
+            "stopped asleep  ready | Agent state:   none | Asleep:        idle; wakes once a message arrives; wake it now with shoal attach 8 or shoal queue start 8",
+            "ready  ready | Agent state:   waiting",
+            "blocked  ready | Agent state:   waiting",
+            "finished  ready | Agent state:   waiting",
+            "stopped  ready | Agent state:   none",
+            "stopped done  ready | Agent state:   none",
+            "process running  ready | Agent state:   none",
+            "unconfirmed  ready | Agent state:   none",
+            "parent working  ready | Agent state:   none",
+            "parent idle  ready | Agent state:   none",
+            "inactive  ready | Agent state:   none",
+            "queued  ready | Agent state:   none",
+            "starting  ready | Agent state:   none",
+            "chat working  working | Agent state:   working",
+            "chat ready  ready | Agent state:   waiting",
+            "chat done  finished | Agent state:   waiting",
+            "chat needs input  needs input | Agent state:   needs input",
+            "chat stopped  stopped",
+            "chat finished  finished",
+            "chat blocked  blocked",
+            "chat asleep  asleep | Asleep:        idle; wakes once a message arrives; wake it now with shoal attach 28 or shoal queue start 28",
+        ]
+    );
+}
+
+#[test]
+fn status_names_each_cleanup_reason() {
+    let reasons = [
+        CleanupReason::NotReady {
+            state: crate::state::WorkspaceState::Preparing,
+        },
+        CleanupReason::Held,
+        CleanupReason::WaitingThread,
+        CleanupReason::PrProposal,
+        CleanupReason::PushRequest,
+        CleanupReason::ChatRunning,
+        CleanupReason::Converting,
+        CleanupReason::MergeRuns,
+        CleanupReason::QueuedAgent,
+        CleanupReason::AgentRunning,
+        CleanupReason::Recovering,
+        CleanupReason::AncestorCompleted {
+            workspace: "parent".into(),
+        },
+        CleanupReason::PrWatch,
+        CleanupReason::Completed { integrated: false },
+        CleanupReason::Completed { integrated: true },
+        CleanupReason::Issue,
+        CleanupReason::ParentAgentRunning,
+        CleanupReason::RunningCommands,
+        CleanupReason::Permits,
+        CleanupReason::Simulators,
+        CleanupReason::Containers,
+        CleanupReason::MissingDirectory,
+        CleanupReason::Dirty,
+        CleanupReason::Unpushed { commits: 2 },
+        CleanupReason::DirectoryProcesses {
+            processes: vec!["cargo".into()],
+        },
+        CleanupReason::IdleDisabled,
+        CleanupReason::InspectionFailed {
+            error: "git failed".into(),
+        },
+        CleanupReason::Idle { minutes: 30 },
+    ];
+    let shown: Vec<String> = (reasons.into_iter())
+        .map(|reason| {
+            let mut view = workspace_view();
+            view.status.cleanup_reason = reason;
+            field(&shown(&view), "Cleanup:").unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "Workspace state: preparing",
+            "Kept by holds",
+            "Thread waiting for its holder",
+            "PR proposal waiting for approval",
+            "Push waiting for approval",
+            "Chat running",
+            "Agent restarting after a conversion",
+            "Waiting for CI runs of the merge",
+            "Queued agent",
+            "Agent running",
+            "Execution recovery pending",
+            "parent done; completion cleanup pending",
+            "Waiting for watched PRs to merge",
+            "Done; completion cleanup pending",
+            "Done; integrated elsewhere",
+            "Linked issue",
+            "Parent agent running",
+            "Tracked commands running",
+            "Resource permits held",
+            "Simulator leases held",
+            "Containers not stopped",
+            "Directory missing",
+            "Uncommitted or untracked changes",
+            "2 commits neither pushed nor on the local default branch",
+            "Processes using the directory: cargo",
+            "Idle cleanup disabled",
+            "Inspection failed: git failed",
+            "Removed after 30 idle minutes",
+        ]
+    );
+}

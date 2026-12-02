@@ -249,3 +249,46 @@ fn another_machines_thread_names_its_machine() {
     assert!(rows[0].contains("Which database?"), "{rows:?}");
     assert!(rows[1].starts_with("needs input"), "{rows:?}");
 }
+
+/// The inbox items of `samples`, the spaces in each state.
+fn sample_items(samples: &[shoal_protocol::test_support::states::Sample]) -> Inbox {
+    let stopped = (samples.iter())
+        .filter(|sample| sample.stopped)
+        .map(|sample| sample.space.id.clone())
+        .collect();
+    let (workspaces, chats): (Vec<_>, Vec<_>) = (samples.iter())
+        .map(|sample| sample.space.clone().into_workspace())
+        .partition(Result::is_ok);
+    let workspaces: Vec<_> = workspaces.into_iter().flatten().collect();
+    let chats: Vec<_> = (chats.into_iter()).filter_map(Result::err).collect();
+    let mut items = super::workspace_items(&workspaces, &stopped);
+    items.extend(super::chat_items(&chats));
+    Inbox {
+        items,
+        workspaces,
+        chats,
+        view: None,
+    }
+}
+
+#[test]
+fn the_inbox_shows_what_each_state_asks_of_the_user() {
+    let inbox = sample_items(&shoal_protocol::test_support::states::samples());
+    let repositories = [("repo".to_owned(), "repo".to_owned())];
+    let rows = inbox.rows(&repositories, Palette::stdout(true), None);
+    assert_eq!(
+        rows,
+        [
+            "needs input  needs input",
+            "blocked      blocked           issue https://forge.example/o/r/issues/1: Needs it",
+            "failed       failed setup",
+            "asleep       stopped asleep    idle; wakes once a message arrives                  wake it now with shoal attach 8 or shoal queue start 8",
+            "ready        ready",
+            "needs input  chat needs input",
+            "blocked      chat blocked      issue https://forge.example/o/r/issues/1: Needs it",
+            "asleep       chat asleep       idle; wakes once a message arrives                  wake it now with shoal attach 28 or shoal queue start 28",
+            "ready        chat ready",
+            "finished     chat done",
+        ]
+    );
+}
