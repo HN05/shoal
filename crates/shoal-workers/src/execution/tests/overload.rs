@@ -794,7 +794,7 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
 /// last session.
 #[tokio::test]
 async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
-    use shoal_core::execution::recovery::{LastSession, Record, record_path, restore_requests};
+    use shoal_core::execution::recovery::{LastSession, Record, record_path};
     let (_root, manager, workspace, serving) = fixture().await;
     let agent = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
@@ -815,11 +815,15 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
     let path = record_path(&manager.paths, &workspace.id, &execution.id);
     let record = Record::load(&path).unwrap().unwrap();
     assert_eq!(record.session, Some("killed-session".into()));
-    let requested: Vec<_> = (restore_requests(&manager.paths, &workspace.id).unwrap())
+    // The daemon's queue turns the wrapper's restore request into an entry
+    // once the execution ends, so the request itself may already be gone.
+    wait_restore_queued(&manager).await;
+    let restores: Vec<_> = (manager.agents.queue_entries(&*manager).await.unwrap())
         .into_iter()
-        .map(|(id, _)| id)
+        .filter(|entry| entry.kind == crate::state::QueueKind::Restore)
+        .map(|entry| entry.execution)
         .collect();
-    assert_eq!(requested, [execution.id]);
+    assert_eq!(restores, [Some(execution.id)]);
     serving.abort();
 }
 
