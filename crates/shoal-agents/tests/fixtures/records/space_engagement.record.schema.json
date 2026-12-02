@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "interacted_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "previous_turn_ended_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "turn_ended_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "StoredEngagement",
+  "type": "object"
+}

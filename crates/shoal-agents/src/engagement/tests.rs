@@ -47,14 +47,16 @@ async fn engagement(fixture: &Fixture, id: &SpaceId) -> Engagement {
         .unwrap()
 }
 
-async fn replies(fixture: &Fixture) -> Vec<i64> {
+async fn replies(fixture: &Fixture) -> Vec<u64> {
     fixture
         .agents
         .store
         .read(|db| {
             Ok(db
-                .prepare("SELECT seconds FROM reply_times ORDER BY id")?
-                .query_map([], |row| row.get(0))?
+                .prepare("SELECT record FROM reply_times ORDER BY id")?
+                .query_map([], |row| {
+                    Ok(row.get::<_, Json<ReplyRecord>>(0)?.into_inner().seconds)
+                })?
                 .collect::<rusqlite::Result<_>>()?)
         })
         .await
@@ -194,8 +196,8 @@ async fn a_space_without_reply_times_takes_the_users_capped_average() {
         .write(|tx| {
             for seconds in [30, 90] {
                 tx.execute(
-                    "INSERT INTO reply_times(space_id,seconds) VALUES ('other',?1)",
-                    [seconds],
+                    "INSERT INTO reply_times(space_id,record) VALUES ('other',?1)",
+                    [Json::<ReplyRecord>::new(StoredReply { seconds })],
                 )?;
             }
             Ok(())

@@ -2,12 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-agents -E 'test(a_new_database_takes)'
 
-CREATE TABLE reply_times (
-    id INTEGER PRIMARY KEY,
-    space_id TEXT NOT NULL,
-    seconds INTEGER NOT NULL
-);
-
 CREATE TABLE "repository_agent_environments" (
     repository_id TEXT NOT NULL,
     environment TEXT NOT NULL CHECK (json_valid(environment)),
@@ -17,23 +11,6 @@ CREATE TABLE "repository_agent_environments" (
 CREATE TABLE "space_sleep" (
     space_id TEXT PRIMARY KEY,
     sleep TEXT NOT NULL CHECK(sleep IN ('turn','permanent')),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "space_wake_timers" (
-    space_id TEXT PRIMARY KEY,
-    due_at INTEGER NOT NULL,
-    message TEXT,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "space_engagement" (
-    space_id TEXT PRIMARY KEY,
-    interacted_at INTEGER,
-    turn_ended_at INTEGER,
-    previous_turn_ended_at INTEGER,
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
@@ -132,6 +109,26 @@ CREATE TABLE "session_cleanup" (
     origin TEXT NOT NULL CHECK (json_valid(origin))
 );
 
-CREATE INDEX reply_times_space ON reply_times(space_id, id);
+CREATE TABLE "space_engagement" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "reply_times" (
+    id INTEGER PRIMARY KEY,
+    space_id TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_wake_timers" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
 
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
+
+CREATE INDEX reply_times_space ON reply_times(space_id, id);

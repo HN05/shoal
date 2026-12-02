@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::collections::HashMap;
@@ -140,15 +141,16 @@ fn still_between(db: &Connection, id: &ExecutionId, between: Between) -> Result<
 
 /// When the user last interacted with the agent of execution `id`.
 fn interacted_with(db: &Connection, id: &ExecutionId) -> Result<Interacted> {
-    let interacted = db
-        .query_row(
-            "SELECT e.interacted_at FROM space_engagement e
-             JOIN executions x ON x.space_id=e.space_id WHERE x.id=?1",
-            [id],
-            |row| row.get(0),
-        )
+    let space: Option<SpaceId> = db
+        .query_row("SELECT space_id FROM executions WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
         .optional()?;
-    Ok(Interacted(interacted.flatten()))
+    let interacted = match space {
+        Some(space) => crate::engagement::get(db, &space)?.interacted_at,
+        None => None,
+    };
+    Ok(Interacted(interacted))
 }
 
 /// Whether the agent of execution `id` is still idle in the turn

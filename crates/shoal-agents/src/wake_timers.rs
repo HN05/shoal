@@ -6,6 +6,9 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_store::records::Json;
 use shoal_daemon_base::slow_record;
 
 use crate::time::UnixTime;
@@ -20,12 +23,44 @@ const MAX_WAIT: Duration = Duration::from_secs(60);
 /// How long a timer whose message could not be queued waits to fire again.
 const RETRY_DELAY: Duration = Duration::from_secs(60);
 
+shoal_store::stored_record! {
+    /// When a space's timer fires, and the message it sends then.
+    pub TimerRecord(StoredTimer) in space_wake_timers.record;
+    schema = crate::SCHEMA;
+    samples = vec![
+        StoredTimer {
+            due_at: UnixTime::from_seconds(1_795_721_037),
+            message: Some("Check whether CI finished".into()),
+        },
+        StoredTimer {
+            due_at: UnixTime::from_seconds(1_795_721_037),
+            message: None,
+        },
+    ];
+}
+
+/// What a timer's row keeps.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub struct StoredTimer {
+    due_at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+}
+
 /// Give the space `id` `timer`, replacing the one it had.
 pub fn set(db: &Write<'_>, id: &SpaceId, timer: &WakeTimer) -> Result<()> {
+    let timer = StoredTimer {
+        due_at: timer.at,
+        message: timer.message.clone(),
+    };
+    put(db, id, timer)
+}
+
+fn put(db: &Write<'_>, id: &SpaceId, timer: StoredTimer) -> Result<()> {
     db.execute(
-        "INSERT INTO space_wake_timers(space_id,due_at,message) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET due_at=excluded.due_at,message=excluded.message",
-        params![id, timer.at, timer.message],
+        "INSERT INTO space_wake_timers(space_id,record) VALUES (?1,?2)
+         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
+        params![id, Json::<TimerRecord>::new(timer)],
     )?;
     Ok(())
 }
@@ -36,58 +71,63 @@ pub fn cancel(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// The timer of the space `id`, if it has one.
+fn timer(db: &Connection, id: &SpaceId) -> Result<Option<StoredTimer>> {
+    let record = db
+        .prepare_cached("SELECT record FROM space_wake_timers WHERE space_id=?1")?
+        .query_row([id], |row| row.get::<_, Json<TimerRecord>>(0))
+        .optional()?;
+    Ok(record.map(Json::into_inner))
+}
+
+/// Every space's timer.
+fn timers(db: &Connection) -> Result<Vec<(SpaceId, StoredTimer)>> {
+    let mut statement = db.prepare("SELECT space_id,record FROM space_wake_timers")?;
+    let rows = statement.query_map([], |row| {
+        let record: Json<TimerRecord> = row.get(1)?;
+        Ok((row.get(0)?, record.into_inner()))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// When the timer of the space `id` fires, if it has one.
 pub fn due_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime>> {
-    Ok(db
-        .prepare_cached("SELECT due_at FROM space_wake_timers WHERE space_id=?1")?
-        .query_row([id], |row| row.get(0))
-        .optional()?)
+    Ok(timer(db, id)?.map(|timer| timer.due_at))
 }
 
 /// The spaces whose timer is due at `now`.
 fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM space_wake_timers WHERE due_at<=?1")?
-        .query_map([now], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((timers(db)?.into_iter())
+        .filter(|(_, timer)| timer.due_at <= now)
+        .map(|(space, _)| space)
+        .collect())
 }
 
 /// When the next timer fires.
 fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
-    Ok(
-        db.query_row("SELECT MIN(due_at) FROM space_wake_timers", [], |row| {
-            row.get(0)
-        })?,
-    )
+    Ok(timers(db)?.into_iter().map(|(_, timer)| timer.due_at).min())
 }
 
 /// Fire the timer of the space `id` when it is still due at `now`: queue
 /// its message and delete it together, so a timer set meanwhile is kept.
 /// Whether a message was queued.
 fn fire(tx: &Write<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> Result<bool> {
-    let message: Option<Option<String>> = tx
-        .query_row(
-            "DELETE FROM space_wake_timers WHERE space_id=?1 AND due_at<=?2 RETURNING message",
-            params![id, now],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(message) = message else {
+    let Some(timer) = timer(tx, id)?.filter(|timer| timer.due_at <= now) else {
         return Ok(false);
     };
+    cancel(tx, id)?;
     let kind = shoal_daemon_base::alerts::AlertKind::WakeTimer;
     let queued =
-        messages::queue_shoal_message(tx, records, id, kind, &delivery(message.as_deref()))?;
+        messages::queue_shoal_message(tx, records, id, kind, &delivery(timer.message.as_deref()))?;
     Ok(queued.is_some())
 }
 
 /// Hold the timer of the space `id` that failed to fire at `now` back
 /// until `later`. A timer set since, which is not yet due, is left alone.
 fn postpone(db: &Write<'_>, id: &SpaceId, now: UnixTime, later: UnixTime) -> Result<()> {
-    db.execute(
-        "UPDATE space_wake_timers SET due_at=?3 WHERE space_id=?1 AND due_at<=?2",
-        params![id, now, later],
-    )?;
+    if let Some(timer) = timer(db, id)?.filter(|timer| timer.due_at <= now) {
+        put(db, id, StoredTimer { due_at: later, ..timer })?;
+    }
     Ok(())
 }
 
