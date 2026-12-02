@@ -613,6 +613,10 @@ The alert or post names its files by their records rather than by path. A file
 the files. A coordinating agent that receives the alert or post receives their
 paths instead, as the message's attached files.
 
+A line that names a file another machine keeps names that machine instead of a
+path. It ends with the `shoal files cp` command that copies the file here, so
+an agent that reads the alert, a post or `alert list` knows how to read it.
+
 ### Reading another machine's files
 
 A coordinator reads a file that a space on another machine keeps without

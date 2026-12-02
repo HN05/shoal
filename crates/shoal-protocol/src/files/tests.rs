@@ -67,3 +67,37 @@ fn what_selects_no_file_is_refused_by_name() {
     let error = error.to_string();
     assert!(error.contains("times.tsv, 9"), "{error}");
 }
+
+fn sent(name: &str, copy: KeptCopy) -> SentFile {
+    SentFile {
+        id: 7,
+        space: "64bf885f".into(),
+        name: name.into(),
+        title: None,
+        copy,
+    }
+}
+
+#[test]
+fn a_file_kept_here_shows_its_path() {
+    let copy = KeptCopy::Here {
+        path: "/repo/.attachments/results.md".into(),
+    };
+    assert_eq!(
+        sent("results.md", copy).shown(),
+        "/repo/.attachments/results.md"
+    );
+}
+
+#[test]
+fn a_file_kept_elsewhere_shows_how_to_copy_it_here() {
+    let fedora = || KeptCopy::Elsewhere {
+        machine: "fedora".into(),
+    };
+    assert_eq!(
+        sent("results.md", fedora()).shown(),
+        "results.md on machine fedora (shoal files cp 64bf885f results.md)"
+    );
+    let shown = sent("my results.md", fedora()).shown();
+    assert!(shown.ends_with("cp 64bf885f 'my results.md')"), "{shown}");
+}

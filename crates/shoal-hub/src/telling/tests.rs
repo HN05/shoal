@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use shoal_protocol::files::KeptCopy;
 
 fn told(files: &[&str]) -> Told {
     serde_json::from_value(json!({
@@ -106,8 +107,16 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     let [alert] = alerts.as_slice() else {
         panic!("{alerts:?}");
     };
-    let shown: Vec<_> = alert.files.iter().map(SentFile::shown).collect();
-    assert_eq!(shown, ["/shoal/kept.md", "other.md on machine laptop"]);
+    let kept: Vec<_> = (alert.files.iter())
+        .map(|file| (file.name.as_str(), file.copy.clone()))
+        .collect();
+    let laptop = KeptCopy::Elsewhere {
+        machine: "laptop".into(),
+    };
+    let here = KeptCopy::Here {
+        path: "/shoal/kept.md".into(),
+    };
+    assert_eq!(kept, [("kept.md", here), ("other.md", laptop)]);
 }
 
 #[test]

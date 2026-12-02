@@ -218,8 +218,9 @@ Each row shows when the alert came in, its number, its sender, its recipient
 and its text. It gives today's alerts the local time, and older ones whole
 days, weeks, months or years ago, such as `1 day ago` or `2 weeks ago`. An
 `Attached file:` line follows for each file sent with the alert. It gives the
-file's path, or for a file a space on another machine sent, its name and the
-machine that keeps it. `--json` gives each file's record `id`, `space`,
+file's path, or for a file a space on another machine sent, its name, the
+machine that keeps it and the [`shoal files cp`](files.md#copy-files) command
+that copies it here. `--json` gives each file's record `id`, `space`,
 `name`, `title` and `path`, or `machine` in place of `path`.
 
 Showing one recipient's alerts marks them read unless `--keep-unread`. `--all`

@@ -901,7 +901,8 @@ and fails naming a file it cannot fetch. `files cp` writes copies you own
 into the current directory, or `--dir`, and refuses to replace a file
 without `--force`. `files add --from` attaches copies of another space's
 files to yours, or to `--space`, wherever either runs. `FILE` is a file's
-name or record ID.
+name or record ID. An alert or post names the `files cp` command for each file
+another machine keeps.
 
 ## Completion
 

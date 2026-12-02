@@ -283,11 +283,17 @@ impl SentFile {
     }
 
     /// Where it is, as a line that lists it shows: its copy's path, or its
-    /// name and the machine that keeps it.
+    /// name, the machine that keeps it and the command that copies it here.
     pub fn shown(&self) -> String {
         match &self.copy {
             KeptCopy::Here { path } => path.display().to_string(),
-            elsewhere => format!("{} {}", self.name, elsewhere.label()),
+            elsewhere => format!(
+                "{} {} (shoal files cp {} {})",
+                self.name,
+                elsewhere.label(),
+                self.space,
+                crate::shell_words::quoted(&self.name)
+            ),
         }
     }
 }
