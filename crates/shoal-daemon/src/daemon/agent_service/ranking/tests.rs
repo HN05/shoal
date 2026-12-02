@@ -125,8 +125,8 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                 params![asking, stacked],
             )?;
             db.execute(
-                "INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_id,text)
-                    VALUES (1,1,'opener','space',?1,'Which?')",
+                "INSERT INTO thread_posts(thread_id,side,sender,sender_id,record)
+                    VALUES (1,'opener','space',?1,'{\"created_at\":1,\"text\":\"Which?\"}')",
                 [asking],
             )?;
             db.execute(

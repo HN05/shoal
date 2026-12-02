@@ -10,12 +10,14 @@ shoal_store::stored_record! {
     /// The surface a post offers: an A2UI `createSurface` message, whose
     /// shape that standard decides.
     pub SurfaceRecord(Value) in thread_posts.ui;
+    schema = crate::SCHEMA;
     samples = tests::surfaces();
 }
 
 shoal_store::stored_record! {
     /// The answer a post gives to a surface.
     pub AnswerRecord(StoredAnswer) in thread_posts.answer;
+    schema = crate::SCHEMA;
     samples = tests::answers();
 }
 

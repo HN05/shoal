@@ -25,3 +25,29 @@ pub(super) fn records() -> Vec<StoredThread> {
         },
     ]
 }
+
+/// A post's record with each optional field present, and one without.
+pub(super) fn posts() -> Vec<StoredPost> {
+    let bare = StoredPost {
+        created_at: UnixTime::from_seconds(1_795_721_037),
+        text: "Postgres?".into(),
+        sender_name: None,
+        sender_number: None,
+        forwarded_to: None,
+        forwarded_name: None,
+        forwarded_number: None,
+        alert_seq: None,
+    };
+    vec![
+        StoredPost {
+            sender_name: Some(SpaceName::from("worker")),
+            sender_number: Some(SpaceNumber::new(3)),
+            forwarded_to: Some(SpaceId::from("lead")),
+            forwarded_name: Some(SpaceName::from("lead")),
+            forwarded_number: Some(SpaceNumber::new(2)),
+            alert_seq: Some(7),
+            ..bare.clone()
+        },
+        bare,
+    ]
+}

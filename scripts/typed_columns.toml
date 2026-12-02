@@ -58,18 +58,6 @@ space_items = ["created_at", "title"]
 space_moves = ["created_at", "destination_kind", "held_until", "ticket"]
 space_pr_titles = ["title"]
 spaces = ["created_at", "mode", "name"]
-thread_posts = [
-    "alert_id",
-    "alert_seq",
-    "created_at",
-    "forwarded_name",
-    "forwarded_number",
-    "forwarded_to",
-    "sender_id",
-    "sender_name",
-    "sender_number",
-    "text",
-]
 trigger_issues = ["held_until", "unowned_since"]
 trigger_keys = ["expires_at"]
 trigger_runs = ["at", "issue", "queue_entry", "reason", "space_id"]

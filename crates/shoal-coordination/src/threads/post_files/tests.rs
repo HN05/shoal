@@ -24,8 +24,8 @@ async fn a_post_s_files_come_back_in_order_without_those_whose_record_is_gone() 
                 [],
             )?;
             tx.execute(
-                "INSERT INTO thread_posts(id,thread_id,created_at,sender,text)
-                    VALUES (1,1,1,'space','Here')",
+                "INSERT INTO thread_posts(id,thread_id,sender,record)
+                    VALUES (1,1,'space','{\"created_at\":1,\"text\":\"Here\"}')",
                 [],
             )?;
             let space = SpaceId::from("work");

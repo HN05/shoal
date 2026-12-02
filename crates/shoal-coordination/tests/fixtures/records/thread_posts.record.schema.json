@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alert_seq": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "forwarded_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forwarded_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forwarded_to": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sender_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sender_number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "created_at",
+    "text"
+  ],
+  "title": "StoredPost",
+  "type": "object"
+}

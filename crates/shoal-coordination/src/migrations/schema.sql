@@ -14,6 +14,11 @@ CREATE TABLE thread_links (
     PRIMARY KEY(space_id, thread_id)
 );
 
+CREATE TABLE space_current_thread (
+    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE
+);
+
 CREATE TABLE thread_post_changes (
     post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
     change_id INTEGER NOT NULL REFERENCES space_changes(id) ON DELETE CASCADE,
@@ -113,6 +118,22 @@ CREATE TABLE "thread_states" (
         AND (outcome IS NULL) = (resolved_at IS NULL))
 );
 
+CREATE TABLE "thread_posts" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    side TEXT CHECK(side IN ('opener','holder')),
+    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
+    sender_id TEXT,
+    in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)),
+    forwards INTEGER NOT NULL DEFAULT 0 CHECK(forwards IN (0,1)),
+    alert_id INTEGER,
+    ui TEXT CHECK (json_valid(ui)),
+    answer TEXT CHECK (json_valid(answer)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE INDEX space_current_thread_thread ON space_current_thread(thread_id);
+
 CREATE INDEX thread_post_changes_change ON thread_post_changes(change_id);
 
 CREATE INDEX thread_post_files_file ON thread_post_files(file_id);
@@ -136,6 +157,12 @@ CREATE INDEX thread_states_holder ON thread_states(holder_id);
 CREATE INDEX thread_states_review ON thread_states(review_id) WHERE review_id IS NOT NULL;
 
 CREATE INDEX thread_states_opener ON thread_states(opener_id) WHERE opener_id IS NOT NULL;
+
+CREATE INDEX thread_posts_thread ON thread_posts(thread_id, id);
+
+CREATE INDEX thread_posts_sender ON thread_posts(sender_id) WHERE sender_id IS NOT NULL;
+
+CREATE INDEX thread_posts_alert ON thread_posts(alert_id) WHERE alert_id IS NOT NULL;
 
 CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON thread_states
 WHEN NEW.outcome IS NOT NULL BEGIN

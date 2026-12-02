@@ -16,7 +16,7 @@ use shoal_protocol::{
 };
 
 use super::journal::{self, Posted, Subject};
-use super::stored::{self, StoredThread, ThreadRecord};
+use super::stored::{self, PostRecord, StoredPost, StoredThread, ThreadRecord};
 use super::{outcomes, post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
@@ -103,14 +103,9 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
     })
 }
 
-const POSTS: &str = "SELECT p.id,p.thread_id,p.created_at,p.side,p.sender,p.sender_id,
-        COALESCE(s.name,p.sender_name) AS sender_name,
-        COALESCE(s.number,p.sender_number) AS sender_number,p.text,
-        p.ui,p.answer,p.in_chat,p.forwards,p.forwarded_to,
-        COALESCE(f.name,p.forwarded_name) AS forwarded_name,
-        COALESCE(f.number,p.forwarded_number) AS forwarded_number,p.alert_id,p.alert_seq
-    FROM thread_posts p LEFT JOIN spaces s ON s.id=p.sender_id
-        LEFT JOIN spaces f ON f.id=p.forwarded_to";
+const POSTS: &str = "SELECT p.id,p.thread_id,p.side,p.sender,p.sender_id,s.name AS sender_name,
+        s.number AS sender_number,p.ui,p.answer,p.in_chat,p.forwards,p.alert_id,p.record
+    FROM thread_posts p LEFT JOIN spaces s ON s.id=p.sender_id";
 
 /// The space a party column of `row` names; none for the user, whom space 0
 /// stands for, and for Shoal.
@@ -131,31 +126,37 @@ fn party_id(sender: Sender, space: Option<&SpaceId>) -> Option<SpaceId> {
 }
 
 fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
+    let stored = row.get::<_, Json<PostRecord>>("record")?.into_inner();
     let space = match party(row, "sender_id")? {
         None => None,
         Some(id) => Some(ThreadSpace {
             id,
-            name: row.get("sender_name")?,
-            number: row.get("sender_number")?,
+            name: row
+                .get::<_, Option<_>>("sender_name")?
+                .or(stored.sender_name),
+            number: row
+                .get::<_, Option<_>>("sender_number")?
+                .or(stored.sender_number),
         }),
     };
-    let forwarded_to = match (row.get::<_, bool>("forwards")?, party(row, "forwarded_to")?) {
+    let forwarded = stored.forwarded_to.and_then(SpaceId::unless_root);
+    let forwarded_to = match (row.get::<_, bool>("forwards")?, forwarded) {
         (false, _) => None,
         (true, None) => Some(Holder::User),
         (true, Some(id)) => Some(Holder::Space(ThreadSpace {
             id,
-            name: row.get("forwarded_name")?,
-            number: row.get("forwarded_number")?,
+            name: stored.forwarded_name,
+            number: stored.forwarded_number,
         })),
     };
     let post = Post {
         id: row.get("id")?,
-        created_at: row.get("created_at")?,
+        created_at: stored.created_at,
         side: row.get("side")?,
         sender: row.get("sender")?,
         space,
         post: NewPost {
-            text: row.get("text")?,
+            text: stored.text,
             ui: (row.get::<_, Option<_>>("ui")?).map(post_columns::read_surface),
             answer: (row.get::<_, Option<_>>("answer")?).map(post_columns::read_answer),
         },
@@ -164,7 +165,7 @@ fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
         changes: Vec::new(),
         in_chat: row.get("in_chat")?,
         forwarded_to,
-        alert: match (row.get("alert_id")?, row.get("alert_seq")?) {
+        alert: match (row.get("alert_id")?, stored.alert_seq) {
             (Some(id), Some(seq)) => Some(MarkedAlert { id, seq }),
             _ => None,
         },
@@ -224,12 +225,24 @@ fn posts_of(db: &Connection, threads: &[i64]) -> Result<HashMap<i64, Vec<Post>>>
     let mut changes = crate::changes::records::of_posts(db, &post_ids)?;
     let mut posts: HashMap<i64, Vec<Post>> = HashMap::new();
     for (thread, mut post) in found {
+        name_forward(db, &mut post)?;
         post.files = files.remove(&post.id).unwrap_or_default();
         post.code = code.remove(&post.id).unwrap_or_default();
         post.changes = changes.remove(&post.id).unwrap_or_default();
         posts.entry(thread).or_default().push(post);
     }
     Ok(posts)
+}
+
+/// Name the space a forward `post` passed its thread to as this machine
+/// names it now, while it has the space's record.
+fn name_forward(db: &Connection, post: &mut Post) -> Result<()> {
+    if let Some(Holder::Space(space)) = &mut post.forwarded_to {
+        let now = thread_space(db, &space.id)?;
+        space.name = now.name.or(space.name.take());
+        space.number = now.number.or(space.number);
+    }
+    Ok(())
 }
 
 /// The rows of the posts of the threads `threads`, oldest first, each with
@@ -556,27 +569,31 @@ pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
 fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     let sender = new.author.space;
     let forwarded_to = new.forwards.flatten();
+    let stored = StoredPost {
+        created_at: UnixTime::now(),
+        text: new.post.text.clone(),
+        sender_name: sender.and_then(|space| space.name.clone()),
+        sender_number: sender.and_then(|space| space.number),
+        forwarded_to: (new.forwards.is_some())
+            .then(|| SpaceId::or_root(forwarded_to.map(|space| &space.id))),
+        forwarded_name: forwarded_to.and_then(|space| space.name.clone()),
+        forwarded_number: forwarded_to.and_then(|space| space.number),
+        alert_seq: None,
+    };
     tx.execute(
-        "INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_id,sender_name,
-                sender_number,text,ui,answer,in_chat,forwards,forwarded_to,forwarded_name,
-                forwarded_number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        "INSERT INTO thread_posts(thread_id,side,sender,sender_id,ui,answer,in_chat,forwards,
+                record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
             new.thread,
-            crate::time::UnixTime::now(),
             new.author.side,
             new.author.sender,
             party_id(new.author.sender, sender.map(|space| &space.id)),
-            sender.and_then(|space| space.name.as_ref()),
-            sender.and_then(|space| space.number),
-            new.post.text,
             (new.post.ui.as_ref()).map(post_columns::surface_column),
             (new.post.answer.as_ref()).map(post_columns::answer_column),
             new.in_chat,
             new.forwards.is_some(),
-            (new.forwards.is_some()).then(|| SpaceId::or_root(forwarded_to.map(|space| &space.id))),
-            forwarded_to.and_then(|space| space.name.as_ref()),
-            forwarded_to.and_then(|space| space.number)
+            Json::<PostRecord>::new(stored)
         ],
     )?;
     Ok(tx.last_insert_rowid())
@@ -584,9 +601,16 @@ fn insert_post_row(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
 
 /// Replace the text of the post `post` with `text`.
 pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> {
+    let mut stored = stored::post(tx, post)?;
+    stored.text = text.to_owned();
+    write_post(tx, post, stored)
+}
+
+/// Have the post `post` keep `stored` as its record.
+fn write_post(tx: &Write<'_>, post: i64, stored: StoredPost) -> Result<()> {
     tx.execute(
-        "UPDATE thread_posts SET text=?2 WHERE id=?1",
-        params![post, text],
+        "UPDATE thread_posts SET record=?2 WHERE id=?1",
+        params![post, Json::<PostRecord>::new(stored)],
     )?;
     Ok(())
 }
@@ -596,19 +620,35 @@ pub(super) fn replace_text(tx: &Write<'_>, post: i64, text: &str) -> Result<()> 
 pub(super) fn drop_shoal_posts_since(
     tx: &Write<'_>,
     id: i64,
-    since: Option<crate::time::UnixTime>,
+    since: Option<UnixTime>,
 ) -> Result<usize> {
-    Ok(tx.execute(
-        "DELETE FROM thread_posts WHERE thread_id=?1 AND sender='shoal' AND created_at>=?2",
-        params![id, since],
-    )?)
+    let Some(since) = since else {
+        return Ok(0);
+    };
+    let shoal_posts: Vec<(i64, UnixTime)> = tx
+        .prepare("SELECT id,record FROM thread_posts WHERE thread_id=?1 AND sender='shoal'")?
+        .query_map([id], |row| {
+            let stored = row.get::<_, Json<PostRecord>>(1)?.into_inner();
+            Ok((row.get(0)?, stored.created_at))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let since_then = (shoal_posts.into_iter())
+        .filter(|(_, made)| *made >= since)
+        .map(|(post, _)| post);
+    let mut dropped = 0;
+    for post in since_then {
+        dropped += tx.execute("DELETE FROM thread_posts WHERE id=?1", [post])?;
+    }
+    Ok(dropped)
 }
 
 /// Record that the alert `alert` carried the post `post`.
 pub(super) fn set_alert(tx: &Write<'_>, post: i64, alert: MarkedAlert) -> Result<()> {
+    let mut stored = stored::post(tx, post)?;
+    stored.alert_seq = Some(alert.seq);
     tx.execute(
-        "UPDATE thread_posts SET alert_id=?2, alert_seq=?3 WHERE id=?1",
-        params![post, alert.id, alert.seq],
+        "UPDATE thread_posts SET alert_id=?2,record=?3 WHERE id=?1",
+        params![post, alert.id, Json::<PostRecord>::new(stored)],
     )?;
     Ok(())
 }

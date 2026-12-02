@@ -703,7 +703,7 @@ const HANDED_OVER: &[HandedOver] = &[
     // Made by core's migrations up to 406.
     HandedOver {
         to: "coordination",
-        tables: &["thread_states"],
+        tables: &["space_current_thread", "thread_posts", "thread_states"],
     },
 ];
 

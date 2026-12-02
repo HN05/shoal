@@ -54,11 +54,6 @@ CREATE TABLE app_revisions (
     revision INTEGER NOT NULL
 );
 
-CREATE TABLE space_current_thread (
-    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
-    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE
-);
-
 CREATE TABLE review_reopens (
     review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
     thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE, reason TEXT,
@@ -206,21 +201,6 @@ CREATE TABLE "space_moves" (
     created_at INTEGER NOT NULL,
     held_until INTEGER
 );
-
-CREATE TABLE "thread_posts" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-    created_at INTEGER NOT NULL,
-    side TEXT CHECK(side IN ('opener','holder')),
-    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
-    sender_id TEXT,
-    sender_name TEXT,
-    text TEXT NOT NULL,
-    in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)),
-    forwards INTEGER NOT NULL DEFAULT 0 CHECK(forwards IN (0,1)),
-    forwarded_to TEXT,
-    alert_id INTEGER
-, sender_number INTEGER, forwarded_name TEXT, forwarded_number INTEGER, ui TEXT CHECK (json_valid(ui)), answer TEXT CHECK (json_valid(answer)), alert_seq INTEGER);
 
 CREATE TABLE "workspaces" (
     id TEXT PRIMARY KEY
@@ -605,8 +585,6 @@ CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NUL
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
 
-CREATE INDEX space_current_thread_thread ON space_current_thread(thread_id);
-
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
@@ -627,8 +605,6 @@ CREATE INDEX space_events_child ON space_events(child_id) WHERE child_id IS NOT 
 
 CREATE INDEX space_events_agents ON space_events(created_at)
     WHERE kind IN ('agent_started','agent_stopped','agent_exited');
-
-CREATE INDEX thread_posts_thread ON thread_posts(thread_id, id);
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 
