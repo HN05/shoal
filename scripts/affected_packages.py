@@ -29,6 +29,7 @@ WORKSPACE_INPUTS = (
     ".forgejo/scripts/check-toolchain.sh",
     ".forgejo/scripts/fetch-base.sh",
     ".forgejo/scripts/lock-target-dir.sh",
+    ".forgejo/scripts/rustc-checksums.sh",
     "scripts/affected_packages.py",
     "scripts/check_package_sources.py",
 )

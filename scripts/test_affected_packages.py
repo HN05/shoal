@@ -54,7 +54,7 @@ class AffectedPackagesTests(unittest.TestCase):
 
     def test_a_workspace_input_selects_every_package(self):
         for path in ("Cargo.lock", ".config/nextest.toml", ".forgejo/workflows/ci.yml",
-                     "scripts/affected_packages.py"):
+                     ".forgejo/scripts/rustc-checksums.sh", "scripts/affected_packages.py"):
             with self.subTest(path=path):
                 self.assertEqual(WORKSPACE.affected(["docs/design/overview.md", path]), ALL)
         self.assertEqual(WORKSPACE.affected([".config.toml"]), [])
