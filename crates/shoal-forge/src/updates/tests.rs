@@ -3,7 +3,11 @@ use crate::items::item::ItemSteps;
 use serde_json::json;
 use shoal_forge_types::{
     ForgeRepo,
-    items::link::{ItemKind, LinkKind},
+    items::{
+        dependency::Dependency,
+        link::{ItemKind, LinkKind},
+        reference::ItemRef,
+    },
 };
 
 #[test]
@@ -902,4 +906,74 @@ fn a_merged_prs_snapshot_keeps_the_merge_commit_the_forge_reports() {
     assert_eq!(merged.merge_commit(), Some(&"squashed".into()));
     assert_eq!(merged.base_branch(), Some(&"main".into()));
     assert_eq!(pull(serde_json::Value::Null).merge_commit(), None);
+}
+
+/// An open issue's snapshot whose dependencies name the issues `blocked_by`
+/// numbers, or that has read none with `None`.
+fn blocked_issue(blocked_by: Option<&[u64]>) -> Snapshot {
+    let mut snapshot = Snapshot {
+        details: Some(ItemDetails::default()),
+        ..Snapshot::of(SnapshotKind::Issue, Some(SnapshotState::Open))
+    };
+    if let Some(numbers) = blocked_by {
+        snapshot.record_blocked_by(Ok(numbers.iter().map(|n| dependency(*n)).collect()));
+    }
+    snapshot
+}
+
+/// A dependency on open issue `number` of a Forgejo repository.
+fn dependency(number: u64) -> Dependency {
+    let url = format!("https://forge.example/o/r/issues/{number}");
+    Dependency {
+        blocker: ItemRef::parse_kind(LinkKind::Issue, &url).unwrap(),
+        open: true,
+        id: None,
+    }
+}
+
+#[test]
+fn dependencies_added_and_removed_are_reported_naming_the_blocking_item() {
+    let seen = blocked_issue(Some(&[2, 1]));
+    let next = blocked_issue(Some(&[3, 2]));
+    let updates = seen.changes(&next, "issue");
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].kind, UpdateKind::Edited);
+    assert_eq!(
+        updates[0].message,
+        "Now blocked by https://forge.example/o/r/issues/3; \
+         no longer blocked by https://forge.example/o/r/issues/1"
+    );
+    // Nothing is reported while either side has not read the dependencies,
+    // as a snapshot stored before they were read has not.
+    assert!(blocked_issue(None).changes(&next, "issue").is_empty());
+    assert!(seen.changes(&blocked_issue(None), "issue").is_empty());
+}
+
+#[test]
+fn a_failed_dependency_read_keeps_the_blocking_items_seen() {
+    let seen = blocked_issue(Some(&[1]));
+    let mut failed = blocked_issue(None);
+    failed.record_blocked_by(Err(anyhow::anyhow!("HTTP 500")));
+    failed.normalize(&seen, UnixTime::from_seconds(1000));
+    let updates = seen.changes(&failed, "issue");
+    let kinds = updates.iter().map(|update| update.kind).collect::<Vec<_>>();
+    assert_eq!(kinds, [UpdateKind::LookupFailed]);
+    let recovered = blocked_issue(Some(&[1]));
+    assert!(failed.changes(&recovered, "issue").is_empty());
+}
+
+#[test]
+fn own_dependency_changes_are_taken_as_seen_leaving_others_reported() {
+    let blocked_by = |numbers: &[u64]| blocked_issue(Some(numbers)).details.unwrap();
+    let mut seen = blocked_issue(Some(&[1]));
+    seen.adopt_edited(&Edited {
+        before: blocked_by(&[1]),
+        after: blocked_by(&[2]),
+    });
+    let next = blocked_issue(Some(&[2, 3]));
+    let updates = seen.changes(&next, "issue");
+    assert_eq!(
+        updates[0].message,
+        "Now blocked by https://forge.example/o/r/issues/3"
+    );
 }

@@ -1,12 +1,16 @@
 //! What an item's read reports besides its state, and the edits between
 //! two reads.
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use shoal_refs::BranchName;
 
-use shoal_forge_types::items::item::Current;
+use shoal_forge_types::items::{dependency::Dependency, item::Current};
+
+/// The source that reads an issue's dependencies, as a failed read names it.
+const DEPENDENCIES: &str = "dependencies";
 
 /// The parts of an issue or PR that people edit, as one read of the item
-/// reports them. Labels and assignees are sorted, so a forge listing them
+/// reports them. Labels, assignees and blocking items are sorted, so a forge listing them
 /// in another order changes nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ItemDetails {
@@ -22,6 +26,10 @@ pub struct ItemDetails {
     /// A PR's base branch; `None` for an issue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) base: Option<BranchName>,
+    /// The URLs of the items an issue's dependencies say block it, sorted;
+    /// `None` for a PR, and before a read of the issue's dependencies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) blocked_by: Option<Vec<String>>,
 }
 
 /// What an action changed of an item's details: the item as it was read
@@ -43,6 +51,7 @@ impl ItemDetails {
             milestone: item.milestone.clone(),
             draft: item.pr.as_ref().map(|pr| pr.draft),
             base: item.pr.as_ref().map(|pr| pr.base.clone()),
+            blocked_by: None,
         }
     }
 
@@ -81,6 +90,9 @@ impl ItemDetails {
         {
             edits.push(format!("base branch changed to {base}"));
         }
+        if let (Some(was), Some(blocked_by)) = (&self.blocked_by, &next.blocked_by) {
+            edits.extend(dependency_changes(was, blocked_by));
+        }
         let mut summary = edits.join("; ");
         let first = summary.chars().next()?;
         summary.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
@@ -111,6 +123,11 @@ impl ItemDetails {
         adopt(&mut self.milestone, &before.milestone, &after.milestone);
         adopt(&mut self.draft, &before.draft, &after.draft);
         adopt(&mut self.base, &before.base, &after.base);
+        if let (Some(seen), Some(before), Some(after)) =
+            (&mut self.blocked_by, &before.blocked_by, &after.blocked_by)
+        {
+            adopt_names(seen, before, after);
+        }
     }
 }
 
@@ -147,6 +164,31 @@ impl super::Snapshot {
         }
     }
 
+    /// Record the items an issue's dependencies say block it. A failed read
+    /// records its error instead, and [`normalize`](Self::normalize) keeps
+    /// what the previous read saw.
+    pub(crate) fn record_blocked_by(&mut self, dependencies: Result<Vec<Dependency>>) {
+        match dependencies {
+            Ok(dependencies) => {
+                if let Some(details) = &mut self.details {
+                    details.blocked_by = Some(blocker_urls(&dependencies));
+                }
+            }
+            Err(error) => self.record_error(DEPENDENCIES, error),
+        }
+    }
+
+    /// Keep the blocking items `previous` saw while the dependency read
+    /// fails, so the failure reports no dependency as removed.
+    pub(crate) fn retain_failed_dependencies(&mut self, previous: &Self) {
+        if !self.errors.contains_key(DEPENDENCIES) {
+            return;
+        }
+        if let (Some(details), Some(seen)) = (&mut self.details, &previous.details) {
+            details.blocked_by.clone_from(&seen.blocked_by);
+        }
+    }
+
     /// Take the details `previous` saw, from a poll that may have read the
     /// item before an own action changed them.
     pub(crate) fn adopt_details(&mut self, previous: &Self) {
@@ -175,6 +217,15 @@ fn adopt_names(seen: &mut Vec<String>, before: &[String], after: &[String]) {
     seen.sort();
 }
 
+/// The URLs of the blockers of `dependencies`, sorted.
+fn blocker_urls(dependencies: &[Dependency]) -> Vec<String> {
+    let mut urls: Vec<_> = (dependencies.iter())
+        .map(|dependency| dependency.blocker.url().to_owned())
+        .collect();
+    urls.sort();
+    urls
+}
+
 fn sorted(names: &[String]) -> Vec<String> {
     let mut names = names.to_vec();
     names.sort();
@@ -184,6 +235,23 @@ fn sorted(names: &[String]) -> Vec<String> {
 /// The names `next` adds to and removes from `previous`, such as
 /// `labels added: bug, docs`.
 fn set_changes(noun: &str, previous: &[String], next: &[String]) -> Vec<String> {
+    let leads = (format!("{noun} added:"), format!("{noun} removed:"));
+    described_changes(previous, next, (&leads.0, &leads.1))
+}
+
+/// The blocking items `next` adds to and removes from `previous`, such as
+/// `now blocked by https://forge.example/o/r/issues/12`.
+fn dependency_changes(previous: &[String], next: &[String]) -> Vec<String> {
+    described_changes(previous, next, ("now blocked by", "no longer blocked by"))
+}
+
+/// The names `next` adds to and removes from `previous`, those added after
+/// the first of `leads` and those removed after the second.
+fn described_changes(
+    previous: &[String],
+    next: &[String],
+    (added, removed): (&str, &str),
+) -> Vec<String> {
     let missing = |from: &[String], set: &[String]| {
         from.iter()
             .filter(|name| !set.contains(name))
@@ -191,11 +259,11 @@ fn set_changes(noun: &str, previous: &[String], next: &[String]) -> Vec<String> 
             .collect::<Vec<_>>()
     };
     [
-        ("added", missing(next, previous)),
-        ("removed", missing(previous, next)),
+        (added, missing(next, previous)),
+        (removed, missing(previous, next)),
     ]
     .into_iter()
     .filter(|(_, names)| !names.is_empty())
-    .map(|(change, names)| format!("{noun} {change}: {}", names.join(", ")))
+    .map(|(lead, names)| format!("{lead} {}", names.join(", ")))
     .collect()
 }

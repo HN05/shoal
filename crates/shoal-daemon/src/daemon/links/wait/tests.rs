@@ -745,6 +745,7 @@ async fn chat_beside_served_repository(
             Some((_, "comments")) => json!([{"id": 1, "user": {"login": "dev"},
                 "body": "Reproduced", "created_at": "2026-01-01T00:00:00Z",
                 "updated_at": "2026-01-01T00:00:00Z"}]),
+            Some((_, "dependencies")) => json!([]),
             Some(_) => return (404, Vec::new(), Vec::new()),
             None => json!({"number": path.parse::<u64>().unwrap(), "title": "Fix",
                 "state": "open"}),
@@ -3652,7 +3653,7 @@ async fn the_background_poll_reads_spaces_together() {
         else {
             return (404, Vec::new(), Vec::new());
         };
-        if number.contains("/comments") {
+        if number.contains("/comments") || number.contains("/dependencies") {
             return (200, Vec::new(), "[]".into());
         }
         // A refusal that is not sent again, so a read alone fails the poll.

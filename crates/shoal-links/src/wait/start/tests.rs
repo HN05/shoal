@@ -39,6 +39,7 @@ fn issue_forge(comments: Arc<AtomicUsize>) -> Server {
                     .map(|id| json!({"id": id, "user": {"login": "dev"}, "body": format!("{id}")}))
                     .collect()
             }
+            Some("/api/v1/repos/team/repo/issues/3/dependencies") => json!([]),
             _ => return (404, Vec::new(), Vec::new()),
         };
         (200, Vec::new(), body.to_string().into())
@@ -256,7 +257,10 @@ fn held_issue_forge(closed: Arc<AtomicBool>, hold: Arc<(Mutex<Hold>, Condvar)>) 
                 }
                 body
             }
-            Some("/api/v1/repos/team/repo/issues/3/comments") => json!([]),
+            Some(
+                "/api/v1/repos/team/repo/issues/3/comments"
+                | "/api/v1/repos/team/repo/issues/3/dependencies",
+            ) => json!([]),
             _ => return (404, Vec::new(), Vec::new()),
         };
         (200, Vec::new(), body.to_string().into())

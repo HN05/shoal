@@ -11,3 +11,6 @@ INSERT INTO space_item_activity(space_id,url,record)
     VALUES ('work','https://forge.example/team/repo/pulls/3','{"checks":{},"comments":{},"conflict":null,"conflict_at":{"base":"","head":""},"errors":{},"kind":"branch","reported":{}}');
 INSERT INTO space_item_activity(space_id,url,record)
     VALUES ('work','https://forge.example/team/repo/pulls/4','{"checks":{},"comments":{},"conflict":null,"conflict_at":{"base":"","head":""},"errors":{},"reported":{}}');
+-- At core migration 390, after which an issue's details record what blocks it:
+INSERT INTO space_item_activity(space_id,url,record)
+    VALUES ('work','https://forge.example/team/repo/pulls/5','{"checks":{},"comments":{},"conflict":null,"conflict_at":{"base":"","head":""},"details":{"assignees":[],"blocked_by":["https://forge.example/team/repo/issues/3"],"body":"","labels":[],"title":"Flaky test"},"errors":{},"kind":"issue","reported":{}}');

@@ -15,6 +15,7 @@ use crate::{
     },
     items::{
         ItemShapes,
+        dependency::DependencyRequests,
         item::{ItemRequests, ItemSteps},
     },
     transport::{
@@ -91,12 +92,14 @@ impl<T: RestReads> Activity for T {
         number: IssueNumber,
     ) -> Result<Snapshot> {
         async {
-            let (issue, discussion) = tokio::join!(
+            let (issue, discussion, blocked_by) = tokio::join!(
                 repo.read(account, ItemKind::Issue, number.get()),
                 self.discussion(repo, account, ItemKind::Issue, number.get()),
+                repo.issue_dependencies(account, number),
             );
             let mut snapshot = Snapshot::item(&issue?);
             snapshot.record_comments(DISCUSSION, discussion);
+            snapshot.record_blocked_by(blocked_by);
             Ok::<_, anyhow::Error>(snapshot)
         }
         .await

@@ -11,6 +11,7 @@ use crate::{
     },
     backends::rest::{fingerprints, read_pull},
     items::{
+        dependency::DependencyRequests,
         discussion::{Views, login},
         item::ItemRequests,
     },
@@ -102,12 +103,14 @@ async fn issue_activity(
     account: &Account,
     number: IssueNumber,
 ) -> Result<Snapshot> {
-    let (issue, discussion) = tokio::join!(
+    let (issue, discussion, blocked_by) = tokio::join!(
         repo.read(account, ItemKind::Issue, number.get()),
         discussion(repo, account, number.get()),
+        repo.issue_dependencies(account, number),
     );
     let mut snapshot = Snapshot::item(&issue?);
     snapshot.record_comments(DISCUSSION, discussion);
+    snapshot.record_blocked_by(blocked_by);
     Ok(snapshot)
 }
 

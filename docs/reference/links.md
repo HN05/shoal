@@ -361,6 +361,7 @@ one.
 A watch returns on:
 
 - comments, reviews and edits,
+- dependencies added to or removed from an issue,
 - completed CI checks,
 - new merge conflicts,
 - closing, reopening and merging,
@@ -374,6 +375,14 @@ labels, assignees and milestone, and of a PR's draft state and base branch,
 such as `Labels added: bug; title changed to "Fix"`. Shoal's own retargeting of
 a stacked PR arrives as its `base_merged` update instead.
 
+An `edited` update of an issue also names each item a "blocked by"
+dependency added or removed, such as
+`Now blocked by https://forge.example/team/repo/issues/12`. Forgejo, GitHub and
+GitLab record dependencies; on a repository that turned them off, and on
+Bitbucket, a watch reports none. A dependency never blocks the space on its
+own: its agent adds the item with `shoal progress --add-blocker` when it
+applies.
+
 A failed check's update names its failing step where the runner records it,
 and a command to read the log. A failed log lookup stays on that check's
 update.
@@ -382,8 +391,8 @@ update.
 
 ### Changes a space made itself
 
-A watch leaves out the comments, review thread replies, edits, closing and
-reopening the space made itself through Shoal. That covers its own items and
+A watch leaves out the comments, review thread replies, edits, dependencies,
+closing and reopening the space made itself through Shoal. That covers its own items and
 those of a space below whose activity it receives. The agent of a space below
 that has its own agent still hears of them.
 

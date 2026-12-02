@@ -169,6 +169,7 @@ impl Snapshot {
             self.keep_previous(previous);
         } else {
             self.retain_failed_checks(previous);
+            self.retain_failed_dependencies(previous);
             self.schedule_conflict_reports(previous);
         }
         self.schedule_failure_reports(previous, now);

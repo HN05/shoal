@@ -241,8 +241,8 @@ requests of their own.
 
 ## What a watch reports
 
-A watch reports comments and reviews, edits, completed CI checks, new merge
-conflicts, closing, reopening and merging.
+A watch reports comments and reviews, edits, an issue's dependencies, completed
+CI checks, new merge conflicts, closing, reopening and merging.
 [What a watch reports](../reference/links.md#what-a-watch-reports) gives each
 update.
 
@@ -256,6 +256,20 @@ Comparing what that read already returns costs no request per kind of event, as
 following the forge's timeline would. It also works the same on every forge.
 Changes no read reports, such as requested reviewers, are not followed.
 
+### Dependencies
+
+An issue's poll also reads the items the forge records as blocking it, its
+"blocked by" dependencies, and reports those added and removed as an edit that
+names each item. One more request per poll reads them as a set, so a
+dependency added and removed between two polls goes unreported, as an edit
+undone in between does. The issue's agent decides whether a dependency blocks
+its work and adds it with `shoal progress --add-blocker`. A dependency someone
+adds never becomes a blocker on its own.
+
+A forge that records no dependencies, or a repository that turned them off,
+reports none. A failed read reports the failure and keeps the items seen
+before, so it reports no dependency removed.
+
 ### Changes a space made itself
 
 The edits a workspace makes through Shoal, and Shoal's retargeting of a stacked
@@ -264,8 +278,9 @@ also count as seen on the cursors of the spaces below it whose activity its
 agent receives. A coordinator thus does not hear its change to a child's PR
 back, while a child's own agent does.
 
-Only what the edit changed counts as seen: each field it changed and, of labels
-and assignees, the names it added or removed. Another edit read in the same poll
+Only what the edit changed counts as seen: each field it changed and, of labels,
+assignees and dependencies, the names it added or removed. A dependency Shoal
+writes for a space's blocker is such an edit. Another edit read in the same poll
 is thus still reported. Only edits count, since what the reads around any other
 action show changed is someone else's.
 

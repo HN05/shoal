@@ -130,6 +130,15 @@
             }
           ]
         },
+        "blocked_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "body": {
           "type": "string"
         },

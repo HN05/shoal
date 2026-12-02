@@ -47,9 +47,15 @@ fn snapshot_values() -> Vec<Value> {
         "kind": "issue", "comments": {}, "checks": {}, "conflict": null, "errors": {},
         "details": {"title": "Flaky test", "body": "", "labels": [], "assignees": []},
     });
+    let blocked = json!({
+        "kind": "issue", "comments": {}, "checks": {}, "conflict": null, "errors": {},
+        "details": {"title": "Flaky test", "body": "", "labels": [], "assignees": [],
+            "blocked_by": ["https://forge.example/team/repo/issues/3"]},
+    });
     vec![
         full_snapshot(),
         issue,
+        blocked,
         bare("run"),
         bare("branch"),
         json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}}),

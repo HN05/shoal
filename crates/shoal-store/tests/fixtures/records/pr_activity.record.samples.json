@@ -399,6 +399,27 @@
       "base": "",
       "head": ""
     },
+    "details": {
+      "assignees": [],
+      "blocked_by": [
+        "https://forge.example/team/repo/issues/3"
+      ],
+      "body": "",
+      "labels": [],
+      "title": "Flaky test"
+    },
+    "errors": {},
+    "kind": "issue",
+    "reported": {}
+  },
+  {
+    "checks": {},
+    "comments": {},
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
     "errors": {},
     "kind": "run",
     "reported": {}

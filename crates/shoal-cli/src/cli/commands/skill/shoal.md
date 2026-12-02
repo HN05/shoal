@@ -594,8 +594,11 @@ selects one check's log.
 ### Activity of watched items
 
 Shoal reports the activity of watched items: comments and reviews, edits,
-CI results, merge conflicts, closing and merging. A failed check comes with
-its failing step, and passed checks once none on the PR's head is pending.
+dependencies added to or removed from an issue, CI results, merge
+conflicts, closing and merging. A failed check comes with its failing step,
+and passed checks once none on the PR's head is pending. A dependency names
+the item that blocks the issue; it never becomes a blocker of the space on
+its own, so add it with `shoal progress --add-blocker` when it applies.
 Shoal leaves out what the space itself did through Shoal, and the assignees
 it adds or removes on its own. Activity from before
 an item was linked, or before a new agent session started, is not reported;
