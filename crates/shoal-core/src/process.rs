@@ -10,7 +10,7 @@ pub mod load;
 pub mod machine;
 pub mod oom;
 pub mod scoped;
-pub(crate) mod tier;
+pub mod tier;
 pub(crate) mod tty;
 pub mod usage;
 pub mod work_slice;

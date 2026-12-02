@@ -402,6 +402,7 @@ pub(super) fn spawn(
     let mut process = shoal_core::service::work::launch::launched(process, launcher, space);
     restore_terminal_stops(&mut process);
     shoal_core::process::oom::start_at_last(&mut process);
+    shoal_core::process::tier::start_at(&mut process, plan.tier);
     if let Some(terminal) = terminal {
         terminal.hand_over_at_start(&mut process);
     }

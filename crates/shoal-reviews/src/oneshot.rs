@@ -298,6 +298,7 @@ fn command(run: &Run, launcher: &[std::ffi::OsString]) -> Result<Command> {
     command.env(env::ONESHOT_RUN, run.files);
     command.current_dir(run.directory);
     let mut command = shoal_core::service::work::launch::launched(command, launcher, None);
+    shoal_core::process::tier::start_at(&mut command, Tier::Agent);
     command
         .stdin(Stdio::null())
         .stdout(fs::File::create(stdout(run.files))?)

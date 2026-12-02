@@ -1,9 +1,6 @@
 //! Claiming the jobs admission admitted: each runs the forge's runner in a
 //! workspace of its own.
-use std::{
-    collections::BTreeMap, ffi::OsString, io::Write as _, os::unix::fs::OpenOptionsExt as _,
-    path::Path,
-};
+use std::{collections::BTreeMap, io::Write as _, os::unix::fs::OpenOptionsExt as _, path::Path};
 
 use anyhow::{Context, Result};
 use rusqlite::params;
@@ -34,9 +31,6 @@ use crate::{
 
 /// The name of the lease a job holds from the repository's permit pool.
 const PERMIT: &str = "ci-job";
-
-/// The niceness a job's runner runs at.
-const JOB_NICENESS: &str = "10";
 
 /// How a claim ended.
 enum Claim {
@@ -235,7 +229,6 @@ impl Runner {
             prepare_job_files(claim.workspace, &command).await?;
         }
         let log = self.job_directory(&claim.entry.id).join("job.log");
-        let command = at_low_priority(command);
         let execution = daemon
             .executions()
             .launch_job_command(claim.workspace, log, command)
@@ -394,14 +387,6 @@ async fn preset_job_environment(
     let settings = daemon.settings().workspace_settings(workspace).await?;
     let names = settings.setup.presets.as_deref().unwrap_or_default();
     Ok(presets::job_environment(names, &settings.env))
-}
-
-/// `command` run through `nice` at [`JOB_NICENESS`], which its whole process
-/// tree inherits.
-fn at_low_priority(mut command: JobCommand) -> JobCommand {
-    let nice = ["nice", "-n", JOB_NICENESS].map(OsString::from);
-    command.argv.splice(0..0, nice);
-    command
 }
 
 /// Put in place what `command` needs before it runs: its files, readable by
