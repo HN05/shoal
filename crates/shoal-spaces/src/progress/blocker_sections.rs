@@ -88,13 +88,25 @@ impl Stored {
 /// The URLs of the items whose sections the change from the blockers
 /// `before` to `after` changes: the assigned issues whose "Blocked by"
 /// sections list them, and the items they name, whose "Blocks" sections
-/// may.
+/// may. A blocker that newly waits for its line, as one added again does,
+/// changes them too, since only a write lists it.
 pub(super) fn changed_items(before: &[Stored], after: &[Stored]) -> BTreeSet<String> {
     fn facts(blockers: &[Stored]) -> BTreeSet<(String, &str, &str, &str)> {
         blockers.iter().filter_map(Stored::section_facts).collect()
     }
+    fn waiting(blockers: &[Stored]) -> BTreeSet<(String, &str, &str, &str)> {
+        (blockers.iter())
+            .filter(|stored| {
+                stored
+                    .section()
+                    .is_some_and(|(_, state)| state == SectionState::Listing)
+            })
+            .filter_map(Stored::section_facts)
+            .collect()
+    }
     let (was, is) = (facts(before), facts(after));
-    let changed: BTreeSet<_> = was.symmetric_difference(&is).cloned().collect();
+    let mut changed: BTreeSet<_> = was.symmetric_difference(&is).cloned().collect();
+    changed.extend(&waiting(after) - &waiting(before));
     let mut items = BTreeSet::new();
     for stored in before.iter().chain(after) {
         let Some(facts) = stored.section_facts() else {

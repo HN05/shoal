@@ -183,6 +183,11 @@ fn a_changed_reason_queues_the_assigned_issue_and_the_blocking_item() {
         state: SectionState::Listed,
     });
     assert!(changed_items(&before, &listed).is_empty());
+    // Added again, a listed blocker waits for its line anew.
+    assert_eq!(
+        changed_items(&listed, &before),
+        BTreeSet::from([issue(42).url().to_owned(), pr(5)])
+    );
 }
 
 #[test]
