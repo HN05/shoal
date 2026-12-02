@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use shoal_daemon_base::blockers::Lookups;
 use shoal_forge_types::items::{
-    dependency::{Recorded, Unrecordable},
+    dependency::{Dependency, Recorded, Unrecordable},
     link::LinkKind,
     reference::{ItemInput, ItemRef},
 };
@@ -249,4 +249,30 @@ fn a_dependency_removed_on_the_forge_lifts_its_blocker() {
             (pair(42, 13).blocker.as_str(), Some(how.as_str())),
         ]
     );
+}
+
+#[test]
+fn a_listed_dependency_matches_its_blocker_by_repository_and_number() {
+    let listed = |url: &str| Dependency {
+        blocker: url.parse().unwrap(),
+        open: true,
+        id: None,
+    };
+    let stored: ItemRef = "https://github.com/team/app/issues/12".parse().unwrap();
+    assert!(forge::blocks(
+        &listed("https://github.com/Team/App/issues/12"),
+        &stored
+    ));
+    assert!(forge::blocks(
+        &listed("https://github.com/team/app/pull/12"),
+        &stored
+    ));
+    assert!(!forge::blocks(
+        &listed("https://github.com/team/app/issues/13"),
+        &stored
+    ));
+    assert!(!forge::blocks(
+        &listed("https://github.com/team/web/issues/12"),
+        &stored
+    ));
 }

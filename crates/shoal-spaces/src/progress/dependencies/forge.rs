@@ -183,10 +183,16 @@ impl Spaces {
     }
 }
 
-/// Whether the forge's `dependency` records `blocker`; forges match
-/// repository paths in any letter case.
-fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
-    dependency.blocker.url().eq_ignore_ascii_case(blocker.url())
+/// Whether the forge's `dependency` records `blocker`. A blocker's stored
+/// URL may take another route than the one the forge's listing builds,
+/// so they compare by repository and number; forges match repository
+/// paths in any letter case, and number issues and PRs alike where a
+/// dependency takes both.
+pub(super) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
+    let (listed, stored) = (dependency.blocker.repository(), blocker.repository());
+    listed.host.eq_ignore_ascii_case(&stored.host)
+        && listed.path.eq_ignore_ascii_case(&stored.path)
+        && dependency.blocker.number().get() == blocker.number().get()
 }
 
 /// Record `outcomes` on the blockers of the space `id` that wait for them,
