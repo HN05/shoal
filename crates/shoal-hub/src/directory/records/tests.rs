@@ -292,3 +292,14 @@ fn what_a_machine_keeps_of_removed_spaces_replaces_its_last_report_until_it_is_f
     tx.commit().unwrap();
     assert_eq!(kept_removed(&mut db), expected[..2]);
 }
+
+#[test]
+fn the_earliest_copy_is_the_one_reported_first_then_by_machine() {
+    let copy = |member: &str, since: i64| {
+        let member = MemberId::from(member.to_owned());
+        (member, UnixTime::from_seconds(since), ())
+    };
+    let first = earliest(vec![copy("laptop", 5), copy("server", 3), copy("desk", 3)]);
+    assert_eq!(first, Some(copy("desk", 3)));
+    assert_eq!(earliest::<()>(Vec::new()), None);
+}

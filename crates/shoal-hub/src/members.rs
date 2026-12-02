@@ -100,14 +100,21 @@ fn free_number(tx: &Write<'_>, now: UnixTime) -> Result<MemberNumber> {
 /// Have each revoked member whose number's quiet period ended by `now`
 /// give the number up.
 fn release_quiet_numbers(tx: &Write<'_>, now: UnixTime) -> Result<()> {
-    let quiet_since = held_back::quiet_since(now);
-    for row in record::rows(tx)? {
-        let quiet = (row.stored.revoked_at).is_some_and(|revoked| revoked < quiet_since);
-        if quiet && row.number.is_some() {
-            record::release_number(tx, &row.id)?;
-        }
+    let rows = record::rows(tx)?;
+    for id in quiet_numbers(&rows, held_back::quiet_since(now)) {
+        record::release_number(tx, id)?;
     }
     Ok(())
+}
+
+/// The members of `rows` that hold a number the hub revoked them before
+/// `quiet_since`, which ends their quiet period.
+fn quiet_numbers(rows: &[MemberRow], quiet_since: UnixTime) -> Vec<&MemberId> {
+    (rows.iter())
+        .filter(|row| row.number.is_some())
+        .filter(|row| (row.stored.revoked_at).is_some_and(|revoked| revoked < quiet_since))
+        .map(|row| &row.id)
+        .collect()
 }
 
 /// The member `id`, revoked or not.

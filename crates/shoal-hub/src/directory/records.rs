@@ -392,6 +392,16 @@ fn drop_copy(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
 /// owner's. A copy its machine handed over does not count, since that
 /// machine retires it.
 fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    if let Some((copy, since, summary)) = earliest(copies_kept(tx, id)?) {
+        drop_copy(tx, &copy, id)?;
+        own(tx, &copy, id, &summary, since)?;
+    }
+    Ok(())
+}
+
+/// The copies of the space `id` but those handed over, each with its
+/// machine and since when that machine reported it.
+fn copies_kept(tx: &Connection, id: &SpaceId) -> Result<Vec<(MemberId, UnixTime, Stored)>> {
     let mut statement = tx.prepare(
         "SELECT member_id, summary, record FROM hub_space_copies
          WHERE space_id=?1 AND NOT handed_over",
@@ -402,16 +412,15 @@ fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
             number: copy.number,
             summary: row.get(1)?,
         };
-        Ok((row.get::<_, MemberId>(0)?, stored, copy.since))
+        Ok((row.get(0)?, copy.since, stored))
     })?;
-    let copies = copies.collect::<rusqlite::Result<Vec<_>>>()?;
-    let earliest = (copies.into_iter())
-        .min_by(|(a, _, a_since), (b, _, b_since)| (a_since, a).cmp(&(b_since, b)));
-    if let Some((copy, summary, since)) = earliest {
-        drop_copy(tx, &copy, id)?;
-        own(tx, &copy, id, &summary, since)?;
-    }
-    Ok(())
+    Ok(copies.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The copy whose machine reported it first, by machine ID among those that
+/// reported at once.
+fn earliest<T>(copies: Vec<(MemberId, UnixTime, T)>) -> Option<(MemberId, UnixTime, T)> {
+    (copies.into_iter()).min_by(|(a, a_since, _), (b, b_since, _)| (a_since, a).cmp(&(b_since, b)))
 }
 
 /// Every copy the directory leaves out but one handed over, which its

@@ -93,3 +93,25 @@ fn the_hubs_own_host_name_of_digits_takes_a_suffix() {
     assert_eq!(own[0].name, "1234-1");
     assert_eq!(own[0].number.get(), 1);
 }
+
+#[test]
+fn only_a_numbered_member_revoked_before_the_quiet_period_gives_its_number_up() {
+    let row = |id: &str, number: Option<u32>, revoked_at: Option<i64>| record::MemberRow {
+        id: MemberId::from(id.to_owned()),
+        number: number.map(MemberNumber::new),
+        kind: MemberKind::Machine,
+        key: key(1),
+        stored: StoredMember {
+            revoked_at: revoked_at.map(UnixTime::from_seconds),
+            ..StoredMember::new(id, UnixTime::from_seconds(0))
+        },
+    };
+    let rows = [
+        row("quiet", Some(1), Some(5)),
+        row("recent", Some(2), Some(10)),
+        row("released", None, Some(5)),
+        row("admitted", Some(3), None),
+    ];
+    let quiet = quiet_numbers(&rows, UnixTime::from_seconds(10));
+    assert_eq!(quiet, [&MemberId::from("quiet".to_owned())]);
+}

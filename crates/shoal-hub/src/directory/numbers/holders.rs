@@ -63,10 +63,19 @@ impl Holders {
     }
 
     /// The numbers `member` holds without a listed space of its own.
-    pub fn held_by(&self, member: &MemberId) -> BTreeSet<SpaceNumber> {
+    fn held_by(&self, member: &MemberId) -> BTreeSet<SpaceNumber> {
         (self.held())
             .filter(|(holder, ..)| *holder == member)
             .map(|(_, number, _)| number)
+            .collect()
+    }
+
+    /// What the hub keeps for `member` that `member` now holds without a
+    /// listed space of its own, which the hub replaces.
+    pub fn replaced_for(self, member: &MemberId) -> Vec<Kept> {
+        let held = self.held_by(member);
+        (self.kept.into_iter())
+            .filter(|kept| &kept.member == member && held.contains(&kept.number))
             .collect()
     }
 

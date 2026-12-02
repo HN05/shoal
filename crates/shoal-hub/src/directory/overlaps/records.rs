@@ -34,6 +34,13 @@ impl Attempt {
             attempted_at: at,
         }
     }
+
+    /// The attempt a delivery of `reserved` that begins `begun` claims, if
+    /// `reserved` is still this one: another delivery claimed it since
+    /// otherwise.
+    fn claimed(self, reserved: i64, begun: UnixTime) -> Option<Self> {
+        (self.attempt == reserved).then(|| self.next(begun))
+    }
 }
 
 /// Reserve the pair of `overlap` for its delivery beginning `now`,
@@ -82,6 +89,16 @@ pub(super) fn stale_pending(
 /// returning whether it is still the attempt its report reserved: another
 /// delivery claimed it since, or it was told, otherwise.
 pub(super) fn claim(tx: &Write<'_>, overlap: &Overlap, begun: UnixTime) -> Result<bool> {
+    let claimed = pending(tx, overlap)?.and_then(|pending| pending.claimed(overlap.attempt, begun));
+    let Some(claimed) = claimed else {
+        return Ok(false);
+    };
+    record_attempt(tx, overlap, claimed)?;
+    Ok(true)
+}
+
+/// The attempt of `overlap`'s pair while it is not told yet.
+fn pending(tx: &Connection, overlap: &Overlap) -> Result<Option<Attempt>> {
     let (first, second) = pair(overlap);
     let pending: Option<Json<AttemptRecord>> = tx
         .query_row(
@@ -91,13 +108,7 @@ pub(super) fn claim(tx: &Write<'_>, overlap: &Overlap, begun: UnixTime) -> Resul
             |row| row.get(0),
         )
         .optional()?;
-    match pending.map(Json::into_inner) {
-        Some(attempt) if attempt.attempt == overlap.attempt => {
-            record_attempt(tx, overlap, attempt.next(begun))?;
-            Ok(true)
-        }
-        _ => Ok(false),
-    }
+    Ok(pending.map(Json::into_inner))
 }
 
 /// Reserve `overlap`'s pending pair `now` for another attempt, returning

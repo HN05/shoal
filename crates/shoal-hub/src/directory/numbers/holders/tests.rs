@@ -78,3 +78,29 @@ fn a_reserved_number_another_machine_holds_waits_for_a_new_one_until_the_hub_kee
     holders.kept.push(kept(7, "laptop", None, Some(4)));
     assert!(holders.reserved_held_elsewhere(&laptop).is_empty());
 }
+
+#[test]
+fn the_hub_replaces_what_it_keeps_for_a_machine_that_holds_it_without_a_listed_space() {
+    let holders = Holders {
+        copies: vec![holding("laptop", "a", 2)],
+        kept: vec![
+            kept(2, "laptop", Some("b"), None),
+            kept(3, "laptop", None, None),
+            kept(4, "desk", None, None),
+            kept(5, "laptop", None, None),
+        ],
+        reserved: vec![
+            (member("laptop"), SpaceNumber::new(3)),
+            (member("desk"), SpaceNumber::new(5)),
+        ],
+        ..Holders::default()
+    };
+    let replaced = holders.replaced_for(&member("laptop"));
+    assert_eq!(
+        replaced,
+        [
+            kept(2, "laptop", Some("b"), None),
+            kept(3, "laptop", None, None)
+        ]
+    );
+}

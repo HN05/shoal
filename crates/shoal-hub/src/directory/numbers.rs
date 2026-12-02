@@ -119,11 +119,7 @@ pub(super) fn settle_reserved(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 /// copy's number. A spare goes, and a space's new number gives way to
 /// another.
 pub(super) fn replace_held(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    let holders = Holders::read(tx)?;
-    let held = holders.held_by(member);
-    let replaced = (holders.kept.into_iter())
-        .filter(|kept| &kept.member == member && held.contains(&kept.number));
-    for kept in replaced {
+    for kept in Holders::read(tx)?.replaced_for(member) {
         tx.execute("DELETE FROM hub_numbers WHERE number=?1", [kept.number])?;
         if let Some(space) = kept.space {
             let new = Holders::read(tx)?.smallest_free();
