@@ -115,3 +115,29 @@ async fn a_party_elsewhere_decides_by_the_permissions_its_machine_reports() {
     let decider = decider_of_restart(PermissionsConfig::KEY_DEFAULTS).await;
     assert_eq!(decider, SpaceId::root());
 }
+
+#[test]
+fn the_first_party_that_holds_every_key_at_direct_decides() {
+    let (near, far) = (SpaceId::from("near"), SpaceId::from("far"));
+    let all = Permissions::of_mode(PermissionsConfig::ROOT);
+    let defaults = Permissions::of_mode(PermissionsConfig::KEY_DEFAULTS);
+    let parties = |near_holds: Option<Permissions>| {
+        vec![
+            (near.clone(), near_holds),
+            (far.clone(), Some(all)),
+            (SpaceId::root(), Some(all)),
+        ]
+    };
+    let keys = [PermissionKey::Merge, PermissionKey::Push];
+    assert_eq!(first_holder(parties(Some(all)), &keys), Some(near.clone()));
+    // Defaults propose merges, and a machine that reports nothing holds
+    // nothing.
+    assert_eq!(
+        first_holder(parties(Some(defaults)), &keys),
+        Some(far.clone())
+    );
+    assert_eq!(first_holder(parties(None), &keys), Some(far.clone()));
+    // A request no key governs goes to the nearest party.
+    assert_eq!(first_holder(parties(None), &[]), Some(near));
+    assert_eq!(first_holder(Vec::new(), &keys), None);
+}

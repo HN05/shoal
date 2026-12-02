@@ -15,7 +15,7 @@ use super::{
     store::{CANDIDATES, by_key},
 };
 use crate::{
-    config::permissions::PermissionKey,
+    config::permissions::{PermissionKey, Permissions},
     daemon::Records,
     events::{self, EventKind},
     item_numbers::ItemNumber,
@@ -690,9 +690,9 @@ impl Coordination {
             .await
     }
 
-    /// The first of `parties` that may decide `request`: one that holds
-    /// every key governing it at `direct`, or the first for a request no
-    /// key governs. Space 0, which ends them, holds every key so.
+    /// The nearest of `parties` that may decide `request`, by the
+    /// permissions each holds. Space 0, which ends them, holds every key at
+    /// `direct`.
     async fn nearest_holder(
         &self,
         daemon: &dyn Daemon,
@@ -700,43 +700,69 @@ impl Coordination {
         parties: Vec<SpaceId>,
     ) -> Result<SpaceId> {
         let keys = request.governing();
-        let repository = match keys.is_empty() {
-            true => None,
-            false => self.request_repository(daemon, request).await?,
+        let holding = match keys.is_empty() {
+            true => parties.into_iter().map(|party| (party, None)).collect(),
+            false => self.parties_permissions(daemon, request, parties).await?,
         };
-        for party in parties {
-            if keys.is_empty()
-                || (self.holds_direct(daemon, &party, repository.as_ref(), &keys)).await?
-            {
-                return Ok(party);
-            }
-        }
-        bail!(
-            "no party above may decide approval request {}",
-            request.number
-        )
+        first_holder(holding, &keys).with_context(|| {
+            format!(
+                "no party above may decide approval request {}",
+                request.number
+            )
+        })
     }
 
-    /// Whether the party `id`, here or on another machine, holds each of
-    /// `keys` at `direct` for an action in `repository`. One elsewhere whose
-    /// machine vouches for no permissions does not.
-    async fn holds_direct(
+    /// Each of `parties` with the permissions it holds for `request`'s
+    /// action.
+    async fn parties_permissions(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+        parties: Vec<SpaceId>,
+    ) -> Result<Vec<(SpaceId, Option<Permissions>)>> {
+        let repository = self.request_repository(daemon, request).await?;
+        let mut holding = Vec::with_capacity(parties.len());
+        for party in parties {
+            let permissions = (self.party_permissions(daemon, &party, repository.as_ref())).await?;
+            holding.push((party, permissions));
+        }
+        Ok(holding)
+    }
+
+    /// The permissions of the party `id` for an action in `repository`:
+    /// its own here, or those its machine reports when another machine runs
+    /// it, none where that machine reports none.
+    async fn party_permissions(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         repository: Option<&RepositoryId>,
-        keys: &[PermissionKey],
-    ) -> Result<bool> {
-        let permissions = match daemon.hub().runs_elsewhere(id).await {
+    ) -> Result<Option<Permissions>> {
+        match daemon.hub().runs_elsewhere(id).await {
             true => {
                 (daemon.hub())
                     .space_permissions_elsewhere(id, repository)
-                    .await?
+                    .await
             }
-            false => Some(self.space_permissions(daemon, id, repository).await?),
-        };
-        Ok(permissions.is_some_and(|permissions| permissions.withheld(keys).is_none()))
+            false => (self.space_permissions(daemon, id, repository).await).map(Some),
+        }
     }
+}
+
+/// The first of `parties`, nearest first with the permissions each holds,
+/// that may decide a request `keys` govern: one that holds each of them at
+/// `direct`, or the first when no key governs it.
+fn first_holder(
+    parties: Vec<(SpaceId, Option<Permissions>)>,
+    keys: &[PermissionKey],
+) -> Option<SpaceId> {
+    let holds = |permissions: Option<Permissions>| {
+        keys.is_empty()
+            || permissions.is_some_and(|permissions| permissions.withheld(keys).is_none())
+    };
+    (parties.into_iter())
+        .find(|(_, permissions)| holds(*permissions))
+        .map(|(party, _)| party)
 }
 
 #[cfg(test)]
