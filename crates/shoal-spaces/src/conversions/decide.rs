@@ -3,6 +3,7 @@
 //! and the step that follows.
 use super::pending::{Pending, ToAgent, ToChat, ToWorkspace};
 use super::steps::{HandoffState, Step, ToWorkspaceState};
+use crate::state::WorkspaceState;
 
 /// What happens to a conversion: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +35,12 @@ pub struct Observed {
     /// Its workspace got past its setup, after which its post-setup hook
     /// and commands may run there.
     pub past_setup: bool,
+}
+
+/// Whether a workspace in `state` got past its setup: it left the states
+/// its creation and setup hold it in.
+pub fn past_setup(state: WorkspaceState) -> bool {
+    !matches!(state, WorkspaceState::Preparing | WorkspaceState::Failed)
 }
 
 /// What a decision changes, and the step the shell carries out after the

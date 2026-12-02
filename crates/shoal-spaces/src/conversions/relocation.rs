@@ -208,8 +208,17 @@ impl Spaces {
         conversion: &Conversion,
     ) -> Result<bool> {
         match (&conversion.step, &conversion.pending) {
+            // One whose workspace got past its setup is handed over
+            // instead, once its turn ends.
             (Step::ToWorkspace(ToWorkspaceState::Undoing), Pending::Workspace(to)) => {
-                Ok(self.preparation_over(to.preparation.as_deref()).await)
+                let workspace = self.workspace_by_id(id).await?;
+                if !self.preparation_over(to.preparation.as_deref()).await {
+                    return Ok(false);
+                }
+                match super::decide::past_setup(workspace.state) {
+                    true => self.turn_ended(daemon, id).await,
+                    false => Ok(true),
+                }
             }
             (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
                 let prepared = matches!(
@@ -223,10 +232,7 @@ impl Spaces {
                 {
                     return Ok(false);
                 }
-                daemon
-                    .executions()
-                    .turn_ended(id, &|agent: &RunningAgent| agent.space_id == *id)
-                    .await
+                self.turn_ended(daemon, id).await
             }
             (_, Pending::Chat(ToChat { chat, .. })) => {
                 (daemon
@@ -243,6 +249,15 @@ impl Spaces {
             // A record that is not its kind's is refused when read.
             (_, Pending::Workspace(_)) => Ok(false),
         }
+    }
+
+    /// Whether the turn of the agent that runs for the space `id`, which a
+    /// chat that became the workspace gave it, ended.
+    async fn turn_ended(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
+        daemon
+            .executions()
+            .turn_ended(id, &|agent: &RunningAgent| agent.space_id == *id)
+            .await
     }
 
     /// Post-setup hook included. One no longer followed ended long before.

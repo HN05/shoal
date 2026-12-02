@@ -20,7 +20,7 @@ use crate::{
     agent::Agent,
     config::{modes::ModeName, permissions::PermissionsConfig},
     sessions::Origin,
-    state::{SpaceOperationKind, WorkspaceState},
+    state::SpaceOperationKind,
 };
 
 /// The agent still runs where the space was, until its turn ends. Its
@@ -224,12 +224,7 @@ pub fn change(tx: &Write<'_>, id: &SpaceId, event: &Event<'_>) -> Result<Option<
 /// workspace left the states of its creation and setup.
 fn observed(db: &Connection, id: &SpaceId) -> Result<Observed> {
     let lifecycle = crate::store::lifecycle::lifecycle(db, id)?;
-    let past_setup = lifecycle.is_some_and(|lifecycle| {
-        !matches!(
-            lifecycle.state,
-            WorkspaceState::Preparing | WorkspaceState::Failed
-        )
-    });
+    let past_setup = lifecycle.is_some_and(|lifecycle| super::decide::past_setup(lifecycle.state));
     Ok(Observed { past_setup })
 }
 

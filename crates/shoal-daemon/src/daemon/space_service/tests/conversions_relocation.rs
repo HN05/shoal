@@ -917,3 +917,70 @@ async fn a_preparation_end_reported_before_its_record_is_kept() {
     };
     assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
 }
+
+/// Cancels the conversion of `workspace` while its setup has failed, as an
+/// interrupt of its preparation leaves it, then puts the workspace in
+/// `state`.
+async fn cancelled_as(
+    manager: &Manager,
+    workspace: &Workspace,
+    state: crate::state::WorkspaceState,
+) {
+    use shoal_store::test_support::lifecycles::put_workspace;
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            put_workspace(tx, &id, crate::state::WorkspaceState::Failed)?;
+            let cancel = crate::daemon::conversions::decide::Event::Cancel;
+            crate::daemon::conversions::pending::change(tx, &id, &cancel)?;
+            put_workspace(tx, &id, state)
+        })
+        .await
+        .unwrap();
+}
+
+/// The step the conversion of `id` stands at, while it runs.
+async fn conversion_step(
+    manager: &Manager,
+    id: &shoal_ids::space_ids::SpaceId,
+) -> Option<crate::daemon::conversions::steps::Step> {
+    let id = id.clone();
+    let conversion = (manager.store)
+        .read(move |db| crate::daemon::conversions::pending::conversion(db, &id))
+        .await
+        .unwrap();
+    conversion.map(|conversion| conversion.step)
+}
+
+#[tokio::test]
+async fn a_chat_being_given_back_whose_workspace_got_set_up_is_handed_over_after_the_turn() {
+    use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
+    let (root, manager) = manager().await;
+    let (workspace, _process, _token, _issued) = converted(root.path(), &manager).await;
+    cancelled_as(&manager, &workspace, crate::state::WorkspaceState::Ready).await;
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
+    assert_eq!(conversion_step(&manager, &workspace.id).await, undoing);
+    assert!(resumed(&manager.paths).is_empty());
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager
+        .agents
+        .set_agent_state(&*manager, &selector, AgentState::Idle, None, None))
+    .await
+    .unwrap();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    assert_eq!(conversion_step(&manager, &workspace.id).await, None);
+    assert_eq!(resumed(&manager.paths), std::slice::from_ref(&workspace.id));
+}
