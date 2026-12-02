@@ -865,3 +865,29 @@ async fn a_scoped_bare_in_from_another_worktree_takes_the_callers_own() {
         .unwrap();
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
+
+/// A chat's bare `--fork` outside any workspace forks the chat's own
+/// session, as a command's target falls back to the caller's space.
+#[tokio::test]
+async fn a_chats_bare_fork_forks_its_own_session() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let chat = crate::daemon::test_support::chat(&manager, "talk", "chat", Some(&repo), None).await;
+    let launch = Launch {
+        fork_from: Some(SpaceChoice::Current),
+        mode: Some(ModeName::CHAT),
+        directory: Some(temp.path().to_owned()),
+        ..Launch::default()
+    };
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&chat.id));
+    let refused = (manager.spaces)
+        .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
+        .await
+        .unwrap_err();
+    // The chat's agent reported no session, so forking it is refused by name.
+    let refused = format!("{refused:#}");
+    assert!(
+        refused.contains("in talk has not reported a session"),
+        "{refused}"
+    );
+}
