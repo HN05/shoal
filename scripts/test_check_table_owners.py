@@ -8,14 +8,6 @@ from check_stored_json import CORE_SCHEMA
 SCHEMA = """CREATE TABLE jobs (id TEXT PRIMARY KEY);
 CREATE TABLE notes (id TEXT PRIMARY KEY, job_id TEXT);
 """
-# A trigger on `jobs` that writes `notes`, then one that writes `jobs`.
-TRIGGERS = """CREATE TRIGGER job_removed AFTER DELETE ON jobs BEGIN
-    DELETE FROM notes WHERE job_id=OLD.id;
-END;
-CREATE TRIGGER job_renamed AFTER UPDATE OF id ON jobs BEGIN
-    DELETE FROM jobs WHERE id=OLD.id;
-END;
-"""
 DIRECTORIES = {"shoal-store": ("crates/shoal-store/",), "jobs": ("crates/jobs/",),
                "notes": ("crates/notes/",)}
 LISTING = {"owners": {"jobs": ["jobs"], "notes": ["notes"]}}
@@ -57,18 +49,12 @@ class CheckTableOwnersTests(unittest.TestCase):
                    "        Open => Closed;\n    }\n}\n")
         self.assertEqual(self.found(), [("crates/jobs/src/lifecycle.rs", 2, "notes")])
 
-    def test_a_trigger_that_writes_another_owners_table_is_refused(self):
-        self.write(CORE_SCHEMA, SCHEMA + TRIGGERS)
-        self.assertEqual(self.found(), [(CORE_SCHEMA, 4, "notes")])
-
-    def test_each_schema_s_tables_and_triggers_are_read_from_its_own_file(self):
+    def test_each_schema_s_tables_are_read_from_its_own_file(self):
         notes = "crates/notes/src/migrations/schema.sql"
         self.write(CORE_SCHEMA, "CREATE TABLE jobs (id TEXT PRIMARY KEY);\n")
         self.write(notes, "CREATE TABLE notes (id TEXT PRIMARY KEY, job_id TEXT);\n"
-                          "CREATE TABLE drafts (id TEXT PRIMARY KEY);\n"
-                          "CREATE TRIGGER note_removed AFTER DELETE ON notes BEGIN\n"
-                          "    DELETE FROM jobs WHERE id=OLD.job_id;\nEND;\n")
-        self.assertEqual(self.found(), [(notes, 0, "drafts"), (notes, 4, "jobs")])
+                          "CREATE TABLE drafts (id TEXT PRIMARY KEY);\n")
+        self.assertEqual(self.found(), [(notes, 0, "drafts")])
 
     def test_writes_in_test_code_and_comments_are_skipped(self):
         write = 'const A: &str = "DELETE FROM notes";\n'

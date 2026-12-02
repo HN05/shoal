@@ -397,15 +397,15 @@ serde, `Display`, SQLite and clap, and rejects unknown values everywhere.
 
 ### Table owners
 
-One crate writes each table of the store, triggers included: a trigger counts
-as code of the crate that owns the table it fires on. Other crates change a
-table through its owner's operations, reached directly, through an
+One crate writes each table of the store. Other crates change a table
+through its owner's operations, reached directly, through an
 [interface](#interfaces) or through a `Records` method. A row that goes with
-its parent row leaves through an `ON DELETE CASCADE` foreign key.
+its parent row leaves through an `ON DELETE CASCADE` foreign key. No trigger
+writes a table, as the [journal](#journal) says.
 
 `scripts/table_owners.toml` names each table's owner. It lists as exceptions
 the crates' writes that break the rule today, each of which a later change
-moves to the owner, and no trigger's. CI's `scripts/check_table_owners.py`
+moves to the owner. CI's `scripts/check_table_owners.py`
 refuses any other write from production code, and an exception that no
 longer matches a write.
 
@@ -631,6 +631,14 @@ name or a completion, is journaled by that writer, since a trigger cannot
 tell which field of a record changed. A migration's writes journal nothing:
 it rewrites what the store holds and changes no space, and the journal reads
 the tables in the current shapes, which an earlier version lacks.
+
+A trigger only records events through the journal's functions, and changes
+no table itself. The Rust operation of the table's owner makes every other
+effect of a change, such as the number a new row takes or the row it ends, in
+the change's transaction. A reader of that operation then sees the effect,
+and its crate's tests cover it. CI's `scripts/check_triggers.py` refuses a
+trigger that does more.
+
 A trigger passes the row it saw to a function the store registers on each of
 its connections. The store's journal code builds every event from Shoal's
 types and writes it, whether a trigger or the code that made the change

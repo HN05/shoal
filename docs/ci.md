@@ -50,6 +50,10 @@ table from production code of a crate other than its owner, a table
 `scripts/table_owners.toml` does not name once, and an exception there that
 matches no write, as [table owners](design/daemon.md#table-owners) say.
 
+It also runs `scripts/check_triggers.py`. It refuses a trigger of a generated
+schema whose body does more than call the journal's functions, as the
+[journal](design/daemon.md#journal) says, and names each one's schema and line.
+
 It also runs `scripts/check_assert_messages.py`. It refuses an `assert!` over
 `.contains(` that passes no message, in every package's `src/` and `tests/`,
 and names each one's file and line.

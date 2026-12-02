@@ -7,10 +7,9 @@ it skips test files and directories, and the modules a `#[cfg]` compiles only
 for tests or test support. An `INSERT`, `REPLACE`, upsert, `UPDATE` or
 `DELETE` writes the table it names, and a `shoal_store::lifecycle!`
 declaration the table its transition moves. Each counts against the crate
-whose directory holds the file. A trigger of a schema counts as code of the
-crate that owns the table it fires on. The listing's exceptions accept a
-crate's writes to a table that break the rule today, and each must still
-match one; no exception accepts a trigger's."""
+whose directory holds the file. A trigger writes no table, as
+`check_triggers.py` checks. The listing's exceptions accept a crate's writes
+to a table that break the rule today, and each must still match one."""
 import re
 import sqlite3
 import sys
@@ -24,9 +23,8 @@ from check_transitions import declarations
 
 OWNERS = Path(__file__).with_name("table_owners.toml")
 LISTING = f"scripts/{OWNERS.name}"
-RULE = ("one crate writes each store table, its triggers included, and other crates "
-        "change it through that crate's operations; docs/design/daemon.md, under "
-        "Table owners, says why")
+RULE = ("one crate writes each store table, and other crates change it through that "
+        "crate's operations; docs/design/daemon.md, under Table owners, says why")
 
 WRITE = re.compile(
     r"\b(?:insert\s+(?:or\s+\w+\s+)?into|replace\s+into|delete\s+from)\s+(?:\w+\s*\.\s*)?(\w+)"
@@ -58,14 +56,12 @@ class Problem:
 
 @dataclass(frozen=True)
 class Write:
-    """A write of *table* at *path*:*line* by *writer*, a crate or a trigger,
-    in code of the crate *code_of*, or None when no crate owns that code."""
-    writer: str
-    code_of: str | None
+    """A write of *table* at *path*:*line* by the crate *writer*, or None
+    when no crate owns that code."""
+    writer: str | None
     table: str
     path: str
     line: int
-    trigger: bool = False
 
 
 def blank(text):
@@ -92,26 +88,13 @@ def file_writes(path, text):
     return literals + [(column.split(".")[0], line) for column, line in declarations(path, text)]
 
 
-def schema_objects(schema):
-    """The tables of the *schema*, and (name, table, sql) of each trigger."""
+def schema_tables(schema):
+    """The tables of the *schema*."""
     db = sqlite3.connect(":memory:")
     db.executescript(schema)
-    tables = {name.lower() for (name,) in db.execute(
+    return {name.lower() for (name,) in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' "
         "ESCAPE '\\'")}
-    triggers = [(name, table.lower(), sql) for name, table, sql in db.execute(
-        "SELECT name, tbl_name, sql FROM sqlite_master WHERE type='trigger' ORDER BY name")]
-    return tables, triggers
-
-
-def trigger_writes(schema, triggers):
-    """((trigger, table it fires on), table, line) of each table the
-    *triggers* of the *schema* text write."""
-    for name, fired_on, sql in triggers:
-        start = schema.find(sql)
-        first = schema.count("\n", 0, start) + 1 if start >= 0 else 0
-        for table, at in writes(sql):
-            yield (name, fired_on), table, first + sql.count("\n", 0, at)
 
 
 def test_modules(path, text):
@@ -192,43 +175,33 @@ def listing_problems(listing, tables, crates):
 
 def crate_writes(workspace, texts):
     """Each write of the production *texts* outside the schemas."""
-    return [Write(workspace.owner(path), workspace.owner(path), table, path, line)
+    return [Write(workspace.owner(path), table, path, line)
             for path, text in sorted(texts.items()) if not is_schema(path)
             for table, line in file_writes(path, text)]
 
 
-def schema_writes(path, schema, triggers, owners):
-    """Each write of the *triggers* of the *schema* text at *path*, as code
-    of the crate that *owners* says owns the table each fires on."""
-    return [Write(name, owners.get(fired_on), table, path, line, trigger=True)
-            for (name, fired_on), table, line in trigger_writes(schema, triggers)]
-
-
 def violations(found, owners):
-    """The *found* writes of a table that a crate other than their code's
+    """The *found* writes of a table that a crate other than their writer
     *owners* own."""
-    return [write for write in found if write.code_of is not None
-            and write.table in owners and owners[write.table] != write.code_of]
+    return [write for write in found if write.writer is not None
+            and write.table in owners and owners[write.table] != write.writer]
 
 
 def excepted(write, exceptions):
     """Whether the *exceptions* of the listing accept the *write*."""
-    if write.trigger:
-        return False
     return write.table in map(str.lower, exceptions.get("crates", {}).get(write.writer, []))
 
 
 def refused(write, owners):
-    writer = f"trigger `{write.writer}` of {write.code_of}" if write.trigger else write.writer
     return Problem(write.path, write.line, write.table,
-                   f"is written by {writer}, but {owners[write.table]} owns it: change it "
-                   f"through an operation of {owners[write.table]}")
+                   f"is written by {write.writer}, but {owners[write.table]} owns it: change "
+                   f"it through an operation of {owners[write.table]}")
 
 
 def stale_exceptions(exceptions, broken):
     """Each entry of the listing's *exceptions* that none of the *broken*
     writes matches."""
-    crates = {(write.writer, write.table) for write in broken if not write.trigger}
+    crates = {(write.writer, write.table) for write in broken}
     return [Problem(LISTING, 0, f"{crate}: {table}", "is listed as an exception, but the "
                     "crate writes no such table of another owner: remove its entry")
             for crate, written in sorted(exceptions.get("crates", {}).items())
@@ -241,15 +214,11 @@ def problems(root, directories, listing):
     *root*, sorted."""
     every = [directory for owned in directories.values() for directory in owned]
     texts = production_texts(root, every)
-    schemas = {path: (text, *schema_objects(text)) for path, text in sorted(texts.items())
-               if is_schema(path)}
-    tables = {table: path for path, (_, owned, _) in schemas.items() for table in owned}
+    tables = {table: path for path, text in sorted(texts.items()) if is_schema(path)
+              for table in schema_tables(text)}
     found, owners = listing_problems(listing, tables, set(directories))
     exceptions = listing.get("exceptions", {})
-    writes = crate_writes(Workspace(directories, {}), texts)
-    for path, (schema, _, triggers) in schemas.items():
-        writes += schema_writes(path, schema, triggers, owners)
-    broken = violations(writes, owners)
+    broken = violations(crate_writes(Workspace(directories, {}), texts), owners)
     found += [refused(write, owners) for write in broken if not excepted(write, exceptions)]
     found += stale_exceptions(exceptions, broken)
     return sorted(found)
