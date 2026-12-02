@@ -248,3 +248,24 @@ async fn a_released_request_passes_on_to_a_party_above_on_another_machine() {
     let passed = fixture.coordination.show_approval(request.number).await;
     assert_eq!(passed.unwrap().decider, Some(far));
 }
+
+#[test]
+fn a_request_past_a_leaving_decider_keeps_the_parties_above_a_stopped_requester()
+-> anyhow::Result<()> {
+    use shoal_store::test_support::{migrated, seeds};
+    let db = migrated()?;
+    let [top, leaving, requester] = ["top", "leaving", "requester"].map(SpaceId::from);
+    for space in [&top, &leaving, &requester] {
+        seeds::bare_space(&db, space)?;
+    }
+    seeds::parent(&db, &leaving, &top)?;
+    seeds::parent(&db, &requester, &leaving)?;
+    // The requester's agent stopped since it made the request.
+    let agents = TrackedAgents::of(&[top.clone(), leaving.clone()]);
+    let walk = Walk {
+        start: Start::PastLeaving { requester, leaving },
+        elsewhere: Vec::new(),
+    };
+    assert_eq!(walk.parties(&db, &agents)?, [top, SpaceId::root()]);
+    Ok(())
+}

@@ -127,8 +127,9 @@ enum Start {
     Requester(SpaceId),
     /// Above its decider, which passes it up.
     Above(SpaceId),
-    /// At the space that made it, past `leaving`, its decider, which leaves
-    /// the tree above that space.
+    /// Above the space that made it, whose agent made it whatever became of
+    /// that agent since, past `leaving`, its decider, which leaves the tree
+    /// above that space.
     PastLeaving {
         requester: SpaceId,
         leaving: SpaceId,
@@ -161,7 +162,7 @@ impl Walk {
             Start::Requester(requester) => deciders(db, requester, agents, elsewhere)?,
             Start::Above(decider) => parties_above(db, decider, agents, elsewhere)?,
             Start::PastLeaving { requester, leaving } => {
-                let mut parties = deciders(db, requester, agents, elsewhere)?;
+                let mut parties = parties_above(db, requester, agents, elsewhere)?;
                 parties.retain(|party| party != leaving);
                 parties
             }
