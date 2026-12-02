@@ -731,9 +731,8 @@ async fn a_restart_during_a_claim_keeps_a_started_command_and_removes_the_rest()
         .unwrap();
     let forget_execution = || {
         let id = claimed[0].id.clone();
-        manager.store.write(move |db| {
-            db.execute("UPDATE ci_jobs SET execution_id=NULL WHERE id=?1", [id])?;
-            Ok(())
+        manager.store.write(move |tx| {
+            shoal_runner::test_support::amend_claim(tx, &id, |claim| claim.job.execution_id = None)
         })
     };
     // As if the daemon stopped after the command started but before its
@@ -1403,11 +1402,16 @@ async fn connect_runner(
     let claimed = workspace.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE ci_jobs SET execution_id=?1 WHERE workspace_id=?2",
-                rusqlite::params![plan.id, claimed],
-            )?;
+        .write(move |tx| {
+            let claims = shoal_runner::test_support::claims(tx)?;
+            for claim in claims
+                .iter()
+                .filter(|claim| claim.job.workspace_id == claimed)
+            {
+                shoal_runner::test_support::amend_claim(tx, &claim.job.id, |claim| {
+                    claim.job.execution_id = Some(plan.id.clone());
+                })?;
+            }
             Ok(())
         })
         .await
@@ -2075,9 +2079,8 @@ async fn removing_a_job_whose_execution_is_not_recorded_yet_cancels_its_run() {
     // As if removal came between the runner's start and its record.
     manager
         .store
-        .write(move |db| {
-            db.execute("UPDATE ci_jobs SET execution_id=NULL WHERE id=?1", [id])?;
-            Ok(())
+        .write(move |tx| {
+            shoal_runner::test_support::amend_claim(tx, &id, |claim| claim.job.execution_id = None)
         })
         .await
         .unwrap();
@@ -2236,8 +2239,12 @@ pub(super) async fn finish_ended_jobs(manager: &Manager) {
 pub(super) async fn sample_peaks(manager: &Manager) {
     manager
         .store
-        .write(|db| {
-            db.execute("UPDATE ci_jobs SET peak_memory=6000000", [])?;
+        .write(|tx| {
+            for claim in shoal_runner::test_support::claims(tx)? {
+                shoal_runner::test_support::amend_claim(tx, &claim.job.id, |claim| {
+                    claim.peak_memory = Some(6_000_000);
+                })?;
+            }
             Ok(())
         })
         .await
@@ -2247,10 +2254,9 @@ pub(super) async fn sample_peaks(manager: &Manager) {
 /// Whether each claimed job's run is cut short.
 pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
     (manager.store)
-        .write(|db| {
-            let mut statement = db.prepare("SELECT cut_short FROM ci_jobs ORDER BY started_at")?;
-            let rows = statement.query_map([], |row| row.get(0))?;
-            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        .read(|db| {
+            let claims = shoal_runner::test_support::claims(db)?;
+            Ok(claims.iter().map(|claim| claim.cut_short).collect())
         })
         .await
         .unwrap()

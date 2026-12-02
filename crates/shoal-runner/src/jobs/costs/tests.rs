@@ -25,17 +25,10 @@ async fn claimed(fixture: &Fixture, n: usize, job: &QueuedJob, memory: i64) -> C
         runner_id: None,
         taken: false,
     };
-    let row = (claimed.id.clone(), claimed.repository_id.clone());
-    let workspace = claimed.workspace_id.clone();
+    let mut claim = records::Claim::new(claimed.clone(), UnixTime::from_seconds(0));
+    claim.peak_memory = Some(u64::try_from(memory).unwrap());
     (fixture.runner.store)
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO ci_jobs(id,repository_id,workspace_id,job,handle,started_at,peak_memory)
-                 VALUES (?1,?2,?3,'{}','attempt',0,?4)",
-                params![row.0, row.1, workspace, memory],
-            )?;
-            Ok(())
-        })
+        .write(move |tx| records::add(tx, &claim))
         .await
         .unwrap();
     claimed
@@ -113,4 +106,50 @@ async fn a_run_cut_short_leaves_the_cost_and_one_the_oom_killer_hit_raises_it() 
     fixture.runner.record_job_usage(&killed).await.unwrap();
     // The percentile of 10 GiB and 12 GiB, interpolated.
     assert_eq!(cost(&fixture, &rust).await, Some(GIB as u64 * 119 / 10));
+}
+
+/// A claim at second 100 of a job whose workspace reached `peak` bytes,
+/// launched at `launched`.
+fn claim(peak: Option<u64>, launched: Option<i64>) -> Claim {
+    let job = ClaimedJob {
+        id: "job".into(),
+        repository_id: "repo".into(),
+        workspace_id: "ci".into(),
+        execution_id: None,
+        launched_at: launched.map(UnixTime::from_seconds),
+        job: queued("ci.yml", "rust"),
+        runner_id: None,
+        taken: true,
+    };
+    let mut claim = Claim::new(job, UnixTime::from_seconds(100));
+    claim.peak_memory = peak;
+    claim
+}
+
+#[test]
+fn a_launched_run_lasts_from_its_launch_with_what_its_claim_saw() {
+    let mut launched = claim(Some(5), Some(130));
+    launched.cut_short = true;
+    launched.oom_killed = true;
+    let run = ended_run(&launched, UnixTime::from_seconds(190)).unwrap();
+    assert_eq!(run.duration, std::time::Duration::from_secs(60));
+    assert_eq!(run.peak_memory, 5);
+    assert!(!run.whole);
+    assert!(run.oom_killed);
+}
+
+#[test]
+fn a_run_never_launched_lasts_from_its_claim() {
+    let run = ended_run(&claim(Some(5), None), UnixTime::from_seconds(190)).unwrap();
+    assert_eq!(run.duration, std::time::Duration::from_secs(90));
+    assert!(run.whole);
+}
+
+#[test]
+fn a_run_no_sample_saw_or_one_kept_already_keeps_nothing() {
+    let now = UnixTime::from_seconds(190);
+    assert!(ended_run(&claim(None, Some(130)), now).is_none());
+    let mut kept = claim(Some(5), Some(130));
+    kept.usage_recorded = true;
+    assert!(ended_run(&kept, now).is_none());
 }

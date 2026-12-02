@@ -55,4 +55,9 @@ CREATE TABLE "trigger_runs" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE "ci_job_claims" (
+    id TEXT PRIMARY KEY REFERENCES ci_jobs(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE INDEX trigger_runs_by_trigger ON trigger_runs(scope, name, id);

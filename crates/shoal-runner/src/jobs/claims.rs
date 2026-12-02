@@ -21,7 +21,8 @@ use shoal_protocol::{
     state::{QueueKind, QueueState},
 };
 
-use super::{Registration, runner_labels};
+use super::claimed::records;
+use super::{ClaimedJob, Registration, runner_labels};
 use crate::{
     Runner,
     daemon::{Daemon, RecordedJobWorkspace},
@@ -250,26 +251,18 @@ impl Runner {
     ) -> Result<()> {
         let repository = entry.job_repository()?;
         let linked = self.link_job(daemon, forge, repository, job.job.clone(), job.run.clone());
-        let job = shoal_store::jobs::JobColumns::of(&linked.await?);
-        let (id, repository, workspace) =
-            (entry.id.clone(), repository.clone(), workspace.to_owned());
-        self.store
-            .write(move |db| {
-                db.execute(
-                    "INSERT INTO ci_jobs(id,repository_id,workspace_id,job,handle,started_at)
-                     VALUES (?1,?2,?3,?4,?5,?6)",
-                    params![
-                        id,
-                        repository,
-                        workspace,
-                        job.job,
-                        job.handle,
-                        UnixTime::now()
-                    ],
-                )?;
-                Ok(())
-            })
-            .await
+        let claimed = ClaimedJob {
+            id: entry.id.clone(),
+            repository_id: repository.clone(),
+            workspace_id: workspace.to_owned(),
+            execution_id: None,
+            launched_at: None,
+            job: linked.await?,
+            runner_id: None,
+            taken: false,
+        };
+        let claim = records::Claim::new(claimed, UnixTime::now());
+        self.store.write(move |tx| records::add(tx, &claim)).await
     }
 
     /// The claimed job of the entry `id` takes over the slot its entry held.

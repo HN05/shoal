@@ -1,6 +1,5 @@
 //! The jobs the runner claimed, as it records them.
 use anyhow::Result;
-use rusqlite::params;
 use shoal_forge_types::numbers::RunnerId;
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
@@ -39,15 +38,13 @@ impl Runner {
         id: &QueueEntryId,
         execution: ExecutionId,
     ) -> Result<()> {
-        let id = id.to_owned();
+        let (id, now) = (id.to_owned(), UnixTime::now());
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE ci_jobs SET execution_id=?2,launched_at=coalesce(launched_at,?3)
-                     WHERE id=?1",
-                    params![id, execution, UnixTime::now()],
-                )?;
-                Ok(())
+            .write(move |tx| {
+                records::amend(tx, &id, |claim| {
+                    claim.job.execution_id = Some(execution);
+                    claim.job.launched_at.get_or_insert(now);
+                })
             })
             .await
     }
@@ -57,33 +54,34 @@ impl Runner {
     pub(super) async fn record_job_taken(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .write(move |db| {
-                db.execute("UPDATE ci_jobs SET taken=1 WHERE id=?1", [id])?;
-                Ok(())
-            })
+            .write(move |tx| records::amend(tx, &id, |claim| claim.job.taken = true))
             .await
     }
 }
 
 /// The jobs the runner claimed, in the order it claimed them.
-pub(super) fn claims(db: &rusqlite::Connection) -> Result<Vec<ClaimedJob>> {
-    Ok(db
-        .prepare(
-            "SELECT id,repository_id,workspace_id,execution_id,job,handle,launched_at,runner_id,
-                taken
-             FROM ci_jobs ORDER BY started_at",
-        )?
-        .query_map([], |row| {
-            Ok(ClaimedJob {
-                id: row.get("id")?,
-                repository_id: row.get("repository_id")?,
-                workspace_id: row.get("workspace_id")?,
-                execution_id: row.get("execution_id")?,
-                launched_at: row.get("launched_at")?,
-                runner_id: row.get("runner_id")?,
-                taken: row.get("taken")?,
-                job: shoal_store::jobs::job(row)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+/// Whether one of `claims` runs its runner in the execution `id`.
+pub(super) fn runs_in(claims: &[ClaimedJob], id: &ExecutionId) -> bool {
+    claims
+        .iter()
+        .any(|claim| claim.execution_id.as_ref() == Some(id))
 }
+
+/// The handles of the jobs among `claims` that `repository` claimed.
+pub(super) fn handles_of<'a>(
+    claims: &'a [ClaimedJob],
+    repository: &'a RepositoryId,
+) -> impl Iterator<Item = &'a String> {
+    (claims.iter())
+        .filter(move |claim| claim.repository_id == *repository)
+        .map(|claim| &claim.job.job.handle)
+}
+
+pub(super) fn claims(db: &rusqlite::Connection) -> Result<Vec<ClaimedJob>> {
+    let claims = records::claims(db)?.into_iter();
+    Ok(claims.map(|claim| claim.job).collect())
+}
+
+pub(crate) mod records;
+#[cfg(test)]
+mod tests;

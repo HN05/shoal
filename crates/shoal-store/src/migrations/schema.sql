@@ -95,22 +95,6 @@ CREATE TABLE "agent_handoffs" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "ci_jobs" (
-    id TEXT PRIMARY KEY,
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    workspace_id TEXT NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE,
-    execution_id TEXT,
-    job TEXT NOT NULL CHECK (json_valid(job)),
-    handle TEXT NOT NULL,
-    started_at INTEGER NOT NULL,
-    launched_at INTEGER,
-    peak_memory INTEGER,
-    usage_recorded INTEGER NOT NULL DEFAULT 0 CHECK(usage_recorded IN (0,1)),
-    runner_id INTEGER,
-    cut_short INTEGER NOT NULL DEFAULT 0 CHECK(cut_short IN (0,1)),
-    oom_killed INTEGER NOT NULL DEFAULT 0 CHECK(oom_killed IN (0,1))
-, taken INTEGER NOT NULL DEFAULT 0 CHECK(taken IN (0,1)));
-
 CREATE TABLE "demo_viewers" (
     execution_id TEXT PRIMARY KEY REFERENCES demos(execution_id) ON DELETE CASCADE,
     port INTEGER NOT NULL,
@@ -575,6 +559,12 @@ CREATE TABLE space_items (
     PRIMARY KEY(space_id,relation,url),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE ci_jobs (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;

@@ -147,6 +147,7 @@ shoal-reviews = [
     "reviews",
 ]
 shoal-runner = [
+    "ci_job_claims",
     "ci_job_reruns",
     "ci_jobs",
     "ci_passed_jobs",

@@ -1,7 +1,6 @@
 //! How a row keeps a CI job of the runner, as the agent queue's job entries
-//! and the claimed jobs do: its handle in the column `handle`, which tells
-//! one attempt of the job from another, and the rest in `job` as the JSON of
-//! a [`StoredJob`].
+//! and the runner's claimed jobs do: its handle, which tells one attempt of
+//! the job from another, apart from the rest, a [`StoredJob`].
 use rusqlite::Row;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,9 +12,8 @@ use shoal_protocol::model::QueuedJob;
 use crate::records::Json;
 
 crate::stored_record! {
-    /// A job of the runner, as the agent queue's job entries and the
-    /// claimed jobs keep it.
-    pub JobRecord(StoredJob) in agent_queue.job, ci_jobs.job;
+    /// A job of the runner, as the agent queue's job entries keep it.
+    pub JobRecord(StoredJob) in agent_queue.job;
     samples = tests::samples();
 }
 
@@ -28,33 +26,9 @@ pub struct JobColumns {
 impl JobColumns {
     /// The columns that keep `job`.
     pub fn of(job: &QueuedJob) -> Self {
-        let QueuedJob {
-            job: waiting,
-            run,
-            space_ids,
-            default_branch,
-        } = job;
-        let WaitingJob {
-            handle,
-            id,
-            run: run_id,
-            name,
-            labels,
-        } = waiting;
-        let stored = StoredJob {
-            job: StoredWaitingJob {
-                id: *id,
-                run: *run_id,
-                name: name.clone(),
-                labels: labels.clone(),
-            },
-            run: run.clone(),
-            space_ids: space_ids.clone(),
-            default_branch: *default_branch,
-        };
         Self {
-            handle: handle.clone(),
-            job: Json::new(stored),
+            handle: job.job.handle.clone(),
+            job: Json::new(StoredJob::of(job)),
         }
     }
 }
@@ -64,30 +38,7 @@ pub fn queued_job(row: &Row<'_>) -> rusqlite::Result<Option<QueuedJob>> {
     let Some(stored) = row.get::<_, Option<Json<JobRecord>>>("job")? else {
         return Ok(None);
     };
-    let StoredJob {
-        job,
-        run,
-        space_ids,
-        default_branch,
-    } = stored.into_inner();
-    let StoredWaitingJob {
-        id,
-        run: run_id,
-        name,
-        labels,
-    } = job;
-    Ok(Some(QueuedJob {
-        job: WaitingJob {
-            handle: row.get("handle")?,
-            id,
-            run: run_id,
-            name,
-            labels,
-        },
-        run,
-        space_ids,
-        default_branch,
-    }))
+    Ok(Some(stored.into_inner().into_job(row.get("handle")?)))
 }
 
 /// The job `row` keeps, which a job's entry and a claimed job must.
@@ -107,6 +58,64 @@ pub struct StoredJob {
     space_ids: Vec<SpaceId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     default_branch: bool,
+}
+
+impl StoredJob {
+    /// What a row keeps of `job` beside its handle.
+    pub fn of(job: &QueuedJob) -> Self {
+        let QueuedJob {
+            job: waiting,
+            run,
+            space_ids,
+            default_branch,
+        } = job;
+        let WaitingJob {
+            handle: _,
+            id,
+            run: run_id,
+            name,
+            labels,
+        } = waiting;
+        Self {
+            job: StoredWaitingJob {
+                id: *id,
+                run: *run_id,
+                name: name.clone(),
+                labels: labels.clone(),
+            },
+            run: run.clone(),
+            space_ids: space_ids.clone(),
+            default_branch: *default_branch,
+        }
+    }
+
+    /// The job this keeps, whose handle is `handle`.
+    pub fn into_job(self, handle: String) -> QueuedJob {
+        let Self {
+            job,
+            run,
+            space_ids,
+            default_branch,
+        } = self;
+        let StoredWaitingJob {
+            id,
+            run: run_id,
+            name,
+            labels,
+        } = job;
+        QueuedJob {
+            job: WaitingJob {
+                handle,
+                id,
+                run: run_id,
+                name,
+                labels,
+            },
+            run,
+            space_ids,
+            default_branch,
+        }
+    }
 }
 
 /// What a row keeps as JSON of a [`WaitingJob`].

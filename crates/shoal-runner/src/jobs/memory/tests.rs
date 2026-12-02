@@ -1,11 +1,12 @@
-use rusqlite::params;
 use serde_json::json;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::events::{EventDetails, SpaceEvent};
 use shoal_protocol::model::QueuedJob;
 
 use super::*;
+use crate::jobs::claimed::records::{self, Claim};
 use crate::stand_in::Fixture;
+use crate::time::UnixTime;
 
 /// Claim a job whose runner the execution `execution` runs, at `peak`.
 async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, SpaceId) {
@@ -17,19 +18,20 @@ async fn claim(fixture: &Fixture, execution: &str, peak: i64) -> (QueueEntryId, 
     }))
     .unwrap();
     let id = QueueEntryId::from(format!("job-{execution}"));
-    let row = (id.clone(), fixture.repository().clone(), workspace.clone());
-    let job = shoal_store::jobs::JobColumns::of(&job);
-    let execution = execution.to_owned();
+    let claimed = crate::jobs::ClaimedJob {
+        id: id.clone(),
+        repository_id: fixture.repository().clone(),
+        workspace_id: workspace.clone(),
+        execution_id: Some(execution.into()),
+        launched_at: None,
+        job,
+        runner_id: None,
+        taken: false,
+    };
+    let mut claim = Claim::new(claimed, UnixTime::from_seconds(0));
+    claim.peak_memory = Some(u64::try_from(peak).unwrap());
     (fixture.runner.store)
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO ci_jobs(id,repository_id,workspace_id,job,handle,started_at,
-                     peak_memory,execution_id)
-                 VALUES (?1,?2,?3,?4,?5,0,?6,?7)",
-                params![row.0, row.1, row.2, job.job, job.handle, peak, execution],
-            )?;
-            Ok(())
-        })
+        .write(move |tx| records::add(tx, &claim))
         .await
         .unwrap();
     (id, workspace)
@@ -40,11 +42,8 @@ async fn peak(fixture: &Fixture, id: &QueueEntryId) -> i64 {
     let id = id.clone();
     (fixture.runner.store)
         .read(move |db| {
-            Ok(
-                db.query_row("SELECT peak_memory FROM ci_jobs WHERE id=?1", [id], |row| {
-                    row.get(0)
-                })?,
-            )
+            let claim = records::get(db, &id)?.unwrap();
+            Ok(i64::try_from(claim.peak_memory.unwrap())?)
         })
         .await
         .unwrap()

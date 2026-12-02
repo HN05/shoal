@@ -1,10 +1,12 @@
 //! The runner's rows that the daemon's tests record without the runner.
 use anyhow::Result;
-use shoal_ids::repository_ids::RepositoryId;
+use rusqlite::Connection;
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_store::Write;
 
+pub use crate::jobs::claimed::records::Claim;
 pub use crate::jobs::reruns::records::StoppedJob;
-use crate::jobs::{Registration, registration, reruns};
+use crate::jobs::{Registration, claimed, registration, reruns};
 
 /// Record `registration` as the runner of the repository `id`.
 pub fn registered_runner(
@@ -18,4 +20,18 @@ pub fn registered_runner(
 /// Record `job` as stopped, waiting to rerun.
 pub fn stopped_job(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
     reruns::records::keep(tx, job)
+}
+
+/// The jobs the runner claimed, in the order it claimed them.
+pub fn claims(db: &Connection) -> Result<Vec<Claim>> {
+    claimed::records::claims(db)
+}
+
+/// Change the claimed job `id` with `change`, as the runner would.
+pub fn amend_claim(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    change: impl FnOnce(&mut Claim),
+) -> Result<()> {
+    claimed::records::amend(tx, id, change)
 }

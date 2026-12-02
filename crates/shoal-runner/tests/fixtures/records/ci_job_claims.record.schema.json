@@ -3,6 +3,9 @@
     "CommitId": {
       "type": "string"
     },
+    "ExecutionId": {
+      "type": "string"
+    },
     "ItemRef": {
       "type": "string"
     },
@@ -52,8 +55,37 @@
       "minimum": 0,
       "type": "integer"
     },
+    "RunnerId": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
     "SpaceId": {
       "type": "string"
+    },
+    "StoredJob": {
+      "properties": {
+        "default_branch": {
+          "type": "boolean"
+        },
+        "job": {
+          "$ref": "#/$defs/StoredWaitingJob"
+        },
+        "run": {
+          "$ref": "#/$defs/JobRun"
+        },
+        "space_ids": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "job",
+        "run"
+      ],
+      "type": "object"
     },
     "StoredWaitingJob": {
       "properties": {
@@ -120,30 +152,87 @@
           "type": "string"
         }
       ]
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "default_branch": {
+    "cut_short": {
       "type": "boolean"
     },
+    "execution_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "handle": {
+      "type": "string"
+    },
     "job": {
-      "$ref": "#/$defs/StoredWaitingJob"
+      "$ref": "#/$defs/StoredJob"
     },
-    "run": {
-      "$ref": "#/$defs/JobRun"
+    "launched_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
-    "space_ids": {
-      "items": {
-        "$ref": "#/$defs/SpaceId"
-      },
-      "type": "array"
+    "oom_killed": {
+      "type": "boolean"
+    },
+    "peak_memory": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "runner_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunnerId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "taken": {
+      "type": "boolean"
+    },
+    "usage_recorded": {
+      "type": "boolean"
     }
   },
   "required": [
     "job",
-    "run"
+    "handle",
+    "started_at",
+    "launched_at",
+    "execution_id",
+    "runner_id",
+    "peak_memory",
+    "usage_recorded",
+    "cut_short",
+    "oom_killed",
+    "taken"
   ],
-  "title": "StoredJob",
+  "title": "StoredClaim",
   "type": "object"
 }

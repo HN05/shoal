@@ -16,7 +16,7 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted, records};
 use shoal_daemon_base::jobs::JobStop;
 
 mod cancels;
-mod claimed;
+pub(crate) mod claimed;
 mod claims;
 mod costs;
 mod deferrals;

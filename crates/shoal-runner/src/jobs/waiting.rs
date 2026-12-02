@@ -120,11 +120,8 @@ fn forget_unlisted_jobs(
         .queue()
         .forget_unlisted_job_entries(tx, repository_id, listed)?;
     // The forge lists a claimed job until its runner takes it.
-    let claimed = tx
-        .prepare("SELECT handle FROM ci_jobs WHERE repository_id=?1")?
-        .query_map([repository_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
-    known.extend(claimed);
+    let claims = super::claimed::claims(tx)?;
+    known.extend(super::claimed::handles_of(&claims, repository_id).cloned());
     let passed = tx
         .prepare("SELECT handle FROM ci_passed_jobs WHERE repository_id=?1")?
         .query_map([repository_id], |row| row.get(0))?

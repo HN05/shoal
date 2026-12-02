@@ -1,7 +1,7 @@
 //! The job that a runner registered for one job took, which the forge chose
 //! and its job-started hook reports.
+use super::claimed::records;
 use anyhow::Result;
-use rusqlite::params;
 use shoal_forge::ci::runner::{RunnerRequests, TookRun, answer_took_run, reported_run, took_run};
 use shoal_forge_types::{
     ForgeRepo,
@@ -11,7 +11,6 @@ use shoal_forge_types::{
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::model::QueuedJob;
-use shoal_store::jobs::JobColumns;
 
 use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
@@ -132,15 +131,9 @@ impl Runner {
     }
 
     async fn record_taken_job(&self, id: &QueueEntryId, job: &QueuedJob) -> Result<()> {
-        let (id, job) = (id.to_owned(), JobColumns::of(job));
+        let (id, job) = (id.to_owned(), job.clone());
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE ci_jobs SET job=?2,handle=?3 WHERE id=?1",
-                    params![id, job.job, job.handle],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| records::amend(tx, &id, |claim| claim.job.job = job))
             .await
     }
 }

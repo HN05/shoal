@@ -176,26 +176,12 @@ impl Fixture {
             runner_id: None,
             taken: false,
         };
-        let row = claim.clone();
-        let job = shoal_store::jobs::JobColumns::of(job);
+        let row = crate::jobs::claimed::records::Claim::new(
+            claim.clone(),
+            crate::time::UnixTime::from_seconds(0),
+        );
         (self.runner.store)
-            .write(move |tx| {
-                tx.execute(
-                    "INSERT INTO ci_jobs(id,repository_id,workspace_id,execution_id,job,handle,
-                        started_at,launched_at)
-                     VALUES (?1,?2,?3,?4,?5,?6,0,?7)",
-                    rusqlite::params![
-                        row.id,
-                        row.repository_id,
-                        row.workspace_id,
-                        row.execution_id,
-                        job.job,
-                        job.handle,
-                        row.launched_at
-                    ],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| crate::jobs::claimed::records::add(tx, &row))
             .await
             .unwrap();
         claim

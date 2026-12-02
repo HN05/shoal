@@ -1,6 +1,5 @@
 //! Runners a forge registers for one job each, as the daemon's claims start
 //! them.
-use rusqlite::params;
 
 use super::{
     GitHubState, admit_and_claim, finish_ended_jobs, github_fixture, github_job, launched,
@@ -14,15 +13,13 @@ use crate::{
 /// Make the claimed job `id` look launched `seconds` ago.
 async fn launched_ago(manager: &Manager, id: &str, seconds: u64) {
     let at = crate::time::UnixTime::now() - std::time::Duration::from_secs(seconds);
-    let id = id.to_owned();
+    let id = id.into();
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE ci_jobs SET launched_at=?2 WHERE id=?1",
-                params![id, at],
-            )?;
-            Ok(())
+        .write(move |tx| {
+            shoal_runner::test_support::amend_claim(tx, &id, |claim| {
+                claim.job.launched_at = Some(at);
+            })
         })
         .await
         .unwrap();

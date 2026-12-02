@@ -7,7 +7,6 @@ use shoal_daemon_base::{
 };
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::alerts::AlertKind;
-use shoal_store::exists;
 
 use super::{ClaimedJob, overrun::ended_job};
 use crate::{Runner, daemon::Daemon, log};
@@ -44,7 +43,10 @@ impl Runner {
         let id = id.to_owned();
         let ran_job = self
             .store
-            .read(move |db| exists(db, "SELECT 1 FROM ci_jobs WHERE execution_id=?1", [id]))
+            .read(move |db| {
+                let claims = super::claimed::claims(db)?;
+                Ok(super::claimed::runs_in(&claims, &id))
+            })
             .await;
         // A failed lookup costs only a pass that finds nothing to do.
         if ran_job.unwrap_or(true) {
@@ -151,7 +153,7 @@ impl Runner {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let recorded = exists(db, "SELECT 1 FROM ci_jobs WHERE id=?1", [&id])?;
+                let recorded = super::claimed::records::get(db, &id)?.is_some();
                 Ok(recorded || super::claiming(db, &id)?)
             })
             .await

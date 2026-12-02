@@ -196,15 +196,10 @@ async fn a_report_recorded_before_a_restart_still_moves_the_workspace() {
         .job_run(&manager.forges.user_account(), RunId::new(2))
         .await
         .unwrap();
-    let recorded = shoal_store::jobs::JobColumns::of(&recorded);
     let id = job.id.clone();
     (manager.store)
-        .write(move |db| {
-            db.execute(
-                "UPDATE ci_jobs SET job=?2,handle=?3 WHERE id=?1",
-                rusqlite::params![id, recorded.job, recorded.handle],
-            )?;
-            Ok(())
+        .write(move |tx| {
+            shoal_runner::test_support::amend_claim(tx, &id, |claim| claim.job.job = recorded)
         })
         .await
         .unwrap();

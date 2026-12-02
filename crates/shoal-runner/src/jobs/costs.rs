@@ -1,17 +1,15 @@
 //! What each repository's CI jobs use, and what admission expects a run of a
 //! job to use.
 use anyhow::Result;
-use rusqlite::Connection;
-use rusqlite::{OptionalExtension, params};
 use shoal_daemon_base::{
     jobs::JobCost,
     run_usage::{RunKey, RunUsage, expected_memory, record_run},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_protocol::model::QueuedJob;
-use shoal_store::exists;
 
 use super::ClaimedJob;
+use super::claimed::records::{self, Claim};
 use crate::{Runner, daemon::Daemon, time::UnixTime};
 
 impl Runner {
@@ -29,15 +27,12 @@ impl Runner {
 
     /// Raise the peak memory of the claimed job `id` to `memory` bytes.
     pub(super) async fn raise_job_peak(&self, id: &QueueEntryId, memory: u64) -> Result<()> {
-        let (id, memory) = (id.clone(), i64::try_from(memory).unwrap_or(i64::MAX));
+        let id = id.clone();
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE ci_jobs SET peak_memory=max(coalesce(peak_memory,0),?2)
-                     WHERE id=?1",
-                    params![id, memory],
-                )?;
-                Ok(())
+            .write(move |tx| {
+                records::amend(tx, &id, |claim| {
+                    claim.peak_memory = Some(claim.peak_memory.unwrap_or_default().max(memory));
+                })
             })
             .await
     }
@@ -47,10 +42,7 @@ impl Runner {
     pub(super) async fn mark_job_cut_short(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .write(move |db| {
-                db.execute("UPDATE ci_jobs SET cut_short=1 WHERE id=?1", [id])?;
-                Ok(())
-            })
+            .write(move |tx| records::amend(tx, &id, |claim| claim.cut_short = true))
             .await
     }
 
@@ -59,10 +51,7 @@ impl Runner {
     pub(super) async fn mark_job_oom_killed(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .write(move |db| {
-                db.execute("UPDATE ci_jobs SET oom_killed=1 WHERE id=?1", [id])?;
-                Ok(())
-            })
+            .write(move |tx| records::amend(tx, &id, |claim| claim.oom_killed = true))
             .await
     }
 
@@ -74,10 +63,11 @@ impl Runner {
         let now = UnixTime::now();
         self.store
             .write(move |tx| {
-                let Some(run) = ended_run(tx, &id, now)? else {
+                let Some(run) = records::get(tx, &id)?.and_then(|claim| ended_run(&claim, now))
+                else {
                     return Ok(());
                 };
-                tx.execute("UPDATE ci_jobs SET usage_recorded=1 WHERE id=?1", [&id])?;
+                records::amend(tx, &id, |claim| claim.usage_recorded = true)?;
                 record_run(tx, &repository, &key, &run)
             })
             .await
@@ -88,14 +78,7 @@ impl Runner {
     pub(super) async fn job_usage_unkept(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.clone();
         self.store
-            .read(move |db| {
-                exists(
-                    db,
-                    "SELECT 1 FROM ci_jobs
-                     WHERE id=?1 AND usage_recorded=0 AND peak_memory IS NOT NULL",
-                    [id],
-                )
-            })
+            .read(move |db| Ok(records::get(db, &id)?.is_some_and(|claim| usage_unkept(&claim))))
             .await
     }
 
@@ -104,10 +87,7 @@ impl Runner {
     pub(super) async fn discard_job_usage(&self, id: &QueueEntryId) -> Result<()> {
         let id = id.clone();
         self.store
-            .write(move |db| {
-                db.execute("UPDATE ci_jobs SET usage_recorded=1 WHERE id=?1", [id])?;
-                Ok(())
-            })
+            .write(move |tx| records::amend(tx, &id, |claim| claim.usage_recorded = true))
             .await
     }
 
@@ -122,26 +102,26 @@ impl Runner {
     }
 }
 
-/// What the claimed job `id`, which ended at `now`, used, unless no sample
-/// saw it run or it is kept already.
-fn ended_run(tx: &Connection, id: &QueueEntryId, now: UnixTime) -> Result<Option<RunUsage>> {
-    let run = tx
-        .query_row(
-            "SELECT peak_memory, coalesce(launched_at,started_at), cut_short, oom_killed
-             FROM ci_jobs WHERE id=?1 AND usage_recorded=0 AND peak_memory IS NOT NULL",
-            [id],
-            |row| {
-                Ok(RunUsage {
-                    ended_at: now,
-                    peak_memory: u64::try_from(row.get::<_, i64>(0)?).unwrap_or_default(),
-                    duration: now.duration_since(row.get(1)?),
-                    whole: !row.get::<_, bool>(2)?,
-                    oom_killed: row.get(3)?,
-                })
-            },
-        )
-        .optional()?;
-    Ok(run)
+/// Whether a sample saw `claim` run and no run of it is kept or discarded
+/// yet.
+fn usage_unkept(claim: &Claim) -> bool {
+    !claim.usage_recorded && claim.peak_memory.is_some()
+}
+
+/// What `claim`, which ended at `now`, used, unless no sample saw it run or
+/// it is kept already.
+fn ended_run(claim: &Claim, now: UnixTime) -> Option<RunUsage> {
+    if !usage_unkept(claim) {
+        return None;
+    }
+    let launched = claim.job.launched_at.unwrap_or(claim.started_at);
+    Some(RunUsage {
+        ended_at: now,
+        peak_memory: claim.peak_memory?,
+        duration: now.duration_since(launched),
+        whole: !claim.cut_short,
+        oom_killed: claim.oom_killed,
+    })
 }
 
 /// The key that tells runs of `job` apart from other jobs' runs: its

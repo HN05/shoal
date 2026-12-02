@@ -3,8 +3,8 @@
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::{path::PathBuf, time::Duration};
 
+use super::claimed::records;
 use anyhow::Result;
-use rusqlite::params;
 use shoal_forge::ci::runner::{RunnerRequests, took_job};
 use shoal_forge_types::numbers::RunnerId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -26,13 +26,7 @@ impl Runner {
     pub async fn record_job_runner(&self, id: &QueueEntryId, runner: RunnerId) -> Result<()> {
         let id = id.to_owned();
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE ci_jobs SET runner_id=?2 WHERE id=?1",
-                    params![id, runner],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| records::amend(tx, &id, |claim| claim.job.runner_id = Some(runner)))
             .await
     }
 

@@ -52,7 +52,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 407;
+pub const SCHEMA_VERSION: i64 = 408;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -557,6 +557,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0407_space_link_details.sql"),
         None,
     ),
+    (408, include_str!("migrations/0408_ci_job_claims.sql"), None),
 ];
 
 /// The migrations that rebuild a table others reference.
@@ -714,6 +715,11 @@ const HANDED_OVER: &[HandedOver] = &[
     HandedOver {
         to: "links",
         tables: &["space_issue_details", "space_item_details"],
+    },
+    // Made by core's migrations up to 408.
+    HandedOver {
+        to: "runner",
+        tables: &["ci_job_claims"],
     },
 ];
 
