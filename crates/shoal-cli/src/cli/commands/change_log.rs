@@ -16,7 +16,7 @@ use crate::{
     client::change_log::Entries,
     installed::{
         self,
-        arguments::{arguments_with, replace_option},
+        arguments::{arguments, replace_option, without_option},
     },
 };
 
@@ -32,7 +32,7 @@ pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpAr
         // The installed release prints on from the entries this one printed,
         // of the space they named.
         let (cursor, space) = (entries.cursor(), entries.space().cloned());
-        installed::resume_with(move || resumed(cursor, space));
+        installed::resume_with(move || resumed(arguments(), cursor, space));
         let Some(entry) = entries.next(&ctx.paths).await? else {
             return Ok(0);
         };
@@ -40,11 +40,20 @@ pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpAr
     }
 }
 
-/// This command's arguments, resumed after `cursor` in `space`.
-fn resumed(cursor: Sequence, space: Option<SpaceSelector>) -> Vec<OsString> {
-    let arguments = arguments_with("--since", Some(cursor));
-    match space {
-        Some(space) => replace_option(arguments, "--space", &space.to_string()),
-        None => arguments,
-    }
+/// The command's `arguments`, resumed after `cursor` in `space`, which
+/// replaces the space either spelling of the option named.
+fn resumed(
+    arguments: Vec<OsString>,
+    cursor: Sequence,
+    space: Option<SpaceSelector>,
+) -> Vec<OsString> {
+    let arguments = replace_option(arguments, "--since", &cursor.to_string());
+    let Some(space) = space else {
+        return arguments;
+    };
+    let arguments = without_option(arguments, "-s");
+    replace_option(arguments, "--space", &space.to_string())
 }
+
+#[cfg(test)]
+mod tests;
