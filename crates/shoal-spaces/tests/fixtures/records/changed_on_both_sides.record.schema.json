@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "CommitId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "files": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "target": {
+      "type": "string"
+    },
+    "target_commit": {
+      "$ref": "#/$defs/CommitId"
+    }
+  },
+  "required": [
+    "target",
+    "target_commit",
+    "head",
+    "files"
+  ],
+  "title": "StoredCheck",
+  "type": "object"
+}

@@ -1,7 +1,0 @@
-[
-  [
-    "Cargo.lock",
-    "migrations/0042_users.sql"
-  ],
-  []
-]

@@ -1,4 +1,5 @@
--- Rows as v0.21.0, the floor, wrote them: the shape they keep.
+-- Rows as v0.21.0, the floor, wrote them: the check's values in columns
+-- of their own beside the files it found.
 INSERT INTO repositories(id,path,source,last_used)
     VALUES ('repo','/repo','/repo',1);
 INSERT INTO spaces(id,kind,repository_id,name,number)

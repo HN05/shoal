@@ -12,14 +12,6 @@ CREATE TABLE moved_parents (
     parent_id TEXT NOT NULL
 );
 
-CREATE TABLE "changed_on_both_sides" (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    target TEXT NOT NULL,
-    target_commit TEXT NOT NULL,
-    head TEXT NOT NULL,
-    files TEXT NOT NULL CHECK (json_valid(files))
-);
-
 CREATE TABLE "chat_marks" (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
@@ -129,6 +121,11 @@ CREATE TABLE "merges" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     method TEXT NOT NULL CHECK(method IN ('merge','rebase','squash')),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "changed_on_both_sides" (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
