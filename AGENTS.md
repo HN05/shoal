@@ -33,6 +33,14 @@ tell decisions apart from proposals.
 - Have an operation that stops, discards or deletes something first build a
   plan in a check without side effects, and act only through a method that
   takes that plan, such as `shoal move`'s `Planned`.
+- A process reads its environment once at startup into typed values and
+  passes them down. State that changes what an operation does is a value the
+  operation takes, never a static. A static holds only a cache whose answer
+  cannot change for its key, or a value set once at startup. A child's
+  environment is built on its `Command`. CI's
+  `scripts/check_process_globals.py` refuses any other static, environment
+  read or environment change, outside what `scripts/process_globals.toml`
+  lists with its reason.
 - Invoke external tools with argument arrays.
 - Run a tool whose failure you only report through `shoal_subprocess`
   (`Run::checked`, `checked_output`), which bounds its diagnostics. Keep
