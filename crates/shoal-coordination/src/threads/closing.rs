@@ -4,12 +4,12 @@ use crate::daemon::Records;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use rusqlite::Connection;
-use rusqlite::params;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{
     CloseCause, NewPost, Outcome, OutcomeKind, Resolution, Sender, Side, Thread, ThreadSpace,
 };
 use shoal_store::Write;
+use std::collections::HashSet;
 
 use super::{
     delivery::{self, Delivered, Party, Texts},
@@ -120,15 +120,13 @@ pub fn reopen(
 ) -> Result<(Vec<ItemNumber>, Delivered)> {
     let closed = records::query(
         tx,
-        &format!(
-            "WHERE t.outcome=?3 AND t.cause=?2 AND n.space_number IS NOT NULL
-                AND (t.resolver_id=?1 OR (?2='removal' AND (t.space_id=?1 OR t.holder_id=?1)))
-                AND NOT {} AND NOT {}",
-            removed("t.resolver_id"),
-            removed("t.holder_id")
-        ),
-        params![space_id, cause, OutcomeKind::Closed],
+        "WHERE t.outcome=?1 AND n.space_number IS NOT NULL",
+        [OutcomeKind::Closed],
     )?;
+    let gone = gone_parties(tx, &closed)?;
+    let closed: Vec<Thread> = (closed.into_iter())
+        .filter(|thread| reopens(thread, space_id, cause, &gone))
+        .collect();
     let mut delivered = Delivered::default();
     for thread in &closed {
         let closed_at = (thread.resolution.as_ref()).map(|resolution| resolution.resolved_at);
@@ -169,12 +167,62 @@ impl Coordination {
     }
 }
 
-/// SQL true when the space in `column` was removed and not restored: it
-/// has a removal record and no live record. A space on another machine has
-/// neither here.
-fn removed(column: &str) -> String {
-    format!(
-        "(NOT EXISTS (SELECT 1 FROM spaces WHERE id={column})
-            AND EXISTS (SELECT 1 FROM removed_spaces WHERE space_id={column}))"
+/// Whether the closed `thread` reopens as the space `space_id` comes back
+/// from what closed it for `cause`: the space closed it, or a removal
+/// closed it while the space was its own or held it. It waits while the
+/// space that closed it or its holder is still `gone`.
+fn reopens(
+    thread: &Thread,
+    space_id: &SpaceId,
+    cause: CloseCause,
+    gone: &HashSet<SpaceId>,
+) -> bool {
+    let Some(resolution) = &thread.resolution else {
+        return false;
+    };
+    let resolver = resolution.by_space.as_ref();
+    let holder = thread.holder.space().map(|holder| &holder.id);
+    let involved = resolver == Some(space_id)
+        || (cause == CloseCause::Removal
+            && (thread.space_id == *space_id || holder == Some(space_id)));
+    let waits = [resolver, holder]
+        .into_iter()
+        .flatten()
+        .any(|party| gone.contains(party));
+    resolution.outcome == (Outcome::Closed { cause }) && involved && !waits
+}
+
+/// The spaces among the resolvers and holders of `threads` that were
+/// removed and not restored: each has a removal record and no live record.
+/// A space on another machine has neither here.
+fn gone_parties(db: &Connection, threads: &[Thread]) -> Result<HashSet<SpaceId>> {
+    let parties = (threads.iter()).flat_map(|thread| {
+        let resolver = thread
+            .resolution
+            .as_ref()
+            .and_then(|resolution| resolution.by_space.as_ref());
+        resolver
+            .into_iter()
+            .chain(thread.holder.space().map(|holder| &holder.id))
+    });
+    let mut gone = HashSet::new();
+    for party in parties {
+        if !gone.contains(party) && removed(db, party)? {
+            gone.insert(party.clone());
+        }
+    }
+    Ok(gone)
+}
+
+/// Whether the space `id` was removed and not restored.
+fn removed(db: &Connection, id: &SpaceId) -> Result<bool> {
+    shoal_store::exists(
+        db,
+        "SELECT 1 FROM removed_spaces WHERE space_id=?1
+            AND NOT EXISTS (SELECT 1 FROM spaces WHERE id=?1)",
+        [id],
     )
 }
+
+#[cfg(test)]
+mod tests;

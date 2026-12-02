@@ -1,5 +1,6 @@
 //! The rows of threads and their posts.
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
@@ -15,6 +16,7 @@ use shoal_protocol::{
 };
 
 use super::journal::{self, Posted, Subject};
+use super::stored::{self, StoredThread, ThreadRecord};
 use super::{outcomes, post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
@@ -30,33 +32,39 @@ pub(super) const OPEN: &str = "t.outcome IS NULL";
 const NUMBERED: &str = "n.space_number IS NOT NULL";
 
 const THREADS: &str = "SELECT t.id,n.space_number,n.number,t.space_id,
-        COALESCE(s.name,t.space_id) AS space,t.kind,t.name,t.created_at,t.opener,t.holder_id,
-        COALESCE(h.name,t.holder_name) AS holder_name,
-        COALESCE(h.number,t.holder_number) AS holder_number,t.opener_id,
-        COALESCE(o.name,t.opener_name) AS opener_name,
-        COALESCE(o.number,t.opener_number) AS opener_number,t.outcome,t.cause,t.outcome_details,
-        t.resolved_by,t.resolver_id,
-        t.resolved_at,t.severity,t.review_id,t.held,EXISTS (SELECT 1 FROM space_current_thread c
+        COALESCE(s.name,t.space_id) AS space,t.opener,t.holder_id,h.name AS holder_name,
+        h.number AS holder_number,t.opener_id,o.name AS opener_name,o.number AS opener_number,
+        t.outcome,t.outcome_details,t.resolved_by,t.resolved_at,t.severity,t.review_id,t.held,
+        t.record,EXISTS (SELECT 1 FROM space_current_thread c
             WHERE c.thread_id=t.id AND c.space_id=t.holder_id) AS working
     FROM thread_states t JOIN threads n ON n.id=t.id LEFT JOIN spaces s ON s.id=t.space_id
         LEFT JOIN spaces h ON h.id=t.holder_id
         LEFT JOIN spaces o ON o.id=t.opener_id";
 
 fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
+    let stored = row.get::<_, Json<ThreadRecord>>("record")?.into_inner();
     let holder = match row.get::<_, SpaceId>("holder_id")?.unless_root() {
         None => Holder::User,
         Some(id) => Holder::Space(ThreadSpace {
             id,
-            name: row.get("holder_name")?,
-            number: row.get("holder_number")?,
+            name: row
+                .get::<_, Option<_>>("holder_name")?
+                .or(stored.holder_name),
+            number: row
+                .get::<_, Option<_>>("holder_number")?
+                .or(stored.holder_number),
         }),
     };
     let opener_space = match party(row, "opener_id")? {
         None => None,
         Some(id) => Some(ThreadSpace {
             id,
-            name: row.get("opener_name")?,
-            number: row.get("opener_number")?,
+            name: row
+                .get::<_, Option<_>>("opener_name")?
+                .or(stored.opener_name),
+            number: row
+                .get::<_, Option<_>>("opener_number")?
+                .or(stored.opener_number),
         }),
     };
     let resolution = match super::outcomes::read(row)? {
@@ -64,7 +72,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         Some(outcome) => Some(Resolution {
             outcome,
             by: row.get("resolved_by")?,
-            by_space: party(row, "resolver_id")?,
+            by_space: stored.resolver_id.and_then(SpaceId::unless_root),
             resolved_at: row.get("resolved_at")?,
         }),
     };
@@ -80,13 +88,13 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         },
         space_id: row.get("space_id")?,
         space: row.get("space")?,
-        kind: row.get("kind")?,
+        kind: stored.kind,
         finding,
-        name: row.get("name")?,
+        name: stored.name,
         opener: row.get("opener")?,
         opener_space,
         holder,
-        created_at: row.get("created_at")?,
+        created_at: stored.created_at,
         posts: Vec::new(),
         resolution,
         working: row.get("working")?,
@@ -433,27 +441,30 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
         params![number.space, number.item],
     )?;
     let id = tx.last_insert_rowid();
+    let stored = StoredThread {
+        kind: new.kind,
+        name: new.name.to_owned(),
+        created_at: UnixTime::now(),
+        holder_name: new.holder.and_then(|holder| holder.name.clone()),
+        holder_number: new.holder.and_then(|holder| holder.number),
+        opener_name: opener.and_then(|opener| opener.name.clone()),
+        opener_number: opener.and_then(|opener| opener.number),
+        resolver_id: None,
+    };
     tx.execute(
-        "INSERT INTO thread_states(id,space_id,kind,name,created_at,opener,holder_id,
-                holder_name,holder_number,severity,review_id,held,opener_id,opener_name,
-                opener_number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        "INSERT INTO thread_states(id,space_id,opener,holder_id,severity,review_id,held,
+                opener_id,record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
             id,
             new.space_id,
-            new.kind,
-            new.name,
-            crate::time::UnixTime::now(),
             new.opener.sender(),
             SpaceId::or_root(new.holder.map(|holder| &holder.id)),
-            new.holder.and_then(|holder| holder.name.as_ref()),
-            new.holder.and_then(|holder| holder.number),
             new.finding.and_then(|finding| finding.severity),
             new.finding.and_then(|finding| finding.review),
             new.held,
             party_id(new.opener.sender(), opener.map(|opener| &opener.id)),
-            opener.and_then(|opener| opener.name.as_ref()),
-            opener.and_then(|opener| opener.number)
+            Json::<ThreadRecord>::new(stored)
         ],
     )?;
     if let Some(holder) = new.holder {
@@ -475,7 +486,7 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
 fn subject(db: &Connection, id: i64) -> Result<Option<(Subject, bool)>> {
     Ok(db
         .query_row(
-            "SELECT t.space_id,n.space_number,n.number,t.name,t.held
+            "SELECT t.space_id,n.space_number,n.number,t.record,t.held
                 FROM thread_states t JOIN threads n ON n.id=t.id WHERE t.id=?1",
             [id],
             |row| {
@@ -490,7 +501,7 @@ fn subject(db: &Connection, id: i64) -> Result<Option<(Subject, bool)>> {
                 let subject = Subject {
                     space_id: row.get(0)?,
                     number,
-                    name: row.get(3)?,
+                    name: row.get::<_, Json<ThreadRecord>>(3)?.into_inner().name,
                 };
                 Ok((subject, row.get(4)?))
             },
@@ -613,13 +624,15 @@ pub fn renumber_alert(tx: &Write<'_>, from: i64, to: i64) -> Result<()> {
 
 /// Give the thread `id` to `holder`, none for the user.
 pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) -> Result<()> {
+    let mut stored = stored::read(tx, id)?;
+    stored.holder_name = holder.and_then(|holder| holder.name.clone());
+    stored.holder_number = holder.and_then(|holder| holder.number);
     tx.execute(
-        "UPDATE thread_states SET holder_id=?2,holder_name=?3,holder_number=?4 WHERE id=?1",
+        "UPDATE thread_states SET holder_id=?2,record=?3 WHERE id=?1",
         params![
             id,
             SpaceId::or_root(holder.map(|holder| &holder.id)),
-            holder.and_then(|holder| holder.name.as_ref()),
-            holder.and_then(|holder| holder.number)
+            Json::<ThreadRecord>::new(stored)
         ],
     )?;
     if let Some(holder) = holder {
@@ -635,21 +648,24 @@ pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) 
         Some(_) => Sender::Space,
         None => Sender::User,
     };
+    let mut stored = stored::read(tx, id)?;
+    stored.opener_name = opener.and_then(|opener| opener.name.clone());
+    stored.opener_number = opener.and_then(|opener| opener.number);
     tx.execute(
-        "UPDATE thread_states SET opener=?2,opener_id=?3,opener_name=?4,opener_number=?5 WHERE id=?1",
+        "UPDATE thread_states SET opener=?2,opener_id=?3,record=?4 WHERE id=?1",
         params![
             id,
             sender,
             SpaceId::or_root(opener.map(|opener| &opener.id)),
-            opener.and_then(|opener| opener.name.as_ref()),
-            opener.and_then(|opener| opener.number)
+            Json::<ThreadRecord>::new(stored)
         ],
     )?;
     Ok(())
 }
 
-/// The ID `resolver_id` records for `resolution`: the space it names, as
-/// for a closing of Shoal's, else space 0's for the user.
+/// The ID a thread's record keeps as its resolver for `resolution`: the
+/// space it names, as for a closing of Shoal's, else space 0's for the
+/// user.
 fn resolver_id(resolution: &Resolution) -> Option<SpaceId> {
     match &resolution.by_space {
         Some(space) => Some(space.clone()),
@@ -671,26 +687,27 @@ pub(super) fn set_resolution(
     id: i64,
     resolution: Option<&Resolution>,
 ) -> Result<()> {
-    let (outcome, cause, details) = match resolution {
+    let (outcome, details) = match resolution {
         Some(resolution) => {
-            let (kind, cause, details) = super::outcomes::columns(&resolution.outcome);
-            (Some(kind), cause, details)
+            let (kind, details) = super::outcomes::columns(&resolution.outcome);
+            (Some(kind), details)
         }
-        None => (None, None, None),
+        None => (None, None),
     };
     let before = outcome_of(tx, id)?;
+    let mut stored = stored::read(tx, id)?;
+    stored.resolver_id = resolution.and_then(resolver_id);
     tx.execute(
-        "UPDATE thread_states SET outcome=?2,cause=?3,outcome_details=?4,resolved_by=?5,resolver_id=?6,
-                resolved_at=?7
+        "UPDATE thread_states SET outcome=?2,outcome_details=?3,resolved_by=?4,resolved_at=?5,
+                record=?6
             WHERE id=?1",
         params![
             id,
             outcome,
-            cause,
             details,
             resolution.map(|resolution| resolution.by),
-            resolution.and_then(resolver_id),
-            resolution.map(|resolution| resolution.resolved_at)
+            resolution.map(|resolution| resolution.resolved_at),
+            Json::<ThreadRecord>::new(stored)
         ],
     )?;
     let after = resolution.map(|resolution| &resolution.outcome);
@@ -706,7 +723,7 @@ pub(super) fn set_resolution(
 fn outcome_of(db: &Connection, id: i64) -> Result<Option<Outcome>> {
     Ok(db
         .query_row(
-            "SELECT outcome,cause,outcome_details FROM thread_states WHERE id=?1",
+            "SELECT outcome,outcome_details FROM thread_states WHERE id=?1",
             [id],
             outcomes::read,
         )

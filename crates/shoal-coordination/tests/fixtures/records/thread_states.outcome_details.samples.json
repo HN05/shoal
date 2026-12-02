@@ -11,5 +11,11 @@
       "number": "3.2",
       "space_number": 3
     }
+  },
+  {
+    "cause": "completion"
+  },
+  {
+    "cause": "removal"
   }
 ]

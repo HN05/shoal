@@ -1,5 +1,12 @@
 {
   "$defs": {
+    "CloseCause": {
+      "enum": [
+        "completion",
+        "removal"
+      ],
+      "type": "string"
+    },
     "ItemNumber": {
       "properties": {
         "item": {
@@ -30,6 +37,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "cause": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CloseCause"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "issue": {
       "type": [
         "string",

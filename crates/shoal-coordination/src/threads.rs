@@ -36,6 +36,7 @@ mod reading;
 pub(crate) mod rechecks;
 mod records;
 mod resolving;
+mod stored;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};

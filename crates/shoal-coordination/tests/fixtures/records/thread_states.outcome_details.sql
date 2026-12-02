@@ -7,3 +7,7 @@ INSERT INTO thread_states(id,space_id,space_number,number,kind,name,created_at,o
     VALUES (2,'work',3,2,'review','Finding',1,'shoal','work','deferred','{"issue":"#12"}','space',2);
 INSERT INTO thread_states(id,space_id,space_number,number,kind,name,created_at,opener,holder_id,outcome,outcome_details,resolved_by,resolved_at)
     VALUES (3,'work',3,3,'review','Finding',1,'shoal','work','duplicate','{"of":{"item":2,"number":"3.2","space_number":3}}','space',2);
+INSERT INTO threads(id,space_number,number) VALUES (4,3,4), (5,3,5);
+INSERT INTO thread_states(id,space_id,space_number,number,kind,name,created_at,opener,holder_id,outcome,cause,resolved_by,resolved_at)
+    VALUES (4,'work',3,4,'question','Which?',1,'space','work','closed','completion','shoal',2),
+        (5,'work',3,5,'question','Which?',1,'space','work','closed','removal','shoal',2);

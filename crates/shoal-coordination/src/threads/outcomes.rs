@@ -1,5 +1,5 @@
-//! How a thread's row holds its outcome: the kind and the cause of a
-//! closing in columns, which queries read, and the rest as JSON.
+//! How a thread's row holds its outcome: the kind in a column, which
+//! queries read, and the rest as JSON.
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,14 +9,14 @@ use shoal_store::records::Json;
 use crate::item_numbers::ItemNumber;
 
 shoal_store::stored_record! {
-    /// What a thread's outcome says beside its kind and cause.
+    /// What a thread's outcome says beside its kind.
     pub DetailsRecord(Details) in thread_states.outcome_details;
     schema = crate::SCHEMA;
     samples = tests::details();
 }
 
-/// What an outcome says beside its kind and cause, which the
-/// `outcome_details` column holds.
+/// What an outcome says beside its kind, which the `outcome_details`
+/// column holds.
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Details {
@@ -26,6 +26,9 @@ pub struct Details {
     issue: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     of: Option<ItemNumber>,
+    /// Why Shoal closed the thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cause: Option<CloseCause>,
 }
 
 impl Details {
@@ -35,19 +38,17 @@ impl Details {
             Self {
                 reason: None,
                 issue: None,
-                of: None
+                of: None,
+                cause: None
             }
         )
     }
 }
 
-/// The columns of `outcome`: its kind, the cause of a closing, and what
-/// else it says as JSON, none when it says nothing else.
-pub(super) fn columns(
-    outcome: &Outcome,
-) -> (OutcomeKind, Option<CloseCause>, Option<Json<DetailsRecord>>) {
+/// The columns of `outcome`: its kind and what else it says as JSON, none
+/// when it says nothing else.
+pub(super) fn columns(outcome: &Outcome) -> (OutcomeKind, Option<Json<DetailsRecord>>) {
     let mut details = Details::default();
-    let mut cause = None;
     match outcome.clone() {
         Outcome::Answered | Outcome::Done | Outcome::Fixed => {}
         Outcome::FalsePositive { reason } | Outcome::WontFix { reason } => {
@@ -56,20 +57,21 @@ pub(super) fn columns(
         Outcome::Withdrawn { reason } => details.reason = reason,
         Outcome::Deferred { issue } => details.issue = Some(issue),
         Outcome::Duplicate { of } => details.of = Some(of),
-        Outcome::Closed { cause: closed } => cause = Some(closed),
+        Outcome::Closed { cause } => details.cause = Some(cause),
     }
     let details = (!details.is_empty()).then(|| Json::new(details));
-    (outcome.kind(), cause, details)
+    (outcome.kind(), details)
 }
 
-/// The outcome of the kind `kind` that `cause` and `details` complete,
-/// refused when they hold what the kind does not take or lack what it does.
-fn outcome(
-    kind: OutcomeKind,
-    cause: Option<CloseCause>,
-    details: Option<Details>,
-) -> Result<Outcome> {
-    let Details { reason, issue, of } = details.unwrap_or_default();
+/// The outcome of the kind `kind` that `details` complete, refused when
+/// they hold what the kind does not take or lack what it does.
+fn outcome(kind: OutcomeKind, details: Option<Details>) -> Result<Outcome> {
+    let Details {
+        reason,
+        issue,
+        of,
+        cause,
+    } = details.unwrap_or_default();
     Ok(match (kind, cause, reason, issue, of) {
         (OutcomeKind::Answered, None, None, None, None) => Outcome::Answered,
         (OutcomeKind::Done, None, None, None, None) => Outcome::Done,
@@ -92,7 +94,7 @@ pub(super) fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Outcome>>
         return Ok(None);
     };
     let details = row.get::<_, Option<Json<DetailsRecord>>>("outcome_details")?;
-    outcome(kind, row.get("cause")?, details.map(Json::into_inner))
+    outcome(kind, details.map(Json::into_inner))
         .map(Some)
         .map_err(|error| {
             let index = row.as_ref().column_index("outcome").unwrap_or_default();

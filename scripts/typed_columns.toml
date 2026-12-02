@@ -70,17 +70,6 @@ thread_posts = [
     "sender_number",
     "text",
 ]
-thread_states = [
-    "cause",
-    "created_at",
-    "holder_name",
-    "holder_number",
-    "kind",
-    "name",
-    "opener_name",
-    "opener_number",
-    "resolver_id",
-]
 trigger_issues = ["held_until", "unowned_since"]
 trigger_keys = ["expires_at"]
 trigger_runs = ["at", "issue", "queue_entry", "reason", "space_id"]

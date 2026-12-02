@@ -173,7 +173,7 @@ pub fn awaiting_answers(db: &Connection) -> Result<Vec<AwaitedPost>> {
                 JOIN thread_posts p ON p.id=(SELECT id
                     FROM thread_posts WHERE thread_id=t.id AND forwards=0 AND side IS NOT NULL
                         ORDER BY id DESC LIMIT 1)
-                WHERE t.review_id IS NOT NULL AND t.kind='review' AND t.opener='shoal'
+                WHERE t.review_id IS NOT NULL AND t.opener='shoal'
                 AND t.outcome IS NULL AND n.space_number IS NOT NULL AND p.side='holder'
                 ORDER BY t.id",
         )?

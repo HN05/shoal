@@ -18,8 +18,9 @@ async fn a_post_s_files_come_back_in_order_without_those_whose_record_is_gone() 
                 [],
             )?;
             tx.execute(
-                "INSERT INTO thread_states(id,space_id,kind,name,created_at,opener,holder_id)
-                    VALUES (1,'work','question','Which?',1,'space','00000000-0000-0000-0000-000000000000')",
+                "INSERT INTO thread_states(id,space_id,opener,holder_id,record)
+                    VALUES (1,'work','space','00000000-0000-0000-0000-000000000000',
+                        '{\"kind\":\"question\",\"name\":\"Which?\",\"created_at\":1}')",
                 [],
             )?;
             tx.execute(

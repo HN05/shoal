@@ -119,9 +119,9 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                 [],
             )?;
             db.execute(
-                "INSERT INTO thread_states(id,space_id,kind,name,created_at,opener,opener_id,
-                        holder_id)
-                    VALUES (1,?1,'question','Which?',1,'space',?1,?2)",
+                "INSERT INTO thread_states(id,space_id,opener,opener_id,holder_id,record)
+                    VALUES (1,?1,'space',?1,?2,
+                        '{\"kind\":\"question\",\"name\":\"Which?\",\"created_at\":1}')",
                 params![asking, stacked],
             )?;
             db.execute(
