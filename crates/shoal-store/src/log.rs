@@ -13,6 +13,7 @@ use crate::Write;
 
 mod bodies;
 pub(crate) mod dictionaries;
+mod json;
 
 /// What an entry records.
 pub enum Change<'a, T> {
@@ -121,6 +122,11 @@ pub struct Body(Vec<u8>);
 impl Body {
     pub fn decode<T: DeserializeOwned>(&self) -> Result<T> {
         rmp_serde::from_slice(&self.0).context("decode a change log entry's body")
+    }
+
+    /// The body as JSON, whatever type wrote it, for people to read.
+    pub fn json(&self) -> Result<serde_json::Value> {
+        self.decode::<json::Json>().map(|json| json.0)
     }
 }
 

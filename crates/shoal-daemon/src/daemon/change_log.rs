@@ -31,9 +31,7 @@ impl Manager {
 /// `read` as the protocol carries it, its body decoded as JSON.
 fn entry(read: log::Entry) -> Result<Entry> {
     let header = read.header;
-    let body = (read.body)
-        .map(|body| body.decode::<serde_json::Value>())
-        .transpose()?;
+    let body = read.body.map(|body| body.json()).transpose()?;
     Ok(Entry {
         sequence: header.sequence,
         at: header.at,

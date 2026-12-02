@@ -328,3 +328,26 @@ fn a_write_refuses_a_body_larger_than_a_read_accepts() {
     let refused = bodies::ensure_storable(bodies::LARGEST + 1).unwrap_err();
     assert!(refused.to_string().contains("larger than"), "{refused:#}");
 }
+
+#[test]
+fn a_body_reads_as_json_with_its_bytes_as_numbers() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    let value = (record(1), Noise(vec![0, 7, 255]));
+    let tx = test_support::write(&mut db)?;
+    let entry = NewEntry {
+        at: at(1),
+        space: None,
+        thread: None,
+        change: Change::Journal(&value),
+    };
+    append(&tx, &entry)?;
+    tx.commit()?;
+
+    let body = entries(&db, &after(0))?.remove(0).body.unwrap();
+    let expected = serde_json::json!([
+        {"name": "worker", "lines": ["line 0 of the worker's record"]},
+        [0, 7, 255]
+    ]);
+    assert_eq!(body.json()?, expected);
+    Ok(())
+}
