@@ -614,8 +614,9 @@ const HANDED_OVER: &[HandedOver] = &[
             "waiting_preparations",
         ],
     },
-    // Made by core's migrations up to 388, space_turns up to 392 and
-    // execution_registrations up to 393.
+    // Made by core's migrations up to 388, and space_turns,
+    // execution_registrations, owned_places and failed_launches up to the
+    // migrations that keep their values in records.
     HandedOver {
         to: "agents",
         tables: &[
@@ -628,8 +629,10 @@ const HANDED_OVER: &[HandedOver] = &[
             "execution_subagents",
             "execution_unretried_turns",
             "execution_upstream_resets",
+            "failed_launches",
             "machine_caffeine",
             "machine_pause",
+            "owned_places",
             "place_watcher_env",
             "place_watchers",
             "reply_times",

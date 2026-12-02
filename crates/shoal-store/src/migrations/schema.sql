@@ -590,14 +590,6 @@ CREATE TABLE "executions" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "owned_places" (
-    origin_host TEXT NOT NULL,
-    server TEXT NOT NULL,
-    origin_place TEXT NOT NULL,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY (origin_host, server, origin_place)
-);
-
 CREATE TABLE "agent_queue" (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT NOT NULL UNIQUE,
@@ -631,19 +623,6 @@ CREATE TABLE "agent_queue" (
         DEFERRABLE INITIALLY DEFERRED,
     FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "failed_launches" (
-    id TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    plan TEXT NOT NULL CHECK (json_valid(plan)),
-    env TEXT NOT NULL CHECK (json_valid(env)),
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    source TEXT CHECK (json_valid(source)),
-    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;

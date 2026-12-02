@@ -305,6 +305,7 @@ pub fn owned(db: &Connection, space: Option<&SpaceId>) -> Result<Vec<(SpaceId, O
 shoal_store::stored_record! {
     /// A place Shoal created, with the space it belongs to.
     pub OwnedRecord(StoredOwned) in owned_places.record;
+    schema = crate::SCHEMA;
     samples = tests::owned();
 }
 

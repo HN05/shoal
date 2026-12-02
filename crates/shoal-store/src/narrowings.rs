@@ -11,7 +11,7 @@ use crate::records::Json;
 crate::stored_record! {
     /// A `--permission` narrowing, by key.
     pub NarrowingRecord(BTreeMap<String, String>) in spaces.narrowing,
-        agent_queue.narrowing, failed_launches.narrowing;
+        agent_queue.narrowing;
     samples = tests::narrowings();
 }
 

@@ -21,27 +21,82 @@ use crate::protocol::operations::{LaunchIssue, QueuedLaunch};
 shoal_store::stored_record! {
     /// The start a launch plans, as its row keeps it beside the columns the
     /// queue reads.
-    pub PlanRecord(StoredStart) in agent_queue.plan, failed_launches.plan;
+    pub PlanRecord(StoredStart) in agent_queue.plan;
+    samples = tests::plans();
+}
+
+shoal_store::stored_record! {
+    /// The start a failed launch planned.
+    pub FailedPlan(StoredStart) in failed_launches.plan;
+    schema = crate::SCHEMA;
     samples = tests::plans();
 }
 
 shoal_store::stored_record! {
     /// The labels of the issue a launch works on.
-    pub IssueLabels(Vec<String>) in agent_queue.issue_labels, failed_launches.issue_labels;
-    samples = vec![vec!["bug".into(), "area/daemon".into()], Vec::new()];
+    pub IssueLabels(Vec<String>) in agent_queue.issue_labels;
+    samples = issue_labels();
+}
+
+shoal_store::stored_record! {
+    /// The labels of the issue a failed launch works on.
+    pub FailedIssueLabels(Vec<String>) in failed_launches.issue_labels;
+    schema = crate::SCHEMA;
+    samples = issue_labels();
+}
+
+/// Labels as a launch keeps them, which take every part of their shape.
+#[cfg(test)]
+fn issue_labels() -> Vec<Vec<String>> {
+    vec![vec!["bug".into(), "area/daemon".into()], Vec::new()]
 }
 
 shoal_store::stored_record! {
     /// The variables a launch's caller ran with, which its agent starts
     /// with.
-    pub LaunchEnv(BTreeMap<String, String>) in agent_queue.env, failed_launches.env;
-    samples = vec![[("TERM".to_owned(), "xterm".to_owned())].into(), BTreeMap::new()];
+    pub LaunchEnv(BTreeMap<String, String>) in agent_queue.env;
+    samples = environments();
+}
+
+shoal_store::stored_record! {
+    /// The variables a failed launch's caller ran with.
+    pub FailedEnv(BTreeMap<String, String>) in failed_launches.env;
+    schema = crate::SCHEMA;
+    samples = environments();
+}
+
+/// Environments as a launch keeps them, which take every part of their
+/// shape.
+#[cfg(test)]
+fn environments() -> Vec<BTreeMap<String, String>> {
+    vec![
+        [("TERM".to_owned(), "xterm".to_owned())].into(),
+        BTreeMap::new(),
+    ]
 }
 
 shoal_store::stored_record! {
     /// What made a launch.
-    pub SourceRecord(StoredSource) in agent_queue.source, failed_launches.source;
-    samples = vec![StoredSource::Manual, StoredSource::Trigger { name: "nightly".into() }];
+    pub SourceRecord(StoredSource) in agent_queue.source;
+    samples = sources();
+}
+
+shoal_store::stored_record! {
+    /// What made a failed launch.
+    pub FailedSource(StoredSource) in failed_launches.source;
+    schema = crate::SCHEMA;
+    samples = sources();
+}
+
+/// Sources as a launch keeps them, which take every part of their shape.
+#[cfg(test)]
+fn sources() -> Vec<StoredSource> {
+    vec![
+        StoredSource::Manual,
+        StoredSource::Trigger {
+            name: "nightly".into(),
+        },
+    ]
 }
 
 /// What a launch's row keeps of the start it plans: its columns, and the

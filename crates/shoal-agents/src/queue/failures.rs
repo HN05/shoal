@@ -128,6 +128,7 @@ pub fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
 shoal_store::stored_record! {
     /// What a failed launch keeps beside the columns of the start it plans.
     pub FailureRecord(StoredFailure) in failed_launches.record;
+    schema = crate::SCHEMA;
     samples = vec![
         StoredFailure {
             name: "fix-login".into(),
@@ -150,6 +151,13 @@ shoal_store::stored_record! {
             failed_at: UnixTime::from_seconds(1_795_721_040),
         },
     ];
+}
+
+shoal_store::stored_record! {
+    /// The permissions a failed launch was given, by key.
+    pub FailedNarrowing(std::collections::BTreeMap<String, String>) in failed_launches.narrowing;
+    schema = crate::SCHEMA;
+    samples = vec![[("merge".to_owned(), "gate".to_owned()), ("push".to_owned(), "propose".to_owned())].into()];
 }
 
 /// What a failed launch's row keeps in its record.
