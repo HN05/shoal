@@ -31,6 +31,7 @@ shoal-agents = [
     "space_turns",
     "space_wake_timers",
     "started_launches",
+    "turn_retries",
 ]
 shoal-apps = [
     "app_entries",

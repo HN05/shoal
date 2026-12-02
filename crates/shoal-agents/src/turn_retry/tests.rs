@@ -789,6 +789,8 @@ fn a_retry_held_past_a_reset_keeps_the_later_times() {
     let at = UnixTime::from_seconds;
     let reset = at(1_000);
     let early = StoredRetry {
+        failure: TurnFailure::RateLimited,
+        attempt: 1,
         due_at: at(900),
         resets_at: None,
     };
@@ -798,6 +800,8 @@ fn a_retry_held_past_a_reset_keeps_the_later_times() {
         (reset + RESET_MARGIN, Some(reset))
     );
     let later = StoredRetry {
+        failure: TurnFailure::RateLimited,
+        attempt: 1,
         due_at: at(5_000),
         resets_at: Some(at(2_000)),
     };

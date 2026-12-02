@@ -1,0 +1,23 @@
+[
+  {
+    "attempt": 2,
+    "due_at": 1795721037,
+    "failure": "rate_limited",
+    "resets_at": 1795720977
+  },
+  {
+    "attempt": 1,
+    "due_at": 1795721037,
+    "failure": "overloaded"
+  },
+  {
+    "attempt": 1,
+    "due_at": 1795721037,
+    "failure": "server_error"
+  },
+  {
+    "attempt": 1,
+    "due_at": 1795721037,
+    "failure": "other"
+  }
+]

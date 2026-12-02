@@ -1,5 +1,14 @@
 {
   "$defs": {
+    "TurnFailure": {
+      "enum": [
+        "rate_limited",
+        "overloaded",
+        "server_error",
+        "other"
+      ],
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -7,8 +16,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "attempt": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
     "due_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "failure": {
+      "$ref": "#/$defs/TurnFailure"
     },
     "resets_at": {
       "anyOf": [
@@ -22,6 +39,8 @@
     }
   },
   "required": [
+    "failure",
+    "attempt",
     "due_at"
   ],
   "title": "StoredRetry",

@@ -61,6 +61,11 @@ CREATE TABLE "failed_launches" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE turn_retries (
+    space_id TEXT PRIMARY KEY REFERENCES space_turn_retries(space_id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE TABLE saved_agents (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     execution_id TEXT NOT NULL,

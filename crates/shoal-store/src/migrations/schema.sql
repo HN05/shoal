@@ -473,17 +473,6 @@ CREATE TABLE log (
     CHECK(dictionary IS NULL OR compressed = 1)
 );
 
-CREATE TABLE "space_turn_retries" (
-    space_id TEXT PRIMARY KEY,
-    execution_id TEXT NOT NULL,
-    failure TEXT NOT NULL CHECK(failure IN ('rate_limited','overloaded','server_error')),
-    attempt INTEGER NOT NULL CHECK(attempt > 0),
-    delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_agent_state" (
     space_id TEXT PRIMARY KEY,
     state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
@@ -565,6 +554,14 @@ CREATE TABLE ci_jobs (
     id TEXT PRIMARY KEY,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     workspace_id TEXT NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE
+);
+
+CREATE TABLE "space_turn_retries" (
+    space_id TEXT PRIMARY KEY,
+    execution_id TEXT NOT NULL,
+    delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
@@ -657,8 +654,6 @@ CREATE INDEX log_by_space ON log(space, sequence);
 
 CREATE INDEX log_by_age ON log(class, at);
 
-CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
-
 CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
 CREATE INDEX executions_space ON executions(space_id);
@@ -671,6 +666,8 @@ CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
+
+CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

@@ -25,13 +25,16 @@ use crate::{
     daemon::{Daemon, Records},
     log, messages,
     model::Space,
-    state::{AgentState, QueueKind, TurnFailure},
+    state::{AgentState, TurnFailure},
     time::UnixTime,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
 pub mod held_wakes;
+pub mod store;
 pub mod unretried;
+
+use self::store::StoredRetry;
 
 shoal_store::stored_record! {
     /// When the upstream of an execution's proxy accepts requests again.
@@ -66,21 +69,12 @@ const MAX_STATED_RESET: Duration = Duration::from_secs(8 * 24 * 60 * 60);
 const IDLE_RECHECK: Duration = Duration::from_secs(60 * 60);
 
 pub fn get(db: &Connection, space_id: &SpaceId) -> Result<Option<TurnRetry>> {
-    Ok(db
-        .query_row(
-            "SELECT failure,attempt,record,delivered FROM space_turn_retries
-             WHERE space_id=?1",
-            [space_id],
-            |row| {
-                Ok(TurnRetry {
-                    failure: row.get(0)?,
-                    attempt: row.get(1)?,
-                    due_at: row.get::<_, Json<RetryRecord>>(2)?.into_inner().due_at,
-                    delivered: row.get(3)?,
-                })
-            },
-        )
-        .optional()?)
+    Ok(store::get(db, space_id)?.map(|recorded| TurnRetry {
+        failure: recorded.retry.failure,
+        attempt: recorded.retry.attempt,
+        due_at: recorded.retry.due_at,
+        delivered: recorded.delivered,
+    }))
 }
 
 /// Follow a reported turn state: a new turn cancels a retry not delivered
@@ -91,11 +85,7 @@ pub(crate) fn follow_state(db: &Write<'_>, space_id: &SpaceId, state: AgentState
         AgentState::Idle => true,
         AgentState::Waiting => return Ok(()),
     };
-    db.execute(
-        "DELETE FROM space_turn_retries WHERE space_id=?1 AND delivered=?2",
-        params![space_id, delivered],
-    )?;
-    Ok(())
+    store::delete(db, space_id, Some(delivered))
 }
 
 /// The wait before `attempt` for `failure`, spread by `spread` in `[0, 1)`.
@@ -134,14 +124,13 @@ fn record_failure(
     let previous = previous_attempt(tx, space_id)?;
     let (attempt, due_at) = next_attempt(previous, execution, failed.failure, now, spread);
     let due_at = reset.map_or(due_at, |reset| due_at.max(reset + RESET_MARGIN));
-    let retry = Retry {
+    let retry = StoredRetry {
         failure: failed.failure,
         attempt,
         due_at,
         resets_at: reset,
     };
-    save_retry(tx, space_id, execution, &retry)?;
-    Ok(())
+    store::put(tx, space_id, execution, retry)
 }
 
 /// When the upstream refuses requests of `execution` until, as far as
@@ -177,19 +166,9 @@ fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>
             Json::<ResetRecord>::new(StoredReset { resets_at: reset })
         ],
     )?;
-    let pending: Vec<(SpaceId, StoredRetry)> = tx
-        .prepare(
-            "SELECT space_id,record FROM space_turn_retries WHERE execution_id=?1 AND delivered=0",
-        )?
-        .query_map([execution], |row| {
-            Ok((
-                row.get(0)?,
-                row.get::<_, Json<RetryRecord>>(1)?.into_inner(),
-            ))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    for (space_id, retry) in &pending {
-        put_record(tx, space_id, retry.held_past(reset))?;
+    let pending = store::pending(tx, Some(execution))?;
+    for recorded in &pending {
+        store::set(tx, &recorded.space, recorded.retry.held_past(reset))?;
     }
     Ok(!pending.is_empty())
 }
@@ -227,22 +206,13 @@ struct PreviousAttempt {
 
 /// Decode the space's most recent attempt, when one is recorded.
 fn previous_attempt(db: &Connection, space_id: &SpaceId) -> Result<Option<PreviousAttempt>> {
-    Ok(db
-        .query_row(
-            "SELECT execution_id,failure,attempt,record,delivered FROM space_turn_retries
-             WHERE space_id=?1",
-            [space_id],
-            |row| {
-                Ok(PreviousAttempt {
-                    execution: row.get(0)?,
-                    failure: row.get(1)?,
-                    attempt: row.get(2)?,
-                    due_at: row.get::<_, Json<RetryRecord>>(3)?.into_inner().due_at,
-                    delivered: row.get(4)?,
-                })
-            },
-        )
-        .optional()?)
+    Ok(store::get(db, space_id)?.map(|recorded| PreviousAttempt {
+        execution: recorded.execution,
+        failure: recorded.retry.failure,
+        attempt: recorded.retry.attempt,
+        due_at: recorded.retry.due_at,
+        delivered: recorded.delivered,
+    }))
 }
 
 /// Keep a pending attempt of `execution` or advance a delivered one under
@@ -269,83 +239,9 @@ fn next_attempt(
     }
 }
 
-shoal_store::stored_record! {
-    /// When a space's turn retry is due, and the reset it waits past.
-    pub RetryRecord(StoredRetry) in space_turn_retries.record;
-    samples = vec![
-        StoredRetry {
-            due_at: UnixTime::from_seconds(1_795_721_037),
-            resets_at: Some(UnixTime::from_seconds(1_795_720_977)),
-        },
-        StoredRetry {
-            due_at: UnixTime::from_seconds(1_795_721_037),
-            resets_at: None,
-        },
-    ];
-}
-
-/// What a space's retry row keeps beside its attempt.
-#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
-pub struct StoredRetry {
-    due_at: UnixTime,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    resets_at: Option<UnixTime>,
-}
-
-impl StoredRetry {
-    /// It held past the upstream's `reset`, keeping a later due time and
-    /// reset.
-    fn held_past(self, reset: UnixTime) -> Self {
-        Self {
-            due_at: self.due_at.max(reset + RESET_MARGIN),
-            resets_at: Some(self.resets_at.map_or(reset, |known| known.max(reset))),
-        }
-    }
-}
-
-/// The next attempt of a space's retry, and the reset it waits past
-/// when one is known.
-struct Retry {
-    failure: TurnFailure,
-    attempt: u32,
-    due_at: UnixTime,
-    resets_at: Option<UnixTime>,
-}
-
-/// Persist the next attempt, replacing a previous one for the space.
-fn save_retry(
-    db: &Write<'_>,
-    space_id: &SpaceId,
-    execution: &ExecutionId,
-    retry: &Retry,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_turn_retries(space_id,execution_id,failure,attempt,delivered,record)
-             VALUES (?1,?2,?3,?4,0,?5)
-             ON CONFLICT(space_id) DO UPDATE SET execution_id=excluded.execution_id,
-                 failure=excluded.failure,attempt=excluded.attempt,delivered=0,
-                 record=excluded.record",
-        params![
-            space_id,
-            execution,
-            retry.failure,
-            retry.attempt,
-            Json::<RetryRecord>::new(StoredRetry {
-                due_at: retry.due_at,
-                resets_at: retry.resets_at,
-            })
-        ],
-    )?;
-    Ok(())
-}
-
 /// Drop the space's retry.
 pub fn cancel(db: &Write<'_>, space_id: &SpaceId) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_turn_retries WHERE space_id=?1",
-        [space_id],
-    )?;
-    Ok(())
+    store::delete(db, space_id, None)
 }
 
 /// A due retry, with whether it may be delivered: the reporting execution
@@ -359,47 +255,34 @@ struct Due {
 
 /// The spaces whose retry is due at `now`.
 fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
-    Ok((pending(db)?.into_iter())
-        .filter(|(_, retry)| retry.due_at <= now)
-        .map(|(space_id, _)| space_id)
+    Ok((store::pending(db, None)?.into_iter())
+        .filter(|recorded| recorded.retry.due_at <= now)
+        .map(|recorded| recorded.space)
         .collect())
 }
 
 /// The space's retry when it is still due at `now`.
 fn due(db: &Write<'_>, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>> {
-    let due = db
-        .query_row(
-            "SELECT r.failure,r.attempt,r.record,
-                s.state IS 'idle' AND s.execution_id IS r.execution_id
-                    OR EXISTS (SELECT 1 FROM agent_queue q
-                        WHERE q.kind=?2 AND q.execution_id=r.execution_id)
-             FROM space_turn_retries r
-             LEFT JOIN space_agent_state s ON s.space_id=r.space_id
-             WHERE r.space_id=?1 AND r.delivered=0",
-            params![space_id, QueueKind::Restore],
-            |row| {
-                let due_at = row.get::<_, Json<RetryRecord>>(2)?.into_inner().due_at;
-                let due = Due {
-                    failure: row.get(0)?,
-                    attempt: row.get(1)?,
-                    deliverable: row.get(3)?,
-                };
-                Ok((due_at, due))
-            },
-        )
-        .optional()?;
-    let Some(mut due) = due.and_then(|(due_at, due)| (due_at <= now).then_some(due)) else {
+    let Some(recorded) = store::get(db, space_id)?
+        .filter(|recorded| !recorded.delivered && recorded.retry.due_at <= now)
+    else {
         return Ok(None);
     };
-    due.deliverable &= spaces::work(db, space_id)? == Work::Unfinished;
-    Ok(Some(due))
+    let idle_in_it = crate::turn_state::store::recorded(db, space_id)?.is_some_and(|state| {
+        state.state == AgentState::Idle && state.execution.as_ref() == Some(&recorded.execution)
+    });
+    let restored = crate::queue::store::restore_of(db, &recorded.execution)?.is_some();
+    Ok(Some(Due {
+        failure: recorded.retry.failure,
+        attempt: recorded.retry.attempt,
+        deliverable: (idle_in_it || restored) && spaces::work(db, space_id)? == Work::Unfinished,
+    }))
 }
 
 /// When the next retry not yet delivered is due.
 fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
-    Ok(pending(db)?
-        .into_iter()
-        .map(|(_, retry)| retry.due_at)
+    Ok((store::pending(db, None)?.into_iter())
+        .map(|recorded| recorded.retry.due_at)
         .min())
 }
 
@@ -421,10 +304,7 @@ fn deliver(
         let message = continuation(due.failure, due.attempt);
         let kind = shoal_daemon_base::alerts::AlertKind::TurnRetried;
         messages::queue_shoal_message(tx, records, space_id, kind, &message)?;
-        tx.execute(
-            "UPDATE space_turn_retries SET delivered=1 WHERE space_id=?1",
-            [space_id],
-        )?;
+        store::mark_delivered(tx, space_id)?;
     } else {
         cancel(tx, space_id)?;
     }
@@ -434,47 +314,17 @@ fn deliver(
 /// Hold the space's retry until at least `due_at`, keeping a later
 /// deadline, such as one a reset recorded after the failed delivery.
 fn postpone(db: &Write<'_>, space_id: &SpaceId, due_at: UnixTime) -> Result<()> {
-    if let Some((_, retry)) = pending_of(db, space_id)? {
-        let due_at = retry.due_at.max(due_at);
-        put_record(db, space_id, StoredRetry { due_at, ..retry })?;
+    if let Some(recorded) = store::get(db, space_id)?.filter(|recorded| !recorded.delivered) {
+        let due_at = recorded.retry.due_at.max(due_at);
+        store::set(
+            db,
+            space_id,
+            StoredRetry {
+                due_at,
+                ..recorded.retry
+            },
+        )?;
     }
-    Ok(())
-}
-
-/// The space's retry not delivered yet, with the failure it retries.
-fn pending_of(db: &Connection, space_id: &SpaceId) -> Result<Option<(TurnFailure, StoredRetry)>> {
-    Ok(db
-        .prepare_cached(
-            "SELECT failure,record FROM space_turn_retries WHERE space_id=?1 AND delivered=0",
-        )?
-        .query_row([space_id], |row| {
-            Ok((
-                row.get(0)?,
-                row.get::<_, Json<RetryRecord>>(1)?.into_inner(),
-            ))
-        })
-        .optional()?)
-}
-
-/// Each space's retry not delivered yet.
-fn pending(db: &Connection) -> Result<Vec<(SpaceId, StoredRetry)>> {
-    let mut statement =
-        db.prepare_cached("SELECT space_id,record FROM space_turn_retries WHERE delivered=0")?;
-    let rows = statement.query_map([], |row| {
-        Ok((
-            row.get(0)?,
-            row.get::<_, Json<RetryRecord>>(1)?.into_inner(),
-        ))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Keep `retry` as the space's retry's due time and reset.
-fn put_record(db: &Write<'_>, space_id: &SpaceId, retry: StoredRetry) -> Result<()> {
-    db.execute(
-        "UPDATE space_turn_retries SET record=?2 WHERE space_id=?1",
-        params![space_id, Json::<RetryRecord>::new(retry)],
-    )?;
     Ok(())
 }
 
