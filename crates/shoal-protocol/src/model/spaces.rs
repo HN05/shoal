@@ -307,10 +307,10 @@ impl Spaces {
             .collect()
     }
 
-    /// The spaces among them without a worktree, other than tasks'.
+    /// The chats among them.
     pub fn chats(&self) -> Vec<Space> {
         (self.iter())
-            .filter(|space| space.worktree().is_none() && space.task().is_none())
+            .filter(|space| space.is_chat())
             .cloned()
             .collect()
     }
@@ -322,15 +322,14 @@ impl Spaces {
             .collect()
     }
 
-    /// The spaces among them without a worktree, running or stopped, given
-    /// up.
+    /// The chats among them, running or stopped, given up.
     pub fn into_chats(self) -> Vec<Space> {
         let mut chats = self.0;
-        chats.retain(|space| space.worktree().is_none());
+        chats.retain(Space::is_chat);
         chats
     }
 
-    /// The spaces among them without a worktree whose agent runs, given up.
+    /// The chats among them whose agent runs, given up.
     pub fn into_running_chats(self) -> Vec<Space> {
         let mut chats = self.into_chats();
         chats.retain(|chat| chat.running);

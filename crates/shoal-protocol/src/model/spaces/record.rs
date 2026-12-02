@@ -430,6 +430,11 @@ impl Space {
     pub fn task(&self) -> Option<SpaceTask> {
         self.instead.task
     }
+
+    /// Whether it is a chat: a space with neither a worktree nor a task.
+    pub fn is_chat(&self) -> bool {
+        self.worktree().is_none() && self.task().is_none()
+    }
 }
 
 impl From<Workspace> for Space {

@@ -33,6 +33,16 @@ fn chat(id: &str) -> Space {
 }
 
 #[test]
+fn a_task_space_is_no_chat() {
+    let mut task = chat("seed");
+    task.instead.task = Some(SpaceTask::SeedBuild);
+    let spaces = Spaces(vec![chat("notes"), task, workspace("fix").into()]);
+    let ids = |chats: Vec<Space>| chats.into_iter().map(|chat| chat.id).collect::<Vec<_>>();
+    assert_eq!(ids(spaces.chats()), [SpaceId::from("notes")]);
+    assert_eq!(ids(spaces.into_chats()), [SpaceId::from("notes")]);
+}
+
+#[test]
 fn a_workspace_and_a_chat_read_back_as_spaces_of_their_kind() {
     let workspace = serde_json::to_value(workspace("w1")).unwrap();
     assert_eq!(workspace["kind"], "workspace");
