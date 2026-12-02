@@ -195,6 +195,10 @@ jobs:
       - name: The CLI leaves decisions to the daemon
         run: python3 scripts/check_cli_decisions.py
 
+      # Reads only the Rust sources, so it runs whatever the change affects.
+      - name: Production code keeps no process-global state
+        run: python3 scripts/check_process_globals.py
+
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 
