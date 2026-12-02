@@ -1039,3 +1039,31 @@ async fn a_chat_is_not_given_back_while_another_execution_of_its_workspace_runs(
         workspace.path.display()
     );
 }
+
+#[tokio::test]
+async fn a_chat_being_given_back_is_handed_over_only_once_its_post_setup_hook_ends() {
+    use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
+    let (root, manager) = manager().await;
+    let (workspace, _process, _token, _issued) =
+        converted_awaiting_setup(root.path(), &manager).await;
+    let (_operation, _worker) = record_preparation(&manager, &workspace).await;
+    // Setup readied the workspace after the cancel, and its post-setup hook
+    // still runs.
+    cancelled_as(&manager, &workspace, crate::state::WorkspaceState::Ready).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager
+        .agents
+        .set_agent_state(&*manager, &selector, AgentState::Idle, None, None))
+    .await
+    .unwrap();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
+    assert_eq!(conversion_step(&manager, &workspace.id).await, undoing);
+    assert!(resumed(&manager.paths).is_empty());
+}

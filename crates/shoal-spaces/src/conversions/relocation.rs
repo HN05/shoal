@@ -220,20 +220,18 @@ impl Spaces {
                 if !to.past_setup =>
             {
                 let workspace = self.workspace_by_id(id).await?;
+                let over = self.preparation_over(to.preparation.as_deref()).await;
                 match super::decide::past_setup(workspace.state) {
-                    true => Ok(hand_over(self.hand_over_due(daemon, id, true).await?)),
-                    false => {
-                        let over = self.preparation_over(to.preparation.as_deref()).await;
-                        Ok(over.then_some(Effect::GiveChatBack))
-                    }
+                    true => Ok(hand_over(self.hand_over_due(daemon, id, over).await?)),
+                    false => Ok(over.then_some(Effect::GiveChatBack)),
                 }
             }
             (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
+                // An undo that a cancel recorded may have cut the
+                // preparation's end short, so it waits for that end.
                 let prepared = matches!(
                     state,
-                    ToWorkspaceState::Prepared
-                        | ToWorkspaceState::HandingOver
-                        | ToWorkspaceState::Undoing
+                    ToWorkspaceState::Prepared | ToWorkspaceState::HandingOver
                 );
                 let prepared = prepared || self.preparation_over(preparation.as_deref()).await;
                 Ok(hand_over(self.hand_over_due(daemon, id, prepared).await?))
