@@ -200,11 +200,13 @@ fn connect(path: &Path, syncs: Syncs) -> Result<Connection> {
     db.busy_timeout(Duration::from_secs(5))?;
     db.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
     crate::journal::register(&db)?;
-    // A new database takes incremental auto-vacuum before its first table.
+    // A new database takes incremental auto-vacuum only before WAL writes
+    // its first page. WAL lets the readers run beside this connection.
     db.execute_batch(
         "PRAGMA foreign_keys=ON;
         PRAGMA auto_vacuum=INCREMENTAL;",
     )?;
+    db.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))?;
     if let Syncs::Skipped = syncs {
         db.pragma_update(None, "synchronous", "OFF")?;
     }

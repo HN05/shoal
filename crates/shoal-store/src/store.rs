@@ -1,5 +1,6 @@
-//! The store: the one connection to the state database, which a blocking
-//! worker owns, and the transactions operations run in on it.
+//! The store: the one connection to the state database that writes, which
+//! a blocking worker owns, the read-only connections that read the log
+//! beside it, and the transactions operations run in on them.
 use std::{panic::Location, path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
@@ -11,6 +12,7 @@ use tokio::sync::watch;
 
 #[cfg(test)]
 mod benchmark;
+mod readers;
 mod worker;
 
 /// Whether the store's commits sync to disk, which tests skip.
@@ -23,6 +25,7 @@ pub(crate) enum Syncs {
 #[derive(Clone)]
 pub struct Store {
     worker: Arc<worker::Worker>,
+    readers: Arc<readers::Readers>,
     schemas: Schemas,
 }
 
@@ -39,7 +42,8 @@ impl Store {
 
     pub(crate) async fn open_with(path: PathBuf, schemas: Schemas, syncs: Syncs) -> Result<Self> {
         let store = Self {
-            worker: worker::Worker::start(path, syncs)?,
+            worker: worker::Worker::start(path.clone(), syncs)?,
+            readers: Arc::new(readers::Readers::new(path)),
             schemas,
         };
         // Not `write`: tests migrate plain connections, so the migration
@@ -138,6 +142,22 @@ impl Store {
         })
     }
 
+    /// Run once in a deferred transaction on one of the store's read-only
+    /// connections, for a read of the log. It runs beside the store's
+    /// thread, so history reads neither wait for writes nor hold them up.
+    #[track_caller]
+    pub fn read_log<T: Send + 'static>(
+        &self,
+        operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+    ) -> impl Future<Output = Result<T>> + Send + '_ {
+        let caller = Location::caller();
+        async move {
+            let (result, timing) = self.readers.run(operation).await?;
+            count(caller, timing);
+            result
+        }
+    }
+
     /// Give the pages that deletions freed back to the file system, as the
     /// store's incremental auto-vacuum keeps them for.
     #[track_caller]
@@ -182,6 +202,7 @@ impl Store {
     }
 
     pub async fn shutdown(&self) {
+        self.readers.close();
         self.worker.shutdown().await;
     }
 }

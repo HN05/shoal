@@ -192,10 +192,12 @@ only behaviour some test relies on, one module per interface under the crate's
 The daemon owns the SQLite state, allocation, lifecycle transitions and
 recovery.
 
-SQLite runs on one dedicated blocking thread with one reusable connection. Its
-queue holds 128 operations, and callers wait for space in it. An admitted
-operation runs once, even when its caller disconnects. Shutdown drains the
-queue before it releases daemon ownership.
+SQLite runs in WAL mode. One dedicated blocking thread holds the one reusable
+connection that writes. Its queue holds 128 operations, and callers wait for
+space in it. An admitted operation runs once, even when its caller disconnects.
+Shutdown drains the queue before it releases daemon ownership. Reads of the
+[change log](#change-log) take one of a small pool of read-only connections
+instead, so they run beside the writer rather than wait in its queue.
 
 The connection keeps foreign keys on and a five-second busy timeout. A panic or
 an unfinished transaction discards the connection before the next operation.
