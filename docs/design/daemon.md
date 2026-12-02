@@ -562,7 +562,10 @@ only grow and are never reused, so a reader resumes after the last it read.
   It is kept to be read by space and by age, which the table's indexes serve.
 
 A write appends its entries in its own transaction, so they commit with its
-other changes or not at all.
+other changes or not at all. After a commit that appended entries, the store's
+thread publishes the sequence number of the last one before the operation's
+caller receives its result. A caller that hears a result thus finds its
+entries published. A rolled-back transaction publishes nothing.
 
 #### Encoding
 

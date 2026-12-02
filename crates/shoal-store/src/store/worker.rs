@@ -1,5 +1,6 @@
 //! One connection owned by a blocking thread, behind a bounded queue.
 use super::*;
+use crate::log::Sequence;
 use std::{
     path::Path,
     sync::{Arc, Mutex},
@@ -26,6 +27,8 @@ pub(super) struct Worker {
     sender: Mutex<Option<mpsc::Sender<Job>>>,
     stopped: watch::Receiver<()>,
     pub(super) changed: watch::Sender<()>,
+    /// The sequence number of the log's last committed entry.
+    pub(super) published: watch::Sender<Sequence>,
     #[cfg(test)]
     pub(super) opens: Arc<std::sync::atomic::AtomicU64>,
 }
@@ -57,6 +60,7 @@ impl Worker {
             sender: Mutex::new(Some(sender)),
             stopped,
             changed: watch::channel(()).0,
+            published: watch::channel(Sequence::START).0,
             #[cfg(test)]
             opens: Arc::default(),
         }))
@@ -105,6 +109,7 @@ impl Worker {
     ) -> (Job, oneshot::Receiver<(Result<T>, Timing)>) {
         let (send, receive) = oneshot::channel();
         let changed = self.changed.clone();
+        let published = self.published.clone();
         #[cfg(test)]
         let opens = self.opens.clone();
         let queued = Instant::now();
@@ -115,7 +120,10 @@ impl Worker {
                     connection,
                     path,
                     syncs,
-                    &changed,
+                    Watches {
+                        changed: &changed,
+                        published: &published,
+                    },
                     #[cfg(test)]
                     &opens,
                     operation,
@@ -139,13 +147,19 @@ impl Worker {
     }
 }
 
+/// What an operation's changes publish.
+struct Watches<'a> {
+    changed: &'a watch::Sender<()>,
+    published: &'a watch::Sender<Sequence>,
+}
+
 /// Run one admitted operation on the worker thread, opening the connection when
 /// needed and publishing a change before the caller receives the result.
 fn execute_operation<T>(
     connection: &mut Option<Connection>,
     path: &Path,
     syncs: Syncs,
-    changed: &watch::Sender<()>,
+    watches: Watches<'_>,
     #[cfg(test)] opens: &std::sync::atomic::AtomicU64,
     operation: impl FnOnce(&mut Connection) -> Result<T>,
 ) -> Result<T> {
@@ -161,9 +175,24 @@ fn execute_operation<T>(
     let before = db.total_changes();
     let result = operation(db);
     if db.total_changes() != before {
-        changed.send_replace(());
+        publish_sequence(db, watches.published);
+        watches.changed.send_replace(());
     }
     result
+}
+
+/// Publish the sequence number of the log's last committed entry when it
+/// moved. An unfinished transaction, which the worker discards, publishes
+/// nothing, and neither does a rolled-back one, which leaves it as it was.
+pub(super) fn publish_sequence(db: &Connection, published: &watch::Sender<Sequence>) {
+    if !db.is_autocommit() {
+        return;
+    }
+    // A failed read leaves the last publication, which the next write's
+    // corrects.
+    if let Ok(last) = crate::log::last_sequence(db) {
+        published.send_if_modified(|sequence| std::mem::replace(sequence, last) != last);
+    }
 }
 
 fn connect(path: &Path, syncs: Syncs) -> Result<Connection> {

@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use shoal_protocol::profile::{self, Kind, Source};
 
-use crate::{Schemas, Write};
+use crate::{Schemas, Write, log::Sequence};
 use tokio::sync::watch;
 
 #[cfg(test)]
@@ -51,7 +51,19 @@ impl Store {
             .context("migrate Shoal state database")?;
         (store.write(crate::log::dictionaries::insert_shipped).await)
             .context("insert the change log's dictionaries")?;
+        store.publish_log_end().await?;
         Ok(store)
+    }
+
+    /// Publish the sequence number of the log's last entry, as each commit
+    /// that appends does, for a store that opens without one.
+    async fn publish_log_end(&self) -> Result<()> {
+        let published = self.worker.published.clone();
+        let publish = move |db: &mut Connection| {
+            worker::publish_sequence(db, &published);
+            Ok(())
+        };
+        self.run(publish).await
     }
 
     /// The version of the state this build writes, as
@@ -153,6 +165,13 @@ impl Store {
 
     pub fn watch_changes(&self) -> watch::Receiver<()> {
         self.worker.changed.subscribe()
+    }
+
+    /// The sequence number of the log's last committed entry, which the
+    /// worker publishes after each commit that appends, before the
+    /// committing operation's caller receives its result.
+    pub fn watch_log(&self) -> watch::Receiver<Sequence> {
+        self.worker.published.subscribe()
     }
 
     /// How many waits watch the store's changes now, which tells a test

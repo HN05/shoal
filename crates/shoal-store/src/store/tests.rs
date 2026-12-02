@@ -2,6 +2,7 @@ use rusqlite::Connection;
 use shoal_protocol::state::WorkspaceState;
 
 use super::*;
+use crate::log::Sequence;
 
 #[tokio::test]
 async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
@@ -160,6 +161,70 @@ async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
         .await
         .unwrap();
     assert_eq!(store.read(repositories).await.unwrap(), ["committed"]);
+}
+
+/// Append a journal entry of `text` in `tx`.
+pub(super) fn append_event(tx: &Write<'_>, text: &str) -> Result<Sequence> {
+    let value = text.to_owned();
+    let entry = crate::log::NewEntry {
+        at: shoal_protocol::time::UnixTime::from_seconds(1),
+        space: None,
+        thread: None,
+        change: crate::log::Change::Journal(&value),
+    };
+    crate::log::append(tx, &entry)
+}
+
+#[tokio::test]
+async fn a_write_that_appends_publishes_its_last_entry_before_its_caller_hears() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
+    let log = store.watch_log();
+    assert_eq!(*log.borrow(), Sequence::START);
+
+    let last = store
+        .write(|tx| {
+            append_event(tx, "first")?;
+            append_event(tx, "second")
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(last, Sequence::new(2));
+    assert_eq!(*log.borrow(), last);
+}
+
+#[tokio::test]
+async fn a_rolled_back_write_publishes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
+    let first = (store.write(|tx| append_event(tx, "first")).await).unwrap();
+
+    let refused = store
+        .write(|tx| -> Result<()> {
+            append_event(tx, "dropped")?;
+            anyhow::bail!("refused")
+        })
+        .await;
+
+    assert!(refused.is_err());
+    assert_eq!(*store.watch_log().borrow(), first);
+}
+
+#[tokio::test]
+async fn an_opened_store_publishes_the_end_of_its_log() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.db");
+    let store = Store::open(path.clone(), &[]).await.unwrap();
+    let last = (store.write(|tx| append_event(tx, "kept")).await).unwrap();
+    store.shutdown().await;
+
+    let reopened = Store::open(path, &[]).await.unwrap();
+    assert_eq!(*reopened.watch_log().borrow(), last);
 }
 
 #[tokio::test]
