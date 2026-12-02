@@ -513,7 +513,7 @@ fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<R
 
 /// The name of queue entry `id`, while it is queued or starting.
 fn launch_name(db: &Connection, id: &str) -> Result<Option<String>> {
-    let record = super::store::record::get(db, &id.into())?;
+    let record = super::store::record::get(db, &QueueEntryId::from(id.to_owned()))?;
     Ok(record.map(|record| record.name.to_string()))
 }
 

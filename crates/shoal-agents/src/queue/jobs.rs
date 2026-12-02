@@ -28,7 +28,11 @@ pub struct JobEntry {
 pub fn queue(db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
     let name = SpaceName::derive(&format!("ci-{}-{}", job.job.name, job.job.id), "workspace");
     let columns = JobColumns::of(job);
-    let record = StoredEntry::new(name, "".into(), UnixTime::now());
+    let record = StoredEntry::new(
+        name,
+        crate::agent::Agent::unchecked(String::new()),
+        UnixTime::now(),
+    );
     db.execute(
         "INSERT INTO agent_queue(id,kind,repository_id,state,job,handle,record)
          VALUES (?1,?2,?3,?4,?5,?6,?7)",

@@ -143,7 +143,7 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
             .as_ref()
             .map(|asleep| asleep.wakes_when.clone()),
         ..StoredEntry::new(
-            restore.target.name.as_str().into(),
+            restore.target.name.clone().into(),
             restore.agent.clone(),
             now,
         )
