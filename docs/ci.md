@@ -66,6 +66,10 @@ environment. It names each one's file and line. It skips what
 `scripts/process_globals.toml` lists, and refuses an entry there that matches
 nothing.
 
+It also runs `scripts/check_spec_imports.py`, whatever the change affects. It
+refuses a Quint file or an import that [space states](design/states.md#the-spec)
+rules out, and names each file.
+
 A PR's jobs build, lint and test only when it changes a package or a file
 every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages

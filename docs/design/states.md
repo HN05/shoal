@@ -116,7 +116,8 @@ crate whose Rust types it models, here `shoal-protocol`.
 A spec imports only the specs of its own crate and of the crates its crate
 may depend on, as `scripts/crate_dependencies.toml` lists them. So a change
 can affect only the specs of the packages it can affect, and CI checks only
-those.
+those. CI's `scripts/check_spec_imports.py` refuses any other import, and a
+Quint file outside a crate's `specs/`.
 
 CI's `spec (quint)` job typechecks each spec of the packages a change can
 affect, runs its tests and simulates it against its invariants. A violation
