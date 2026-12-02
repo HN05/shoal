@@ -50,6 +50,7 @@ impl Links {
                 plan.endpoints.len()
             )
         })?;
+        forge.ensure_restarts(&account, &plan.restarts).await?;
         Ok(CiActed {
             url,
             action,

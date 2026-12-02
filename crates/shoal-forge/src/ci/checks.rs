@@ -18,7 +18,7 @@ use shoal_refs::CommitId;
 
 use crate::{
     capability::{self, CapabilityRequests, Supports},
-    ci::{CiCheck, CiSteps, Job, Location, Operation, check_names::select_check},
+    ci::{CiCheck, CiSteps, Endpoint, Job, Location, Operation, check_names::select_check},
     items::item::ItemRequests,
     transport::{
         account::Account,
@@ -65,9 +65,9 @@ pub(crate) trait Checks: Supports {
         _account: &Account,
         _head: &str,
         operation: Operation,
-    ) -> Result<String> {
+    ) -> Result<Endpoint> {
         match operation {
-            Operation::Post(endpoint) => Ok(endpoint),
+            Operation::Post(endpoint) => Ok(Endpoint::post(endpoint)),
             Operation::ForgejoRun { .. } | Operation::RerunForgejoJob { .. } => {
                 anyhow::bail!("not a Forgejo repository")
             }

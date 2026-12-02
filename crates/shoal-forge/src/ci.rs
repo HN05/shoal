@@ -15,7 +15,12 @@ use shoal_refs::CommitId;
 
 use crate::{
     capability::CapabilityRequests,
-    ci::{check_names::select_check, checks::Checks},
+    ci::{
+        check_names::select_check,
+        checks::Checks,
+        run_action::{Rerun, RunActionSteps, ensure_restarted},
+        run_view::RunViewSteps,
+    },
     items::item::ItemRequests,
     transport::{
         account::Account,
@@ -25,7 +30,11 @@ use crate::{
 use shoal_forge_types::{
     ForgeRepo,
     ci::{CiAction, JobState},
-    items::{item::ItemState, link::ItemKind},
+    items::{
+        item::ItemState,
+        link::{ItemKind, LinkKind},
+        reference::ItemRef,
+    },
     numbers::{JobId, PullNumber, RunId, RunNumber},
     raw::HttpMethod,
 };
@@ -72,11 +81,37 @@ pub(crate) enum Operation {
     },
 }
 
-/// The repository endpoints to POST to, in order, and the checks they reach.
+/// The repository endpoints to POST to, in order, the checks they reach,
+/// and the jobs they rerun that the forge must then show restarted.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub endpoints: Vec<String>,
     pub checks: Vec<String>,
+    pub restarts: Vec<Restart>,
+}
+
+/// A request under the repository's that carries out an operation, and the
+/// job it reruns alone, where the forge must then show that job restarted.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Endpoint {
+    pub(crate) path: String,
+    pub(crate) restart: Option<Restart>,
+}
+
+impl Endpoint {
+    pub(crate) fn post(path: String) -> Self {
+        Self {
+            path,
+            restart: None,
+        }
+    }
+}
+
+/// A job a rerun reached, in the run numbered `run`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restart {
+    pub(crate) run: RunNumber,
+    pub(crate) job: Rerun,
 }
 
 /// Planning and posting actions on a PR's CI jobs.
@@ -96,15 +131,20 @@ impl ForgeRepo {
         let jobs = self.ci_jobs(account, head.as_str()).await?;
         let selected = select(&self.kind(), &jobs, action, names)?;
         let (operations, checks) = operations(&self.kind(), &jobs, &selected, action)?;
-        let mut endpoints = Vec::new();
+        let (mut endpoints, mut restarts) = (Vec::new(), Vec::new());
         for operation in operations {
             let endpoint = self
                 .kind()
                 .ci_endpoint(self, account, head.as_str(), operation)
                 .await?;
-            push_new(&mut endpoints, endpoint);
+            push_new(&mut endpoints, endpoint.path);
+            restarts.extend(endpoint.restart);
         }
-        Ok(Plan { endpoints, checks })
+        Ok(Plan {
+            endpoints,
+            checks,
+            restarts,
+        })
     }
 
     /// POST to each endpoint in order, stopping at the first failure, and
@@ -117,6 +157,27 @@ impl ForgeRepo {
             }
         }
         (endpoints.len(), Ok(()))
+    }
+
+    /// Refuse when the forge shows a job of `restarts` still stopped at the
+    /// attempt its rerun reached: it accepted the rerun but did not restart
+    /// the job.
+    pub async fn ensure_restarts(&self, account: &Account, restarts: &[Restart]) -> Result<()> {
+        let mut runs = Vec::new();
+        for restart in restarts {
+            push_new(&mut runs, restart.run);
+        }
+        for number in runs {
+            let url = ItemRef::numbered(self, LinkKind::Ci, number.get())?;
+            let run = self.read_run(account, &url).await?;
+            let jobs = self.jobs_of(account, &run).await?;
+            let rerun: Vec<Rerun> = (restarts.iter())
+                .filter(|restart| restart.run == number)
+                .map(|restart| restart.job.clone())
+                .collect();
+            ensure_restarted(&rerun, &jobs)?;
+        }
+        Ok(())
     }
 
     /// Each check's latest attempt on `head`, with the job it links.

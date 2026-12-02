@@ -3,7 +3,7 @@ use anyhow::Result;
 use super::{Forgejo, actions};
 use crate::{
     backends::github_rest,
-    ci::{CiCheck, Job, Location, Operation, checks::Checks},
+    ci::{CiCheck, Endpoint, Job, Location, Operation, Restart, checks::Checks},
     transport::{
         account::Account,
         api::{Request, TransportRequests},
@@ -56,9 +56,9 @@ impl Checks for Forgejo {
         account: &Account,
         head: &str,
         operation: Operation,
-    ) -> Result<String> {
+    ) -> Result<Endpoint> {
         match operation {
-            Operation::Post(endpoint) => Ok(endpoint),
+            Operation::Post(endpoint) => Ok(Endpoint::post(endpoint)),
             // The run that posted a check on the head holds it, wherever
             // it ran, so cancelling it frees the check; rerunning a run of
             // an older commit would not.
@@ -69,16 +69,21 @@ impl Checks for Forgejo {
                 };
                 let run = (actions::run_id_for(repo, account, run_number, on_head).await)
                     .map_err(actions::rerun_error)?;
-                Ok(format!("actions/runs/{run}/{endpoint}"))
+                Ok(Endpoint::post(format!("actions/runs/{run}/{endpoint}")))
             }
             Operation::RerunForgejoJob {
                 run_number,
                 job_index,
             } => {
-                let job = (actions::failed_job_id(repo, account, head, run_number, job_index)
-                    .await)
+                let job = (actions::failed_job(repo, account, head, run_number, job_index).await)
                     .map_err(actions::rerun_error)?;
-                Ok(format!("actions/jobs/{job}/rerun"))
+                Ok(Endpoint {
+                    path: format!("actions/jobs/{}/rerun", job.id),
+                    restart: Some(Restart {
+                        run: run_number,
+                        job,
+                    }),
+                })
             }
         }
     }

@@ -69,13 +69,19 @@ fn web_job_locations_are_repository_bound_and_use_indices() {
         run_id(&runs, RunNumber::new(2765), Some("head")).unwrap(),
         RunId::new(9331)
     );
-    let jobs = json!([{"id": 18344, "run_id": 9331, "status": "success"}, {"id": 18345, "run_id": 9331, "status": "failure", "task_id": 9850}]);
+    let jobs = json!([{"id": 18344, "name": "gate", "run_id": 9331, "status": "success"},
+        {"id": 18345, "name": "rust", "run_id": 9331, "status": "failure", "task_id": 9850,
+            "attempt": 3}]);
     assert_eq!(
-        job_id(&jobs, 1, RunId::new(9331)).unwrap(),
-        JobId::new(18345)
+        failed_job_at(&jobs, 1, RunId::new(9331)).unwrap(),
+        Rerun {
+            id: JobId::new(18345),
+            name: "rust".into(),
+            attempt: Some(3)
+        }
     );
-    assert!(job_id(&jobs, 0, RunId::new(9331)).is_err());
-    assert!(job_id(&jobs, 1, RunId::new(7)).is_err());
+    assert!(failed_job_at(&jobs, 0, RunId::new(9331)).is_err());
+    assert!(failed_job_at(&jobs, 1, RunId::new(7)).is_err());
 }
 
 #[test]

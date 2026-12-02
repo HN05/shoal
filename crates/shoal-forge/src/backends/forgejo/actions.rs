@@ -9,6 +9,7 @@ use crate::{
         Job, Location, Operation,
         check_names::select_check,
         checks::{Checks, MAX_LOG_BYTES, NoJobLog},
+        run_action::Rerun,
     },
     items::item::ItemSteps,
     transport::{
@@ -61,7 +62,9 @@ pub(crate) async fn failed_check_log(
     let no_log = || NoJobLog { name: name.into() };
     let target = status["target_url"].as_str().ok_or_else(no_log)?;
     let (run_number, job_index) = job_location(repo, target).map_err(|_| no_log())?;
-    let job_id = failed_job_id(repo, account, head, run_number, job_index).await?;
+    let job_id = failed_job(repo, account, head, run_number, job_index)
+        .await?
+        .id;
     let endpoint = repo.repo_endpoint(&format!("actions/jobs/{job_id}/logs"));
     let log = job_log(repo, account, &endpoint).await?;
     let log = repo.kind().plain_log(&log);
@@ -158,15 +161,15 @@ fn run_of(job: &Job) -> Option<RunNumber> {
     }
 }
 
-/// The API ID of the failed job at `job_index` in the run numbered
-/// `run_number`, which must have run on `head`.
-pub(crate) async fn failed_job_id(
+/// The failed job at `job_index` in the run numbered `run_number`, which
+/// must have run on `head`.
+pub(crate) async fn failed_job(
     repo: &ForgeRepo,
     account: &Account,
     head: &str,
     run_number: RunNumber,
     job_index: usize,
-) -> Result<JobId> {
+) -> Result<Rerun> {
     let run_id = run_id_for(repo, account, run_number, Some(head)).await?;
     let jobs = repo
         .send(
@@ -174,7 +177,7 @@ pub(crate) async fn failed_job_id(
             &Request::get(repo.repo_endpoint(&format!("actions/runs/{run_id}/jobs"))),
         )
         .await?;
-    job_id(&jobs, job_index, run_id)
+    failed_job_at(&jobs, job_index, run_id)
 }
 
 /// The first step the job's step list marks as failing, which Forgejo
@@ -392,7 +395,8 @@ fn run_id(runs: &Value, number: RunNumber, head: Option<&str>) -> Result<RunId> 
         .context("Actions run has no ID")
 }
 
-fn job_id(jobs: &Value, index: usize, run: RunId) -> Result<JobId> {
+/// The failed job at `index` among the jobs of the run `run`.
+fn failed_job_at(jobs: &Value, index: usize, run: RunId) -> Result<Rerun> {
     let job = jobs
         .as_array()
         .and_then(|jobs| jobs.get(index))
@@ -405,11 +409,15 @@ fn job_id(jobs: &Value, index: usize, run: RunId) -> Result<JobId> {
         matches!(job["status"].as_str(), Some("failure" | "cancelled")),
         "Actions job has not failed"
     );
-    job["id"]
-        .as_u64()
-        .filter(|id| *id > 0)
-        .map(JobId::new)
-        .context("Actions job has no ID")
+    Ok(Rerun {
+        id: (job["id"].as_u64().filter(|id| *id > 0))
+            .map(JobId::new)
+            .context("Actions job has no ID")?,
+        name: (job["name"].as_str())
+            .context("Actions job has no name")?
+            .into(),
+        attempt: job["attempt"].as_u64(),
+    })
 }
 
 #[cfg(test)]

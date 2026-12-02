@@ -187,3 +187,45 @@ fn a_check_named_by_two_forms_is_selected_once() {
     let selected = select(&Forgejo, &jobs, CiAction::Rerun, &given).unwrap();
     assert_eq!(names(selected), ["ci / rust (pull_request)"]);
 }
+
+#[tokio::test]
+async fn a_check_rerun_forgejo_accepts_but_leaves_at_its_attempt_fails() {
+    use crate::test_support::{Server, agent_on, repo_on};
+    use serde_json::json;
+    use shoal_forge_types::backends::ForgeKind;
+    // Run 12's `rust` job is cancelled at attempt 2.
+    let server = Server::start(|request| {
+        let body = if request.line.contains("/runs/9331/jobs") {
+            json!([{"id": 2, "name": "rust", "run_id": 9331, "status": "cancelled",
+                "attempt": 2}])
+        } else {
+            json!({"workflow_runs": [{"id": 9331, "index_in_repo": 12,
+                "prettyref": "topic", "workflow_id": "ci.yml", "status": "cancelled"}]})
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let restart = |attempt| Restart {
+        run: RunNumber::new(12),
+        job: Rerun {
+            id: JobId::new(2),
+            name: "rust".into(),
+            attempt: Some(attempt),
+        },
+    };
+    let error = (forgejo.ensure_restarts(&account, &[restart(2)]).await)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("rerun of rust but did not restart"),
+        "{error}"
+    );
+    // A later attempt that stopped again did restart.
+    assert!(
+        forgejo
+            .ensure_restarts(&account, &[restart(1)])
+            .await
+            .is_ok()
+    );
+}
