@@ -1,5 +1,6 @@
 //! Rerunning failed and cancelling running CI jobs on a PR's current head.
 pub mod approval;
+pub(crate) mod check_names;
 pub mod checks;
 pub mod run;
 pub mod run_action;
@@ -14,7 +15,7 @@ use shoal_refs::CommitId;
 
 use crate::{
     capability::CapabilityRequests,
-    ci::checks::Checks,
+    ci::{check_names::select_check, checks::Checks},
     items::item::ItemRequests,
     transport::{
         account::Account,
@@ -93,7 +94,7 @@ impl ForgeRepo {
         self.require_on_server(account, action.capability()).await?;
         let head = self.open_head(account, number).await?;
         let jobs = self.ci_jobs(account, head.as_str()).await?;
-        let selected = select(&jobs, action, names)?;
+        let selected = select(&self.kind(), &jobs, action, names)?;
         let (operations, checks) = operations(&self.kind(), &jobs, &selected, action)?;
         let mut endpoints = Vec::new();
         for operation in operations {
@@ -147,10 +148,15 @@ impl ForgeRepo {
     }
 }
 
-/// The jobs `action` applies to: those of the named checks, at least one per
-/// name, or every CI job it applies to. Other providers' checks have no job
-/// Shoal can act on.
-fn select(jobs: &[Job], action: CiAction, names: &[String]) -> Result<Vec<Job>> {
+/// The jobs `action` applies to: those of the checks `names` select, as
+/// `backend` matches each, at least one per name, or every CI job it
+/// applies to. Other providers' checks have no job Shoal can act on.
+fn select(
+    backend: &impl Checks,
+    jobs: &[Job],
+    action: CiAction,
+    names: &[String],
+) -> Result<Vec<Job>> {
     let (applies, described) = action.applies_to();
     if names.is_empty() {
         let selected = jobs
@@ -164,17 +170,15 @@ fn select(jobs: &[Job], action: CiAction, names: &[String]) -> Result<Vec<Job>> 
         );
         return Ok(selected);
     }
+    let mut checks = Vec::new();
+    for name in names {
+        let check = select_check(backend, jobs.iter().map(|job| job.name.as_str()), name)?;
+        // A check named twice, or by two forms, is selected once.
+        push_new(&mut checks, check);
+    }
     let mut selected = Vec::new();
-    for (index, name) in names.iter().enumerate() {
-        // A repeated name selects its jobs once.
-        if names[..index].contains(name) {
-            continue;
-        }
-        let named = jobs.iter().filter(|job| job.name == *name);
-        ensure!(
-            named.clone().next().is_some(),
-            "check {name} was not found on the PR's current head"
-        );
+    for name in checks {
+        let named = jobs.iter().filter(|job| job.name == name);
         let matching = named.filter(|job| applies(job.state)).collect::<Vec<_>>();
         ensure!(!matching.is_empty(), "check {name} is not {described}");
         ensure!(

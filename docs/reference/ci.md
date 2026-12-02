@@ -133,8 +133,8 @@ failed jobs:
 
 Without a run, the commands act on the current head of the linked PR, or of
 the PR `--pr` names. `rerun` reruns its failed CI jobs, and `cancel` cancels
-its running or waiting ones. Each repeated `--check` instead selects one check
-by the name `shoal view` shows, which must be a CI job in that state. Checks of
+its running or waiting ones. Each repeated `--check` instead selects one check,
+by a [name](#check-names), which must be a CI job in that state. Checks of
 other providers stay as they are.
 
 The daemon acts through the forge's job API as the agent account. It records
@@ -156,6 +156,15 @@ A check whose run ran on an older commit than the head is cancelled with it,
 but never rerun: only a new run on the head checks the head.
 
 `--json` returns `url`, `action` and the `checks` acted on.
+
+### Check names
+
+`--check` takes the name `shoal view` shows. Forgejo names a check
+`<workflow> / <job> (<event>)`, such as `ci / rust (pull_request)`, and also
+takes that name without the workflow, without the event, or without both, such
+as `rust`. A name that is a check's full name selects that check. A shorter
+name must select only one check: Shoal refuses one that selects several and
+lists them. When no check has the name, the error lists the head's checks.
 
 ## Cancelled runs
 

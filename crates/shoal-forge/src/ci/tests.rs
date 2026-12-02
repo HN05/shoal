@@ -1,5 +1,5 @@
 use super::*;
-use shoal_forge_types::backends::{forgejo::Forgejo, github::GitHub};
+use shoal_forge_types::backends::{forgejo::Forgejo, github::GitHub, gitlab::GitLab};
 
 fn job(name: &str, state: JobState, location: Option<Location>) -> Job {
     Job {
@@ -32,21 +32,21 @@ fn actions_select_named_checks_in_their_state_or_every_ci_job() {
         job("audit", JobState::Waiting, gitlab),
     ];
     assert_eq!(
-        names(select(&jobs, CiAction::Rerun, &[]).unwrap()),
+        names(select(&GitLab, &jobs, CiAction::Rerun, &[]).unwrap()),
         ["rust"]
     );
     assert_eq!(
-        names(select(&jobs, CiAction::Cancel, &[]).unwrap()),
+        names(select(&GitLab, &jobs, CiAction::Cancel, &[]).unwrap()),
         ["docs", "audit"]
     );
     assert_eq!(
-        names(select(&jobs, CiAction::Rerun, &["rust".into()]).unwrap()),
+        names(select(&GitLab, &jobs, CiAction::Rerun, &["rust".into()]).unwrap()),
         ["rust"]
     );
-    assert!(select(&jobs, CiAction::Rerun, &["lint".into()]).is_err());
-    assert!(select(&jobs, CiAction::Cancel, &["other".into()]).is_err());
-    assert!(select(&jobs, CiAction::Rerun, &["external".into()]).is_err());
-    assert!(select(&jobs[2..5], CiAction::Rerun, &[]).is_err());
+    assert!(select(&GitLab, &jobs, CiAction::Rerun, &["lint".into()]).is_err());
+    assert!(select(&GitLab, &jobs, CiAction::Cancel, &["other".into()]).is_err());
+    assert!(select(&GitLab, &jobs, CiAction::Rerun, &["external".into()]).is_err());
+    assert!(select(&GitLab, &jobs[2..5], CiAction::Rerun, &[]).is_err());
 }
 
 #[test]
@@ -70,7 +70,13 @@ fn github_reruns_several_failed_jobs_of_a_run_together() {
         ]
     );
     assert_eq!(checks, ["rust", "docs", "lint", "fmt"]);
-    let repeated = select(&jobs, CiAction::Rerun, &["rust".into(), "rust".into()]).unwrap();
+    let repeated = select(
+        &GitHub,
+        &jobs,
+        CiAction::Rerun,
+        &["rust".into(), "rust".into()],
+    )
+    .unwrap();
     let (planned, checks) = operations(&GitHub, &jobs, &repeated, CiAction::Rerun).unwrap();
     assert_eq!(planned, [post("actions/jobs/11/rerun")]);
     assert_eq!(checks, ["rust"]);
@@ -168,4 +174,16 @@ fn check_urls_locate_jobs_only_in_the_repository() {
         })
     );
     assert_eq!(forgejo.locate("https://ci.example/build/1"), None);
+}
+
+#[test]
+fn a_check_named_by_two_forms_is_selected_once() {
+    let location = Some(Location::Forgejo {
+        run_number: RunNumber::new(1),
+        job_index: 0,
+    });
+    let jobs = [job("ci / rust (pull_request)", JobState::Failed, location)];
+    let given = ["rust".into(), "ci / rust (pull_request)".into()];
+    let selected = select(&Forgejo, &jobs, CiAction::Rerun, &given).unwrap();
+    assert_eq!(names(selected), ["ci / rust (pull_request)"]);
 }

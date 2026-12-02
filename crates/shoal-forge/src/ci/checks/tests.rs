@@ -12,7 +12,7 @@ fn logs_come_from_the_failed_job_a_check_links_where_the_forge_serves_them() {
         check("docs", JobState::Running, job),
         check("coverage", JobState::Failed, "https://coverage.example/7"),
     ];
-    let (location, target) = github.failed_job(&checks, "rust").unwrap();
+    let (_, location, target) = github.failed_job(&checks, "rust").unwrap();
     assert_eq!(target, job);
     assert_eq!(
         github.kind().job_log_endpoint(location).unwrap(),

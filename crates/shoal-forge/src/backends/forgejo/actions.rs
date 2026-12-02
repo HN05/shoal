@@ -3,9 +3,11 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use tokio::process::Command;
 
+use super::Forgejo;
 use crate::{
     ci::{
         Job, Location, Operation,
+        check_names::select_check,
         checks::{Checks, MAX_LOG_BYTES, NoJobLog},
     },
     items::item::ItemSteps,
@@ -43,6 +45,10 @@ pub(crate) async fn failed_check_log(
             &repo.repo_endpoint(&format!("commits/{head}/statuses")),
         )
         .await?;
+    let contexts = statuses
+        .iter()
+        .filter_map(|status| status["context"].as_str());
+    let name = select_check(&Forgejo, contexts, name)?;
     // Forgejo lists newest statuses first, including earlier attempts.
     let status = statuses
         .iter()
@@ -64,6 +70,38 @@ pub(crate) async fn failed_check_log(
         listed => listed,
     };
     Ok(CheckLog::from_text(url, name, &log, step).with_job(job_url(repo, target)))
+}
+
+/// The names that select the check Forgejo names `<workflow> / <job>
+/// (<event>)`: without the event, without the workflow, or without both.
+pub(crate) fn short_check_names(name: &str) -> Vec<String> {
+    let without_event = (name.strip_suffix(')'))
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .filter(|(_, event)| is_event(event))
+        .map(|(job, _)| job);
+    let short = [
+        without_event,
+        without_event.and_then(without_workflow),
+        without_workflow(name),
+    ];
+    let mut names = Vec::new();
+    for short in short
+        .into_iter()
+        .flatten()
+        .filter(|short| !short.is_empty())
+    {
+        crate::ci::push_new(&mut names, short.to_owned());
+    }
+    names
+}
+
+fn without_workflow(name: &str) -> Option<&str> {
+    name.split_once(" / ").map(|(_, job)| job)
+}
+
+/// Whether `word` is an event's name, such as `pull_request`.
+fn is_event(word: &str) -> bool {
+    !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
 }
 
 /// The operation that applies `action` to `job`, and the checks it reaches.

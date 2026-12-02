@@ -34,6 +34,10 @@ impl Checks for Forgejo {
         })
     }
 
+    fn short_check_names(&self, name: &str) -> Vec<String> {
+        actions::short_check_names(name)
+    }
+
     fn ci_operation(
         &self,
         jobs: &[Job],

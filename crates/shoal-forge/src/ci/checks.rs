@@ -18,7 +18,7 @@ use shoal_refs::CommitId;
 
 use crate::{
     capability::{self, CapabilityRequests, Supports},
-    ci::{CiCheck, CiSteps, Job, Location, Operation},
+    ci::{CiCheck, CiSteps, Job, Location, Operation, check_names::select_check},
     items::item::ItemRequests,
     transport::{
         account::Account,
@@ -40,6 +40,13 @@ pub(crate) trait Checks: Supports {
 
     /// The CI job a check's web URL links in the repository, if any.
     fn locate_job(&self, repo: &ForgeRepo, target: &str) -> Option<Location>;
+
+    /// The shorter names that select the check named `name`, without what
+    /// the forge adds to its job's name. By default a check goes only by
+    /// its full name.
+    fn short_check_names(&self, _name: &str) -> Vec<String> {
+        Vec::new()
+    }
 
     /// The operation that applies `action` to `job`, one of `selected` among
     /// the head's `jobs`, and the checks it reaches.
@@ -219,10 +226,10 @@ impl ForgeRepo {
     ) -> Result<CheckLog> {
         let head = self.pull_head(account, pull).await?;
         let checks = self.kind().ci_checks(self, account, head.as_str()).await?;
-        let (location, target) = self.failed_job(&checks, name)?;
+        let (name, location, target) = self.failed_job(&checks, name)?;
         let log = self.job_log(account, location).await?;
         let step = self.kind().failed_step(&log);
-        Ok(CheckLog::from_text(pull.url(), name, &log, step).with_job(target))
+        Ok(CheckLog::from_text(pull.url(), &name, &log, step).with_job(target))
     }
 
     /// The head commit of PR `pull`, open or not.
@@ -257,20 +264,21 @@ impl ForgeRepo {
         Ok(self.kind().plain_log(&log))
     }
 
-    /// The job and web URL of the failed check `name` among `checks`.
-    fn failed_job(&self, checks: &[CiCheck], name: &str) -> Result<(Location, String)> {
-        let mut named = checks.iter().filter(|check| check.0 == name).peekable();
-        ensure!(
-            named.peek().is_some(),
-            "check {name} was not found on the PR's current head"
-        );
-        let (_, _, target) = named
-            .find(|check| check.1 == JobState::Failed)
+    /// The full name, job and web URL of the failed check that `name`
+    /// selects among `checks`.
+    fn failed_job(&self, checks: &[CiCheck], name: &str) -> Result<(String, Location, String)> {
+        let name = select_check(
+            &self.kind(),
+            checks.iter().map(|check| check.0.as_str()),
+            name,
+        )?;
+        let (_, _, target) = (checks.iter())
+            .find(|check| check.0 == name && check.1 == JobState::Failed)
             .with_context(|| format!("check {name} has not failed"))?;
         let location = self
             .locate(target)
             .ok_or_else(|| NoJobLog { name: name.into() })?;
-        Ok((location, target.clone()))
+        Ok((name.into(), location, target.clone()))
     }
 }
 

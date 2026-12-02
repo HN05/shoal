@@ -294,7 +294,8 @@ no log. The daemon fetches logs as the repository's agent account and
 downloads at most 8 MiB.
 
 `--check NAME` shows only that failed check's log, on one PR: the one given, or
-else the assigned one. An unavailable log reports an error, and so does a check
+else the assigned one. It takes the names `ci rerun --check` does, which
+[CI](ci.md#check-names) describes. An unavailable log reports an error, and so does a check
 that links no CI job in the repository, such as an outside service's.
 
 ### Failures and JSON
