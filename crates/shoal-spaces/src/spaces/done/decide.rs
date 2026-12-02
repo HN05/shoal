@@ -15,7 +15,7 @@ use crate::{
 
 /// What `shoal done` asks for besides the completion it records.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Request {
+pub struct Request {
     pub keep_demos: bool,
     /// Whether the space's post-done hook runs once it is recorded.
     pub runs_hook: bool,
@@ -23,7 +23,7 @@ pub(super) struct Request {
 
 /// What recording a completion changed in its transaction.
 #[derive(Debug, Default)]
-pub(super) struct Recorded {
+pub struct Recorded {
     /// It differs from the completion recorded before.
     pub replaced: bool,
     /// It changed the status line or removed a blocker.
@@ -34,7 +34,7 @@ pub(super) struct Recorded {
 }
 
 /// With cleanup also when the space's settings request it.
-pub(super) fn completion(
+pub fn completion(
     done: Done,
     head: CommitId,
     results: Vec<HandedBack>,
@@ -52,7 +52,7 @@ pub(super) fn completion(
 
 /// What `shoal done --integrated` records over the completion recorded
 /// before, keeping what that says otherwise.
-pub(super) fn integrated(recorded: Option<Completion>, head: CommitId) -> Completion {
+pub fn integrated(recorded: Option<Completion>, head: CommitId) -> Completion {
     match recorded {
         Some(recorded) => Completion {
             head,
@@ -75,7 +75,7 @@ pub(super) fn integrated(recorded: Option<Completion>, head: CommitId) -> Comple
 /// tells other machines and the coordinator, and leaves the space's agent
 /// nothing to restore: finished work needs no agent, and only naming the
 /// space in `shoal restore` restores it now.
-pub(super) fn done(
+pub fn done(
     space: &Space,
     completion: &Completion,
     recorded: Recorded,
@@ -114,7 +114,7 @@ pub(super) fn done(
 
 /// Refuses a space that is not marked done. Otherwise tells other machines
 /// that the threads its completion closed reopen.
-pub(super) fn undone(
+pub fn undone(
     space: &Space,
     taken: Option<(Completion, FollowUps)>,
     reopened: FollowUps,

@@ -1,6 +1,8 @@
 //! Shoal's daemon, which the `shoal` command runs as `shoal daemon run`.
 
 mod daemon;
+#[cfg(test)]
+mod specs;
 
 #[cfg(any(test, feature = "test-support"))]
 use shoal_core::env;

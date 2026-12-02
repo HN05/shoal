@@ -68,6 +68,11 @@ impl FollowUps {
         self
     }
 
+    /// In the order they run.
+    pub fn calls(&self) -> &[FollowUp] {
+        &self.calls
+    }
+
     /// `self`'s calls, then `later`'s.
     pub fn and(mut self, later: Self) -> Self {
         self.wakes = self.wakes | later.wakes;

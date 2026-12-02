@@ -363,7 +363,7 @@ pub fn results_preview(results: &[HandedBack]) -> String {
     }
 }
 
-mod decide;
+pub mod decide;
 pub(crate) mod rows;
 
 #[cfg(test)]
