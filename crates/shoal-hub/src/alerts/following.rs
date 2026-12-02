@@ -11,8 +11,8 @@ use super::copies;
 use crate::{
     Hub,
     daemon::Daemon,
-    lines::{Lines, write_line},
     log,
+    messages::{Messages, write_message},
     reports::RETRY,
     session::Calls,
     streams::Outgoing,
@@ -35,8 +35,8 @@ impl Hub {
     /// ends.
     async fn follow_alerts(&self, calls: &Calls) -> Result<()> {
         let incoming = calls.stream(|stream| Call::FollowAlerts { stream }).await?;
-        let mut lines = Lines::new(incoming);
-        while let Some(copies) = lines.next::<AlertCopies>().await? {
+        let mut messages = Messages::new(incoming);
+        while let Some(copies) = messages.next::<AlertCopies>().await? {
             let taken = self.notifications.take_copies(copies);
             slow_record::pass("hub alert copies", taken).await?;
         }
@@ -56,14 +56,14 @@ impl Hub {
                 let whole = (hub.store)
                     .read(move |db| copies::others(db, &except))
                     .await?;
-                write_line(&mut out, &AlertCopies::Whole(whole)).await?;
+                write_message(&mut out, &AlertCopies::Whole(whole)).await?;
                 loop {
                     let change = tokio::select! {
                         change = changes.recv() => change?,
                         () = out.closed() => return Ok(()),
                     };
                     if !copies::about(&change, &member) {
-                        write_line(&mut out, &change).await?;
+                        write_message(&mut out, &change).await?;
                     }
                 }
             };

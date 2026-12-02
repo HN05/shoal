@@ -9,8 +9,8 @@ use shoal_protocol::{hub::link::Call, open_items::OpenItems};
 use crate::{
     Hub,
     daemon::Daemon,
-    lines::{Lines, write_line},
     membership,
+    messages::{Messages, write_message},
     streams::Outgoing,
 };
 
@@ -31,8 +31,8 @@ impl Hub {
         let origin = origin.to_owned();
         let calls = self.hub_calls().await?;
         let incoming = (calls.stream(|stream| Call::FollowOpenItems { origin, stream })).await?;
-        let mut lines = Lines::new(incoming);
-        while let Some(items) = lines.next::<OpenItems>().await? {
+        let mut messages = Messages::new(incoming);
+        while let Some(items) = messages.next::<OpenItems>().await? {
             sink.take(items);
         }
         bail!("the hub ended the stream of open items")
@@ -47,7 +47,7 @@ impl Hub {
             let served = async {
                 let mut following = daemon.open_items().follow_open_items(&origin);
                 loop {
-                    write_line(&mut out, &following.current()).await?;
+                    write_message(&mut out, &following.current()).await?;
                     tokio::select! {
                         changed = following.changed() => changed?,
                         () = out.closed() => return anyhow::Ok(()),
