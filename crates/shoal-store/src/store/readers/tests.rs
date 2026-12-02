@@ -66,3 +66,32 @@ async fn a_log_read_refuses_writes() -> Result<()> {
     assert!(format!("{refused:#}").contains("readonly"), "{refused:#}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_cancelled_read_holds_its_place_until_it_ends() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let store = Store::open(root.path().join("state.db"), &[]).await?;
+    let (reading, read) = tokio::sync::oneshot::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let reader = tokio::spawn({
+        let store = store.clone();
+        async move {
+            store
+                .read_log(move |_| {
+                    let _ = reading.send(());
+                    Ok(released.recv()?)
+                })
+                .await
+        }
+    });
+    read.await?;
+
+    reader.abort();
+    let _ = reader.await;
+    assert_eq!(store.readers.permits.available_permits(), READERS - 1);
+    release.send(())?;
+    // A hang guard: the pool gets the place back once the read ends.
+    let every = store.readers.permits.acquire_many(READERS as u32);
+    let _every = tokio::time::timeout(Duration::from_secs(60), every).await??;
+    Ok(())
+}

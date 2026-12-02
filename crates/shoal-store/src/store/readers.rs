@@ -3,7 +3,7 @@
 use super::*;
 use std::{
     path::Path,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
@@ -14,7 +14,7 @@ const READERS: usize = 4;
 pub(super) struct Readers {
     path: PathBuf,
     idle: Mutex<Vec<Connection>>,
-    permits: Semaphore,
+    permits: Arc<Semaphore>,
 }
 
 impl Readers {
@@ -22,22 +22,25 @@ impl Readers {
         Self {
             path,
             idle: Mutex::default(),
-            permits: Semaphore::new(READERS),
+            permits: Arc::new(Semaphore::new(READERS)),
         }
     }
 
     /// Run `operation` in a deferred transaction on an idle connection, or
     /// a new one, on a blocking thread, with how long it waited for a
-    /// connection and how long it ran.
+    /// connection and how long it ran. The read holds its place in the pool
+    /// until it ends, even when its caller stops waiting for it.
     pub(super) async fn run<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> Result<(Result<T>, worker::Timing)> {
         let queued = Instant::now();
-        let _permit = (self.permits.acquire().await).context("the store is shut down")?;
+        let permit =
+            (self.permits.clone().acquire_owned().await).context("the store is shut down")?;
         let idle = self.idle.lock().unwrap().pop();
         let path = self.path.clone();
         let ran = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
             let started = Instant::now();
             let (connection, result) = read_on(idle, &path, operation);
             let timing = worker::Timing {
