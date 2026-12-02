@@ -519,3 +519,41 @@ async fn a_retried_setup_takes_over_from_an_undo_a_restart_left() {
         workspace.path.display()
     );
 }
+
+#[tokio::test]
+async fn an_undo_a_retried_setup_took_over_from_meanwhile_removes_nothing() {
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = failed_conversion(&manager).await;
+    let space = id.clone();
+    // The undo read its conversion before the retry took over.
+    let stale = (manager.store)
+        .read(move |db| crate::conversions::pending::conversion(db, &space))
+        .await
+        .unwrap()
+        .unwrap();
+    let space = id.clone();
+    let moves = (manager.store)
+        .write(move |tx| {
+            use crate::workspace::lifecycle::move_to;
+            let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
+            let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
+            let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;
+            Ok([retried, ended])
+        })
+        .await
+        .unwrap();
+
+    manager.spaces.give_chat_back(&*manager, &id, &stale).await;
+
+    use shoal_store::transitions::Transition;
+    assert_eq!(moves, [Transition::Moved, Transition::Moved]);
+    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
+    assert_eq!(step(&manager, &id).await, creating);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
+}

@@ -7,6 +7,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
+use crate::conversions::steps::{Step, ToWorkspaceState};
 use crate::git::existing_branch::BranchExt;
 use crate::lifecycle::worktree::Registration;
 use crate::state::WorkspaceState;
@@ -236,16 +237,20 @@ impl Spaces {
         let Pending::Workspace(to) = &conversion.pending else {
             return Ok(());
         };
-        let held = self.hold_given_back(chat, &to.execution).await?;
-        if let Some(reservation) = held {
-            let workspace = self.workspace_by_id(chat).await?;
-            if let Err(error) = self.remove_converted_worktree(daemon, &workspace).await {
-                self.release_lifecycle(reservation, None).await?;
-                return Err(error);
+        match self.hold_given_back(chat, &to.execution).await? {
+            GivingBack::Held(reservation) => {
+                let workspace = self.workspace_by_id(chat).await?;
+                if let Err(error) = self.remove_converted_worktree(daemon, &workspace).await {
+                    self.release_lifecycle(reservation, None).await?;
+                    return Err(error);
+                }
+                // Giving the chat back deletes the workspace, and its hold
+                // with it.
+                drop(reservation);
             }
-            // Giving the chat back deletes the workspace, and its hold
-            // with it.
-            drop(reservation);
+            GivingBack::WorkspaceGone => {}
+            // The retry owns the workspace now.
+            GivingBack::TakenOver => return Ok(()),
         }
         let (id, records, row) = (chat.clone(), self.records.clone(), to.chat.clone());
         self.store
@@ -255,18 +260,20 @@ impl Spaces {
         Ok(())
     }
 
-    /// Holds the workspace of the space `id` as being removed, refusing
-    /// while it records an execution besides the chat's agent, which runs
-    /// as `agent`: giving the chat back forgets those records. None once the
-    /// workspace went.
-    async fn hold_given_back(
-        &self,
-        id: &SpaceId,
-        agent: &ExecutionId,
-    ) -> Result<Option<Reservation>> {
+    /// Holds the workspace of the space `id` as being removed while its
+    /// conversion still gives the chat back, which a retried creation or
+    /// setup may have taken over from since the undo began. Refuses while
+    /// the workspace records an execution besides the chat's agent, which
+    /// runs as `agent`: giving the chat back forgets those records.
+    async fn hold_given_back(&self, id: &SpaceId, agent: &ExecutionId) -> Result<GivingBack> {
         let (id, agent) = (id.clone(), agent.clone());
         self.store
             .write(move |tx| {
+                let undoing = Step::ToWorkspace(ToWorkspaceState::Undoing);
+                let conversion = crate::conversions::pending::conversion(tx, &id)?;
+                if conversion.is_none_or(|conversion| conversion.step != undoing) {
+                    return Ok(GivingBack::TakenOver);
+                }
                 let others: Vec<String> = (crate::store::executions(tx, &id)?.into_iter())
                     .filter(|execution| execution.id != agent)
                     .map(|execution| execution.id.to_string())
@@ -278,8 +285,8 @@ impl Spaces {
                 );
                 let setting_up = [WorkspaceState::Preparing, WorkspaceState::Failed];
                 match lifecycle::hold(tx, &id, &setting_up, WorkspaceState::Removing)? {
-                    Hold::Held(reservation) => Ok(Some(reservation)),
-                    Hold::Gone => Ok(None),
+                    Hold::Held(reservation) => Ok(GivingBack::Held(reservation)),
+                    Hold::Gone => Ok(GivingBack::WorkspaceGone),
                     Hold::Stale(state) => {
                         bail!("the workspace is {state}; its chat is given back once it ends that")
                     }
@@ -340,6 +347,17 @@ impl Spaces {
         let current = self.workspace_by_id(&workspace.id).await?;
         self.verify_worktree(daemon, &current).await
     }
+}
+
+/// What [`Spaces::hold_given_back`] found.
+enum GivingBack {
+    /// The workspace is held as being removed until the chat is given back.
+    Held(Reservation),
+    /// The workspace went, and only the chat's record is given back.
+    WorkspaceGone,
+    /// A retried creation or setup took the workspace over, and the
+    /// conversion no longer gives the chat back.
+    TakenOver,
 }
 
 #[cfg(test)]
