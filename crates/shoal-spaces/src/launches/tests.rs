@@ -158,6 +158,45 @@ async fn a_check_answers_the_workspace_that_has_the_branch() {
     );
 }
 
+/// A launch forwarded from another machine names the caller's own space
+/// as its parent when the caller named none, which is no `--parent` that
+/// a start into an existing workspace refuses. Another space is one.
+#[tokio::test]
+async fn a_check_takes_the_callers_own_space_as_no_named_parent() {
+    let manager = Fixture::new().await;
+    let repo = offline_machine(&manager).await;
+    let base = Some("main".into());
+    let fix = (manager.create_workspace(&repo.id, "fix".into(), base, None, None))
+        .await
+        .unwrap();
+    let other =
+        (manager.create_workspace(&repo.id, "other".into(), Some("main".into()), None, None))
+            .await
+            .unwrap();
+    let below = |parent: &shoal_ids::space_ids::SpaceId| Launch {
+        parent: Some(SpaceSelector::id(parent)),
+        ..launch_on_branch(&repo, Some("fix"))
+    };
+
+    let checked = manager
+        .spaces
+        .check_launch(
+            &*manager,
+            below(&shoal_ids::space_ids::SpaceId::root()),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(checked.map(|workspace| workspace.id), Some(fix.id));
+    let refused = manager
+        .spaces
+        .check_launch(&*manager, below(&other.id), Caller::root())
+        .await
+        .unwrap_err();
+    assert!(format!("{refused:#}").contains("--parent"), "{refused:#}");
+}
+
 /// A check refuses what creating its workspace would refuse, and creates
 /// nothing.
 #[tokio::test]

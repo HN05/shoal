@@ -3,6 +3,7 @@
 //! without a branch or issue begins as a chat.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -107,7 +108,7 @@ impl Spaces {
             &mut creation,
         );
         if let Some(workspace) = settled.await? {
-            ensure_takes_existing(launch, &creation, &workspace)?;
+            ensure_takes_existing(launch, &creation, &workspace, &caller.space_id)?;
             return Ok(Settling::Existing(Box::new(workspace)));
         }
         // A carried copy without a name of its own takes one after the
@@ -210,17 +211,21 @@ fn new_space_flag(creation: &Creation, issue: bool, parent: bool) -> Option<&'st
 }
 
 /// The launch goes into the existing `workspace` that has the branch it
-/// names.
+/// names. A parent that is the caller's `own` space is where a new space
+/// would go anyway, as a launch another machine forwards names it.
 fn ensure_takes_existing(
     launch: &Launch,
     creation: &Creation,
     workspace: &Workspace,
+    own: &SpaceId,
 ) -> Result<()> {
     // The parent of a forked start without a copy is the workspace whose
     // agent it forks, which a start of an existing workspace's worker takes
     // too.
     let forks_parent = launch.fork.is_some() && creation.copy.is_none();
-    let parent = launch.parent.is_some() && !forks_parent;
+    let other_parent =
+        (launch.parent.as_ref()).is_some_and(|parent| parent.given_id() != Some(own));
+    let parent = other_parent && !forks_parent;
     let issue = launch.issue.is_some();
     let Some(flag) = new_space_flag(creation, issue, parent) else {
         return Ok(());
