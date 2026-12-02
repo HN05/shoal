@@ -287,3 +287,16 @@ fn an_http_1_1_request_goes_as_it_came() {
     assert_eq!(request.uri(), "http://hub/quay/");
     assert!(!request.headers().contains_key(header::HOST));
 }
+
+#[test]
+fn an_http_2_request_s_cookies_reach_the_server_in_one_field() {
+    let mut request = Request::get("http://hub/quay/")
+        .version(Version::HTTP_2)
+        .header(header::COOKIE, "session=a")
+        .header(header::COOKIE, "csrf=b")
+        .body(())
+        .unwrap();
+    as_http1(&mut request).unwrap();
+    let cookies = request.headers().get_all(header::COOKIE);
+    assert_eq!(cookies.iter().collect::<Vec<_>>(), ["session=a; csrf=b"]);
+}

@@ -194,8 +194,24 @@ fn as_http1<B>(request: &mut Request<B>) -> Result<()> {
         let host = HeaderValue::from_str(authority.as_str())?;
         request.headers_mut().insert(header::HOST, host);
     }
+    join_cookies(request.headers_mut())?;
     let target = request.uri().path_and_query().cloned();
     *request.uri_mut() = target.map_or_else(|| Uri::from_static("/"), Uri::from);
+    Ok(())
+}
+
+/// Join the `Cookie` fields of `headers` into one, as HTTP/2 may split them
+/// and an HTTP/1.1 server reads one (RFC 9113, section 8.2.3).
+fn join_cookies(headers: &mut HeaderMap) -> Result<()> {
+    let header::Entry::Occupied(cookies) = headers.entry(header::COOKIE) else {
+        return Ok(());
+    };
+    let (_, values) = cookies.remove_entry_mult();
+    let values = values.collect::<Vec<_>>();
+    let joined = (values.iter().map(HeaderValue::as_bytes))
+        .collect::<Vec<_>>()
+        .join(&b"; "[..]);
+    headers.insert(header::COOKIE, HeaderValue::from_bytes(&joined)?);
     Ok(())
 }
 
