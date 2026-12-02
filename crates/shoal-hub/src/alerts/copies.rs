@@ -6,6 +6,8 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::{Alert, MarkedAlert},
@@ -21,6 +23,18 @@ use crate::{
     log, members,
 };
 use shoal_store::records::Json;
+
+shoal_store::stored_record! {
+    /// The revision of a machine's alert that the hub's copy holds.
+    CopyRecord(StoredCopy) in hub_user_alerts.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredCopy { seq: 1 }, StoredCopy { seq: 5 }];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredCopy {
+    seq: i64,
+}
 
 /// How many changes a follower may fall behind before it reads every copy
 /// again.
@@ -95,16 +109,16 @@ pub(crate) fn record(
         // A copy of a newer alert that took the number drops the marks of
         // the one before.
         let updated = tx.execute(
-            "INSERT INTO hub_user_alerts(member_id, id, seq, alert, read_marked)
+            "INSERT INTO hub_user_alerts(member_id, id, record, alert, read_marked)
                 VALUES (?1,?2,?3,?4,?5)
              ON CONFLICT(member_id, id) DO UPDATE
-                SET seq=excluded.seq, alert=excluded.alert, read_marked=excluded.read_marked,
-                    deleted=0
+                SET record=excluded.record, alert=excluded.alert,
+                    read_marked=excluded.read_marked, deleted=0
                 WHERE alert IS NOT excluded.alert OR read_marked IS NOT excluded.read_marked",
             params![
                 member,
                 alert.id,
-                alert.seq,
+                Json::<CopyRecord>::new(StoredCopy { seq: alert.seq }),
                 kept_messages::column(&alert)?,
                 read_marked
             ],
@@ -140,10 +154,12 @@ pub(crate) fn mark(
     }
     let mut removed = Vec::new();
     for marked in &marks.deleted {
+        if copy_seq(tx, member, marked.id)? != Some(marked.seq) {
+            continue;
+        }
         let deleted = tx.execute(
-            "UPDATE hub_user_alerts SET deleted=1
-                WHERE member_id=?1 AND id=?2 AND seq=?3 AND deleted=0",
-            params![member, marked.id, marked.seq],
+            "UPDATE hub_user_alerts SET deleted=1 WHERE member_id=?1 AND id=?2 AND deleted=0",
+            params![member, marked.id],
         )?;
         if deleted > 0 {
             removed.push(marked.id);
@@ -156,13 +172,13 @@ pub(crate) fn mark(
 /// not reported doing yet.
 pub(crate) fn pending(db: &Connection, member: &MemberId) -> Result<AlertMarks> {
     let mut statement = db.prepare(
-        "SELECT id, seq, deleted FROM hub_user_alerts
+        "SELECT id, record, deleted FROM hub_user_alerts
             WHERE member_id=?1 AND (read_marked=1 OR deleted=1) ORDER BY id",
     )?;
     let rows = statement.query_map([member], |row| {
         let marked = MarkedAlert {
             id: row.get(0)?,
-            seq: row.get(1)?,
+            seq: row.get::<_, Json<CopyRecord>>(1)?.into_inner().seq,
         };
         Ok((marked, row.get(2)?))
     });
@@ -219,11 +235,13 @@ fn changes(member: &MemberId, changed: Vec<Alert>, mut removed: Vec<i64>) -> Opt
 /// What another machine did to `member`'s alert `marked` that it has not
 /// reported doing, none without a copy of it.
 fn marks_of(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Marks>> {
+    if copy_seq(db, member, marked.id)? != Some(marked.seq) {
+        return Ok(None);
+    }
     Ok(db
         .query_row(
-            "SELECT read_marked, deleted FROM hub_user_alerts
-                WHERE member_id=?1 AND id=?2 AND seq=?3",
-            params![member, marked.id, marked.seq],
+            "SELECT read_marked, deleted FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
+            params![member, marked.id],
             |row| {
                 Ok(Marks {
                     read: row.get(0)?,
@@ -232,6 +250,19 @@ fn marks_of(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<O
             },
         )
         .optional()?)
+}
+
+/// The revision of `member`'s alert `id` that the hub's copy holds, none
+/// without a copy.
+fn copy_seq(db: &Connection, member: &MemberId, id: i64) -> Result<Option<i64>> {
+    let copy: Option<Json<CopyRecord>> = db
+        .query_row(
+            "SELECT record FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
+            params![member, id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(copy.map(|copy| copy.into_inner().seq))
 }
 
 /// Whether another machine cleared the hub's copy of `member`'s alert
@@ -247,11 +278,13 @@ fn cleared(db: &Connection, member: &MemberId, id: i64) -> Result<bool> {
 /// The hub's copy of `member`'s alert `marked`, unless another machine
 /// cleared it.
 fn shown(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Alert>> {
+    if copy_seq(db, member, marked.id)? != Some(marked.seq) {
+        return Ok(None);
+    }
     let alert = db
         .query_row(
-            "SELECT alert FROM hub_user_alerts
-                WHERE member_id=?1 AND id=?2 AND seq=?3 AND deleted=0",
-            params![member, marked.id, marked.seq],
+            "SELECT alert FROM hub_user_alerts WHERE member_id=?1 AND id=?2 AND deleted=0",
+            params![member, marked.id],
             |row| row.get(0),
         )
         .optional()?;

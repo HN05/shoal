@@ -129,24 +129,6 @@ CREATE TABLE "hub_spaces" (
     reported_at INTEGER NOT NULL
 );
 
-CREATE TABLE "hub_user_alerts" (
-    member_id TEXT NOT NULL,
-    id INTEGER NOT NULL,
-    alert TEXT NOT NULL CHECK (json_valid(alert)), read_marked INTEGER NOT NULL DEFAULT 0
-    CHECK(read_marked IN (0,1)), deleted INTEGER NOT NULL DEFAULT 0
-    CHECK(deleted IN (0,1)), seq INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(member_id, id)
-);
-
-CREATE TABLE "shared_items" (
-    kind TEXT NOT NULL,
-    key TEXT NOT NULL,
-    hub_key TEXT NOT NULL,
-    value TEXT CHECK (json_valid(value)),
-    revision INTEGER NOT NULL,
-    PRIMARY KEY(kind, key)
-);
-
 CREATE TABLE hub_freed_alert_numbers (
     number INTEGER PRIMARY KEY,
     freed_at INTEGER NOT NULL
@@ -263,6 +245,24 @@ CREATE TABLE "hub_value_fetches" (
     PRIMARY KEY(requester, machine, setting)
 );
 
+CREATE TABLE "shared_items" (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT CHECK (json_valid(value)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(kind, key)
+);
+
+CREATE TABLE "hub_user_alerts" (
+    member_id TEXT NOT NULL,
+    id INTEGER NOT NULL,
+    alert TEXT NOT NULL CHECK (json_valid(alert)),
+    read_marked INTEGER NOT NULL DEFAULT 0 CHECK(read_marked IN (0,1)),
+    deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(member_id, id)
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
@@ -293,6 +293,8 @@ CREATE INDEX hub_freed_alert_numbers_freed ON hub_freed_alert_numbers(freed_at);
 CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
 
 CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
+
+CREATE UNIQUE INDEX hub_shared_items_revision ON hub_shared_items(revision);
 
 CREATE VIEW hub_held_numbers AS
     SELECT member_id, number, NULL AS space_id FROM hub_reserved_numbers
