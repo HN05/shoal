@@ -205,7 +205,7 @@ fn the_daemon_permission_governs_the_service_commands() {
 }
 
 #[test]
-fn reading_the_daemons_records_takes_no_daemon_permission() {
+fn reading_the_daemons_records_takes_the_scope_token_and_no_daemon_permission() {
     for args in [
         vec!["shoal", "daemon", "slow"],
         vec!["shoal", "daemon", "slow", "--machine", "desk"],
@@ -213,6 +213,7 @@ fn reading_the_daemons_records_takes_no_daemon_permission() {
     ] {
         let command = Cli::try_parse_from(&args).unwrap().command.unwrap();
         assert_eq!(command.permission(), None, "{args:?}");
+        assert!(command.needs_scope_token(), "{args:?}");
     }
 }
 

@@ -272,6 +272,19 @@ impl Command {
         )
     }
 
+    /// Whether a process below a scoped one runs the command only with its
+    /// scope token. The daemon answers it as far as its caller's scope
+    /// reaches, so it would answer a process that cleared the token as the
+    /// user, and no permission check refuses that process first.
+    pub fn needs_scope_token(&self) -> bool {
+        matches!(
+            self,
+            Command::Service(ServiceCommand::Daemon {
+                command: DaemonCommand::Slow(_) | DaemonCommand::Dump(_),
+            })
+        )
+    }
+
     /// The registered repository the command names. Its config resolves the
     /// permission of a chat without a repository.
     pub fn repository(&self) -> Option<&str> {
