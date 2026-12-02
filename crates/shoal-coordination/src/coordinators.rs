@@ -14,20 +14,38 @@ pub fn has_running_agent(db: &Connection, id: &SpaceId, agents: &TrackedAgents) 
     )
 }
 
-/// The spaces that decide the requests of the space `id`, nearest first:
-/// those above it with an agent, then `elsewhere`, those on the machines
-/// above. A space without an agent of its own has none, since its
-/// coordinator or the user acts there.
+/// The parties that may decide the requests of the space `id`, nearest
+/// first, as [`parties_above`] lists them. A space without an agent of its
+/// own has its coordinator act there, so the parties above that coordinator
+/// decide what it requests.
 pub fn deciders(
     db: &Connection,
     id: &SpaceId,
     agents: &TrackedAgents,
     elsewhere: Vec<SpaceId>,
 ) -> Result<Vec<SpaceId>> {
-    if !has_running_agent(db, id, agents)? {
-        return Ok(Vec::new());
+    let mut parties = parties_above(db, id, agents, elsewhere)?;
+    if !has_running_agent(db, id, agents)? && parties.len() > 1 {
+        parties.remove(0);
     }
-    let mut deciders = tree::spaces_above(db, id, agents)?;
-    deciders.extend(elsewhere);
-    Ok(deciders)
+    Ok(parties)
 }
+
+/// The parties above the space `id` that may decide what it passes up,
+/// nearest first: the spaces above it with an agent here, then
+/// `elsewhere`, those on the machines above, then space 0, which ends every
+/// walk up.
+pub fn parties_above(
+    db: &Connection,
+    id: &SpaceId,
+    agents: &TrackedAgents,
+    elsewhere: Vec<SpaceId>,
+) -> Result<Vec<SpaceId>> {
+    let mut parties = tree::spaces_above(db, id, agents)?;
+    parties.extend(elsewhere);
+    parties.push(SpaceId::root());
+    Ok(parties)
+}
+
+#[cfg(test)]
+mod tests;

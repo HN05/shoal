@@ -575,8 +575,8 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
     let top = chat(&manager, "top", "chat", Some(&repo), None).await;
     let worker = working_below(&manager, &repo, "worker", &top.id, "worker").await;
     let child = working_below(&manager, &repo, "child", &worker.id, "worker").await;
-    // Each request goes to the worker, which asks before it merges, so it
-    // may only deny it or pass it up to the chat.
+    // Each request goes past the worker, which asks before it merges, to
+    // the chat, the nearest party above that merges directly.
     let request = || async {
         let requested = (manager
             .coordination
@@ -588,6 +588,8 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
             .coordination
             .notify_approval(&*manager, &requested)
             .await;
+        let routed = manager.coordination.approval_by_key(&requested.key);
+        assert_eq!(routed.await.unwrap().unwrap().decider, Some(top.id.clone()));
         let deciding = Caller::of_space(worker.id.clone());
         let approved = manager.coordination.decide_routed_approval(
             &*manager,
@@ -598,15 +600,6 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
             Default::default(),
         );
         assert!(approved.await.is_err());
-        let selected = SpaceSelector::id(&worker.id);
-        let passed = manager.coordination.escalate_approval(
-            &*manager,
-            Caller::root(),
-            &selected,
-            requested.number,
-            None,
-        );
-        assert_eq!(passed.await.unwrap().decider, Some(top.id.clone()));
         requested
     };
 

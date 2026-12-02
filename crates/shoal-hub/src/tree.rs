@@ -238,19 +238,33 @@ impl Hub {
     }
 
     /// The effective permissions of the first space above the space `id` that
-    /// runs on another machine, as its machine reports them. For a chat
-    /// without a repository, they are its tree's modes resolved in
-    /// `repository`, where the action is. Returns none when every space above
-    /// it is here or that space is gone. While the hub cannot be asked, what it
-    /// last reported stands. A machine that never read it refuses, rather than
-    /// leave the space wider than that parent allows.
+    /// runs on another machine, as its machine reports them, as
+    /// [`Self::space_permissions_elsewhere`] reads them. Returns none when
+    /// every space above it is here or that space is gone, which leaves the
+    /// space wider than no parent.
     pub async fn permissions_elsewhere(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         repository: Option<&RepositoryId>,
     ) -> Result<Option<Permissions>> {
-        let Some((permissions, chain)) = self.reported_above(daemon, id).await? else {
+        let Some(first) = self.first_absent_above(id).await? else {
+            return Ok(None);
+        };
+        (self.space_permissions_elsewhere(daemon, &first, repository)).await
+    }
+
+    /// The effective permissions of the space `id`, which another machine
+    /// runs, as its machine reports them. For a chat without a repository,
+    /// they are its tree's modes resolved in `repository`, where the action
+    /// is. Returns none once no machine lists it.
+    pub async fn space_permissions_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        repository: Option<&RepositoryId>,
+    ) -> Result<Option<Permissions>> {
+        let Some((permissions, chain)) = self.reported_of(daemon, id).await? else {
             return Ok(None);
         };
         match (repository, permissions) {
@@ -260,46 +274,57 @@ impl Hub {
                 .await
                 .map(Some),
             (_, Some(permissions)) => Ok(Some(permissions)),
-            (_, None) => bail!("the hub has no permissions of the space above {id}"),
+            (_, None) => bail!("the hub has no permissions of space {id}"),
         }
     }
 
     /// What the machine of the first space above the space `id` that runs
-    /// elsewhere reports of that space's permissions; none when every space
-    /// above it is here or that space is gone. While the hub cannot be
-    /// asked, what it last reported stands; a machine that never read it
-    /// refuses.
+    /// elsewhere reports of that space's permissions, as
+    /// [`Self::reported_of`] reads them; none when every space above it is
+    /// here or that space is gone.
     pub async fn reported_above(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<Reported>> {
-        let owned = id.clone();
-        let records = self.records.clone();
-        let first = (self.store)
-            .read(move |db| records.spaces().first_absent_above(db, &owned))
-            .await?;
-        let Some(first) = first else {
+        let Some(first) = self.first_absent_above(id).await? else {
             return Ok(None);
         };
+        self.reported_of(daemon, &first).await
+    }
+
+    /// The first space above the space `id` that this machine does not
+    /// have.
+    async fn first_absent_above(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
+        let owned = id.clone();
+        let records = self.records.clone();
+        (self.store)
+            .read(move |db| records.spaces().first_absent_above(db, &owned))
+            .await
+    }
+
+    /// What the machine of the space `id`, which another machine runs,
+    /// reports of its permissions; none once no machine lists it, as a
+    /// removed parent here leaves the space at the top level. While the hub
+    /// cannot be asked, what it last reported stands; a machine that never
+    /// read it refuses, rather than leave a space wider than it allows.
+    async fn reported_of(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<Reported>> {
         let reported = match self.hub_directory(daemon).await {
             Ok(directory) => {
                 let listed = (directory.into_iter())
                     .flat_map(|(_, directory)| directory.spaces)
-                    .find(|listed| listed.space.id == first);
-                // A parent no machine lists is gone, as a removed parent
-                // here leaves the space at the top level.
+                    .find(|listed| &listed.space.id == id);
                 let Some(listed) = listed else {
                     return Ok(None);
                 };
                 let reported = (listed.space.permissions, listed.space.chat_modes);
-                (self.parent_permissions.lock().unwrap()).insert(first, reported.clone());
+                (self.reported_permissions.lock().unwrap()).insert(id.clone(), reported.clone());
                 reported
             }
             Err(error) => {
-                let last = self.parent_permissions.lock().unwrap().get(&first).cloned();
+                let last = self.reported_permissions.lock().unwrap().get(id).cloned();
                 last.with_context(|| {
-                    format!("the permissions of space {first}, above {id} on another machine, cannot be read: {error:#}")
+                    format!("the permissions of space {id}, on another machine, cannot be read: {error:#}")
                 })?
             }
         };
@@ -394,12 +419,7 @@ impl Hub {
     ) -> Result<Option<(Vec<SpaceId>, Directory)>> {
         let start = match daemon.spaces().find_space(id).await? {
             Some(_) => {
-                let owned = id.clone();
-                let records = self.records.clone();
-                let first = (self.store)
-                    .read(move |db| records.spaces().first_absent_above(db, &owned))
-                    .await?;
-                let Some(first) = first else {
+                let Some(first) = self.first_absent_above(id).await? else {
                     return Ok(None);
                 };
                 Some(first)

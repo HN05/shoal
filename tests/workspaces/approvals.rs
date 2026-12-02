@@ -879,7 +879,10 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
     let id = id.as_str();
     assert_eq!(pending["specification"]["member"], "alpha");
     assert_eq!(pending["specification"]["mode"], "permit");
-    assert_eq!(fixture.ok(&["approvals"])[0], pending);
+    // Listed once routed: to space 0, as no space above has an agent.
+    let mut routed = pending.clone();
+    routed["routed"] = true.into();
+    assert_eq!(fixture.ok(&["approvals"])[0], routed);
     let overview = fixture.ok(&["leases", "resource", "--space", &fixture.id("agent")]);
     assert_eq!(overview["pools"][0]["used"], 1);
     assert_eq!(overview["leases"], serde_json::json!([]));

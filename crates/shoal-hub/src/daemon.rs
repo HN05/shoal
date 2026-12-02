@@ -284,11 +284,10 @@ pub trait Approvals: Send + Sync {
         selector: Option<&'a SpaceSelector>,
     ) -> BoxFuture<'a, Result<Vec<ApprovalRequest>>>;
 
-    /// Pass `request`, whose decider's machine is offline, to the next
-    /// decider above.
-    fn pass_over_offline<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
-
-    fn pass_to_user<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
+    /// Pass `request` past its decider, whose machine is offline or which
+    /// lost its agent or is gone, to the next party above that may decide
+    /// it.
+    fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The threads that pass between machines.

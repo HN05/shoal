@@ -36,13 +36,18 @@ Each request has a [number](threads.md#numbers) `S.N`, as threads have.
 
 ### Who decides
 
-A request from a space with an agent of its own goes first to the nearest
-space above it with an agent, a [workspace](create.md) or a
-[chat](chats.md). That space's agent is told. It decides the request with
+A request goes to the nearest party above its space that may decide it: a
+[workspace](create.md) or a [chat](chats.md) with an agent, or else you, at
+space 0. A request that a permission governs goes to the nearest such party
+whose own effective permission is `"direct"` for every key that governs it.
+You hold every key at `"direct"`. A request from a space without an agent of
+its own comes from the coordinator that acts there, so it goes to the parties
+above that coordinator.
+
+The deciding space's agent is told. It decides the request with
 `shoal approvals --approve <S.N>` or `--deny <S.N>`, or passes it up with
 `shoal approvals --escalate <S.N>`. A request passed up goes to the next such
-space above, and from the top to you. Without a space to decide it, the
-request comes to you.
+party above.
 
 A deciding space approves a request that a permission governs only where its
 own effective permission is `"direct"` for every key that governs it:

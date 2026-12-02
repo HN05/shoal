@@ -137,9 +137,9 @@ pub struct Hub {
     /// as last read.
     waiting: opened_elsewhere::Waiting,
     /// The effective permissions the hub last listed of each space on
-    /// another machine above a space here, which stand while it cannot be
-    /// asked.
-    parent_permissions:
+    /// another machine that this machine read, which stand while it cannot
+    /// be asked.
+    reported_permissions:
         std::sync::Mutex<std::collections::HashMap<shoal_ids::space_ids::SpaceId, tree::Reported>>,
     /// The spaces of this machine the hub took in its last report.
     reported: reports::Reported,
@@ -200,7 +200,7 @@ impl Hub {
             risk: Default::default(),
             known_tree: Default::default(),
             waiting: Default::default(),
-            parent_permissions: Default::default(),
+            reported_permissions: Default::default(),
             reported: Default::default(),
             shared_files: Default::default(),
             shared_repositories: Default::default(),

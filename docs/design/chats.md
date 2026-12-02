@@ -203,9 +203,9 @@ A chat passes a thread up to the user, who attends it.
 
 ### Approval requests
 
-The approval requests of the spaces below a chat come to it when it is the
-nearest space above them with an agent. It decides them as a parent workspace
-does, by its own permissions or grants, as [Spaces](spaces.md) describes.
+A chat decides the approval requests of the spaces below it as a parent
+workspace does, since [Approvals](spaces.md#approvals) routes a request to
+the nearest party of either kind that may decide it.
 
 Once the chat's agent stops, or the chat is removed, the requests it has not
 decided go to the user, since no one attends them in the chat.

@@ -255,9 +255,17 @@ pub trait Hub: Send + Sync {
         online: bool,
     ) -> BoxFuture<'a, Vec<SpaceId>>;
 
-    /// The permissions of the space `id` of another machine in
-    /// `repository`, as that machine vouches for them.
+    /// The permissions in `repository` of the first space above the space
+    /// `id` that another machine runs, as that machine vouches for them.
     fn permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>>;
+
+    /// The permissions in `repository` of the space `id`, which another
+    /// machine runs, as that machine vouches for them.
+    fn space_permissions_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,
         repository: Option<&'a RepositoryId>,

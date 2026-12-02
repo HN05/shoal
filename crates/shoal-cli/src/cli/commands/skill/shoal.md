@@ -272,7 +272,8 @@ your `decide` permission is `direct`.
 
 `--deny <S.N>` denies a request, with `--reason`. For an issue proposal,
 `--duplicate-of` or `--duplicate-of-approval` denies it as a duplicate.
-`--escalate <S.N>` passes a request to the space above or the user.
+`--escalate <S.N>` passes a request to the next party above that may decide
+it.
 
 ## Follow progress
 
@@ -511,7 +512,7 @@ Under a permission of `gate`, an agent called the gate decides the request at
 once, instead of the user. An allowed request goes ahead as an approved one
 does. A denial arrives as a message with the reason. Running the command again
 asks again, until three denials of the same action refuse it. A request the
-gate passes on goes to the space above or the user.
+gate passes on goes to the party above that may decide it.
 
 ### Permitted actions
 
@@ -549,8 +550,10 @@ shoal approvals withdraw <S.N>
 A command that needs approval returns `approval_pending` with the request
 number, and `approval_denied` once it is denied. Run it again after approval
 to proceed. `--reason` states the purpose of protected access. A request goes
-to the nearest space above with an agent, then up to the user. Unscoped
-callers decide any request. Approving a resource reserves no capacity.
+to the nearest party above with an agent that holds its permission at
+`direct`, or for a request no permission governs, to the nearest party above
+with an agent. The user, at space 0, holds every permission at `direct`.
+Unscoped callers decide any request. Approving a resource reserves no capacity.
 
 ## Links and watches
 
@@ -934,7 +937,7 @@ shoal release hold --name <name>
 ```
 
 A hold keeps a space from cleanup. An agent asking to hold its own space
-makes an approval request to its coordinator, or the user. Holding a space
+makes an approval request to its coordinator. Holding a space
 below it needs no approval. Scoped callers release the holds agents placed,
 and the user's as their `user_holds` permission allows.
 

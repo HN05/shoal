@@ -10,8 +10,8 @@ use shoal_protocol::scope_tokens::ScopeToken;
 
 use crate::scope::Caller;
 
-/// A machine in no hub: no other machine reports a space above this
-/// machine's, a decider there or their permissions.
+/// A machine in no hub: no other machine runs a space, or reports one
+/// above this machine's, a decider there or their permissions.
 pub(crate) struct Alone;
 
 impl shoal_coordination::daemon::Hub for Alone {
@@ -19,8 +19,8 @@ impl shoal_coordination::daemon::Hub for Alone {
         shoal_coordination::daemon::Hub::vouched_caller(&Absent, token)
     }
 
-    fn runs_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        shoal_coordination::daemon::Hub::runs_elsewhere(&Absent, id)
+    fn runs_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
     }
 
     fn ancestors_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
@@ -49,6 +49,14 @@ impl shoal_coordination::daemon::Hub for Alone {
         _: Option<&'a RepositoryId>,
     ) -> BoxFuture<'a, Result<Option<Permissions>>> {
         Box::pin(async { Ok(Default::default()) })
+    }
+
+    fn space_permissions_elsewhere<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn reported_above<'a>(

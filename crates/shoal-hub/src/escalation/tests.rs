@@ -69,11 +69,11 @@ fn a_decider_elsewhere_that_lost_its_agent_or_went_passes_its_requests_on() {
             UnixTime::from_seconds(created),
         )
     };
-    assert_eq!(unavailable("working", 0), None);
-    assert_eq!(unavailable("mine", 0), None);
-    assert_eq!(unavailable("stopped", 990), Some(Unavailable::Gone));
-    assert_eq!(unavailable("removed", 990), Some(Unavailable::Gone));
+    assert!(!unavailable("working", 0));
+    assert!(!unavailable("mine", 0));
+    assert!(unavailable("stopped", 990));
+    assert!(unavailable("removed", 990));
     // Offline since 100: a request waits from then, or from when it came.
-    assert_eq!(unavailable("away", 0), Some(Unavailable::Offline));
-    assert_eq!(unavailable("away", 500), None);
+    assert!(unavailable("away", 0));
+    assert!(!unavailable("away", 500));
 }

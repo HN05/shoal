@@ -402,7 +402,7 @@ Resources are not permissions, so a resource grant is the only measure of what
 a space may hand on. A space approves a request below it only where it holds an
 approved grant with the same target and settings, or holds
 [`decide`](#deciding-for-others). Otherwise it denies the request or passes it
-up, and the user decides at the top.
+up, and space 0, the user, decides at the top.
 
 The decision reaches the requesting workspace's agents as a message, so they
 need not poll. Requests and grants survive a restart and a failed removal, and

@@ -230,6 +230,14 @@ impl crate::daemon::Hub for SilentHub {
         Alone.permissions_elsewhere(id, repository)
     }
 
+    fn space_permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a shoal_ids::repository_ids::RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<shoal_protocol::config::permissions::Permissions>>> {
+        Alone.space_permissions_elsewhere(id, repository)
+    }
+
     fn reported_above<'a>(
         &'a self,
         id: &'a SpaceId,

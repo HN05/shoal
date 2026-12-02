@@ -347,6 +347,14 @@ impl Hub for Manager {
         Box::pin(self.hub.permissions_elsewhere(self, id, repository))
     }
 
+    fn space_permissions_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        repository: Option<&'a RepositoryId>,
+    ) -> BoxFuture<'a, Result<Option<Permissions>>> {
+        Box::pin(self.hub.space_permissions_elsewhere(self, id, repository))
+    }
+
     fn reported_above<'a>(
         &'a self,
         id: &'a SpaceId,

@@ -322,12 +322,8 @@ impl Approvals for Manager {
         Box::pin(self.coordination.approval_requests(self, selector))
     }
 
-    fn pass_over_offline<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.coordination.pass_over_offline(self, request))
-    }
-
-    fn pass_to_user<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.coordination.pass_to_user(self, request))
+    fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.coordination.pass_past_decider(self, request))
     }
 }
 

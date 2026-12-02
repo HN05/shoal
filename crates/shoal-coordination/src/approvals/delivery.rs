@@ -121,16 +121,6 @@ impl Coordination {
         }
     }
 
-    /// Announce each of the `routed` requests, which a write routed before
-    /// their announcements were claimed.
-    pub(super) async fn announce_routed(&self, daemon: &dyn Daemon, routed: &[ApprovalRequest]) {
-        for request in routed {
-            if let Some((stored, _claim)) = self.claim_routed(request).await {
-                self.announce_approval(daemon, &stored).await;
-            }
-        }
-    }
-
     /// Claim the announcement of `routed`, and read it again under the
     /// claim, which a withdrawal waits for. None once it was withdrawn,
     /// decided or routed elsewhere meanwhile, which leaves it to whoever

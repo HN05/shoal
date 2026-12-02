@@ -1,11 +1,13 @@
-//! Routing a request to the space that decides it, passing it up, and
-//! recording that space's or the user's decision.
+//! Routing a request to the party that decides it, passing it on, and
+//! recording that party's decision.
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
+use shoal_store::tree::TrackedAgents;
+use std::sync::Arc;
 
 use super::{
     ApprovalRequest, ApprovalRequestExt, DecisionStatus, Specification, Target, proposals, row,
@@ -67,13 +69,13 @@ fn may_decide(db: &Connection, workspace: &SpaceId, request: &ApprovalRequest) -
         || holds_grant(db, workspace, request)?)
 }
 
-/// Give the pending request stored under `key` to the first of `candidates`,
-/// or to the user. Without `from` this is its first routing, which a routed
-/// request keeps; with `from`, the space that decides it passes it on.
+/// Give the pending request stored under `key` to `decider`, the party a
+/// routing found. Without `from` this is its first routing, which a routed
+/// request keeps; with `from`, the party that holds it passes it on.
 pub(super) fn route(
     tx: &Write<'_>,
     key: &str,
-    candidates: &[SpaceId],
+    decider: &SpaceId,
     from: Option<&SpaceId>,
 ) -> Result<ApprovalRequest> {
     let mut request = by_key(tx, key)?.context("the approval request no longer exists")?;
@@ -86,40 +88,98 @@ pub(super) fn route(
         None if request.routed => return Ok(request),
         None => {}
         Some(from) => ensure!(
-            request.decider.as_ref() == Some(from),
+            SpaceId::or_root(request.decider.as_ref()) == *from,
             "approval request {} is no longer this space's to decide",
             request.number
         ),
     }
-    // Without a decider above, the request stays the user's, as recorded.
-    if candidates.is_empty() && !request.routed {
-        return Ok(request);
-    }
-    request.decider = candidates.first().cloned();
+    request.decider = decider.clone().unless_root();
     request.routed = true;
     row::write(tx, &request)?;
     Ok(request)
 }
 
-/// Route each pending request a space among `leaving` decides for a space
-/// that stays to the first space with one of `agents` above that space now,
-/// or to the user; the requests routed.
-fn pass_on(
-    tx: &Write<'_>,
-    leaving: &[SpaceId],
-    agents: &shoal_store::tree::TrackedAgents,
-) -> Result<Vec<ApprovalRequest>> {
-    let mut routed = Vec::new();
+/// The pending requests the spaces `leaving` decide for spaces that stay.
+fn decided_for_staying(db: &Connection, leaving: &[SpaceId]) -> Result<Vec<ApprovalRequest>> {
+    let mut staying = Vec::new();
     for decider in leaving {
-        for request in super::store::list_decided(tx, decider)? {
-            if request.status != DecisionStatus::Pending || leaving.contains(&request.space_id) {
-                continue;
+        for request in super::store::list_decided(db, decider)? {
+            if request.status == DecisionStatus::Pending && !leaving.contains(&request.space_id) {
+                staying.push(request);
             }
-            let above = shoal_store::tree::spaces_above(tx, &request.space_id, agents)?;
-            routed.push(route(tx, &request.key, &above, Some(decider))?);
         }
     }
-    Ok(routed)
+    Ok(staying)
+}
+
+/// Where a routing walks for the parties that may decide a request: up
+/// from the space that made it or from `above`, past `leaving`, then on to
+/// `elsewhere`, the parties on the machines above, and space 0.
+struct Walk {
+    requester: SpaceId,
+    above: Option<SpaceId>,
+    leaving: Option<SpaceId>,
+    elsewhere: Vec<SpaceId>,
+}
+
+impl Walk {
+    fn of(request: &ApprovalRequest, from: PassedFrom<'_>, elsewhere: Vec<SpaceId>) -> Self {
+        let (above, leaving) = match from {
+            PassedFrom::Nobody => (None, None),
+            PassedFrom::Decider(decider) => (Some(decider.clone()), None),
+            PassedFrom::Leaving(decider) => (None, Some(decider.clone())),
+        };
+        Self {
+            requester: request.space_id.clone(),
+            above,
+            leaving,
+            elsewhere,
+        }
+    }
+
+    /// The parties, nearest first, with the spaces here that have one of
+    /// `agents`. Space 0 ends them.
+    fn parties(&self, db: &Connection, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
+        let elsewhere = self.elsewhere.clone();
+        let mut parties = match &self.above {
+            Some(above) => crate::coordinators::parties_above(db, above, agents, elsewhere)?,
+            None => crate::coordinators::deciders(db, &self.requester, agents, elsewhere)?,
+        };
+        parties.retain(|party| Some(party) != self.leaving.as_ref());
+        Ok(parties)
+    }
+}
+
+/// Whom a routing passes a request on from, which decides where its walk
+/// for a decider starts.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum PassedFrom<'a> {
+    /// No one: its first routing, from the space that made it.
+    Nobody,
+    /// Its decider, which passes it up, past itself.
+    Decider(&'a SpaceId),
+    /// Its decider, which leaves the tree above the space that made it, so
+    /// the walk goes from that space up, past the decider.
+    Leaving(&'a SpaceId),
+}
+
+impl<'a> PassedFrom<'a> {
+    /// The party that holds the request as it passes on; none on its
+    /// first routing.
+    fn holder(self) -> Option<SpaceId> {
+        match self {
+            Self::Nobody => None,
+            Self::Decider(decider) | Self::Leaving(decider) => Some(decider.clone()),
+        }
+    }
+
+    /// Where the walk for a decider of `request` starts.
+    fn start(self, request: &'a ApprovalRequest) -> &'a SpaceId {
+        match self {
+            Self::Decider(decider) => decider,
+            Self::Nobody | Self::Leaving(_) => &request.space_id,
+        }
+    }
 }
 
 /// The ID and name of the space `selector` names: one here, or `caller`'s
@@ -504,7 +564,7 @@ impl Coordination {
         }
         let routed = match request.routed {
             true => Ok(request.clone()),
-            false => self.route_approval(daemon, request, None).await,
+            false => (self.route_among(daemon, request, PassedFrom::Nobody, false)).await,
         };
         match routed {
             Ok(routed) => self.announce_approval(daemon, &routed).await,
@@ -515,8 +575,8 @@ impl Coordination {
         }
     }
 
-    /// Pass the request the space `space` decides on to the space above it,
-    /// or to the user, for `caller`. With `shown`, a later request reusing
+    /// Pass the request the space `space` decides on to the next party above
+    /// it that may decide it, for `caller`. With `shown`, a later request reusing
     /// its number is refused.
     pub async fn escalate_approval(
         &self,
@@ -537,47 +597,40 @@ impl Coordination {
             "approval request {number} is not {name}'s to decide"
         );
         let _claim = self.claim_announcement(&request.key).await?;
-        let routed = self
-            .route_approval(daemon, &request, Some(&decider))
-            .await?;
+        let from = PassedFrom::Decider(&decider);
+        let routed = self.route_among(daemon, &request, from, false).await?;
         self.announce_approval(daemon, &routed).await;
-        // A decider that could not be told gave the request to the user. Its
+        // A decider that could not be told gave the request to space 0. Its
         // key, unlike its number, never names another request.
         Ok(self.approval_by_key(&routed.key).await?.unwrap_or(routed))
     }
 
     /// Pass the pending requests the spaces `leaving` decide for spaces
-    /// that stay on to the nearest space now above each requester with an
-    /// agent, or to the user, as those spaces leave the tree above them.
+    /// that stay on to the nearest party now above each requester that may
+    /// decide it, as those spaces leave the tree above them.
     pub async fn pass_on_from(&self, daemon: &dyn Daemon, leaving: &[SpaceId]) -> Result<()> {
-        let agents = daemon.agents().tracked_agents().await;
-        let leaving = leaving.to_vec();
-        let routed = self
+        let owned = leaving.to_vec();
+        let staying = self
             .store
-            .write(move |tx| pass_on(tx, &leaving, &agents))
+            .read(move |db| decided_for_staying(db, &owned))
             .await?;
-        self.announce_routed(daemon, &routed).await;
+        for request in staying {
+            let Some(decider) = &request.decider else {
+                continue;
+            };
+            let _claim = self.claim_announcement(&request.key).await?;
+            let from = PassedFrom::Leaving(decider);
+            let routed = self.route_among(daemon, &request, from, false).await?;
+            self.announce_approval(daemon, &routed).await;
+        }
         Ok(())
     }
 
-    /// Route `request` to the space above its workspace, or to the one above
-    /// `above` when that space passes it on, on this machine or the
-    /// machines above it.
-    async fn route_approval(
-        &self,
-        daemon: &dyn Daemon,
-        request: &ApprovalRequest,
-        above: Option<&SpaceId>,
-    ) -> Result<ApprovalRequest> {
-        let start = above.unwrap_or(&request.space_id);
-        let elsewhere = daemon.hub().deciders_elsewhere(start, false).await;
-        self.route_among(daemon, request, above, elsewhere).await
-    }
-
-    /// Pass `request`, which waited too long for its decider on an offline
-    /// machine, to the next space above with an agent on a connected
-    /// machine, or to the user, and tell whoever decides it now.
-    pub async fn pass_over_offline(
+    /// Pass `request` past its decider on another machine, which went
+    /// offline for too long, lost its agent or is gone, to the next party
+    /// above with an agent on a connected machine that may decide it, and
+    /// tell whoever decides it now.
+    pub async fn pass_past_decider(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
@@ -586,56 +639,96 @@ impl Coordination {
             return Ok(());
         };
         let _claim = self.claim_announcement(&request.key).await?;
-        let elsewhere = daemon.hub().deciders_elsewhere(&decider, true).await;
-        let routed = self
-            .route_among(daemon, request, Some(&decider), elsewhere)
-            .await?;
+        let from = PassedFrom::Decider(&decider);
+        let routed = self.route_among(daemon, request, from, true).await?;
         self.announce_approval(daemon, &routed).await;
         Ok(())
     }
 
-    /// Give `request`, whose decider on another machine lost its agent or
-    /// is gone, to the user, as a chat whose agent stops here gives its
-    /// undecided requests, and tell the user.
-    pub async fn pass_to_user(&self, daemon: &dyn Daemon, request: &ApprovalRequest) -> Result<()> {
-        let Some(decider) = request.decider.clone() else {
-            return Ok(());
-        };
-        let _claim = self.claim_announcement(&request.key).await?;
-        let routed = self
-            .route_among(daemon, request, Some(&decider), Vec::new())
-            .await?;
-        self.announce_approval(daemon, &routed).await;
-        Ok(())
-    }
-
-    /// Route `request` as [`Self::route_approval`] does, with the deciders
-    /// `elsewhere` on the machines above after this machine's own.
-    async fn route_among(
+    /// Route `request` to the nearest party that may decide it as `from`
+    /// passes it on, on this machine or the machines above it, only those
+    /// connected when `online`.
+    pub(super) async fn route_among(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
-        above: Option<&SpaceId>,
-        elsewhere: Vec<SpaceId>,
+        from: PassedFrom<'_>,
+        online: bool,
     ) -> Result<ApprovalRequest> {
+        let elsewhere = daemon
+            .hub()
+            .deciders_elsewhere(from.start(request), online)
+            .await;
+        let walk = Arc::new(Walk::of(request, from, elsewhere));
+        let (agents, read) = (daemon.agents().tracked_agents().await, walk.clone());
+        let parties = self.store.read(move |db| read.parties(db, &agents)).await?;
+        let decider = self.nearest_holder(daemon, request, parties).await?;
+        // The tree and its agents may have moved on while the permissions
+        // were read, as when the decider's chat stopped and released its
+        // requests, so the write walks again. A refusal leaves the request
+        // with the party that holds it.
+        let (key, holder) = (request.key.clone(), from.holder());
         let agents = daemon.agents().tracked_agents().await;
-        let (key, workspace) = (request.key.clone(), request.space_id.clone());
-        let above = above.cloned();
+        let number = request.number;
         self.store
             .write(move |tx| {
-                // Passed up, it goes on above its decider, whatever became
-                // of the requester's agent since it was routed.
-                let candidates = match &above {
-                    Some(above) => {
-                        let mut here = shoal_store::tree::spaces_above(tx, above, &agents)?;
-                        here.extend(elsewhere);
-                        here
-                    }
-                    None => crate::coordinators::deciders(tx, &workspace, &agents, elsewhere)?,
-                };
-                let routed = route(tx, &key, &candidates, above.as_ref())?;
-                Ok(routed)
+                ensure!(
+                    walk.parties(tx, &agents)?.contains(&decider),
+                    "approval request {number}: its decider left the spaces above it meanwhile"
+                );
+                route(tx, &key, &decider, holder.as_ref())
             })
             .await
     }
+
+    /// The first of `parties` that may decide `request`: one that holds
+    /// every key governing it at `direct`, or the first for a request no
+    /// key governs. Space 0, which ends them, holds every key so.
+    async fn nearest_holder(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+        parties: Vec<SpaceId>,
+    ) -> Result<SpaceId> {
+        let keys = request.governing();
+        let repository = match keys.is_empty() {
+            true => None,
+            false => self.request_repository(daemon, request).await?,
+        };
+        for party in parties {
+            if keys.is_empty()
+                || (self.holds_direct(daemon, &party, repository.as_ref(), &keys)).await?
+            {
+                return Ok(party);
+            }
+        }
+        bail!(
+            "no party above may decide approval request {}",
+            request.number
+        )
+    }
+
+    /// Whether the party `id`, here or on another machine, holds each of
+    /// `keys` at `direct` for an action in `repository`. One elsewhere whose
+    /// machine vouches for no permissions does not.
+    async fn holds_direct(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        repository: Option<&RepositoryId>,
+        keys: &[PermissionKey],
+    ) -> Result<bool> {
+        let permissions = match daemon.hub().runs_elsewhere(id).await {
+            true => {
+                (daemon.hub())
+                    .space_permissions_elsewhere(id, repository)
+                    .await?
+            }
+            false => Some(self.space_permissions(daemon, id, repository).await?),
+        };
+        Ok(permissions.is_some_and(|permissions| permissions.withheld(keys).is_none()))
+    }
 }
+
+#[cfg(test)]
+mod tests;

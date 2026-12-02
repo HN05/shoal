@@ -173,9 +173,14 @@ agents work for it. `--skip-children` stops only the space.
 
 ### Approvals
 
-Approval requests go up the tree: to the nearest space above with an agent, of
-either kind, since each knows best what its children need. The user decides at
-the top.
+Approval requests go up the tree, since each space knows best what its
+children need. A request that a permission governs goes to the nearest party
+above with an agent, of either kind, that holds that permission at `direct`.
+Any other request goes to the nearest party above with an agent. Space 0 holds
+every permission at `direct`, so the user decides what no space above can.
+A request that a space without an agent of its own makes comes from its
+coordinator, which acts there, so it goes to the parties above that
+coordinator.
 
 A parent space approves a request that a permission governs where its own
 value for that permission is `direct`. It approves anything else only where it

@@ -84,12 +84,8 @@ impl Hub {
             {
                 continue;
             }
-            match deciders.unavailable(decider, request.created_at) {
-                Some(Unavailable::Offline) => {
-                    daemon.approvals().pass_over_offline(&request).await?
-                }
-                Some(Unavailable::Gone) => daemon.approvals().pass_to_user(&request).await?,
-                None => {}
+            if deciders.unavailable(decider, request.created_at) {
+                daemon.approvals().pass_past_decider(&request).await?;
             }
         }
         let offline = offline_since(&directory);
@@ -196,17 +192,6 @@ impl Waiting {
     }
 }
 
-/// What keeps a request's decider on another machine from deciding it.
-#[derive(Debug, PartialEq, Eq)]
-enum Unavailable {
-    /// Its machine has been offline for too long; the next space above with
-    /// an agent on a connected machine decides it.
-    Offline,
-    /// It no longer has an agent, or is gone, which gives its undecided
-    /// requests to the user, as a chat's agent stopping here does.
-    Gone,
-}
-
 /// The hub's directory as this machine, `own`, sees deciders in it.
 struct Deciders<'a> {
     own: &'a shoal_ids::member_ids::MemberId,
@@ -216,25 +201,26 @@ struct Deciders<'a> {
 }
 
 impl Deciders<'_> {
-    /// What keeps `decider`, a space elsewhere that a request made at
-    /// `created` waits for, from deciding it; none for one that can.
-    fn unavailable(&self, decider: &SpaceId, created: UnixTime) -> Option<Unavailable> {
+    /// Whether `decider`, a space elsewhere that a request made at
+    /// `created` waits for, cannot decide it, so the next party above
+    /// decides it: it no longer has an agent, is gone, or its machine has
+    /// been offline for too long.
+    fn unavailable(&self, decider: &SpaceId, created: UnixTime) -> bool {
         let listed = (self.directory.spaces.iter()).find(|listed| &listed.space.id == decider);
         let Some(listed) = listed else {
-            return Some(Unavailable::Gone);
+            return true;
         };
         if &listed.machine == self.own {
-            return None;
+            return false;
         }
         if !listed.space.agent {
-            return Some(Unavailable::Gone);
+            return true;
         }
-        let machine = self.directory.machine(&listed.machine)?;
-        if machine.connected {
-            return None;
-        }
+        let Some(machine) = self.directory.machine(&listed.machine) else {
+            return false;
+        };
         let since = machine.last_seen.unwrap_or(machine.joined_at);
-        (self.now.duration_since(created.max(since)) >= self.after).then_some(Unavailable::Offline)
+        !machine.connected && self.now.duration_since(created.max(since)) >= self.after
     }
 }
 

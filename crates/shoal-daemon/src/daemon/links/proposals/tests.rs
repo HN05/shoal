@@ -381,11 +381,9 @@ async fn a_withdrawn_issue_proposal_goes_with_its_unread_notification() {
 }
 
 #[tokio::test]
-async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_up() {
-    use crate::{
-        removal::{InspectionPolicy, UnsavedWork},
-        state::AgentState,
-    };
+async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it() {
+    use crate::daemon::test_support::{chat, working_below};
+    use crate::removal::{InspectionPolicy, UnsavedWork};
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");
     let repo = manager
@@ -393,38 +391,15 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         .register(path.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let config = "[permissions]\nissue_open = 'propose'\n";
+    let config = "[modes.worker.permissions]\nissue_open = 'propose'\n\
+        [modes.chat.permissions]\nissue_other_repositories = 'propose'\n";
     (manager.write_local_config(&repo.id, Some(config.into())))
         .await
         .unwrap();
-    let parent = manager
-        .create_workspace(&repo.id, "parent".into(), None, None, None)
-        .await
-        .unwrap();
-    let child = manager
-        .spaces
-        .create_child(
-            &*manager,
-            &SpaceSelector::id(&parent.id),
-            "child".into(),
-            None,
-            Default::default(),
-        )
-        .await
-        .unwrap();
-    for id in [&parent.id, &child.id] {
-        manager
-            .agents
-            .set_agent_state(
-                &*manager,
-                &SpaceSelector::id(id),
-                AgentState::Working,
-                None,
-                None,
-            )
-            .await
-            .unwrap();
-    }
+    // The chat opens issues of its repository, but proposes those of
+    // others; the worker below it proposes its own.
+    let parent = chat(&manager, "parent", "chat", Some(&repo), None).await;
+    let child = working_below(&manager, &repo, "child", &parent.id, "worker").await;
     let specification = Specification::Issue(IssueSpecification {
         issue: NewIssue {
             title: "Flaky".into(),
@@ -458,26 +433,6 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         .unwrap();
     assert_eq!(routed.decider.as_ref(), Some(&parent.id));
 
-    // The parent proposes its own issues, so it may not open this one, with
-    // or without edits.
-    for title in [None, Some("Flaky test".to_owned())] {
-        let details = ProposalDecision {
-            title,
-            ..ProposalDecision::default()
-        };
-        let decided = manager
-            .coordination
-            .decide_routed_approval(
-                &*manager,
-                &Caller::of_space(parent.id.clone()),
-                proposed.number,
-                true,
-                None,
-                details,
-            )
-            .await;
-        assert!(decided.is_err());
-    }
     // It may deny it as a duplicate of another proposal, which takes its
     // finding, and deny that one with a reason.
     let original = store_issue_proposal(&manager, &child.clone().into()).await;
@@ -555,8 +510,8 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         .unwrap();
     assert_eq!(denied.status, DecisionStatus::Denied);
 
-    // Marking one for another repository a duplicate of an issue there
-    // comments on it, which the parent's issue_other_repositories withholds.
+    // One for another repository goes past it to the user, so it may not
+    // deny that one.
     let specification = Specification::Issue(IssueSpecification {
         issue: NewIssue {
             title: "Flaky upstream".into(),
@@ -582,8 +537,8 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         .coordination
         .notify_approval(&*manager, &elsewhere)
         .await;
-    let duplicate = ProposalDecision {
-        duplicate_of: Some(Duplicate::Issue("12".parse().unwrap())),
+    let reason = ProposalDecision {
+        reason: Some("Not ours".into()),
         ..ProposalDecision::default()
     };
     let decided = manager
@@ -594,7 +549,7 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
             elsewhere.number,
             false,
             None,
-            duplicate,
+            reason,
         )
         .await;
     assert!(decided.is_err());
@@ -602,28 +557,12 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         .links
         .approval_request(elsewhere.number)
         .await
+        .unwrap()
         .unwrap();
-    assert_eq!(kept.unwrap().status, DecisionStatus::Pending);
-    let reason = ProposalDecision {
-        reason: Some("Not ours".into()),
-        ..ProposalDecision::default()
-    };
-    let denied = manager
-        .coordination
-        .decide_routed_approval(
-            &*manager,
-            &Caller::of_space(parent.id.clone()),
-            elsewhere.number,
-            false,
-            None,
-            reason,
-        )
-        .await
-        .unwrap();
-    assert_eq!(denied.status, DecisionStatus::Denied);
+    assert_eq!((kept.status, kept.decider), (DecisionStatus::Pending, None));
 
     // An issue proposal outlives its workspace and the one above that
-    // decides it, which gives it back to the user as it goes.
+    // decides it, which passes it on to the user as it goes.
     let specification = Specification::Issue(IssueSpecification {
         issue: NewIssue {
             title: "Slow".into(),
@@ -649,6 +588,17 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         .coordination
         .notify_approval(&*manager, &pending)
         .await;
+    let asked = || async {
+        manager
+            .notifications
+            .list(false, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|n| n.kind == crate::daemon::notifications::AlertKind::ApprovalRequested)
+            .count()
+    };
+    let before = asked().await;
     for id in [&child.id, &parent.id] {
         manager
             .spaces
@@ -671,15 +621,7 @@ async fn a_parent_without_the_permission_denies_a_routed_proposal_or_passes_it_u
         (given_back.status, given_back.decider),
         (DecisionStatus::Pending, None)
     );
-    let asked = manager
-        .notifications
-        .list(false, 50)
-        .await
-        .unwrap()
-        .into_iter()
-        .filter(|n| n.kind == crate::daemon::notifications::AlertKind::ApprovalRequested)
-        .count();
-    assert_eq!(asked, 1);
+    assert_eq!(asked().await, before + 1);
 }
 
 #[tokio::test]

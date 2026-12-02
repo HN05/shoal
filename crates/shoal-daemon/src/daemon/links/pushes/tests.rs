@@ -485,12 +485,12 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
             (request.decider, request.status)
         }
     };
+    // The worker proposes its own pushes, so the request goes past it to
+    // the chat, which pushes directly.
     assert_eq!(
         decider(request.number).await,
-        (Some(worker.id.clone()), DecisionStatus::Pending)
+        (Some(top.id.clone()), DecisionStatus::Pending)
     );
-
-    // The worker proposes its own pushes, so it may only deny or pass up.
     let deciding = Caller::of_space(worker.id.clone());
     let approved = manager.coordination.decide_routed_approval(
         &*manager,
@@ -501,24 +501,6 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
         Default::default(),
     );
     assert!(approved.await.is_err());
-    assert_eq!(
-        decider(request.number).await,
-        (Some(worker.id.clone()), DecisionStatus::Pending)
-    );
-    let selected = SpaceSelector::id(&worker.id);
-    (manager.coordination.escalate_approval(
-        &*manager,
-        Caller::root(),
-        &selected,
-        request.number,
-        None,
-    ))
-    .await
-    .unwrap();
-    assert_eq!(
-        decider(request.number).await,
-        (Some(top.id.clone()), DecisionStatus::Pending)
-    );
 
     // The chat pushes directly, so it approves as the user would.
     let running = manager

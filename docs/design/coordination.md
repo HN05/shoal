@@ -663,7 +663,7 @@ could not say which file it names.
 
 The `Coordination` service sends, routes, reads and withdraws alerts. It keeps
 threads with their posts, code references and the changes agents make for
-them. It records approval requests and routes each to the space or user that
+them. It records approval requests and routes each to the party that
 decides it. It computes a space's permissions and grants, and resolves the
 caller a scope token stands for and the spaces its scope reaches.
 

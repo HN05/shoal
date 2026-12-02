@@ -17,11 +17,7 @@ impl Approvals for Unreadable {
         Box::pin(async { Err(anyhow::anyhow!("{}", self.0)) })
     }
 
-    fn pass_over_offline<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Absent.pass_over_offline(request)
-    }
-
-    fn pass_to_user<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
-        Absent.pass_to_user(request)
+    fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
+        Absent.pass_past_decider(request)
     }
 }

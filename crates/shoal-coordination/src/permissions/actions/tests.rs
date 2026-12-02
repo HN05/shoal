@@ -125,7 +125,7 @@ async fn the_permission_takes_refuses_or_proposes_the_action() {
 }
 
 #[tokio::test]
-async fn a_parent_without_the_key_at_direct_cannot_approve() {
+async fn a_request_goes_past_a_parent_without_its_key_at_direct() {
     let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
     let repo = fixture.repository("repo").await;
     let config = "[permissions]\ndaemon = 'propose'\n";
@@ -140,34 +140,24 @@ async fn a_parent_without_the_key_at_direct_cannot_approve() {
         ))
         .await,
     );
+    // Space 0, the user, holds the key at direct.
+    let routed = fixture.coordination.show_approval(request.number).await;
+    assert_eq!(routed.unwrap().decider, None);
     let parent = Caller::of_space(parent.id.clone());
-    let refused = fixture.coordination.decide_routed_approval(
-        &**fixture,
-        &parent,
-        request.number,
-        true,
-        None,
-        Default::default(),
-    );
-    let error = refused.await.unwrap_err();
+    let decide = |approve| {
+        fixture.coordination.decide_routed_approval(
+            &**fixture,
+            &parent,
+            request.number,
+            approve,
+            None,
+            Default::default(),
+        )
+    };
+    let error = decide(true).await.unwrap_err();
     assert!(format!("{error:#}").contains("daemon"), "{error:#}");
-    (fixture.coordination.decide_routed_approval(
-        &**fixture,
-        &parent,
-        request.number,
-        false,
-        None,
-        Default::default(),
-    ))
-    .await
-    .unwrap();
-    let denied = undecided(
-        fixture
-            .coordination
-            .authorize_action(&**fixture, &Caller::of_space(child.id.clone()), restart())
-            .await,
-    );
-    assert_eq!(denied.status, DecisionStatus::Denied);
+    let error = decide(false).await.unwrap_err();
+    assert!(format!("{error:#}").contains("not routed"), "{error:#}");
 }
 
 #[tokio::test]
@@ -253,10 +243,11 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
         .show_approval(request.number)
         .await
         .unwrap();
-    assert_eq!(routed.decider.as_ref(), Some(&lead.id));
+    // The lead holds admin below direct, so the request goes past it.
+    assert_eq!(routed.decider.as_ref(), Some(&master.id));
 
     // The lead neither decides as the user nor holds admin at direct; the
-    // master decides it, though it went to the lead.
+    // master decides it.
     let (leading, mastering) = (
         Caller::of_space(lead.id.clone()),
         Caller::of_space(master.id.clone()),
@@ -289,8 +280,8 @@ async fn a_space_that_decides_as_the_user_decides_what_was_not_routed_to_it() {
     .await
     .unwrap();
 
-    // A key it only proposes stays the user's to approve, below it too,
-    // though it may deny.
+    // A key it only proposes goes past it to the user to approve, though
+    // it may deny a request below it as the user does.
     let restart = || Action::new(PermissionKey::Daemon, "shoal daemon restart");
     let below = undecided(
         fixture

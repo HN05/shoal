@@ -507,7 +507,9 @@ whose link is down keeps what its spaces pass up until the link opens.
 
 A thread or approval request that waits for a coordinator whose machine is
 offline passes on after `[machine.hub] escalate_after_minutes`. It goes to the
-next space above with an agent on a connected machine, or to the user.
+next party above with an agent on a connected machine, which space 0 ends. An
+approval request whose decider elsewhere lost its agent or is gone passes on
+the same way at once.
 
 ## Availability
 

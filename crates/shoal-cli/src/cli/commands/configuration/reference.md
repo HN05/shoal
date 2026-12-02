@@ -410,8 +410,8 @@ These options configure the [hub](../../../../../../docs/reference/hub.md).
 - `auto_update`, on a joined machine, installs the hub's release when the hub
   refuses this machine for running another version.
 - `escalate_after_minutes` is how long a thread or approval request waits for
-  a coordinator whose machine is offline. Then it passes to the next space
-  above with an agent on a connected machine, or to you.
+  a coordinator whose machine is offline. Then it passes to the next party
+  above with an agent on a connected machine, or else to you.
 - `default_machine`, on the hub, names the machine, by name or ID, that a
   device's start goes to when it names none.
 - `placement`, on the hub, picks where a start that names no machine goes, as
