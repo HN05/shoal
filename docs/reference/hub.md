@@ -508,9 +508,10 @@ that machine. It also names `shoal move <id> -o FILE` with
 
 `shoal start --machine <number, name or ID>` starts a workspace or a chat on another
 joined machine. The space goes below the space `--parent` names, else below
-the caller's own, else at the top level. A `--machine` without a value, or one
-that names your own machine, starts the space on it, as a start the hub never
-[places](#placement) elsewhere.
+the caller's own, as
+[a start on this machine](../design/spaces.md#where-a-new-space-goes) does. A
+`--machine` without a value, or one that names your own machine, starts the
+space on it, as a start the hub never [places](#placement) elsewhere.
 
 Your machine's daemon forwards the start through the hub. That machine's
 daemon starts it as its own `shoal start` does, so the space's queue, limits,

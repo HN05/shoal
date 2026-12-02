@@ -42,8 +42,9 @@ Inside a space, `shoal create` creates a child of it and records the parent.
 Outside a space, it creates a top-level workspace.
 
 The parent is the space `--parent` names, else the current one, a workspace or
-a chat. In a chat, the current space is the workspace below the chat that
-contains the current directory, else the chat itself. So a chat in a
+a chat. `--parent 0` names space 0, which makes a top-level workspace where
+your scope reaches it. In a chat, the current space is the workspace below the
+chat that contains the current directory, else the chat itself. So a chat in a
 workspace's worktree creates below itself.
 
 A child goes in its parent's repository. A child in another repository is

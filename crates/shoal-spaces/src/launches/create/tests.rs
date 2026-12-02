@@ -114,3 +114,61 @@ async fn a_creation_below_space_zero_is_top_level() {
 
     assert_eq!(started.workspace.parent, None);
 }
+
+/// An agent's scope stops at its own space, so it cannot name space 0.
+#[tokio::test]
+async fn an_agent_is_refused_space_zero_as_parent() {
+    let manager = Fixture::new().await;
+    let repo = machine(&manager, &manager.root).await;
+    let own = manager
+        .create_workspace(&repo.id, "own".into(), None, None, None)
+        .await
+        .unwrap();
+    let launch = Launch {
+        parent: Some(SpaceSelector::Number(0.into())),
+        ..on_branch(&repo, "top")
+    };
+
+    let refused = (manager.spaces.create_placed_workspace(
+        &manager.daemon(),
+        launch,
+        (None, None),
+        &Caller::of_space(own.id.clone()),
+    ))
+    .await
+    .unwrap_err();
+
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("space 0 is outside"), "{refused}");
+    let workspaces = manager.spaces.list_workspaces().await.unwrap();
+    assert_eq!(workspaces.len(), 1, "{workspaces:?}");
+}
+
+/// A creation goes below its caller's space unless it names another: a
+/// chat without a repository, whose scope reaches space 0, creates a
+/// top-level workspace with `--parent 0`.
+#[tokio::test]
+async fn a_creation_goes_below_its_caller_unless_it_names_space_zero() {
+    let manager = Fixture::new().await;
+    let repo = machine(&manager, &manager.root).await;
+    let master = manager.chat("master", "solo", None, None).await;
+    let caller = Caller::of_space(master.id.clone());
+    let create = async |branch: &str, parent: Option<SpaceSelector>| {
+        let launch = Launch {
+            parent,
+            ..on_branch(&repo, branch)
+        };
+        let daemon = manager.daemon();
+        let created =
+            manager
+                .spaces
+                .create_placed_workspace(&daemon, launch, (None, None), &caller);
+        created.await.unwrap().workspace
+    };
+
+    let below = create("below", None).await;
+    let top = create("top", Some(SpaceSelector::Number(0.into()))).await;
+
+    assert_eq!(below.parent.map(|parent| parent.id), Some(master.id));
+    assert_eq!(top.parent, None);
+}

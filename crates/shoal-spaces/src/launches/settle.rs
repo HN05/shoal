@@ -106,11 +106,11 @@ impl Spaces {
     }
 
     /// Where the launch goes before its steps read anything: the machine
-    /// its blockers run on, the space a new space goes below, which for a
-    /// scoped caller is its own unless it names another, its spaces by ID,
-    /// and the repository of a parent another machine runs, which this
-    /// machine registers. Returns whether
-    /// it goes to another machine, which settles the rest there.
+    /// its blockers run on, the space a new space goes below, which is the
+    /// caller's own unless it names another, its spaces by ID, and the
+    /// repository of a parent another machine runs, which this machine
+    /// registers. Returns whether it goes to another machine, which settles
+    /// the rest there.
     async fn place_settling(
         &self,
         daemon: &dyn Daemon,
@@ -121,7 +121,7 @@ impl Spaces {
         if self.launches_elsewhere(daemon, launch).await? {
             return Ok(true);
         }
-        if launch.in_workspace.is_none() && !caller.reaches_every_space() {
+        if launch.in_workspace.is_none() {
             daemon
                 .coordination()
                 .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)

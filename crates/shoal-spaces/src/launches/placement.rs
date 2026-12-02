@@ -270,7 +270,8 @@ impl Spaces {
         })
     }
 
-    /// Its own when it names none. `this` machine where it holds that space.
+    /// Its own when it names none. `this` machine where it holds that space,
+    /// and none for space 0, which no machine's hub listing names.
     async fn parent_machine(
         &self,
         daemon: &dyn Daemon,
@@ -279,12 +280,10 @@ impl Spaces {
         this: &MemberId,
     ) -> Result<Option<MemberId>> {
         let mut parent = launch.parent.clone();
-        if !caller.reaches_every_space() {
-            daemon
-                .coordination()
-                .parent_below(daemon.coordination_daemon(), caller, &mut parent)
-                .await?;
-        }
+        daemon
+            .coordination()
+            .parent_below(daemon.coordination_daemon(), caller, &mut parent)
+            .await?;
         let Some(parent) = parent else {
             return Ok(None);
         };

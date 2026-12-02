@@ -47,7 +47,10 @@ pub(super) async fn handle(
                         &branch,
                         base,
                         new,
-                        manager.spaces.space_id(parent.as_ref()).await?,
+                        manager
+                            .spaces
+                            .parent_space_id(&**manager, parent.as_ref())
+                            .await?,
                         caller,
                     )
                     .await?,
@@ -77,7 +80,10 @@ pub(super) async fn handle(
                         name,
                         base,
                         new,
-                        manager.spaces.space_id(parent.as_ref()).await?,
+                        manager
+                            .spaces
+                            .parent_space_id(&**manager, parent.as_ref())
+                            .await?,
                     )
                     .await?,
             )
@@ -93,7 +99,13 @@ pub(super) async fn handle(
                 .create_commit_workspace(
                     &**manager,
                     repository,
-                    (manager.spaces.space_id(parent.as_ref()).await?, caller),
+                    (
+                        manager
+                            .spaces
+                            .parent_space_id(&**manager, parent.as_ref())
+                            .await?,
+                        caller,
+                    ),
                     start,
                     options,
                 )
@@ -114,7 +126,10 @@ pub(super) async fn handle(
                     url,
                     head,
                     workspace::NewWorkspace {
-                        parent: manager.spaces.space_id(parent.as_ref()).await?,
+                        parent: manager
+                            .spaces
+                            .parent_space_id(&**manager, parent.as_ref())
+                            .await?,
                         options,
                         ..Default::default()
                     },
@@ -289,16 +304,16 @@ impl Scoped for WorkspaceMethod {
                     .await?;
                 None
             }
-            // A scoped caller opens workspaces only below its own space,
-            // which must be in their repository.
+            // A workspace opens below the caller's own space unless it names
+            // another in its scope, which must be in its repository.
             WorkspaceMethod::OpenBranch { parent, .. }
             | WorkspaceMethod::CreateWorkspace { parent, .. }
-            | WorkspaceMethod::CreateCommitWorkspace {
-                parent: parent @ None,
-                ..
-            }
+            | WorkspaceMethod::CreateCommitWorkspace { parent, .. }
             | WorkspaceMethod::OpenPullHead { parent, .. } => {
-                *parent = Some(SpaceSelector::id(&caller.space_id));
+                manager
+                    .coordination
+                    .parent_below(manager, caller, parent)
+                    .await?;
                 None
             }
             WorkspaceMethod::SetBaseWorkspace { workspace, .. }
@@ -306,10 +321,6 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::CreateBranch { workspace, .. }
             | WorkspaceMethod::CreateChild {
                 parent: workspace, ..
-            }
-            | WorkspaceMethod::CreateCommitWorkspace {
-                parent: Some(workspace),
-                ..
             }
             | WorkspaceMethod::InspectWorkspace { workspace }
             | WorkspaceMethod::VerifyWorkspace { workspace, .. }

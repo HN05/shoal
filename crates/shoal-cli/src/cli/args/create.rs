@@ -41,8 +41,8 @@ pub enum CreateCommand {
     /// repository, an issue, PR or branch URL, --branch, --issue or a copy.
     /// Inside a space it goes below that space, or below the one --parent
     /// names, whose agent works on it and receives its issue and PR
-    /// activity; outside one it is a top-level workspace. shoal start
-    /// starts an agent of its own there.
+    /// activity; outside one, or with --parent 0, it is a top-level
+    /// workspace. shoal start starts an agent of its own there.
     Create(Box<CreateArgs>),
     /// Turn a chat into a workspace or a workspace into a chat, or hand a
     /// space's work to another agent tool.
@@ -228,8 +228,8 @@ pub struct CreateArgs {
     /// Apply a named Git profile to the new worktree, overriding repository defaults.
     #[arg(long)]
     pub git_profile: Option<String>,
-    /// The space it goes below, by number or ID; defaults to the space this
-    /// runs in, else none.
+    /// The space it goes below, by number or ID, 0 for the top level;
+    /// defaults to the space this runs in, else space 0.
     #[arg(long, value_name = "SPACE")]
     pub parent: Option<SpaceSelector>,
     /// Its name, free text at most 40 columns wide; defaults to the linked
@@ -306,8 +306,8 @@ pub struct StartArgs {
     /// its place; a running agent stays.
     #[arg(long)]
     pub replace: bool,
-    /// The space the new one goes below, by number or ID; defaults to the
-    /// space this runs in, else none.
+    /// The space the new one goes below, by number or ID, 0 for the top
+    /// level; defaults to the space this runs in, else space 0.
     #[arg(long, value_name = "SPACE")]
     pub parent: Option<SpaceSelector>,
     /// The joined machine the new space starts on, by the number or name

@@ -140,13 +140,11 @@ impl Spaces {
         launch: &mut Launch,
         caller: &Caller,
     ) -> Result<()> {
+        daemon
+            .coordination()
+            .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
+            .await?;
         self.select_launch_spaces(daemon, launch).await?;
-        if !caller.reaches_every_space() {
-            daemon
-                .coordination()
-                .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
-                .await?;
-        }
         self.parent_listed(daemon, launch.parent.as_ref()).await
     }
 
@@ -272,13 +270,11 @@ impl Spaces {
         if !self.inherits_unregistered(daemon, launch).await? {
             return Ok(());
         }
-        if !caller.reaches_every_space() {
-            let mut named = launch.parent.clone();
-            daemon
-                .coordination()
-                .parent_below(daemon.coordination_daemon(), caller, &mut named)
-                .await?;
-        }
+        let mut named = launch.parent.clone();
+        daemon
+            .coordination()
+            .parent_below(daemon.coordination_daemon(), caller, &mut named)
+            .await?;
         let shape = self.launch_shape(daemon, launch, caller).await?;
         if !shape.repository {
             return Ok(());

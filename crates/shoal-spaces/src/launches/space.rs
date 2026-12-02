@@ -13,14 +13,14 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::protocol::Launched;
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceName;
 
 use super::{blockers::AgentWork, shape::Shape};
 use crate::{
     config::modes::ModeName,
     forge::items::reference::ItemInput,
     model::SpaceKind,
-    protocol::operations::LaunchRequest,
+    protocol::operations::{LaunchRequest, WorkspaceStart},
     {
         scope::{Caller, ScopeRefusal},
         starts::{Home, NewSpace, Opening, Preparing, SpaceStart, StartIssue, StartedSpace},
@@ -33,6 +33,33 @@ use shoal_core::launches;
 pub(super) struct Placement {
     pub home: PlacedHome,
     pub issue: Option<StartIssue>,
+}
+
+impl Placement {
+    /// Whether it reopens an existing workspace, which keeps its place.
+    pub(super) fn reopens(&self) -> bool {
+        matches!(
+            &self.home,
+            PlacedHome::Workspace(_, opening) if matches!(opening.start, WorkspaceStart::Workspace(_))
+        )
+    }
+}
+
+/// Below the space the launch names, which `caller`'s scope must reach,
+/// else below the caller's own. A reopened workspace keeps its place.
+async fn place_parent(
+    daemon: &dyn Daemon,
+    launch: &mut Launch,
+    placement: &Placement,
+    caller: &Caller,
+) -> Result<()> {
+    if placement.reopens() {
+        return Ok(());
+    }
+    daemon
+        .coordination()
+        .parent_below(daemon.coordination_daemon(), caller, &mut launch.parent)
+        .await
 }
 
 pub(super) enum PlacedHome {
@@ -118,15 +145,16 @@ impl Spaces {
     pub(super) async fn start_placed(
         &self,
         daemon: &Arc<dyn Daemon>,
-        launch: Launch,
+        mut launch: Launch,
         placement: Placement,
         follows: Follows,
         caller: &Caller,
     ) -> Result<StartedSpace> {
+        ScopeRefusal::of(place_parent(&**daemon, &mut launch, &placement, caller).await)?;
         let mut profile = None;
         let start = self.launch_start(&**daemon, launch, placement, follows, &mut profile);
         let mut start = start.await?;
-        // A scope that reaches every space confines no launch.
+        // A scope that reaches every space confines no copy or reopen.
         if !caller.reaches_every_space() {
             ScopeRefusal::of(self.confine_launch(&**daemon, caller, &mut start).await)?;
         }
@@ -179,34 +207,21 @@ impl Spaces {
         })
     }
 
-    /// Below its own space unless it names a space below it. A workspace
-    /// copies only one it reaches, and reopens only one below its own.
+    /// A workspace copies only one `caller` reaches, and reopens only one
+    /// below its own.
     async fn confine_launch(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         start: &mut SpaceStart<'_>,
     ) -> Result<()> {
-        let mut parent = (start.new.parent.as_ref()).map(SpaceSelector::id);
-        match &mut start.home {
-            Home::Opening(_, opening) => {
-                (daemon.coordination().confine_workspace_start(
-                    daemon.coordination_daemon(),
-                    caller,
-                    &mut parent,
-                    &mut opening.start,
-                ))
-                .await?;
-            }
-            _ => {
-                daemon
-                    .coordination()
-                    .parent_below(daemon.coordination_daemon(), caller, &mut parent)
-                    .await?
-            }
-        }
-        start.new.parent = self.parent_space_id(daemon, parent.as_ref()).await?;
-        Ok(())
+        let Home::Opening(_, opening) = &mut start.home else {
+            return Ok(());
+        };
+        daemon
+            .coordination()
+            .confine_workspace_source(daemon.coordination_daemon(), caller, &mut opening.start)
+            .await
     }
 
     /// Read as `caller` reads it. Where the place takes an unread issue

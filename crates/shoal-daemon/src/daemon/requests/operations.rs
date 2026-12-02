@@ -119,7 +119,10 @@ pub(super) async fn handle(
                     options,
                     ..Default::default()
                 },
-                parent: manager.spaces.space_id(parent.as_ref()).await?,
+                parent: manager
+                    .spaces
+                    .parent_space_id(&**manager, parent.as_ref())
+                    .await?,
             };
             let preparing = Preparing {
                 issue,

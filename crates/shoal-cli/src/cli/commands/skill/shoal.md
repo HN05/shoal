@@ -89,11 +89,12 @@ there. It removes the clone once nothing uses it.
 
 ### Where a new space goes
 
-Inside a space, `start` creates a child of that space. `--parent` names
-another space in your scope as the parent. The child is in the same
-repository, on a new branch from the default branch. A master session creates
-children in any registered repository. Outside any space, `start` creates a
-top-level space.
+`start` creates a child of the space you act in. `--parent` names another
+space in your scope as the parent. The user's terminal outside any space acts
+in space 0, so its spaces are top-level, and `--parent 0` makes a top-level
+space where your scope reaches space 0. The child is in the same repository,
+on a new branch from the default branch. A master session creates children in
+any registered repository.
 
 Agents start detached from inside a space, and wherever there is no terminal,
 such as in a tool call. A chat-mode start returns once the chat is recorded,

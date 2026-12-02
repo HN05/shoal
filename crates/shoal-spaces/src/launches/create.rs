@@ -58,7 +58,7 @@ impl Spaces {
                 "a workspace starts on a branch; name it with --branch, an issue, a PR, branch or CI run link of a branch, or a copy"
             ),
         };
-        if !reopens(&placement) {
+        if !placement.reopens() {
             launch.parent = launch.parent.or(below);
             (self.ensure_issue_workspace_moves(&**daemon, &placement, launch.parent.as_ref()))
                 .await?;
@@ -157,14 +157,6 @@ impl Spaces {
             issue: None,
         })
     }
-}
-
-/// A reopened workspace keeps its place.
-fn reopens(placement: &Placement) -> bool {
-    matches!(
-        &placement.home,
-        PlacedHome::Workspace(_, opening) if matches!(opening.start, WorkspaceStart::Workspace(_))
-    )
 }
 
 /// Refuses what only an agent's start takes: a creation starts none.

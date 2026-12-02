@@ -41,9 +41,10 @@ no execution, so it keeps no space from cleanup.
 
 ### Creating and removing spaces
 
-A scoped caller creates only children of the spaces its scope reaches. Only the
-user's terminal creates top-level spaces. A scoped caller runs chats only in
-worktrees its scope reaches, and never takes over a workspace outside it.
+A caller creates only children of the spaces its scope reaches. A top-level
+space is a child of space 0, so only a scope that reaches space 0 creates one.
+A scoped caller runs chats only in worktrees its scope reaches, and never
+takes over a workspace outside it.
 [Spaces](spaces.md) says where a new space goes.
 
 The daemon confines a scoped caller's resources to its own worktree. It refuses

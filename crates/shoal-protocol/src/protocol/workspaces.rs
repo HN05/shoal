@@ -29,8 +29,7 @@ pub enum WorkspaceMethod {
         branch: String,
         git_profile: Option<String>,
         base: Option<String>,
-        /// The space opening the workspace, which it goes below; `None`
-        /// gives it to the user.
+        /// The space it goes below; `None` is the caller's own.
         parent: Option<SpaceSelector>,
         /// Apply only when opening creates a new worktree.
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
@@ -42,8 +41,7 @@ pub enum WorkspaceMethod {
         name: String,
         base: Option<String>,
         git_profile: Option<String>,
-        /// The space opening the workspace, which it goes below; `None`
-        /// gives it to the user.
+        /// The space it goes below; `None` is the caller's own.
         parent: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
@@ -62,7 +60,7 @@ pub enum WorkspaceMethod {
         options: CreationOptions,
     },
     /// Create a workspace at a commit, without a branch: a child of the
-    /// space `parent`, or without one a top-level workspace of the user's.
+    /// space `parent`, or without one of the caller's own space.
     CreateCommitWorkspace {
         repository: crate::repository::Selector,
         parent: Option<SpaceSelector>,
@@ -72,7 +70,7 @@ pub enum WorkspaceMethod {
     },
     /// Open PR `url`'s `head` in a workspace at a commit: the one made for
     /// or linked to the PR, moved to the new head, else a new one below
-    /// `parent`, or else a top-level one.
+    /// `parent`, or else below the caller's own space.
     OpenPullHead {
         repository: crate::repository::Selector,
         url: crate::forge::items::reference::ItemRef,

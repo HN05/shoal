@@ -4,7 +4,6 @@
 //! whose mode a terminal has yet to pick checks what every kind shares.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::scope::Requester;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
@@ -162,9 +161,9 @@ impl Spaces {
         read.await.map(Some)
     }
 
-    /// Refuses the workspace whose worktree the space runs in, one outside a
-    /// scoped caller's tree, and one that cannot take it now. A scoped
-    /// caller's space goes below its own space unless it names another.
+    /// Refuses the workspace whose worktree the space runs in, one outside
+    /// the caller's scope, and one that cannot take it now. The space goes
+    /// below the caller's own unless it names another.
     pub(super) async fn check_launch_parent(
         &self,
         daemon: &dyn Daemon,
@@ -175,12 +174,10 @@ impl Spaces {
         let parent = launch.parent.as_ref();
         (self.ensure_parent_not_host(daemon, named_workspace(launch), parent)).await?;
         let mut parent = parent.cloned();
-        if !caller.reaches_every_space() {
-            daemon
-                .coordination()
-                .parent_below(daemon.coordination_daemon(), caller, &mut parent)
-                .await?;
-        }
+        daemon
+            .coordination()
+            .parent_below(daemon.coordination_daemon(), caller, &mut parent)
+            .await?;
         let parent = self.parent_space_id(daemon, parent.as_ref()).await?;
         let repository = repository.map(Into::into);
         (self.ensure_parent_takes(daemon, repository.as_ref(), parent.as_ref())).await

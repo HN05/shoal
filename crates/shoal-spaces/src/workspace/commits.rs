@@ -57,7 +57,7 @@ pub struct NewRecord {
 }
 
 impl Spaces {
-    /// Without a parent, a top-level workspace of the user's. The priority
+    /// Without a parent, a top-level workspace, below space 0. The priority
     /// is at most the caller's own. Setup runs as for any workspace unless
     /// the caller skips it.
     pub async fn create_commit_workspace(

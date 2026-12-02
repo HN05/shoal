@@ -458,14 +458,30 @@ impl Coordination {
         start: &mut crate::protocol::operations::WorkspaceStart,
     ) -> Result<()> {
         use crate::protocol::operations::WorkspaceStart;
+        self.confine_workspace_source(daemon, caller, start).await?;
+        match start {
+            WorkspaceStart::Workspace(_) => Ok(()),
+            _ => self.parent_below(daemon, caller, parent).await,
+        }
+    }
+
+    /// Confine what a workspace start of `caller` opens to its own tree: a
+    /// copy of a workspace it reaches, or a workspace below its own that it
+    /// reopens.
+    pub async fn confine_workspace_source(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        start: &mut crate::protocol::operations::WorkspaceStart,
+    ) -> Result<()> {
+        use crate::protocol::operations::WorkspaceStart;
         match start {
             WorkspaceStart::Workspace(workspace) => {
-                return self.reopened_below(daemon, caller, workspace).await;
+                self.reopened_below(daemon, caller, workspace).await
             }
-            WorkspaceStart::Copy { source, .. } => self.copy_within(daemon, caller, source).await?,
-            _ => {}
+            WorkspaceStart::Copy { source, .. } => self.copy_within(daemon, caller, source).await,
+            _ => Ok(()),
         }
-        self.parent_below(daemon, caller, parent).await
     }
 
     /// Name by ID the existing workspace `workspace` that `caller`'s launch

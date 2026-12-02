@@ -90,6 +90,15 @@ of the space's own repository, or a chat without a repository. Shoal refuses
 a child in another repository, so spaces of several repositories share a
 parent only in a chat without one, or in space 0.
 
+### Where a new space goes
+
+A new space goes below its caller's space, or below the space `--parent`
+names, which the caller's scope must reach. The user's terminal outside any
+space acts at space 0, and triggers start spaces as the user, so their spaces
+are top-level. `--parent 0` names space 0, so a caller whose scope reaches it
+creates a top-level space. A start that reopens an existing workspace leaves
+it where it is.
+
 ### Space 0
 
 Space 0 is the root of the tree and stands for the user, as root does on
@@ -99,8 +108,8 @@ at `direct`, and config cannot change it, so every request has a party that
 can decide it and the user cannot lock themselves out.
 
 Space 0 holds no work of its own. Lists and `shoal status` show no row for
-it, no selector names it, and cleanup, removal, moves and conversions never
-reach it. A space restored where its parent is gone goes below it.
+it, only `--parent` selects it, and cleanup, removal, moves and conversions
+never reach it. A space restored where its parent is gone goes below it.
 
 A request without a scope token comes from the user, and acts as the root,
 the caller at space 0. Its scope and permissions come from space 0 as any
