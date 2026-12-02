@@ -24,7 +24,7 @@ mod tests;
 
 shoal_states::states! {
     /// What a claim orders, which says what its subjects name.
-    ClaimKind {
+    ClaimKind: Variants {
         /// A space's linked items, links, completion and polls against its
         /// cleanup, by space ID.
         SpaceItems => "space_items",

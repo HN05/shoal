@@ -245,6 +245,7 @@ mod approval_deciders;
 mod approval_record_fields;
 mod branch_change_kinds;
 mod checkpoint_columns;
+mod claim_states;
 mod clean_request_columns;
 mod completion_error;
 mod conversion_columns;

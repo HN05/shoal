@@ -53,7 +53,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 417;
+pub const SCHEMA_VERSION: i64 = 418;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -596,11 +596,12 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0417_blocker_refusals.sql"),
         Some(Step::Before(blocker_refusals::drop_refusals)),
     ),
+    (418, include_str!("migrations/0418_claim_states.sql"), None),
 ];
 
 /// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[
-    341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409, 410, 413, 416,
+    341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409, 410, 413, 416, 418,
 ];
 
 /// The tables and views of other schemas that core's migrations make.
@@ -817,6 +818,11 @@ const HANDED_OVER: &[HandedOver] = &[
     HandedOver {
         to: "daemon-base",
         tables: &["alert_attachments", "alert_sequence", "alerts"],
+    },
+    // Made by core's migrations up to 418.
+    HandedOver {
+        to: "daemon-base",
+        tables: &["claim_states"],
     },
 ];
 

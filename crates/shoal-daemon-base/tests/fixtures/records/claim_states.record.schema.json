@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "ClaimKind": {
+      "enum": [
+        "space_items",
+        "space_resources",
+        "announcement",
+        "issue_assignees",
+        "issue_dependencies",
+        "blocker_sections",
+        "item_body",
+        "removal_record",
+        "creation",
+        "registry",
+        "trigger_firing",
+        "job_reruns",
+        "job_claim",
+        "pause_stop",
+        "pause_change",
+        "report_order",
+        "place",
+        "agent_admission",
+        "queue_admission",
+        "restart_decision",
+        "restart_action",
+        "membership",
+        "member_name",
+        "hub_delivery",
+        "shared_round",
+        "package_upload",
+        "operation_step"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "daemon_run": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ClaimKind"
+    }
+  },
+  "required": [
+    "kind",
+    "daemon_run"
+  ],
+  "title": "StoredState",
+  "type": "object"
+}

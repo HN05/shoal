@@ -19,6 +19,12 @@ CREATE TABLE claim_subjects (
     PRIMARY KEY (claim, subject)
 );
 
+CREATE TABLE claim_states (
+    id INTEGER PRIMARY KEY REFERENCES claims(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL CHECK(mode IN ('shared', 'exclusive')),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE TABLE "forge_hosts" (
     host TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record))

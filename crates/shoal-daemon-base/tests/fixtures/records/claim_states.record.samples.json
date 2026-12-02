@@ -1,0 +1,110 @@
+[
+  {
+    "daemon_run": "run",
+    "kind": "space_items"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "space_resources"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "announcement"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "issue_assignees"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "issue_dependencies"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "blocker_sections"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "item_body"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "removal_record"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "creation"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "registry"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "trigger_firing"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "job_reruns"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "job_claim"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "pause_stop"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "pause_change"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "report_order"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "place"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "agent_admission"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "queue_admission"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "restart_decision"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "restart_action"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "membership"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "member_name"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "hub_delivery"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "shared_round"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "package_upload"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "operation_step"
+  }
+]

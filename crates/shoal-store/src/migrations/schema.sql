@@ -147,13 +147,6 @@ CREATE TABLE "space_completion" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE claims (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,
-    mode TEXT NOT NULL CHECK(mode IN ('shared', 'exclusive')),
-    daemon_run TEXT NOT NULL
-);
-
 CREATE TABLE "access_requests" (
     id TEXT PRIMARY KEY,
     space_id TEXT REFERENCES spaces(id) ON DELETE CASCADE,
@@ -339,6 +332,8 @@ CREATE TABLE "agent_queue" (
     FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
+
+CREATE TABLE "claims" (id INTEGER PRIMARY KEY AUTOINCREMENT);
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
