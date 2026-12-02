@@ -747,10 +747,10 @@ A space on an offline machine cannot go. For a removal you or an agent asked
 for, the hub holds that space's removal until its machine connects. The space
 above stays until it is removed again.
 
-What a space passes up the tree reaches the nearest space above with an agent,
-wherever it runs. That covers its agent's alerts, threads, approval requests,
+What a space passes up the tree reaches the nearest party above with an agent,
+wherever it runs, or else the user. That covers its agent's alerts, threads, approval requests,
 completion, ready marks and exits, and the issue and PR activity of a space
-without an agent. That space decides the space's approval requests, answers
+without an agent. That party decides the space's approval requests, where it may, answers
 the threads it holds and sends it alerts from its own machine. A machine whose
 link to the hub is down keeps what its spaces pass up, and sends it once the
 link opens.

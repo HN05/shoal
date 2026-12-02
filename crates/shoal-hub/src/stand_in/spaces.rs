@@ -38,12 +38,8 @@ impl Spaces for NoSpaces {
         Absent.priority_set_on(id)
     }
 
-    fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Absent.coordinator(id)
-    }
-
-    fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {
-        Box::pin(async { Ok(None) })
+    fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
+        Box::pin(async { Ok(Receiver::Here(SpaceId::root())) })
     }
 
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {

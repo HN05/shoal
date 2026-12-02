@@ -208,7 +208,8 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
         .await
         .unwrap();
     let laptop = MemberId::from("laptop".to_owned());
-    let daemon = crate::stand_in::StandIn::default().without_spaces();
+    let daemon =
+        (crate::stand_in::StandIn::default().without_spaces()).telling_user(&hub.notifications);
     (hub.redirect_held(&daemon, &id("plan"), (&laptop, &own))).await;
     // The call moved to the hub's own machine and was answered there, which
     // refused it; the sender, asleep, is held word of the refusal.

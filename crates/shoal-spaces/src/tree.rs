@@ -12,13 +12,12 @@ use rusqlite::{Connection, OptionalExtension};
 use crate::{model::SpaceRef, state::WorkspaceState};
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
-    parent_id, parent_ids, receiver_from, receiving_paths, removal_depth, subtree_query,
-    with_agents,
+    parent_id, parent_ids, receiving_paths, removal_depth, subtree_query, with_agents,
 };
 use reads::{taken, taken_first};
 use shoal_store::tree::space_ref;
 pub use shoal_store::tree::{
-    OwnAgents, Receiver, TrackedAgents, coordinator_of, first_absent_above, receiver_above, subtree,
+    OwnAgents, Receiver, TrackedAgents, first_absent_above, receiver_above, receiver_from, subtree,
 };
 
 impl Spaces {

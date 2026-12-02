@@ -86,13 +86,10 @@ pub trait Spaces: Send + Sync {
     /// The priority set on the space, none where it has none of its own.
     fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>>;
 
-    /// The nearest space above the space `id` here with an agent running.
-    fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>>;
-
-    /// Who receives what is told up from the space `id`: the agent of a
-    /// space from there up here, or the machine of the first space above
-    /// that this machine has not.
-    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>>;
+    /// Who receives what is told up from the space `id`: the nearest party
+    /// from there up here, a space with an agent or else space 0, or the
+    /// machine of the first space above that this machine has not.
+    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>>;
 
     /// The spaces here whose agent runs.
     fn with_agents(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>>;
@@ -104,7 +101,8 @@ pub trait Spaces: Send + Sync {
 /// Who receives what is told up a tree from a space.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Receiver {
-    /// The agent of this machine's space.
+    /// This machine's party: a space's agent, or space 0, which stands for
+    /// the user.
     Here(SpaceId),
     /// The machine of the space, the first above that this machine has
     /// not, where the tree goes on.
@@ -256,14 +254,16 @@ pub trait Messages: Send + Sync {
         message: String,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Queue `alert` for the agent of the space `id`; `for_user` says the
-    /// user receives it should the space go before its agent reads it.
+    /// Queue `alert` for the party `id`: a space's agent, or space 0, which
+    /// takes only what is `for_user`; `for_user` also says the user receives
+    /// it should the space go before its agent reads it. Returns whether
+    /// the party took it.
     fn alert<'a>(
         &'a self,
         id: &'a SpaceId,
         alert: NewAlert,
         for_user: bool,
-    ) -> BoxFuture<'a, Result<()>>;
+    ) -> BoxFuture<'a, Result<bool>>;
 }
 
 /// The files spaces here sent, which this machine keeps copies of.

@@ -33,6 +33,7 @@ mod approvals;
 mod cut_off_jobs;
 mod files;
 mod global_config;
+mod messages;
 mod packages;
 mod queue;
 mod registrations;
@@ -214,6 +215,15 @@ impl StandIn {
     pub(crate) fn without_spaces(self) -> Self {
         Self {
             spaces: Box::new(spaces::NoSpaces),
+            ..self
+        }
+    }
+
+    /// This stand-in on a machine whose space 0 records the user's alerts
+    /// in `notifications`.
+    pub(crate) fn telling_user(self, notifications: &Arc<Notifications>) -> Self {
+        Self {
+            messages: Box::new(messages::UserAlerts(notifications.clone())),
             ..self
         }
     }

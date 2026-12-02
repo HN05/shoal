@@ -6,8 +6,8 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::tree::{
-    OwnAgents, Receiver, TrackedAgents, down, first_absent_above, has_agent, has_own_agent,
-    parent_links, runs_agent, space_ref, up,
+    OwnAgents, TrackedAgents, down, has_agent, has_own_agent, parent_links, runs_agent, space_ref,
+    up,
 };
 
 use crate::model::SpaceRef;
@@ -244,28 +244,4 @@ pub fn removal_depth(db: &Connection, id: &SpaceId) -> Result<u32> {
         taken_first()
     );
     Ok(db.query_row(&sql, [id], |row| row.get(0))?)
-}
-
-/// The nearest space from `id` up with an agent, or the first one above on
-/// another machine.
-pub fn receiver_from(
-    db: &Connection,
-    id: &SpaceId,
-    agents: &TrackedAgents,
-) -> Result<Option<Receiver>> {
-    let here = db
-        .query_row(
-            &format!(
-                "{} SELECT id FROM up WHERE {} ORDER BY depth LIMIT 1",
-                up("true"),
-                has_agent("up.id")
-            ),
-            params![id, agents.parameter()],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if let Some(here) = here {
-        return Ok(Some(Receiver::Here(here)));
-    }
-    Ok(first_absent_above(db, id)?.map(Receiver::Elsewhere))
 }

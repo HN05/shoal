@@ -162,25 +162,16 @@ impl Spaces for Manager {
         Box::pin(self.spaces.priority_set_on(id))
     }
 
-    fn coordinator<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(async move {
-            let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
-            (self.store)
-                .read(move |db| tree::coordinator_of(db, &id, &agents))
-                .await
-        })
-    }
-
-    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {
+    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async move {
             let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
             let found = (self.store)
                 .read(move |db| tree::receiver_from(db, &id, &agents))
                 .await?;
-            Ok(found.map(|found| match found {
+            Ok(match found {
                 tree::Receiver::Here(id) => Receiver::Here(id),
                 tree::Receiver::Elsewhere(id) => Receiver::Elsewhere(id),
-            }))
+            })
         })
     }
 
@@ -309,8 +300,11 @@ impl Messages for Manager {
         id: &'a SpaceId,
         alert: NewAlert,
         for_user: bool,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move { self.agents.queue_alert(id, alert, for_user).await.map(drop) })
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async move {
+            let queued = self.agents.alert_party(id, alert, for_user).await?;
+            Ok(queued.is_some())
+        })
     }
 }
 

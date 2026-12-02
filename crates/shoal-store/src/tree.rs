@@ -245,16 +245,6 @@ fn receiver(db: &Connection, id: &SpaceId, agents: &TrackedAgents, from: u32) ->
     })
 }
 
-/// The coordinator of the space `id`: the nearest space above it with an
-/// agent.
-pub fn coordinator_of(
-    db: &Connection,
-    id: &SpaceId,
-    agents: &TrackedAgents,
-) -> Result<Option<SpaceId>> {
-    Ok(spaces_above(db, id, agents)?.into_iter().next())
-}
-
 /// What [`space_ref`] reads, from `spaces` with `workspaces` left joined.
 pub const SPACE_REF_COLUMNS: &str =
     "spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch";

@@ -115,8 +115,8 @@ impl Hub {
         Ok(())
     }
 
-    /// Tell the next space above `waiting`'s space with an agent on a
-    /// connected machine, or else the user, of its latest post, once.
+    /// Tell the next party above `waiting`'s space with an agent on a
+    /// connected machine, which space 0 ends, of its latest post, once.
     async fn pass_thread_on(&self, daemon: &dyn Daemon, waiting: &Waiting) -> Result<()> {
         let thread = &waiting.thread;
         let online = self
@@ -144,7 +144,7 @@ impl Hub {
                 let kind = AlertKind::ThreadPosted;
                 let about = About::space(&thread.space, &thread.space_id);
                 let alert = NewAlert::shoal(kind, about, thread.notice());
-                self.notifications.notify_user(alert).await;
+                (daemon.messages().alert(&SpaceId::root(), alert, true)).await?;
             }
         }
         let waiting = waiting.clone();

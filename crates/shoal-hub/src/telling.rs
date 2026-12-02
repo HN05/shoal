@@ -171,44 +171,41 @@ impl Hub {
         }
     }
 
-    /// Deliver `told` to the nearest space with an agent from `told.above` up.
-    /// Otherwise pass it on to the machine where the tree goes on, or tell the
-    /// user what is for the user.
+    /// Deliver `told` to the nearest party from `told.above` up here, a
+    /// space with an agent or else space 0, the user, which takes what is
+    /// for the user. Otherwise pass it on to the machine where the tree
+    /// goes on.
     pub(super) async fn deliver_told(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
         if told.exact {
             return self.deliver_exact(daemon, told).await;
         }
-        let receiver = daemon.spaces().receiver_from(&told.above).await?;
-        let kind = told.record.kind();
-        let (agent, user) = told.record.texts();
-        match (receiver, told.about) {
-            (Some(Receiver::Here(coordinator)), about) => {
-                let about = about.map_or_else(About::default, |about| {
-                    About::space(&about.name, &about.space)
-                });
-                let files = self.files_here(daemon, told.record.files()).await?;
-                let alert = told_alert(kind, about, agent, files);
-                (daemon.messages().alert(&coordinator, alert, told.for_user)).await
-            }
-            (Some(Receiver::Elsewhere(next)), about) => {
+        let party = match daemon.spaces().receiver_from(&told.above).await? {
+            Receiver::Here(party) => party,
+            Receiver::Elsewhere(next) => {
                 let told = Told {
                     above: next,
-                    about,
                     ..told
                 };
-                self.send_told(daemon, told).await
+                return self.send_told(daemon, told).await;
             }
-            (None, Some(about)) => {
-                if told.for_user {
-                    let about = About::space(&about.name, &about.space);
-                    let files = self.files_here(daemon, told.record.files()).await?;
-                    let alert = told_alert(kind, about, user, files);
-                    self.notifications.notify_user(alert).await;
-                }
-                Ok(())
-            }
-            (None, None) => anyhow::bail!("space {} has no agent to tell", told.above),
-        }
+        };
+        let kind = told.record.kind();
+        let (agent, user) = told.record.texts();
+        // Space 0's alert is the user's, who reads a thread's post as its
+        // notice rather than as the commands that answer it.
+        let text = if party.is_root() { user } else { agent };
+        let about = (told.about.as_ref()).map_or_else(About::default, |about| {
+            About::space(&about.name, &about.space)
+        });
+        let files = self.files_here(daemon, told.record.files()).await?;
+        let alert = told_alert(kind, about, text, files);
+        let took = (daemon.messages().alert(&party, alert, told.for_user)).await?;
+        anyhow::ensure!(
+            took || told.about.is_some(),
+            "space {} has no agent to tell",
+            told.above
+        );
+        Ok(())
     }
 
     /// Queue `told` for the agent of `told.above` itself, a space of this
@@ -221,7 +218,9 @@ impl Hub {
         });
         let files = self.files_here(daemon, told.record.files()).await?;
         let alert = told_alert(kind, about, agent, files);
-        (daemon.messages().alert(&told.above, alert, told.for_user)).await
+        (daemon.messages().alert(&told.above, alert, told.for_user))
+            .await
+            .map(drop)
     }
 
     /// `files` as this machine reads them. Those it keeps itself go by their
