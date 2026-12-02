@@ -120,3 +120,27 @@ async fn a_creation_on_its_parent_s_issue_with_a_branch_creates_a_child() {
     assert_eq!(child.branch().map(|b| b.as_str()), Some("other"));
     assert_eq!(child.parent.as_ref().map(|p| &p.id), Some(&parent.id));
 }
+
+/// A scoped caller's creation with a bare `--copy` made outside any
+/// workspace copies the caller's own workspace, as settling it did.
+#[tokio::test]
+async fn a_scoped_creations_bare_copy_takes_the_callers_own_workspace() {
+    let (temp, manager) = manager().await;
+    let repo = machine(&manager, &temp).await;
+    let own = manager.create_workspace(&repo.id, "own".into(), Some("main".into()), None, None);
+    let own = own.await.unwrap();
+    let launch = Launch {
+        copy: Some(shoal_protocol::launches::SpaceChoice::Current),
+        directory: Some(temp.path().to_owned()),
+        ..on_branch(&repo, "copied")
+    };
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&own.id));
+    let started = (manager.spaces)
+        .create_placed_workspace(&manager.daemon(), launch, (None, None), &caller)
+        .await
+        .unwrap();
+    assert_eq!(
+        started.workspace.branch().map(|b| b.as_str()),
+        Some("copied")
+    );
+}
