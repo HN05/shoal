@@ -9,7 +9,7 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 11,
+    version: 12,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -59,6 +59,7 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0011_conflict_target_records.sql"),
         None,
     ),
+    (12, include_str!("migrations/0012_progress_times.sql"), None),
 ];
 
 #[cfg(test)]

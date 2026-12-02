@@ -3,14 +3,14 @@ use crate::state::BlockerKind;
 use shoal_protocol::progress::{PlanStep, StepState};
 
 /// Plans as their rows keep them, which take every part of their shape.
-pub(super) fn plans() -> Vec<Plan> {
+pub(super) fn plans() -> Vec<StoredPlan> {
     let samples = serde_json::json!([
         {"status": "Reproduced", "steps": [
             {"name": "Read", "state": "done", "key": "1"},
             {"name": "Fix", "state": "active"},
             {"name": "Test", "state": "pending"},
-        ]},
-        {},
+        ], "updated_at": 1},
+        {"updated_at": 1},
     ]);
     serde_json::from_value(samples).unwrap()
 }

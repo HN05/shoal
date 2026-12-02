@@ -15,7 +15,10 @@
         "name": "Test",
         "state": "pending"
       }
-    ]
+    ],
+    "updated_at": 1
   },
-  {}
+  {
+    "updated_at": 1
+  }
 ]

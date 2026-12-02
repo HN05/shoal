@@ -28,6 +28,10 @@
         "done"
       ],
       "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -43,8 +47,14 @@
         "$ref": "#/$defs/PlanStep"
       },
       "type": "array"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/UnixTime"
     }
   },
-  "title": "Plan",
+  "required": [
+    "updated_at"
+  ],
+  "title": "StoredPlan",
   "type": "object"
 }

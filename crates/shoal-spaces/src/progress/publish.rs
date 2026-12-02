@@ -189,17 +189,7 @@ impl Spaces {
     }
 
     pub async fn unpublished_progress(&self) -> Result<Vec<SpaceId>> {
-        self.store
-            .read(|db| {
-                Ok(db
-                    .prepare(
-                        "SELECT space_id FROM space_progress
-                         WHERE published_at IS NULL",
-                    )?
-                    .query_map([], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?)
-            })
-            .await
+        self.store.read(super::rows::unpublished).await
     }
 
     /// Writes only to a draft, and removes the section for `None` or a PR out

@@ -47,8 +47,8 @@ CREATE TABLE "waiting_preparations" (
 CREATE TABLE "space_progress" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
-    updated_at INTEGER NOT NULL,
-    published_at INTEGER,
+    published INTEGER NOT NULL DEFAULT 0
+    CHECK(published IN (0, 1)),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );

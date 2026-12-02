@@ -18,9 +18,18 @@ use shoal_store::records::Json;
 
 shoal_store::stored_record! {
     /// A space's plan without its blockers, as its progress row keeps it.
-    PlanRecord(Plan) in space_progress.record;
+    PlanRecord(StoredPlan) in space_progress.record;
     schema = crate::SCHEMA;
     samples = tests::plans();
+}
+
+/// What a progress row's record holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(super) struct StoredPlan {
+    #[serde(flatten)]
+    plan: Plan,
+    /// When the plan last changed.
+    updated_at: UnixTime,
 }
 
 shoal_store::stored_record! {
@@ -87,14 +96,17 @@ impl From<Blocker> for RecordedBlocker {
 
 /// The plan with its blockers, and when it last changed.
 pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, UnixTime)>> {
-    let row: Option<(Json<PlanRecord>, UnixTime)> = db
-        .prepare_cached("SELECT record,updated_at FROM space_progress WHERE space_id=?1")?
-        .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
+    let record: Option<Json<PlanRecord>> = db
+        .prepare_cached("SELECT record FROM space_progress WHERE space_id=?1")?
+        .query_row([id], |row| row.get(0))
         .optional()?;
-    let Some((record, updated_at)) = row else {
+    let Some(record) = record else {
         return Ok(None);
     };
-    let mut plan = record.into_inner();
+    let StoredPlan {
+        mut plan,
+        updated_at,
+    } = record.into_inner();
     plan.blockers = db
         .prepare_cached(
             "SELECT record,step_key,step_name FROM space_blockers WHERE space_id=?1 ORDER BY position",
@@ -106,11 +118,14 @@ pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, Unix
 
 /// Replaces the plan, which changed at `now` and is yet to be published.
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) -> Result<()> {
+    let stored = StoredPlan {
+        plan: plan.clone(),
+        updated_at: now,
+    };
     db.execute(
-        "INSERT INTO space_progress(space_id,record,updated_at) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE
-         SET record=excluded.record,updated_at=excluded.updated_at,published_at=NULL",
-        params![id, Json::<PlanRecord>::new(plan.clone()), now],
+        "INSERT INTO space_progress(space_id,record,published) VALUES (?1,?2,0)
+         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record,published=0",
+        params![id, Json::<PlanRecord>::new(stored)],
     )?;
     db.execute("DELETE FROM space_blockers WHERE space_id=?1", [id])?;
     let mut inserting = db.prepare_cached(
@@ -162,6 +177,23 @@ fn dependencies(db: &Connection) -> Result<Vec<(Pair, DependencyState)>> {
             }
         })
         .collect())
+}
+
+/// Record that the PRs show the plan the space's row keeps.
+pub(super) fn mark_published(db: &Write<'_>, id: &SpaceId) -> Result<()> {
+    db.execute(
+        "UPDATE space_progress SET published=1 WHERE space_id=?1",
+        [id],
+    )?;
+    Ok(())
+}
+
+/// The spaces whose PRs do not yet show their latest plan.
+pub(super) fn unpublished(db: &Connection) -> Result<Vec<SpaceId>> {
+    Ok(db
+        .prepare("SELECT space_id FROM space_progress WHERE published=0")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 fn blocker(row: &Row<'_>) -> rusqlite::Result<Stored> {

@@ -160,10 +160,7 @@ pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<Progress>> {
 /// Records nothing when the plan changed after the PRs were written.
 fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     if stored(tx, id)?.is_some_and(|(stored, _)| stored == *plan) {
-        tx.execute(
-            "UPDATE space_progress SET published_at=updated_at WHERE space_id=?1",
-            [id],
-        )?;
+        rows::mark_published(tx, id)?;
     }
     Ok(())
 }
