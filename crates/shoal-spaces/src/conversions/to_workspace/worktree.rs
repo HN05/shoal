@@ -166,7 +166,9 @@ impl Spaces {
     /// that step first. A failure is logged, and the next relocation pass
     /// tries again.
     async fn undo_failed_worktree(&self, daemon: &dyn Daemon, chat: &SpaceId) {
-        let begun = self.begin_step(chat, Event::WorktreeFailed, Effect::GiveChatBack);
+        // Its creation recorded the undo as it failed. A retry may have
+        // taken over from it since, which then begins no step.
+        let begun = self.begin_step(chat, Event::Proceed, Effect::GiveChatBack);
         match begun.await {
             Ok(Some((claim, conversion))) => {
                 self.give_chat_back(daemon, chat, &conversion).await;

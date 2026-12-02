@@ -336,7 +336,7 @@ impl Spaces {
                     .await?
             }
             Err(error) => {
-                (self.fail_preparation(&workspace.id, format!("{error:#}"))).await?;
+                (self.fail_creation(&workspace.id, format!("{error:#}"))).await?;
                 let (name, number) = (&workspace.name, workspace.number);
                 bail!(
                     "creating the worktree of {name} failed: {error:#}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace"
@@ -667,6 +667,28 @@ impl Spaces {
                         pending_plan=NULL,pending_source=NULL,pending_checkpoint=NULL WHERE id=?1",
                     params![id, !needs_setup],
                 )?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// Fail the workspace `id`, whose worktree was not made, with `error`,
+    /// as [`Self::fail_preparation`] does. A conversion into it records in
+    /// the same transaction that it gives the chat back, so a retry that
+    /// takes the workspace once the creation lets go of it takes over from
+    /// that undo.
+    async fn fail_creation(&self, id: &SpaceId, error: String) -> Result<()> {
+        let id = id.to_owned();
+        self.store
+            .write(move |tx| {
+                let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
+                let failed = WorkspaceState::Failed;
+                let moved =
+                    crate::workspace::lifecycle::move_to(tx, &id, &from, failed, Some(&error))?;
+                if moved == Transition::Moved {
+                    let failed = crate::conversions::decide::Event::WorktreeFailed;
+                    crate::conversions::pending::change(tx, &id, &failed)?;
+                }
                 Ok(())
             })
             .await
