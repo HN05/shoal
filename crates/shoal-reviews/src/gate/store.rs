@@ -15,6 +15,7 @@ use shoal_protocol::{approvals::GateVerdict, time::UnixTime};
 shoal_store::stored_record! {
     /// The rules a gate session's opening gave it, as its row keeps them.
     RulesRecord(Rules) in gate_sessions.rules;
+    schema = crate::SCHEMA;
     samples = tests::rules();
 }
 

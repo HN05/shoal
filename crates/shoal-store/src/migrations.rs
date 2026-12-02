@@ -783,6 +783,17 @@ const HANDED_OVER: &[HandedOver] = &[
         to: "apps",
         tables: &["app_entries", "app_revisions"],
     },
+    // Made by core's migrations up to 414.
+    HandedOver {
+        to: "reviews",
+        tables: &[
+            "gate_sessions",
+            "gate_verdicts",
+            "review_answered_posts",
+            "review_reopens",
+            "reviews",
+        ],
+    },
 ];
 
 #[cfg(test)]

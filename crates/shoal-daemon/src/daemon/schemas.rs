@@ -13,6 +13,7 @@ pub(crate) const SCHEMAS: Schemas = &[
     &shoal_repositories::SCHEMA,
     &shoal_leases::SCHEMA,
     &shoal_apps::SCHEMA,
+    &shoal_reviews::SCHEMA,
 ];
 
 #[cfg(test)]

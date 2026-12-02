@@ -10,12 +10,14 @@ shoal_store::stored_record! {
     /// The model and effort Shoal's reviewer runs, as a review's row keeps
     /// them.
     pub ModelRecord(StoredModel) in reviews.model;
+    schema = crate::SCHEMA;
     samples = tests::models();
 }
 
 shoal_store::stored_record! {
     /// What posting a review to its PR did, as the review's row keeps it.
     pub PostedRecord(StoredPosted) in reviews.posted;
+    schema = crate::SCHEMA;
     samples = tests::posted();
 }
 

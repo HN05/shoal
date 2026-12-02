@@ -30,6 +30,7 @@ shoal_store::lifecycle! {
         Running => Queued, Finished, Failed, Cancelled;
         Pending => Finished, Cancelled;
     }
+    schema = crate::SCHEMA;
 }
 
 /// Refuse the request whose move of review `id` found it `moved`

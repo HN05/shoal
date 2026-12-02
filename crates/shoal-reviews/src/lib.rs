@@ -30,6 +30,7 @@ pub mod false_positives;
 pub mod findings;
 pub mod gate;
 pub mod history;
+mod migrations;
 pub mod oneshot;
 mod post;
 mod queue;
@@ -48,6 +49,7 @@ use checkouts::HeldCheckout;
 use daemon::{Records, Requests};
 use reviews::ReviewId;
 
+pub use migrations::SCHEMA;
 pub use run::run;
 
 pub struct Reviews {

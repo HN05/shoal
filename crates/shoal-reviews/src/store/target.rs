@@ -11,6 +11,7 @@ use crate::{forge::items::reference::ItemRef, reviews::ReviewTarget};
 shoal_store::stored_record! {
     /// What a review's row keeps of its target beside the PR's URL.
     pub TargetRecord(Stored) in reviews.target;
+    schema = crate::SCHEMA;
     samples = tests::targets();
 }
 
