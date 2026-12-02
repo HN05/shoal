@@ -16,6 +16,7 @@ use crate::{
     },
 };
 use shoal_protocol::{
+    hub::{Member, directory::Listed},
     model::{Located, SpaceTask},
     space_names::SpaceSelector,
 };
@@ -110,7 +111,8 @@ impl Spaces {
     }
 
     /// One here, else one another joined machine runs, as the hub lists it.
-    /// One neither has is refused as absent. The daemon's own operations
+    /// One neither has is refused as absent, and a task's space, here or
+    /// there, as [`selected`] refuses it. The daemon's own operations
     /// reach a space through this once the caller's reach was checked. A
     /// request's own target is found with [`Self::locate_space`], among the
     /// spaces its caller sees.
@@ -124,10 +126,7 @@ impl Spaces {
             Err(missing) => missing,
         };
         match daemon.hub().machine_of(selector).await {
-            Ok(Some((machine, listed))) => Ok(Located::Elsewhere {
-                space: Box::new(listed),
-                machine: Box::new(machine),
-            }),
+            Ok(Some((machine, listed))) => elsewhere(machine, listed),
             _ => Err(missing),
         }
     }
@@ -234,6 +233,18 @@ pub(crate) fn found(db: &Connection, selector: &SpaceSelector) -> Result<Option<
             },
         )
         .optional()?)
+}
+
+/// Another machine's space `listed`, which `machine` runs, unless it is a
+/// task's, which stays on its machine.
+fn elsewhere(machine: Member, listed: Listed) -> Result<Located> {
+    if let Some(task) = listed.space.task {
+        return Err(task.refusal(listed.space.number));
+    }
+    Ok(Located::Elsewhere {
+        space: Box::new(listed),
+        machine: Box::new(machine),
+    })
 }
 
 fn selects_root(selector: &SpaceSelector) -> bool {

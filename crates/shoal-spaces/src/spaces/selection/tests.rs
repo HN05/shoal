@@ -84,3 +84,23 @@ async fn space_0_is_selected_neither_by_number_nor_by_id() {
         );
     }
 }
+
+#[test]
+fn another_machine_s_task_space_is_refused_where_its_spaces_are_found() {
+    let machine: shoal_protocol::hub::Member = serde_json::from_value(serde_json::json!({
+        "id": "m2", "number": 2, "kind": "machine", "name": "m2", "joined_at": 0,
+        "connected": true, "hub": false,
+    }))
+    .unwrap();
+    let listed = |task: Option<&str>| -> shoal_protocol::hub::directory::Listed {
+        serde_json::from_value(serde_json::json!({
+            "machine": "m2", "id": "s", "number": 9, "name": "seed build", "kind": "chat",
+            "status": "working", "reported_at": 0, "task": task,
+        }))
+        .unwrap()
+    };
+    assert!(super::elsewhere(machine.clone(), listed(None)).is_ok());
+    let refused = super::elsewhere(machine, listed(Some("seed_build"))).unwrap_err();
+    let refusal = format!("{refused:#}");
+    assert!(refusal.contains("space 9 is a seed build"), "{refusal}");
+}
