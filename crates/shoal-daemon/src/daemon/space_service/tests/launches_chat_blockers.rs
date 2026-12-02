@@ -104,6 +104,7 @@ fn server() -> shoal_forge::test_support::Server {
             serde_json::json!({
                 "number": number, "title": format!("Issue {number}"), "state": "open",
                 "html_url": format!("http://{host}/team/repo/issues/{number}"), "labels": [],
+                "repository": {"full_name": "team/repo"},
             })
         };
         let body = match path.strip_prefix("/api/v1/repos/team/repo/") {
