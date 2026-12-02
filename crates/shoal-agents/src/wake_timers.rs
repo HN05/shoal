@@ -8,11 +8,11 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_daemon_base::slow_record;
+use shoal_daemon_base::{signals::Wake, slow_record};
 use shoal_store::records::Json;
 
 use crate::time::UnixTime;
-use crate::{Agents, daemon::Records, log, messages};
+use crate::{Agents, daemon::Records, follow_ups::FollowUps, log, messages};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sleep::WakeTimer;
 
@@ -47,13 +47,15 @@ pub struct StoredTimer {
     message: Option<String>,
 }
 
-/// Give the space `id` `timer`, replacing the one it had.
-pub fn set(db: &Write<'_>, id: &SpaceId, timer: &WakeTimer) -> Result<()> {
+/// Give the space `id` `timer`, replacing the one it had; the timers' loop
+/// then reads when it fires.
+pub fn set(db: &Write<'_>, id: &SpaceId, timer: &WakeTimer) -> Result<FollowUps> {
     let timer = StoredTimer {
         due_at: timer.at,
         message: timer.message.clone(),
     };
-    put(db, id, timer)
+    put(db, id, timer)?;
+    Ok(FollowUps::wake(Wake::WakeTimers))
 }
 
 fn put(db: &Write<'_>, id: &SpaceId, timer: StoredTimer) -> Result<()> {
@@ -110,16 +112,13 @@ fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
 
 /// Fire the timer of the space `id` when it is still due at `now`: queue
 /// its message and delete it together, so a timer set meanwhile is kept.
-/// Whether a message was queued.
-fn fire(tx: &Write<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> Result<bool> {
+fn fire(tx: &Write<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> Result<FollowUps> {
     let Some(timer) = timer(tx, id)?.filter(|timer| timer.due_at <= now) else {
-        return Ok(false);
+        return Ok(FollowUps::default());
     };
     cancel(tx, id)?;
     let kind = shoal_daemon_base::alerts::AlertKind::WakeTimer;
-    let queued =
-        messages::queue_shoal_message(tx, records, id, kind, &delivery(timer.message.as_deref()))?;
-    Ok(queued.is_some())
+    messages::queue_shoal_message(tx, records, id, kind, &delivery(timer.message.as_deref()))
 }
 
 /// Hold the timer of the space `id` that failed to fire at `now` back
@@ -157,21 +156,16 @@ impl Agents {
     /// Fire the timers due at `now`, each on its own; when the next one is
     /// due.
     pub async fn fire_wake_timers(&self, now: UnixTime) -> Result<Option<UnixTime>> {
-        let mut queued = false;
         for id in self.store.read(move |db| due_spaces(db, now)).await? {
-            queued |= self.fire_wake_timer(id, now).await?;
-        }
-        if queued {
-            self.signals.message_queued();
+            self.fire_wake_timer(id, now).await?;
         }
         self.store.read(next_due).await
     }
 
     /// Fire the timer of the space `id` due at `now`, or hold it back
     /// [`RETRY_DELAY`] when its message cannot be queued, such as to a full
-    /// message queue, so it holds up no other timer. Whether a message was
-    /// queued.
-    async fn fire_wake_timer(&self, id: SpaceId, now: UnixTime) -> Result<bool> {
+    /// message queue, so it holds up no other timer.
+    async fn fire_wake_timer(&self, id: SpaceId, now: UnixTime) -> Result<()> {
         let space = id.clone();
         let records = self.records.clone();
         match self
@@ -179,16 +173,16 @@ impl Agents {
             .write(move |tx| fire(tx, &*records, &space, now))
             .await
         {
-            Ok(queued) => Ok(queued),
+            Ok(follow_ups) => self.follow_up(follow_ups),
             Err(error) => {
                 log!("wake timer of space {id}: {error:#}");
                 let later = now + RETRY_DELAY;
                 (self.store)
                     .write(move |tx| postpone(tx, &id, now, later))
                     .await?;
-                Ok(false)
             }
         }
+        Ok(())
     }
 }
 

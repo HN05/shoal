@@ -268,7 +268,7 @@ async fn a_chat_stopped_or_removed_before_the_write_takes_no_report() {
             })
             .await
             .unwrap();
-        assert_eq!(saved, (None, None), "{ended}");
+        assert_eq!(saved, ((None, FollowUps::default()), None), "{ended}");
     }
 }
 
@@ -415,5 +415,29 @@ fn a_working_report_starts_anew_without_a_cache() {
     assert_eq!(
         (next.since, next.prompt_cache_expires_at),
         (UnixTime::from_seconds(20), None)
+    );
+}
+
+#[tokio::test]
+async fn a_report_that_changes_the_state_wakes_the_waits_for_agents() {
+    let fixture = Fixture::new().await;
+    let id = fixture.workspace("work").await.id;
+    let records = fixture.agents.records.clone();
+    let follow_ups = (fixture.agents.store)
+        .write(move |tx| {
+            let working = Report {
+                space: id.clone(),
+                execution: None,
+                ..report(AgentState::Working, "agent", 10)
+            };
+            let (_, changed) = save(tx, &*records, &working)?;
+            let (_, repeated) = save(tx, &*records, &working)?;
+            Ok((changed, repeated))
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        follow_ups,
+        (FollowUps::wake(Wake::Agents), FollowUps::default())
     );
 }

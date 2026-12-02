@@ -1,6 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use shoal_daemon_base::callers::Caller;
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -11,6 +12,7 @@ use super::{
 use crate::{
     config::permissions::PermissionChange,
     executions::ExecutionKind,
+    follow_ups::FollowUps,
     model::{AgentRestart, RestartOutcome, RestartWait, Workspace},
     stand_in::Fixture,
     state::AgentState,
@@ -760,16 +762,19 @@ fn recorded_for(execution: &str) -> Recorded {
 async fn a_recorded_restart_follows_its_agent_to_a_new_execution() {
     let fixture = Arc::new(Fixture::new().await);
     let old = recorded_for("old");
-    fixture
+    let kept = fixture
         .agents
         .store
         .write(move |tx| {
             shoal_store::test_support::seeds::bare_space(tx, &old.space_id)?;
-            record::put(tx, &old)?;
-            record::follow(tx, &"old".into(), &"new".into())
+            let kept = record::keep(tx, &old)?;
+            record::follow(tx, &"old".into(), &"new".into())?;
+            Ok(kept)
         })
         .await
         .unwrap();
+    // The watcher of turn ends acts on a restart kept for later.
+    assert_eq!(kept, FollowUps::wake(Wake::Agents));
     assert_eq!(recorded(&fixture).await, [recorded_for("new")]);
 }
 

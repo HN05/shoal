@@ -12,8 +12,10 @@ use shoal_protocol::config::permissions::PermissionChange;
 use shoal_store::Write;
 use shoal_store::records::Json;
 
+use crate::follow_ups::FollowUps;
 use crate::model::AgentRestart;
 use crate::time::UnixTime;
+use shoal_daemon_base::signals::Wake;
 
 shoal_store::stored_record! {
     /// How a space's agent restarts, as the restart the daemon took for
@@ -83,9 +85,16 @@ pub struct Recorded {
     pub begun: bool,
 }
 
+/// Keep `recorded` for later, not begun, replacing what the space had. The
+/// watcher of turn ends acts on it.
+pub fn keep(db: &Write<'_>, recorded: &Recorded) -> Result<FollowUps> {
+    put(db, recorded)?;
+    Ok(FollowUps::wake(Wake::Agents))
+}
+
 /// Record `recorded`, not begun, replacing what the space had, returning
 /// the generation it takes.
-pub fn put(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
+pub(super) fn put(db: &Write<'_>, recorded: &Recorded) -> Result<String> {
     let generation = uuid::Uuid::new_v4().to_string();
     db.execute(
         "INSERT INTO agent_restarts(space_id,restart,asked_by,recorded_at,generation,execution)

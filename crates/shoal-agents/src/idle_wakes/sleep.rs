@@ -7,6 +7,7 @@ use shoal_store::Write;
 use crate::{
     Agents,
     daemon::Daemon,
+    follow_ups::FollowUps,
     state::{AgentState, Sleep},
     time::UnixTime,
     wake_timers,
@@ -80,17 +81,18 @@ fn record(
     id: &SpaceId,
     sleep: Option<Sleep>,
     timer: Option<WakeTimer>,
-) -> Result<(Option<Sleep>, Option<UnixTime>)> {
+) -> Result<(Option<Sleep>, Option<UnixTime>, FollowUps)> {
     set(tx, id, sleep)?;
-    match (sleep, timer) {
+    let follow_ups = match (sleep, timer) {
         (None, _) => {
             wake_timers::cancel(tx, id)?;
             crate::queue::asleep::wake(tx, id)?;
+            FollowUps::default()
         }
         (Some(_), Some(timer)) => wake_timers::set(tx, id, &timer)?,
-        (Some(_), None) => {}
-    }
-    Ok((current(tx, id)?, wake_timers::due_at(tx, id)?))
+        (Some(_), None) => FollowUps::default(),
+    };
+    Ok((current(tx, id)?, wake_timers::due_at(tx, id)?, follow_ups))
 }
 
 impl Agents {
@@ -108,13 +110,11 @@ impl Agents {
         check(sleep, timer.as_ref())?;
         let space = daemon.spaces().space(selector).await?;
         let idle_wake_minutes = self.idle_wake_minutes(daemon, &space).await?;
-        let (id, timer_set) = (space.id.to_owned(), timer.is_some());
-        let (sleep, wake_at) = (self.store)
+        let id = space.id.to_owned();
+        let (sleep, wake_at, follow_ups) = (self.store)
             .write(move |tx| record(tx, &id, sleep, timer))
             .await?;
-        if timer_set {
-            self.signals.set_wake_timer();
-        }
+        self.follow_up(follow_ups);
         self.agent_queue.wake();
         Ok(Slept {
             space: space.name.to_owned(),

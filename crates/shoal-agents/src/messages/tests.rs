@@ -1,8 +1,9 @@
 use shoal_daemon_base::alerts::{self, AlertKind, MAX_UNREAD_BYTES, NewAlert};
-use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
+use shoal_protocol::{alerts::MarkedAlert, model::Workspace, space_names::SpaceSelector};
 
-use super::Delivery;
-use crate::stand_in::Fixture;
+use super::{Delivery, mark_delivered, queue_shoal_message};
+use crate::{follow_ups::FollowUps, stand_in::Fixture};
+use shoal_daemon_base::signals::Wake;
 
 /// Check that what the agent of `workspace` receives of its unread alerts
 /// stays within their limit.
@@ -179,4 +180,30 @@ async fn space_0_takes_what_is_for_the_user_as_the_users_alert() {
     let unread = agents.unread_messages(&workspace.id).await.unwrap().alerts;
     let unread: Vec<_> = unread.into_iter().map(|alert| alert.message).collect();
     assert_eq!(unread, ["told"]);
+}
+
+#[tokio::test]
+async fn a_new_alert_wakes_the_waits_for_alerts_and_its_delivery_the_agents() {
+    let fixture = Fixture::new().await;
+    let id = fixture.workspace("receiver").await.id;
+    let records = fixture.agents.records.clone();
+    let follow_ups = (fixture.agents.store)
+        .write(move |tx| {
+            let queue = || queue_shoal_message(tx, &*records, &id, AlertKind::Message, "Hi");
+            let (new, repeated) = (queue()?, queue()?);
+            let unread = super::store::unread(tx, &id)?.alerts;
+            let marks = unread.iter().map(MarkedAlert::of).collect();
+            let delivered = mark_delivered(tx, &id, marks)?;
+            Ok((new, repeated, delivered))
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        follow_ups,
+        (
+            FollowUps::wake(Wake::Messages),
+            FollowUps::default(),
+            FollowUps::wake(Wake::Agents)
+        )
+    );
 }

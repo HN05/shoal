@@ -1,6 +1,6 @@
 //! The turn state agents report from their hooks: a status signal for
 //! integrations that never notifies, completes, or changes cleanup.
-use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::{claims::Claim, signals::Wake};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_store::Write;
@@ -15,6 +15,7 @@ use crate::{
     agents::hook_reports,
     daemon::{Daemon, Records},
     execution::recovery,
+    follow_ups::FollowUps,
     model::{AgentStatus, Execution},
     process::{
         execution::Processes,
@@ -509,17 +510,12 @@ impl Agents {
             woken: ending.woken,
         };
         let records = self.records.clone();
-        let saved = (self.store)
+        let (status, follow_ups) = (self.store)
             .write(move |tx| save(tx, &*records, &report))
             .await?;
         self.report_times.arrived(&space.id, made);
-        let Some((status, changed)) = saved else {
-            return Ok(None);
-        };
-        if changed {
-            self.signals.agent_changed();
-        }
-        Ok(Some(status))
+        self.follow_up(follow_ups);
+        Ok(status)
     }
 
     /// Record the agent `session` reported in the space `id` as the session
@@ -541,12 +537,10 @@ impl Agents {
             && recovery::save_session(&self.paths, id, execution, &session)?
         {
             let (space, execution) = (id.to_owned(), execution.to_owned());
-            (self.store)
-                .write(move |tx| {
-                    shoal_store::agent_handoffs::started(tx, &space, &execution, &session)
-                })
+            let follow_ups = (self.store)
+                .write(move |tx| record_handoff_session(tx, &space, &execution, &session))
                 .await?;
-            self.signals.agent_changed();
+            self.follow_up(follow_ups);
         }
         Ok(())
     }
@@ -722,21 +716,21 @@ impl Report {
 }
 
 /// Record `report` with the turn retries it settles and the sleep a turn it
-/// starts ends, in one transaction: the state it leaves and whether it
-/// changed it, or `None` when its space takes no report by then, or its
-/// agent no turn since Shoal decided to stop it.
+/// starts ends, in one transaction: the state it leaves, or `None` when its
+/// space takes no report by then, or its agent no turn since Shoal decided
+/// to stop it. A change wakes the waits for the agent's state.
 fn save(
     tx: &Write<'_>,
     records: &dyn Records,
     report: &Report,
-) -> Result<Option<(AgentStatus, bool)>> {
+) -> Result<(Option<AgentStatus>, FollowUps)> {
     if !takes_report(tx, &report.space)? {
-        return Ok(None);
+        return Ok((None, FollowUps::default()));
     }
     let recorded = store::recorded(tx, &report.space)?;
     let starts = report.starts_turn(recorded.as_ref());
     if starts && report.state == AgentState::Working && stopped(tx, report)? {
-        return Ok(None);
+        return Ok((None, FollowUps::default()));
     }
     let changed = write_state(tx, report, recorded.as_ref(), starts)?;
     let previous = recorded.map(|recorded| recorded.state);
@@ -753,7 +747,19 @@ fn save(
         crate::turn_retry::unretried::follow_state(tx, execution, previous, report.state)?;
     }
     let status = get(tx, &report.space)?.expect("agent state was just recorded");
-    Ok(Some((status, changed)))
+    Ok((Some(status), FollowUps::wake_if(changed, Wake::Agents)))
+}
+
+/// Record that the agent `execution` runs in the space `space` started
+/// `session`; the subscriptions that follow its session read it again.
+fn record_handoff_session(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    execution: &ExecutionId,
+    session: &AgentSessionId,
+) -> Result<FollowUps> {
+    shoal_store::agent_handoffs::started(tx, space, execution, session)?;
+    Ok(FollowUps::wake(Wake::Agents))
 }
 
 /// Whether Shoal decided to stop the agent `report` comes from, whose turn

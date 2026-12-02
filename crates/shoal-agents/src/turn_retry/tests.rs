@@ -420,29 +420,22 @@ async fn a_reset_and_a_failure_hold_the_retry_in_either_order() -> Result<()> {
             let failure = TurnFailure::RateLimited;
             // Each runs whole: the reset is kept before the failure is
             // recorded, so the retry reads it ...
-            record_reset(tx, &execution, Some(reset))?;
-            record_failure(
-                tx,
-                &id,
-                &execution,
-                failure.into(),
-                UnixTime::from_seconds(1000),
-                0.5,
-            )?;
+            let retrying = FollowUps::wake(Wake::TurnRetry);
+            assert_eq!(
+                record_reset(tx, &execution, Some(reset))?,
+                FollowUps::default()
+            );
+            let failed_at = UnixTime::from_seconds(1000);
+            let recorded = record_failure(tx, &id, &execution, failure.into(), failed_at, 0.5)?;
+            assert_eq!(recorded, retrying);
             let first = get(tx, &id)?.context("retry after the reset")?.due_at;
             cancel(tx, &id)?;
-            record_reset(tx, &execution, None)?;
+            assert_eq!(record_reset(tx, &execution, None)?, FollowUps::default());
             // ... or the failure is recorded first, and the reset holds it.
-            record_failure(
-                tx,
-                &id,
-                &execution,
-                failure.into(),
-                UnixTime::from_seconds(1000),
-                0.5,
-            )?;
+            let recorded = record_failure(tx, &id, &execution, failure.into(), failed_at, 0.5)?;
+            assert_eq!(recorded, retrying);
             assert!(get(tx, &id)?.context("retry")?.due_at < reset);
-            assert!(record_reset(tx, &execution, Some(reset))?);
+            assert_eq!(record_reset(tx, &execution, Some(reset))?, retrying);
             let second = get(tx, &id)?.context("held retry")?.due_at;
             Ok::<_, anyhow::Error>((first, second))
         })
@@ -463,9 +456,9 @@ async fn a_postponed_delivery_keeps_a_reset_recorded_after_it_failed() -> Result
         .write(move |tx| {
             let failure = TurnFailure::RateLimited.into();
             let failed_at = UnixTime::from_seconds(1000);
-            record_failure(tx, &id, &execution, failure, failed_at, 0.5)?;
+            let _retrying = record_failure(tx, &id, &execution, failure, failed_at, 0.5)?;
             // The reset lands between the failed delivery and its postponement.
-            record_reset(tx, &execution, Some(reset))?;
+            let _held = record_reset(tx, &execution, Some(reset))?;
             postpone(tx, &id, failed_at + secs(FIRST_DELAY_SECS))?;
             Ok::<_, anyhow::Error>(get(tx, &id)?.context("held retry")?.due_at)
         })
@@ -490,14 +483,17 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
             let mut now = start;
             // Drive the scheduling clock, without sleeping through usage limits.
             while now < start + secs(8 * 24 * 60 * 60) {
-                record_failure(tx, &id, &scheduling_execution, failure.into(), now, 0.5)?;
+                let _retrying =
+                    record_failure(tx, &id, &scheduling_execution, failure.into(), now, 0.5)?;
                 let pending = get(tx, &id)?.context("pending usage-limit retry")?;
                 assert!(pending.due_at > now);
-                assert!(deliver(tx, &*records, &id, pending.due_at)?);
+                let delivered = deliver(tx, &*records, &id, pending.due_at)?;
+                assert_eq!(delivered, FollowUps::wake(Wake::Messages));
                 tx.execute("DELETE FROM alerts WHERE recipient_id=?1", [&id])?;
                 now = pending.due_at;
             }
-            record_failure(tx, &id, &scheduling_execution, failure.into(), now, 0.5)?;
+            let _retrying =
+                record_failure(tx, &id, &scheduling_execution, failure.into(), now, 0.5)?;
             get(tx, &id)?.context("retry after eight days")
         })
         .await?;

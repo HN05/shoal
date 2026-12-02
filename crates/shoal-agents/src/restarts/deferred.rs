@@ -15,12 +15,14 @@ use crate::agent::Agent;
 use crate::control::Requested;
 use crate::control::restarted;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::RestartOutcome;
 use crate::model::RunningAgent;
 use shoal_core::sessions::Origin;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::notifications::About;
+use shoal_daemon_base::signals::Wake;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Where the agent of a recorded restart stands.
@@ -248,7 +250,7 @@ impl Agents {
             log!("restart of {id} still claimed: {error:#}");
         }
         // A newer restart recorded meanwhile waits for the watcher.
-        self.signals.agent_changed();
+        self.follow_up(FollowUps::wake(Wake::Agents));
     }
 
     /// Tell the coordinator whose process asked for `recorded`, or else the

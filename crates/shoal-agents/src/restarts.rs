@@ -290,11 +290,10 @@ impl Agents {
 
     async fn record_restart(&self, recorded: &Recorded) -> Result<()> {
         let recorded = recorded.clone();
-        (self.store)
-            .write(move |tx| record::put(tx, &recorded))
+        let follow_ups = (self.store)
+            .write(move |tx| record::keep(tx, &recorded))
             .await?;
-        // The turn ends watcher acts on it.
-        self.signals.agent_changed();
+        self.follow_up(follow_ups);
         Ok(())
     }
 

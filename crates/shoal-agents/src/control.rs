@@ -26,11 +26,13 @@ use crate::turns::Turn;
 
 use crate::agent::ModelChoice;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::protocol::timing;
 use crate::state::AgentState;
 use crate::state::TurnFailure;
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_daemon_base::signals::Wake;
 
 pub mod end_alerts;
 pub mod forks;
@@ -424,7 +426,7 @@ impl Agents {
         }
         // A completion or forge transition may have happened while the agent
         // was running. Retry cleanup once the exit hook is finished.
-        self.signals.wake_cleanup();
+        self.follow_up(FollowUps::wake(Wake::Cleanup));
     }
 
     /// `running` is how long the agent has already run, so a reattached

@@ -17,6 +17,14 @@ impl FollowUps {
         Self { wakes: wake.into() }
     }
 
+    /// `wake` when `changed`, else none.
+    pub fn wake_if(changed: bool, wake: Wake) -> Self {
+        match changed {
+            true => Self::wake(wake),
+            false => Self::default(),
+        }
+    }
+
     /// `self`'s follow-ups and `later`'s.
     pub fn and(self, later: Self) -> Self {
         Self {

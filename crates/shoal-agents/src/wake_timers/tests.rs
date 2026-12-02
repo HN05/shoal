@@ -143,3 +143,27 @@ async fn a_chats_timer_without_a_message_says_it_fired() {
     assert_eq!(delivered.len(), 1, "{delivered:?}");
     assert!(delivered[0].ends_with("fired."), "{delivered:?}");
 }
+
+#[tokio::test]
+async fn setting_a_timer_wakes_the_timers_and_firing_it_the_messages() {
+    let fixture = Fixture::new().await;
+    let id = fixture.workspace("waits").await.id;
+    let records = fixture.agents.records.clone();
+    let follow_ups = (fixture.agents.store)
+        .write(move |tx| {
+            let set = set(tx, &id, &timer(20, None))?;
+            let early = fire(tx, &*records, &id, UnixTime::now())?;
+            let due = fire(tx, &*records, &id, UnixTime::now() + MINUTE * 20)?;
+            Ok((set, early, due))
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        follow_ups,
+        (
+            FollowUps::wake(Wake::WakeTimers),
+            FollowUps::default(),
+            FollowUps::wake(Wake::Messages)
+        )
+    );
+}
