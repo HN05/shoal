@@ -16,7 +16,7 @@ pub(super) fn waiting() -> Vec<Waiting> {
 
 #[test]
 fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let now = UnixTime::now();
     let run = TriggerRun {

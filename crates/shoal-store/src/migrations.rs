@@ -623,6 +623,19 @@ const HANDED_OVER: &[HandedOver] = &[
             "space_pr_titles",
         ],
     },
+    // Made by core's migrations up to 390.
+    HandedOver {
+        to: "runner",
+        tables: &[
+            "ci_job_reruns",
+            "ci_passed_jobs",
+            "runners",
+            "trigger_issues",
+            "trigger_keys",
+            "trigger_runs",
+            "trigger_states",
+        ],
+    },
 ];
 
 #[cfg(test)]

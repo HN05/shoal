@@ -12,6 +12,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// What a trigger's queued run launches, as its row keeps it.
     pub WaitingRecord(Waiting) in trigger_runs.launch;
+    schema = crate::SCHEMA;
     samples = tests::waiting();
 }
 

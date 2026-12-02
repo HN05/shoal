@@ -11,8 +11,11 @@ use shoal_daemon_base::{
 use shoal_protocol::{paths::Paths, time};
 use shoal_store::Store;
 
+pub use migrations::SCHEMA;
+
 pub mod daemon;
 pub mod jobs;
+mod migrations;
 pub mod triggers;
 
 #[cfg(test)]

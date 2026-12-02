@@ -224,7 +224,7 @@ impl Fixture {
 /// holds and changing the queue rows it records.
 async fn runner(root: &tempfile::TempDir, recorded: &Recorded) -> Arc<Runner> {
     let path = root.path().join("state.sqlite3");
-    let store = shoal_store::test_support::unsynced_store(path)
+    let store = shoal_store::test_support::unsynced_store_with(path, crate::migrations::TESTED)
         .await
         .unwrap();
     let gates = Arc::new(Gates::default());
