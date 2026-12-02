@@ -25,9 +25,8 @@ pub enum Event<'a> {
     WorktreeFailed,
     /// Cancel the conversion.
     Cancel,
-    /// The workspace became ready, as a retried setup readies one that a
-    /// worktree which failed left behind.
-    WorkspaceReady,
+    /// Giving the chat back failed, which is not tried again.
+    UndoFailed,
 }
 
 /// What a decision changes, and the step the shell carries out after the
@@ -137,9 +136,10 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
         (Creating, Event::WorktreeFailed) | (Undoing, Event::Proceed) => {
             Decision::to(moved(Undoing), Some(Effect::GiveChatBack))
         }
-        // A worktree repaired after the chat could not be given back is the
-        // workspace the conversion makes after all.
-        (Undoing, Event::WorkspaceReady) => Decision::to(moved(Prepared), None),
+        // The workspace stays, failed, and the conversion waits for its
+        // repair, as for any workspace whose setup failed. A retried
+        // creation or setup is then never undone.
+        (Undoing, Event::UndoFailed) => Decision::to(moved(Creating), None),
         (Creating | Preparing | Prepared | HandingOver, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }

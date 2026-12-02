@@ -120,18 +120,16 @@ impl Spaces {
         let Some((claim, conversion)) = self.begin_step(id, Event::Proceed, due).await? else {
             return Ok(());
         };
-        let carried = match conversion.step {
+        match conversion.step {
             Step::ToWorkspace(ToWorkspaceState::Undoing) => {
                 self.give_chat_back(daemon, id, &conversion).await
             }
             _ => {
                 self.hand_over_conversion(daemon, id, conversion.pending)
-                    .await;
-                Ok(())
+                    .await
             }
-        };
-        claim.release().await?;
-        carried
+        }
+        claim.release().await
     }
 
     /// Carries the agent or the work over to the new place, telling the

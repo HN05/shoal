@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::git::existing_branch::BranchExt;
 use crate::lifecycle::worktree::Registration;
@@ -165,27 +166,68 @@ impl Spaces {
     /// tries again.
     async fn undo_failed_worktree(&self, daemon: &dyn Daemon, chat: &SpaceId) {
         let begun = self.begin_step(chat, Event::WorktreeFailed, Effect::GiveChatBack);
-        let undone = match begun.await {
+        match begun.await {
             Ok(Some((claim, conversion))) => {
-                let undone = self.give_chat_back(daemon, chat, &conversion).await;
+                self.give_chat_back(daemon, chat, &conversion).await;
                 drop(claim);
-                undone
             }
-            Ok(None) => Ok(()),
-            Err(error) => Err(error),
-        };
-        if let Err(error) = undone {
-            crate::log!("chat {chat} not given back: {error:#}");
+            Ok(None) => {}
+            Err(error) => crate::log!("chat {chat} not given back: {error:#}"),
         }
+    }
+
+    /// Gives the chat back once. When that fails, the workspace stays,
+    /// failed, its conversion waits for its repair, and the user hears of
+    /// it. Call with the hand-overs held and the conversion's undo step
+    /// claimed.
+    pub(in crate::conversions) async fn give_chat_back(
+        &self,
+        daemon: &dyn Daemon,
+        chat: &SpaceId,
+        conversion: &Conversion,
+    ) {
+        if let Err(error) = self.take_down_and_give_back(daemon, chat, conversion).await {
+            self.keep_failed_workspace(daemon, chat, &error).await;
+        }
+    }
+
+    /// Records that the chat was not given back, and tells the user.
+    async fn keep_failed_workspace(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        error: &anyhow::Error,
+    ) {
+        crate::log!("chat {id} not given back: {error:#}");
+        let space = id.clone();
+        let failed = (self.store).write(move |tx| {
+            let failed = Event::UndoFailed;
+            crate::conversions::pending::change(tx, &space, &failed).map(drop)
+        });
+        if let Err(error) = failed.await {
+            crate::log!("failed undo of {id} not recorded: {error:#}");
+        }
+        let Ok(space) = self.space(&SpaceSelector::id(id)).await else {
+            return;
+        };
+        let (name, number) = (space.name.clone(), space.number);
+        let message = format!(
+            "{name} did not become a chat again after its worktree failed: {error:#}; it stays a workspace, whose setup shoal resume {number} retries"
+        );
+        let about = crate::notifications::About::space(&name, id);
+        let kind = crate::notifications::AlertKind::RecoveryBlocked;
+        (daemon
+            .coordination()
+            .notify_about(daemon.coordination_daemon(), about, kind, message))
+        .await;
     }
 
     /// Takes down what the workspace's creation made, then gives the chat
     /// its row back, which ends `conversion`. The workspace stays held as
-    /// being removed throughout, so no setup or command starts there. When a step
-    /// fails, the workspace returns to its state with what it still owns,
-    /// and the conversion stays undoing. Call with the hand-overs held and
-    /// the conversion's undo step claimed.
-    pub(in crate::conversions) async fn give_chat_back(
+    /// being removed throughout, so no setup or command starts there. When
+    /// a step fails, the workspace returns to its state with what it still
+    /// owns.
+    async fn take_down_and_give_back(
         &self,
         daemon: &dyn Daemon,
         chat: &SpaceId,

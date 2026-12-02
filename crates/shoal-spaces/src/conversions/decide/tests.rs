@@ -159,12 +159,12 @@ fn a_due_conversion_into_a_chat_hands_off() {
 }
 
 #[test]
-fn a_chat_that_could_not_be_given_back_goes_on_once_its_workspace_is_ready() {
+fn a_chat_that_could_not_be_given_back_waits_for_its_workspace_s_repair() {
     let decision = decide(
         &Step::ToWorkspace(Undoing),
         &workspace(None),
-        &Event::WorkspaceReady,
+        &Event::UndoFailed,
     );
-    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Prepared)));
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Creating)));
     assert_eq!(decision.effect, None);
 }

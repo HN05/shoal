@@ -42,7 +42,7 @@ shoal_store::lifecycle! {
         Creating => Preparing, Prepared, HandingOver, Undoing;
         Preparing => Prepared, HandingOver;
         Prepared => HandingOver;
-        Undoing => Prepared;
+        Undoing => Creating;
     }
 }
 
