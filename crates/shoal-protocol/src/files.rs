@@ -119,6 +119,32 @@ pub fn missing_selection(files: &[AttachedFile], names: &[String], ids: &[i64]) 
         .collect()
 }
 
+/// The files each of `wanted` selects, by name or else by record ID, in
+/// their order in `files`; all of them when `wanted` is empty. Refuses one
+/// that selects none.
+pub fn selected<'a>(files: &'a [AttachedFile], wanted: &[String]) -> Result<Vec<&'a AttachedFile>> {
+    let selects = |file: &AttachedFile, wanted: &str| {
+        file.name == wanted || (!names(files, wanted) && wanted.parse() == Ok(file.id))
+    };
+    let missing: Vec<&str> = (wanted.iter())
+        .filter(|wanted| !files.iter().any(|file| selects(file, wanted)))
+        .map(String::as_str)
+        .collect();
+    ensure!(
+        missing.is_empty(),
+        "no attached file {}",
+        missing.join(", ")
+    );
+    Ok((files.iter())
+        .filter(|file| wanted.is_empty() || wanted.iter().any(|wanted| selects(file, wanted)))
+        .collect())
+}
+
+/// Whether a file of `files` is named `name`.
+fn names(files: &[AttachedFile], name: &str) -> bool {
+    files.iter().any(|file| file.name == name)
+}
+
 /// A file to attach, by absolute path, with the title that says what it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewFile {
@@ -314,3 +340,6 @@ impl AttachedFile {
         self.copy.path()
     }
 }
+
+#[cfg(test)]
+mod tests;

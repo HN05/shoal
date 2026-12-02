@@ -881,7 +881,8 @@ prints them, and `--since` those since a post, as `view thread` numbers them.
 ## Files
 
 ```sh
-shoal files [space]
+shoal files [space] [--path]
+shoal files cp <space> [FILE...] [--dir DIR] [--force]
 shoal files add notes.md ['chart.html#Latency by region'] [--space S]
 shoal files rm [FILE...] [--space S]
 shoal done --attach report.md
@@ -892,6 +893,12 @@ without telling its agents. `PATH#TITLE` gives a file a title. `files` lists
 the attached files, and `rm` deletes copies. A removed space's files outlive
 it for the retention period, and `shoal restore` gives them back. The
 coordinator reads them with `shoal files <space>`.
+
+A file of a space on another machine stays there. `files --path` prints a
+path on this machine for each file, fetching those another machine keeps,
+and fails naming a file it cannot fetch. `files cp` writes copies you own
+into the current directory, or `--dir`, and refuses to replace a file
+without `--force`. `FILE` is a file's name or record ID.
 
 ## Completion
 

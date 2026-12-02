@@ -124,6 +124,7 @@ pins! {
     done: coordination::DoneArgs,
     files: coordination::FilesArgs,
     files_add: coordination::FilesAddArgs,
+    files_cp: coordination::FilesCpArgs,
     files_rm: coordination::FilesRmArgs,
     forge_api: repository::ApiArgs,
     forge_capabilities: repository::CapabilitiesArgs,

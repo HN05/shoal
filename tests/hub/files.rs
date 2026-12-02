@@ -159,6 +159,26 @@ fn listing_paths_fails_naming_a_file_it_cannot_fetch() {
     assert!(shown.contains("could not fetch notes.md"), "{shown}");
 }
 
+#[test]
+fn copying_writes_another_machines_files_and_keeps_what_exists_there() {
+    let hub = machine(true, "app");
+    let (_laptop, space) = laptop_with_notes(&hub);
+    let directory = hub.root.path().join("copies");
+    fs::create_dir(&directory).unwrap();
+    let dir = directory.to_str().unwrap();
+    let written = hub.ok(&["files", "cp", &space, "notes.md", "--dir", dir]);
+    let copy = directory.join("notes.md");
+    assert_eq!(written, serde_json::json!([copy]));
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "plan");
+    fs::write(&copy, "mine").unwrap();
+    let output = hub.run(&["files", "cp", &space, "--dir", dir]);
+    let shown = printed(&output).to_string();
+    assert!(!output.status.success(), "{shown}");
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "mine");
+    hub.ok(&["files", "cp", &space, "--dir", dir, "--force"]);
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "plan");
+}
+
 /// A picker that takes its first row, the first file, with the key
 /// `SHOAL_TEST_PICK_KEY`, as fzf's `--expect` reports it.
 const PICKER: &str = "#!/bin/sh\nrows=$(cat)\nprintf '%s\\n' \"$SHOAL_TEST_PICK_KEY\"\nprintf '%s\\n' \"$rows\" | head -n 1\n";

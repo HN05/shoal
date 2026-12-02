@@ -1,5 +1,5 @@
 //! `shoal files`.
-use crate::cli::args::coordination::{FilesAddArgs, FilesArgs, FilesRmArgs};
+use crate::cli::args::coordination::{FilesAddArgs, FilesArgs, FilesCpArgs, FilesRmArgs};
 use crate::cli::ui::Acting;
 use crate::cli::{
     context::CommandContext,
@@ -16,8 +16,11 @@ use crate::cli::{
 use shoal_protocol::files::{AttachedFile, FileSource};
 use shoal_protocol::space_names::SpaceSelector;
 
+mod copying;
 mod fetching;
 mod menu;
+
+pub(super) use copying::copy;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Listing {
@@ -38,6 +41,11 @@ impl LeafCommand for FilesArgs {
 impl LeafCommand for FilesAddArgs {
     const PATH: &'static [&'static str] = &["files", "add"];
     type Output = Vec<AttachedFile>;
+}
+
+impl LeafCommand for FilesCpArgs {
+    const PATH: &'static [&'static str] = &["files", "cp"];
+    type Output = Vec<std::path::PathBuf>;
 }
 
 impl LeafCommand for FilesRmArgs {

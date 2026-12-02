@@ -613,6 +613,15 @@ The alert or post names its files by their records rather than by path. A file
 the files. A coordinating agent that receives the alert or post receives their
 paths instead, as the message's attached files.
 
+### Reading another machine's files
+
+A coordinator reads a file that a space on another machine keeps without
+moving the space. `shoal files --path` fetches each such file as the picker
+does, and fails naming one it cannot fetch rather than leave it out: a
+coordinator that read nothing would decide from the summary alone.
+`shoal files cp` writes copies the caller owns, read through the same stream
+whether this machine keeps the file or another does.
+
 ### Fetched copies
 
 A copy fetched here of another machine's file stays for the same retention

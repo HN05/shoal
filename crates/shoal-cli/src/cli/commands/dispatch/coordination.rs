@@ -115,6 +115,10 @@ async fn changes_args(ctx: Context, mut args: ChangesArgs) -> Result<i32> {
 async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
     match args.command.take() {
         Some(FilesCommand::Add(add)) => files::add(&ctx.typed(&add), add.space, add.files).await,
+        Some(FilesCommand::Cp(cp)) => {
+            let ctx = ctx.typed(&cp);
+            files::copy(&ctx, cp.space, cp.files, cp.dir, cp.force).await
+        }
         Some(FilesCommand::Rm(rm)) => {
             let ctx = ctx.typed(&rm);
             let filter = crate::cli::args::SpaceFilter {

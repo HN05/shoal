@@ -7,6 +7,7 @@ shoal files [space]          # Pick among a workspace's or chat's files, or list
 shoal files [space] --print  # List them on a terminal too
 shoal files [space] --path   # Only the paths of this machine's copies
 shoal done --attach report.md    # Hand back a file with the completion
+shoal files cp <space> [FILE...] [--dir DIR] [--force]  # Write copies you own
 shoal files add notes.md [--space S]      # Attach files without a message
 shoal files add 'chart.html#Latency by region'  # Attach a file with a title
 shoal files rm [FILE...] [--space S]      # Delete a space's files, or those with these names
@@ -82,6 +83,17 @@ record with the `path` it lists.
 - `session` describes a handoff's copy: the `agent`, `session` and
   `integration` it copies, the `file`'s path in that tool's session
   directory, and in `transcript` whether that file is the conversation itself.
+
+## Copy files
+
+`shoal files cp <space>` writes copies of a space's files that the caller
+owns, into the current directory or the one `--dir` names, each under its
+name. `FILE` selects a file by its name, or else by its record ID, which
+`--json` lists as `id`; without one, it copies every file of the space. It
+reads each file from the machine that keeps it. It prints each copy's path.
+
+It writes nothing when a copy would replace a file that exists, unless
+`--force` is given, or when two of the files share a name.
 
 ## Attach files
 

@@ -236,6 +236,9 @@ pub enum FilesCommand {
     /// Attach copies of files to a space without a message; its agents can
     /// read them.
     Add(FilesAddArgs),
+    /// Write copies of a space's attached files that you own, read from the
+    /// machine that keeps each.
+    Cp(FilesCpArgs),
     /// Delete the attached files of a space; asks first when an agent or
     /// command runs there.
     Rm(FilesRmArgs),
@@ -250,6 +253,23 @@ pub struct FilesAddArgs {
     /// or chat, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct FilesCpArgs {
+    /// Space, a workspace or chat, whose files to copy; a removed space by
+    /// its ID.
+    pub space: SpaceSelector,
+    /// Copy only these files, each by name or record ID; omit to copy them
+    /// all.
+    #[arg(value_name = "FILE")]
+    pub files: Vec<String>,
+    /// Directory to write the copies in; defaults to the current directory.
+    #[arg(long, value_name = "DIR")]
+    pub dir: Option<PathBuf>,
+    /// Overwrite files that exist there.
+    #[arg(long)]
+    pub force: bool,
 }
 
 #[derive(Debug, Args)]

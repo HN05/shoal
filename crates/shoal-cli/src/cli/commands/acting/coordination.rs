@@ -20,6 +20,10 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
             ..
         }) => files::adding(),
         CoordinationCommand::Files(FilesArgs {
+            command: Some(FilesCommand::Cp(_)),
+            ..
+        }) => files::showing(),
+        CoordinationCommand::Files(FilesArgs {
             command: Some(FilesCommand::Rm(_)),
             ..
         }) => files::removing(),
