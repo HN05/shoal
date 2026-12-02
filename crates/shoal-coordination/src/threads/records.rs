@@ -685,7 +685,7 @@ pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) 
     if let Some(holder) = holder {
         add_holder(tx, id, &holder.id)?;
     }
-    Ok(())
+    crate::changes::records::drop_stale_switches(tx, id)
 }
 
 /// Give the opener's role in the thread `id` to `opener`, none for the
@@ -769,7 +769,7 @@ fn write_resolution(tx: &Write<'_>, id: i64, resolution: Option<&Resolution>) ->
             Json::<ThreadRecord>::new(stored)
         ],
     )?;
-    Ok(())
+    crate::changes::records::drop_stale_switches(tx, id)
 }
 
 /// The outcome the thread `id` records, none while it is open.
@@ -894,6 +894,7 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
             WHERE id=?1",
         params![id, to],
     )?;
+    crate::changes::records::drop_stale_switches(tx, id)?;
     Ok(number)
 }
 

@@ -281,3 +281,23 @@ async fn forgetting_a_space_without_a_kept_change_drops_its_numbering() {
     fixture.command("1", "lib.rs", "a\nb\n").await;
     assert_eq!(fixture.forget_space().await, (vec![], false));
 }
+
+#[tokio::test]
+async fn a_thread_that_leaves_the_switched_space_ends_its_switch() {
+    let fixture = fixture().await;
+    let thread = fixture.thread("Parse it").await;
+    fixture.switch(Some(&thread)).await;
+    let (space, id) = (fixture.workspace.id.clone(), thread.id);
+    let switched = fixture.inner.coordination.store.write(move |tx| {
+        super::records::drop_stale_switches(tx, id)?;
+        let kept = super::records::current_thread(tx, &space)?;
+        // Space 0, the user, opens and holds it now.
+        tx.execute(
+            "UPDATE thread_states SET space_id=?2,holder_id=?2 WHERE id=?1",
+            rusqlite::params![id, shoal_ids::space_ids::SpaceId::ROOT],
+        )?;
+        super::records::drop_stale_switches(tx, id)?;
+        Ok((kept, super::records::current_thread(tx, &space)?))
+    });
+    assert_eq!(switched.await.unwrap(), (Some(id), None));
+}

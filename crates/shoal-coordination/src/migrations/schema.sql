@@ -163,14 +163,3 @@ CREATE INDEX thread_posts_thread ON thread_posts(thread_id, id);
 CREATE INDEX thread_posts_sender ON thread_posts(sender_id) WHERE sender_id IS NOT NULL;
 
 CREATE INDEX thread_posts_alert ON thread_posts(alert_id) WHERE alert_id IS NOT NULL;
-
-CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON thread_states
-WHEN NEW.outcome IS NOT NULL BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id;
-END;
-
-CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id ON thread_states
-BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id
-        AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
-END;
