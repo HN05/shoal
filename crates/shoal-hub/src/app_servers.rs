@@ -6,9 +6,9 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use anyhow::{Context as _, Result, anyhow, ensure};
 use http_body_util::{BodyExt as _, Full, combinators::BoxBody};
 use hyper::{
-    Request, Response, StatusCode,
+    Request, Response, StatusCode, Uri, Version,
     body::{Bytes, Incoming},
-    header::HeaderMap,
+    header::{self, HeaderMap, HeaderValue},
 };
 use hyper_util::rt::TokioIo;
 use shoal_ids::member_ids::MemberId;
@@ -159,6 +159,7 @@ async fn forward(
     address: SocketAddr,
     permit: Arc<OwnedSemaphorePermit>,
 ) -> Result<Response<Body>> {
+    as_http1(&mut request)?;
     let stream = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address))
         .await
         .context("it did not accept the connection in time")??;
@@ -177,6 +178,25 @@ async fn forward(
         tokio::spawn(join_upgrade(upgrading, upgraded, permit));
     }
     Ok(response.map(|body| body.boxed()))
+}
+
+/// Give `request`, which may have come over HTTP/2, the shape of an
+/// HTTP/1.1 request: HTTP/2 carries its host in the target, which an
+/// HTTP/1.1 server reads in the `Host` header.
+fn as_http1<B>(request: &mut Request<B>) -> Result<()> {
+    if request.version() != Version::HTTP_2 {
+        return Ok(());
+    }
+    *request.version_mut() = Version::HTTP_11;
+    if let Some(authority) = request.uri().authority()
+        && !request.headers().contains_key(header::HOST)
+    {
+        let host = HeaderValue::from_str(authority.as_str())?;
+        request.headers_mut().insert(header::HOST, host);
+    }
+    let target = request.uri().path_and_query().cloned();
+    *request.uri_mut() = target.map_or_else(|| Uri::from_static("/"), Uri::from);
+    Ok(())
 }
 
 /// Carry bytes both ways between the client's and the server's upgraded

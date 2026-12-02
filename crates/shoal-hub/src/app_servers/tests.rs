@@ -1,5 +1,6 @@
 use std::{net::SocketAddr, sync::Arc};
 
+use hyper::{Request, Version, header};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{MemberKind, app_servers};
 use tokio::{
@@ -8,6 +9,7 @@ use tokio::{
     sync::Semaphore,
 };
 
+use super::as_http1;
 use crate::{
     Hub,
     config::Config,
@@ -220,4 +222,36 @@ async fn an_upgrade_carries_bytes_both_ways_and_holds_its_connection_s_permit() 
     drop(client);
     let released = connections.acquire();
     let _released = tokio::time::timeout(HANG, released).await.unwrap().unwrap();
+}
+
+#[test]
+fn an_http_2_request_names_its_host_in_a_header_and_its_target_by_path() {
+    let mut request = Request::get("http://hub:8080/quay/a?b=c")
+        .version(Version::HTTP_2)
+        .body(())
+        .unwrap();
+    as_http1(&mut request).unwrap();
+    assert_eq!(request.version(), Version::HTTP_11);
+    assert_eq!(request.uri(), "/quay/a?b=c");
+    assert_eq!(request.headers()[header::HOST], "hub:8080");
+}
+
+#[test]
+fn an_http_2_request_keeps_a_host_header_it_sent() {
+    let mut request = Request::get("http://proxy/quay/")
+        .version(Version::HTTP_2)
+        .header(header::HOST, "hub")
+        .body(())
+        .unwrap();
+    as_http1(&mut request).unwrap();
+    assert_eq!(request.uri(), "/quay/");
+    assert_eq!(request.headers()[header::HOST], "hub");
+}
+
+#[test]
+fn an_http_1_1_request_goes_as_it_came() {
+    let mut request = Request::get("http://hub/quay/").body(()).unwrap();
+    as_http1(&mut request).unwrap();
+    assert_eq!(request.uri(), "http://hub/quay/");
+    assert!(!request.headers().contains_key(header::HOST));
 }
