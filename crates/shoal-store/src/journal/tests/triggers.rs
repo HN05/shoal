@@ -168,17 +168,6 @@ fn fixture() -> Result<Connection> {
     Ok(db)
 }
 
-const THREAD: &str =
-    "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,holder_id)
-    VALUES (1,'work',3,1,'question','Which database?',1,'space','00000000-0000-0000-0000-000000000000');";
-
-const HELD_THREAD: &str =
-    "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,held,
-        holder_id)
-    VALUES (1,'work',3,1,'question','Which database?',1,'space',1,'00000000-0000-0000-0000-000000000000');
-    INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_name,text)
-        VALUES (1,1,'opener','space','fix','Postgres?');";
-
 const FILE: &str = r#"INSERT INTO space_files(id,space_id,repository_id,path,attached_by,parent_id,
         record)
     VALUES (7,'work','repo','/files/notes.md','{"kind":"user"}',
@@ -198,15 +187,6 @@ const RUN_DEMO: &str = r#"INSERT INTO executions(id,space_id,state) VALUES ('e',
     VALUES ('e','work','app',1,'{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',1);"#;
 
 fn cases() -> Vec<Case> {
-    let thread = json!({"space_number": 3, "item": 1, "number": "3.1", "name": "Which database?"});
-    let with = |extra: Value| {
-        let mut thread = thread.clone();
-        thread
-            .as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        thread
-    };
     let file = json!({"id": 7, "space": {"id": "work", "name": "fix", "kind": "workspace"},
         "source": "added", "name": "notes.md", "path": "/files/notes.md", "bytes": 3,
         "created_at": 1, "attached_by": {"kind": "user"}});
@@ -368,57 +348,6 @@ fn cases() -> Vec<Case> {
             "",
             "UPDATE workspaces SET branch='fix-2' WHERE id='work'",
             vec![json!({"space_id": "work", "kind": "renamed", "branch": "fix-2"})],
-        ),
-        case(
-            "thread_opened",
-            "",
-            THREAD,
-            vec![json!({"space_id": "work", "kind": "thread_opened", "thread": thread})],
-        ),
-        case(
-            "thread_released",
-            HELD_THREAD,
-            "UPDATE threads SET held=0",
-            vec![
-                json!({"space_id": "work", "kind": "thread_opened", "thread": thread}),
-                json!({"space_id": "work", "kind": "thread_posted",
-                    "thread": with(json!({"text": "Postgres?", "sender": "fix"}))}),
-            ],
-        ),
-        case(
-            "thread_posted",
-            THREAD,
-            "INSERT INTO thread_posts(thread_id,created_at,side,sender,text)
-                VALUES (1,2,'holder','user','SQLite')",
-            vec![json!({"space_id": "work", "kind": "thread_posted",
-                "thread": with(json!({"text": "SQLite", "sender": "the user"}))})],
-        ),
-        case(
-            "thread_forwarded",
-            THREAD,
-            "INSERT INTO thread_posts(thread_id,created_at,side,sender,text,forwards,forwarded_to)
-                VALUES (1,2,'holder','shoal','Over to you',1,'chat')",
-            vec![json!({"space_id": "work", "kind": "thread_forwarded",
-                "thread": with(json!({"text": "Over to you", "sender": "Shoal",
-                    "to": "planner"}))})],
-        ),
-        case(
-            "thread_resolved",
-            THREAD,
-            "UPDATE threads SET outcome='answered',resolved_by='space',
-                resolved_at=3",
-            vec![json!({"space_id": "work", "kind": "thread_resolved",
-                "thread": with(json!({"outcome": "answered"}))})],
-        ),
-        case(
-            "thread_resolved",
-            "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,
-                    outcome,outcome_details,resolved_by,resolved_at,holder_id)
-                VALUES (1,'work',3,1,'review','Which database?',1,'shoal','deferred','{\"issue\":\"#1\"}',
-                    'space',2,'00000000-0000-0000-0000-000000000000');",
-            "UPDATE threads SET outcome_details='{\"issue\":\"#2\"}',resolved_at=3",
-            vec![json!({"space_id": "work", "kind": "thread_resolved",
-                "thread": with(json!({"outcome": "deferred"}))})],
         ),
         case(
             "agent_handoff_started",

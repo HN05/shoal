@@ -57,31 +57,6 @@ fn space_numbers(db: &Connection) -> Result<Vec<(String, i64)>> {
 }
 
 #[test]
-fn a_held_thread_records_its_events_only_once_released() -> Result<()> {
-    let db = seeded()?;
-    let events = || -> Result<Vec<String>> {
-        Ok(db
-            .prepare(
-                "SELECT json_extract(record,'$.kind') FROM space_events
-                    WHERE json_extract(record,'$.kind') LIKE 'thread_%' ORDER BY id",
-            )?
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?)
-    };
-    db.execute_batch(
-        "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,
-                holder_id,review_id,held)
-            VALUES (1,'workspace',1,1,'review','Unclear name',1,'user','workspace',1,1);
-        INSERT INTO thread_posts(thread_id,created_at,side,sender,text)
-            VALUES (1,2,'opener','user','Call it retries');",
-    )?;
-    assert!(events()?.is_empty());
-    db.execute("UPDATE threads SET held=0 WHERE id=1", [])?;
-    assert_eq!(events()?, ["thread_opened", "thread_posted"]);
-    Ok(())
-}
-
-#[test]
 fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     migrate(&mut db)?;
@@ -211,7 +186,7 @@ fn journal(db: &Connection) -> Result<Vec<shoal_protocol::events::EventDetails>>
 }
 
 #[test]
-fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
+fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
     use shoal_protocol::events::{EventKind, SpaceEvent};
     let mut db = Connection::open_in_memory()?;
     migrate(&mut db)?;
@@ -232,14 +207,6 @@ fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
              VALUES ('chat','repo','helper','chat');
          UPDATE spaces SET name='Fix login' WHERE id='child';
          UPDATE workspaces SET branch='fix/login' WHERE id='child';
-         INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,holder_id)
-             VALUES (1,'child',2,1,'question','Which database?',1,'space','00000000-0000-0000-0000-000000000000');
-         INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_name,text)
-             VALUES (1,1,'opener','space','fix','Postgres or SQLite?');
-         INSERT INTO thread_posts(thread_id,created_at,side,sender,text,forwards,forwarded_to)
-             VALUES (1,2,'holder','user','You decide',1,'parent');
-         UPDATE threads SET outcome='answered',resolved_by='space',resolved_at=3
-             WHERE id=1;
          DELETE FROM spaces WHERE id='chat';
          DELETE FROM spaces WHERE id='child';
          COMMIT;",
@@ -259,13 +226,6 @@ fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
                     event.name,
                     event.branch().map(ToString::to_string).unwrap_or_default()
                 )),
-                SpaceEvent::ThreadOpened { thread }
-                | SpaceEvent::ThreadPosted { thread }
-                | SpaceEvent::ThreadForwarded { thread }
-                | SpaceEvent::ThreadResolved { thread } => Some(format!(
-                    "{} {:?} {:?} {:?} {:?}",
-                    thread.number, thread.sender, thread.text, thread.to, thread.outcome
-                )),
                 _ => None,
             };
             (space, kind, detail)
@@ -282,26 +242,6 @@ fn renames_threads_and_children_reach_their_spaces_logs() -> Result<()> {
                 "child".into(),
                 EventKind::Renamed,
                 some("Fix login fix/login")
-            ),
-            (
-                "child".into(),
-                EventKind::ThreadOpened,
-                some("2.1 None None None None")
-            ),
-            (
-                "child".into(),
-                EventKind::ThreadPosted,
-                some("2.1 Some(\"fix\") Some(\"Postgres or SQLite?\") None None")
-            ),
-            (
-                "child".into(),
-                EventKind::ThreadForwarded,
-                some("2.1 Some(\"the user\") Some(\"You decide\") Some(\"plan\") None")
-            ),
-            (
-                "child".into(),
-                EventKind::ThreadResolved,
-                some("2.1 None None None Some(Answered)")
             ),
             ("parent".into(), EventKind::ChildRemoved, some("helper")),
             ("parent".into(), EventKind::ChildRemoved, some("Fix login")),

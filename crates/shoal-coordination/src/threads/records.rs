@@ -9,12 +9,13 @@ use shoal_protocol::{
     changes::MAX_ENTRIES_BYTES,
     space_names::SpaceName,
     threads::{
-        Finding, Holder, MAX_THREAD_BYTES, NewPost, Post, Resolution, Sender, Side, Thread,
-        ThreadKind, ThreadSpace,
+        Finding, Holder, MAX_THREAD_BYTES, NewPost, Outcome, Post, Resolution, Sender, Side,
+        Thread, ThreadKind, ThreadSpace,
     },
 };
 
-use super::{post_columns, post_files};
+use super::journal::{self, Posted, Subject};
+use super::{outcomes, post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
 use crate::time::UnixTime;
@@ -454,7 +455,42 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
     if let Some(holder) = new.holder {
         add_holder(tx, id, &holder.id)?;
     }
+    if !new.held {
+        let subject = Subject {
+            space_id: new.space_id.clone(),
+            number: Some(number),
+            name: new.name.to_owned(),
+        };
+        journal::record(tx, &subject, journal::opened(&subject))?;
+    }
     Ok(id)
+}
+
+/// The thread `id` as its events name it, and whether it holds its posts;
+/// none once it is gone.
+fn subject(db: &Connection, id: i64) -> Result<Option<(Subject, bool)>> {
+    Ok(db
+        .query_row(
+            "SELECT space_id,space_number,number,name,held FROM threads WHERE id=?1",
+            [id],
+            |row| {
+                let number = (row.get::<_, Option<SpaceNumber>>(1)?)
+                    .map(|space| -> rusqlite::Result<_> {
+                        Ok(ItemNumber {
+                            space,
+                            item: row.get(2)?,
+                        })
+                    })
+                    .transpose()?;
+                let subject = Subject {
+                    space_id: row.get(0)?,
+                    number,
+                    name: row.get(3)?,
+                };
+                Ok((subject, row.get(4)?))
+            },
+        )
+        .optional()?)
 }
 
 /// Who sends a post, from which side, none for a participant, and the
@@ -482,6 +518,15 @@ pub(super) struct NewRecord<'a> {
 /// post's ID.
 pub(super) fn insert_post(tx: &Write<'_>, new: &NewRecord<'_>) -> Result<i64> {
     let post = insert_post_row(tx, new)?;
+    if let Some((subject, false)) = subject(tx, new.thread)? {
+        let posted = Posted {
+            text: &new.post.text,
+            sender: new.author.sender,
+            space: new.author.space,
+            forwards: new.forwards,
+        };
+        journal::record(tx, &subject, journal::posted(&subject, &posted))?;
+    }
     let files: Vec<i64> = new.files.iter().map(|file| file.id).collect();
     post_files::set(tx, post, &files)?;
     for code in new.code {
@@ -628,6 +673,7 @@ pub(super) fn set_resolution(
         }
         None => (None, None, None),
     };
+    let before = outcome_of(tx, id)?;
     tx.execute(
         "UPDATE threads SET outcome=?2,cause=?3,outcome_details=?4,resolved_by=?5,resolver_id=?6,
                 resolved_at=?7
@@ -642,6 +688,37 @@ pub(super) fn set_resolution(
             resolution.map(|resolution| resolution.resolved_at)
         ],
     )?;
+    let after = resolution.map(|resolution| &resolution.outcome);
+    if before.as_ref() != after
+        && let Some((subject, false)) = subject(tx, id)?
+    {
+        journal::record(tx, &subject, journal::resolved(&subject, after))?;
+    }
+    Ok(())
+}
+
+/// The outcome the thread `id` records, none while it is open.
+fn outcome_of(db: &Connection, id: i64) -> Result<Option<Outcome>> {
+    Ok(db
+        .query_row(
+            "SELECT outcome,cause,outcome_details FROM threads WHERE id=?1",
+            [id],
+            outcomes::read,
+        )
+        .optional()?
+        .flatten())
+}
+
+/// Let the threads `held`, which held their posts, post as any thread
+/// does, recording that each opened with the posts it held.
+pub(super) fn release(tx: &Write<'_>, held: &[Thread]) -> Result<()> {
+    for thread in held {
+        tx.execute("UPDATE threads SET held=0 WHERE id=?1", [thread.id])?;
+        let subject = Subject::of(thread);
+        for event in journal::released(&subject, thread) {
+            journal::record(tx, &subject, Some(event))?;
+        }
+    }
     Ok(())
 }
 

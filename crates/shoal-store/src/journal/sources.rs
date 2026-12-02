@@ -53,6 +53,9 @@ pub(super) fn event(
         EventKind::AgentState => built::<State>,
         EventKind::DemoStarted | EventKind::DemoStopped => built::<Demo>,
         EventKind::SimulatorAcquired | EventKind::SimulatorReleased => built::<Simulator>,
+        // The thread triggers that core's migrations make until 405 drops
+        // them, which fire as older migrations rewrite threads; until the
+        // floor rises past 405, coordination records these events itself.
         EventKind::ThreadOpened | EventKind::ThreadResolved => built::<Thread>,
         EventKind::ThreadPosted | EventKind::ThreadForwarded => built::<Post>,
         EventKind::Converted => built::<Conversion>,

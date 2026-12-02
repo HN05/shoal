@@ -817,22 +817,6 @@ WHEN NEW.bulk BEGIN
     );
 END;
 
-CREATE TRIGGER thread_posted AFTER INSERT ON thread_posts WHEN NOT NEW.forwards BEGIN
-    SELECT journal_append('thread_posted', space_id,
-        json_object('thread_id', NEW.thread_id, 'text', NEW.text, 'sender', NEW.sender,
-            'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
-            'forwarded_name', NEW.forwarded_name))
-        FROM threads WHERE id=NEW.thread_id AND NOT held;
-END;
-
-CREATE TRIGGER thread_forwarded AFTER INSERT ON thread_posts WHEN NEW.forwards BEGIN
-    SELECT journal_append('thread_forwarded', space_id,
-        json_object('thread_id', NEW.thread_id, 'text', NEW.text, 'sender', NEW.sender,
-            'sender_name', NEW.sender_name, 'forwarded_to', NEW.forwarded_to,
-            'forwarded_name', NEW.forwarded_name))
-        FROM threads WHERE id=NEW.thread_id AND NOT held;
-END;
-
 CREATE TRIGGER workspace_lifecycle_changed AFTER UPDATE OF state ON workspaces
 WHEN NEW.state IS NOT OLD.state BEGIN
     UPDATE workspaces SET lifecycle_generation=lifecycle_generation+1 WHERE id=NEW.id;
@@ -926,31 +910,6 @@ CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id 
 BEGIN
     DELETE FROM space_current_thread WHERE thread_id=NEW.id
         AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
-END;
-
-CREATE TRIGGER thread_opened AFTER INSERT ON threads WHEN NOT NEW.held BEGIN
-    SELECT journal_append('thread_opened', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
-END;
-
-CREATE TRIGGER thread_released AFTER UPDATE OF held ON threads
-WHEN OLD.held AND NOT NEW.held BEGIN
-    SELECT journal_append('thread_opened', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name));
-    SELECT journal_append('thread_posted', NEW.space_id,
-        json_object('thread_id', thread_id, 'text', text, 'sender', sender,
-            'sender_name', sender_name, 'forwarded_to', forwarded_to,
-            'forwarded_name', forwarded_name))
-        FROM thread_posts WHERE thread_id=NEW.id AND NOT forwards ORDER BY id;
-END;
-
-CREATE TRIGGER thread_resolved AFTER UPDATE OF outcome,cause,outcome_details ON threads
-WHEN (OLD.outcome IS NOT NEW.outcome OR OLD.cause IS NOT NEW.cause
-        OR OLD.outcome_details IS NOT NEW.outcome_details)
-    AND NOT NEW.held BEGIN
-    SELECT journal_append('thread_resolved', NEW.space_id,
-        json_object('space_number', NEW.space_number, 'number', NEW.number, 'name', NEW.name,
-            'outcome', NEW.outcome));
 END;
 
 CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN

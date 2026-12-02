@@ -151,8 +151,8 @@ pub fn drop_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
 /// Let the threads of review `review`, which its writer submitted, post as
 /// any thread does.
 pub fn release_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
-    tx.execute("UPDATE threads SET held=0 WHERE review_id=?1", [review.0])?;
-    Ok(())
+    let held = records::query(tx, "WHERE t.review_id=?1 AND t.held", [review.0])?;
+    records::release(tx, &held)
 }
 
 /// The threads review `review` opened, oldest first.

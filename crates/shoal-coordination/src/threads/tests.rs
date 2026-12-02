@@ -1182,3 +1182,89 @@ fn a_thread_larger_than_a_frame_stays_listed_with_older_ones() {
     let ids: Vec<i64> = listing.threads.iter().map(|thread| thread.id).collect();
     assert_eq!((ids, listing.omitted), (vec![1, 2, 3], 0));
 }
+
+#[tokio::test]
+async fn opening_posting_in_and_resolving_a_thread_reach_its_space_s_log() {
+    use shoal_protocol::events::{EventKind, SpaceEvent};
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = open(fixture, Caller::root(), Some(&tree.beside)).await;
+    send(fixture, Caller::root(), &thread, "How far along are you?").await;
+    resolve(fixture, Caller::root(), full(&thread))
+        .await
+        .unwrap();
+    let space = tree.beside.id.clone();
+    let logged = (fixture.store())
+        .read(move |db| {
+            let kinds = [
+                EventKind::ThreadOpened,
+                EventKind::ThreadPosted,
+                EventKind::ThreadResolved,
+            ];
+            kinds
+                .iter()
+                .map(|kind| shoal_daemon_base::events::newest_of(db, &space, &[*kind]))
+                .collect::<anyhow::Result<Vec<_>>>()
+        })
+        .await
+        .unwrap();
+    let shown: Vec<String> = (logged.into_iter().flatten())
+        .map(|details| match details.event {
+            SpaceEvent::ThreadOpened { thread }
+            | SpaceEvent::ThreadPosted { thread }
+            | SpaceEvent::ThreadResolved { thread } => format!(
+                "{} {} {:?} {:?} {:?}",
+                thread.number, thread.name, thread.sender, thread.text, thread.outcome
+            ),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    let number = thread.number;
+    assert_eq!(
+        shown,
+        [
+            format!("{number} Which database? None None None"),
+            format!(
+                "{number} Which database? Some(\"the user\") Some(\"How far along are you?\") None"
+            ),
+            format!("{number} Which database? None None Some(Answered)"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_held_thread_reaches_its_space_s_log_only_once_released() {
+    use shoal_protocol::events::EventKind;
+    let tree = tree().await;
+    let id = tree.child.id.clone();
+    (tree.fixture.store())
+        .write(move |tx| {
+            let opened = |db: &rusqlite::Connection| {
+                shoal_daemon_base::events::newest_of(db, &id, &[EventKind::ThreadOpened])
+                    .map(|event| event.is_some())
+            };
+            tx.execute(
+                "INSERT INTO reviews(workspace_id,target,opener,agent,state,created_at)
+                    VALUES (?1,'{\"kind\":\"workspace\"}','shoal','claude','finished',1)",
+                [&id],
+            )?;
+            let review = ReviewId(tx.last_insert_rowid());
+            super::findings::open(
+                tx,
+                &super::findings::FindingThread {
+                    review,
+                    workspace: &id,
+                    severity: Severity::ShouldFix,
+                    title: "Unclear",
+                    body: "Name it.",
+                    code: Vec::new(),
+                },
+            )?;
+            let held = opened(tx)?;
+            super::findings::release_of_review(tx, review)?;
+            assert_eq!((held, opened(tx)?), (false, true));
+            Ok(())
+        })
+        .await
+        .unwrap();
+}

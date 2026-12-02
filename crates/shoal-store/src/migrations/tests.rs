@@ -509,11 +509,5 @@ fn a_resolution_s_pick_becomes_the_opener_s_answer_before_it() -> Result<()> {
     let outcome: String = db.query_row("SELECT outcome FROM threads", [], |row| row.get(0))?;
     assert_eq!(outcome, "answered");
     assert_eq!(journaled(&db)?, before);
-    // The journal records the posts that come after.
-    db.execute(
-        "INSERT INTO thread_posts(thread_id,created_at,side,sender,text) VALUES (1,10,'opener','user','Thanks')",
-        [],
-    )?;
-    assert_eq!(journaled(&db)?, before + 1);
     Ok(())
 }
