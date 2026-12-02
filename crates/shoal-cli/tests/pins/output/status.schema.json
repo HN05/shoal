@@ -1485,6 +1485,18 @@
         {
           "properties": {
             "reason": {
+              "const": "task",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "pr_watch",
               "type": "string"
             }

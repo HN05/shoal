@@ -20,6 +20,9 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<Retention>> {
+        if self.task(id).await?.is_some() {
+            return Ok(Some(Retention::Task));
+        }
         if self.has_holds(id).await? {
             return Ok(Some(Retention::Held));
         }

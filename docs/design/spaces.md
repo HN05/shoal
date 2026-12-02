@@ -61,7 +61,8 @@ The daemon records the space before it queues the task, and the queue entry
 names it. The space goes when the task ends, fails, is stopped or is
 cancelled, which frees its number. A task that queues again gets a new space.
 A restart forgets queued tasks, so startup removes every task space before it
-serves a request.
+serves a request. Cleanup keeps a task space, since only its task's end
+removes it.
 
 A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.

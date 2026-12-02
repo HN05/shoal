@@ -44,6 +44,8 @@ pub enum Retention {
     /// The space looks for the default branch's CI runs for a merge it
     /// watched, or follows one that has not finished.
     MergeRuns,
+    /// The space is a task's, which goes once its task ends.
+    Task,
 }
 
 impl From<Retention> for CleanupReason {
@@ -57,6 +59,7 @@ impl From<Retention> for CleanupReason {
             Retention::ChatRunning => Self::ChatRunning,
             Retention::Converting => Self::Converting,
             Retention::MergeRuns => Self::MergeRuns,
+            Retention::Task => Self::Task,
         }
     }
 }
@@ -73,6 +76,7 @@ impl std::fmt::Display for Retention {
             Self::ChatRunning => "a chat runs in it",
             Self::Converting => "its agent restarts after a conversion",
             Self::MergeRuns => "it waits for CI runs of its merge",
+            Self::Task => "its task waits or runs",
         })
     }
 }

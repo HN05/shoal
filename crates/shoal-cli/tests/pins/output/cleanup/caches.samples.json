@@ -102,6 +102,12 @@
       },
       {
         "reason": {
+          "reason": "task"
+        },
+        "space": "seed build"
+      },
+      {
+        "reason": {
           "reason": "pr_watch"
         },
         "space": "laptop"

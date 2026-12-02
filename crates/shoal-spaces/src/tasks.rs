@@ -70,6 +70,13 @@ impl Spaces {
             .await
     }
 
+    /// The task of the space `id`, while it is a task's.
+    pub async fn task(&self, id: &SpaceId) -> Result<Option<SpaceTask>> {
+        let id = id.clone();
+        let recorded = self.store.read(move |db| task(db, &id)).await?;
+        Ok(recorded.flatten())
+    }
+
     /// The task of the space `selector` names, with its number, while it is
     /// a task's.
     pub async fn task_of(
@@ -161,3 +168,6 @@ fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     records::remove(tx, id)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

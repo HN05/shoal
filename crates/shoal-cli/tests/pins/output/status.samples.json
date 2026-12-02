@@ -28,8 +28,7 @@
     "cleanup_at": 1795900000,
     "cleanup_error": "cleanup_error 0",
     "cleanup_reason": {
-      "reason": "not_ready",
-      "state": "ready"
+      "reason": "task"
     },
     "completion": {
       "cleanup": true,

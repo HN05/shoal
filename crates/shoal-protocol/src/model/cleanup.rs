@@ -31,6 +31,8 @@ pub enum CleanupReason {
     /// The space looks for the default branch's CI runs for the merge
     /// commit of a PR it watched, or follows one that has not finished.
     MergeRuns,
+    /// The space is a task's, which goes once its task ends.
+    Task,
     PrWatch,
     /// An ancestor finished its assignment with cleanup, which takes this
     /// workspace too.
@@ -82,6 +84,7 @@ impl std::fmt::Display for CleanupReason {
             Self::ChatRunning => f.write_str("Chat running"),
             Self::Converting => f.write_str("Agent restarting after a conversion"),
             Self::MergeRuns => f.write_str("Waiting for CI runs of the merge"),
+            Self::Task => f.write_str("Goes once its task ends"),
             Self::PrWatch => f.write_str("Waiting for watched PRs to merge"),
             Self::AncestorCompleted { workspace } => {
                 write!(f, "{workspace} done; completion cleanup pending")
