@@ -1,6 +1,6 @@
 //! Stopping and resuming agents and commands, the stop levels, and leftover
 //! processes.
-use super::recovery::crashed_execution;
+use super::recovery::{crashed_execution, launched_wrapper};
 use super::*;
 
 /// Stopping takes chats, so completion offers them to plain `stop` as to
@@ -946,10 +946,10 @@ fn stop_asks_before_forgetting_an_execution_it_cannot_prove_ended() {
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
         db.execute(
-            "INSERT INTO executions(id,space_id,state,wrapper) VALUES ('unlaunched',?1,'unknown',?2)",
+            "INSERT INTO executions(id,space_id,state,record) VALUES ('unlaunched',?1,'unknown',?2)",
             rusqlite::params![
                 workspace["id"].as_str().unwrap(),
-                execution["wrapper"].to_string()
+                launched_wrapper(&execution["wrapper"])
             ],
         )
         .unwrap();

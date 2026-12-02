@@ -1,6 +1,8 @@
 //! The daemon's restarts and recovery: reconciling interrupted state,
 //! quarantined operations, moved or deleted worktrees and orphaned processes.
 use super::*;
+use shoal_store::records::Json;
+use shoal_store::{ExecutionRecord, StoredExecution};
 
 #[test]
 fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
@@ -12,9 +14,17 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
     // The pause path clears the child identity before saving the handoff.
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
+    let mut paused = shoal_store::find_execution(&db, &execution.to_owned().into())
+        .unwrap()
+        .expect("the crashed execution is recorded");
+    paused.child = None;
+    paused.group_id = None;
     db.execute(
-        "UPDATE executions SET child=NULL,group_id=NULL WHERE id=?1",
-        [execution],
+        "UPDATE executions SET record=?2 WHERE id=?1",
+        rusqlite::params![
+            execution,
+            Json::<ExecutionRecord>::new(StoredExecution::of(&paused))
+        ],
     )
     .unwrap();
     fs::write(
@@ -949,6 +959,15 @@ fn reconcile_stops_identity_verified_orphans_after_wrapper_death() {
     );
 }
 
+/// The record of an execution whose wrapper, given as status prints it,
+/// died before launching its command.
+pub(super) fn launched_wrapper(wrapper: &serde_json::Value) -> Json<ExecutionRecord> {
+    Json::new(StoredExecution {
+        wrapper: Some(serde_json::from_value(wrapper.clone()).unwrap()),
+        ..StoredExecution::default()
+    })
+}
+
 /// Run a command in `workspace`, then crash the daemon, the wrapper and the
 /// command together. That leaves nothing to reattach, only the record, which
 /// the restarted daemon quarantines as unknown. Unlike a record without a
@@ -991,10 +1010,10 @@ fn reconcile_recovers_daemon_crash_and_requires_acknowledgement_without_launch_i
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
     db.execute(
-        "INSERT INTO executions(id,space_id,state,wrapper) VALUES ('unlaunched',?1,'unknown',?2)",
+        "INSERT INTO executions(id,space_id,state,record) VALUES ('unlaunched',?1,'unknown',?2)",
         rusqlite::params![
             workspace["id"].as_str().unwrap(),
-            execution["wrapper"].to_string()
+            launched_wrapper(&execution["wrapper"])
         ],
     )
     .unwrap();
