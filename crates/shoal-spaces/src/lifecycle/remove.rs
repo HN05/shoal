@@ -1,8 +1,8 @@
 //! Removing a space, whichever removes it: reserving it, checking it again
 //! at each step, stopping its agent, removing the spaces below it, then its
 //! worktree where it has one, and deleting its record.
+use super::CompletedAncestor;
 use super::worktree::{WorktreeRemoval, WorktreeStage};
-use super::{CompletedAncestor, space_removal::AgentState};
 use super::{Removal, Stage};
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -612,9 +612,7 @@ impl Spaces {
         }
         // Automatic cleanup takes only spaces whose agent stopped, so one
         // restored since its snapshot goes on running.
-        if matches!(removal, Removal::Automatic { .. })
-            && self.space_agent(daemon, &space, cancelled).await?.state == AgentState::Running
-        {
+        if matches!(removal, Removal::Automatic { .. }) && self.agent_runs(id, cancelled).await? {
             bail!("its agent runs again; retaining the {}", space.kind());
         }
         if matches!(stage, Stage::Initial) {

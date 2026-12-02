@@ -379,8 +379,6 @@ pub trait Merges: Send + Sync {
     /// Does nothing unless `[pr] watch_merge_runs` is on.
     fn follow_pushed_merge(&self, pushed: PushedMerge) -> BoxFuture<'_, Result<()>>;
 
-    fn awaits_merge_runs<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
     /// Whether a PR whose merges the space follows merged on the forge
     /// before any read of Shoal's saw it.
     fn merged_unseen<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
@@ -556,8 +554,6 @@ pub trait Queue: Send + Sync {
     /// Requires the queue gate, which keeps another launch out until this
     /// one is recorded.
     fn ensure_takes_worker<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
-
-    fn has_queued_launch<'a>(&'a self, space_id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Starts it once `blockers` are done and it can run there, linking
     /// `pr` as it starts.

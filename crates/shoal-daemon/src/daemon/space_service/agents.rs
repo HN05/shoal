@@ -245,10 +245,6 @@ impl shoal_spaces::daemon::Queue for Manager {
         Box::pin(self.agents.ensure_takes_worker(space))
     }
 
-    fn has_queued_launch<'a>(&'a self, space_id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.agents.has_queued_launch(space_id))
-    }
-
     fn queue_agent<'a>(
         &'a self,
         workspace: &'a SpaceSelector,

@@ -6,23 +6,59 @@ use rusqlite::{Connection, OptionalExtension};
 use shoal_core::execution::recovery::SavedKind;
 use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_state::{AgentRecords, ClaimRecords, CompletedAncestor, SpaceSnapshot};
+use shoal_protocol::space_state::{
+    AgentRecords, ClaimRecords, CompletedAncestor, SpaceSnapshot, SpaceState,
+};
 
 use crate::daemon::Records;
-use crate::model::SpaceRef;
+use crate::model::{Completion, SpaceRef};
 use crate::state::WorkspaceState;
 
+/// How a read takes a completion that does not decode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decoding {
+    /// It fails the read, as cleanup's must, since such a record is a store
+    /// defect.
+    Strict,
+    /// It reads as none, and the daemon log says why, so lists still show
+    /// the space.
+    Shown,
+}
+
+/// The state of the space `id`, as the store records it.
+pub fn state(
+    db: &Connection,
+    records: &dyn Records,
+    id: &SpaceId,
+    decoding: Decoding,
+) -> Result<SpaceState> {
+    Ok(SpaceState::of(&read(db, records, id, decoding)?))
+}
+
 /// What the store records of the space `id`.
-pub fn read(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<SpaceSnapshot> {
-    let completion = crate::spaces::done::rows::read(db, id);
+pub fn read(
+    db: &Connection,
+    records: &dyn Records,
+    id: &SpaceId,
+    decoding: Decoding,
+) -> Result<SpaceSnapshot> {
+    let ancestors = shoal_store::tree::ancestors(db, id)?;
     Ok(SpaceSnapshot {
         worktree: worktree_state(db, id)?,
         moving: super::export::records::carrying_phase(db, id)?,
         agent: agent_records(db, records, id)?,
-        completion: crate::spaces::done::rows::shown(id, completion),
+        completion: completion(db, id, decoding)?,
         blocked: (crate::progress::current(db, id)?).is_some_and(|progress| progress.blocked()),
-        claims: claim_records(db, records, id)?,
+        claims: claim_records(db, records, id, &ancestors, decoding)?,
     })
+}
+
+fn completion(db: &Connection, id: &SpaceId, decoding: Decoding) -> Result<Option<Completion>> {
+    let read = crate::spaces::done::rows::read(db, id);
+    match decoding {
+        Decoding::Strict => read,
+        Decoding::Shown => Ok(crate::spaces::done::rows::shown(id, read)),
+    }
 }
 
 /// None for a chat.
@@ -54,12 +90,18 @@ fn saved_kinds(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<V
     Ok(saved.iter().map(|file| file.kind).collect())
 }
 
-fn claim_records(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<ClaimRecords> {
+fn claim_records(
+    db: &Connection,
+    records: &dyn Records,
+    id: &SpaceId,
+    ancestors: &[SpaceRef],
+    decoding: Decoding,
+) -> Result<ClaimRecords> {
     let issues = records
         .links()
         .assigned_items(db, id, Some(ItemKind::Issue))?;
-    let ancestors = shoal_store::tree::ancestors(db, id)?;
     Ok(ClaimRecords {
+        task: crate::tasks::task(db, id)?.flatten().is_some(),
         held: crate::holds::held(db, id)?,
         waiting_thread: shoal_coordination::threads::waiting_count(db, id)? > 0,
         pr_proposal: shoal_coordination::approvals::proposals::pull_pending(db, id)?,
@@ -69,10 +111,10 @@ fn claim_records(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result
         converting: crate::conversions::pending(db, id)?.is_some(),
         merge_runs: records.links().awaits_merge_runs(db, id)?,
         queued_launch: records.queue().has_queued_launch(db, id)?,
-        completed_ancestor: completed_ancestor(db, &ancestors)?,
+        completed_ancestor: completed_ancestor(db, ancestors, decoding)?,
         pr_watch: records.links().watches_prs(db, id)?,
         issue: !issues.is_empty(),
-        above: above(db, records, &ancestors)?,
+        above: above(db, records, ancestors)?,
         running_commands: crate::executions::runs_commands(db, id)?,
         leases: records.leases().held_leases(db, id)?,
     })
@@ -94,10 +136,10 @@ fn chat_recovery(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result
 fn completed_ancestor(
     db: &Connection,
     ancestors: &[SpaceRef],
+    decoding: Decoding,
 ) -> Result<Option<CompletedAncestor>> {
     for ancestor in ancestors {
-        let completion = crate::spaces::done::rows::read(db, &ancestor.id);
-        let completion = crate::spaces::done::rows::shown(&ancestor.id, completion);
+        let completion = completion(db, &ancestor.id, decoding)?;
         if completion.is_some_and(|completion| completion.cleanup) {
             return Ok(Some(CompletedAncestor {
                 id: ancestor.id.clone(),

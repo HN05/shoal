@@ -576,6 +576,9 @@
             },
             "retention": [
               {
+                "claim": "task"
+              },
+              {
                 "claim": "agent_running"
               }
             ],

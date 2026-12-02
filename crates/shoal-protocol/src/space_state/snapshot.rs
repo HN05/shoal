@@ -80,6 +80,8 @@ pub struct PendingStart {
 /// work's make.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClaimRecords {
+    /// Whether it is a task's.
+    pub task: bool,
     pub held: bool,
     /// Whether a thread it opened here waits for its holder.
     pub waiting_thread: bool,

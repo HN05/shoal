@@ -178,7 +178,7 @@ async fn idle_deadline(
         return Ok(None);
     };
     let deadline = now - delay;
-    let used = daemon.spaces().last_used(daemon, space).await?;
+    let used = daemon.spaces().last_used(space).await?;
     Ok((used.is_some_and(|used| used <= deadline)).then_some(deadline))
 }
 

@@ -84,10 +84,6 @@ impl Queue for Empty {
         Box::pin(async { Ok(()) })
     }
 
-    fn has_queued_launch<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn queue_agent<'a>(
         &'a self,
         workspace: &'a SpaceSelector,

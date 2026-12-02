@@ -1889,3 +1889,17 @@ fn a_space_that_lives_on_elsewhere_ends_here_only_with_the_spaces_it_takes() {
     assert!(removed.ends_space());
     assert!(removed.of_child().ends_space());
 }
+
+#[tokio::test]
+async fn cleanup_fails_on_a_completion_that_does_not_decode() {
+    let (manager, workspace) = fixture().await;
+    corrupt_completion(&manager, &workspace).await;
+    let space = crate::model::Space::from(workspace.clone());
+    let reason = manager.spaces.cleanup_reason(&*manager, &space).await;
+    assert!(
+        matches!(reason, CleanupReason::InspectionFailed { .. }),
+        "{reason}"
+    );
+    let kept = manager.spaces.keep_reason(&*manager, &workspace.id).await;
+    assert!(kept.is_err(), "{kept:?}");
+}

@@ -145,7 +145,16 @@ async fn idle_cleanup_keeps_a_child_without_an_agent_while_its_coordinator_runs(
     assert_eq!(kept(&manager, &child).await, None);
     // In any turn state, since its subagents may work on past its turn.
     let started = start_agent(&manager, &parent).await;
-    report(&manager, &parent, AgentState::Idle).await;
+    (manager.agents)
+        .set_agent_state(
+            &*manager,
+            &SpaceSelector::id(&parent.id),
+            AgentState::Idle,
+            Some(started.plan.id.clone()),
+            None,
+        )
+        .await
+        .unwrap();
     assert_eq!(
         kept(&manager, &child).await,
         Some(CleanupReason::ParentAgentRunning)

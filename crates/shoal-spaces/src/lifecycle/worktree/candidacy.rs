@@ -18,7 +18,6 @@ use crate::{
 };
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
 use std::{collections::HashMap, path::Path};
 
 async fn worktree_cleanup_reason(check: &RemovalCheck) -> Result<Option<CleanupReason>> {
@@ -182,10 +181,7 @@ impl Spaces {
             let executions = self
                 .cleanup_executions(daemon, &workspace.id, cancelled)
                 .await?;
-            if let Some(reason) = self
-                .usage_reason(daemon, &workspace.id, &executions)
-                .await?
-            {
+            if let Some(reason) = usage_reason(&executions) {
                 return Ok(Err(reason));
             }
             let mut check =
@@ -222,11 +218,7 @@ impl Spaces {
             let executions = self
                 .cleanup_executions(daemon, &workspace.id, cancelled)
                 .await?;
-            if self
-                .usage_reason(daemon, &workspace.id, &executions)
-                .await?
-                .is_some()
-            {
+            if usage_reason(&executions).is_some() {
                 return Ok(None);
             }
             let mut check =
@@ -265,7 +257,7 @@ impl Spaces {
         let path = &worktree.path;
         let inspected = async {
             let executions = self.cleanup_executions(daemon, id, &[]).await?;
-            if self.usage_reason(daemon, id, &executions).await?.is_some()
+            if usage_reason(&executions).is_some()
                 || !off_runtime::is_dir(path).await?
                 || directory_in_use(path, &executions, users).await?
             {
@@ -282,40 +274,10 @@ impl Spaces {
         let path = worktree.path.clone();
         tokio::task::spawn_blocking(move || crate::cleanup::walk(&path)).await?
     }
+}
 
-    /// Active commands and leases. Saved stopped work and idle restores do
-    /// not imply use.
-    async fn usage_reason(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        executions: &CleanupExecutions,
-    ) -> Result<Option<CleanupReason>> {
-        if executions.running > 0 {
-            return Ok(Some(CleanupReason::RunningCommands));
-        }
-        if !daemon
-            .leases()
-            .list_resources(Some(&SpaceSelector::id(id)))
-            .await?
-            .is_empty()
-        {
-            return Ok(Some(CleanupReason::Permits));
-        }
-        if daemon
-            .leases()
-            .list_simulators(Some(id))
-            .await?
-            .iter()
-            .any(|s| s.workspace_id.is_some())
-        {
-            return Ok(Some(CleanupReason::Simulators));
-        }
-        if (daemon.leases().container_project(id).await?)
-            .is_some_and(|project| project.state.active())
-        {
-            return Ok(Some(CleanupReason::Containers));
-        }
-        Ok(None)
-    }
+/// Running commands keep the worktree. Saved stopped work and idle restores
+/// do not imply use, and the space's state holds its leases.
+fn usage_reason(executions: &CleanupExecutions) -> Option<CleanupReason> {
+    (executions.running > 0).then_some(CleanupReason::RunningCommands)
 }

@@ -14,6 +14,7 @@ use anyhow::{Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::space_state::Claim;
 use std::collections::BTreeMap;
 
 /// The nearest space above a space whose completion with cleanup takes it.
@@ -46,6 +47,35 @@ pub enum Retention {
     MergeRuns,
     /// The space is a task's, which goes once its task ends.
     Task,
+}
+
+impl Retention {
+    /// What `claim` keeps the space from, when it keeps it from every
+    /// unattended removal.
+    pub fn of(claim: &Claim) -> Option<Self> {
+        match claim {
+            Claim::Task => Some(Self::Task),
+            Claim::Held => Some(Self::Held),
+            Claim::WaitingThread => Some(Self::WaitingThread),
+            Claim::PrProposal => Some(Self::PrProposal),
+            Claim::PushRequest => Some(Self::PushRequest),
+            Claim::ChatRunning => Some(Self::ChatRunning),
+            Claim::Converting => Some(Self::Converting),
+            Claim::MergeRuns => Some(Self::MergeRuns),
+            Claim::QueuedAgent => Some(Self::QueuedAgent),
+            Claim::AgentRunning
+            | Claim::AgentSaved
+            | Claim::AncestorCompleted { .. }
+            | Claim::PrWatch
+            | Claim::Completed
+            | Claim::Issue
+            | Claim::CoordinatorRunning
+            | Claim::RunningCommands
+            | Claim::Permits
+            | Claim::Simulators
+            | Claim::Containers => None,
+        }
+    }
 }
 
 impl From<Retention> for CleanupReason {

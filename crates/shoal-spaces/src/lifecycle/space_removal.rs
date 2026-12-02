@@ -35,24 +35,6 @@ use crate::{
     workspace::reservation::RemovalRules,
 };
 
-/// What a space's agent means for cleanup.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AgentState {
-    Running,
-    /// Shoal saved its session, or a recovery is pending, to run it again.
-    Saved,
-    /// It stopped and nothing restores it, or none started.
-    Stopped,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct SpaceAgent {
-    pub state: AgentState,
-    /// Where the space records it. A workspace's agent's stops count among
-    /// its recorded activity.
-    pub stopped_at: Option<UnixTime>,
-}
-
 /// A space a removal holds, from before it checks the space until it deletes
 /// the record or gives up. Meanwhile nothing else changes the space's
 /// lifecycle, restores its agent or gives it new children.
@@ -87,35 +69,38 @@ impl SpaceReservation<'_> {
 }
 
 impl Spaces {
-    /// Leaves out the restores of idle agents, which their wrappers wait to
-    /// carry out, and the `cancelled` ones a removal stopped.
-    pub async fn space_agent(
+    /// Whether a stopped agent of the space waits to restore, leaving out
+    /// the restores of idle agents, which their wrappers wait to carry out,
+    /// and the `cancelled` ones a removal stopped.
+    pub(super) async fn agent_saved(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         cancelled: &[IdleRestore],
-    ) -> Result<SpaceAgent> {
-        let id = &space.id;
-        let mut saved = self.saved_agent(daemon, id, cancelled).await?;
+    ) -> Result<bool> {
+        if self.saved_agent(daemon, &space.id, cancelled).await? {
+            return Ok(true);
+        }
         // A saved chat in a worktree comes back there, as a saved agent does.
         if space.worktree().is_some() {
             for chat in self.chats_in(&space.id).await? {
-                saved = saved || self.saved_agent(daemon, &chat.id, cancelled).await?;
+                if self.saved_agent(daemon, &chat.id, cancelled).await? {
+                    return Ok(true);
+                }
             }
         }
-        Ok(SpaceAgent {
-            state: match (self.agent_runs(id, cancelled).await?, saved) {
-                (true, _) => AgentState::Running,
-                (false, true) => AgentState::Saved,
-                (false, false) => AgentState::Stopped,
-            },
-            stopped_at: self.agent_stopped_at(id).await?,
-        })
+        Ok(false)
+    }
+
+    /// Whether the space saved stopped commands for `shoal resume`, which
+    /// its files keep and the store does not record.
+    pub(super) async fn commands_saved(&self, id: &SpaceId) -> Result<bool> {
+        Ok(!self.saved(id).await?.commands.is_empty())
     }
 
     /// Leaves out the `cancelled` agents a removal stopped. An agent whose
     /// restore waits in the queue does not run.
-    async fn agent_runs(&self, id: &SpaceId, cancelled: &[IdleRestore]) -> Result<bool> {
+    pub(super) async fn agent_runs(&self, id: &SpaceId, cancelled: &[IdleRestore]) -> Result<bool> {
         let (id, records) = (id.to_owned(), self.records.clone());
         let running = (self.store)
             .read(move |db| records.executions().running_agents(db, &id))
@@ -148,7 +133,8 @@ impl Spaces {
         ))
     }
 
-    async fn agent_stopped_at(&self, id: &SpaceId) -> Result<Option<UnixTime>> {
+    /// A workspace's agent's stops count among its recorded activity.
+    pub(super) async fn agent_stopped_at(&self, id: &SpaceId) -> Result<Option<UnixTime>> {
         let id = id.to_owned();
         (self.store)
             .read(move |db| events::agent_stopped_at(db, &id))

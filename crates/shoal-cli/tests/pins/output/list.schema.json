@@ -769,6 +769,18 @@
         {
           "properties": {
             "claim": {
+              "const": "task",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
               "const": "held",
               "type": "string"
             }

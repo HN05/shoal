@@ -430,10 +430,6 @@ impl shoal_spaces::daemon::Merges for Manager {
         Box::pin(self.links.follow_pushed_merge(self, pushed))
     }
 
-    fn awaits_merge_runs<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.links.awaits_merge_runs(id))
-    }
-
     fn merged_unseen<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.links.merged_unseen(self, id))
     }

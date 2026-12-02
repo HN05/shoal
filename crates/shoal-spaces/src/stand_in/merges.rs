@@ -23,10 +23,6 @@ impl Merges for Unmerged {
         Merges::follow_pushed_merge(&Absent, pushed)
     }
 
-    fn awaits_merge_runs<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(async { Ok(Default::default()) })
-    }
-
     fn merged_unseen<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(Default::default()) })
     }

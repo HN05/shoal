@@ -1,7 +1,7 @@
 //! Cleanup candidacy of any space: what keeps it from cleanup, and the
 //! snapshot of a candidate, which its worktree's stage completes.
+use self::claims::{LiveCheck, Verdict};
 use super::Retention;
-use super::space_removal::{AgentState, SpaceAgent};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
@@ -9,43 +9,38 @@ use crate::{
     model::{CleanupReason, Space},
     process,
     removal::IdleRestore,
+    spaces::snapshot::{self, Decoding},
+    time::UnixTime,
 };
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_state::SpaceState;
+
+mod claims;
 
 impl Spaces {
-    /// Includes completion and PR cleanup. Read fresh on each call.
+    /// What keeps the space from every unattended removal: the first such
+    /// claim of its state, read fresh, else a thread it opened that waits on
+    /// another machine.
     pub async fn keep_reason(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<Retention>> {
-        if self.task(id).await?.is_some() {
-            return Ok(Some(Retention::Task));
+        let state = self.recorded_state(id).await?;
+        if let Some(retention) = state.retention.iter().find_map(Retention::of) {
+            return Ok(Some(retention));
         }
-        if self.has_holds(id).await? {
-            return Ok(Some(Retention::Held));
-        }
-        if self.waiting_threads(daemon, id).await? > 0 {
-            return Ok(Some(Retention::WaitingThread));
-        }
-        if daemon.coordination().has_pending_pull_proposal(id).await? {
-            return Ok(Some(Retention::PrProposal));
-        }
-        if daemon.coordination().has_pending_push(id).await? {
-            return Ok(Some(Retention::PushRequest));
-        }
-        if self.chat_runs_in(id).await? {
-            return Ok(Some(Retention::ChatRunning));
-        }
-        if self.converting(id).await? {
-            return Ok(Some(Retention::Converting));
-        }
-        if daemon.merges().awaits_merge_runs(id).await? {
-            return Ok(Some(Retention::MergeRuns));
-        }
-        let waits = daemon.queue().has_queued_launch(id).await?;
-        Ok(waits.then_some(Retention::QueuedAgent))
+        let waits = self.waits_elsewhere(daemon, id, &state).await?;
+        Ok(waits.then_some(Retention::WaitingThread))
+    }
+
+    /// Read in one transaction.
+    async fn recorded_state(&self, id: &SpaceId) -> Result<SpaceState> {
+        let (id, records) = (id.to_owned(), self.records.clone());
+        (self.store)
+            .read(move |db| snapshot::state(db, &*records, &id, Decoding::Strict))
+            .await
     }
 
     /// Counts those here, and those on other machines, which keep its
@@ -60,68 +55,119 @@ impl Spaces {
         Ok(here + daemon.hub().waiting_elsewhere(id).await)
     }
 
-    /// Assignment state whose own cleanup path decides removal: a completed
-    /// ancestor's or the space's own completion, or a PR or issue it
-    /// watches.
-    async fn assignment_reason(
+    /// Whether a thread the space opened waits on another machine, which
+    /// counts while its completion does not stand, as for
+    /// [`Self::waiting_threads`].
+    async fn waits_elsewhere(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-    ) -> Result<Option<CleanupReason>> {
-        if let Some(ancestor) = self.completed_ancestor(id).await? {
-            return Ok(Some(CleanupReason::AncestorCompleted {
-                workspace: ancestor.name,
-            }));
-        }
-        if daemon.links().pr_registration(id).await?.is_some() {
-            return Ok(Some(CleanupReason::PrWatch));
-        }
-        if let Some(completion) = self.completion(id).await? {
-            return Ok(Some(CleanupReason::Completed {
-                integrated: completion.integrated,
-            }));
-        }
-        if !daemon.links().issue_registrations(id).await?.is_empty() {
-            return Ok(Some(CleanupReason::Issue));
-        }
-        Ok(None)
+        state: &SpaceState,
+    ) -> Result<bool> {
+        Ok(state.work.done.is_none() && daemon.hub().waiting_elsewhere(id).await > 0)
     }
 
-    /// The agent, once what Shoal records leaves the space to `rule`, or the
-    /// first reason it does not: what keeps it, its agent running, and for
-    /// idle cleanup a saved agent, assignment state and a coordinator
-    /// working there. `cancelled` are the restores a removal stopped.
+    /// When its agent last stopped, once what Shoal records leaves the space
+    /// to `rule`, or the first reason it does not: a claim of its state, then
+    /// what its state does not record. `cancelled` are the restores a
+    /// removal stopped.
     async fn recorded_candidate(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         rule: Rule,
         cancelled: &[IdleRestore],
-    ) -> Result<Result<SpaceAgent, CleanupReason>> {
+    ) -> Result<Result<Option<UnixTime>, CleanupReason>> {
         let id = &space.id;
-        if let Some(retention) = self.keep_reason(daemon, id).await? {
-            return Ok(Err(retention.into()));
+        let state = self.recorded_state(id).await?;
+        if let Some(reason) = (self.claimed(daemon, space, &state, rule, cancelled)).await? {
+            return Ok(Err(reason));
         }
-        let agent = self.space_agent(daemon, space, cancelled).await?;
-        match agent.state {
-            AgentState::Running => return Ok(Err(CleanupReason::AgentRunning)),
-            AgentState::Saved if rule == Rule::Idle => return Ok(Err(CleanupReason::Recovering)),
-            AgentState::Saved | AgentState::Stopped => {}
+        if let Some(reason) = self.unrecorded_reason(daemon, space, &state, rule).await? {
+            return Ok(Err(reason));
+        }
+        Ok(Ok(self.agent_stopped_at(id).await?))
+    }
+
+    /// The first claim of `state` that keeps the space from cleanup by
+    /// `rule`, with what its live check confirms.
+    async fn claimed(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        state: &SpaceState,
+        rule: Rule,
+        cancelled: &[IdleRestore],
+    ) -> Result<Option<CleanupReason>> {
+        for claim in &state.retention {
+            let reason = match claims::verdict(claim, rule, state) {
+                Verdict::Keeps(reason) => Some(reason),
+                Verdict::Check(check) => self.live_check(daemon, space, check, cancelled).await?,
+                Verdict::Ignored => None,
+            };
+            if reason.is_some() {
+                return Ok(reason);
+            }
+        }
+        Ok(None)
+    }
+
+    /// The reason that `check` confirms, if it does.
+    async fn live_check(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        check: LiveCheck,
+        cancelled: &[IdleRestore],
+    ) -> Result<Option<CleanupReason>> {
+        Ok(match check {
+            LiveCheck::AgentRuns => (self.agent_runs(&space.id, cancelled).await?)
+                .then_some(CleanupReason::AgentRunning),
+            LiveCheck::AgentSaved => (self.agent_saved(daemon, space, cancelled).await?)
+                .then_some(CleanupReason::Recovering),
+            LiveCheck::AncestorCompleted => {
+                (self.completed_ancestor(&space.id).await?).map(|ancestor| {
+                    CleanupReason::AncestorCompleted {
+                        workspace: ancestor.name,
+                    }
+                })
+            }
+            LiveCheck::PrWatch => {
+                (daemon.links().pr_registration(&space.id).await?).map(|_| CleanupReason::PrWatch)
+            }
+        })
+    }
+
+    /// What keeps the space that its state does not record: a thread it
+    /// opened waiting on another machine, a merge Git shows before its runs
+    /// are looked up, and for idle cleanup its saved stopped commands and a
+    /// coordinator on another machine that does its work.
+    async fn unrecorded_reason(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        state: &SpaceState,
+        rule: Rule,
+    ) -> Result<Option<CleanupReason>> {
+        let id = &space.id;
+        if self.waits_elsewhere(daemon, id, state).await? {
+            return Ok(Some(CleanupReason::WaitingThread));
         }
         // Merged cleanup reads the merge from Git, which can show it before
         // the poll that starts the lookup of its runs.
         if rule == Rule::Merged && daemon.merges().merged_unseen(id).await? {
-            return Ok(Err(CleanupReason::MergeRuns));
+            return Ok(Some(CleanupReason::MergeRuns));
         }
-        if rule == Rule::Idle {
-            if let Some(reason) = self.assignment_reason(daemon, id).await? {
-                return Ok(Err(reason));
-            }
-            if self.coordinator_runs(daemon, id).await? {
-                return Ok(Err(CleanupReason::ParentAgentRunning));
-            }
+        if rule == Rule::Merged {
+            return Ok(None);
         }
-        Ok(Ok(agent))
+        if self.commands_saved(id).await? {
+            return Ok(Some(CleanupReason::Recovering));
+        }
+        if !state.agent.own() && self.coordinator_runs(daemon, id).await? {
+            return Ok(Some(CleanupReason::ParentAgentRunning));
+        }
+        Ok(None)
     }
 
     /// Checks what Shoal records first, then the worktree, whose processes
@@ -133,11 +179,11 @@ impl Spaces {
         cancelled: &[IdleRestore],
         users: &process::DirectoryUsers,
     ) -> Result<Result<u64, CleanupReason>> {
-        let agent = match self
+        let stopped_at = match self
             .recorded_candidate(daemon, space, Rule::Idle, cancelled)
             .await?
         {
-            Ok(agent) => agent,
+            Ok(stopped_at) => stopped_at,
             Err(reason) => return Ok(Err(reason)),
         };
         let head = match space.to_workspace() {
@@ -150,7 +196,7 @@ impl Spaces {
             },
             None => None,
         };
-        Ok(Ok(self.signals_of(space, agent, head.as_deref())))
+        Ok(Ok(self.signals_of(space, stopped_at, head.as_deref())))
     }
 
     /// A candidate is one that assignment state does not keep, with no space
@@ -164,7 +210,7 @@ impl Spaces {
         cancelled: &[IdleRestore],
         users: &process::DirectoryUsers,
     ) -> Result<Option<u64>> {
-        let Ok(agent) = self
+        let Ok(stopped_at) = self
             .recorded_candidate(daemon, space, Rule::Merged, cancelled)
             .await?
         else {
@@ -183,13 +229,13 @@ impl Spaces {
             },
             None => None,
         };
-        Ok(Some(self.signals_of(space, agent, head.as_deref())))
+        Ok(Some(self.signals_of(space, stopped_at, head.as_deref())))
     }
 
     /// Compared on every pass, so a restore and a new stop between two
     /// passes start over.
-    fn signals_of(&self, space: &Space, agent: SpaceAgent, head: Option<&str>) -> u64 {
-        signals(self.usage.activity(&space.id), agent.stopped_at, head)
+    fn signals_of(&self, space: &Space, stopped_at: Option<UnixTime>, head: Option<&str>) -> u64 {
+        signals(self.usage.activity(&space.id), stopped_at, head)
     }
 
     /// Processes in the worktree are read from `users`.
@@ -267,7 +313,7 @@ impl Spaces {
         space: &Space,
         users: &process::DirectoryUsers,
     ) -> Result<Option<u64>> {
-        let Ok(agent) = self
+        let Ok(stopped_at) = self
             .recorded_candidate(daemon, space, Rule::Idle, &[])
             .await?
         else {
@@ -283,17 +329,13 @@ impl Spaces {
             },
             None => None,
         };
-        Ok(Some(self.signals_of(space, agent, head.as_deref())))
+        Ok(Some(self.signals_of(space, stopped_at, head.as_deref())))
     }
 
     /// The later of its recorded activity and its agent's last stop. `None`
     /// while neither is recorded.
-    pub async fn last_used(
-        &self,
-        daemon: &dyn Daemon,
-        space: &Space,
-    ) -> Result<Option<crate::time::UnixTime>> {
-        let stopped_at = self.space_agent(daemon, space, &[]).await?.stopped_at;
+    pub async fn last_used(&self, space: &Space) -> Result<Option<UnixTime>> {
+        let stopped_at = self.agent_stopped_at(&space.id).await?;
         Ok(self.active_at(&space.id).await?.max(stopped_at))
     }
 

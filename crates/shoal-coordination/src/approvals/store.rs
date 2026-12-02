@@ -400,14 +400,6 @@ impl Coordination {
         self.store.write(move |tx| request_merge(tx, request)).await
     }
 
-    /// Whether a PR proposal of the workspace waits for the user's decision.
-    pub async fn has_pending_pull_proposal(&self, workspace_id: &SpaceId) -> Result<bool> {
-        let id = workspace_id.to_owned();
-        self.store
-            .read(move |db| proposals::pull_pending(db, &id))
-            .await
-    }
-
     /// Whether a push request of the workspace waits for the user's decision.
     pub async fn has_pending_push(&self, workspace_id: &SpaceId) -> Result<bool> {
         let id = workspace_id.to_owned();

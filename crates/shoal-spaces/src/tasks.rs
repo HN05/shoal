@@ -138,7 +138,7 @@ fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
 
 /// The task of the space `id`: none for a space that is gone, and an
 /// empty one for a space of no task.
-fn task(db: &Connection, id: &SpaceId) -> Result<Option<Option<SpaceTask>>> {
+pub(crate) fn task(db: &Connection, id: &SpaceId) -> Result<Option<Option<SpaceTask>>> {
     Ok(db
         .query_row("SELECT task FROM spaces WHERE id=?1", [id], |row| {
             row.get(0)

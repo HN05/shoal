@@ -56,8 +56,7 @@ pub fn load_state<P: WorktreePart>(
     records: &dyn Records,
     space: &mut Space<P>,
 ) -> Result<()> {
-    let snapshot = snapshot::read(db, records, &space.id)?;
-    space.space_state = shoal_protocol::space_state::SpaceState::of(&snapshot);
+    space.space_state = snapshot::state(db, records, &space.id, snapshot::Decoding::Shown)?;
     Ok(())
 }
 

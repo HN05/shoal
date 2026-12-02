@@ -11,6 +11,9 @@ use crate::space_names::SpaceName;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "claim", rename_all = "snake_case")]
 pub enum Claim {
+    /// It is a task's, such as a waiting seed build's, and goes once its
+    /// task ends.
+    Task,
     Held,
     /// A thread it opened here waits for its holder.
     WaitingThread,
@@ -62,6 +65,7 @@ impl Claim {
                 name: ancestor.name,
             });
         [
+            (claims.task).then_some(Self::Task),
             (claims.held).then_some(Self::Held),
             (claims.waiting_thread).then_some(Self::WaitingThread),
             (claims.pr_proposal).then_some(Self::PrProposal),
