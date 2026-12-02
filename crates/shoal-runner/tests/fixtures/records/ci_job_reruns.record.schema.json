@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cut_off_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "stopped_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "name",
+    "stopped_at",
+    "cut_off_by"
+  ],
+  "title": "StoredJob",
+  "type": "object"
+}

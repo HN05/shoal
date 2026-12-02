@@ -3,17 +3,19 @@ use crate::stand_in::Fixture;
 
 /// Record the job `id` of a run to rerun, cut off by `cut_off_by`, none
 /// for a stop of load protection's.
-async fn record(fixture: &Fixture, id: i64, cut_off_by: Option<&str>) {
-    let cut_off_by = cut_off_by.map(str::to_owned);
+async fn record(fixture: &Fixture, id: u64, cut_off_by: Option<&str>) {
+    let job = StoppedJob {
+        run: "https://forge.example/team/repo/actions/runs/7"
+            .parse()
+            .unwrap(),
+        id: JobId::new(id),
+        name: format!("job {id}"),
+        repository_id: "repo".into(),
+        stopped_at: UnixTime::now(),
+        cut_off_by: cut_off_by.map(str::to_owned),
+    };
     (fixture.runner.store)
-        .write(move |tx| {
-            tx.execute(
-                "INSERT INTO ci_job_reruns(run_url,job_id,job_name,repository_id,stopped_at,cut_off_by)
-                 VALUES ('https://forge.example/team/repo/actions/runs/7',?1,?2,'repo',?3,?4)",
-                params![id, format!("job {id}"), UnixTime::now(), cut_off_by],
-            )?;
-            Ok(())
-        })
+        .write(move |tx| records::keep(tx, &job))
         .await
         .unwrap();
 }

@@ -193,10 +193,17 @@ pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
-                 VALUES (?1,?2,5,'runner-uuid','runner-token')",
-                rusqlite::params![id, origin],
+            shoal_runner::test_support::registered_runner(
+                db,
+                &id,
+                &shoal_runner::jobs::Registration {
+                    forge_repository: origin,
+                    runner: Some(shoal_forge::ci::runner::RegisteredRunner {
+                        id: shoal_forge_types::numbers::RunnerId::new(5),
+                        uuid: "runner-uuid".to_owned(),
+                        token: "runner-token".to_owned(),
+                    }),
+                },
             )?;
             Ok(())
         })
@@ -386,9 +393,13 @@ pub(super) async fn github_fixture() -> GitHubFixture {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO runners(repository_id,forge_repository) VALUES (?1,?2)",
-                rusqlite::params![id, origin],
+            shoal_runner::test_support::registered_runner(
+                db,
+                &id,
+                &shoal_runner::jobs::Registration {
+                    forge_repository: origin,
+                    runner: None,
+                },
             )?;
             Ok(())
         })

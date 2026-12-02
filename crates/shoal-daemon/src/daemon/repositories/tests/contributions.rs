@@ -362,17 +362,19 @@ async fn a_scoped_caller_resumes_a_hold_only_where_it_administers_directly() {
 async fn a_contribution_stays_while_a_stopped_job_waits_to_rerun() {
     let (root, manager) = manager().await;
     let repo = contribution(&manager, root.path()).await;
-    let id = repo.id.clone();
+    let job = shoal_runner::test_support::StoppedJob {
+        run: "https://forge.example/team/repo/actions/runs/6"
+            .parse()
+            .unwrap(),
+        id: shoal_forge_types::numbers::JobId::new(8),
+        name: "rust".to_owned(),
+        repository_id: repo.id.clone(),
+        stopped_at: shoal_protocol::time::UnixTime::from_seconds(0),
+        cut_off_by: None,
+    };
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO ci_job_reruns(run_url,job_id,job_name,repository_id,stopped_at)
-                 VALUES ('https://forge.example/team/repo/actions/runs/6',8,'rust',?1,0)",
-                [id],
-            )?;
-            Ok(())
-        })
+        .write(move |tx| shoal_runner::test_support::stopped_job(tx, &job))
         .await
         .unwrap();
     manager

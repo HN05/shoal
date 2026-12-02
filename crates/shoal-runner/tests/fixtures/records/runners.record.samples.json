@@ -1,0 +1,14 @@
+[
+  {
+    "forge_repository": "https://forge.example/team/repo",
+    "runner": {
+      "id": 5,
+      "token": "runner-token",
+      "uuid": "runner-uuid"
+    }
+  },
+  {
+    "forge_repository": "https://github.example/team/repo",
+    "runner": null
+  }
+]

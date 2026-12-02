@@ -121,10 +121,17 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
-                 VALUES (?1,?2,5,'u','t')",
-                params![repository_id, url.trim_end_matches("/pulls/12")],
+            shoal_runner::test_support::registered_runner(
+                db,
+                &repository_id,
+                &shoal_runner::jobs::Registration {
+                    forge_repository: url.trim_end_matches("/pulls/12").to_owned(),
+                    runner: Some(shoal_forge::ci::runner::RegisteredRunner {
+                        id: shoal_forge_types::numbers::RunnerId::new(5),
+                        uuid: "u".to_owned(),
+                        token: "t".to_owned(),
+                    }),
+                },
             )?;
             db.execute(
                 "INSERT INTO pr_cleanup(space_id,record) VALUES (?1,?2)",
@@ -374,10 +381,17 @@ async fn a_waiting_job_serves_the_workspace_that_links_its_pr_after_it_queued() 
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
-                 VALUES (?1,?2,5,'u','t')",
-                params![repository_id, forge_repository],
+            shoal_runner::test_support::registered_runner(
+                db,
+                &repository_id,
+                &shoal_runner::jobs::Registration {
+                    forge_repository,
+                    runner: Some(shoal_forge::ci::runner::RegisteredRunner {
+                        id: shoal_forge_types::numbers::RunnerId::new(5),
+                        uuid: "u".to_owned(),
+                        token: "t".to_owned(),
+                    }),
+                },
             )?;
             Ok(())
         })

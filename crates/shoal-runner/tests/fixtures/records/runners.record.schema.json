@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "RunnerId": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "StoredRunner": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RunnerId"
+        },
+        "token": {
+          "type": "string"
+        },
+        "uuid": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uuid",
+        "token"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "forge_repository": {
+      "type": "string"
+    },
+    "runner": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredRunner"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "forge_repository",
+    "runner"
+  ],
+  "title": "StoredRegistration",
+  "type": "object"
+}

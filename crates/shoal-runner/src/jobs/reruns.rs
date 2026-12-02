@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use futures_util::{FutureExt as _, future::join_all};
-use rusqlite::params;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     claims::{ClaimKind, Wanted},
@@ -24,6 +23,7 @@ use shoal_protocol::{
 
 use super::{ClaimedJob, overrun::ended_job};
 use crate::{Runner, daemon::Daemon, log};
+use records::StoppedJob;
 use shoal_daemon_base::jobs::JobStop;
 
 /// How long after its stop a job waits for its run to allow its rerun,
@@ -44,18 +44,6 @@ struct TakenJob {
     run: ItemRef,
     id: JobId,
     name: String,
-}
-
-/// A job Shoal ended, waiting to rerun.
-struct StoppedJob {
-    run: ItemRef,
-    id: JobId,
-    name: String,
-    repository_id: RepositoryId,
-    stopped_at: UnixTime,
-    /// What cut it off, which its rerun tells the user; none for a stop of
-    /// load protection's.
-    cut_off_by: Option<String>,
 }
 
 impl StoppedJob {
@@ -326,42 +314,21 @@ impl Runner {
         taken: &TakenJob,
         cause: JobStop,
     ) -> Result<()> {
-        let (run, id) = (taken.run.clone(), taken.id);
-        let (name, repository) = (taken.name.clone(), job.repository_id.clone());
-        let cut_off_by = cut_off_by(cause);
+        let stopped = StoppedJob {
+            run: taken.run.clone(),
+            id: taken.id,
+            name: taken.name.clone(),
+            repository_id: job.repository_id.clone(),
+            stopped_at: UnixTime::now(),
+            cut_off_by: cut_off_by(cause),
+        };
         self.store
-            .write(move |tx| {
-                tx.execute(
-                    "INSERT OR REPLACE INTO ci_job_reruns(run_url,job_id,job_name,repository_id,stopped_at,cut_off_by)
-                     VALUES (?1,?2,?3,?4,?5,?6)",
-                    params![run, id, name, repository, UnixTime::now(), cut_off_by],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| records::keep(tx, &stopped))
             .await
     }
 
     async fn stopped_jobs(&self) -> Result<Vec<StoppedJob>> {
-        self.store
-            .read(|db| {
-                Ok(db
-                    .prepare(
-                        "SELECT run_url,job_id,job_name,repository_id,stopped_at,cut_off_by
-                            FROM ci_job_reruns",
-                    )?
-                    .query_map([], |row| {
-                        Ok(StoppedJob {
-                            run: row.get(0)?,
-                            id: row.get(1)?,
-                            name: row.get(2)?,
-                            repository_id: row.get(3)?,
-                            stopped_at: row.get(4)?,
-                            cut_off_by: row.get(5)?,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<_>>()?)
-            })
-            .await
+        self.store.read(records::stopped).await
     }
 
     /// Have the forge rerun `job` as the user.
@@ -420,13 +387,7 @@ impl Runner {
     ) -> Result<()> {
         let (run, repository) = (run.clone(), repository.clone());
         self.store
-            .write(move |tx| {
-                tx.execute(
-                    "DELETE FROM ci_job_reruns WHERE run_url=?1 AND job_id=?2 AND repository_id=?3",
-                    params![run, id, repository],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| records::forget(tx, &run, id, &repository))
             .await
     }
 
@@ -478,5 +439,6 @@ fn rerun_outcome(known: bool, cancelled: bool) -> &'static str {
     }
 }
 
+pub(crate) mod records;
 #[cfg(test)]
 mod tests;

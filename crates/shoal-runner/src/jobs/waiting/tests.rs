@@ -41,15 +41,16 @@ async fn waiting_jobs_are_read_every_interval_while_none_could_start() {
         server.host
     ));
     let repository = fixture.repository().clone();
+    let registration = crate::jobs::Registration {
+        forge_repository: url,
+        runner: Some(shoal_forge::ci::runner::RegisteredRunner {
+            id: shoal_forge_types::numbers::RunnerId::new(5),
+            uuid: "u".to_owned(),
+            token: "t".to_owned(),
+        }),
+    };
     (fixture.runner.store)
-        .write(move |tx| {
-            tx.execute(
-                "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
-                 VALUES (?1,?2,5,'u','t')",
-                rusqlite::params![repository, url],
-            )?;
-            Ok(())
-        })
+        .write(move |tx| crate::jobs::registration::records::keep(tx, &repository, &registration))
         .await
         .unwrap();
     fixture.recorded.could_start.store(false, Ordering::Relaxed);

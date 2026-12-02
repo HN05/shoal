@@ -10,11 +10,7 @@ CREATE TABLE ci_passed_jobs (
 
 CREATE TABLE "runners" (
     repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
-    forge_repository TEXT NOT NULL,
-    forge_id INTEGER,
-    uuid TEXT,
-    token TEXT,
-    CHECK((forge_id IS NULL) = (uuid IS NULL) AND (uuid IS NULL) = (token IS NULL))
+    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE TABLE trigger_states (
@@ -35,12 +31,11 @@ CREATE TABLE trigger_keys (
     PRIMARY KEY(scope, name, key)
 );
 
-CREATE TABLE ci_job_reruns (
+CREATE TABLE "ci_job_reruns" (
     run_url TEXT NOT NULL,
     job_id INTEGER NOT NULL,
-    job_name TEXT NOT NULL,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    stopped_at INTEGER NOT NULL, cut_off_by TEXT,
+    record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(run_url, job_id)
 );
 

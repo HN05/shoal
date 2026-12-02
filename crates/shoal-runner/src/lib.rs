@@ -20,6 +20,8 @@ pub mod triggers;
 
 #[cfg(test)]
 mod stand_in;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 
 pub struct Runner {
     store: Store,

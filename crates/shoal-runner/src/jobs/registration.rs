@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use rusqlite::{OptionalExtension, params};
 use shoal_core::fsutil::executables::find_executable;
 use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_forge::{
@@ -114,28 +113,7 @@ impl Runner {
     ) -> Result<Option<Registration>> {
         let id = repository_id.to_owned();
         self.store
-            .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT forge_repository,forge_id,uuid,token FROM runners WHERE repository_id=?1",
-                        [id],
-                        |row| {
-                            let runner = match row.get(1)? {
-                                Some(id) => Some(RegisteredRunner {
-                                    id,
-                                    uuid: row.get(2)?,
-                                    token: row.get(3)?,
-                                }),
-                                None => None,
-                            };
-                            Ok(Registration {
-                                forge_repository: row.get(0)?,
-                                runner,
-                            })
-                        },
-                    )
-                    .optional()?)
-            })
+            .read(move |db| records::registration(db, &id))
             .await
     }
 
@@ -210,21 +188,7 @@ impl Runner {
     ) -> Result<()> {
         let id = repository_id.to_owned();
         self.store
-            .write(move |db| {
-                let runner = registration.runner.as_ref();
-                db.execute(
-                    "INSERT INTO runners(repository_id,forge_repository,forge_id,uuid,token)
-                     VALUES (?1,?2,?3,?4,?5)",
-                    params![
-                        id,
-                        registration.forge_repository,
-                        runner.map(|runner| runner.id),
-                        runner.map(|runner| &runner.uuid),
-                        runner.map(|runner| &runner.token)
-                    ],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| records::keep(tx, &id, &registration))
             .await
     }
 
@@ -242,12 +206,7 @@ impl Runner {
                 .await?;
         }
         let id = repository.id.clone();
-        self.store
-            .write(move |db| {
-                db.execute("DELETE FROM runners WHERE repository_id=?1", [id])?;
-                Ok(())
-            })
-            .await
+        self.store.write(move |tx| records::forget(tx, &id)).await
     }
 
     async fn notify_runner_failed(&self, message: String) {
@@ -257,5 +216,6 @@ impl Runner {
     }
 }
 
+pub(crate) mod records;
 #[cfg(test)]
 mod tests;
