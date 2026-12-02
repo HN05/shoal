@@ -49,8 +49,6 @@ pub(crate) fn samples() -> Vec<Pending> {
                     "narrowing": some, "note": "Carry on"}},
         }),
         json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e2"}),
-        json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e9",
-            "preparation": "op-9", "past_setup": true}),
         json!({
             "chat": {"agent": "claude", "execution": "e3",
                 "origin": {"host": "rex", "place": "block:1", "group": "session:01a1",
@@ -103,7 +101,6 @@ pub(crate) fn to_workspace() -> ToWorkspace {
         execution: ExecutionId::generate(),
         preparation: Some("operation".into()),
         hook_failure: None,
-        past_setup: false,
         carrying: Carrying::default(),
     }
 }
@@ -202,7 +199,7 @@ async fn a_space_converts_once_at_a_time() {
 #[tokio::test]
 async fn a_preparation_s_end_moves_the_conversion_on_with_its_hook_failure() {
     let read = stored(Pending::Workspace(to_workspace()), |tx, id| {
-        record_prepared(tx, id, "operation", (true, Some("hook exited 1")))
+        record_prepared(tx, id, "operation", Some("hook exited 1"))
     })
     .await;
     assert_eq!(read.step, Step::ToWorkspace(ToWorkspaceState::Prepared));
@@ -282,7 +279,7 @@ async fn a_step_other_than_the_one_found_due_is_not_begun() {
         &manager.store,
         "w",
         Pending::Workspace(to_workspace()),
-        |tx, id| change(tx, id, &Event::Cancel).map(drop),
+        |tx, id| change(tx, id, &Event::WorktreeFailed).map(drop),
     )
     .await;
     let wanted = shoal_daemon_base::claims::Wanted::exclusive(

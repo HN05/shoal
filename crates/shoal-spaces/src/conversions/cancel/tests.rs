@@ -28,11 +28,11 @@ async fn cancelled(pending: Pending, operation: &str) -> (bool, Option<Step>) {
 }
 
 #[tokio::test]
-async fn a_cancel_of_its_preparation_gives_the_chat_back() {
+async fn a_cancel_of_its_preparation_reaches_the_conversion_which_goes_on() {
     let pending = Pending::Workspace(to_workspace());
     let (waited, step) = cancelled(pending, "operation").await;
     assert!(waited);
-    assert_eq!(step, Some(Step::ToWorkspace(ToWorkspaceState::Undoing)));
+    assert_eq!(step, Some(Step::ToWorkspace(ToWorkspaceState::Creating)));
 }
 
 #[tokio::test]

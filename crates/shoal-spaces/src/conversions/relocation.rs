@@ -200,12 +200,10 @@ impl Spaces {
             .await
     }
 
-    /// The conversion's next step, once it is due: a hand-over once the
-    /// agent ended its turn, or its process its run, and the new place is
-    /// ready, which a new workspace is once its setup, or the repair of a
-    /// setup that failed, is over. Giving a chat back, which only a
-    /// workspace that never got past its setup does, waits for its
-    /// preparation to end.
+    /// The conversion's next step, once it is due: giving the chat back at
+    /// once, or a hand-over once the agent ended its turn, or its process
+    /// its run, and the new place is ready, which a new workspace is once
+    /// its setup, or the repair of a setup that failed, is over.
     async fn step_due(
         &self,
         daemon: &dyn Daemon,
@@ -214,21 +212,10 @@ impl Spaces {
     ) -> Result<Option<Effect>> {
         let hand_over = |due: bool| due.then_some(Effect::HandOver);
         match (&conversion.step, &conversion.pending) {
-            // One whose workspace got past its setup is handed over
-            // instead, as any hand-over is due.
-            (Step::ToWorkspace(ToWorkspaceState::Undoing), Pending::Workspace(to))
-                if !to.past_setup =>
-            {
-                let workspace = self.workspace_by_id(id).await?;
-                let over = self.preparation_over(to.preparation.as_deref()).await;
-                match super::decide::past_setup(workspace.state) {
-                    true => Ok(hand_over(self.hand_over_due(daemon, id, over).await?)),
-                    false => Ok(over.then_some(Effect::GiveChatBack)),
-                }
-            }
+            (Step::ToWorkspace(ToWorkspaceState::Undoing), _) => Ok(Some(Effect::GiveChatBack)),
             (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
-                // A stop's hand-over or a cancel's undo may have come
-                // before the preparation ended, so they wait for that end.
+                // A stop's hand-over may have come before the preparation
+                // ended, so it waits for that end.
                 let prepared = *state == ToWorkspaceState::Prepared;
                 let prepared = prepared || self.preparation_over(preparation.as_deref()).await;
                 Ok(hand_over(self.hand_over_due(daemon, id, prepared).await?))
@@ -284,16 +271,13 @@ impl Spaces {
     /// ends and with the daemon. A workspace without such a conversion keeps
     /// nothing.
     pub async fn keep_preparation_end(&self, id: &SpaceId, operation: &str, ended: &Ended) {
-        // A post-setup hook runs only once setup succeeded.
-        let (set_up, hook_failure) = match ended {
-            Ended::Succeeded(_) => (true, None),
-            Ended::Failed(Failure::HookFailed { message }) => (true, Some(message.clone())),
-            Ended::Failed(_) => (false, None),
+        let hook_failure = match ended {
+            Ended::Failed(Failure::HookFailed { message }) => Some(message.clone()),
+            _ => None,
         };
         let (space, operation) = (id.to_owned(), operation.to_owned());
         let kept = (self.store).write(move |tx| {
-            let ended = (set_up, hook_failure.as_deref());
-            super::pending::record_prepared(tx, &space, &operation, ended)
+            super::pending::record_prepared(tx, &space, &operation, hook_failure.as_deref())
         });
         // Under the hand-overs, so no relocation acts on the end it misses.
         if let Err(error) = self.conversion_handovers.hold(kept).await {

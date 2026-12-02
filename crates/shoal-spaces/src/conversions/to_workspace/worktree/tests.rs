@@ -9,7 +9,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 use shoal_protocol::{progress::ProgressChange, space_names::SpaceSelector};
 use shoal_refs::BranchName;
-use shoal_store::transitions::Transition;
 use std::path::Path;
 
 /// The kinds of the journal's events about the space `id`.
@@ -354,27 +353,11 @@ async fn a_disposable_chat_takes_no_existing_branch() {
     assert!(space.worktree().is_none() && space.disposable);
 }
 
-/// A chat of `manager` that became a workspace on `fix-login`, whose setup
-/// a cancel interrupted, leaving it `state`, and whose conversion the
-/// cancel then reached.
-async fn cancelled_in(manager: &Fixture, state: WorkspaceState) -> SpaceId {
+/// A chat of `manager` that became a workspace on `fix-login`, whose
+/// worktree then failed, as a creation that stops partway leaves it, and
+/// whose conversion moved on to giving the chat back.
+async fn failed_conversion(manager: &Fixture) -> SpaceId {
     let repo = manager.repository("repo").await;
-    cancelled_with(manager, repo, state, "").await
-}
-
-/// As [`cancelled_in`], in `repo`, whose local config adds `config`.
-async fn cancelled_with(
-    manager: &Fixture,
-    repo: crate::model::Repository,
-    state: WorkspaceState,
-    config: &str,
-) -> SpaceId {
-    // A setup to run keeps the new workspace preparing.
-    let setup = format!("[setup]\ncommand = \"setup.sh\"\n{config}");
-    manager
-        .write_local_config(&repo.id, Some(setup))
-        .await
-        .unwrap();
     let talk = manager.chat("talk", "worker", Some(&repo), None).await;
     manager.run_agent(&talk.id).await;
     let converting = Converting {
@@ -395,9 +378,10 @@ async fn cancelled_with(
     let id = talk.id.clone();
     (manager.store)
         .write(move |tx| {
-            shoal_store::test_support::lifecycles::put_workspace(tx, &id, state)?;
-            let cancel = crate::conversions::decide::Event::Cancel;
-            crate::conversions::pending::change(tx, &id, &cancel).map(drop)
+            use shoal_store::test_support::lifecycles::put_workspace;
+            put_workspace(tx, &id, WorkspaceState::Failed)?;
+            let failed = crate::conversions::decide::Event::WorktreeFailed;
+            crate::conversions::pending::change(tx, &id, &failed).map(drop)
         })
         .await
         .unwrap();
@@ -428,9 +412,9 @@ async fn step(manager: &Fixture, id: &SpaceId) -> Option<crate::conversions::ste
 }
 
 #[tokio::test]
-async fn a_cancelled_conversion_takes_the_workspace_down_and_gives_the_chat_back() {
+async fn a_failed_worktree_is_taken_down_and_the_chat_given_back() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let id = cancelled_in(&manager, WorkspaceState::Failed).await;
+    let id = failed_conversion(&manager).await;
     let path = manager
         .spaces
         .workspace_by_id(&id)
@@ -454,7 +438,7 @@ async fn a_cancelled_conversion_takes_the_workspace_down_and_gives_the_chat_back
 #[tokio::test]
 async fn a_workspace_whose_containers_stay_keeps_its_conversion_undoing() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::StuckContainers)).await;
-    let id = cancelled_in(&manager, WorkspaceState::Failed).await;
+    let id = failed_conversion(&manager).await;
 
     // The failure stays with this conversion: the pass itself goes on.
     manager
@@ -472,86 +456,13 @@ async fn a_workspace_whose_containers_stay_keeps_its_conversion_undoing() {
         "{} removed",
         workspace.path.display()
     );
+    assert_eq!(workspace.state, WorkspaceState::Failed);
 }
 
 #[tokio::test]
-async fn a_cancel_once_the_workspace_got_past_its_setup_lets_the_conversion_go_on() {
+async fn a_failed_worktree_git_disowned_is_taken_down() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let id = cancelled_in(&manager, WorkspaceState::Ready).await;
-
-    use crate::conversions::steps::{Step, ToWorkspaceState};
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(step(&manager, &id).await, creating);
-}
-
-/// Whether the conversion of `id` keeps that its workspace got past its
-/// setup.
-async fn kept_past_setup(manager: &Fixture, id: &SpaceId) -> bool {
-    let id = id.clone();
-    let pending = (manager.store)
-        .read(move |db| crate::conversions::pending(db, &id))
-        .await
-        .unwrap();
-    matches!(pending, Some(Pending::Workspace(to)) if to.past_setup)
-}
-
-#[tokio::test]
-async fn a_conversion_keeps_that_its_workspace_got_ready_in_the_move_itself() {
-    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let id = cancelled_in(&manager, WorkspaceState::Preparing).await;
-    assert!(!kept_past_setup(&manager, &id).await);
-
-    let space = id.clone();
-    (manager.store)
-        .write(move |tx| {
-            let from = [WorkspaceState::Preparing];
-            crate::workspace::lifecycle::move_to(tx, &space, &from, WorkspaceState::Ready, None)
-                .map(drop)
-        })
-        .await
-        .unwrap();
-
-    assert!(kept_past_setup(&manager, &id).await);
-}
-
-#[tokio::test]
-async fn a_chat_being_given_back_past_setup_waits_while_its_workspace_failed_again() {
-    use crate::conversions::steps::{Step, ToWorkspaceState};
-    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let id = cancelled_in(&manager, WorkspaceState::Preparing).await;
-    let space = id.clone();
-    let moves = (manager.store)
-        .write(move |tx| {
-            use crate::workspace::lifecycle::move_to;
-            let (preparing, ready) = ([WorkspaceState::Preparing], [WorkspaceState::Ready]);
-            let readied = move_to(tx, &space, &preparing, WorkspaceState::Ready, None)?;
-            let failed = move_to(tx, &space, &ready, WorkspaceState::Failed, None)?;
-            Ok([readied, failed])
-        })
-        .await
-        .unwrap();
-    assert_eq!(moves, [Transition::Moved, Transition::Moved]);
-
-    manager
-        .spaces
-        .relocate_finished_turns(&*manager)
-        .await
-        .unwrap();
-
-    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
-    assert_eq!(step(&manager, &id).await, undoing);
-    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
-    assert!(
-        workspace.path.exists(),
-        "{} removed",
-        workspace.path.display()
-    );
-}
-
-#[tokio::test]
-async fn a_cancelled_conversion_takes_down_a_worktree_git_disowned() {
-    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let id = cancelled_in(&manager, WorkspaceState::Failed).await;
+    let id = failed_conversion(&manager).await;
     let path = manager
         .spaces
         .workspace_by_id(&id)
@@ -570,36 +481,4 @@ async fn a_cancelled_conversion_takes_down_a_worktree_git_disowned() {
 
     assert_eq!(step(&manager, &id).await, None);
     assert!(!path.exists(), "{} kept", path.display());
-}
-
-#[tokio::test]
-async fn a_failing_pre_remove_hook_keeps_the_workspace_of_a_cancelled_conversion() {
-    use std::os::unix::fs::PermissionsExt;
-    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let repo = manager.repository("repo").await;
-    let checkout = repo.path.clone();
-    let hook = checkout.join("fail.sh");
-    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-    git(&checkout, &["add", "fail.sh"]);
-    git(&checkout, &["commit", "-qm", "Add a failing hook"]);
-    let hooks = "[hooks]\npre_remove = \"fail.sh\"\n";
-    let id = cancelled_with(&manager, repo, WorkspaceState::Failed, hooks).await;
-
-    manager
-        .spaces
-        .relocate_finished_turns(&*manager)
-        .await
-        .unwrap();
-
-    use crate::conversions::steps::{Step, ToWorkspaceState};
-    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
-    assert_eq!(step(&manager, &id).await, undoing);
-    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
-    assert!(
-        workspace.path.exists(),
-        "{} removed",
-        workspace.path.display()
-    );
-    assert_eq!(workspace.state, WorkspaceState::Failed);
 }

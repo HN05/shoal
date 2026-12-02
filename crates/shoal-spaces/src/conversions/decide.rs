@@ -3,56 +3,28 @@
 //! and the step that follows.
 use super::pending::{Pending, ToAgent, ToChat, ToWorkspace};
 use super::steps::{HandoffState, Step, ToWorkspaceState};
-use crate::state::WorkspaceState;
 
 /// What happens to a conversion: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event<'a> {
     /// The new workspace's preparation `0` started.
     PreparationStarted(&'a str),
-    /// The preparation `operation` ended, having `set_up` the workspace
-    /// when its setup succeeded, and its post-setup hook failing with
+    /// The preparation `operation` ended, its post-setup hook failing with
     /// `hook_failure` when it did.
     PreparationEnded {
         operation: &'a str,
-        set_up: bool,
         hook_failure: Option<&'a str>,
     },
     /// A stop keeps the agent that carries on down until `shoal resume`.
     Held,
     /// The step that follows is due: the agent's turn ended and the new
-    /// place is ready, a stop hands the agent over now, or the preparation
-    /// of a workspace that goes is over.
+    /// place is ready, a stop hands the agent over now, or a chat is given
+    /// back.
     Proceed,
     /// The new workspace's worktree was not made.
     WorktreeFailed,
     /// Cancel the conversion.
     Cancel,
-    /// The workspace's lifecycle moved, which the decision reads.
-    WorkspaceMoved,
-}
-
-/// What the decision's transaction read of the space besides its
-/// conversion.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Observed {
-    /// Its workspace got past its setup, after which its post-setup hook
-    /// and commands may run there.
-    pub past_setup: bool,
-}
-
-/// Whether a workspace in `state` got past its setup: it holds a state
-/// only a ready workspace reaches. A removal's hold, as a chat being given
-/// back takes, does not count.
-pub fn past_setup(state: WorkspaceState) -> bool {
-    match state {
-        WorkspaceState::Ready
-        | WorkspaceState::Stopping
-        | WorkspaceState::Reconciling
-        | WorkspaceState::Restoring
-        | WorkspaceState::Updating => true,
-        WorkspaceState::Preparing | WorkspaceState::Removing | WorkspaceState::Failed => false,
-    }
 }
 
 /// What a decision changes, and the step the shell carries out after the
@@ -110,12 +82,10 @@ impl Decision {
 }
 
 /// How `event` changes the conversion that stands at `step` and carries
-/// `pending`, in the space as `observed`.
-pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>, observed: Observed) -> Decision {
+/// `pending`.
+pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
     match (step, pending) {
-        (Step::ToWorkspace(state), Pending::Workspace(to)) => {
-            to_workspace(*state, to, event, observed)
-        }
+        (Step::ToWorkspace(state), Pending::Workspace(to)) => to_workspace(*state, to, event),
         (Step::ToChat(state), Pending::Chat(to)) => to_chat(*state, to, event),
         (Step::ToAgent(state), Pending::Agent(to)) => to_agent(*state, to, event),
         // A record that is not its kind's is refused when read.
@@ -123,49 +93,11 @@ pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>, observed: Obser
     }
 }
 
-/// It turns back only while its workspace has not got past its setup:
-/// until then, nothing but its preparation ran there. A cancel or a
-/// worktree that failed then gives the chat back. The record keeps that
-/// the workspace got past its setup once a decision sees it, since a
-/// later failure returns it to a state that does not show it. From then
-/// on, a cancel lets the conversion go on, and a chat being given back is
-/// handed over instead.
-fn to_workspace(
-    state: ToWorkspaceState,
-    to: &ToWorkspace,
-    event: &Event<'_>,
-    observed: Observed,
-) -> Decision {
-    let past_setup = to.past_setup || observed.past_setup;
-    let decision = to_workspace_step(state, to, event, past_setup);
-    match past_setup && !to.past_setup {
-        true => keeping_past_setup(decision, to),
-        false => decision,
-    }
-}
-
-/// `decision`, whose record keeps that the workspace got past its setup.
-fn keeping_past_setup(decision: Decision, to: &ToWorkspace) -> Decision {
-    let record = match decision.record {
-        Some(Pending::Workspace(changed)) => changed,
-        _ => to.clone(),
-    };
-    Decision {
-        record: Some(Pending::Workspace(ToWorkspace {
-            past_setup: true,
-            ..record
-        })),
-        ..decision
-    }
-}
-
-/// [`to_workspace`] once it knows whether the workspace got `past_setup`.
-fn to_workspace_step(
-    state: ToWorkspaceState,
-    to: &ToWorkspace,
-    event: &Event<'_>,
-    past_setup: bool,
-) -> Decision {
+/// Its point of no return is its worktree's creation: a worktree that
+/// failed gives the chat back, since nothing ran there. Once the worktree
+/// exists, a cancel lets the conversion go on, and the workspace waits for
+/// its setup, or for the repair of a setup a cancel cut off.
+fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) -> Decision {
     use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Undoing};
     let moved = |state| Step::ToWorkspace(state);
     match (state, event) {
@@ -176,18 +108,17 @@ fn to_workspace_step(
             })),
             ..Decision::to(moved(Preparing), None)
         },
-        // A chat being given back, or one a stop began handing over, keeps
-        // how its preparation ended, which its hand-over reads.
+        // One a stop began handing over keeps how its preparation ended,
+        // which its hand-over reads.
         (
-            Creating | Preparing | Prepared | HandingOver | Undoing,
+            Creating | Preparing | Prepared | HandingOver,
             Event::PreparationEnded {
                 operation,
-                set_up,
                 hook_failure,
             },
         ) if (to.preparation.as_deref()).is_none_or(|recorded| recorded == *operation) => {
             let next = match state {
-                HandingOver | Undoing => Next::Stay,
+                HandingOver => Next::Stay,
                 _ => Next::Move(moved(Prepared)),
             };
             Decision {
@@ -195,19 +126,15 @@ fn to_workspace_step(
                 record: Some(Pending::Workspace(ToWorkspace {
                     preparation: Some((*operation).to_owned()),
                     hook_failure: hook_failure.map(str::to_owned),
-                    past_setup: to.past_setup || *set_up,
                     ..to.clone()
                 })),
                 effect: None,
             }
         }
-        (Creating | Preparing | Prepared, Event::Cancel | Event::WorktreeFailed) if !past_setup => {
+        (Creating, Event::WorktreeFailed) | (Undoing, Event::Proceed) => {
             Decision::to(moved(Undoing), Some(Effect::GiveChatBack))
         }
-        (Undoing, Event::Proceed) if !past_setup => {
-            Decision::to(moved(Undoing), Some(Effect::GiveChatBack))
-        }
-        (Creating | Preparing | Prepared | HandingOver | Undoing, Event::Proceed) => {
+        (Creating | Preparing | Prepared | HandingOver, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }
         _ => Decision::stay(),

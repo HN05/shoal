@@ -571,9 +571,6 @@
         "mode": {
           "$ref": "#/$defs/ModeName"
         },
-        "past_setup": {
-          "type": "boolean"
-        },
         "preparation": {
           "type": [
             "string",

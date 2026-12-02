@@ -822,11 +822,11 @@ kind is the kind of space it makes, or the agent tool that takes the work
 over. Its state says how far it got, so it resumes after a restart.
 
 A chat's conversion into a workspace records the preparation its agent waits
-for and how it ended. Its point of no return is the workspace getting past its
-setup, after which its post-setup hook and commands may run there. Until then,
-a cancel of the preparation, or a worktree that cannot be made, takes the
-workspace down as a removal does and gives the chat its record back. Once the
-workspace is past its setup, a cancel lets the conversion go on. A conversion
+for and how it ended. Its point of no return is its worktree's creation. A
+worktree that cannot be made is taken down as a removal does, and the chat
+gets its record back, since nothing ran there. Once the worktree exists, a
+cancel of the preparation lets the conversion go on, and the workspace waits
+for its setup, or for the repair of a setup the cancel cut off. A conversion
 that waits for a turn to end changes nothing until its hand-off, so a cancel
 before then only forgets it.
 

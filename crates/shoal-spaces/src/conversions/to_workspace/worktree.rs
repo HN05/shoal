@@ -179,9 +179,9 @@ impl Spaces {
         }
     }
 
-    /// Takes down what the workspace made, then gives the chat its row
-    /// back, which ends `conversion`. The workspace stays held as being
-    /// removed throughout, so no setup or command starts there. When a step
+    /// Takes down what the workspace's creation made, then gives the chat
+    /// its row back, which ends `conversion`. The workspace stays held as
+    /// being removed throughout, so no setup or command starts there. When a step
     /// fails, the workspace returns to its state with what it still owns,
     /// and the conversion stays undoing. Call with the hand-overs held and
     /// the conversion's undo step claimed.
@@ -197,7 +197,7 @@ impl Spaces {
         let held = self.hold_given_back(chat, &to.execution).await?;
         if let Some(reservation) = held {
             let workspace = self.workspace_by_id(chat).await?;
-            if let Err(error) = self.take_down_converted(daemon, &workspace).await {
+            if let Err(error) = self.remove_converted_worktree(daemon, &workspace).await {
                 self.release_lifecycle(reservation, None).await?;
                 return Err(error);
             }
@@ -215,8 +215,7 @@ impl Spaces {
 
     /// Holds the workspace of the space `id` as being removed, refusing
     /// while it records an execution besides the chat's agent, which runs
-    /// as `agent`, such as a setup whose processes a cancel did not prove
-    /// stopped: giving the chat back forgets those records. None once the
+    /// as `agent`: giving the chat back forgets those records. None once the
     /// workspace went.
     async fn hold_given_back(
         &self,
@@ -247,26 +246,10 @@ impl Spaces {
             .await
     }
 
-    /// Takes the workspace down as a removal does, since giving the chat
-    /// back deletes the records of what it owns: its pre-remove hook, whose
-    /// failure keeps it, and its resource permits' release hooks, then its
-    /// containers, simulators and worktree through the removal's own step,
-    /// then its post-remove hook. Only its setup ran there, which has ended.
-    async fn take_down_converted(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
-        let post_remove = self.prepare_post_remove_hook(daemon, workspace).await?;
-        if workspace.path.exists() {
-            self.run_pre_remove_hook(daemon, workspace).await?;
-        }
-        self.run_resource_release_hooks(daemon, workspace).await?;
-        self.remove_converted_worktree(daemon, workspace).await?;
-        if let Some(hook) = post_remove {
-            self.post_remove(daemon, workspace, &hook).await;
-        }
-        Ok(())
-    }
-
-    /// Its containers, simulators and worktree, through the removal's own
-    /// step.
+    /// Its containers, simulators and worktree, which a creation that
+    /// failed made, through the removal's own step, since giving the chat
+    /// back deletes the records of what the workspace owns. No setup or
+    /// hook ran there.
     async fn remove_converted_worktree(
         &self,
         daemon: &dyn Daemon,

@@ -11,7 +11,7 @@ use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
-use super::decide::{Decision, Effect, Event, Next, Observed};
+use super::decide::{Decision, Effect, Event, Next};
 use super::handoff::Taking;
 use super::record::ChatRow;
 use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
@@ -49,10 +49,6 @@ pub struct ToWorkspace {
     pub preparation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_failure: Option<String>,
-    /// The workspace got past its setup, from which the conversion no
-    /// longer turns back.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub past_setup: bool,
     #[serde(default, skip_serializing_if = "Carrying::is_default")]
     pub carrying: Carrying,
 }
@@ -218,18 +214,9 @@ pub fn change(tx: &Write<'_>, id: &SpaceId, event: &Event<'_>) -> Result<Option<
     let Some(conversion) = conversion(tx, id)? else {
         return Ok(None);
     };
-    let observed = observed(tx, id)?;
-    let decision = super::decide::decide(&conversion.step, &conversion.pending, event, observed);
+    let decision = super::decide::decide(&conversion.step, &conversion.pending, event);
     apply(tx, &conversion, &decision)?;
     Ok(Some(decision))
-}
-
-/// What a conversion's decision reads of the space `id`: whether its
-/// workspace left the states of its creation and setup.
-fn observed(db: &Connection, id: &SpaceId) -> Result<Observed> {
-    let lifecycle = crate::store::lifecycle::lifecycle(db, id)?;
-    let past_setup = lifecycle.is_some_and(|lifecycle| super::decide::past_setup(lifecycle.state));
-    Ok(Observed { past_setup })
 }
 
 /// Records what `decision` changed of `conversion`.
@@ -282,8 +269,7 @@ pub fn begin_step(
     let Some(conversion) = conversion(tx, id)? else {
         return Ok(None);
     };
-    let observed = observed(tx, id)?;
-    let decision = super::decide::decide(&conversion.step, &conversion.pending, event, observed);
+    let decision = super::decide::decide(&conversion.step, &conversion.pending, event);
     let Next::Move(step) = decision.next else {
         return Ok(None);
     };
@@ -305,18 +291,17 @@ pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Resu
     change(tx, id, &Event::PreparationStarted(operation)).map(drop)
 }
 
-/// Records whether it `set_up` the workspace and why its post-setup hook
-/// failed, when it did. An end reported before the conversion recorded its
-/// preparation, which starts first, records that preparation too.
+/// Records why its post-setup hook failed, when it did. An end reported
+/// before the conversion recorded its preparation, which starts first,
+/// records that preparation too.
 pub fn record_prepared(
     tx: &Write<'_>,
     id: &SpaceId,
     operation: &str,
-    (set_up, hook_failure): (bool, Option<&str>),
+    hook_failure: Option<&str>,
 ) -> Result<()> {
     let ended = Event::PreparationEnded {
         operation,
-        set_up,
         hook_failure,
     };
     change(tx, id, &ended).map(drop)
