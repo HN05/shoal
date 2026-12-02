@@ -705,3 +705,29 @@ async fn a_setup_takes_its_mode_without_a_picker() {
     };
     assert_eq!(start.settled().await.mode, ModeName::SETUP);
 }
+
+/// A bare `--copy` from a scoped caller whose directory is in no workspace
+/// copies the caller's own workspace.
+#[tokio::test]
+async fn a_scoped_bare_copy_takes_the_callers_own_workspace() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let own = manager.create_workspace(&repo.id, "own".into(), Some("main".into()), None, None);
+    let own = own.await.unwrap();
+    let launch = Launch {
+        copy: Some(SpaceChoice::Current),
+        mode: Some(ModeName::DEFAULT),
+        target: None,
+        ..in_repository(&repo, temp.path())
+    };
+    let launch = Launch {
+        directory: Some(temp.path().to_owned()),
+        ..launch
+    };
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&own.id));
+    let settled = (manager.spaces)
+        .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
+        .await
+        .unwrap();
+    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
+}
