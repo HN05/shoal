@@ -1,0 +1,2 @@
+# The traces scripts/spec_traces.py writes for the specs' replays.
+crates/*/specs/traces/** linguist-generated=true -diff
