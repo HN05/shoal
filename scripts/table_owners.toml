@@ -188,7 +188,9 @@ shoal-spaces = [
 shoal-store = [
     "agent_handoffs",
     "applied_reports",
+    "dictionaries",
     "journal_pruned",
+    "log",
     "schema_versions",
     "space_events",
 ]

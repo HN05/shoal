@@ -12,6 +12,7 @@ pub mod assignments;
 pub mod attaching;
 pub mod branches;
 pub mod caffeine;
+pub mod change_log;
 pub mod changes;
 pub mod chat_marks;
 pub mod cleanup;

@@ -539,6 +539,31 @@ start from, and rewrites each migration sample in the floor's shape.
 [After an update](../reference/install.md#after-an-update) names the floor's
 release.
 
+### Change log
+
+The change log, the `log` table, is an append-only record of changes in one
+sequence. It is to become the store's source of truth: each subsystem's
+records, the journal and agents' edits move into it in turn.
+
+Each entry has a header and a body. The header holds the sequence number, the
+time, the class, the record kind and key of a state entry, the space and
+thread where the entry has them, and how its body is stored. Sequence numbers
+only grow and are never reused, so a reader resumes after the last it read.
+
+- A state entry is a put, the whole new value of one record, or a remove of a
+  key. The kind and key sit in the header, so a replay never decodes a
+  body's shape.
+- A history entry, a journal event or an agent's edit, changes no live state.
+  It is kept to be read by space and by age, which the table's indexes serve.
+
+A write appends its entries in its own transaction, so they commit with its
+other changes or not at all.
+
+#### Encoding
+
+A body is MessagePack with named fields, as the protocol settles for the wire.
+Named fields keep a body readable without its type.
+
 ## Journal
 
 The journal records every space's lifecycle events in a table of its own in

@@ -7,6 +7,7 @@ mod guards;
 pub mod jobs;
 pub mod journal;
 pub mod lifecycle;
+pub mod log;
 mod migrations;
 pub mod narrowings;
 pub mod operations;

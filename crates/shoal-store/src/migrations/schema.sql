@@ -649,6 +649,28 @@ CREATE TABLE "space_files" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE dictionaries (
+    id INTEGER PRIMARY KEY,
+    class TEXT NOT NULL CHECK(class IN ('state','journal','edit')),
+    content BLOB NOT NULL CHECK(length(content) > 0)
+);
+
+CREATE TABLE log (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    class TEXT NOT NULL CHECK(class IN ('state','journal','edit')),
+    kind TEXT,
+    key TEXT,
+    space TEXT,
+    thread INTEGER CHECK(thread IS NULL OR space IS NOT NULL),
+    dictionary INTEGER REFERENCES dictionaries(id),
+    compressed INTEGER NOT NULL CHECK(compressed IN (0,1)),
+    body BLOB,
+    CHECK((class = 'state') = (kind IS NOT NULL AND key IS NOT NULL)),
+    CHECK(body IS NOT NULL OR class = 'state'),
+    CHECK(dictionary IS NULL OR compressed = 1)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -761,6 +783,10 @@ CREATE INDEX space_files_space ON space_files(space_id, id);
 CREATE INDEX space_files_home ON space_files(repository_id, root_dir);
 
 CREATE INDEX space_files_parent ON space_files(parent_id);
+
+CREATE INDEX log_by_space ON log(space, sequence);
+
+CREATE INDEX log_by_age ON log(class, at);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

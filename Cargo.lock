@@ -3507,6 +3507,7 @@ version = "0.24.1"
 dependencies = [
  "anyhow",
  "base64",
+ "rmp-serde",
  "rusqlite",
  "schemars",
  "serde",
