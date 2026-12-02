@@ -184,3 +184,13 @@ fn a_changed_reason_queues_the_assigned_issue_and_the_blocking_item() {
     });
     assert!(changed_items(&before, &listed).is_empty());
 }
+
+#[test]
+fn a_deleted_line_lifts_only_a_listed_blocker() {
+    let deleted = DeletedLines::from([(issue(42).identity(), pr(5))]);
+    let listed = blocker(BlockerKind::Pr, &pr(5), SectionState::Listed);
+    let how = listed.deleted_line(&deleted).unwrap();
+    assert!(how.contains("#42"), "{how}");
+    let listing = blocker(BlockerKind::Pr, &pr(5), SectionState::Listing);
+    assert_eq!(listing.deleted_line(&deleted), None);
+}

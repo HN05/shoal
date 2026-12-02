@@ -200,7 +200,7 @@ fn a_dependency_removed_on_the_forge_lifts_its_blocker() {
         (blocker(14, written_on(42, DependencyState::Writing)), None),
     ]);
     let removed = BTreeSet::from([pair(42, 12), pair(42, 13), pair(42, 14)]);
-    let (after, events) = blocked.cleared(&Lookups::new(), &removed);
+    let (after, events) = blocked.cleared(&Lookups::new(), (&removed, &BTreeSet::new()));
     // A dependency yet to be written was never there to remove.
     assert_eq!(states(&after), [written_on(42, DependencyState::Writing)]);
     let cleared: Vec<_> = (events.iter())

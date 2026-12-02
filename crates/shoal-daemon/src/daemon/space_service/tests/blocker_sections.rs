@@ -1,11 +1,13 @@
 //! A workspace's blockers that no dependency records, listed in the
 //! "Blocked by" section of its assigned issue on a Forgejo whose
 //! repository has dependencies turned off, and in the "Blocks" section of
-//! the blocking issue: written as they are added, and removed as they go.
+//! the blocking issue: written as they are added, removed as they go, and
+//! lifted when someone deletes their line.
 use crate::daemon::scope::Caller;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use shoal_daemon_base::blockers::{Lookup, Lookups};
 use shoal_protocol::progress::{Blocker, ProgressChange, Recording, SectionState};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -15,6 +17,7 @@ use crate::daemon::{
 };
 use crate::forge::items::{link::LinkKind, reference::ItemInput};
 use crate::model::{Relation, Workspace};
+use crate::state::BlockerKind;
 
 /// The body of each issue, by its number.
 type Bodies = Arc<Mutex<HashMap<u64, String>>>;
@@ -212,5 +215,40 @@ async fn an_issue_blocker_the_forge_refuses_shows_on_both_issues_until_it_goes()
     forge.change(removed).await;
     forge.write_sections().await;
     assert_eq!(forge.body(42), "Intro");
+    assert_eq!(forge.body(12), "Intro");
+}
+
+#[tokio::test]
+async fn deleting_a_line_lifts_its_blocker_and_leaves_the_others() {
+    let forge = Forge::new().await;
+    let run = format!("{}/actions/runs/9", forge.url);
+    forge.block(Blocker::Issue(ItemInput::Number(12))).await;
+    let recorded = (forge.block(Blocker::CiRun(run.parse().unwrap()))).await;
+    assert_eq!(recorded, listed(&forge, SectionState::Listing));
+    forge.write_sections().await;
+    let line = format!("- {}: Needs the API\n", forge.issue(12));
+    let edited = forge.body(42).replace(&line, "");
+    forge.bodies.lock().unwrap().insert(42, edited);
+    let open = |kind, target: String| ((kind, target), Lookup::Open);
+    let lookups: Lookups = [
+        open(BlockerKind::Issue, forge.issue(12)),
+        open(BlockerKind::CiRun, run.clone()),
+    ]
+    .into_iter()
+    .collect();
+    let cleared = (forge.manager.spaces)
+        .clear_progress_blockers(&*forge.manager, &lookups)
+        .await
+        .unwrap();
+    let how: Vec<_> = (cleared.iter())
+        .flat_map(|cleared| &cleared.cleared)
+        .map(|event| (event.blocker.target.clone(), event.cleared.clone().unwrap()))
+        .collect();
+    assert_eq!(how.len(), 1, "{how:?}");
+    assert_eq!(how[0].0, forge.issue(12));
+    assert!(how[0].1.contains("deleted"), "{}", how[0].1);
+    forge.write_sections().await;
+    let assigned = forge.body(42);
+    assert!(assigned.contains(&run), "{assigned}");
     assert_eq!(forge.body(12), "Intro");
 }

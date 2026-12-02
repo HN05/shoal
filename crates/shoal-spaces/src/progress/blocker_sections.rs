@@ -30,6 +30,10 @@ pub const BLOCKS: Markers = Markers {
     end: "<!-- /shoal:blocks -->",
 };
 
+/// The lines of "Blocked by" sections someone deleted, each by its issue's
+/// identity and its blocker's target.
+pub type DeletedLines = BTreeSet<(String, String)>;
+
 /// A blocker of the space `space` that a "Blocked by" section lists.
 #[derive(Debug, Clone)]
 pub struct Listed {
@@ -45,6 +49,19 @@ impl Stored {
             Some(Recording::Section { issue, state }) => Some((issue, *state)),
             _ => None,
         }
+    }
+
+    /// How the blocker cleared when someone deleted its line from the
+    /// section of its issue, as `deleted` names.
+    pub(super) fn deleted_line(&self, deleted: &DeletedLines) -> Option<String> {
+        let (issue, state) = self.section()?;
+        let line = (issue.identity(), self.blocker.target.clone());
+        (state == SectionState::Listed && deleted.contains(&line)).then(|| {
+            format!(
+                "lifted on the forge: its line in the body of #{} was deleted",
+                issue.number().get()
+            )
+        })
     }
 
     /// The issue or PR the blocker names whose "Blocks" section lists the

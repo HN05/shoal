@@ -12,7 +12,7 @@ use shoal_forge_types::items::{
 };
 use shoal_protocol::progress::{DependencyState, Recording, SectionState};
 
-mod forge;
+pub(super) mod forge;
 mod removals;
 mod writes;
 

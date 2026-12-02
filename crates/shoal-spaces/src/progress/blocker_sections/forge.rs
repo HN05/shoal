@@ -1,9 +1,10 @@
 //! The forge's side of the blocker sections: writing the sections of each
-//! queued item. Shoal writes as the agent account, as it adds assignees.
-//! Each write holds the item's `BlockerSections` claim, which a watch's
-//! poll reads as Shoal's own change under way, and records its edit as
-//! Shoal's.
-use std::collections::BTreeSet;
+//! queued item, and reading which lines of the "Blocked by" sections Shoal
+//! wrote someone deleted. Shoal writes as the agent account, as it adds
+//! assignees, and reads as the user. Both hold the item's
+//! `BlockerSections` claim, which a watch's poll reads as Shoal's own
+//! change under way, and a write records its edit as Shoal's.
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -11,15 +12,16 @@ use shoal_forge::items::action::ActionRequests;
 use shoal_forge::items::item::ItemRequests;
 use shoal_forge_types::items::{
     action::{Action, Edit},
+    link::ItemKind,
     reference::ItemRef,
 };
 use shoal_protocol::progress::{Recording, SectionState};
 use shoal_store::Write;
 
-use super::{Listed, queue, rewritten, sections};
+use super::{DeletedLines, Listed, deleted, queue, rewritten, sections};
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::progress::{rows, stored, write};
+use crate::progress::{dependencies::forge::worked_elsewhere, rows, stored, write};
 use crate::time::UnixTime;
 
 impl Spaces {
@@ -72,6 +74,66 @@ impl Spaces {
         let wanted = Wanted::exclusive(ClaimKind::BlockerSections, items);
         self.claims.take(wanted).await
     }
+
+    /// The lines of "Blocked by" sections that someone deleted, by their
+    /// issue's identity and their blocker's target, among those of the
+    /// blockers `listed` that the sections showed, reading each issue once,
+    /// with the claim on those issues' sections, which the caller holds
+    /// until it has cleared their blockers. An issue whose read fails
+    /// counts as showing them all, and is logged. So does one a space of
+    /// another machine of the hub works, whose section that machine
+    /// writes with its own lines.
+    pub(crate) async fn deleted_lines(
+        &self,
+        daemon: &dyn Daemon,
+        listed: impl IntoIterator<Item = &Listed>,
+    ) -> Result<(DeletedLines, Option<Claim>)> {
+        let by_issue = listed_by_issue(listed);
+        if by_issue.is_empty() {
+            return Ok((BTreeSet::new(), None));
+        }
+        let claim = self.claim_sections(by_issue.keys().cloned()).await?;
+        let mut lines = DeletedLines::new();
+        for (identity, (issue, targets)) in by_issue {
+            if worked_elsewhere(daemon, &issue).await? {
+                continue;
+            }
+            let body = match self.issue_body(&issue).await {
+                Ok(body) => body,
+                Err(error) => {
+                    crate::log!("blocker section of {issue} unread: {error:#}");
+                    continue;
+                }
+            };
+            let gone = deleted(&body, targets.iter().map(String::as_str));
+            lines.extend(gone.into_iter().map(|target| (identity.clone(), target)));
+        }
+        Ok((lines, Some(claim)))
+    }
+
+    async fn issue_body(&self, issue: &ItemRef) -> Result<String> {
+        let forge = self.forges.item_forge(issue).await?;
+        let account = self.forges.user_account();
+        let number = issue.issue()?.get();
+        Ok(forge.read(&account, ItemKind::Issue, number).await?.body)
+    }
+}
+
+/// The targets of the blockers of `listed` whose lines a section showed,
+/// by their issue's identity, with the issue.
+fn listed_by_issue<'a>(
+    listed: impl IntoIterator<Item = &'a Listed>,
+) -> BTreeMap<String, (ItemRef, BTreeSet<String>)> {
+    let mut by_issue: BTreeMap<String, (ItemRef, BTreeSet<String>)> = BTreeMap::new();
+    for stored in listed.into_iter().map(|listed| &listed.stored) {
+        if let Some((issue, SectionState::Listed)) = stored.section() {
+            let entry = by_issue
+                .entry(issue.identity())
+                .or_insert_with(|| (issue.clone(), BTreeSet::new()));
+            entry.1.insert(stored.blocker.target.clone());
+        }
+    }
+    by_issue
 }
 
 /// Mark each blocker of `listed` whose line the section of the item whose

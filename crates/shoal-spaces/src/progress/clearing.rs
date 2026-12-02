@@ -1,8 +1,9 @@
 //! Clearing the blockers of each space's progress: those the forge says
 //! cleared, spaces done at their current HEAD or removed, and issues done in
 //! a workspace of the space's repository that links them, as admission
-//! decides for a launch, and blockers whose dependency was removed on the
-//! forge. A failed lookup keeps its blocker and records why.
+//! decides for a launch, and blockers whose dependency was removed, or
+//! whose line of a "Blocked by" section was deleted, on the forge. A failed
+//! lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use rusqlite::Connection;
@@ -11,6 +12,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
 
+use super::blocker_sections::{DeletedLines, Listed};
 use super::{Plan, dependencies::Pair, settle, stored, write};
 use crate::follow_ups::FollowUps;
 use crate::{
@@ -87,14 +89,25 @@ impl Spaces {
     ) -> Result<Vec<Cleared>> {
         let blocked = self.store.read(blocked_plans).await?;
         let plans = blocked.iter().map(|blocked| &blocked.plan);
-        // The claim keeps Shoal from changing the dependencies read until
-        // their blockers are cleared, so none reads as removed by mistake.
+        // The claims keep Shoal from changing the dependencies and sections
+        // read until their blockers are cleared, so none reads as removed
+        // by mistake.
         let (removed, claim) = self.removed_dependencies(plans).await?;
+        let listed: Vec<Listed> = (blocked.iter())
+            .flat_map(|blocked| {
+                (blocked.plan.blockers.iter()).map(|stored| Listed {
+                    space: blocked.space.clone(),
+                    stored: stored.clone(),
+                })
+            })
+            .collect();
+        let (deleted, section_claim) = self.deleted_lines(daemon, &listed).await?;
         let mut changed = Vec::new();
         let mut follow_ups = FollowUps::default();
         let mut failure = None;
         for space in blocked {
-            match (self.clear_space_blockers(daemon, space, lookups, &removed)).await {
+            let gone = (&removed, &deleted);
+            match (self.clear_space_blockers(daemon, space, lookups, gone)).await {
                 Ok((cleared, more)) => {
                     changed.extend(cleared);
                     follow_ups = follow_ups.and(more);
@@ -104,8 +117,8 @@ impl Spaces {
                 }
             }
         }
-        // Removing a dependency claims its issue too.
-        drop(claim);
+        // Removing a dependency or writing a section claims its item too.
+        drop((claim, section_claim));
         self.follow_up(daemon, follow_ups).await?;
         failure.map_or(Ok(changed), Err)
     }
@@ -116,7 +129,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         blocked: Blocked,
         lookups: &Lookups,
-        removed: &BTreeSet<Pair>,
+        (removed, deleted): (&BTreeSet<Pair>, &DeletedLines),
     ) -> Result<(Option<Cleared>, FollowUps)> {
         let mut found = Lookups::new();
         for (kind, target) in blocked.plan.targets() {
@@ -136,9 +149,9 @@ impl Spaces {
         }
         let id = blocked.space.clone();
         let now = UnixTime::now();
-        let removed = removed.clone();
+        let (removed, deleted) = (removed.clone(), deleted.clone());
         let (cleared, follow_ups) = (self.store)
-            .write(move |tx| clear(tx, &id, &found, &removed, now))
+            .write(move |tx| clear(tx, &id, &found, (&removed, &deleted), now))
             .await?;
         if cleared.is_some() {
             self.publications.request(&blocked.space);
@@ -175,13 +188,13 @@ fn clear(
     tx: &Write<'_>,
     id: &SpaceId,
     found: &Lookups,
-    removed: &BTreeSet<Pair>,
+    gone: (&BTreeSet<Pair>, &DeletedLines),
     now: UnixTime,
 ) -> Result<(Option<Cleared>, FollowUps)> {
     let Some((before, _)) = stored(tx, id)? else {
         return Ok((None, FollowUps::default()));
     };
-    let (after, cleared) = before.clone().cleared(found, removed);
+    let (after, cleared) = before.clone().cleared(found, gone);
     let (after, follow_ups) = settle(tx, id, &before, after)?;
     if write(tx, id, &before, after, &[], now)?.is_none() {
         return Ok((None, follow_ups));

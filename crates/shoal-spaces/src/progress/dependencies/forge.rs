@@ -308,7 +308,10 @@ impl Spaces {
 /// Whether a space of another machine of the hub works `issue`; never off
 /// a hub. A hub that cannot be reached fails, which keeps the removal
 /// queued until it can tell.
-async fn worked_elsewhere(daemon: &dyn Daemon, issue: &ItemRef) -> Result<bool> {
+pub(in crate::progress) async fn worked_elsewhere(
+    daemon: &dyn Daemon,
+    issue: &ItemRef,
+) -> Result<bool> {
     let view = daemon.hub().hub_view(Caller::root()).await?;
     Ok(view.is_some_and(|view| works_elsewhere(&view, issue)))
 }

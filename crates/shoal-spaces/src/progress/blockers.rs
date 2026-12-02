@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use std::collections::BTreeSet;
 
 use super::Plan;
+use super::blocker_sections::DeletedLines;
 use super::dependencies::Pair;
 use crate::blockers::{Lookup, Lookups, Target};
 use crate::state::BlockerKind;
@@ -118,19 +119,23 @@ impl Plan {
         });
     }
 
-    /// Clears the blockers `found` says cleared, and those whose
-    /// dependency Shoal tied is among `removed` from the forge. Records
-    /// each failed lookup on its blocker. Also returns the journal records
-    /// of the blockers it removed.
+    /// Clears the blockers `found` says cleared, those whose dependency
+    /// Shoal tied is among `removed` from the forge, and those whose line
+    /// of a "Blocked by" section is among `deleted`. Records each failed
+    /// lookup on its blocker. Also returns the journal records of the
+    /// blockers it removed.
     pub(super) fn cleared(
         mut self,
         found: &Lookups,
-        removed: &BTreeSet<Pair>,
+        (removed, deleted): (&BTreeSet<Pair>, &DeletedLines),
     ) -> (Self, Vec<BlockerEvent>) {
         let mut cleared = Vec::new();
         let mut kept = Vec::new();
         for mut stored in std::mem::take(&mut self.blockers) {
-            if let Some(how) = stored.lifted(removed) {
+            let lifted = stored
+                .lifted(removed)
+                .or_else(|| stored.deleted_line(deleted));
+            if let Some(how) = lifted {
                 cleared.push((stored, how));
                 continue;
             }

@@ -182,6 +182,13 @@ Dependencies come first, since the forge shows them on both items and in its
 own views. A line names the item by its URL, which the forge links, or the
 space by number and name, with the agent's reason.
 
+Deleting a line lifts its blocker, as removing a dependency does: whoever
+deleted it decided the work may go on. A blocker records whether its line
+was written, and only a line Shoal wrote reads as deleted. Shoal writes a
+section from the blockers of every space, so a write could put back a line
+the user just deleted. It therefore leaves out each line a section showed
+that the body lacks, and the blocker check lifts its blocker.
+
 The blocking issue or PR gets a "Blocks" section that names the assigned
 issue, since no dependency shows it there. Shoal writes it only on items of
 the assigned issue's repository, since agents change no other repository's
@@ -193,20 +200,23 @@ A change of blockers queues the items whose sections it changes, in its own
 transaction, so a crash leaves no section stale. A background writer edits
 each item at most once a minute and writes its latest sections in the end,
 as for draft PRs. An item a change queues again while its write runs stays
-queued. A write holds the item's `blocker_sections`
-[claim](daemon.md#claims), which a watch's poll reads as Shoal's own change
-under way, and Shoal records each edit as every space's own.
+queued. A write and the check that reads a section hold the item's
+`blocker_sections` [claim](daemon.md#claims), so no write lands between the
+check's read and its clearing. A watch's poll reads the claim as Shoal's own
+change under way, and Shoal records each edit as every space's own.
 
 Each machine writes the lines of its own blockers, so a space of another
 machine of the hub that works the same issue rewrites the section with its
-own.
+own. Where one does, deleting a line there lifts no blocker of this machine,
+since a line that is gone may be one that machine left out.
 
 ### When a blocker clears
 
 One resolver serves [queued launches](queue.md) and spaces. Each poll looks
 up each forge blocker once, each blocking run's workflow on the default
-branch once, and the dependencies of each issue that carries one Shoal tied
-to a blocker once. A space blocker clears as admission decides it for a launch.
+branch once, the dependencies of each issue that carries one Shoal tied to a
+blocker once, and the body of each issue whose section shows a line Shoal
+wrote once. A space blocker clears as admission decides it for a launch.
 [When a blocker clears](../reference/progress.md#when-a-blocker-clears) says
 what clears each kind.
 

@@ -117,6 +117,9 @@ dependency.
 <!-- /shoal:blocked-by -->
 ```
 
+- Deleting a line on the forge clears its blocker within a check, as
+  [When a blocker clears](#when-a-blocker-clears) says. Deleting the
+  section deletes every line.
 - An issue or PR the section lists, of the assigned issue's repository,
   shows a "Blocks" section at the end of its own body that names the
   assigned issue. Editing it changes nothing.
@@ -140,6 +143,9 @@ Shoal checks blockers every 30 seconds. A blocker clears once:
 - its dependency on the forge is removed. Each check reads the dependencies
   of each assigned issue that has one Shoal tied to a blocker, once per
   issue.
+- its line is deleted from the "Blocked by" section of its assigned issue.
+  Each check reads the body of each assigned issue whose section Shoal
+  wrote, once per issue.
 
 Shoal removes each cleared blocker as a `blocker_cleared` event that names what
 cleared it. It tells the space's agent what cleared and what still blocks the
