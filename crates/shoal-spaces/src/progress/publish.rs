@@ -49,7 +49,7 @@ impl Publications {
         self.request_sections();
     }
 
-    pub fn request_sections(&self) {
+    fn request_sections(&self) {
         self.sections.notify_one();
     }
 
@@ -156,6 +156,12 @@ impl Spaces {
     /// nothing while `[pr] progress` is off. Records the progress as
     /// published once every PR shows it.
     pub async fn publish_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+        // A space removed since its progress changed has no PRs to show it.
+        let query = id.to_owned();
+        let exists = (self.store).read(move |db| crate::spaces::records::exists(db, &query));
+        if !exists.await? {
+            return Ok(());
+        }
         let space = self.space(&SpaceSelector::id(id)).await?;
         if !daemon.settings().acting_settings(&space).await?.pr.progress {
             return Ok(());

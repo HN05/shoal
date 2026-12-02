@@ -12,8 +12,7 @@ use shoal_store::among::Among;
 use std::collections::HashSet;
 
 use super::notifications::AlertKind;
-use crate::follow_ups::{FollowUp, FollowUps};
-use crate::model::Space;
+use crate::follow_ups::{FollowUp, FollowUps, Notice};
 use crate::time::UnixTime;
 use shoal_protocol::progress;
 use shoal_protocol::{
@@ -180,17 +179,14 @@ fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
-/// Runs in the caller's transaction and journals the change. Returns
-/// whether it changed anything, with the forge work its blockers'
-/// dependencies take.
-fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<(bool, FollowUps)> {
+/// Runs in the caller's transaction and journals the change. Returns what
+/// follows it, with the forge work its blockers' dependencies take.
+fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<FollowUps> {
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let (after, events) = before.clone().applied(change)?;
-    let (after, follow_ups) = settle(tx, id, &before, after)?;
-    Ok((
-        write(tx, id, &before, after, &events, now)?.is_some(),
-        follow_ups,
-    ))
+    let (after, dependencies) = settle(tx, id, &before, after)?;
+    let (_, written) = write(tx, id, &before, after, &events, now)?;
+    Ok(written.and(dependencies))
 }
 
 /// Runs in the caller's transaction, before the plan `after` replaces
@@ -214,7 +210,9 @@ fn settle(tx: &Write<'_>, id: &SpaceId, before: &Plan, after: Plan) -> Result<(P
 }
 
 /// Runs in the caller's transaction and journals the change with the
-/// blocker `events`. `None` when it changes nothing.
+/// blocker `events`. Returns whether it changed anything, with what
+/// follows: the progress's publication in the space's draft PRs, and a
+/// notice once the space became blocked.
 fn write(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -222,9 +220,9 @@ fn write(
     after: Plan,
     events: &[(EventKind, BlockerEvent)],
     now: UnixTime,
-) -> Result<Option<Progress>> {
+) -> Result<(bool, FollowUps)> {
     if after == *before {
-        return Ok(None);
+        return Ok((false, FollowUps::default()));
     }
     for (kind, event) in events {
         super::events::record_blocker(tx, id, *kind, event)?;
@@ -234,24 +232,52 @@ fn write(
     rows::write(tx, id, &after, now)?;
     let progress = after.progress(now);
     super::events::record_progress(tx, id, &progress)?;
-    Ok(Some(progress))
+    let published = FollowUps::call(FollowUp::PublishProgress(id.clone()));
+    let became_blocked = progress.blocked() && !before.progress(now).blocked();
+    let notice = match became_blocked {
+        true => blocked_notice(tx, id, &progress)?,
+        false => None,
+    };
+    Ok((true, notice.into_iter().fold(published, FollowUps::then)))
+}
+
+/// Tells the space's coordinator, or the user without one, what blocks the
+/// space.
+fn blocked_notice(tx: &Write<'_>, id: &SpaceId, progress: &Progress) -> Result<Option<FollowUp>> {
+    let Some(name) = shoal_store::space_records::name_of(tx, id)? else {
+        return Ok(None);
+    };
+    let blockers: Vec<String> = (progress.all_blockers())
+        .map(|(_, blocker)| format!("{}: {}", blocker.cause(), blocker.reason))
+        .collect();
+    let message = format!(
+        "Space {} ({name}) is blocked by {}",
+        shoal_store::spaces::shown(tx, id)?,
+        blockers.join("; ")
+    );
+    Ok(Some(FollowUp::Notify(Notice {
+        name,
+        id: id.clone(),
+        kind: AlertKind::SpaceBlocked,
+        message,
+    })))
 }
 
 /// Runs in the caller's transaction, as a completion's summary does.
-/// Returns whether the line changed.
+/// Returns whether the line changed, with what follows.
 pub fn record_status(
     tx: &Write<'_>,
     id: &SpaceId,
     status: Option<&str>,
     now: UnixTime,
-) -> Result<bool> {
+) -> Result<(bool, FollowUps)> {
     let Some(status) = status else {
-        return Ok(false);
+        return Ok((false, FollowUps::default()));
     };
     // A status line leaves the blockers, and so their dependencies, alone.
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let after = (before.clone()).changed(ProgressChange::Status(Some(status.to_owned())));
-    Ok(write(tx, id, &before, after, &[], now)?.is_some())
+    write(tx, id, &before, after, &[], now)
 }
 
 fn blocked(progress: Option<&Progress>) -> bool {
@@ -259,8 +285,8 @@ fn blocked(progress: Option<&Progress>) -> bool {
 }
 
 /// Runs in the caller's transaction, as completion does, and journals each
-/// removal. Returns whether any blocker went, with the forge work its
-/// dependencies take.
+/// removal. Returns whether any blocker went, with what follows and the
+/// forge work its dependencies take.
 pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<(bool, FollowUps)> {
     let Some((before, _)) = stored(tx, id)? else {
         return Ok((false, FollowUps::default()));
@@ -269,12 +295,9 @@ pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<(b
     let events: Vec<_> = (removed.iter())
         .map(|stored| (EventKind::BlockerRemoved, before.event(stored, None)))
         .collect();
-    let (after, mut follow_ups) = settle(tx, id, &before, after)?;
-    let changed = write(tx, id, &before, after, &events, now)?.is_some();
-    if changed {
-        follow_ups = follow_ups.then(FollowUp::PublishSections);
-    }
-    Ok((changed, follow_ups))
+    let (after, dependencies) = settle(tx, id, &before, after)?;
+    let (changed, written) = write(tx, id, &before, after, &events, now)?;
+    Ok((changed, written.and(dependencies)))
 }
 
 fn validate(change: &ProgressChange) -> Result<()> {
@@ -325,50 +348,12 @@ impl Spaces {
         let id = space.id.to_owned();
         let now = UnixTime::now();
         let query = id.clone();
-        let (was_blocked, changed, follow_ups) = (self.store)
-            .write(move |db| {
-                let was_blocked = blocked(current(db, &query)?.as_ref());
-                let (changed, follow_ups) = save(db, &query, change, now)?;
-                Ok((was_blocked, changed, follow_ups))
-            })
+        let follow_ups = (self.store)
+            .write(move |db| save(db, &query, change, now))
             .await?;
-        if changed {
-            self.publications.request(&id);
-        }
         // The answer shows where a new blocker's dependency ended up.
         self.follow_up(daemon, follow_ups).await?;
-        let query = id.clone();
-        let progress = self.store.read(move |db| current(db, &query)).await?;
-        if let Some(progress) = progress.as_ref().filter(|_| !was_blocked) {
-            self.notify_blocked(daemon, &space, progress).await;
-        }
-        Ok(progress)
-    }
-
-    /// Tells the space's coordinator, or the user without one. A step
-    /// blocker while other work remains tells no one.
-    async fn notify_blocked(&self, daemon: &dyn Daemon, space: &Space, progress: &Progress) {
-        if !progress.blocked() {
-            return;
-        }
-        let blockers: Vec<String> = (progress.all_blockers())
-            .map(|(_, blocker)| format!("{}: {}", blocker.cause(), blocker.reason))
-            .collect();
-        let message = format!(
-            "Space {} ({}) is blocked by {}",
-            space.number,
-            space.name,
-            blockers.join("; ")
-        );
-        let kind = AlertKind::SpaceBlocked;
-        (daemon.coordination().notify_space(
-            daemon.coordination_daemon(),
-            &space.name,
-            &space.id,
-            kind,
-            message,
-        ))
-        .await;
+        self.store.read(move |db| current(db, &id)).await
     }
 
     pub async fn space_blocked(&self, id: &SpaceId) -> Result<bool> {

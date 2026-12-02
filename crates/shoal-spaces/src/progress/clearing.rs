@@ -150,13 +150,9 @@ impl Spaces {
         let id = blocked.space.clone();
         let now = UnixTime::now();
         let (removed, deleted) = (removed.clone(), deleted.clone());
-        let (cleared, follow_ups) = (self.store)
+        (self.store)
             .write(move |tx| clear(tx, &id, &found, (&removed, &deleted), now))
-            .await?;
-        if cleared.is_some() {
-            self.publications.request(&blocked.space);
-        }
-        Ok((cleared, follow_ups))
+            .await
     }
 }
 
@@ -182,8 +178,8 @@ pub(super) fn blocked_plans(db: &Connection) -> Result<Vec<Blocked>> {
     Ok(blocked)
 }
 
-/// Journals each. None unless any cleared, with the forge work the
-/// dependencies of those that cleared take.
+/// Journals each. None unless any cleared, with what follows and the forge
+/// work the dependencies of those that cleared take.
 fn clear(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -195,8 +191,10 @@ fn clear(
         return Ok((None, FollowUps::default()));
     };
     let (after, cleared) = before.clone().cleared(found, gone);
-    let (after, follow_ups) = settle(tx, id, &before, after)?;
-    if write(tx, id, &before, after, &[], now)?.is_none() {
+    let (after, dependencies) = settle(tx, id, &before, after)?;
+    let (changed, written) = write(tx, id, &before, after, &[], now)?;
+    let follow_ups = written.and(dependencies);
+    if !changed {
         return Ok((None, follow_ups));
     }
     for event in &cleared {

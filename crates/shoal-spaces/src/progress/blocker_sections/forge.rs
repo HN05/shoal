@@ -22,6 +22,7 @@ use shoal_store::Write;
 use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections};
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::progress::{dependencies::forge::worked_elsewhere, rows, stored, write};
 use crate::time::UnixTime;
 
@@ -44,7 +45,7 @@ impl Spaces {
         let (listed, numbers) = self.start_sections(item).await?;
         let sections = sections(&identity, &listed, &numbers);
         let shown = self.rewrite_body(daemon, &target, &sections).await?;
-        self.finish_sections(item, listed, shown).await
+        self.finish_sections(daemon, item, listed, shown).await
     }
 
     /// Start the write of the queued item `item`, and read the blockers of
@@ -94,18 +95,21 @@ impl Spaces {
     /// queued it again meanwhile.
     async fn finish_sections(
         &self,
+        daemon: &dyn Daemon,
         item: &str,
         listed: Vec<Listed>,
         shown: BTreeSet<String>,
     ) -> Result<()> {
         let (item, now) = (item.to_owned(), UnixTime::now());
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| {
                 let identity = item.parse::<ItemRef>()?.identity();
-                mark_listed(tx, &identity, &listed, &shown, now)?;
-                queue::written(tx, &item)
+                let follow_ups = mark_listed(tx, &identity, &listed, &shown, now)?;
+                queue::written(tx, &item)?;
+                Ok(follow_ups)
             })
-            .await
+            .await?;
+        self.follow_up(daemon, follow_ups).await
     }
 
     /// Claim the sections of the items whose identities are `items`.
@@ -183,13 +187,14 @@ fn listed_by_issue<'a>(
 
 /// Mark each blocker of `listed` whose line the section of the item whose
 /// identity is `item` now shows, as `shown` names them, as listed.
+/// Returns what follows the progress it changes.
 fn mark_listed(
     tx: &Write<'_>,
     item: &str,
     listed: &[Listed],
     shown: &BTreeSet<String>,
     now: UnixTime,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let spaces: BTreeSet<_> = (listed.iter())
         .filter(|listed| {
             let section = listed.stored.section();
@@ -201,6 +206,7 @@ fn mark_listed(
         })
         .map(|listed| listed.space.clone())
         .collect();
+    let mut follow_ups = FollowUps::default();
     for id in spaces {
         let Some((before, _)) = stored(tx, &id)? else {
             continue;
@@ -215,7 +221,8 @@ fn mark_listed(
                 *state = SectionState::Listed;
             }
         }
-        write(tx, &id, &before, after, &[], now)?;
+        let (_, written) = write(tx, &id, &before, after, &[], now)?;
+        follow_ups = follow_ups.and(written);
     }
-    Ok(())
+    Ok(follow_ups)
 }

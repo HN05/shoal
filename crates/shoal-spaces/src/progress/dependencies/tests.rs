@@ -353,7 +353,7 @@ fn a_write_that_found_the_dependency_there_leaves_it_after_its_blocker_went() ->
     assert!(removals::queued(db)?.is_empty());
     // Someone added it meanwhile, so the forge had it already.
     let outcomes = HashMap::from([(pair(42, 12), Ok(Recorded::Existing))]);
-    forge::record_written(db, &id, &outcomes, now)?;
+    let _published = forge::record_written(db, &id, &outcomes, now)?;
     assert!(removals::queued(db)?.is_empty());
     assert!(writes::orphans(db)?.is_empty());
     Ok(())

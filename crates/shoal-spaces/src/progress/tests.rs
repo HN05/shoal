@@ -1,3 +1,4 @@
+use crate::follow_ups::{FollowUp, FollowUps, Notice};
 use crate::progress::*;
 use crate::stand_in::Fixture;
 use crate::time::UnixTime;
@@ -526,4 +527,69 @@ async fn blocking_items_name_the_issues_and_prs_spaces_wait_for() {
         [(issue.clone(), spaces.clone()), (pr, spaces.clone())].into()
     );
     assert_eq!(issues, [(issue, spaces)].into());
+}
+
+/// What follows adding the blocker of PR `number` to `space`.
+async fn block(manager: &Fixture, space: &crate::model::Space, number: u32) -> FollowUps {
+    let pr = format!("https://github.com/team/app/pull/{number}");
+    let change = ProgressChange::AddBlocker {
+        blocker: shoal_protocol::progress::Blocker::Pr(pr.parse().unwrap()),
+        step: None,
+        reason: "Needs it".into(),
+        issue: None,
+    };
+    let change = (manager.spaces.looked_up(&**manager, space, change))
+        .await
+        .unwrap();
+    let id = space.id.clone();
+    (manager.store)
+        .write(move |tx| save(tx, &id, change, UnixTime::EPOCH))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_change_publishes_the_progress_and_becoming_blocked_tells_the_coordinator() {
+    let manager = Fixture::new().await;
+    let [workspace] = workspaces(&manager, &manager.root, ["blocked"]).await;
+    let space = (manager.spaces.space(&SpaceSelector::id(&workspace.id)))
+        .await
+        .unwrap();
+    let blocked = block(&manager, &space, 1).await;
+    let still_blocked = block(&manager, &space, 2).await;
+
+    let notice = Notice {
+        name: space.name.clone(),
+        id: space.id.clone(),
+        kind: crate::notifications::AlertKind::SpaceBlocked,
+        message: format!(
+            "Space {} (blocked) is blocked by PR https://github.com/team/app/pull/1: Needs it",
+            space.number
+        ),
+    };
+    let published = || FollowUps::call(FollowUp::PublishProgress(space.id.clone()));
+    assert_eq!(blocked, published().then(FollowUp::Notify(notice)));
+    assert_eq!(still_blocked, published());
+}
+
+#[tokio::test]
+async fn a_status_line_publishes_the_progress_only_when_it_changes() {
+    let manager = Fixture::new().await;
+    let [workspace] = workspaces(&manager, &manager.root, ["status"]).await;
+    let id = workspace.id.clone();
+
+    let recorded = (manager.store)
+        .write(move |tx| {
+            let now = UnixTime::EPOCH;
+            let none = record_status(tx, &id, None, now)?;
+            let changed = record_status(tx, &id, Some("Fixing"), now)?;
+            let repeated = record_status(tx, &id, Some("Fixing"), now)?;
+            Ok([none, changed, repeated])
+        })
+        .await
+        .unwrap();
+
+    let published = FollowUps::call(FollowUp::PublishProgress(workspace.id.clone()));
+    let unchanged = || (false, FollowUps::default());
+    assert_eq!(recorded, [unchanged(), (true, published), unchanged()]);
 }

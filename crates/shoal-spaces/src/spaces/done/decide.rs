@@ -91,10 +91,6 @@ pub(super) fn done(
         true => FollowUps::default(),
         false => FollowUps::call(FollowUp::StopDemos(id.clone())),
     };
-    let progress = match recorded.progressed {
-        true => FollowUps::call(FollowUp::PublishProgress(id.clone())),
-        false => FollowUps::default(),
-    };
     let notice = Notice {
         name: space.name.clone(),
         id: id.clone(),
@@ -106,7 +102,6 @@ pub(super) fn done(
             id.clone(),
             Followed::Closed(CloseCause::Completion),
         ))
-        .and(progress)
         .then(FollowUp::ForgetLastSessions(id.clone()))
         .then(FollowUp::CancelStoppedRestores(id.clone()))
         .then(FollowUp::Notify(notice)))

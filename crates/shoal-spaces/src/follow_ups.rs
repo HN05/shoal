@@ -1,6 +1,8 @@
 //! What follows a committed change of the spaces' records, as values the
 //! change's writer returns and [`Spaces::follow_up`] runs after the commit.
 //! See `docs/design/daemon.md#transactions`.
+use std::collections::VecDeque;
+
 use anyhow::{Context, Result};
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
@@ -9,7 +11,7 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use crate::{Spaces, daemon::Daemon, notifications::AlertKind, opened_elsewhere::Followed};
 
 /// The follow-ups of one or more changes, run in the order they were added,
-/// then the wakes.
+/// then the wakes. A call added twice runs once.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
@@ -28,8 +30,6 @@ pub enum FollowUp {
     TellOtherMachines(SpaceId, Followed),
     /// Publish the space's progress to its draft PRs.
     PublishProgress(SpaceId),
-    /// Write the blocker sections queued in the store.
-    PublishSections,
     /// Write the dependencies the space's blockers wait for.
     WriteDependencies(SpaceId),
     /// Remove the queued dependencies from the forge.
@@ -62,39 +62,53 @@ impl FollowUps {
     }
 
     pub fn then(mut self, call: FollowUp) -> Self {
-        self.calls.push(call);
+        if !self.calls.contains(&call) {
+            self.calls.push(call);
+        }
         self
     }
 
     /// `self`'s calls, then `later`'s.
-    pub fn and(mut self, later: Self) -> Self {
-        self.wakes = self.wakes | later.wakes;
-        self.calls.extend(later.calls);
-        self
+    pub fn and(self, later: Self) -> Self {
+        let Self { wakes, calls } = later;
+        let joined = Self {
+            wakes: self.wakes | wakes,
+            ..self
+        };
+        calls.into_iter().fold(joined, Self::then)
     }
 }
 
 impl Spaces {
-    /// Runs `follow_ups` after the commit of the change that returned them.
-    /// A failed call is logged, and the change it follows stands. The
-    /// first failure of a call whose caller reports it, a demo stop, is
-    /// returned once every call has run.
+    /// Runs `follow_ups` after the commit of the change that returned them,
+    /// then those that the changes the calls make cause in turn. A failed
+    /// call is logged, and the change it follows stands. The first failure
+    /// of a call whose caller reports it, a demo stop, is returned once
+    /// every call has run.
     pub async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) -> Result<()> {
+        let FollowUps { mut wakes, calls } = follow_ups;
+        let mut calls = VecDeque::from(calls);
         let mut failed = Ok(());
-        for call in follow_ups.calls {
-            let called = self.call(daemon, call).await;
-            failed = failed.and(called);
+        while let Some(call) = calls.pop_front() {
+            match self.call(daemon, call).await {
+                Ok(caused) => {
+                    wakes = wakes | caused.wakes;
+                    calls.extend(caused.calls);
+                }
+                Err(error) => failed = failed.and(Err(error)),
+            }
         }
-        self.signals.wake(follow_ups.wakes);
+        self.signals.wake(wakes);
         failed
     }
 
-    async fn call(&self, daemon: &dyn Daemon, call: FollowUp) -> Result<()> {
+    /// Returns what the changes the call made cause.
+    async fn call(&self, daemon: &dyn Daemon, call: FollowUp) -> Result<FollowUps> {
         match call {
             FollowUp::StopDemos(id) => {
                 let selector = SpaceSelector::id(&id);
                 let stopped = daemon.demos().stop_demos(&selector, None).await;
-                return stopped.context("its demos did not stop; `shoal demo stop` stops them");
+                stopped.context("its demos did not stop; `shoal demo stop` stops them")?;
             }
             FollowUp::Coordination(follow_ups) => {
                 let coordination = daemon.coordination();
@@ -104,12 +118,13 @@ impl Spaces {
                 self.tell_other_machines(daemon, &id, followed).await;
             }
             FollowUp::PublishProgress(id) => self.publications.request(&id),
-            FollowUp::PublishSections => self.publications.request_sections(),
             // What the forge refused waits for the next blocker check.
             FollowUp::WriteDependencies(id) => {
-                if let Err(error) = self.write_dependencies(daemon, &id).await {
+                let (recorded, written) = self.write_dependencies(daemon, &id).await;
+                if let Err(error) = written {
                     crate::log!("blocker dependencies of {id} unwritten: {error:#}");
                 }
+                return Ok(recorded);
             }
             FollowUp::RemoveDependencies => {
                 if let Err(error) = self.remove_dependencies(daemon).await {
@@ -134,6 +149,6 @@ impl Spaces {
                 .await;
             }
         }
-        Ok(())
+        Ok(FollowUps::default())
     }
 }

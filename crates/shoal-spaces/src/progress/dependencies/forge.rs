@@ -24,6 +24,7 @@ use super::removals::{self, Start};
 use super::{Outcome, Pair, writes};
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::progress::{Plan, clearing::blocked_plans, stored, write};
 use crate::scope::Caller;
 use crate::time::UnixTime;
@@ -52,23 +53,43 @@ impl Spaces {
         let waiting = (blocked.into_iter()).filter(|blocked| {
             (blocked.plan.dependencies()).any(|(_, state)| state == DependencyState::Writing)
         });
-        let mut failure = None;
+        let (mut follow_ups, mut failure) = (FollowUps::default(), None);
         for blocked in waiting {
-            if let Err(error) = self.write_dependencies(daemon, &blocked.space).await {
+            let (recorded, written) = self.write_dependencies(daemon, &blocked.space).await;
+            follow_ups = follow_ups.and(recorded);
+            if let Err(error) = written {
                 failure.get_or_insert(error);
             }
         }
+        let followed = self.follow_up(daemon, follow_ups).await;
         let removed = self.remove_dependencies(daemon).await;
-        failure.map_or(removed, Err)
+        failure.map_or(followed.and(removed), Err)
     }
 
     /// Write each dependency that a blocker of the space `id` waits for,
     /// and record what the forge said. A dependency the forge failed to
-    /// answer for keeps waiting, for the next blocker check.
-    pub(crate) async fn write_dependencies(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+    /// answer for keeps waiting, for the next blocker check. Returns what
+    /// follows the record, which stands whatever failed.
+    pub(crate) async fn write_dependencies(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> (FollowUps, Result<()>) {
+        match self.write_waiting(daemon, id).await {
+            Ok((follow_ups, failure)) => (follow_ups, failure.map_or(Ok(()), Err)),
+            Err(error) => (FollowUps::default(), Err(error)),
+        }
+    }
+
+    /// Fails when the record fails; returns the forge's first failure.
+    async fn write_waiting(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<(FollowUps, Option<anyhow::Error>)> {
         let waiting = self.waiting_dependencies(id).await?;
         let Some(_claim) = self.claim_issues(&waiting).await? else {
-            return Ok(());
+            return Ok((FollowUps::default(), None));
         };
         // A blocker added while the claim waited, for an issue it does not
         // cover, is its own write's to follow up.
@@ -90,18 +111,14 @@ impl Spaces {
                 }
             }
         }
-        if !outcomes.is_empty() {
-            let (id, now) = (id.clone(), UnixTime::now());
-            let changed = (self.store)
-                .write(move |tx| {
-                    record_written(tx, &id, &outcomes, now).map(|changed| (id, changed))
-                })
-                .await?;
-            if let (id, true) = changed {
-                self.publications.request(&id);
-            }
+        if outcomes.is_empty() {
+            return Ok((FollowUps::default(), failure));
         }
-        failure.map_or(Ok(()), Err)
+        let (id, now) = (id.clone(), UnixTime::now());
+        let follow_ups = (self.store)
+            .write(move |tx| record_written(tx, &id, &outcomes, now))
+            .await?;
+        Ok((follow_ups, failure))
     }
 
     /// The dependencies blockers of the space `id` wait for.
@@ -342,10 +359,11 @@ pub(super) fn record_written(
     id: &SpaceId,
     outcomes: &HashMap<Pair, Outcome>,
     now: UnixTime,
-) -> Result<bool> {
+) -> Result<FollowUps> {
     writes::forget(tx, outcomes.keys())?;
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let (after, orphans) = before.clone().written(outcomes);
     removals::queue(tx, &orphans)?;
-    Ok(write(tx, id, &before, after, &[], now)?.is_some())
+    let (_, follow_ups) = write(tx, id, &before, after, &[], now)?;
+    Ok(follow_ups)
 }

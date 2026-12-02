@@ -83,7 +83,7 @@ fn done_that_keeps_demos_leaves_them_running() {
 }
 
 #[test]
-fn done_that_changed_progress_publishes_it() {
+fn done_that_only_changed_progress_is_recorded() {
     let recorded = Recorded {
         progressed: true,
         ..Recorded::default()
@@ -95,16 +95,8 @@ fn done_that_changed_progress_publishes_it() {
 
     let follow_ups = done(&space(), &finished(), recorded, request).unwrap();
 
-    let id = space().id;
-    let expected = FollowUps::default()
-        .then(FollowUp::TellOtherMachines(
-            id.clone(),
-            Followed::Closed(CloseCause::Completion),
-        ))
-        .then(FollowUp::PublishProgress(id.clone()))
-        .then(FollowUp::ForgetLastSessions(id.clone()))
-        .then(FollowUp::CancelStoppedRestores(id))
-        .then(notice("finished; no cleanup requested"));
+    let expected =
+        after_written(FollowUps::default()).then(notice("finished; no cleanup requested"));
     assert_eq!(follow_ups, expected);
 }
 
