@@ -12,7 +12,12 @@ workspace = true
 
 [features]
 # Fixtures for the tests of crates over the store.
-test-support = ["shoal-core/test-support", "shoal-protocol/test-support", "rusqlite/hooks"]
+test-support = [
+    "shoal-core/test-support",
+    "shoal-protocol/test-support",
+    "rusqlite/hooks",
+    "rusqlite/trace",
+]
 
 [dependencies]
 anyhow.workspace = true
@@ -31,6 +36,8 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 zstd.workspace = true
 
 [dev-dependencies]
+# The store's own tests build `test_support`, which counts statements.
+rusqlite = { workspace = true, features = ["trace"] }
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }

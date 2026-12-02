@@ -1,13 +1,15 @@
 //! The walks of the tree of spaces in `space_parents`, and the reads of it
 //! that more than one subsystem shares. Every subsystem that follows the
 //! tree builds its queries on these walks.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{RefWorktree, SpaceRef};
 use shoal_protocol::state::SpaceOperationKind;
+
+use crate::among::Among;
 
 /// The workspaces whose agent the daemon tracks. An agent counts whether it
 /// reports turn states from hooks or not, as custom and Happy agents do not.
@@ -81,6 +83,20 @@ pub fn parent_links() -> String {
 /// space 0, as [`parent_links`] says.
 pub fn up(climb: &str) -> String {
     walk_up(&parent_links(), climb)
+}
+
+/// [`up`] from each of the spaces an [`Among`] binds as `?1`: a recursive
+/// query `up(space, id, depth)` of each `space` at depth 0 and the spaces
+/// above it.
+pub fn up_from_each() -> String {
+    format!(
+        "WITH RECURSIVE up(space, id, depth) AS (
+            SELECT value, value, 0 FROM json_each(?1)
+            UNION ALL SELECT up.space, link.parent_id, up.depth + 1 FROM up
+                JOIN {} AS link ON link.space_id=up.id
+        )",
+        parent_links()
+    )
 }
 
 /// The walk up of a party: [`up`], going on to space 0, which ends every
@@ -266,15 +282,28 @@ pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
 
 /// The spaces above the space `id`, nearest first.
 pub fn ancestors(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-    Ok(db
-        .prepare(&format!(
-            "{} SELECT {SPACE_REF_COLUMNS} FROM up
-                JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE depth > 0 ORDER BY depth",
-            up("true")
-        ))?
-        .query_map([id], space_ref)?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut ancestors = ancestors_among(db, &Among::new([id]))?;
+    Ok(ancestors.remove(id).unwrap_or_default())
+}
+
+/// The spaces above each space `among` covers, nearest first, as
+/// [`ancestors`] lists them; none for a space without any.
+pub fn ancestors_among(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Vec<SpaceRef>>> {
+    let mut statement = db.prepare_cached(&format!(
+        "{} SELECT {SPACE_REF_COLUMNS}, up.space FROM up
+            JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
+            WHERE depth > 0 ORDER BY up.space, depth",
+        up_from_each()
+    ))?;
+    let rows = statement.query_map([among], |row| {
+        Ok((row.get::<_, SpaceId>(4)?, space_ref(row)?))
+    })?;
+    let mut ancestors: HashMap<SpaceId, Vec<SpaceRef>> = HashMap::new();
+    for row in rows {
+        let (space, ancestor) = row?;
+        ancestors.entry(space).or_default().push(ancestor);
+    }
+    Ok(ancestors)
 }
 
 #[cfg(test)]

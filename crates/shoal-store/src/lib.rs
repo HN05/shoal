@@ -1,6 +1,7 @@
 //! The daemon's SQLite store, its schema and migrations, and the record
 //! functions every subsystem shares.
 pub mod agent_handoffs;
+pub mod among;
 pub mod applied_reports;
 mod executions;
 mod guards;
@@ -30,8 +31,8 @@ mod write;
 
 pub use executions::{
     AgentExecution, EXECUTION_COLUMNS, ExecutionRecord, StoredExecution, agent_executions,
-    agent_wrappers, all_executions, execution, execution_spaces, executions, find_execution,
-    record as execution_record,
+    agent_wrappers, all_executions, execution, execution_spaces, executions, executions_among,
+    find_execution, record as execution_record,
 };
 pub use guards::{
     ensure_no_pending_move, ensure_no_pending_rename, ensure_path_unrecorded,

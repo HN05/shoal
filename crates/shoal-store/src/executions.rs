@@ -184,6 +184,18 @@ pub fn agent_executions(db: &Connection) -> Result<HashMap<SpaceId, AgentExecuti
     Ok(agents)
 }
 
+/// The executions of the spaces `among` covers.
+pub fn executions_among(db: &Connection, among: &crate::among::Among) -> Result<Vec<Execution>> {
+    let sql = format!(
+        "SELECT {EXECUTION_COLUMNS} FROM executions WHERE {}",
+        crate::among::Among::condition("space_id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], execution)?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 pub fn all_executions(db: &Connection) -> Result<Vec<Execution>> {
     Ok(db
         .prepare(&format!("SELECT {EXECUTION_COLUMNS} FROM executions"))?

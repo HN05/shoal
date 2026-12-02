@@ -1,6 +1,10 @@
 //! A database with many owners, where a query of one owner's rows shows
 //! whether it reads only that owner's or every owner's.
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use anyhow::Result;
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use rusqlite::{Connection, StatementStatus};
 
 use crate::Schema;
@@ -112,4 +116,18 @@ pub fn check_query_growth(
         }
     }
     Ok(())
+}
+
+/// How many statements `read` runs on `db`, with what it returns.
+pub fn statements_run<T>(db: &mut Connection, read: impl FnOnce(&Connection) -> T) -> (T, usize) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let counter = count.clone();
+    let tracer = move |_: TraceEvent<'_>| {
+        counter.fetch_add(1, Ordering::Relaxed);
+    };
+    let statements = TraceEventCodes::SQLITE_TRACE_STMT;
+    db.trace_v2(statements, Some(tracer)).unwrap();
+    let read = read(db);
+    db.trace_v2(statements, None::<fn(TraceEvent<'_>)>).unwrap();
+    (read, count.load(Ordering::Relaxed))
 }

@@ -62,3 +62,22 @@ fn a_space_this_machine_no_longer_has_reaches_space_0() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn each_space_s_ancestors_come_nearest_first() -> Result<()> {
+    let db = migrated()?;
+    let (parent, child) = child_below_parent(&db)?;
+    let grandchild = SpaceId::from("grandchild");
+    seeds::bare_space(&db, &grandchild)?;
+    seeds::parent(&db, &grandchild, &child)?;
+    let ancestors = ancestors_among(&db, &Among::new([&grandchild, &child, &parent]))?;
+    let ids = |space: &SpaceId| -> Vec<SpaceId> {
+        (ancestors.get(space).into_iter().flatten())
+            .map(|ancestor| ancestor.id.clone())
+            .collect()
+    };
+    assert_eq!(ids(&grandchild), [child.clone(), parent.clone()]);
+    assert_eq!(ids(&child), std::slice::from_ref(&parent));
+    assert_eq!(ids(&parent), Vec::<SpaceId>::new());
+    Ok(())
+}
