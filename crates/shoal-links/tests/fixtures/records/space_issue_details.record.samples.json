@@ -1,0 +1,20 @@
+[
+  {
+    "assignee": "octocat",
+    "error": "the forge refused the issue",
+    "linked_by": "agent",
+    "title": "Fix the login"
+  },
+  {
+    "assignee": null,
+    "error": null,
+    "linked_by": "user",
+    "title": null
+  },
+  {
+    "assignee": null,
+    "error": null,
+    "linked_by": null,
+    "title": null
+  }
+]

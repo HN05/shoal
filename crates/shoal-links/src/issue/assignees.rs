@@ -1,7 +1,9 @@
 //! The user's own login among the assignees of the issues spaces link as
 //! assigned, under `[issue] assign`.
+use std::collections::HashSet;
+
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     claims::{Claim, ClaimKind, Wanted},
@@ -13,6 +15,7 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::model::{Actor, IssueAssignee};
 use shoal_store::Write;
 
+use super::{decide, details};
 use crate::Links;
 
 /// The login a space stood for among an issue's assignees, until it
@@ -163,10 +166,9 @@ pub fn record_assignee(
             rusqlite::params![url, login],
         )?;
     }
-    let linked = db.execute(
-        "UPDATE space_issue SET assignee=?3 WHERE space_id=?1 AND url=?2",
-        rusqlite::params![id, url, login],
-    )? == 1;
+    let linked = details::amend(db, id, url, |details| {
+        details.assignee = Some(login.to_owned());
+    })?;
     Ok((!linked).then(|| Dropped {
         url: url.to_owned(),
         login: login.to_owned(),
@@ -176,13 +178,9 @@ pub fn record_assignee(
 /// The logins the space `id` stands for among the assignees of the issues
 /// `urls` it links as assigned, which it is about to drop.
 pub fn dropped(db: &Connection, id: &SpaceId, urls: &[ItemRef]) -> Result<Vec<Dropped>> {
-    let mut statement = db.prepare(
-        "SELECT assignee FROM space_issue WHERE space_id=?1 AND url=?2 AND assignee IS NOT NULL",
-    )?;
     let mut dropped = Vec::new();
     for url in urls {
-        let login: Option<String> =
-            (statement.query_row(rusqlite::params![id, url.url()], |row| row.get(0))).optional()?;
+        let login = details::get(db, id, url.url())?.and_then(|details| details.assignee);
         dropped.extend(login.map(|login| Dropped {
             url: url.url().to_owned(),
             login,
@@ -198,12 +196,13 @@ pub fn claim(db: &Write<'_>, id: &SpaceId, assignees: &[IssueAssignee]) -> Resul
     let added =
         (assignees.iter()).filter(|assignee| assignee.added && assignee.account == Actor::User);
     for assignee in added {
-        db.execute(
-            "INSERT OR IGNORE INTO issue_assignments(url,login)
-             SELECT url,assignee FROM space_issue
-             WHERE space_id=?1 AND url=?2 AND assignee IS NOT NULL",
-            rusqlite::params![id, assignee.url.url()],
-        )?;
+        let url = assignee.url.url();
+        if let Some(login) = details::get(db, id, url)?.and_then(|details| details.assignee) {
+            db.execute(
+                "INSERT OR IGNORE INTO issue_assignments(url,login) VALUES (?1,?2)",
+                rusqlite::params![url, login],
+            )?;
+        }
     }
     Ok(())
 }
@@ -213,31 +212,39 @@ pub fn claim(db: &Write<'_>, id: &SpaceId, assignees: &[IssueAssignee]) -> Resul
 /// here, and the agent account stays on the issues no other space here
 /// links.
 pub fn hand_over(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE space_issue SET linked_by=NULL WHERE space_id=?1",
-        [id],
-    )?;
     let issues = crate::linked::assigned_urls(db, id)?;
+    for url in &issues {
+        details::amend(db, id, url.url(), |details| details.linked_by = None)?;
+    }
     super::agents::hand_over_agent(db, &issues)?;
     for Dropped { url, login } in dropped(db, id, &issues)? {
-        db.execute(
-            "UPDATE space_issue SET assignee=NULL WHERE space_id=?1 AND url=?2",
-            rusqlite::params![id, url],
-        )?;
+        details::amend(db, id, &url, |details| details.assignee = None)?;
         take_assignment(db, &url, &login)?;
     }
     Ok(())
 }
 
+/// The user's logins Shoal assigned to the issues `urls`, each with its
+/// issue's URL and in lower case.
+pub fn shoal_assignments(
+    db: &Connection,
+    urls: &[&ItemRef],
+) -> rusqlite::Result<HashSet<(String, String)>> {
+    let mut statement = db.prepare_cached("SELECT login FROM issue_assignments WHERE url=?1")?;
+    let mut added = HashSet::new();
+    for url in urls {
+        let logins = statement.query_map([url.url()], |row| row.get::<_, String>(0))?;
+        for login in logins {
+            added.insert((url.url().to_owned(), login?.to_lowercase()));
+        }
+    }
+    Ok(added)
+}
+
 /// Forget Shoal's assignment of `login` to the issue `url` once no space
 /// links the issue for that login, returning whether Shoal had made it.
 pub fn take_assignment(db: &Write<'_>, url: &str, login: &str) -> Result<bool> {
-    let linked: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM space_issue WHERE url=?1 AND assignee=?2 COLLATE NOCASE)",
-        rusqlite::params![url, login],
-        |row| row.get(0),
-    )?;
-    if linked {
+    if decide::stands_for(&details::of_issue(db, url)?, login) {
         return Ok(false);
     }
     let taken = db.execute(

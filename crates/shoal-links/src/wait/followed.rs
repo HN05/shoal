@@ -62,13 +62,10 @@ pub fn shown_items(
 
 /// Every run the workspace links, oldest first.
 fn linked_runs(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    Ok(db
-        .prepare(
-            "SELECT url FROM space_items WHERE space_id=?1 AND kind=?2
-             ORDER BY created_at, rowid",
-        )?
-        .query_map(params![id, LinkKind::Ci], |row| row.get::<_, ItemRef>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+    let items = crate::records::items::of_space(db, id)?.into_iter();
+    Ok((items.filter(|item| item.kind == LinkKind::Ci))
+        .map(|item| item.url)
+        .collect())
 }
 
 /// Whether the workspace watches a PR that no poll has seen merged or

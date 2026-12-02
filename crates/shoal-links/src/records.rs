@@ -7,10 +7,13 @@ use shoal_forge_types::items::{
     reference::ItemRef,
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::Relation;
+use shoal_protocol::{model::Relation, time::UnixTime};
 use shoal_store::Write;
 
 use crate::Links;
+pub use items::{Recorded, retitle};
+
+pub mod items;
 
 /// Refuse to record another relation of an item the space assigns.
 fn ensure_unassigned(db: &Connection, id: &SpaceId, kind: LinkKind, url: &str) -> Result<()> {
@@ -56,18 +59,7 @@ pub(crate) fn insert_recorded(
     title: Option<&str>,
 ) -> Result<()> {
     drop_recorded(db, id, url, Some(relation))?;
-    let added = db.execute(
-        "INSERT INTO space_items(space_id,relation,kind,url,title)
-         VALUES (?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
-        rusqlite::params![id, relation, kind, url, title],
-    )?;
-    if added == 0 {
-        db.execute(
-            "UPDATE space_items SET title=COALESCE(?4,title)
-             WHERE space_id=?1 AND relation=?2 AND url=?3",
-            rusqlite::params![id, relation, url, title],
-        )?;
-    } else {
+    if items::record(db, id, (relation, kind, url), title, UnixTime::now())? {
         events::record_link(db, id, EventKind::Linked, relation, kind, url)?;
     }
     Ok(())

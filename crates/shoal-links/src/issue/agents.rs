@@ -1,7 +1,7 @@
 //! The agent account among the assignees of the issues spaces link as
 //! assigned. `docs/design/forge.md` says when it joins and leaves.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     log,
@@ -16,6 +16,7 @@ use shoal_protocol::{
 };
 use shoal_store::Write;
 
+use super::{decide, details};
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 
 /// A space that links an issue as assigned, and who assigned it there.
@@ -240,22 +241,17 @@ fn unsettled(url: &ItemRef, error: &anyhow::Error) -> String {
 /// The issues the space `id` links as assigned whose agent account it
 /// settles here: all but those it handed to the machine it moved to.
 pub fn settled_here(db: &Connection, id: &SpaceId) -> Result<Vec<ItemRef>> {
-    Ok(db
-        .prepare(
-            "SELECT url FROM space_issue WHERE space_id=?1 AND linked_by IS NOT NULL
-             ORDER BY rowid",
-        )?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok(decide::worked(details::of_space(db, id)?))
 }
 
 /// Record that an agent of the space `id` ended: the issues an agent assigned
 /// it count as worked only while it has an agent again.
 pub fn agent_ended(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE space_issue SET linked_by=?2 WHERE space_id=?1 AND linked_by=?3",
-        params![id, Actor::User, Actor::Agent],
-    )?;
+    for url in decide::agents_assigned(details::of_space(db, id)?) {
+        details::amend(db, id, url.url(), |details| {
+            details.linked_by = Some(Actor::User);
+        })?;
+    }
     Ok(())
 }
 
@@ -287,26 +283,14 @@ pub fn forget_agent_assigned(db: &Write<'_>, url: &str) -> Result<()> {
 /// another machine links, to that machine, where no space here settles it.
 pub fn hand_over_agent(db: &Write<'_>, issues: &[ItemRef]) -> Result<()> {
     for url in issues {
-        db.execute(
-            "DELETE FROM agent_assigned_issues WHERE url=?1 AND NOT EXISTS(
-                SELECT 1 FROM space_issue WHERE url=?1 AND linked_by IS NOT NULL)",
-            [url.url()],
-        )?;
+        if linkers(db, url.url())?.is_empty() {
+            forget_agent_assigned(db, url.url())?;
+        }
     }
     Ok(())
 }
 
 /// The spaces here that link the issue `url` as assigned.
 pub fn linkers(db: &Connection, url: &str) -> Result<Vec<Linker>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id,linked_by FROM space_issue WHERE url=?1 AND linked_by IS NOT NULL",
-        )?
-        .query_map([url], |row| {
-            Ok(Linker {
-                id: row.get(0)?,
-                assigner: row.get(1)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok(decide::linkers(details::of_issue(db, url)?))
 }

@@ -261,28 +261,6 @@ CREATE TABLE "space_parents" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_issue" (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    error TEXT,
-    title TEXT, assignee TEXT, linked_by TEXT,
-    PRIMARY KEY(space_id,url),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "space_items" (
-    space_id TEXT NOT NULL,
-    relation TEXT NOT NULL CHECK(relation IN ('opened','related')),
-    kind TEXT NOT NULL CHECK(kind IN ('issue','pr','ci')),
-    url TEXT NOT NULL,
-    title TEXT,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    PRIMARY KEY(space_id,relation,url),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_completion" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -579,6 +557,24 @@ CREATE TABLE threads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     space_number INTEGER,
     number INTEGER NOT NULL
+);
+
+CREATE TABLE space_issue (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE space_items (
+    space_id TEXT NOT NULL,
+    relation TEXT NOT NULL CHECK(relation IN ('opened','related')),
+    kind TEXT NOT NULL CHECK(kind IN ('issue','pr','ci')),
+    url TEXT NOT NULL,
+    PRIMARY KEY(space_id,relation,url),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;

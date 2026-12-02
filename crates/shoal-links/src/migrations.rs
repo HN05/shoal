@@ -9,7 +9,7 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "links",
     package: "crates/shoal-links",
-    version: 2,
+    version: 3,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -27,6 +27,11 @@ const MIGRATIONS: &[Migration] = &[
     (
         2,
         include_str!("migrations/0002_merge_and_title_records.sql"),
+        None,
+    ),
+    (
+        3,
+        include_str!("migrations/0003_space_link_details.sql"),
         None,
     ),
 ];

@@ -4,6 +4,9 @@ use crate::daemon::scope::Caller;
 use crate::git;
 use crate::model::EventCause;
 use crate::model::RemovedSpace;
+use shoal_forge_types::items::link::LinkKind;
+use shoal_protocol::model::Relation;
+use shoal_protocol::time::UnixTime;
 use shoal_refs::BranchName;
 use std::fs;
 
@@ -219,16 +222,32 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO space_issue(space_id,url,title) VALUES (?1,'https://github.com/acme/repo/issues/1','Fix it')",
-                [&id],
+            use shoal_links::issue::details::{self, Details};
+            let issue = "https://github.com/acme/repo/issues/1";
+            details::link(db, &id, issue)?;
+            let title = Some("Fix it".to_owned());
+            details::keep(
+                db,
+                &id,
+                issue,
+                Details {
+                    title,
+                    ..Details::default()
+                },
             )?;
-            db.execute(
-                "INSERT INTO space_items(space_id,relation,kind,url,title) VALUES
-                    (?1,'opened','issue','https://github.com/acme/repo/issues/2','Follow-up'),
-                    (?1,'related','pr','https://github.com/acme/repo/pull/3',NULL)",
-                [&id],
-            )?;
+            let now = UnixTime::now();
+            let opened = (
+                Relation::Opened,
+                LinkKind::Issue,
+                "https://github.com/acme/repo/issues/2",
+            );
+            shoal_links::records::items::record(db, &id, opened, Some("Follow-up"), now)?;
+            let related = (
+                Relation::Related,
+                LinkKind::Pr,
+                "https://github.com/acme/repo/pull/3",
+            );
+            shoal_links::records::items::record(db, &id, related, None, now)?;
             Ok(())
         })
         .await

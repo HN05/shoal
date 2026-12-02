@@ -2,6 +2,8 @@
 pub mod agent_settles;
 pub mod agents;
 pub mod assignees;
+pub(crate) mod decide;
+pub mod details;
 mod elsewhere;
 mod overlaps;
 pub mod workers;
@@ -29,6 +31,7 @@ use shoal_protocol::{
 
 use crate::{Links, daemon::Daemon, space::LinkSpace};
 use assignees::Dropped;
+use details::Details;
 use elsewhere::Elsewhere;
 use workers::Claimant;
 
@@ -313,15 +316,13 @@ impl Links {
         assignment: &Assignment,
         new: bool,
     ) -> Result<bool> {
-        let (title, assigner) = (assignment.title.as_deref(), assignment.assigner);
-        let assignee: Option<String> = db.query_row(
-            "INSERT INTO space_issue(space_id,url,title,linked_by) VALUES (?1,?2,?3,?4)
-             ON CONFLICT(space_id,url) DO UPDATE SET title=COALESCE(excluded.title,title),
-                linked_by=CASE WHEN excluded.linked_by=?5 THEN ?5 ELSE linked_by END
-             RETURNING assignee",
-            rusqlite::params![id, url, title, assigner, Actor::Agent],
-            |row| row.get(0),
-        )?;
+        let (title, assigner) = (assignment.title.clone(), assignment.assigner);
+        let recorded = match details::link(db, id, url)? {
+            true => Details::assigned(title, assigner),
+            false => (details::get(db, id, url)?.unwrap_or_default()).reassigned(title, assigner),
+        };
+        let assignee = recorded.assignee.clone();
+        details::keep(db, id, url, recorded)?;
         if new {
             self.drop_recorded_for_assignment(db, id, url)?;
             events::record_link(
@@ -357,10 +358,7 @@ impl Links {
         self.forget_assigned(db, id, ItemKind::Issue, &removed)?;
         let dropped = assignees::dropped(db, id, &removed)?;
         for url in &removed {
-            db.execute(
-                "DELETE FROM space_issue WHERE space_id=?1 AND url=?2",
-                rusqlite::params![id, url.url()],
-            )?;
+            details::unlink(db, id, url.url())?;
         }
         Ok((removed, dropped))
     }

@@ -13,9 +13,12 @@ use crate::{
     },
     removal::{InspectionPolicy, UnsavedWork},
 };
+use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::model::Relation;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::time::UnixTime;
 
 #[tokio::test]
 async fn workspace_processes_reach_their_subtree_and_split_within_it() {
@@ -437,11 +440,11 @@ async fn scoped_lookups_find_items_and_leases_in_the_subtree() {
         manager
             .store
             .write(move |db| {
-                db.execute(
-                    "INSERT INTO space_items(space_id,relation,kind,url)
-                     VALUES (?1,'related','issue',?2),(?1,'related','ci',?3)",
-                    [id.as_str(), issue, run],
-                )?;
+                let now = UnixTime::now();
+                for (kind, url) in [(LinkKind::Issue, issue), (LinkKind::Ci, run)] {
+                    let related = (Relation::Related, kind, url);
+                    shoal_links::records::items::record(db, &id, related, None, now)?;
+                }
                 Ok(())
             })
             .await

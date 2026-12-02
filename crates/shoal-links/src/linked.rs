@@ -1,13 +1,15 @@
 //! The items linked to a space, as lists and its status show them.
 use std::collections::HashSet;
 
-use rusqlite::{Connection, Row};
+use rusqlite::Connection;
 use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use shoal_forge_types::items::reference::ItemRef;
-use shoal_protocol::model::{Actor, IssueAssignee, LinkedItem, Relation, SpaceLinks};
+use shoal_protocol::model::{IssueAssignee, LinkedItem, Relation, SpaceLinks};
+
+use crate::issue::details::{self, Linked};
 
 /// The space's links, as lists show them. An unreadable PR registration
 /// lists no PRs.
@@ -38,21 +40,10 @@ pub fn space_links(db: &Connection, space_id: &SpaceId) -> rusqlite::Result<Spac
 /// order the issues were assigned: the user's login it stands for, and the
 /// agent account for each issue an agent assigned it.
 pub fn assignees_of(db: &Connection, id: &SpaceId) -> rusqlite::Result<Vec<IssueAssignee>> {
-    db.prepare_cached(
-        "SELECT url,?2,EXISTS(SELECT 1 FROM issue_assignments a
-             WHERE a.url=s.url AND a.login=s.assignee), rowid
-         FROM space_issue s WHERE space_id=?1 AND assignee IS NOT NULL
-         UNION ALL SELECT url,linked_by,0,rowid FROM space_issue
-         WHERE space_id=?1 AND linked_by=?3 ORDER BY 4",
-    )?
-    .query_map(rusqlite::params![id, Actor::User, Actor::Agent], |row| {
-        Ok(IssueAssignee {
-            url: row.get(0)?,
-            account: row.get(1)?,
-            added: row.get(2)?,
-        })
-    })?
-    .collect()
+    let linked = details::of_space(db, id)?;
+    let urls: Vec<_> = linked.iter().map(|linked| &linked.key).collect();
+    let added = crate::issue::assignees::shoal_assignments(db, &urls)?;
+    Ok(crate::issue::decide::assignees(linked, &added))
 }
 
 /// An issue assigned to a space, as its row records it.
@@ -67,15 +58,13 @@ pub fn assigned_issues(
     db: &Connection,
     space_id: &SpaceId,
 ) -> rusqlite::Result<Vec<AssignedIssue>> {
-    db.prepare_cached("SELECT url,title,error FROM space_issue WHERE space_id=?1 ORDER BY rowid")?
-        .query_map([space_id], |row| {
-            Ok(AssignedIssue {
-                url: row.get(0)?,
-                title: row.get(1)?,
-                error: row.get(2)?,
-            })
-        })?
-        .collect()
+    Ok((details::of_space(db, space_id)?.into_iter())
+        .map(|Linked { key, details }| AssignedIssue {
+            url: key,
+            title: details.title,
+            error: details.error,
+        })
+        .collect())
 }
 
 /// The workspace's items with a recorded relation, oldest first.
@@ -84,39 +73,23 @@ pub fn recorded_items(
     workspace_id: &SpaceId,
     relation: Relation,
 ) -> rusqlite::Result<Vec<LinkedItem>> {
-    db.prepare_cached(
-        "SELECT kind,url,title FROM space_items WHERE space_id=?1 AND relation=?2
-         ORDER BY created_at,rowid",
-    )?
-    .query_map(rusqlite::params![workspace_id, relation], |row| {
-        Ok(LinkedItem {
-            url: linked_url(row)?,
-            title: row.get(2)?,
+    let items = crate::records::items::of_space(db, workspace_id)?.into_iter();
+    Ok((items.filter(|item| item.relation == relation))
+        .map(|item| LinkedItem {
+            url: item.url,
+            title: item.title,
         })
-    })?
-    .collect()
-}
-
-/// The URL of a linked item's row, read as the kind the row records.
-fn linked_url(row: &Row<'_>) -> rusqlite::Result<ItemRef> {
-    let url: String = row.get(1)?;
-    ItemRef::parse_kind(row.get(0)?, &url).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, error.into())
-    })
+        .collect())
 }
 
 /// Take `title`, which the forge reports for the item at `url`, as each
 /// title the space records for it, so its links show the item's current
 /// title.
 pub fn refresh_titles(db: &Write<'_>, id: &SpaceId, url: &str, title: &str) -> anyhow::Result<()> {
-    for table in ["space_issue", "space_items"] {
-        db.execute(
-            &format!(
-                "UPDATE {table} SET title=?3 WHERE space_id=?1 AND url=?2 AND title IS NOT ?3"
-            ),
-            rusqlite::params![id, url, title],
-        )?;
-    }
+    details::amend(db, id, url, |details| {
+        details.title = Some(title.to_owned())
+    })?;
+    crate::records::retitle(db, id, url, title)?;
     crate::pr::titles::refresh(db, id, url, title)
 }
 

@@ -63,3 +63,21 @@ CREATE TABLE "space_pr_titles" (
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
+
+CREATE TABLE "space_issue_details" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id,url),
+    FOREIGN KEY(space_id,url) REFERENCES space_issue(space_id,url) ON DELETE CASCADE
+);
+
+CREATE TABLE "space_item_details" (
+    space_id TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    url TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id,relation,url),
+    FOREIGN KEY(space_id,relation,url) REFERENCES space_items(space_id,relation,url)
+        ON DELETE CASCADE
+);

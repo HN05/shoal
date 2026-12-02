@@ -288,9 +288,17 @@ async fn a_linked_item_takes_the_title_the_forge_reports() {
         .store
         .write(move |tx| {
             let (id, issue) = assigned;
-            tx.execute(
-                "INSERT INTO space_issue(space_id,url,title) VALUES (?1,?2,'Before')",
-                params![id, issue],
+            use shoal_links::issue::details::{self, Details};
+            details::link(tx, &id, &issue)?;
+            let title = Some("Before".to_owned());
+            details::keep(
+                tx,
+                &id,
+                &issue,
+                Details {
+                    title,
+                    ..Details::default()
+                },
             )?;
             Ok(())
         })

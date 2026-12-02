@@ -127,7 +127,9 @@ shoal-links = [
     "pr_activity",
     "pr_cleanup",
     "space_issue",
+    "space_issue_details",
     "space_item_activity",
+    "space_item_details",
     "space_items",
     "space_pr_titles",
 ]

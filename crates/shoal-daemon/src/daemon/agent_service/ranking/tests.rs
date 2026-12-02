@@ -1,8 +1,11 @@
 use crate::daemon::scope::Caller;
 use crate::forge::updates::SnapshotState;
 use shoal_forge::updates::{Snapshot, WatchRecord};
+use shoal_forge_types::items::link::LinkKind;
 use shoal_links::wait::{background::save_observation, cursor::save_cursor_record};
+use shoal_protocol::model::Relation;
 use shoal_protocol::progress::Blocker;
+use shoal_protocol::time::UnixTime;
 use shoal_store::test_support::seeds;
 use std::collections::HashSet;
 
@@ -246,10 +249,8 @@ async fn a_space_with_a_pr_it_opened_finishes_until_the_pr_merges() {
     let tier = |state: Option<SnapshotState>| {
         let id = workspace.id.clone();
         manager.store.write(move |tx| {
-            tx.execute(
-                "INSERT OR IGNORE INTO space_items(space_id,relation,kind,url) VALUES (?1,'opened','pr',?2)",
-                params![id, pr],
-            )?;
+            let opened = (Relation::Opened, LinkKind::Pr, pr);
+            shoal_links::records::items::record(tx, &id, opened, None, UnixTime::now())?;
             shoal_links::records::forget_activity(tx, &id, &[pr.to_owned()])?;
             if state.is_some() {
                 save_cursor_record(tx, &id, pr, &watched(state))?;

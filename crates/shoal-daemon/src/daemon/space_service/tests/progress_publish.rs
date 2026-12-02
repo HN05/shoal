@@ -2,7 +2,9 @@ use crate::daemon::Manager;
 use crate::daemon::progress::publish::*;
 use crate::daemon::scope::Caller;
 use crate::forge::items::{link::LinkKind, reference::ItemRef};
+use shoal_protocol::model::Relation;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::time::UnixTime;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -359,11 +361,9 @@ async fn a_pr_that_cannot_be_edited_leaves_the_others_updated_and_the_change_pen
         .store
         .write(move |db| {
             for (at, url) in urls.iter().enumerate() {
-                db.execute(
-                    "INSERT INTO space_items(space_id,relation,kind,url,created_at)
-                     VALUES (?1,'opened','pr',?2,?3)",
-                    params![id, url, i64::try_from(at)?],
-                )?;
+                let opened = (Relation::Opened, LinkKind::Pr, url.as_str());
+                let at = UnixTime::from_seconds(i64::try_from(at)?);
+                shoal_links::records::items::record(db, &id, opened, None, at)?;
             }
             Ok(())
         })

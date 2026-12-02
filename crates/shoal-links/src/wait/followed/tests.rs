@@ -5,6 +5,10 @@ use shoal_refs::CommitId;
 
 use super::{awaiting_activity, awaits_activity, conflict_reported, watches_unfinished_run};
 use crate::wait::background::save_observation;
+use shoal_forge_types::items::link::LinkKind;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{model::Relation, time::UnixTime};
+use shoal_store::Write;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 const HEAD: &str = "1111111111111111111111111111111111111111";
@@ -78,10 +82,7 @@ async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
             let space = "space".into();
             shoal_store::test_support::seeds::bare_space(tx, &space)?;
             if linked {
-                tx.execute(
-                    "INSERT INTO space_items(space_id,relation,kind,url) VALUES (?1,'related','ci',?2)",
-                    rusqlite::params![space, RUN],
-                )?;
+                related_run(tx, &space)?;
             }
             if let Some(read) = &read {
                 save_observation(tx, &space, RUN, read)?;
@@ -90,6 +91,13 @@ async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
         })
         .await
         .unwrap()
+}
+
+/// Record [`RUN`] as related to the space `id`.
+fn related_run(tx: &Write<'_>, id: &SpaceId) -> anyhow::Result<()> {
+    let item = (Relation::Related, LinkKind::Ci, RUN);
+    crate::records::items::record(tx, id, item, None, UnixTime::now())?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -126,10 +134,7 @@ async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
             for space in ["waiting", "idle"] {
                 shoal_store::test_support::seeds::bare_space(tx, &space.into())?;
             }
-            tx.execute(
-                "INSERT INTO space_items(space_id,relation,kind,url) VALUES ('waiting','related','ci',?1)",
-                [RUN],
-            )?;
+            related_run(tx, &"waiting".into())?;
             awaiting_activity(tx)
         })
         .await
