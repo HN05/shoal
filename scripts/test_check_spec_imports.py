@@ -60,17 +60,6 @@ class CheckSpecImportsTests(unittest.TestCase):
         self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
                          ["crates/daemon/src/spaces.qnt", "specs/spaces.qnt"])
 
-    def test_reads_each_import_form_relative_to_the_importer(self):
-        text = '\n'.join([
-            'module spaces {',
-            '  import presence.* from "../../core/specs/presence"',
-            '  import removal(Removal) as r from "./removal"',
-            '  // import ignored.* from "ignored"',
-            '}',
-        ])
-        self.assertEqual(check.imports("crates/daemon/specs/spaces.qnt", text),
-                         ["crates/core/specs/presence.qnt", "crates/daemon/specs/removal.qnt"])
-
 
 if __name__ == "__main__":
     unittest.main()

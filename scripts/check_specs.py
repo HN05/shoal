@@ -1,28 +1,27 @@
-"""Check the Quint specs of the packages a branch can affect, or every spec
-without a base: typecheck each, run its tests, and simulate it against its
-`invariants`, the specs in parallel. docs/design/states.md describes the
-specs, and docs/ci.md the job that runs this."""
+"""Check the Quint specs a branch changes, directly or through a spec they
+import, or every spec without a base: typecheck each, run its tests, and
+simulate it against its `invariants`, the specs in parallel.
+docs/design/states.md describes the specs, and docs/ci.md the job that runs
+this."""
 import argparse
+import posixpath
 import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from affected_packages import ALL, Workspace, cargo_metadata, changed_paths
+from affected_packages import changed_paths
 
 # A spec's tests are its runs whose names end in `Test`.
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
 INVARIANTS = re.compile(r"^\s*val\s+invariants\b", re.MULTILINE)
 SIMULATION = ["--max-steps", "40", "--max-samples", "20000"]
-
-
-def spec_owner(workspace, path):
-    """The package whose `specs/` directory holds *path*, or None."""
-    owner = workspace.owner(path)
-    if owner is None:
-        return None
-    return owner if any(path.startswith(f"{directory}specs/")
-                        for directory in workspace.directories[owner]) else None
+# `import M.* from "path"`, `import M(x) as N from "path"` and the like; the
+# path is relative to the importing file and has no extension.
+IMPORT = re.compile(r'^\s*import\s[^"\n]*\bfrom\s+"([^"]+)"', re.MULTILINE)
+# What checks every spec when it changes: the workflow pins the CI image and
+# so Quint's version, and this script decides what the check runs.
+CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py")
 
 
 def quint_files():
@@ -34,11 +33,32 @@ def quint_files():
     return {path: open(path, encoding="utf-8").read() for path in paths}
 
 
-def selected(workspace, affected, files):
-    """The paths of *files*, a map of Quint paths to their texts, that belong
-    to the *affected* packages, or all of them for `ALL`."""
-    return sorted(path for path in files
-                  if affected == ALL or spec_owner(workspace, path) in affected)
+def imports(path, text):
+    """The repository paths of the files *text*, the Quint file at *path*,
+    imports."""
+    directory = posixpath.dirname(path)
+    return [posixpath.normpath(posixpath.join(directory, f"{target}.qnt"))
+            for target in IMPORT.findall(text)]
+
+
+def reads(path, files):
+    """*path* and every Quint file of *files* it imports, directly or not."""
+    read, pending = set(), [path]
+    while pending:
+        current = pending.pop()
+        if current not in read:
+            read.add(current)
+            pending.extend(imports(current, files.get(current, "")))
+    return read
+
+
+def selected(changed, files):
+    """The paths of *files*, a map of Quint paths to their texts, that read a
+    file of *changed*, or all of them when *changed* is None or holds a
+    check input."""
+    if changed is None or any(path in CHECK_INPUTS for path in changed):
+        return sorted(files)
+    return sorted(path for path in files if reads(path, files) & set(changed))
 
 
 def commands(path, text):
@@ -66,23 +86,16 @@ def check(path, text):
     return True, "\n".join(printed)
 
 
-def affected_packages(workspace, base):
-    """`ALL` without a base or a merge base with it, else the packages of
-    *workspace* that the branch can affect."""
-    paths = changed_paths(base) if base else None
-    return ALL if paths is None else workspace.affected(paths)
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="",
                         help="the commit a PR's branch is compared with; empty checks every spec")
     arguments = parser.parse_args()
-    workspace = Workspace.from_metadata(cargo_metadata())
     files = quint_files()
-    paths = selected(workspace, affected_packages(workspace, arguments.base), files)
+    paths = selected(changed_paths(arguments.base) if arguments.base else None, files)
     if not paths:
-        print("the change affects no package with a spec: skipping the check")
+        print("the change touches no spec: skipping the check")
         return
     with ThreadPoolExecutor(max_workers=len(paths)) as pool:
         results = list(pool.map(lambda path: (path, *check(path, files[path])), paths))

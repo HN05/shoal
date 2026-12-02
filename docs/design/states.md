@@ -124,13 +124,15 @@ module that several specs import, such as a space's presence, lives in the
 crate whose Rust types it models, here `shoal-protocol`.
 
 A spec imports only the specs of its own crate and of the crates its
-crate's manifest depends on. So a change can affect only the specs of the
-packages it can affect, and CI checks only those. CI's `scripts/check_spec_imports.py` refuses any other import, and a
+crate's manifest depends on, so the specs follow the crate graph as the code
+does. CI's `scripts/check_spec_imports.py` refuses any other import, and a
 Quint file outside a crate's `specs/`.
 
-CI's `spec (quint)` job typechecks each spec of the packages a change can
-affect, runs its tests and simulates it against its invariants. A violation
-prints the trace and the seed that repeats it.
+CI's `spec (quint)` job typechecks each spec, runs its tests and simulates it
+against its invariants. A violation prints the trace and the seed that
+repeats it. Quint reads only the specs, so a PR checks the specs it changes
+and those that import them. A change to the workflow, which pins Quint's
+version, checks every spec.
 
 The simulator samples random traces, so it finds a deep violation only with
 some probability. A race the design names, such as a claim that appears

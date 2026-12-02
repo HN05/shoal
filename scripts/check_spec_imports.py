@@ -1,27 +1,21 @@
 """Fail when a Quint file lies outside the `specs/` directory of a workspace
-package, or when a spec imports the spec of a package that its own does not
-depend on. Its manifest's dependencies count, as they decide which specs a
-change can affect. docs/design/states.md says why specs follow the crate
+package, or when a spec imports the spec of a package that its manifest does
+not depend on. docs/design/states.md says why specs follow the crate
 graph."""
-import posixpath
-import re
 import sys
 
 from affected_packages import Workspace, cargo_metadata
 from check_crate_dependencies import declared_dependencies
-from check_specs import quint_files, spec_owner
-
-# `import M.* from "path"`, `import M(x) as N from "path"` and the like; the
-# path is relative to the importing file and has no extension.
-IMPORT = re.compile(r'^\s*import\s[^"\n]*\bfrom\s+"([^"]+)"', re.MULTILINE)
+from check_specs import imports, quint_files
 
 
-def imports(path, text):
-    """The repository paths of the files *text*, the Quint file at *path*,
-    imports."""
-    directory = posixpath.dirname(path)
-    return [posixpath.normpath(posixpath.join(directory, f"{target}.qnt"))
-            for target in IMPORT.findall(text)]
+def spec_owner(workspace, path):
+    """The package whose `specs/` directory holds *path*, or None."""
+    owner = workspace.owner(path)
+    if owner is None:
+        return None
+    return owner if any(path.startswith(f"{directory}specs/")
+                        for directory in workspace.directories[owner]) else None
 
 
 def problems(workspace, declared, files):
