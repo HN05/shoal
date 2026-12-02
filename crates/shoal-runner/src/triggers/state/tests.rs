@@ -1,18 +1,8 @@
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::test_support;
 use shoal_protocol::triggers::{RunOrigin, RunOutcome, TriggerRun};
 
-use super::{Waiting, forget_repository, keep_key, record, state};
+use super::{State, forget_repository, keep_key, record, state};
 use crate::time::UnixTime;
-
-/// Queued runs' launches as their rows keep them, which take every part of
-/// their shape.
-pub(super) fn waiting() -> Vec<Waiting> {
-    let keys = [Some("issue-12".to_owned()), None].into_iter().cycle();
-    (test_support::launches().into_iter().zip(keys))
-        .map(|(launch, key)| Waiting { launch, key })
-        .collect()
-}
 
 #[test]
 fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()> {
@@ -32,10 +22,8 @@ fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()
         state(db, scope, "nightly", now)?;
         record(db, scope, "nightly", &run, None)?;
         keep_key(db, scope, "nightly", "issue-12", now)?;
-        db.execute(
-            "INSERT INTO trigger_issues(scope,name,url,unowned_since) VALUES (?1,'nightly','u',0)",
-            [scope],
-        )?;
+        let issue = "https://forge.example/team/repo/issues/12".parse()?;
+        crate::triggers::unowned::clock::track(db, scope, "nightly", &[issue].into(), now)?;
     }
     forget_repository(db, &RepositoryId::from("gone".to_owned()))?;
     for table in [
@@ -51,4 +39,15 @@ fn forgetting_a_repository_drops_its_triggers_state_alone() -> anyhow::Result<()
         assert_eq!(scopes, ["global", "kept"], "{table}");
     }
     Ok(())
+}
+
+#[test]
+fn a_resumed_trigger_counts_from_its_resume_and_a_paused_one_keeps_its_count() {
+    let at = UnixTime::from_seconds;
+    let active = State::new(at(10));
+    let paused = active.paused_as(true, at(20)).unwrap();
+    assert_eq!((paused.paused, paused.counted_from), (true, at(10)));
+    let resumed = paused.paused_as(false, at(30)).unwrap();
+    assert_eq!((resumed.paused, resumed.counted_from), (false, at(30)));
+    assert_eq!(resumed.paused_as(false, at(40)), None);
 }

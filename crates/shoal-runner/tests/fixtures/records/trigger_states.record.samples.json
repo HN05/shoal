@@ -1,0 +1,12 @@
+[
+  {
+    "counted_from": 1700000600,
+    "created_at": 1700000000,
+    "last_fired_at": 1700000300
+  },
+  {
+    "counted_from": 1700000000,
+    "created_at": 1700000000,
+    "last_fired_at": null
+  }
+]

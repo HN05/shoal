@@ -1,0 +1,10 @@
+[
+  {
+    "held_until": 1700003600,
+    "unowned_since": 1700000000
+  },
+  {
+    "held_until": null,
+    "unowned_since": 1700000100
+  }
+]

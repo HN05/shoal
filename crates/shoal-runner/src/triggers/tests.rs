@@ -20,12 +20,13 @@ async fn set_state(fixture: &Fixture, name: &str, counted_from: UnixTime, fired:
         .runner
         .store
         .write(move |tx| {
-            tx.execute(
-                "INSERT OR REPLACE INTO trigger_states(scope,name,created_at,counted_from,last_fired_at)
-                    VALUES (?1,?2,?3,?3,?4)",
-                rusqlite::params![scope, name, counted_from, fired],
-            )?;
-            Ok(())
+            let state = state::State {
+                paused: false,
+                created_at: counted_from,
+                counted_from,
+                last_fired_at: fired,
+            };
+            state::records::keep_state(tx, &scope, &name, &state)
         })
         .await
         .unwrap();
@@ -38,22 +39,8 @@ pub(super) async fn runs_of(runner: &Runner, fixture: &Fixture, name: &str) -> V
     runner
         .store
         .read(move |tx| {
-            let mut statement = tx.prepare(
-                "SELECT at,origin,outcome,reason,space_id,issue FROM trigger_runs
-                    WHERE scope=?1 AND name=?2 ORDER BY id",
-            )?;
-            let runs = statement.query_map(rusqlite::params![scope, name], |row| {
-                Ok(TriggerRun {
-                    at: row.get(0)?,
-                    origin: row.get(1)?,
-                    outcome: row.get(2)?,
-                    reason: row.get(3)?,
-                    space_id: row.get(4)?,
-                    queue_entry: None,
-                    issue: row.get(5)?,
-                })
-            })?;
-            Ok(runs.collect::<rusqlite::Result<Vec<_>>>()?)
+            let newest_first = state::records::runs(tx, &scope, &name)?;
+            Ok(newest_first.into_iter().rev().map(|(_, run)| run).collect())
         })
         .await
         .unwrap()

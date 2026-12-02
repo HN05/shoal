@@ -9,7 +9,7 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 2,
+    version: 3,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -25,6 +25,7 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
 // `migrations/<version>_<name>.sql`, from version 2.
 const MIGRATIONS: &[Migration] = &[
     (2, include_str!("migrations/0002_job_records.sql"), None),
+    (3, include_str!("migrations/0003_trigger_records.sql"), None),
 ];
 
 #[cfg(test)]

@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "ItemRef": {
+      "type": "string"
+    },
+    "QueueEntryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "issue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "queue_entry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QueueEntryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "space_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "at",
+    "reason",
+    "space_id",
+    "queue_entry",
+    "issue"
+  ],
+  "title": "StoredRun",
+  "type": "object"
+}

@@ -1,0 +1,34 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "counted_from": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "last_fired_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "created_at",
+    "counted_from",
+    "last_fired_at"
+  ],
+  "title": "StoredState",
+  "type": "object"
+}

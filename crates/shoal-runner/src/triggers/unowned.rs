@@ -20,7 +20,7 @@ use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome};
 use super::{Configured, firing::Firing};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
-mod clock;
+pub(super) mod clock;
 mod survey;
 
 use clock::Tracked;

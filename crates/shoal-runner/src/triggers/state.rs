@@ -1,20 +1,12 @@
 //! Each trigger's runtime state in the store.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::launches::Launch;
-use shoal_protocol::triggers::{RunOutcome, TriggerRun};
+use shoal_protocol::triggers::TriggerRun;
 use shoal_store::Write;
-use shoal_store::records::Json;
 
 use crate::time::UnixTime;
-
-shoal_store::stored_record! {
-    /// What a trigger's queued run launches, as its row keeps it.
-    pub WaitingRecord(Waiting) in trigger_runs.launch;
-    schema = crate::SCHEMA;
-    samples = tests::waiting();
-}
 
 /// How many runs a trigger's history keeps, besides its queued run and
 /// its last started one, which overlap reads.
@@ -32,6 +24,26 @@ pub struct State {
 }
 
 impl State {
+    /// A trigger Shoal first reads at `now`: active, counting from then.
+    fn new(now: UnixTime) -> Self {
+        Self {
+            paused: false,
+            created_at: now,
+            counted_from: now,
+            last_fired_at: None,
+        }
+    }
+
+    /// This state once `paused` is set at `now`, none when it is already:
+    /// a resume counts from `now`.
+    fn paused_as(self, paused: bool, now: UnixTime) -> Option<Self> {
+        (self.paused != paused).then_some(Self {
+            paused,
+            counted_from: if paused { self.counted_from } else { now },
+            ..self
+        })
+    }
+
     /// The last firing, or before the first, when Shoal first read the
     /// trigger, which a firing's input names as the time before it.
     pub fn previous(&self) -> UnixTime {
@@ -57,7 +69,7 @@ pub enum Started {
 
 impl Started {
     /// What a run that launched `space`, else `entry`, launched.
-    fn of(space: Option<SpaceId>, entry: Option<QueueEntryId>) -> Option<Self> {
+    pub(super) fn of(space: Option<SpaceId>, entry: Option<QueueEntryId>) -> Option<Self> {
         space.map(Self::Space).or(entry.map(Self::Entry))
     }
 
@@ -88,24 +100,12 @@ pub struct Queued {
 /// The state of the trigger `name` of `scope`, recorded as new and active
 /// at `now` the first time it is read.
 pub fn state(db: &Write<'_>, scope: &str, name: &str, now: UnixTime) -> Result<State> {
-    db.execute(
-        "INSERT OR IGNORE INTO trigger_states(scope,name,created_at,counted_from)
-            VALUES (?1,?2,?3,?3)",
-        params![scope, name, now],
-    )?;
-    Ok(db.query_row(
-        "SELECT paused,created_at,counted_from,last_fired_at FROM trigger_states
-            WHERE scope=?1 AND name=?2",
-        params![scope, name],
-        |row| {
-            Ok(State {
-                paused: row.get(0)?,
-                created_at: row.get(1)?,
-                counted_from: row.get(2)?,
-                last_fired_at: row.get(3)?,
-            })
-        },
-    )?)
+    if let Some(state) = records::state(db, scope, name)? {
+        return Ok(state);
+    }
+    let state = State::new(now);
+    records::keep_state(db, scope, name, &state)?;
+    Ok(state)
 }
 
 /// Pause the trigger, or resume it counting from `now`, so a resume never
@@ -117,37 +117,37 @@ pub fn set_paused(
     paused: bool,
     now: UnixTime,
 ) -> Result<()> {
-    state(db, scope, name, now)?;
-    let changed = db.execute(
-        "UPDATE trigger_states SET paused=?3,
-            counted_from=CASE WHEN ?3 THEN counted_from ELSE ?4 END
-            WHERE scope=?1 AND name=?2 AND paused<>?3",
-        params![scope, name, paused, now],
-    )?;
-    if changed > 0 && !paused {
-        db.execute(
-            "DELETE FROM trigger_issues WHERE scope=?1 AND name=?2",
-            params![scope, name],
-        )?;
+    let Some(changed) = state(db, scope, name, now)?.paused_as(paused, now) else {
+        return Ok(());
+    };
+    records::keep_state(db, scope, name, &changed)?;
+    if !paused {
+        crate::triggers::unowned::clock::forget(db, scope, name)?;
     }
     Ok(())
 }
 
 /// Have the trigger's source count from `to`.
 pub fn count_from(db: &Write<'_>, scope: &str, name: &str, to: UnixTime) -> Result<()> {
-    db.execute(
-        "UPDATE trigger_states SET counted_from=?3 WHERE scope=?1 AND name=?2",
-        params![scope, name, to],
-    )?;
-    Ok(())
+    amend_state(db, scope, name, |state| state.counted_from = to)
 }
 
 pub fn fired(db: &Write<'_>, scope: &str, name: &str, at: UnixTime) -> Result<()> {
-    db.execute(
-        "UPDATE trigger_states SET last_fired_at=?3 WHERE scope=?1 AND name=?2",
-        params![scope, name, at],
-    )?;
-    Ok(())
+    amend_state(db, scope, name, |state| state.last_fired_at = Some(at))
+}
+
+/// Change the recorded state of the trigger with `change`, when it has one.
+fn amend_state(
+    db: &Write<'_>,
+    scope: &str,
+    name: &str,
+    change: impl FnOnce(&mut State),
+) -> Result<()> {
+    let Some(mut state) = records::state(db, scope, name)? else {
+        return Ok(());
+    };
+    change(&mut state);
+    records::keep_state(db, scope, name, &state)
 }
 
 /// Add `run` to the trigger's history, with what a queued run waits to
@@ -160,121 +160,47 @@ pub fn record(
     run: &TriggerRun,
     waiting: Option<&Waiting>,
 ) -> Result<()> {
-    let waiting = waiting.map(|waiting| Json::<WaitingRecord>::new(waiting.clone()));
-    db.execute(
-        "INSERT INTO trigger_runs(scope,name,at,origin,outcome,reason,space_id,queue_entry,launch,
-                issue)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        params![
-            scope,
-            name,
-            run.at,
-            run.origin,
-            run.outcome,
-            run.reason,
-            run.space_id,
-            run.queue_entry,
-            waiting,
-            run.issue,
-        ],
-    )?;
-    db.execute(
-        "DELETE FROM trigger_runs WHERE scope=?1 AND name=?2 AND outcome<>?4
-            AND id NOT IN (
-                SELECT id FROM trigger_runs WHERE scope=?1 AND name=?2 ORDER BY id DESC LIMIT ?3)
-            AND id NOT IN (
-                SELECT id FROM trigger_runs WHERE scope=?1 AND name=?2 AND outcome=?5
-                    AND (space_id IS NOT NULL OR queue_entry IS NOT NULL)
-                ORDER BY id DESC LIMIT 1)",
-        params![
-            scope,
-            name,
-            HISTORY,
-            RunOutcome::Queued,
-            RunOutcome::Started
-        ],
-    )?;
+    records::add_run(db, scope, name, run, waiting)?;
+    for id in history::pruned(&records::runs(db, scope, name)?) {
+        records::forget_run(db, id)?;
+    }
     Ok(())
 }
 
 pub fn last_run(db: &Connection, scope: &str, name: &str) -> Result<Option<TriggerRun>> {
-    Ok(db
-        .query_row(
-            "SELECT at,origin,outcome,reason,space_id,queue_entry,issue FROM trigger_runs
-                WHERE scope=?1 AND name=?2 ORDER BY id DESC LIMIT 1",
-            params![scope, name],
-            |row| {
-                Ok(TriggerRun {
-                    at: row.get(0)?,
-                    origin: row.get(1)?,
-                    outcome: row.get(2)?,
-                    reason: row.get(3)?,
-                    space_id: row.get(4)?,
-                    queue_entry: row.get(5)?,
-                    issue: row.get(6)?,
-                })
-            },
-        )
-        .optional()?)
+    Ok(records::last_run(db, scope, name)?.map(|(_, run)| run))
 }
 
 /// The trigger's newest started run that launched something, by its ID,
 /// with what it launched.
 pub fn last_started(db: &Connection, scope: &str, name: &str) -> Result<Option<(i64, Started)>> {
-    let row = db
-        .query_row(
-            "SELECT id,space_id,queue_entry FROM trigger_runs
-                WHERE scope=?1 AND name=?2 AND outcome=?3
-                    AND (space_id IS NOT NULL OR queue_entry IS NOT NULL)
-                ORDER BY id DESC LIMIT 1",
-            params![scope, name, RunOutcome::Started],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .optional()?;
-    Ok(row.and_then(|(id, space, entry)| Some((id, Started::of(space, entry)?))))
+    Ok(history::last_started(&records::runs(db, scope, name)?))
 }
 
 /// Record that the run `id`, whose launch waited in the agent queue,
 /// opened `space`.
 pub fn opened(db: &Write<'_>, id: i64, space: &SpaceId) -> Result<()> {
-    db.execute(
-        "UPDATE trigger_runs SET space_id=?2 WHERE id=?1",
-        params![id, space],
-    )?;
-    Ok(())
+    records::amend_run(db, id, |run| run.space_id = Some(space.clone()))
 }
 
 pub fn queued(db: &Connection, scope: &str, name: &str) -> Result<Option<Queued>> {
-    let row = db
-        .query_row(
-            "SELECT id,space_id,queue_entry,launch FROM trigger_runs
-                WHERE scope=?1 AND name=?2 AND outcome=?3 ORDER BY id LIMIT 1",
-            params![scope, name, RunOutcome::Queued],
-            |row| {
-                let started = Started::of(row.get(1)?, row.get(2)?);
-                Ok((row.get(0)?, started, row.get::<_, Json<WaitingRecord>>(3)?))
-            },
-        )
-        .optional()?;
-    let Some((id, Some(waits_for), waiting)) = row else {
+    let Some((id, run, waiting)) = records::first_queued(db, scope, name)? else {
+        return Ok(None);
+    };
+    let Some(waits_for) = Started::of(run.space_id, run.queue_entry) else {
         return Ok(None);
     };
     Ok(Some(Queued {
         id,
         waits_for,
-        waiting: waiting.into_inner(),
+        waiting,
     }))
 }
 
 /// Record how the queued run `id` ended, as `run` did: started, with what
 /// it launched, or failed for its reason.
 pub fn settle(db: &Write<'_>, id: i64, run: &TriggerRun) -> Result<()> {
-    db.execute(
-        "UPDATE trigger_runs SET outcome=?2,reason=?3,space_id=?4,queue_entry=?5,launch=NULL
-            WHERE id=?1",
-        params![id, run.outcome, run.reason, run.space_id, run.queue_entry],
-    )?;
-    Ok(())
+    records::settle_run(db, id, run)
 }
 
 /// Whether a run the trigger started within its window had `key`; keys
@@ -286,18 +212,11 @@ pub fn key_is_live(
     key: &str,
     now: UnixTime,
 ) -> Result<bool> {
-    db.execute(
-        "DELETE FROM trigger_keys WHERE expires_at<=?1",
-        params![now],
-    )?;
-    Ok(db
-        .query_row(
-            "SELECT 1 FROM trigger_keys WHERE scope=?1 AND name=?2 AND key=?3",
-            params![scope, name, key],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
+    let kept = records::keys(db)?;
+    for expired in keys::expired(&kept, now) {
+        records::forget_key(db, expired)?;
+    }
+    Ok(keys::is_live(&kept, (scope, name, key), now))
 }
 
 /// Keep `key` of a run the trigger started until `expires_at`.
@@ -308,12 +227,7 @@ pub fn keep_key(
     key: &str,
     expires_at: UnixTime,
 ) -> Result<()> {
-    db.execute(
-        "INSERT INTO trigger_keys(scope,name,key,expires_at) VALUES (?1,?2,?3,?4)
-            ON CONFLICT(scope,name,key) DO UPDATE SET expires_at=excluded.expires_at",
-        params![scope, name, key, expires_at],
-    )?;
-    Ok(())
+    records::keep_key(db, scope, name, key, expires_at)
 }
 
 /// Forget the runtime state of the triggers of the repository `id`, which
@@ -326,5 +240,8 @@ pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     Ok(())
 }
 
+mod history;
+mod keys;
+pub(super) mod records;
 #[cfg(test)]
 mod tests;
