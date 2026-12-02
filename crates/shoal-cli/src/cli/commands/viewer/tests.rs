@@ -16,110 +16,78 @@ fn entry() -> QueueEntry {
     .unwrap()
 }
 
-/// A session viewed in the space `ui`, following the start of `entry` when
-/// given.
-fn viewed(started: Option<QueueEntry>) -> Viewed {
+/// A session followed in the space `ui`, following the start of `entry`
+/// when given, else returning to the place `again` when given.
+fn followed(started: Option<QueueEntry>, again: Option<Origin>) -> Followed {
     let viewer = Viewer {
         started: started.map(Box::new),
+        again,
         ..Viewer::default()
     };
-    Viewed::Session {
+    Followed::Session {
         space: "ui".into(),
         viewer,
     }
 }
 
-fn chosen() -> Reported {
-    let place = serde_json::from_value(serde_json::json!({"host": "tmux", "place": "%7"}));
-    Reported {
-        chosen: Some(ChosenSession {
-            name: "shoal-ui".into(),
-            place: place.unwrap(),
-        }),
-        left_open: false,
-    }
-}
-
-fn viewer(viewed: &Viewed) -> &Viewer {
-    match viewed {
-        Viewed::Session { viewer, .. } => viewer,
-        Viewed::Demo { .. } => panic!("not a session"),
-    }
-}
-
-#[test]
-fn a_lost_link_before_a_session_is_chosen_follows_the_start_again() {
-    let mut following = viewed(Some(entry()));
-    let label = following.again(&Reported::default(), "fedora").unwrap();
-    assert_eq!(label, "ui");
-    // It asks the same way again, still following the start.
-    let asked = viewer(&following);
-    assert!(asked.again.is_none() && asked.started.is_some());
-
-    let mut plain = viewed(None);
-    let lost = plain.again(&Reported::default(), "fedora").unwrap_err();
-    let lost = format!("{lost:#}");
-    assert!(lost.contains("before it chose a session"), "{lost}");
-}
-
-#[test]
-fn a_lost_link_once_a_session_is_chosen_returns_to_its_place() {
-    let mut following = viewed(Some(entry()));
-    let label = following.again(&chosen(), "fedora").unwrap();
-    assert_eq!(label, "shoal-ui");
-    let place = viewer(&following)
-        .again
-        .as_ref()
-        .map(|place| place.place.as_deref());
-    assert_eq!(place, Some(Some("%7")));
-}
-
-fn demo() -> Viewed {
-    Viewed::Demo {
-        space: "ui".into(),
-        name: "tui".into(),
-        terminal: Terminal::default(),
-    }
+fn place() -> Origin {
+    serde_json::from_value(serde_json::json!({"host": "tmux", "place": "%7"})).unwrap()
 }
 
 #[test]
 fn an_attach_resumes_only_once_it_has_a_session_to_return_to() {
-    let mut plain = viewed(None);
-    assert_eq!(plain.resume_point(), None);
-    plain.again(&chosen(), "fedora").unwrap();
-    let place = chosen().chosen.unwrap().place;
-    assert_eq!(plain.resume_point(), Some(View::Session { place }));
+    assert_eq!(resume_point(&followed(None, None)), None);
+    let place = place();
+    let resumed = followed(None, Some(place.clone()));
+    assert_eq!(resume_point(&resumed), Some(View::Session { place }));
 }
 
 #[test]
-fn a_start_resumes_by_following_its_entry_until_it_chose_a_session() {
-    let mut following = viewed(Some(entry()));
+fn a_start_resumes_by_following_its_entry() {
+    let following = followed(Some(entry()), None);
     let entry = Box::new(entry());
-    assert_eq!(following.resume_point(), Some(View::Started { entry }));
-    following.again(&chosen(), "fedora").unwrap();
-    let place = chosen().chosen.unwrap().place;
-    assert_eq!(following.resume_point(), Some(View::Session { place }));
+    assert_eq!(resume_point(&following), Some(View::Started { entry }));
 }
 
 #[test]
 fn a_demo_resumes_as_its_demo() {
+    let demo = Followed::Demo {
+        space: "ui".into(),
+        name: "tui".into(),
+        terminal: Terminal::default(),
+    };
     let name = "tui".to_owned();
-    assert_eq!(demo().resume_point(), Some(View::Demo { name }));
+    assert_eq!(resume_point(&demo), Some(View::Demo { name }));
+}
+
+fn shown(link: Link) -> Shown<'static> {
+    let resume = Resume {
+        state: "/state".into(),
+        space: "ui".into(),
+        machine: "fedora".into(),
+    };
+    Shown {
+        machine: "fedora",
+        link,
+        resume,
+    }
 }
 
 #[test]
-fn a_resumed_session_returns_to_its_place_after_another_lost_link() {
-    let place = chosen().chosen.unwrap().place;
-    let mut resumed = Viewed::Session {
-        space: "ui".into(),
-        viewer: Viewer {
-            again: Some(place.clone()),
-            ..Viewer::default()
-        },
-    };
-    let label = resumed.again(&Reported::default(), "fedora").unwrap();
-    assert_eq!(label, "the session");
-    assert_eq!(resumed.resume_point(), Some(View::Session { place }));
+fn ctrl_c_stops_only_while_the_follower_is_not_attached() {
+    let typed = || Some(vec![b'a', CTRL_C]);
+    let sent = shown(Link::Attached).typed(typed()).unwrap();
+    assert_eq!(sent, ToSession::Keys(vec![b'a', CTRL_C]));
+
+    let stopped = shown(Link::Attaching).typed(typed()).unwrap_err();
+    let stopped = format!("{stopped:#}");
+    assert!(stopped.contains("stopped attaching to"), "{stopped}");
+    let stopped = shown(Link::Down).typed(typed()).unwrap_err();
+    let stopped = format!("{stopped:#}");
+    assert!(stopped.contains("stopped attaching again"), "{stopped}");
+
+    let keys = shown(Link::Down).typed(Some(b"a".to_vec())).unwrap();
+    assert_eq!(keys, ToSession::Keys(b"a".to_vec()));
 }
 
 #[test]

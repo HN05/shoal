@@ -425,6 +425,11 @@ has no detach key of its own. A dropped link hangs that terminal up and leaves
 the session running. The viewer attaches again to the session at the same
 place, without waking or restoring it twice.
 
+`shoal-client` follows the terminal across dropped links for every caller,
+the CLI and the apps alike. It decides when to attach again and to what, and
+keeps the viewer's last size for the next attach. The caller keeps its own
+terminal or window, and decides how it stops following.
+
 The attach survives the restarts a hub update brings: the hub's, then the
 viewer's and the space's machines as each follows its version. While a
 member's link to the hub is down, its daemon refuses requests for other

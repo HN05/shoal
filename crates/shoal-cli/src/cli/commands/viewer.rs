@@ -1,20 +1,20 @@
 //! `shoal attach` and terminal `shoal demo` on another joined machine. That
-//! machine shows the session or demo on a terminal of its own, which this one
-//! shows in raw mode, sending every key and each new size, so the host's own
-//! detach key detaches. After a dropped link it attaches again once the machine
-//! answers, until Ctrl-C, and after an update the installed release does.
+//! machine shows the session or demo on a terminal of its own, which
+//! `shoal-client`'s follower follows across dropped links. This one shows it
+//! in raw mode, sending every key and each new size, so the host's own detach
+//! key detaches. Ctrl-C stops it while the link is down, and after an update
+//! the installed release takes it up.
 use std::{
     ffi::OsString,
     io::{Read as _, Write as _},
-    path::Path,
-    time::Duration,
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context as _, Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    attaching::{ChosenSession, FromSession, Terminal, TerminalSize, ToSession, Viewer, ViewerApp},
-    space_names::SpaceSelector,
+    attaching::{Terminal, TerminalSize, ToSession, Viewer, ViewerApp},
+    sessions::Origin,
 };
 use tokio::{
     signal::unix::{Signal, SignalKind, signal},
@@ -28,188 +28,118 @@ use crate::{
         args::sessions::{View, ViewedAgain},
         context::Context,
     },
-    client::{
-        attaching::{Keys, Screen},
-        connection::{self, CommandPaths},
-    },
+    client::following::{self, Again, Ended, Event, Followed, Follower},
     installed,
     model::QueueEntry,
 };
 
-/// The first wait before attaching again after a dropped link, which
-/// doubles up to [`LONGEST_WAIT`].
-const FIRST_WAIT: Duration = Duration::from_secs(1);
-const LONGEST_WAIT: Duration = Duration::from_secs(30);
-
 const CTRL_C: u8 = 0x03;
 
-pub(in crate::cli::commands) enum Viewed {
-    /// A session of a space, as an attach there chooses it.
-    Session { space: SpaceId, viewer: Viewer },
-    /// A space's terminal demo.
-    Demo {
-        space: SpaceId,
-        name: String,
-        terminal: Terminal,
-    },
+pub(in crate::cli::commands) async fn session(space: SpaceId, session: Option<String>) -> Followed {
+    let viewer = Viewer {
+        session,
+        again: None,
+        started: None,
+        terminal: this_terminal().await,
+    };
+    Followed::Session { space, viewer }
 }
 
-impl Viewed {
-    pub(in crate::cli::commands) async fn session(space: SpaceId, session: Option<String>) -> Self {
-        let viewer = Viewer {
-            session,
-            again: None,
-            started: None,
-            terminal: this_terminal().await,
-        };
-        Self::Session { space, viewer }
-    }
+/// The session of the agent the start of `entry`, in the space `space`,
+/// starts, once it runs there.
+pub(in crate::cli::commands) async fn started(space: SpaceId, entry: QueueEntry) -> Followed {
+    let viewer = Viewer {
+        session: None,
+        again: None,
+        started: Some(Box::new(entry)),
+        terminal: this_terminal().await,
+    };
+    Followed::Session { space, viewer }
+}
 
-    /// The session of the agent the start of `entry`, in the space `space`,
-    /// starts, once it runs there.
-    pub(in crate::cli::commands) async fn started(space: SpaceId, entry: QueueEntry) -> Self {
-        let viewer = Viewer {
-            session: None,
-            again: None,
-            started: Some(Box::new(entry)),
-            terminal: this_terminal().await,
-        };
-        Self::Session { space, viewer }
+pub(in crate::cli::commands) async fn demo(space: SpaceId, name: String) -> Followed {
+    let terminal = this_terminal().await;
+    Followed::Demo {
+        space,
+        name,
+        terminal,
     }
+}
 
-    pub(in crate::cli::commands) async fn demo(space: SpaceId, name: String) -> Self {
-        let terminal = this_terminal().await;
-        Self::Demo {
+/// What an earlier release viewed before an update.
+pub(in crate::cli::commands) async fn resumed(space: SpaceId, view: View) -> Followed {
+    let terminal = this_terminal().await;
+    let viewer = |again, started| Viewer {
+        session: None,
+        again,
+        started,
+        terminal: terminal.clone(),
+    };
+    match view {
+        View::Session { place } => Followed::Session {
+            space,
+            viewer: viewer(Some(place), None),
+        },
+        View::Started { entry } => Followed::Session {
+            space,
+            viewer: viewer(None, Some(entry)),
+        },
+        View::Demo { name } => Followed::Demo {
             space,
             name,
             terminal,
-        }
-    }
-
-    /// What an earlier release viewed before an update.
-    pub(in crate::cli::commands) async fn resumed(space: SpaceId, view: View) -> Self {
-        let terminal = this_terminal().await;
-        let viewer = |again, started| Viewer {
-            session: None,
-            again,
-            started,
-            terminal: terminal.clone(),
-        };
-        match view {
-            View::Session { place } => Self::Session {
-                space,
-                viewer: viewer(Some(place), None),
-            },
-            View::Started { entry } => Self::Session {
-                space,
-                viewer: viewer(None, Some(entry)),
-            },
-            View::Demo { name } => Self::Demo {
-                space,
-                name,
-                terminal,
-            },
-        }
-    }
-
-    fn space(&self) -> &SpaceId {
-        match self {
-            Self::Session { space, .. } | Self::Demo { space, .. } => space,
-        }
-    }
-
-    /// What the installed release views again after an update: the place
-    /// of the session it returns to, else the start it follows. An attach
-    /// that has yet to choose a session has none.
-    fn resume_point(&self) -> Option<View> {
-        match self {
-            Self::Session { viewer, .. } => match (&viewer.again, &viewer.started) {
-                (Some(place), _) => Some(View::Session {
-                    place: place.clone(),
-                }),
-                (None, Some(entry)) => Some(View::Started {
-                    entry: entry.clone(),
-                }),
-                (None, None) => None,
-            },
-            Self::Demo { name, .. } => Some(View::Demo { name: name.clone() }),
-        }
-    }
-
-    async fn open(&self, paths: &CommandPaths) -> Result<(Screen, Keys)> {
-        match self {
-            Self::Session { space, viewer } => {
-                let space = SpaceSelector::id(space);
-                crate::client::attaching::attach(paths, space, viewer.clone()).await
-            }
-            Self::Demo {
-                space,
-                name,
-                terminal,
-            } => {
-                let space = SpaceSelector::id(space);
-                let (name, terminal) = (name.clone(), terminal.clone());
-                let stream = crate::demos::open_terminal(paths, space, name, terminal).await?;
-                Ok((stream.screen, stream.keys))
-            }
-        }
-    }
-
-    /// It neither wakes nor restores an agent a second time.
-    fn again(&mut self, reported: &Reported, machine: &str) -> Result<String> {
-        match self {
-            Self::Session { viewer, .. } => {
-                if let Some(session) = &reported.chosen {
-                    viewer.again = Some(session.place.clone());
-                    return Ok(session.name.clone());
-                }
-                // Following the start again finds the same agent.
-                if let Some(entry) = &viewer.started {
-                    return Ok(entry.name.to_string());
-                }
-                // An earlier release chose the session at this place.
-                if viewer.again.is_some() {
-                    return Ok("the session".to_owned());
-                }
-                bail!("lost the connection to machine {machine} before it chose a session");
-            }
-            Self::Demo { name, .. } => Ok(format!("demo {name}")),
-        }
+        },
     }
 }
 
-pub(in crate::cli::commands) struct Ended {
-    /// The attach's exit code, which this one exits with.
-    pub code: i32,
-    /// Whether it left its session running there.
-    pub open: bool,
+/// What the installed release views again after an update: the place
+/// of the session it returns to, else the start it follows. An attach
+/// that has yet to choose a session has none.
+fn resume_point(followed: &Followed) -> Option<View> {
+    match followed {
+        Followed::Session { viewer, .. } => match (&viewer.again, &viewer.started) {
+            (Some(place), _) => Some(View::Session {
+                place: place.clone(),
+            }),
+            (None, Some(entry)) => Some(View::Started {
+                entry: entry.clone(),
+            }),
+            (None, None) => None,
+        },
+        Followed::Demo { name, .. } => Some(View::Demo { name: name.clone() }),
+    }
 }
 
 /// A signal that ends this process, such as SIGTERM, ends the attach, leaving
 /// the terminal as it found it.
 pub(in crate::cli::commands) async fn view(
     ctx: &Context,
-    viewed: Viewed,
+    followed: Followed,
     machine: &str,
 ) -> Result<Ended> {
-    view_from(ctx, viewed, machine, false).await
+    view_from(ctx, followed, machine, Again::OnceAttached).await
 }
 
 /// [`view`] of what an earlier release viewed before an update, which
 /// attaches again once the machine answers.
 pub(in crate::cli::commands) async fn view_again(
     ctx: &Context,
-    viewed: Viewed,
+    followed: Followed,
     machine: &str,
 ) -> Result<Ended> {
-    view_from(ctx, viewed, machine, true).await
+    view_from(ctx, followed, machine, Again::Always).await
 }
 
-async fn view_from(ctx: &Context, viewed: Viewed, machine: &str, again: bool) -> Result<Ended> {
+async fn view_from(
+    ctx: &Context,
+    followed: Followed,
+    machine: &str,
+    again: Again,
+) -> Result<Ended> {
     let mut ended = Termination::watch()?;
     let mut raw = RawTerminal::enter()?;
     let attached = tokio::select! {
-        attached = keep_attached(ctx, viewed, machine, again) => attached?,
+        attached = keep_attached(ctx, followed, machine, again) => attached?,
         signal = ended.signalled() => bail!("stopped by {signal}"),
     };
     raw.left_by_its_client();
@@ -220,44 +150,125 @@ async fn view_from(ctx: &Context, viewed: Viewed, machine: &str, again: bool) ->
 /// takes the view up once the terminal is restored.
 async fn keep_attached(
     ctx: &Context,
-    mut viewed: Viewed,
+    followed: Followed,
     machine: &str,
-    mut again: bool,
+    again: Again,
 ) -> Result<Ended> {
     let mut keys = typed_keys();
     let mut resizes = signal(SignalKind::window_change()).context("watch the terminal's size")?;
-    let mut reported = Reported::default();
-    let mut wait = FIRST_WAIT;
+    let mut shown = Shown::new(&ctx.paths.state, &followed, machine);
+    let Follower { mut events, input } =
+        following::follow(&ctx.paths, followed, machine.to_owned(), again);
     loop {
-        register_resume(&ctx.paths.state, &viewed, machine);
-        // The terminal is raw, so Ctrl-C is a key, which stops a request
-        // whose answer does not come.
-        let attached = tokio::select! {
-            attached = viewed.open(&ctx.paths) => attached,
-            () = ctrl_c(&mut keys) => bail!("stopped attaching to machine {machine}"),
+        let frame = tokio::select! {
+            event = events.recv() => match shown.show(event)? {
+                Some(ended) => return Ok(ended),
+                None => continue,
+            },
+            typed = keys.recv() => shown.typed(typed)?,
+            _ = resizes.recv() => match terminal_size() {
+                Some(size) => ToSession::Resize(size),
+                None => continue,
+            },
         };
-        let (screen, input) = match attached {
-            Ok(attached) => attached,
-            Err(error) if again && lost(&error) => {
-                stop_on_ctrl_c(&mut keys, wait, machine).await?;
-                wait = (wait * 2).min(LONGEST_WAIT);
-                continue;
-            }
-            Err(error) => return Err(error),
+        // The follower outlives the attach only by its last event.
+        let _ = input.send(frame);
+    }
+}
+
+/// What this terminal shows of the follower, and where the installed
+/// release takes the view up.
+struct Shown<'a> {
+    machine: &'a str,
+    link: Link,
+    resume: Resume,
+}
+
+/// Whether the follower is attached, which makes Ctrl-C a key it sends on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Link {
+    Attaching,
+    Attached,
+    Down,
+}
+
+impl<'a> Shown<'a> {
+    fn new(state: &Path, followed: &Followed, machine: &'a str) -> Self {
+        let resume = Resume {
+            state: state.to_owned(),
+            space: followed.space().clone(),
+            machine: machine.to_owned(),
         };
-        wait = FIRST_WAIT;
-        let shown = Shown {
-            keys: &mut keys,
-            resizes: &mut resizes,
-            reported: &mut reported,
-        };
-        if let Some(code) = shown.show(screen, input).await? {
-            let open = reported.left_open;
-            return Ok(Ended { code, open });
+        if let Some(view) = resume_point(followed) {
+            resume.register(view);
         }
-        lost_notice(machine, &viewed.again(&reported, machine)?);
-        again = true;
-        stop_on_ctrl_c(&mut keys, wait, machine).await?;
+        Self {
+            machine,
+            link: Link::Attaching,
+            resume,
+        }
+    }
+
+    /// The attach's end once `event` ends it.
+    fn show(&mut self, event: Option<Event>) -> Result<Option<Ended>> {
+        let Some(event) = event else {
+            bail!("stopped following machine {}", self.machine);
+        };
+        match event {
+            Event::Attached => self.link = Link::Attached,
+            Event::Screen(bytes) => show_bytes(&bytes)?,
+            Event::Chosen(session) => self.resume.chosen(session.place),
+            Event::Lost { running, .. } => {
+                self.link = Link::Down;
+                lost_notice(self.machine, &running);
+            }
+            Event::Ended(ended) => return Ok(Some(ended)),
+            Event::Failed(error) => return Err(error),
+        }
+        Ok(None)
+    }
+
+    /// The terminal is raw, so Ctrl-C is a key, which stops attaching while
+    /// the follower is not attached.
+    fn typed(&self, typed: Option<Vec<u8>>) -> Result<ToSession> {
+        let Some(typed) = typed else {
+            bail!("the terminal's input ended");
+        };
+        let machine = self.machine;
+        match self.link {
+            Link::Attaching if typed.contains(&CTRL_C) => {
+                bail!("stopped attaching to machine {machine}")
+            }
+            Link::Down if typed.contains(&CTRL_C) => {
+                bail!("stopped attaching again to machine {machine}")
+            }
+            _ => Ok(ToSession::Keys(typed)),
+        }
+    }
+}
+
+/// Where the installed release takes the view up after an update, once it
+/// has a session or start to return to.
+struct Resume {
+    state: PathBuf,
+    space: SpaceId,
+    machine: String,
+}
+
+impl Resume {
+    /// Returning to the session the machine chose, at `place`.
+    fn chosen(&self, place: Origin) {
+        self.register(View::Session { place });
+    }
+
+    fn register(&self, view: View) {
+        let again = ViewedAgain {
+            space: self.space.clone(),
+            machine: self.machine.clone(),
+            view,
+        };
+        let state = self.state.clone();
+        installed::resume_with(move || resume_arguments(&state, &again));
     }
 }
 
@@ -294,70 +305,6 @@ impl Termination {
     }
 }
 
-struct Shown<'a> {
-    keys: &'a mut mpsc::UnboundedReceiver<Vec<u8>>,
-    resizes: &'a mut Signal,
-    reported: &'a mut Reported,
-}
-
-#[derive(Default)]
-struct Reported {
-    /// The session it chose, once it says.
-    chosen: Option<ChosenSession>,
-    /// Whether it left that session running, once it says so.
-    left_open: bool,
-}
-
-impl Shown<'_> {
-    /// Keys go on apart from the screen, so a paste the other machine takes
-    /// slowly never stops what this terminal shows.
-    async fn show(self, screen: Screen, input: Keys) -> Result<Option<i32>> {
-        tokio::select! {
-            shown = show_screen(screen, self.reported) => shown,
-            typed = type_keys(input, self.keys, self.resizes) => typed.map(|()| None),
-        }
-    }
-}
-
-async fn show_screen(mut screen: Screen, reported: &mut Reported) -> Result<Option<i32>> {
-    loop {
-        match screen.next().await {
-            Ok(Some(FromSession::Screen(bytes))) => show_bytes(&bytes)?,
-            Ok(Some(FromSession::Session(session))) => reported.chosen = Some(session),
-            Ok(Some(FromSession::Left(open))) => reported.left_open = open,
-            Ok(Some(FromSession::Exited(code))) => return Ok(Some(code)),
-            Ok(None) | Err(_) => return Ok(None),
-        }
-    }
-}
-
-async fn type_keys(
-    mut input: Keys,
-    keys: &mut mpsc::UnboundedReceiver<Vec<u8>>,
-    resizes: &mut Signal,
-) -> Result<()> {
-    // The size may have changed while the attach was asked for.
-    let mut size = terminal_size();
-    loop {
-        let sent = match size.take() {
-            Some(size) => input.send(&ToSession::Resize(size)).await,
-            None => tokio::select! {
-                keys = keys.recv() => match keys {
-                    Some(keys) => input.send(&ToSession::Keys(keys)).await,
-                    None => bail!("the terminal's input ended"),
-                },
-                _ = resizes.recv() => {
-                    size = terminal_size();
-                    continue;
-                }
-            },
-        };
-        if sent.is_err() {
-            return Ok(());
-        }
-    }
-}
-
 /// The keys typed on this terminal, as it sends them. A thread reads them,
 /// since a blocking read would hold the runtime open after the attach.
 fn typed_keys() -> mpsc::UnboundedReceiver<Vec<u8>> {
@@ -374,42 +321,6 @@ fn typed_keys() -> mpsc::UnboundedReceiver<Vec<u8>> {
     receiver
 }
 
-async fn stop_on_ctrl_c(
-    keys: &mut mpsc::UnboundedReceiver<Vec<u8>>,
-    wait: Duration,
-    machine: &str,
-) -> Result<()> {
-    tokio::select! {
-        () = tokio::time::sleep(wait) => Ok(()),
-        () = ctrl_c(keys) => bail!("stopped attaching again to machine {machine}"),
-    }
-}
-
-/// Resolves once Ctrl-C is typed, or the terminal's input ends; the keys
-/// typed before it go nowhere.
-async fn ctrl_c(keys: &mut mpsc::UnboundedReceiver<Vec<u8>>) {
-    while let Some(typed) = keys.recv().await {
-        if typed.contains(&CTRL_C) {
-            return;
-        }
-    }
-}
-
-/// Where the installed release takes the view up after an update, once it
-/// has a session or start to return to.
-fn register_resume(state: &Path, viewed: &Viewed, machine: &str) {
-    let Some(view) = viewed.resume_point() else {
-        return;
-    };
-    let again = ViewedAgain {
-        space: viewed.space().clone(),
-        machine: machine.to_owned(),
-        view,
-    };
-    let state = state.to_owned();
-    installed::resume_with(move || resume_arguments(&state, &again));
-}
-
 /// `shoal attach` of `again`, in the state directory `state`.
 fn resume_arguments(state: &Path, again: &ViewedAgain) -> Vec<OsString> {
     let again = serde_json::to_string(again).expect("a view serializes");
@@ -422,12 +333,6 @@ fn resume_arguments(state: &Path, again: &ViewedAgain) -> Vec<OsString> {
         again.into(),
     ]
     .into()
-}
-
-fn lost(error: &anyhow::Error) -> bool {
-    connection::machine_unreachable(error)
-        || connection::is_unreachable(error)
-        || connection::stream_closed(error)
 }
 
 /// The host's client there can no longer switch off the input modes it turned

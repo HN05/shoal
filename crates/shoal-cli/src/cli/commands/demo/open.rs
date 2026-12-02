@@ -9,7 +9,7 @@ use super::{
 };
 use crate::cli::{
     args::sessions::DemoArgs,
-    commands::viewer::{self, Viewed},
+    commands::viewer,
     context::{CommandContext, Context},
     output::Palette,
     ui,
@@ -52,8 +52,8 @@ async fn show_elsewhere(ctx: &Context, demo: Running, machine: &str) -> Result<i
         ctx.on_terminal(),
         "opening a terminal demo requires a terminal"
     );
-    let viewed = Viewed::demo(demo.workspace_id, demo.launch.name).await;
-    Ok(viewer::view(ctx, viewed, machine).await?.code)
+    let followed = viewer::demo(demo.workspace_id, demo.launch.name).await;
+    Ok(viewer::view(ctx, followed, machine).await?.code)
 }
 
 pub(super) fn pick(ctx: &Context, demos: Vec<Running>) -> Result<Running> {

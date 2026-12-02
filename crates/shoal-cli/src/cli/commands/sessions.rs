@@ -8,7 +8,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::attaching::Viewer;
 use shoal_workers::attach::{Attaching, Target};
 
-use super::viewer::{self, Viewed};
+use super::viewer;
 use crate::{
     cli::{
         args::sessions::{View, ViewedAgain},
@@ -75,8 +75,8 @@ pub(in crate::cli::commands) async fn attach_started_entry(
     entry: QueueEntry,
 ) -> Result<i32> {
     require_attachable(ctx)?;
-    let viewed = Viewed::started(space.clone(), entry).await;
-    let ended = viewer::view(ctx, viewed, machine).await?;
+    let followed = viewer::started(space.clone(), entry).await;
+    let ended = viewer::view(ctx, followed, machine).await?;
     if ended.open {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
     }
@@ -97,8 +97,8 @@ pub(in crate::cli::commands) async fn attach_again(
         view,
     } = again;
     let session = !matches!(view, View::Demo { .. });
-    let viewed = Viewed::resumed(space.clone(), view).await;
-    let ended = viewer::view_again(ctx, viewed, &machine).await?;
+    let followed = viewer::resumed(space.clone(), view).await;
+    let ended = viewer::view_again(ctx, followed, &machine).await?;
     if ended.open && session {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
     }
@@ -112,8 +112,8 @@ async fn view_elsewhere(
     machine: &str,
     session: Option<String>,
 ) -> Result<i32> {
-    let viewed = Viewed::session(space.clone(), session).await;
-    let ended = viewer::view(ctx, viewed, machine).await?;
+    let followed = viewer::session(space.clone(), session).await;
+    let ended = viewer::view(ctx, followed, machine).await?;
     if ended.open {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
     }
