@@ -229,13 +229,8 @@ impl Following {
     async fn end_window(&self) {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
-        let moved = self.store.write(move |db| {
-            db.execute(
-                "UPDATE merge_runs SET merged_at=?2 WHERE space_id=?1",
-                params![id, started],
-            )?;
-            Ok(())
-        });
+        let moved = (self.store)
+            .write(move |tx| crate::wait::merge_lookups::backdate_lookups(tx, &id, started));
         moved.await.unwrap();
     }
 

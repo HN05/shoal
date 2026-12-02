@@ -10,19 +10,6 @@ CREATE TABLE issue_assignments (
 
 CREATE TABLE agent_assigned_issues (url TEXT PRIMARY KEY);
 
-CREATE TABLE "merge_runs" (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    pr_url TEXT,
-    remote_url TEXT CHECK((pr_url IS NULL) <> (remote_url IS NULL)),
-    merge_commit TEXT NOT NULL,
-    branch TEXT NOT NULL,
-    merged_at INTEGER NOT NULL,
-    looking INTEGER NOT NULL DEFAULT 1 CHECK(looking IN (0,1)),
-    runs TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(runs)),
-    ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN (0,1)),
-    PRIMARY KEY(space_id,merge_commit)
-);
-
 CREATE TABLE "pr_cleanup" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -57,10 +44,21 @@ CREATE TABLE "pending_updates" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "merge_runs" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    pr_url TEXT,
+    remote_url TEXT CHECK((pr_url IS NULL) <> (remote_url IS NULL)),
+    merge_commit TEXT NOT NULL,
+    looking INTEGER NOT NULL DEFAULT 1 CHECK(looking IN (0,1)),
+    ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id,merge_commit)
+);
+
 CREATE TABLE "space_pr_titles" (
     space_id TEXT NOT NULL,
     url TEXT NOT NULL,
-    title TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(space_id,url),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED

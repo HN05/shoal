@@ -27,13 +27,40 @@ use super::{cursor::cursor_record, followed::observed_item};
 use crate::{Links, daemon::Daemon};
 
 shoal_store::stored_record! {
-    /// The default branch's runs a lookup found for a merge.
-    MergeRuns(Vec<ItemRef>) in merge_runs.runs;
+    /// A merge's lookup beside its space, its merge, its commit and its
+    /// lifecycle: the branch, the time of the merge and the default
+    /// branch's runs the lookup found.
+    LookupRecord(StoredLookup) in merge_runs.record;
     schema = crate::SCHEMA;
     samples = vec![
-        vec!["https://forge.example/team/repo/actions/runs/3".parse().unwrap()],
-        Vec::new(),
+        StoredLookup {
+            branch: BranchName::from("main"),
+            merged_at: UnixTime::from_seconds(1),
+            runs: vec!["https://forge.example/team/repo/actions/runs/3".parse().unwrap()],
+        },
+        StoredLookup {
+            branch: BranchName::from("main"),
+            merged_at: UnixTime::from_seconds(1),
+            runs: Vec::new(),
+        },
     ];
+}
+
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct StoredLookup {
+    branch: BranchName,
+    merged_at: UnixTime,
+    runs: Vec<ItemRef>,
+}
+
+impl StoredLookup {
+    fn of(lookup: &MergeLookup) -> Json<LookupRecord> {
+        Json::new(Self {
+            branch: lookup.branch.clone(),
+            merged_at: lookup.merged_at,
+            runs: lookup.runs.clone(),
+        })
+    }
 }
 
 /// How long after a merge Shoal looks for the default branch's runs for its
@@ -236,10 +263,15 @@ pub fn start_lookup(
     now: UnixTime,
 ) -> Result<()> {
     let (pr, remote) = merged.columns();
+    let record = Json::<LookupRecord>::new(StoredLookup {
+        branch: branch.clone(),
+        merged_at: now,
+        runs: Vec::new(),
+    });
     db.execute(
-        "INSERT INTO merge_runs(space_id,pr_url,remote_url,merge_commit,branch,merged_at)
-         VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT DO NOTHING",
-        params![id, pr, remote, commit, branch, now],
+        "INSERT INTO merge_runs(space_id,pr_url,remote_url,merge_commit,record)
+         VALUES (?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
+        params![id, pr, remote, commit, record],
     )?;
     Ok(())
 }
@@ -390,32 +422,33 @@ fn run_finished(db: &rusqlite::Connection, id: &SpaceId, run: &ItemRef) -> Resul
     Ok(polled.is_some_and(|read| read.run_finished()))
 }
 
-/// The lookups of the space `id` that have not ended.
+/// The lookups of the space `id` that have not ended, oldest merge first.
 pub fn merge_lookups(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<MergeLookup>> {
     let mut statement = db.prepare(
-        "SELECT pr_url, remote_url, merge_commit, branch, merged_at, looking, runs
-         FROM merge_runs WHERE space_id=?1 AND NOT ended ORDER BY merged_at, merge_commit",
+        "SELECT pr_url, remote_url, merge_commit, looking, record
+         FROM merge_runs WHERE space_id=?1 AND NOT ended",
     )?;
     let rows = statement.query_map([id], |row| {
-        Ok((
-            MergeLookup {
-                merged: merged(row)?,
-                commit: row.get(2)?,
-                branch: row.get(3)?,
-                merged_at: row.get(4)?,
-                looking: row.get(5)?,
-                runs: Vec::new(),
-            },
-            row.get::<_, Json<MergeRuns>>(6)?,
-        ))
+        let stored = row.get::<_, Json<LookupRecord>>(4)?.into_inner();
+        Ok(MergeLookup {
+            merged: merged(row)?,
+            commit: row.get(2)?,
+            branch: stored.branch,
+            merged_at: stored.merged_at,
+            looking: row.get(3)?,
+            runs: stored.runs,
+        })
     })?;
-    let mut lookups = Vec::new();
-    for row in rows {
-        let (mut lookup, runs) = row?;
-        lookup.runs = runs.into_inner();
-        lookups.push(lookup);
-    }
+    let mut lookups = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    in_merge_order(&mut lookups);
     Ok(lookups)
+}
+
+/// Order `lookups` by their merges' times, then by their commits.
+fn in_merge_order(lookups: &mut [MergeLookup]) {
+    lookups.sort_by(|a, b| {
+        (a.merged_at.cmp(&b.merged_at)).then_with(|| a.commit.as_str().cmp(b.commit.as_str()))
+    });
 }
 
 /// What the lookup in `row` follows the merge of, from its `pr_url` and
@@ -429,13 +462,21 @@ fn merged(row: &rusqlite::Row<'_>) -> rusqlite::Result<Merged> {
 
 fn save_lookup(db: &Write<'_>, id: &SpaceId, lookup: &MergeLookup) -> Result<()> {
     db.execute(
-        "UPDATE merge_runs SET looking=?3, runs=?4 WHERE space_id=?1 AND merge_commit=?2",
-        params![
-            id,
-            lookup.commit,
-            lookup.looking,
-            Json::<MergeRuns>::new(lookup.runs.clone())
-        ],
+        "UPDATE merge_runs SET looking=?3, record=?4 WHERE space_id=?1 AND merge_commit=?2",
+        params![id, lookup.commit, lookup.looking, StoredLookup::of(lookup)],
     )?;
     Ok(())
 }
+
+/// Move the start of each lookup of the space `id` to `merged_at`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn backdate_lookups(db: &Write<'_>, id: &SpaceId, merged_at: UnixTime) -> Result<()> {
+    for mut lookup in merge_lookups(db, id)? {
+        lookup.merged_at = merged_at;
+        save_lookup(db, id, &lookup)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

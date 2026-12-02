@@ -17,7 +17,10 @@ use crate::{
 use crate::{forge::items::link::LinkKind, model::Relation};
 use shoal_forge::test_support::Server;
 use shoal_forge::updates::Snapshot;
-use shoal_links::{space::LinkSpace, wait::merge_lookups::LOOKUP_WINDOW};
+use shoal_links::{
+    space::LinkSpace,
+    wait::merge_lookups::{self, LOOKUP_WINDOW},
+};
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
 use std::time::Duration;
 
@@ -110,13 +113,7 @@ impl Following {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
         (self.manager.store)
-            .write(move |db| {
-                db.execute(
-                    "UPDATE merge_runs SET merged_at=?2 WHERE space_id=?1",
-                    params![id, started],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| merge_lookups::backdate_lookups(tx, &id, started))
             .await
             .unwrap();
     }
@@ -131,10 +128,13 @@ async fn completion_cleanup_waits_for_the_runs_of_a_merge() {
     (manager.store)
         .write(move |db| {
             db.execute("DELETE FROM pr_cleanup WHERE space_id=?1", [&id])?;
-            db.execute(
-                "INSERT INTO merge_runs(space_id,pr_url,merge_commit,branch,merged_at)
-                 VALUES (?1,?2,?3,'main',?4)",
-                params![id, pr, MERGED, UnixTime::now()],
+            merge_lookups::start_lookup(
+                db,
+                &id,
+                &merge_lookups::Merged::Pr(pr.parse()?),
+                &MERGED.into(),
+                &"main".into(),
+                UnixTime::now(),
             )?;
             Ok(())
         })
@@ -276,13 +276,7 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     let id = chat.id.clone();
     let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
     (manager.store)
-        .write(move |db| {
-            db.execute(
-                "UPDATE merge_runs SET merged_at=?2 WHERE space_id=?1",
-                params![id, started],
-            )?;
-            Ok(())
-        })
+        .write(move |tx| merge_lookups::backdate_lookups(tx, &id, started))
         .await
         .unwrap();
     manager
