@@ -242,3 +242,39 @@ async fn a_message_the_user_sends_every_agent_counts_for_each_it_reached() {
         .await;
     assert!(engagement(&fixture, &id).await.interacted_at.is_some());
 }
+
+/// The average reply counts each reply at most `cap`, and none without
+/// replies.
+#[test]
+fn the_average_reply_caps_each_reply() {
+    let secs = Duration::from_secs;
+    assert_eq!(average_reply(&[], secs(600)), None);
+    assert_eq!(
+        average_reply(&[secs(30), secs(90)], secs(600)),
+        Some(secs(60))
+    );
+    assert_eq!(
+        average_reply(&[secs(30), secs(90)], secs(40)),
+        Some(secs(35))
+    );
+}
+
+/// An interaction recorded after a later one keeps the later time.
+#[test]
+fn an_earlier_interaction_leaves_a_later_one() {
+    let engagement = Engagement::default().interacted(at(200));
+    assert_eq!(engagement.interacted(at(100)).interacted_at, Some(at(200)));
+    assert_eq!(engagement.interacted(at(300)).interacted_at, Some(at(300)));
+}
+
+/// A turn's end keeps the end of the turn before it.
+#[test]
+fn a_turn_s_end_keeps_the_end_before_it() {
+    let engagement = Engagement::default()
+        .turn_ended(at(100))
+        .turn_ended(at(200));
+    assert_eq!(
+        (engagement.turn_ended_at, engagement.previous_turn_ended_at),
+        (Some(at(200)), Some(at(100)))
+    );
+}

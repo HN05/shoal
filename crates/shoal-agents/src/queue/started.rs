@@ -96,3 +96,6 @@ fn all(db: &Connection) -> Result<Vec<(QueueEntryId, StoredStart)>> {
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
+
+#[cfg(test)]
+mod tests;
