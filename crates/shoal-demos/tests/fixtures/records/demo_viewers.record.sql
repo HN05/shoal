@@ -1,5 +1,5 @@
 -- Rows as v0.21.0, the floor, wrote them:
--- processes in the shape they have now.
+-- the port in a column beside the process.
 INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
 BEGIN;
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)

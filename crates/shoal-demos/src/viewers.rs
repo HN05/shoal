@@ -12,6 +12,8 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::config::repo::ConflictPolicy;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
@@ -35,10 +37,16 @@ use crate::{
 };
 
 shoal_store::stored_record! {
-    /// The process of a simulator demo's viewer, as its row keeps it.
-    ViewerProcess(Identity) in demo_viewers.process;
+    /// A simulator demo's viewer beside whether it serves.
+    ViewerRecord(StoredViewer) in demo_viewers.record;
     schema = crate::SCHEMA;
-    samples = tests::processes();
+    samples = tests::viewers();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredViewer {
+    port: u16,
+    process: Identity,
 }
 
 /// How often a starting viewer is checked for its port.
@@ -289,14 +297,17 @@ impl Demos {
         viewer: &Viewer,
     ) -> Result<()> {
         let execution = execution.clone();
-        let (port, serving) = (viewer.port, viewer.serving);
-        let process = Json::<ViewerProcess>::new(viewer.process.clone());
+        let serving = viewer.serving;
+        let record = Json::<ViewerRecord>::new(StoredViewer {
+            port: viewer.port,
+            process: viewer.process.clone(),
+        });
         self.store
             .write(move |tx| {
                 tx.execute(
-                    "INSERT OR REPLACE INTO demo_viewers(execution_id,port,process,serving)
-                     VALUES (?1,?2,?3,?4)",
-                    params![execution, port, process, serving],
+                    "INSERT OR REPLACE INTO demo_viewers(execution_id,serving,record)
+                     VALUES (?1,?2,?3)",
+                    params![execution, serving, record],
                 )?;
                 Ok(())
             })
@@ -363,12 +374,14 @@ async fn reserve_viewer_port(daemon: &dyn Daemon, demo: &Running, caller: &Calle
 fn recorded(db: &Connection, execution: &ExecutionId) -> Result<Option<Viewer>> {
     let viewer = db
         .query_row(
-            "SELECT port,process,serving FROM demo_viewers WHERE execution_id=?1",
+            "SELECT serving,record FROM demo_viewers WHERE execution_id=?1",
             [execution],
             |row| {
+                let StoredViewer { port, process } =
+                    row.get::<_, Json<ViewerRecord>>("record")?.into_inner();
                 Ok(Viewer {
-                    port: row.get("port")?,
-                    process: row.get::<_, Json<ViewerProcess>>("process")?.into_inner(),
+                    port,
+                    process,
                     serving: row.get("serving")?,
                 })
             },

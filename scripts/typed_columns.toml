@@ -8,7 +8,6 @@
 agent_handoffs = ["agent"]
 agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
 applied_reports = ["applied_at"]
-demo_viewers = ["port"]
 demos = ["started_at"]
 gate_sessions = ["agent", "seen", "session", "updated_at"]
 gate_verdicts = ["created_at", "reason"]

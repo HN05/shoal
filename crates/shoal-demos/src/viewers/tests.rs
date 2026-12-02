@@ -458,12 +458,13 @@ fn a_missing_serve_sim_names_its_install_command() {
     assert!(!other.contains(SERVE_SIM.1), "{other}");
 }
 
-/// Viewers' processes as their rows keep them, which take every part of
+/// Viewers as their rows keep them, whose processes take every part of
 /// their shape.
-pub(super) fn processes() -> Vec<Identity> {
-    let processes = serde_json::json!([
-        {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"},
-        {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026", "unique": {"boot": "b1", "id": 9}},
+pub(super) fn viewers() -> Vec<StoredViewer> {
+    let viewers = serde_json::json!([
+        {"port": 4000, "process": {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"}},
+        {"port": 4001, "process": {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026",
+            "unique": {"boot": "b1", "id": 9}}},
     ]);
-    serde_json::from_value(processes).unwrap()
+    serde_json::from_value(viewers).unwrap()
 }
