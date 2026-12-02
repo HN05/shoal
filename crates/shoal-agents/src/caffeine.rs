@@ -5,12 +5,15 @@ use std::time::Duration;
 
 use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_protocol::{
     caffeine::{Caffeine, KeepAwakeState},
     keep_awake::KeepAwake,
     time::UnixTime,
 };
 use shoal_store::Write;
+use shoal_store::records::Json;
 use tokio::sync::{Mutex, watch};
 
 use crate::{Agents, log};
@@ -203,23 +206,50 @@ impl Following {
     }
 }
 
+shoal_store::stored_record! {
+    /// When the machine's caffeine began and ends.
+    pub CaffeineRecord(StoredCaffeine) in machine_caffeine.record;
+    schema = crate::SCHEMA;
+    samples = vec![
+        StoredCaffeine { since: UnixTime::from_seconds(1_795_721_037), until: None },
+        StoredCaffeine {
+            since: UnixTime::from_seconds(1_795_721_037),
+            until: Some(UnixTime::from_seconds(1_795_724_637)),
+        },
+    ];
+}
+
+/// What the caffeine's row keeps beside its level.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredCaffeine {
+    since: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until: Option<UnixTime>,
+}
+
 /// The caffeine the store records.
 fn recorded(db: &Connection) -> Result<Option<Caffeine>> {
-    let query = "SELECT since, level, until FROM machine_caffeine";
+    let query = "SELECT level, record FROM machine_caffeine";
     let recorded = db.query_row(query, [], |row| {
+        let StoredCaffeine { since, until } = row.get::<_, Json<CaffeineRecord>>(1)?.into_inner();
         Ok(Caffeine {
-            since: row.get(0)?,
-            level: row.get(1)?,
-            until: row.get(2)?,
+            since,
+            level: row.get(0)?,
+            until,
         })
     });
     Ok(recorded.optional()?)
 }
 
 fn record(tx: &Write, caffeine: Caffeine) -> Result<()> {
+    let Caffeine {
+        since,
+        level,
+        until,
+    } = caffeine;
     tx.execute(
-        "INSERT OR REPLACE INTO machine_caffeine(id,since,level,until) VALUES (1,?1,?2,?3)",
-        params![caffeine.since, caffeine.level, caffeine.until],
+        "INSERT OR REPLACE INTO machine_caffeine(id,level,record) VALUES (1,?1,?2)",
+        params![level, Json::<CaffeineRecord>::new(StoredCaffeine { since, until })],
     )?;
     Ok(())
 }

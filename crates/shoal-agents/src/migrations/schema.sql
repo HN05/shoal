@@ -14,11 +14,6 @@ CREATE TABLE reply_times (
     seconds INTEGER NOT NULL
 );
 
-CREATE TABLE machine_pause (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    paused_at INTEGER NOT NULL
-);
-
 CREATE TABLE "repository_agent_environments" (
     repository_id TEXT NOT NULL,
     environment TEXT NOT NULL CHECK (json_valid(environment)),
@@ -31,13 +26,6 @@ CREATE TABLE "session_cleanup" (
     name TEXT NOT NULL,
     owner TEXT NOT NULL CHECK (json_valid(owner))
 , origin TEXT CHECK (json_valid(origin)));
-
-CREATE TABLE machine_caffeine (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    since INTEGER NOT NULL,
-    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
-    until INTEGER
-);
 
 CREATE TABLE place_watchers (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
@@ -147,6 +135,17 @@ CREATE TABLE "execution_upstream_resets" (
 
 CREATE TABLE "execution_unretried_turns" (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "machine_pause" (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "machine_caffeine" (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
