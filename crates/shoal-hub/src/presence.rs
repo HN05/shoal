@@ -71,21 +71,25 @@ pub fn prune(tx: &Write<'_>, now: UnixTime) -> Result<()> {
 /// When the hub has seen `member` there, with its spans that end within
 /// [`KEPT`] of `now`.
 pub fn history(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<History> {
-    let since = record::stored(tx, member)?.and_then(|stored| stored.present_since);
+    Ok(History {
+        since: record::stored(tx, member)?.and_then(|stored| stored.present_since),
+        spans: spans(tx, member, now - KEPT)?,
+    })
+}
+
+/// `member`'s spans that end at `from` or later, earliest first.
+fn spans(tx: &Connection, member: &MemberId, from: UnixTime) -> Result<Vec<Span>> {
     let mut statement = tx.prepare_cached(
         "SELECT started_at, ended_at FROM hub_presence
             WHERE member_id=?1 AND ended_at >= ?2 ORDER BY started_at",
     )?;
-    let spans = statement.query_map(params![member, now - KEPT], |row| {
+    let spans = statement.query_map(params![member, from], |row| {
         Ok(Span {
             start: row.get(0)?,
             end: row.get(1)?,
         })
     })?;
-    Ok(History {
-        since,
-        spans: spans.collect::<rusqlite::Result<_>>()?,
-    })
+    Ok(spans.collect::<rusqlite::Result<_>>()?)
 }
 
 #[cfg(test)]

@@ -69,36 +69,43 @@ pub(super) struct DarkMachine {
 /// reported, else the default one.
 pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
     let dark = super::dark(members::record::rows(tx)?);
-    let mut lags = tx.prepare("SELECT space_id, record FROM hub_dark_lags WHERE member_id=?1")?;
-    let mut busy = tx.prepare("SELECT space_id FROM hub_dark_busy WHERE member_id=?1")?;
-    let mut tried = tx.prepare("SELECT space_id FROM hub_dark_tried WHERE member_id=?1")?;
-    let mut dark_machines = Vec::new();
-    for super::Dark {
-        member,
-        dark_at,
-        takeover_after_minutes: minutes,
-    } in dark
-    {
-        let rows = lags.query_map([&member], |row| {
-            let lag = row.get::<_, Json<LagRecord>>(1)?.into_inner();
-            Ok((row.get(0)?, lag.since))
-        })?;
-        let lags = rows.collect::<rusqlite::Result<_>>()?;
-        let busy =
-            (busy.query_map([&member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
-        let tried =
-            (tried.query_map([&member], |row| row.get(0))?).collect::<rusqlite::Result<_>>()?;
-        let wait = minutes.map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
-        dark_machines.push(DarkMachine {
-            lags,
-            busy,
-            tried,
-            member,
-            dark_at,
-            wait: wait.duration(),
-        });
-    }
-    Ok(dark_machines)
+    (dark.into_iter())
+        .map(|dark| dark_machine(tx, dark))
+        .collect()
+}
+
+/// The machine `dark`, with what the store records of its spaces.
+fn dark_machine(tx: &Connection, dark: super::Dark) -> Result<DarkMachine> {
+    let wait = (dark.takeover_after_minutes)
+        .map_or_else(TakeoverAfter::default, TakeoverAfter::from_minutes);
+    Ok(DarkMachine {
+        lags: lags_of(tx, &dark.member)?,
+        busy: spaces_in(tx, "hub_dark_busy", &dark.member)?,
+        tried: spaces_in(tx, "hub_dark_tried", &dark.member)?,
+        member: dark.member,
+        dark_at: dark.dark_at,
+        wait: wait.duration(),
+    })
+}
+
+/// Since when each space `member` reported lagging as it went dark lags.
+fn lags_of(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Option<UnixTime>>> {
+    let mut statement =
+        tx.prepare_cached("SELECT space_id, record FROM hub_dark_lags WHERE member_id=?1")?;
+    let rows = statement.query_map([member], |row| {
+        let lag = row.get::<_, Json<LagRecord>>(1)?.into_inner();
+        Ok((row.get(0)?, lag.since))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The spaces `table`, the dark machines' busy or tried spaces, holds for
+/// `member`.
+fn spaces_in(tx: &Connection, table: &str, member: &MemberId) -> Result<HashSet<SpaceId>> {
+    let mut statement =
+        tx.prepare_cached(&format!("SELECT space_id FROM {table} WHERE member_id=?1"))?;
+    let rows = statement.query_map([member], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Those of `dark` that have stayed away their wait by `now`, their links

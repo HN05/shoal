@@ -56,6 +56,14 @@ pub(super) fn put(
 /// Every pooled task, oldest in the pool first. A row another release
 /// wrote is left out, as the hub's other kept messages are.
 pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
+    let entries =
+        (readable_entries(tx)?.into_iter()).map(|(space, entry)| (entry.pooled_at, space, entry));
+    Ok(oldest_first(entries.collect()))
+}
+
+/// Every pooled task this release reads, with its space; those it no
+/// longer reads are logged and left out.
+fn readable_entries(tx: &Connection) -> Result<Vec<(SpaceId, PoolEntry)>> {
     let mut statement = tx.prepare(
         "SELECT holder, record, claimed_by, claimed_at, task, space_id, withdrawn, ended
          FROM hub_pool",
@@ -69,10 +77,7 @@ pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
             Err(error) => log!("hub: left out the pooled task of space {space}: {error:#}"),
         }
     }
-    let entries = entries
-        .into_iter()
-        .map(|(space, entry)| (entry.pooled_at, space, entry));
-    Ok(oldest_first(entries.collect()))
+    Ok(entries)
 }
 
 /// The items of `pooled` by when they entered the pool, then by space ID.
@@ -135,15 +140,19 @@ pub(super) fn unclaim(
     machine: &MemberId,
     now: UnixTime,
 ) -> Result<()> {
-    let returned = shoal_store::exists(
-        tx,
-        "SELECT 1 FROM hub_pool WHERE space_id=?1 AND claimed_by=?2 AND ended=0",
-        params![space, machine],
-    )?;
-    if returned {
+    if claims(tx, space, machine)? {
         repool(tx, space, machine, now)?;
     }
     Ok(())
+}
+
+/// Whether `machine` claimed the task of `space`, which has not ended.
+fn claims(tx: &Connection, space: &SpaceId, machine: &MemberId) -> Result<bool> {
+    shoal_store::exists(
+        tx,
+        "SELECT 1 FROM hub_pool WHERE space_id=?1 AND claimed_by=?2 AND ended=0",
+        params![space, machine],
+    )
 }
 
 /// Take the task of `space` out of the pool for `machine`. Its claimer

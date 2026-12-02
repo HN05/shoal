@@ -365,6 +365,18 @@ fn record(
         kept_at: UnixTime::now(),
         within: continuation.within.clone(),
     };
+    write_package(tx, (member, id), (start, handed_over), stored)
+}
+
+/// Keep `member`'s package of the space `id`, with the start that continues
+/// it, whether a hand-over sent it and `stored`. A package of the same
+/// machine stays handed over once one was.
+fn write_package(
+    tx: &Write<'_>,
+    (member, id): (&MemberId, &SpaceId),
+    (start, handed_over): (Option<Json<crate::kept_messages::KeptMessage>>, bool),
+    stored: StoredPackage,
+) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_packages(space_id, member_id, start, handed_over, record)
          VALUES (?1,?2,?3,?4,?5)
