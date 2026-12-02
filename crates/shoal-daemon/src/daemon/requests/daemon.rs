@@ -1,6 +1,7 @@
 //! The daemon's answers to [`DaemonMethod`] and exit requests, and who may
 //! send them.
-use anyhow::Result;
+use anyhow::{Result, ensure};
+use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_protocol::scope_tokens::ScopeToken;
 use tokio::net::UnixStream;
@@ -40,24 +41,34 @@ pub(super) async fn handle(
                 .slow_units(caller, since, machine.as_deref())
                 .await?,
         ),
+        DaemonMethod::ChangeLog(query) => {
+            Body::ChangeLogEntries(server.manager.change_log(query).await?)
+        }
     }))
 }
 
 impl Checked for DaemonMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } => None,
+            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } | Self::ChangeLog(_) => None,
         }
     }
 }
 
 impl Scoped for DaemonMethod {
-    async fn scope(&mut self, _: &Manager, _: &Caller) -> Result<Option<&mut SpaceSelector>> {
+    async fn scope(&mut self, _: &Manager, caller: &Caller) -> Result<Option<&mut SpaceSelector>> {
         // Reloading applies the config on disk and stops nothing, so a
         // setup agent may apply the config it wrote. The slow record reads
         // as far as the caller's scope reaches.
         Ok(match self {
             DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => {
+                None
+            }
+            DaemonMethod::ChangeLog(_) => {
+                ensure!(
+                    caller.reads_change_log(),
+                    "only the user reads the change log, which holds every space's records"
+                );
                 None
             }
         })

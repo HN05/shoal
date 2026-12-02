@@ -71,6 +71,11 @@ pub trait Requester: Copy {
     /// root does. No space's process does.
     fn manages_hub(self) -> bool;
 
+    /// Whether it reads the store's change log, which holds every space's
+    /// records and history unsorted by scope, as the root does. No space's
+    /// process does.
+    fn reads_change_log(self) -> bool;
+
     /// Whether its merge of a PR passes the merge's review gate when the
     /// daemon receives the request, as the user's does. A scoped caller's
     /// passes it in its scope, before its permission.
@@ -172,6 +177,10 @@ impl Requester for &Caller {
     }
 
     fn manages_hub(self) -> bool {
+        self.is_root()
+    }
+
+    fn reads_change_log(self) -> bool {
         self.is_root()
     }
 

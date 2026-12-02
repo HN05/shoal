@@ -109,6 +109,7 @@ pins! {
     convert_chat: create::ConvertChatArgs,
     convert_workspace: create::ConvertWorkspaceArgs,
     create: create::CreateArgs,
+    daemon_dump: service::DaemonDumpArgs,
     daemon_install: service::DaemonInstallArgs,
     daemon_restart: service::DaemonRestartArgs,
     daemon_slow: service::DaemonSlowArgs,

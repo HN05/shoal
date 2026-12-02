@@ -150,6 +150,11 @@ pub enum DaemonCommand {
     /// A unit is a request, a hub call the daemon answers, a subscription's
     /// refresh or a background pass that took longer than 100ms.
     Slow(DaemonSlowArgs),
+    /// Print the store's change log as JSON lines, the oldest entry first.
+    ///
+    /// Each line holds an entry's sequence number, its time, the rest of its
+    /// header and its decoded body. Only the user reads the log.
+    Dump(DaemonDumpArgs),
     /// Relay standard input and output to the running daemon's socket, as
     /// a machine's link to the hub does through [machine.hub] connect.
     ///
@@ -188,6 +193,19 @@ pub struct DaemonSlowArgs {
     /// its ID; without a value, this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct DaemonDumpArgs {
+    /// Only entries after this sequence number.
+    #[arg(long, value_name = "SEQUENCE")]
+    pub since: Option<shoal_protocol::change_log::Sequence>,
+    /// Only the entries of this space, by its number or ID; a removed space by its ID.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceSelector>,
+    /// Only the entries of this class.
+    #[arg(long, value_enum)]
+    pub class: Option<shoal_protocol::change_log::EntryClass>,
 }
 
 #[derive(Debug, Args)]

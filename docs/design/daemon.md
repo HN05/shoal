@@ -572,7 +572,8 @@ entries published. A rolled-back transaction publishes nothing.
 #### Encoding
 
 A body is MessagePack with named fields, as the protocol settles for the wire.
-Named fields keep a body readable without its type.
+Named fields keep a body readable without its type, as `shoal daemon dump`
+shows it.
 
 Each body is compressed on its own with zstd against its class's dictionary,
 so an entry decodes without its neighbours, and a small body still shrinks by
@@ -590,6 +591,10 @@ a shipped ID refuses to open.
 today's shapes: the record pins, the journal's pins and the hunks of this
 repository's history. The samples are public, so no user's data ships in the
 binary.
+
+`shoal daemon dump` prints the log's entries for the user, as
+[the change log](../reference/daemon.md#the-change-log) describes. It is a
+daemon request, so the CLI never reads the store.
 
 ## Journal
 

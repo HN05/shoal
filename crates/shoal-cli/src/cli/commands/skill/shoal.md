@@ -1284,6 +1284,10 @@ store, gates, subprocesses or hub calls. `--since 10m` limits how far back,
 and `--machine` reads another joined machine's.
 An agent sees the work of the spaces it sees and that of no space.
 
+`shoal daemon dump` prints the store's change log as JSON lines, the oldest
+entry first: `--since` a sequence number, `--space` and `--class` narrow it.
+Only the user's own terminal reads it.
+
 `shoal pause` stops all work on the machine until `shoal unpause`, even
 across restarts. Every agent stops with its session saved, and spaces with
 something to do continue on other machines of the hub. An alert names where

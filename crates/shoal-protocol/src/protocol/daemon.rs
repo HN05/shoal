@@ -21,6 +21,9 @@ pub enum DaemonMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
     },
+    /// The entries of this machine's change log that the query returns,
+    /// for the user alone. Answers with [`super::Body::ChangeLogEntries`].
+    ChangeLog(crate::change_log::EntryQuery),
 }
 
 /// Ask the daemon to exit. Daemons answer it before their protocol check, so
@@ -168,38 +171,38 @@ impl DaemonMethod {
     pub(super) fn controls_daemon(&self) -> bool {
         match self {
             Self::Status | Self::ReloadConfig => true,
-            Self::SlowUnits { .. } => false,
+            Self::SlowUnits { .. } | Self::ChangeLog(_) => false,
         }
     }
 
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::Status | Self::SlowUnits { .. } => true,
+            Self::Status | Self::SlowUnits { .. } | Self::ChangeLog(_) => true,
             Self::ReloadConfig => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::Status | Self::SlowUnits { .. } | Self::ReloadConfig => true,
+            Self::Status | Self::SlowUnits { .. } | Self::ReloadConfig | Self::ChangeLog(_) => true,
         }
     }
 }
 
 impl DaemonMethod {
-    /// Administration is about the caller's machine's daemon. The slow
-    /// record of the machine `--machine` names is read there, through the
-    /// hub, while it is online.
+    /// Administration is about the caller's machine's daemon, and so is
+    /// its change log. The slow record of the machine `--machine` names is
+    /// read there, through the hub, while it is online.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Status | Self::ReloadConfig => Forwarding::Never,
+            Self::Status | Self::ReloadConfig | Self::ChangeLog(_) => Forwarding::Never,
             Self::SlowUnits { .. } => Forwarding::Online,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } => None,
+            Self::Status | Self::ReloadConfig | Self::SlowUnits { .. } | Self::ChangeLog(_) => None,
         }
     }
 }

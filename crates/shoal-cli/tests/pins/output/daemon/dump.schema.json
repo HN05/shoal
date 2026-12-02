@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "EntryClass": {
+      "enum": [
+        "state",
+        "journal",
+        "edit"
+      ],
+      "type": "string"
+    },
+    "Sequence": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "body": true,
+    "class": {
+      "$ref": "#/$defs/EntryClass"
+    },
+    "compressed": {
+      "type": "boolean"
+    },
+    "dictionary": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sequence": {
+      "$ref": "#/$defs/Sequence"
+    },
+    "space": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "thread": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "sequence",
+    "at",
+    "class",
+    "compressed"
+  ],
+  "title": "Entry",
+  "type": "object"
+}

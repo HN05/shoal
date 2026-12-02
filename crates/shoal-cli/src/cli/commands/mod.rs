@@ -16,6 +16,7 @@ mod caffeinate;
 mod capabilities;
 mod catalog;
 mod cd;
+mod change_log;
 mod changes;
 mod ci;
 mod claims;

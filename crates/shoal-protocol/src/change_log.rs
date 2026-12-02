@@ -1,11 +1,15 @@
-//! The store's change log as the daemon reads it out. `docs/design/daemon.md`,
-//! under Change log, says what the log keeps.
+//! The store's change log as the daemon reads it out: its entries, each a
+//! header and a decoded body. `docs/design/daemon.md`, under Change log,
+//! says what the log keeps.
 use std::{fmt, str::FromStr};
 
 use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::space_ids::SpaceId;
 use shoal_states::states;
+
+use crate::{space_names::SpaceSelector, time::UnixTime};
 
 states!(
     /// What an entry of the log records.
@@ -69,4 +73,43 @@ impl rusqlite::types::FromSql for Sequence {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
         i64::column_result(value).map(Self)
     }
+}
+
+/// Which entries a read returns: the first `limit` after `after`, of the
+/// space and class it names, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EntryQuery {
+    pub after: Sequence,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<SpaceSelector>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<EntryClass>,
+    pub limit: u32,
+}
+
+/// One entry of the log: its header, then its body decoded from
+/// MessagePack. A remove has no body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Entry {
+    pub sequence: Sequence,
+    pub at: UnixTime,
+    pub class: EntryClass,
+    /// The record kind a state entry changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The key of the record a state entry changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<SpaceId>,
+    /// The thread's record ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<i64>,
+    /// The dictionary the stored body was compressed against.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dictionary: Option<i64>,
+    /// Whether the store keeps the body compressed.
+    pub compressed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<serde_json::Value>,
 }

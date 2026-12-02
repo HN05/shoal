@@ -1,0 +1,52 @@
+[
+  {
+    "at": 1795900000,
+    "body": {
+      "name": "worker",
+      "number": 3
+    },
+    "class": "state",
+    "compressed": true,
+    "dictionary": 1,
+    "key": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+    "kind": "spaces",
+    "sequence": 81234,
+    "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+    "thread": 12
+  },
+  {
+    "at": 1795900001,
+    "class": "state",
+    "compressed": false,
+    "key": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+    "kind": "spaces",
+    "sequence": 81235
+  },
+  {
+    "at": 1795900002,
+    "body": {
+      "kind": "renamed",
+      "name": "api"
+    },
+    "class": "journal",
+    "compressed": false,
+    "sequence": 81236,
+    "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10"
+  },
+  {
+    "at": 1795900003,
+    "body": {
+      "added": [
+        "fn main() {}"
+      ],
+      "path": "src/main.rs",
+      "removed": []
+    },
+    "class": "edit",
+    "compressed": true,
+    "dictionary": 3,
+    "sequence": 81237,
+    "space": "6b0f8e0e-1a8f-4c47-9a63-6c1b2e9a6d10",
+    "thread": 12
+  }
+]

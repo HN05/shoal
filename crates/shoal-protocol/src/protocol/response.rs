@@ -285,6 +285,7 @@ response_bodies! {
     MachineCaffeinated(crate::caffeine::Caffeine),
     KeepAwake(crate::caffeine::KeepAwakeState),
     SlowUnits(Vec<crate::slow_units::SlowUnit>),
+    ChangeLogEntries(Vec<crate::change_log::Entry>),
     PlacementAsked(crate::hub::placement::Asked),
     Queued(crate::hub::routing::Queued),
     AppConfig(
@@ -474,6 +475,7 @@ macro_rules! paged_bodies {
 
 paged_bodies!(
     LocatedSpaces,
+    ChangeLogEntries,
     SpacesEverywhere,
     SpaceOffers,
     Repositories,

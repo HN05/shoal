@@ -35,6 +35,7 @@ mod auto_update;
 pub(crate) mod blockers;
 mod branch_conflicts;
 mod caffeine;
+mod change_log;
 pub mod cleanup;
 mod config_values;
 mod connections;

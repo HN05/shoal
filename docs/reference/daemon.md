@@ -11,6 +11,7 @@ shoal daemon install               # Register and start the per-user service
 shoal daemon stop|start|restart
 shoal status                       # Outside a space: the daemon, alerts, stalls, cleanup, memory limit
 shoal daemon slow [--since 10m] [--machine M]  # Work that took over 100ms, newest first
+shoal daemon dump [--since 81234] [--space 3] [--class journal]  # The change log as JSON lines
 ```
 
 ## The service
@@ -179,6 +180,25 @@ ID, while that machine is online; without a value, it reads this machine's.
 
 A space's process sees the units of the spaces it sees and those of no space.
 [The slow record](../design/daemon.md#slow-record) says why.
+
+## The change log
+
+`shoal daemon dump` prints the store's [change log](../design/daemon.md#change-log)
+as JSON lines, the oldest entry first. Each line holds an entry's `sequence`
+number, its time `at`, its `class`, the record `kind` and `key` of a state
+entry, the `space` and `thread` it concerns, the `dictionary` its body was
+compressed against and whether it was `compressed`, then its decoded `body`. A
+remove has no body.
+
+```sh
+shoal daemon dump                        # Every entry
+shoal daemon dump --since 81234          # The entries after sequence number 81234
+shoal daemon dump --space 3 --class journal
+```
+
+`--class` takes `state`, `journal` or `edit`. `--space` takes a space's number
+or ID, and a removed space's ID while its journal keeps it. Only the user
+reads the log: it holds every space's records, whatever a scope reaches.
 
 ## Daemon restarts
 
