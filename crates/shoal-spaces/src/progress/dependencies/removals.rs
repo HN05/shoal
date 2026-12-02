@@ -38,12 +38,7 @@ pub(super) fn all(db: &Connection) -> Result<BTreeSet<Pair>> {
 fn pairs(db: &Connection, sql: &str) -> Result<BTreeSet<Pair>> {
     Ok(db
         .prepare_cached(sql)?
-        .query_map([], |row| {
-            Ok(Pair {
-                issue: row.get(0)?,
-                blocker: row.get(1)?,
-            })
-        })?
+        .query_map([], |row| Ok(Pair::read(row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

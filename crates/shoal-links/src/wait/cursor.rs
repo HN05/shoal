@@ -36,11 +36,13 @@ pub fn cursor_record(
     Ok(Some(record))
 }
 
-/// The spaces whose watch cursors have a record of the item at `url`.
-pub fn cursor_spaces(db: &rusqlite::Connection, url: &str) -> Result<Vec<SpaceId>> {
+/// The spaces whose watch cursors follow the item at `url`, each with the
+/// URL its cursor names it by, in any letter case: forges match an item's
+/// URL so.
+pub fn item_cursors(db: &rusqlite::Connection, url: &str) -> Result<Vec<(SpaceId, String)>> {
     Ok(db
-        .prepare("SELECT space_id FROM pr_activity WHERE url=?1")?
-        .query_map([url], |row| row.get(0))?
+        .prepare("SELECT space_id,url FROM pr_activity WHERE url=?1 COLLATE NOCASE")?
+        .query_map([url], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

@@ -153,11 +153,13 @@ fn dependencies(db: &Connection) -> Result<Vec<(Pair, DependencyState)>> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok((records.into_iter())
         .map(Json::into_inner)
-        .filter_map(|record| match record.recorded? {
-            Recording::Dependency { issue, state } => {
-                Some((Pair::of(&issue, &record.target), state))
+        .filter_map(|record| {
+            let blocker = RecordedBlocker::from(record);
+            let item = Stored::item_of(&blocker)?;
+            match blocker.recorded? {
+                Recording::Dependency { issue, state } => Some((Pair::of(&issue, &item), state)),
+                Recording::ShoalOnly { .. } => None,
             }
-            Recording::ShoalOnly { .. } => None,
         })
         .collect())
 }
@@ -169,8 +171,10 @@ fn blocker(row: &Row<'_>) -> rusqlite::Result<Stored> {
         (None, None) => None,
     };
     let record: Json<BlockerRecord> = row.get("record")?;
+    let blocker: RecordedBlocker = record.into_inner().into();
     Ok(Stored {
-        blocker: record.into_inner().into(),
+        item: Stored::item_of(&blocker),
+        blocker,
         step,
     })
 }

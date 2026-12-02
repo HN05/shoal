@@ -33,7 +33,8 @@ fn issue(number: u64) -> RecordedBlocker {
 }
 
 fn blocked(plan: Plan, blocker: RecordedBlocker, step: Option<usize>) -> Plan {
-    plan.with_blocker(blocker, step).unwrap().0
+    let item = Stored::item_of(&blocker);
+    plan.with_blocker(blocker, item, step).unwrap().0
 }
 
 fn step_blockers(plan: &Plan) -> Vec<(String, usize)> {

@@ -47,6 +47,7 @@ enum Change {
     Plan(ProgressChange),
     AddBlocker {
         blocker: RecordedBlocker,
+        item: Option<shoal_forge_types::items::reference::ItemRef>,
         step: Option<usize>,
     },
     RemoveBlocker {
@@ -61,8 +62,12 @@ impl Plan {
     fn applied(self, change: Change) -> Result<(Self, Vec<(EventKind, BlockerEvent)>)> {
         Ok(match change {
             Change::Plan(change) => (self.changed(change), Vec::new()),
-            Change::AddBlocker { blocker, step } => {
-                let (plan, added) = self.with_blocker(blocker, step)?;
+            Change::AddBlocker {
+                blocker,
+                item,
+                step,
+            } => {
+                let (plan, added) = self.with_blocker(blocker, item, step)?;
                 let event = plan.event(&added, None);
                 (plan, vec![(EventKind::BlockerAdded, event)])
             }

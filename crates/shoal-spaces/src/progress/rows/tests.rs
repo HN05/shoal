@@ -56,15 +56,17 @@ pub(super) fn blockers() -> Vec<Blocker> {
 }
 
 fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
+    let blocker = RecordedBlocker {
+        kind,
+        target: target.into(),
+        name: target.into(),
+        reason: "waits".into(),
+        lookup_failed: (kind == BlockerKind::Pr).then(|| "503".into()),
+        recorded: None,
+    };
     Stored {
-        blocker: RecordedBlocker {
-            kind,
-            target: target.into(),
-            name: target.into(),
-            reason: "waits".into(),
-            lookup_failed: (kind == BlockerKind::Pr).then(|| "503".into()),
-            recorded: None,
-        },
+        item: Stored::item_of(&blocker),
+        blocker,
         step,
     }
 }

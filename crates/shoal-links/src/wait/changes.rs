@@ -11,7 +11,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use super::cursor::{
-    all_pending, cursor_record, cursor_spaces, pending_updates, save_cursor_record, save_pending,
+    all_pending, cursor_record, item_cursors, pending_updates, save_cursor_record, save_pending,
 };
 
 /// A change the workspace's agent made to `url` through Shoal, which its
@@ -66,9 +66,9 @@ pub fn record_shoal_change(db: &Write<'_>, url: &str, edited: &Edited) -> Result
     if edited.is_empty() {
         return Ok(());
     }
-    for id in cursor_spaces(db, url)? {
+    for (id, url) in item_cursors(db, url)? {
         let change = OwnChange {
-            url,
+            url: &url,
             authored: Vec::new(),
             state: None,
             edited: edited.clone(),
@@ -117,3 +117,6 @@ pub fn pending_on_cursor(
         .flat_map(|(_, _, pending)| pending)
         .collect())
 }
+
+#[cfg(test)]
+mod tests;

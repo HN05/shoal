@@ -11,7 +11,7 @@ use shoal_protocol::progress::{
 };
 
 use super::*;
-use crate::progress::blockers::Named;
+use crate::progress::blockers::{Named, Stored};
 
 const ISSUES: &str = "https://forge.example/team/app/issues";
 
@@ -39,10 +39,12 @@ fn blocker(number: u64, recorded: Option<Recording>) -> RecordedBlocker {
 }
 
 fn pair(issue: u64, blocker: u64) -> Pair {
-    Pair {
-        issue: format!("{ISSUES}/{issue}"),
-        blocker: format!("{ISSUES}/{blocker}"),
-    }
+    Pair::read(format!("{ISSUES}/{issue}"), format!("{ISSUES}/{blocker}"))
+}
+
+/// The pair of `issue` and the item `blocker` names.
+fn named(issue: &ItemRef, blocker: &str) -> Pair {
+    Pair::of(issue, &blocker.parse().unwrap())
 }
 
 /// A plan with two steps, `blockers` on the space or the step numbered
@@ -55,7 +57,8 @@ fn plan(blockers: Vec<(RecordedBlocker, Option<usize>)>) -> Plan {
     };
     let mut plan = Plan::default().changed(ProgressChange::Steps(vec![step("a"), step("b")]));
     for (blocker, step) in blockers {
-        plan = plan.with_blocker(blocker, step).unwrap().0;
+        let item = Stored::item_of(&blocker);
+        plan = plan.with_blocker(blocker, item, step).unwrap().0;
     }
     plan
 }
@@ -187,7 +190,7 @@ fn a_blocker_added_again_writes_before_it_takes_a_queued_removal_over() {
 #[test]
 fn another_kind_of_url_for_the_same_item_ties_the_same_dependency() {
     let issue = assigned(42);
-    let pull = Pair::of(&issue, "https://forge.example/team/app/pulls/12");
+    let pull = named(&issue, "https://forge.example/team/app/pulls/12");
     assert_eq!(pull, pair(42, 12));
     assert_ne!(pull, pair(42, 13));
 }
@@ -305,11 +308,8 @@ fn a_listed_dependency_matches_its_blocker_by_repository_and_number() {
 #[test]
 fn a_pair_names_its_blocker_whatever_its_letter_case_and_its_issue_as_linked() {
     let issue: ItemRef = "https://github.com/Team/App/issues/42".parse().unwrap();
-    let pair = Pair::of(&issue, "https://GitHub.com/TEAM/app/issues/12");
-    assert_eq!(
-        pair,
-        Pair::of(&issue, "https://github.com/team/app/issues/12")
-    );
+    let pair = named(&issue, "https://GitHub.com/TEAM/app/issues/12");
+    assert_eq!(pair, named(&issue, "https://github.com/team/app/issues/12"));
     // Watches and claims name the issue as the space links it.
     assert_eq!(pair.issue, issue.url());
 }
@@ -376,8 +376,8 @@ fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()>
 fn a_pair_ties_one_dependency_however_its_issue_is_linked() {
     let linked = |url: &str| url.parse::<ItemRef>().unwrap();
     let blocker = "https://github.com/team/app/issues/12";
-    let lower = Pair::of(&linked("https://github.com/team/app/issues/42"), blocker);
-    let upper = Pair::of(&linked("https://GitHub.com/Team/App/issues/42"), blocker);
+    let lower = named(&linked("https://github.com/team/app/issues/42"), blocker);
+    let upper = named(&linked("https://GitHub.com/Team/App/issues/42"), blocker);
     assert_eq!(lower, upper);
     assert_eq!(lower.claim_subject(), upper.claim_subject());
 }
@@ -386,7 +386,7 @@ fn a_pair_ties_one_dependency_however_its_issue_is_linked() {
 fn a_gitlab_issue_and_merge_request_of_one_number_are_different_blockers() {
     let issue: ItemRef = "https://gitlab.com/team/app/-/issues/42".parse().unwrap();
     assert_ne!(
-        Pair::of(&issue, "https://gitlab.com/team/app/-/issues/12"),
-        Pair::of(&issue, "https://gitlab.com/team/app/-/merge_requests/12"),
+        named(&issue, "https://gitlab.com/team/app/-/issues/12"),
+        named(&issue, "https://gitlab.com/team/app/-/merge_requests/12"),
     );
 }

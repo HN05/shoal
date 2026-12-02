@@ -23,39 +23,51 @@ pub use removals::{forget as forget_removals, queue as queue_removals, queued as
 pub use writes::abandon as abandon_writes;
 
 /// A dependency by the URLs of the issue it blocks, as the space links it
-/// and its watches name it, and of its blocker, as its target holds it for
-/// the forge's requests. Pairs compare by the items they name, as
-/// [`ItemRef::identity`] tells them apart, so every way of naming one item
-/// ties the same dependency.
+/// and its watches name it, and of its blocker, for the forge's requests.
+/// Pairs compare by the identities of their items, as
+/// [`ItemRef::identity`] tells them apart, read once as the pair is made,
+/// so every way of naming one item ties the same dependency.
 #[derive(Debug, Clone)]
 pub struct Pair {
     pub issue: String,
     pub blocker: String,
+    key: (String, String),
 }
 
 impl Pair {
-    /// The dependency of `issue` on the blocker whose target is `blocker`.
-    pub fn of(issue: &ItemRef, blocker: &str) -> Self {
+    /// The dependency of `issue` on `blocker`.
+    pub fn of(issue: &ItemRef, blocker: &ItemRef) -> Self {
         Self {
             issue: issue.url().to_owned(),
-            blocker: blocker.to_owned(),
+            blocker: blocker.url().to_owned(),
+            key: (issue.identity(), blocker.identity()),
+        }
+    }
+
+    /// The dependency a queue's row names by the URLs `issue` and
+    /// `blocker`; a URL that names no item is its own identity.
+    pub fn read(issue: String, blocker: String) -> Self {
+        let identity = |url: &str| {
+            (url.parse::<ItemRef>()).map_or_else(|_| url.to_owned(), |item| item.identity())
+        };
+        let key = (identity(&issue), identity(&blocker));
+        Self {
+            issue,
+            blocker,
+            key,
         }
     }
 
     /// What claims the changes of the issue's dependencies, the same for
     /// every URL of the issue.
     pub fn claim_subject(&self) -> String {
-        identity(&self.issue)
-    }
-
-    fn key(&self) -> (String, String) {
-        (identity(&self.issue), identity(&self.blocker))
+        self.key.0.clone()
     }
 }
 
 impl PartialEq for Pair {
     fn eq(&self, other: &Self) -> bool {
-        self.key() == other.key()
+        self.key == other.key
     }
 }
 
@@ -69,21 +81,14 @@ impl PartialOrd for Pair {
 
 impl Ord for Pair {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.key().cmp(&other.key())
+        self.key.cmp(&other.key)
     }
 }
 
 impl std::hash::Hash for Pair {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.key().hash(state);
+        self.key.hash(state);
     }
-}
-
-/// The identity of the item `url` names; a URL that names no item is its
-/// own.
-fn identity(url: &str) -> String {
-    url.parse::<ItemRef>()
-        .map_or_else(|_| url.to_owned(), |item| item.identity())
 }
 
 /// Where a new blocker of `kind` is recorded, in a space whose
@@ -156,7 +161,7 @@ impl Stored {
     fn dependency(&self) -> Option<(Pair, DependencyState)> {
         match &self.blocker.recorded {
             Some(Recording::Dependency { issue, state }) => {
-                Some((Pair::of(issue, &self.blocker.target), *state))
+                Some((Pair::of(issue, self.item.as_ref()?), *state))
             }
             _ => None,
         }

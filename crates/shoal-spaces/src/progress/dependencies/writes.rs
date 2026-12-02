@@ -59,12 +59,7 @@ pub fn abandon(db: &Write<'_>, pairs: &BTreeSet<Pair>) -> Result<BTreeSet<Pair>>
 pub(super) fn abandon_orphans(db: &Write<'_>) -> Result<BTreeSet<Pair>> {
     let attempts: BTreeSet<Pair> = db
         .prepare_cached("SELECT issue,blocker FROM blocker_dependency_writes")?
-        .query_map([], |row| {
-            Ok(Pair {
-                issue: row.get(0)?,
-                blocker: row.get(1)?,
-            })
-        })?
+        .query_map([], |row| Ok(Pair::read(row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let orphans = &attempts - &rows::waiting_dependencies(db)?;
     forget(db, &orphans)?;

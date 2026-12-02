@@ -9,6 +9,7 @@ use super::Plan;
 use super::dependencies::Pair;
 use crate::blockers::{Lookup, Lookups, Target};
 use crate::state::BlockerKind;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::{
     events::BlockerEvent,
     progress::{PlanStep, RecordedBlocker, Step},
@@ -18,6 +19,17 @@ use shoal_protocol::{
 pub struct Stored {
     pub blocker: RecordedBlocker,
     pub step: Option<StepRef>,
+    /// The issue or PR the blocker names, read where the blocker was, so
+    /// the decisions over it read no forge's routes.
+    pub item: Option<ItemRef>,
+}
+
+impl Stored {
+    /// The issue or PR `blocker` names, as reading it finds it now.
+    pub fn item_of(blocker: &RecordedBlocker) -> Option<ItemRef> {
+        let names_item = matches!(blocker.kind, BlockerKind::Issue | BlockerKind::Pr);
+        names_item.then(|| blocker.target.parse().ok()).flatten()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +72,7 @@ impl Plan {
     pub fn with_blocker(
         mut self,
         blocker: RecordedBlocker,
+        item: Option<ItemRef>,
         step: Option<usize>,
     ) -> Result<(Self, Stored)> {
         let step = self.step_ref(step)?;
@@ -69,7 +82,11 @@ impl Plan {
                 && stored.blocker.target == blocker.target
         };
         self.blockers.retain(|stored| !same(stored));
-        let added = Stored { blocker, step };
+        let added = Stored {
+            blocker,
+            step,
+            item,
+        };
         self.blockers.push(added.clone());
         Ok((self, added))
     }
