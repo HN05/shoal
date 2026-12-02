@@ -31,12 +31,6 @@ CREATE TABLE contribution_grace (
 
 CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
-CREATE TABLE "workspace_renames" (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    branch TEXT NOT NULL
-, kind TEXT NOT NULL DEFAULT 'rename'
-    CHECK(kind IN ('rename','create','pull_head')));
-
 CREATE TABLE removed_space_files (
     space_id TEXT PRIMARY KEY,
     chat INTEGER NOT NULL CHECK(chat IN (0,1)),
@@ -655,6 +649,12 @@ CREATE TABLE "space_review" (
     CHECK((url='') = (kind IS NULL)),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "workspace_renames" (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('rename','create','pull_head')),
+    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;

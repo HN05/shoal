@@ -1,0 +1,18 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    }
+  },
+  "required": [
+    "branch"
+  ],
+  "title": "StoredIntent",
+  "type": "object"
+}

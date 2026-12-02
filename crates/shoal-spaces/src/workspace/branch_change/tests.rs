@@ -137,11 +137,11 @@ async fn a_creation_cut_off_after_git_finishes_on_retry() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,'fix-9','create')",
-                [&id],
-            )?;
-            Ok(())
+            let intent = super::intent::BranchIntent {
+                branch: "fix-9".into(),
+                kind: super::intent::ChangeKind::Create,
+            };
+            intent.record(db, &id)
         })
         .await
         .unwrap();
@@ -419,11 +419,11 @@ async fn a_head_branch_cut_off_after_git_finishes_on_retry_without_the_forge() {
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,'pr-9','pull_head')",
-                [&id],
-            )?;
-            Ok(())
+            let intent = super::intent::BranchIntent {
+                branch: "pr-9".into(),
+                kind: super::intent::ChangeKind::PullHead,
+            };
+            intent.record(db, &id)
         })
         .await
         .unwrap();
@@ -456,11 +456,11 @@ async fn a_head_branch_cut_off_before_git_leaves_the_name_to_a_branch_of_its_own
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,'pr-9','pull_head')",
-                [&id],
-            )?;
-            Ok(())
+            let intent = super::intent::BranchIntent {
+                branch: "pr-9".into(),
+                kind: super::intent::ChangeKind::PullHead,
+            };
+            intent.record(db, &id)
         })
         .await
         .unwrap();

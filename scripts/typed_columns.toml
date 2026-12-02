@@ -175,7 +175,6 @@ trigger_keys = ["expires_at"]
 trigger_runs = ["at", "issue", "queue_entry", "reason", "space_id"]
 trigger_states = ["counted_from", "created_at", "last_fired_at"]
 waiting_preparations = ["for_agent", "scope_space_id"]
-workspace_renames = ["branch"]
 workspaces = [
     "active_at",
     "copied_from",

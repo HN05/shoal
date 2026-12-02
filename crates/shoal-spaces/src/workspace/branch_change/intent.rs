@@ -2,9 +2,12 @@
 use crate::Spaces;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::{
     git,
@@ -24,6 +27,19 @@ shoal_states::states!(
     }
 );
 
+shoal_store::stored_record! {
+    /// What a branch intent keeps beside its workspace and kind.
+    IntentRecord(StoredIntent) in workspace_renames.record;
+    samples = vec![StoredIntent { branch: BranchName::from("fix-9") }];
+}
+
+/// What a branch intent's record holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+struct StoredIntent {
+    /// The branch the workspace moves to.
+    branch: BranchName,
+}
+
 /// The workspace's name stays.
 pub(super) struct BranchIntent {
     pub branch: BranchName,
@@ -33,9 +49,12 @@ pub(super) struct BranchIntent {
 impl BranchIntent {
     /// Runs in the caller's transaction.
     pub(super) fn record(&self, db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
+        let record = StoredIntent {
+            branch: self.branch.clone(),
+        };
         db.execute(
-            "INSERT INTO workspace_renames(workspace_id,branch,kind) VALUES (?1,?2,?3)",
-            params![workspace_id, self.branch, self.kind],
+            "INSERT INTO workspace_renames(workspace_id,kind,record) VALUES (?1,?2,?3)",
+            params![workspace_id, self.kind, Json::<IntentRecord>::new(record)],
         )?;
         Ok(())
     }
@@ -51,12 +70,13 @@ impl Spaces {
             .read(move |db| {
                 Ok(db
                     .query_row(
-                        "SELECT branch,kind FROM workspace_renames WHERE workspace_id=?1",
+                        "SELECT kind,record FROM workspace_renames WHERE workspace_id=?1",
                         [id],
                         |row| {
+                            let stored = row.get::<_, Json<IntentRecord>>(1)?.into_inner();
                             Ok(BranchIntent {
-                                branch: row.get(0)?,
-                                kind: row.get(1)?,
+                                branch: stored.branch,
+                                kind: row.get(0)?,
                             })
                         },
                     )
@@ -127,6 +147,17 @@ impl Spaces {
                 Ok(())
             })
             .await
+    }
+
+    /// Record that the workspace `id` is renaming its branch to `branch`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn record_rename_intent(&self, id: &SpaceId, branch: &str) -> Result<()> {
+        let id = id.to_owned();
+        let intent = BranchIntent {
+            branch: BranchName::from(branch),
+            kind: ChangeKind::Rename,
+        };
+        self.store.write(move |db| intent.record(db, &id)).await
     }
 
     /// Keeps the recorded head.

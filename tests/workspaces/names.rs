@@ -308,7 +308,8 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
         db.execute(
-            "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')",
+            r#"INSERT INTO workspace_renames(workspace_id,kind,record)
+                VALUES (?1,'rename','{"branch":"new/topic"}')"#,
             [id],
         )
         .unwrap();
@@ -383,7 +384,8 @@ fn work_rename_finishes_an_interrupted_rename() {
             shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
                 .unwrap();
         db.execute(
-            "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')",
+            r#"INSERT INTO workspace_renames(workspace_id,kind,record)
+                VALUES (?1,'rename','{"branch":"new/topic"}')"#,
             [id],
         )
         .unwrap();
@@ -446,7 +448,8 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
         shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
             .unwrap();
     db.execute(
-        "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')",
+        r#"INSERT INTO workspace_renames(workspace_id,kind,record)
+                VALUES (?1,'rename','{"branch":"new/topic"}')"#,
         [id],
     )
     .unwrap();

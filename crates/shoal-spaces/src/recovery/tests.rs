@@ -83,16 +83,9 @@ async fn failed_repair_restores_the_state_it_reserved_from() -> Result<()> {
     let workspace = manager
         .create_workspace(&repo.id, "original".into(), None, None, None)
         .await?;
-    let id = workspace.id.clone();
     manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "INSERT INTO workspace_renames(workspace_id,branch) VALUES (?1,'new/topic')",
-                [&id],
-            )?;
-            Ok(())
-        })
+        .spaces
+        .record_rename_intent(&workspace.id, "new/topic")
         .await?;
     git(&workspace.path, &["branch", "-m", "unrelated"]);
     manager
