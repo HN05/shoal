@@ -884,6 +884,7 @@ prints them, and `--since` those since a post, as `view thread` numbers them.
 shoal files [space] [--path]
 shoal files cp <space> [FILE...] [--dir DIR] [--force]
 shoal files add notes.md ['chart.html#Latency by region'] [--space S]
+shoal files add --from <space> [FILE...] [--space S]
 shoal files rm [FILE...] [--space S]
 shoal done --attach report.md
 ```
@@ -898,7 +899,9 @@ A file of a space on another machine stays there. `files --path` prints a
 path on this machine for each file, fetching those another machine keeps,
 and fails naming a file it cannot fetch. `files cp` writes copies you own
 into the current directory, or `--dir`, and refuses to replace a file
-without `--force`. `FILE` is a file's name or record ID.
+without `--force`. `files add --from` attaches copies of another space's
+files to yours, or to `--space`, wherever either runs. `FILE` is a file's
+name or record ID.
 
 ## Completion
 

@@ -112,6 +112,28 @@ pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
     let added = crate::client::files::add(space.clone(), files)
         .send(&ctx.paths)
         .await?;
+    show_added(ctx, added)
+}
+
+/// The daemon copies the files, from whichever machine keeps them.
+pub(super) async fn add_from(
+    ctx: &CommandContext<FilesAddArgs>,
+    from: SpaceSelector,
+    space: Option<SpaceSelector>,
+    files: Vec<String>,
+) -> Result<i32> {
+    let adding = adding();
+    let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
+    let added = crate::client::files::add_from(from, space, files)
+        .send(&ctx.paths)
+        .await?;
+    show_added(ctx, added)
+}
+
+fn show_added<C: Prints<Vec<AttachedFile>>>(
+    ctx: &CommandContext<C>,
+    added: Vec<AttachedFile>,
+) -> Result<i32> {
     ctx.show(added, |added| {
         let now = crate::time::UnixTime::now();
         let rows = added.iter().map(|file| cells(file, now)).collect();

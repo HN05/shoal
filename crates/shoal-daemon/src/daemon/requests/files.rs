@@ -12,6 +12,7 @@ use super::super::{
 };
 use crate::protocol::{Body, FileMethod};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_spaces::workspace_files::Received;
 
 /// Every answer but a file's bytes lists files, which no limit keeps to one
 /// frame, so each is sent in pages; the bytes come in frames as the copy
@@ -49,6 +50,35 @@ pub(super) async fn handle(
                 .add_attached_files(&**manager, &space, files, &attacher)
                 .await
         }
+        FileMethod::AddFilesFrom { from, space, files } => {
+            let attacher = manager.spaces.attacher(&**manager, caller).await;
+            manager
+                .spaces
+                .add_files_from(&**manager, &from, &space, &files, &attacher)
+                .await
+        }
+        FileMethod::ReceiveFile {
+            space,
+            name,
+            title,
+            attached_by,
+        } => {
+            let received = Received {
+                space,
+                name,
+                title,
+                attached_by,
+            };
+            let manager = manager.clone();
+            return Ok(Answer::connection(
+                move |stream, request_id, guard| async move {
+                    manager
+                        .spaces
+                        .receive_attached_file(&*manager, stream, request_id, received, guard)
+                        .await
+                },
+            ));
+        }
         FileMethod::RemoveFiles {
             space: Some(space),
             names,
@@ -78,9 +108,11 @@ pub(super) async fn handle(
 impl Checked for FileMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ListFiles { .. } | Self::ReadFile { .. } | Self::AddFiles { .. } => {
-                Some(TargetCheck::Space)
-            }
+            Self::ListFiles { .. }
+            | Self::ReadFile { .. }
+            | Self::AddFiles { .. }
+            | Self::AddFilesFrom { .. }
+            | Self::ReceiveFile { .. } => Some(TargetCheck::Space),
             Self::RemoveFiles { .. } | Self::FetchedDirectory { .. } => None,
         }
     }
@@ -94,6 +126,17 @@ impl Scoped for FileMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         match self {
             FileMethod::AddFiles { space, .. } => Ok(Some(space)),
+            // The space that takes the files may run on another machine.
+            FileMethod::AddFilesFrom { from, space, .. } => {
+                let id = (manager.coordination)
+                    .reached_space(manager, caller, space)
+                    .await?;
+                *space = SpaceSelector::id(&id);
+                narrow_files(manager, caller, from).await
+            }
+            FileMethod::ReceiveFile { .. } => {
+                bail!("only the machine that keeps another space's files sends them here")
+            }
             // It finds only the spaces the caller sees.
             FileMethod::FetchedDirectory { .. } => Ok(None),
             // A post's files reach whoever reads its thread, wherever they
@@ -110,18 +153,26 @@ impl Scoped for FileMethod {
             | FileMethod::ReadFile { space, .. }
             | FileMethod::RemoveFiles {
                 space: Some(space), ..
-            } => {
-                if manager.spaces.space(space).await.is_ok() {
-                    return Ok(Some(space));
-                }
-                narrow_to_removed(manager, caller, space).await?;
-                Ok(None)
-            }
+            } => narrow_files(manager, caller, space).await,
             FileMethod::RemoveFiles { space: None, .. } => bail!(
                 "workspace processes can delete only the files of their own space and those below it"
             ),
         }
     }
+}
+
+/// The space whose files `space` names, for its scope check, or none once
+/// it is narrowed to a removed space whose files the caller reaches.
+async fn narrow_files<'a>(
+    manager: &Manager,
+    caller: &Caller,
+    space: &'a mut SpaceSelector,
+) -> Result<Option<&'a mut SpaceSelector>> {
+    if manager.spaces.space(space).await.is_ok() {
+        return Ok(Some(space));
+    }
+    narrow_to_removed(manager, caller, space).await?;
+    Ok(None)
 }
 
 /// Point `workspace` at the removed space it names, whose results a

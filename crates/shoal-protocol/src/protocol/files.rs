@@ -25,6 +25,26 @@ pub enum FileMethod {
         /// The files by absolute path, which the daemon copies.
         files: Vec<crate::files::NewFile>,
     },
+    /// Attach to `space` copies of the files of `from` that `files` select,
+    /// each by name or else by record ID, or all of them. The machine that
+    /// keeps them answers it, and sends each to `space`'s machine.
+    AddFilesFrom {
+        from: SpaceSelector,
+        space: SpaceSelector,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
+    },
+    /// Attach to `space`, as `name`, the file another machine's daemon sends
+    /// on the request's duplex stream once the answer's first frame asks for
+    /// it, as an added file: answered once it has come whole with the
+    /// file's record.
+    ReceiveFile {
+        space: SpaceSelector,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        attached_by: crate::files::Attacher,
+    },
     /// Delete the attached files of a space, only those `names` and `ids`
     /// select when there are any. Without a space, it deletes those of every
     /// workspace without a running agent or command and of every removed
@@ -42,16 +62,21 @@ impl FileMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::ListFiles { .. } | Self::ReadFile { .. } => true,
-            Self::FetchedDirectory { .. } | Self::AddFiles { .. } | Self::RemoveFiles { .. } => {
-                false
-            }
+            Self::FetchedDirectory { .. }
+            | Self::AddFiles { .. }
+            | Self::AddFilesFrom { .. }
+            | Self::ReceiveFile { .. }
+            | Self::RemoveFiles { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
             Self::ListFiles { .. } | Self::ReadFile { .. } | Self::FetchedDirectory { .. } => true,
-            Self::AddFiles { .. } | Self::RemoveFiles { .. } => false,
+            Self::AddFiles { .. }
+            | Self::AddFilesFrom { .. }
+            | Self::ReceiveFile { .. }
+            | Self::RemoveFiles { .. } => false,
         }
     }
 }
@@ -59,21 +84,26 @@ impl FileMethod {
 impl FileMethod {
     pub fn lifetime(&self) -> Lifetime {
         match self {
-            Self::ReadFile { .. } => Lifetime::Open,
+            Self::ReadFile { .. } | Self::ReceiveFile { .. } => Lifetime::Open,
             Self::ListFiles { .. }
             | Self::FetchedDirectory { .. }
             | Self::AddFiles { .. }
+            | Self::AddFilesFrom { .. }
             | Self::RemoveFiles { .. } => Lifetime::Reply,
         }
     }
 
     /// Attaching reads the files where the caller runs, and fetched copies
     /// are kept there; the rest read or delete the space's records, or read
-    /// a copy's bytes as its machine reads them.
+    /// a copy's bytes as its machine reads them. Adding another space's
+    /// files goes to the machine that keeps them, which sends them on.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ListFiles { .. } | Self::RemoveFiles { .. } => Forwarding::Online,
+            Self::ListFiles { .. } | Self::AddFilesFrom { .. } | Self::RemoveFiles { .. } => {
+                Forwarding::Online
+            }
             Self::ReadFile { .. } => Forwarding::Streamed,
+            Self::ReceiveFile { .. } => Forwarding::Duplex,
             Self::AddFiles { .. } | Self::FetchedDirectory { .. } => Forwarding::Never,
         }
     }
@@ -82,10 +112,13 @@ impl FileMethod {
         match self {
             Self::ListFiles { space }
             | Self::ReadFile { space, .. }
+            | Self::AddFilesFrom { from: space, .. }
             | Self::RemoveFiles {
                 space: Some(space), ..
             } => Some(Target::Files(space)),
-            Self::AddFiles { space, .. } => Some(Target::Space(space)),
+            Self::AddFiles { space, .. } | Self::ReceiveFile { space, .. } => {
+                Some(Target::Space(space))
+            }
             // Where this machine keeps what a caller here fetches.
             Self::RemoveFiles { space: None, .. } | Self::FetchedDirectory { .. } => None,
         }

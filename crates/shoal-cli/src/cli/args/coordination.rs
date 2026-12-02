@@ -246,9 +246,14 @@ pub enum FilesCommand {
 
 #[derive(Debug, Args)]
 pub struct FilesAddArgs {
-    /// Files to attach, as PATH or PATH#TITLE.
-    #[arg(required = true, value_name = "FILE")]
+    /// Files to attach, as PATH or PATH#TITLE; with --from, the files of
+    /// that space to add, each by name or record ID, or none to add all.
+    #[arg(required_unless_present = "from", value_name = "FILE")]
     pub files: Vec<String>,
+    /// Space, a workspace or chat, whose files to add, wherever they are
+    /// kept; a removed space by its ID.
+    #[arg(long, value_name = "SPACE")]
+    pub from: Option<SpaceSelector>,
     /// Space, a workspace or chat, to use; defaults to the current workspace
     /// or chat, or a picker.
     #[arg(short = 's', long)]

@@ -404,6 +404,11 @@ file, or prints its path, only after fetching it into a directory marked as
 Shoal's: its repository's where that machine has the repository, else
 `root_dir`'s.
 
+Adding a space's files to a space on another machine goes to the machine that
+keeps the files, which sends each one to the target's machine on a duplex
+stream, as a start carries a session. See
+[coordination](coordination.md#reading-another-machines-files).
+
 ### Attaching to another machine's session
 
 Attaching to another machine's session runs Shoal's own attach there, as the

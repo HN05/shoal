@@ -17,6 +17,16 @@ pub fn add(space: SpaceSelector, files: Vec<NewFile>) -> PreparedPages<AttachedF
     PreparedPages::new(FileMethod::AddFiles { space, files })
 }
 
+/// Attach to `space` copies of the files of `from` that `files` select,
+/// each by name or record ID, or all of them.
+pub fn add_from(
+    from: SpaceSelector,
+    space: SpaceSelector,
+    files: Vec<String>,
+) -> PreparedPages<AttachedFile> {
+    PreparedPages::new(FileMethod::AddFilesFrom { from, space, files })
+}
+
 /// Delete the files of `space`, or of every space the caller reaches, that
 /// `names` and `ids` select.
 pub fn remove(

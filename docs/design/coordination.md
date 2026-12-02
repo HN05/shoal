@@ -622,6 +622,16 @@ coordinator that read nothing would decide from the summary alone.
 `shoal files cp` writes copies the caller owns, read through the same stream
 whether this machine keeps the file or another does.
 
+`shoal files add --from` keeps another space's files in a space. The daemon
+copies them, so their bytes never pass through the CLI, and source, target and
+caller may each run on another machine. The request goes to the machine that
+keeps the files. That machine checks the caller's scope over them as for every
+read of them, including a removed space's, and checks that the caller reaches
+the target, which is a live space the hub lists. It then sends each file to the
+target's machine, which records it as `files add` records a local one. The
+target's machine cannot ask the keeper itself: a machine vouches for a caller
+only on the request that caller sent, never on a request it sends on.
+
 ### Fetched copies
 
 A copy fetched here of another machine's file stays for the same retention

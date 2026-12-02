@@ -1,0 +1,155 @@
+//! Adding another space's files to a space, on the machine that keeps
+//! them: copies here, or each file sent to the machine of the space that
+//! takes it, which records it there.
+use crate::Spaces;
+use crate::daemon::Daemon;
+
+use anyhow::{Context as _, Result, anyhow};
+use shoal_protocol::{
+    hub::Member,
+    protocol::{self, Body, FileMethod, Operation, Response},
+    space_names::SpaceSelector,
+};
+use tokio::net::UnixStream;
+
+use super::{AttachedFile, Attacher, NewFile};
+use crate::frames::OperationGuard;
+use crate::scope::Caller;
+
+/// A file `ReceiveFile` attaches, as the machine that sends it names it.
+pub struct Received {
+    pub space: SpaceSelector,
+    pub name: String,
+    pub title: Option<String>,
+    pub attached_by: Attacher,
+}
+
+impl Spaces {
+    /// Attach to `space` copies of the files of `from` that `wanted`
+    /// selects, as [`shoal_protocol::files::selected`] reads it. This
+    /// machine keeps them; `space` may run on another.
+    pub async fn add_files_from(
+        &self,
+        daemon: &dyn Daemon,
+        from: &SpaceSelector,
+        space: &SpaceSelector,
+        wanted: &[String],
+        attacher: &Attacher,
+    ) -> Result<Vec<AttachedFile>> {
+        let files = self.attached_files(from).await?;
+        let files: Vec<NewFile> = shoal_protocol::files::selected(&files, wanted)?
+            .into_iter()
+            .map(kept_copy)
+            .collect::<Result<_>>()?;
+        let missing = match self.space(space).await {
+            Ok(_) => return (self.add_attached_files(daemon, space, files, attacher)).await,
+            Err(missing) => missing,
+        };
+        let Some((machine, listed)) = daemon.hub().machine_of(space).await? else {
+            return Err(missing);
+        };
+        let space = SpaceSelector::id(&listed.space.id);
+        send_files(daemon, &machine, &space, files, attacher).await
+    }
+
+    /// Answers `request_id` first, which asks for the file, then again once
+    /// it has come whole and is attached, with its record. Holds `guard`
+    /// until then.
+    pub async fn receive_attached_file(
+        &self,
+        daemon: &dyn Daemon,
+        mut stream: UnixStream,
+        request_id: u64,
+        received: Received,
+        guard: OperationGuard,
+    ) -> Result<()> {
+        protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
+        let body = match self.take_file(daemon, &mut stream, received).await {
+            Ok(files) => Body::AttachedFiles(files),
+            Err(error) => daemon.operations().failure(&error),
+        };
+        protocol::write(&mut stream, &Response::new(request_id, body)).await?;
+        drop(guard);
+        Ok(())
+    }
+
+    /// Reads until the sender ends its side.
+    async fn take_file(
+        &self,
+        daemon: &dyn Daemon,
+        stream: &mut UnixStream,
+        received: Received,
+    ) -> Result<Vec<AttachedFile>> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join(file_name(&received.name)?);
+        crate::carried_commits::receive_file(stream, &path).await?;
+        let file = NewFile {
+            path,
+            title: received.title,
+        };
+        let space = &received.space;
+        (self.add_attached_files(daemon, space, vec![file], &received.attached_by)).await
+    }
+}
+
+/// The file as `files add` takes it: Shoal's copy here, with its title.
+fn kept_copy(file: &AttachedFile) -> Result<NewFile> {
+    let path = file
+        .path()
+        .with_context(|| format!("{} is kept {}, not here", file.name, file.copy.label()))?;
+    Ok(NewFile {
+        path: path.to_path_buf(),
+        title: file.title.clone(),
+    })
+}
+
+/// Send each file to `machine`, which attaches it to `space`; their records
+/// as this machine reads them.
+async fn send_files(
+    daemon: &dyn Daemon,
+    machine: &Member,
+    space: &SpaceSelector,
+    files: Vec<NewFile>,
+    attacher: &Attacher,
+) -> Result<Vec<AttachedFile>> {
+    let mut added = Vec::with_capacity(files.len());
+    for file in files {
+        let name = (file.path.file_name())
+            .context("a kept copy names its file")?
+            .to_string_lossy()
+            .into_owned();
+        let receive = FileMethod::ReceiveFile {
+            space: space.clone(),
+            name,
+            title: file.title,
+            attached_by: attacher.clone(),
+        };
+        let sent = daemon
+            .relay()
+            .deliver_file(
+                machine,
+                Operation::File(receive),
+                Caller::root(),
+                &file.path,
+            )
+            .await
+            .with_context(|| format!("machine {} could not take a file", machine.name))?;
+        let Body::AttachedFiles(mut records) = sent else {
+            return Err(anyhow!(
+                "machine {} answered a file with {sent:?}",
+                machine.name
+            ));
+        };
+        (records.iter_mut()).for_each(|record| record.copy.kept_on(&machine.name));
+        added.extend(records);
+    }
+    Ok(added)
+}
+
+/// The last part of `name`, which a sender may give as a path.
+fn file_name(name: &str) -> Result<&str> {
+    std::path::Path::new(name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .with_context(|| format!("{name} names no file"))
+}

@@ -18,12 +18,14 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+mod copying;
 pub mod fetched;
 pub mod layout;
 mod reading;
 mod records;
 mod retention;
 
+pub use copying::Received;
 pub use records::{claim, count, keep_removed, kept_ids, rebase, record, restore};
 
 use layout::{Kept, Layout};

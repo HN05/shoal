@@ -10,6 +10,7 @@ shoal done --attach report.md    # Hand back a file with the completion
 shoal files cp <space> [FILE...] [--dir DIR] [--force]  # Write copies you own
 shoal files add notes.md [--space S]      # Attach files without a message
 shoal files add 'chart.html#Latency by region'  # Attach a file with a title
+shoal files add --from <space> [FILE...] [--space S]  # Attach another space's files
 shoal files rm [FILE...] [--space S]      # Delete a space's files, or those with these names
 shoal files rm --all                      # Delete the files of every idle workspace and removed space
 ```
@@ -104,6 +105,12 @@ characters. Clients show the name of a file without one.
 `shoal files add` copies files of at most 100 MiB into the space's files. It
 tells none of the space's agents. Adding the same file again keeps its copy,
 and keeps its title unless the new call gives one.
+
+`shoal files add --from <space>` attaches copies of another space's files
+instead, with their titles, wherever each space runs. `FILE` selects a file as
+`cp` does; without one, it adds every file of that space. The copies list as
+`added`, kept on the machine of the space that takes them. The caller must
+reach both spaces.
 
 ## Delete files
 
