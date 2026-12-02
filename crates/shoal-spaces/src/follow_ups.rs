@@ -8,7 +8,10 @@ use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use crate::{Spaces, daemon::Daemon, notifications::AlertKind, opened_elsewhere::Followed};
+use crate::{
+    Spaces, approvals::Released, daemon::Daemon, notifications::AlertKind,
+    opened_elsewhere::Followed,
+};
 
 /// The follow-ups of one or more changes, run in the order they were added,
 /// then the wakes. A call added twice runs once.
@@ -38,6 +41,11 @@ pub enum FollowUp {
     ForgetLastSessions(SpaceId),
     CancelStoppedRestores(SpaceId),
     Notify(Notice),
+    /// Pass the requests that a decider that ended released on to their
+    /// new deciders.
+    PassOnReleased(Released),
+    /// Wake the follows of the user's alerts, which a change recorded.
+    UserAlertsRecorded,
     /// Tell the space's agent on its next turn.
     TellAgent(SpaceId, AlertKind, String),
 }
@@ -140,6 +148,11 @@ impl Spaces {
                     crate::log!("agent queue: {error:#}");
                 }
             }
+            FollowUp::PassOnReleased(released) => {
+                let coordination = daemon.coordination();
+                (coordination.pass_on_released(daemon.coordination_daemon(), &released)).await;
+            }
+            FollowUp::UserAlertsRecorded => self.notifications.recorded(),
             FollowUp::TellAgent(id, kind, message) => {
                 let told = daemon
                     .messages()

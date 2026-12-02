@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Dropped;
 use crate::daemon::Records;
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
@@ -24,10 +24,8 @@ use crate::{
     state::WorkspaceState,
     time::UnixTime,
     {
-        approvals::{Released, release_decided_by},
-        events,
-        notifications::AlertKind,
-        spaces, threads, workspace_files,
+        approvals::release_decided_by, events, notifications::AlertKind, spaces, threads,
+        workspace_files,
     },
 };
 use crate::{
@@ -277,19 +275,8 @@ impl Spaces {
         let deleted = (self.store)
             .write(move |tx| delete_record(tx, &*records, &id, cause, times))
             .await?;
-        if let Err(error) = self.follow_up(daemon, deleted.dependencies).await {
-            crate::log!("blocker dependencies of removed {}: {error:#}", space.id);
-        }
-        daemon
-            .coordination()
-            .pass_on_released(daemon.coordination_daemon(), &deleted.released)
-            .await;
-        daemon
-            .coordination()
-            .follow_up(daemon.coordination_daemon(), deleted.threads)
-            .await;
-        if deleted.notification.is_some() {
-            self.notifications.recorded();
+        if let Err(error) = self.follow_up(daemon, deleted.follow_ups).await {
+            crate::log!("follow-ups of removed {}: {error:#}", space.id);
         }
         (self.release_removed_assignees(daemon, space, deleted.assignees, &deleted.issues)).await;
         if let (Some(_), Some(repository)) = (space.worktree(), &space.repository_id) {
@@ -375,17 +362,11 @@ impl Spaces {
 
 /// What [`delete_record`] gave the user.
 struct Deleted {
-    /// The last notification recorded for the space's unread messages.
-    notification: Option<i64>,
-    released: Released,
     /// The user's logins the space stood for on its assigned issues.
     assignees: Vec<Dropped>,
     /// The assigned issues whose agent account the removal settles.
     issues: Vec<ItemRef>,
-    /// What closing its threads causes.
-    threads: shoal_coordination::follow_ups::FollowUps,
-    /// The forge work the dependencies of its blockers take.
-    dependencies: FollowUps,
+    follow_ups: FollowUps,
 }
 
 /// Runs once the spaces below are gone, in one transaction with what the
@@ -419,12 +400,18 @@ fn delete_record(
         spaces::records::remove(tx, id)?,
         "the space was removed meanwhile"
     );
+    let follow_ups = (dependencies.then(FollowUp::PassOnReleased(released)))
+        .then(FollowUp::Coordination(threads));
+    let follow_ups = match notification {
+        Some(_) => follow_ups.then(FollowUp::UserAlertsRecorded),
+        None => follow_ups,
+    };
     Ok(Deleted {
-        notification,
-        released,
         assignees,
         issues,
-        threads,
-        dependencies,
+        follow_ups,
     })
 }
+
+#[cfg(test)]
+mod tests;

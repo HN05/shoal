@@ -11,7 +11,7 @@ use shoal_store::Write;
 use std::path::PathBuf;
 
 use crate::daemon::Records;
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::EventCause;
 use crate::spaces::done::rows::StoredCompletion;
 
@@ -19,7 +19,7 @@ use super::pending::{ConvertedChat, forget};
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
     {
-        approvals::{Released, drop_worktree_requests, release_decided_by},
+        approvals::{drop_worktree_requests, release_decided_by},
         scope::tokens,
         spaces::records as spaces,
     },
@@ -139,14 +139,14 @@ pub fn restore_chat(
 
 /// The chat restores in its repository's checkout. The workspace's threads,
 /// unread messages and action requests become the chat's, and what only a
-/// workspace has goes with its row. Returns the requests the workspace
-/// decided, given back to the user, since a stopped chat decides none.
+/// workspace has goes with its row. The requests the workspace decided
+/// pass on to new deciders, since a stopped chat decides none.
 pub fn replace_workspace(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     chat: &ConvertedChat,
-) -> Result<Released> {
+) -> Result<FollowUps> {
     // The environments the workspace exported go with its worktree, and the
     // chat's agent carries a token of its own.
     tokens::clear(tx, id)?;
@@ -160,7 +160,7 @@ pub fn replace_workspace(
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
     spaces::convert(tx, id, (None, None), &chat.mode, &chat.narrowing)?;
     forget(tx, id)?;
-    Ok(released)
+    Ok(FollowUps::call(FollowUp::PassOnReleased(released)))
 }
 
 /// The completion ends with the kind the space had.

@@ -521,12 +521,8 @@ impl Spaces {
     ) -> Result<()> {
         let id = &space.id;
         if let Removal::Converted { chat } = removal {
-            let released = self.commit_conversion(id, chat).await?;
-            daemon
-                .coordination()
-                .pass_on_released(daemon.coordination_daemon(), &released)
-                .await;
-            return Ok(());
+            let follow_ups = self.commit_conversion(id, chat).await?;
+            return self.follow_up(daemon, follow_ups).await;
         }
         if space.worktree().is_none() && !space.disposable {
             self.save_chat_removal_record(daemon, id, cause).await?;

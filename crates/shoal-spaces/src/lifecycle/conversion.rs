@@ -6,7 +6,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
     removal::RemovalResult,
-    {approvals::Released, conversions::pending::ConvertedChat},
+    {conversions::pending::ConvertedChat, follow_ups::FollowUps},
 };
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
@@ -27,13 +27,12 @@ impl Spaces {
     }
 
     /// The workspace's removal record gets an ID of its own, since the chat
-    /// keeps this one. Returns the requests it decided, given back to the
-    /// user.
+    /// keeps this one. Returns what follows the replacement.
     pub(super) async fn commit_conversion(
         &self,
         id: &SpaceId,
         chat: &ConvertedChat,
-    ) -> Result<Released> {
+    ) -> Result<FollowUps> {
         let (id, chat, records) = (id.to_owned(), chat.clone(), self.records.clone());
         self.store
             .write(move |tx| {

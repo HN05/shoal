@@ -30,7 +30,7 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
         narrowing: Default::default(),
     };
     let records = manager.spaces.records.clone();
-    let kept: Vec<(String, String)> = (manager.store)
+    let (kept, replaced): (Vec<(String, String)>, _) = (manager.store)
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", "w", "fix")?;
             tx.execute_batch(
@@ -46,7 +46,8 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
             let space = "w".into();
             seeds::access_request(tx, "action", &space, ("action/merge", "merge"), number(2))?;
             seeds::access_request(tx, "port", &space, ("port/web", "web"), number(3))?;
-            crate::conversions::record::replace_workspace(tx, &*records, &"w".into(), &chat)?;
+            let replaced =
+                crate::conversions::record::replace_workspace(tx, &*records, &"w".into(), &chat)?;
             let mut kept: Vec<(String, String)> = tx
                 .prepare(
                     "SELECT 'thread',space_id FROM thread_states
@@ -55,13 +56,20 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             kept.sort();
-            Ok(kept)
+            Ok((kept, replaced))
         })
         .await
         .unwrap();
     let owned = |item: &str| (item.to_owned(), "w".to_owned());
     // A request for the worktree's port goes with it.
     assert_eq!(kept, [owned("action"), owned("thread")]);
+    // It decided none of them, and passes none on.
+    let released = crate::approvals::Released {
+        above: shoal_ids::space_ids::SpaceId::root(),
+        requests: Vec::new(),
+    };
+    let passed_on = FollowUps::call(crate::follow_ups::FollowUp::PassOnReleased(released));
+    assert_eq!(replaced, passed_on);
 }
 
 #[tokio::test]
