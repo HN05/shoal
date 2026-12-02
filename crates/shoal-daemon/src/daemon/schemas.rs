@@ -9,6 +9,7 @@ pub(crate) const SCHEMAS: Schemas = &[
     &shoal_coordination::SCHEMA,
     &shoal_links::SCHEMA,
     &shoal_runner::SCHEMA,
+    &shoal_repositories::SCHEMA,
 ];
 
 #[cfg(test)]

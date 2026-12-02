@@ -10,11 +10,14 @@ use shoal_daemon_base::{
 };
 use shoal_store::Store;
 
+pub use migrations::SCHEMA;
+
 mod caches;
 pub mod configuration;
 mod contents;
 pub mod contributions;
 pub mod daemon;
+mod migrations;
 pub mod moves;
 pub mod records;
 pub mod registration;

@@ -23,12 +23,6 @@ CREATE TABLE forge_hosts (
     scheme TEXT NOT NULL
 );
 
-CREATE TABLE contribution_grace (
-    repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
-    cleanup_at INTEGER NOT NULL,
-    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1))
-);
-
 CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
 CREATE TABLE removed_space_files (

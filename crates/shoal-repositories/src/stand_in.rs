@@ -90,9 +90,12 @@ impl Fixture {
     async fn in_root(root: tempfile::TempDir, supply: impl FnOnce(&mut Supplied)) -> Self {
         let paths = Paths::for_test(std::fs::canonicalize(root.path()).unwrap());
         std::fs::create_dir_all(&paths.state).unwrap();
-        let store = shoal_store::test_support::unsynced_store(paths.state.join("state.sqlite3"))
-            .await
-            .unwrap();
+        let store = shoal_store::test_support::unsynced_store_with(
+            paths.state.join("state.sqlite3"),
+            crate::migrations::TESTED,
+        )
+        .await
+        .unwrap();
         let config = shoal_core::test_support::global_config("");
         let gates = Arc::new(Gates::default());
         let config = Arc::new(ConfigState::new(config));
