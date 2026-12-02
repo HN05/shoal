@@ -13,7 +13,7 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 
 use super::{
     Conversion, Pending,
-    decide::Event,
+    decide::{Effect, Event},
     handoff::Taking,
     pending::{Carrying, ConvertedChat, ToAgent, ToChat, ToWorkspace},
     record::ChatRow,
@@ -111,12 +111,13 @@ impl Spaces {
         let Some(conversion) = conversion.filter(|conversion| !conversion.claimed) else {
             return Ok(());
         };
-        if !self.step_due(daemon, id, &conversion).await? {
+        let Some(due) = self.step_due(daemon, id, &conversion).await? else {
             return Ok(());
-        }
+        };
         // Read again once the turn ended, with the reports that change it,
-        // its agent's sessions and its preparation's end, held off.
-        let Some((claim, conversion)) = self.begin_step(id, Event::Proceed).await? else {
+        // its agent's sessions and its preparation's end, held off. A step
+        // other than the one found due waits for the next pass's checks.
+        let Some((claim, conversion)) = self.begin_step(id, Event::Proceed, due).await? else {
             return Ok(());
         };
         let carried = match conversion.step {
@@ -182,31 +183,36 @@ impl Spaces {
     /// Records the step `event` starts under a claim of this daemon run, as
     /// its decision moves the conversion there, and returns the claim, which
     /// the step holds until it ends, with the conversion as the step finds
-    /// it. None when the decision starts no step, or the conversion went.
+    /// it. None when the decision starts another step than `expected`, or
+    /// none, or the conversion went.
     pub(super) async fn begin_step(
         &self,
         id: &SpaceId,
         event: Event<'static>,
+        expected: Effect,
     ) -> Result<Option<(Claim, Conversion)>> {
         let space = id.clone();
         let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
         (self.claims)
             .try_take_recorded(wanted, move |tx, claim| {
-                super::pending::begin_step(tx, &space, &event, claim)
+                super::pending::begin_step(tx, &space, (&event, expected), claim)
             })
             .await
     }
 
-    /// Whether the conversion's next step is due: the agent ended its turn,
-    /// or its process its run, and the new place is ready, which a new
-    /// workspace is once its setup, or the repair of a setup that failed,
-    /// is over. A workspace that goes waits for its preparation to end.
+    /// The conversion's next step, once it is due: a hand-over once the
+    /// agent ended its turn, or its process its run, and the new place is
+    /// ready, which a new workspace is once its setup, or the repair of a
+    /// setup that failed, is over. Giving a chat back, which only a
+    /// workspace that never got past its setup does, waits for its
+    /// preparation to end.
     async fn step_due(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         conversion: &Conversion,
-    ) -> Result<bool> {
+    ) -> Result<Option<Effect>> {
+        let hand_over = |due: bool| due.then_some(Effect::HandOver);
         match (&conversion.step, &conversion.pending) {
             // One whose workspace got past its setup is handed over
             // instead, as any hand-over is due.
@@ -215,8 +221,11 @@ impl Spaces {
             {
                 let workspace = self.workspace_by_id(id).await?;
                 match super::decide::past_setup(workspace.state) {
-                    true => self.hand_over_due(daemon, id, true).await,
-                    false => Ok(self.preparation_over(to.preparation.as_deref()).await),
+                    true => Ok(hand_over(self.hand_over_due(daemon, id, true).await?)),
+                    false => {
+                        let over = self.preparation_over(to.preparation.as_deref()).await;
+                        Ok(over.then_some(Effect::GiveChatBack))
+                    }
                 }
             }
             (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
@@ -227,22 +236,18 @@ impl Spaces {
                         | ToWorkspaceState::Undoing
                 );
                 let prepared = prepared || self.preparation_over(preparation.as_deref()).await;
-                self.hand_over_due(daemon, id, prepared).await
+                Ok(hand_over(self.hand_over_due(daemon, id, prepared).await?))
             }
             (_, Pending::Chat(ToChat { chat, .. })) => {
-                (daemon
-                    .executions()
-                    .turn_ended(id, &|agent: &RunningAgent| agent.ran_as(&chat.execution)))
-                .await
+                let ran = |agent: &RunningAgent| agent.ran_as(&chat.execution);
+                Ok(hand_over(daemon.executions().turn_ended(id, &ran).await?))
             }
             (_, Pending::Agent(ToAgent { execution, .. })) => {
-                (daemon
-                    .executions()
-                    .turn_ended(id, &|agent: &RunningAgent| agent.ran_as(execution)))
-                .await
+                let ran = |agent: &RunningAgent| agent.ran_as(execution);
+                Ok(hand_over(daemon.executions().turn_ended(id, &ran).await?))
             }
             // A record that is not its kind's is refused when read.
-            (_, Pending::Workspace(_)) => Ok(false),
+            (_, Pending::Workspace(_)) => Ok(None),
         }
     }
 
@@ -399,7 +404,8 @@ impl Spaces {
         if !matches!(pending, Some(Pending::Workspace(_))) {
             return Ok(false);
         }
-        let Some((claim, conversion)) = self.begin_step(id, Event::Proceed).await? else {
+        let begun = self.begin_step(id, Event::Proceed, Effect::HandOver);
+        let Some((claim, conversion)) = begun.await? else {
             return Ok(false);
         };
         let Conversion {
@@ -415,7 +421,7 @@ impl Spaces {
             ..
         } = conversion
         else {
-            // A chat being given back keeps its agent.
+            // Only a conversion into a workspace hands its agent over here.
             claim.release().await?;
             return Ok(false);
         };

@@ -11,7 +11,7 @@ use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
-use super::decide::{Decision, Event, Next, Observed};
+use super::decide::{Decision, Effect, Event, Next, Observed};
 use super::handoff::Taking;
 use super::record::ChatRow;
 use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
@@ -270,12 +270,13 @@ fn transition(tx: &Write<'_>, id: OperationId, from: Step, to: Step) -> Result<(
 
 /// Records that `claim` carries out the step `event` starts, as its
 /// decision moves the conversion there, returning the conversion with what
-/// it now holds. None when the decision starts no step, or without a
+/// it now holds. None when the decision starts another step than
+/// `expected`, which its caller checked was due, or none, or without a
 /// conversion.
 pub fn begin_step(
     tx: &Write<'_>,
     id: &SpaceId,
-    event: &Event<'_>,
+    (event, expected): (&Event<'_>, Effect),
     claim: shoal_daemon_base::claims::ClaimId,
 ) -> Result<Option<Conversion>> {
     let Some(conversion) = conversion(tx, id)? else {
@@ -286,7 +287,7 @@ pub fn begin_step(
     let Next::Move(step) = decision.next else {
         return Ok(None);
     };
-    if decision.effect.is_none() {
+    if decision.effect != Some(expected) {
         return Ok(None);
     }
     apply(tx, &conversion, &decision)?;

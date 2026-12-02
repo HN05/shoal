@@ -11,7 +11,10 @@ use crate::state::WorkspaceState;
 use crate::workspace::lifecycle::{self, Hold};
 use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
 use crate::{
-    conversions::{Conversion, Converting, Pending, decide::Event},
+    conversions::{
+        Conversion, Converting, Pending,
+        decide::{Effect, Event},
+    },
     git::{
         self,
         worktree::{BranchRemoval, FileRemoval},
@@ -160,7 +163,8 @@ impl Spaces {
     /// that step first. A failure is logged, and the next relocation pass
     /// tries again.
     async fn undo_failed_worktree(&self, daemon: &dyn Daemon, chat: &SpaceId) {
-        let undone = match self.begin_step(chat, Event::WorktreeFailed).await {
+        let begun = self.begin_step(chat, Event::WorktreeFailed, Effect::GiveChatBack);
+        let undone = match begun.await {
             Ok(Some((claim, conversion))) => {
                 let undone = self.give_chat_back(daemon, chat, &conversion).await;
                 drop(claim);

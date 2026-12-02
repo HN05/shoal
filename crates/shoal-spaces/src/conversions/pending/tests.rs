@@ -1,3 +1,4 @@
+use super::super::decide::Effect;
 use super::super::steps::ToWorkspaceState;
 use super::*;
 use crate::stand_in::Fixture;
@@ -249,7 +250,7 @@ async fn a_step_begun_under_a_claim_records_it_and_its_state() {
         .spaces
         .claims
         .try_take_recorded(wanted, move |tx, claim| {
-            begin_step(tx, &space, &Event::Proceed, claim)
+            begin_step(tx, &space, (&Event::Proceed, Effect::HandOver), claim)
         })
         .await
         .unwrap();
@@ -270,5 +271,41 @@ async fn a_step_begun_under_a_claim_records_it_and_its_state() {
         .await
         .unwrap()
         .unwrap();
+    assert!(!read.claimed);
+}
+
+#[tokio::test]
+async fn a_step_other_than_the_one_found_due_is_not_begun() {
+    let manager = Fixture::new().await;
+    let space = SpaceId::from("w");
+    stored_in(
+        &manager.store,
+        "w",
+        Pending::Workspace(to_workspace()),
+        |tx, id| change(tx, id, &Event::Cancel).map(drop),
+    )
+    .await;
+    let wanted = shoal_daemon_base::claims::Wanted::exclusive(
+        shoal_daemon_base::claims::ClaimKind::OperationStep,
+        ["w"],
+    );
+
+    // Giving the chat back is due, where the caller checked a hand-over.
+    let begun = manager
+        .spaces
+        .claims
+        .try_take_recorded(wanted, move |tx, claim| {
+            begin_step(tx, &space, (&Event::Proceed, Effect::HandOver), claim)
+        })
+        .await
+        .unwrap();
+
+    assert!(begun.is_none(), "{begun:?}");
+    let read = (manager.store)
+        .read(|db| conversion(db, &SpaceId::from("w")))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(read.step, Step::ToWorkspace(ToWorkspaceState::Undoing));
     assert!(!read.claimed);
 }
