@@ -7,7 +7,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::conversions::steps::{Step, ToWorkspaceState};
+use crate::conversions::decide::GiveBack;
 use crate::git::existing_branch::BranchExt;
 use crate::lifecycle::worktree::Registration;
 use crate::state::WorkspaceState;
@@ -278,20 +278,20 @@ impl Spaces {
         let (id, agent) = (id.clone(), agent.clone());
         self.store
             .write(move |tx| {
-                let undoing = Step::ToWorkspace(ToWorkspaceState::Undoing);
                 let conversion = crate::conversions::pending::conversion(tx, &id)?;
-                if conversion.is_none_or(|conversion| conversion.step != undoing) {
-                    return Ok(GivingBack::TakenOver);
-                }
-                let others: Vec<String> = (crate::store::executions(tx, &id)?.into_iter())
+                let others = (crate::store::executions(tx, &id)?.into_iter())
                     .filter(|execution| execution.id != agent)
                     .map(|execution| execution.id.to_string())
                     .collect();
-                anyhow::ensure!(
-                    others.is_empty(),
-                    "executions of the workspace still run: {}; the chat is given back once they end",
-                    others.join(", ")
-                );
+                let step = conversion.map(|conversion| conversion.step);
+                match crate::conversions::decide::give_back(step, others) {
+                    GiveBack::Hold => {}
+                    GiveBack::TakenOver => return Ok(GivingBack::TakenOver),
+                    GiveBack::Busy(others) => bail!(
+                        "executions of the workspace still run: {}; the chat is given back once they end",
+                        others.join(", ")
+                    ),
+                }
                 let setting_up = [WorkspaceState::Preparing, WorkspaceState::Failed];
                 match lifecycle::hold(tx, &id, &setting_up, WorkspaceState::Removing)? {
                     Hold::Held(reservation) => Ok(GivingBack::Held(reservation)),

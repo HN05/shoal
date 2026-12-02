@@ -179,3 +179,18 @@ fn a_retried_preparation_takes_over_from_an_undo() {
     assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Creating)));
     assert_eq!(decision.effect, None);
 }
+
+#[test]
+fn an_undo_holds_its_workspace_only_while_it_stands_and_nothing_else_runs() {
+    let undoing = Some(Step::ToWorkspace(Undoing));
+    assert_eq!(give_back(undoing, Vec::new()), GiveBack::Hold);
+    let running = vec!["setup".to_owned()];
+    assert_eq!(give_back(undoing, running.clone()), GiveBack::Busy(running));
+}
+
+#[test]
+fn an_undo_a_retry_took_over_from_holds_nothing() {
+    let creating = Some(Step::ToWorkspace(Creating));
+    assert_eq!(give_back(creating, Vec::new()), GiveBack::TakenOver);
+    assert_eq!(give_back(None, Vec::new()), GiveBack::TakenOver);
+}

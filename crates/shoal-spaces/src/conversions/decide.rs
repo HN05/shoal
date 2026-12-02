@@ -154,6 +154,31 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
     }
 }
 
+/// Whether giving the chat back may hold its workspace for removal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GiveBack {
+    Hold,
+    /// A retried creation or setup took the workspace over, and the
+    /// conversion no longer gives the chat back.
+    TakenOver,
+    /// These executions of the workspace, besides the chat's agent, still
+    /// run, whose records giving the chat back would forget.
+    Busy(Vec<String>),
+}
+
+/// Whether the conversion, which stands at `step`, may hold its workspace
+/// to give the chat back, while the workspace records `others`, its
+/// executions besides the chat's agent.
+pub fn give_back(step: Option<Step>, others: Vec<String>) -> GiveBack {
+    if step != Some(Step::ToWorkspace(ToWorkspaceState::Undoing)) {
+        return GiveBack::TakenOver;
+    }
+    match others.is_empty() {
+        true => GiveBack::Hold,
+        false => GiveBack::Busy(others),
+    }
+}
+
 /// Its point of no return is the hand-off: until then, nothing has
 /// changed, and a cancel only forgets it.
 fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
