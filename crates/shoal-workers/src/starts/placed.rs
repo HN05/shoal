@@ -1,5 +1,7 @@
 //! A start whose agent runs in its caller: here, in a place beside its
 //! terminal, or in this process.
+use std::path::Path;
+
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -13,6 +15,7 @@ use crate::{
     client::output::{self, spaces::StartedBeside},
     hosting,
     model::{QueueEntry, Space},
+    protocol::ConfigTarget,
     start_plan::{PlaceHandoff, PlacePlan},
     state::QueueState,
     terminal::{PlaceName, Placement},
@@ -30,16 +33,16 @@ pub struct Placed {
 }
 
 impl Placed {
-    /// Whose settings place the space: a workspace still being prepared
-    /// may lack its worktree, and with it its checkout's config, so its
-    /// repository's do, as they do for a start that creates it.
-    fn settings_target(&self) -> crate::protocol::ConfigTarget {
-        let preparing = self.operation.as_ref().and(self.space.to_workspace());
-        match preparing {
-            Some(workspace) => {
-                crate::protocol::ConfigTarget::Repository(workspace.repository().into())
+    /// Whose settings place the space: a workspace whose worktree does not
+    /// exist yet, as for a new one still being prepared, lacks its
+    /// checkout's config, so its repository's do. A reopened workspace
+    /// keeps its worktree's.
+    fn settings_target(&self, worktree_exists: impl Fn(&Path) -> bool) -> ConfigTarget {
+        match self.space.to_workspace() {
+            Some(workspace) if !worktree_exists(&workspace.path) => {
+                ConfigTarget::Repository(workspace.repository().into())
             }
-            None => crate::protocol::ConfigTarget::space(&self.space),
+            _ => ConfigTarget::space(&self.space),
         }
     }
 
@@ -121,7 +124,7 @@ async fn run_named(
 /// host under the space's settings opens one. That place follows a
 /// workspace's preparation. Otherwise run it here.
 async fn run_beside(starting: &impl Starting, placed: Placed, focused: bool) -> Result<i32> {
-    let target = placed.settings_target();
+    let target = placed.settings_target(Path::exists);
     let settings = &crate::settings::of(starting.caller().paths, target).await?;
     let entry = placed.entry.as_deref();
     if let Some(entry) = entry

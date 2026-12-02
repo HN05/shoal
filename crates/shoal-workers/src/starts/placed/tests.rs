@@ -12,21 +12,21 @@ fn placed(space: Space, operation: Option<&str>) -> Placed {
     }
 }
 
-/// A workspace still being prepared is placed under its repository's
-/// settings, whose worktree may not exist yet; a prepared one, or a chat,
-/// under its own.
+/// A workspace whose worktree does not exist yet, as a new one being
+/// prepared, is placed under its repository's settings; one whose worktree
+/// exists, as a reopened one, or a chat, under its own.
 #[test]
-fn a_workspace_being_prepared_is_placed_under_its_repositorys_settings() {
+fn a_workspace_without_its_worktree_is_placed_under_its_repositorys_settings() {
     let workspace = test_support::workspace("w1", "repo", "fix", Path::new("/work/fix"));
-    let space = test_support::space(&workspace);
-    let preparing = placed(space.clone(), Some("op-1")).settings_target();
+    let space = placed(test_support::space(&workspace), Some("op-1"));
+    let missing = space.settings_target(|_| false);
     assert!(
-        matches!(&preparing, ConfigTarget::Repository(repository) if repository.value() == "repo"),
-        "{preparing:?}"
+        matches!(&missing, ConfigTarget::Repository(repository) if repository.value() == "repo"),
+        "{missing:?}"
     );
-    let prepared = placed(space, None).settings_target();
-    assert!(matches!(prepared, ConfigTarget::Space(_)), "{prepared:?}");
+    let reopened = space.settings_target(|_| true);
+    assert!(matches!(reopened, ConfigTarget::Space(_)), "{reopened:?}");
     let chat = test_support::chat("c1", Some("repo"), "chat", Path::new("/repo"));
-    let chat = placed(chat, Some("op-2")).settings_target();
+    let chat = placed(chat, None).settings_target(|_| false);
     assert!(matches!(chat, ConfigTarget::Space(_)), "{chat:?}");
 }
