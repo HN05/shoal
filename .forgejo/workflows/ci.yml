@@ -433,8 +433,8 @@ jobs:
             done
           fi
 
-  # specs/ models Shoal's state in Quint (docs/design/states.md). The job is
-  # not a required check; the CI image carries Quint.
+  # Each crate's specs/ models its state in Quint (docs/design/states.md).
+  # The job is not a required check; the CI image carries Quint.
   spec:
     name: spec (quint)
     needs: gate
@@ -442,8 +442,8 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     steps:
-      # The checkout is shallow; the path filter reads the PR's base, which it
-      # fetches too.
+      # The checkout is shallow; the affected packages read a PR's base,
+      # which it fetches too.
       - name: Checkout
         id: checkout
         env:
@@ -458,24 +458,11 @@ jobs:
           git checkout -q FETCH_HEAD
           .forgejo/scripts/fetch-base.sh
 
-      # Each spec's tests are its runs, whose names end in `Test`; the
-      # simulator then checks its `invariants` from `init` through `step`.
-      # A violation prints the seed that repeats it. The check takes about two
-      # minutes, so a PR runs it only when it changes the specs or this
-      # workflow, which pins the image and so Quint's version; pushes to main
-      # and dispatches, and a PR whose base the checkout lacks, always run it.
+      # A PR checks the specs of the packages it can affect. A change to this
+      # workflow, which pins the image and so Quint's version, affects every
+      # package. Pushes to main and dispatches, and a PR whose base the
+      # checkout lacks, check every spec.
       - name: Check the specs
         env:
           BASE: ${{ steps.checkout.outputs.base }}
-        run: |
-          set -eu
-          if [ -n "$BASE" ] &&
-              git diff --quiet "$BASE...HEAD" -- specs .forgejo/workflows/ci.yml; then
-            echo "the PR leaves the specs and the workflow alone: skipping the check"
-            exit 0
-          fi
-          for spec in specs/*.qnt; do
-            quint typecheck "$spec"
-            quint test "$spec"
-            quint run "$spec" --invariant invariants --max-steps 40 --max-samples 20000
-          done
+        run: python3 scripts/check_specs.py --base "$BASE"
