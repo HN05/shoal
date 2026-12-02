@@ -19,10 +19,10 @@ three jobs:
   manifest sets `wasm32 = true` under `[package.metadata.shoal]` builds for
   `wasm32-unknown-unknown`, as a browser runs it.
 
-`ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs
-under `specs/`, as [space states](design/states.md#the-spec) describes, on the
-Docker runner, whose image carries Bun and Quint. A PR runs the check only when
-it changes the specs or the workflow.
+`ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
+[space states](design/states.md#the-spec) describes, on the Docker runner,
+whose image carries Bun and Quint. A PR checks the specs of the packages it
+can affect, in parallel; pushes to `main` and dispatches check every spec.
 
 The `rust` job also runs `scripts/check_stored_json.py`, whatever the change
 affects. It refuses the SQL that [stored JSON](design/daemon.md#stored-json)

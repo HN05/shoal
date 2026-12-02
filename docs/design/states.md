@@ -102,12 +102,12 @@ leaves a child that something keeps.
 
 ## The spec
 
-`specs/spaces.qnt` models the regions of a small tree of spaces on two
-machines in [Quint](https://quint-lang.org). Its `step` is every event the
-model knows, such as commands, agent reports, a daemon restart and the stages
-of a move. Its `invariants` are the rules across regions. Its runs whose names
-end in `Test` are scenarios that pin an outcome, such as a user's resume
-reopening a done space's work.
+`crates/shoal-daemon/specs/spaces.qnt` models the regions of a small tree
+of spaces on two machines in [Quint](https://quint-lang.org). Its `step` is
+every event the model knows, such as commands, agent reports, a daemon
+restart and the stages of a move. Its `invariants` are the rules across
+regions. Its runs whose names end in `Test` are scenarios that pin an
+outcome, such as a user's resume reopening a done space's work.
 
 The spec models a space as its regions and leaves out what does not move
 them, such as a worktree's files, a PR or the forge. It moves only a
@@ -117,9 +117,20 @@ agent belongs to, so a second copy that a move leaves behind carries only its
 presence. Its claims are holds, threads that wait and queued launches;
 proposals, pushes, conversions and merge runs are left out.
 
-CI's `spec (quint)` job typechecks each spec, runs its tests and simulates it
-against its invariants. A violation prints the trace and the seed that
-repeats it.
+Each spec sits in the `specs/` directory of the crate whose decisions it
+models. A spec that spans subsystems lives in `shoal-daemon`, as a test
+across subsystems does: the spaces spec spans agents, spaces and removal. A
+module that several specs import, such as a space's presence, lives in the
+crate whose Rust types it models, here `shoal-protocol`.
+
+A spec imports only the specs of its own crate and of the crates its crate
+may depend on, as `scripts/crate_dependencies.toml` lists them. So a change
+can affect only the specs of the packages it can affect, and CI checks only
+those.
+
+CI's `spec (quint)` job typechecks each spec of the packages a change can
+affect, runs its tests and simulates it against its invariants. A violation
+prints the trace and the seed that repeats it.
 
 The simulator samples random traces, so it finds a deep violation only with
 some probability. A race the design names, such as a claim that appears

@@ -2,32 +2,9 @@
 // machines of a hub, as docs/design/states.md describes it. Each action
 // names the code whose decision it models.
 module spaces {
+  import presence.* from "../../shoal-protocol/specs/presence"
+
   // ---- The regions of a space's state
-
-  // Where a workspace's preparation stands: waiting for blockers, with
-  // nothing started, or running setup.
-  type PrepStage = AwaitingBlockers | SettingUp
-
-  // The state a removal replaced, which a failed removal returns to
-  // (`release_space`).
-  type Prior = WasReady | WasFailed | WasAwaitingBlockers
-
-  // Whether the space exists on a machine, and what its worktree does. A
-  // chat is only ever Ready, Removing, Removed, Moving or Restoring.
-  type Presence =
-    | Absent
-    | Preparing(PrepStage)
-    | Ready
-    | Failed
-    // A lifecycle operation holds the worktree. It carries whether the
-    // workspace was failed, the state the operation returns it to.
-    | Busy(bool)
-    // A removal holds the space; it carries the state it replaced.
-    | Removing(Prior)
-    | Removed
-    // A move to the named machine is recorded here.
-    | Moving(str)
-    | Restoring
 
   // What put an agent to sleep. Between-turn stops (being idle, making
   // room, a turn that waits for a retry) keep their restore through `done`;
@@ -215,25 +192,6 @@ module spaces {
     else Set(PARENT.get(s), PARENT.get(PARENT.get(s)))
 
   // ---- What each region's states mean
-
-  pure def isLive(p: Presence): bool = p != Absent and p != Removed
-  pure def isMoving(p: Presence): bool = match p {
-    | Moving(_) => true
-    | _ => false
-  }
-  pure def isBusy(p: Presence): bool = match p {
-    | Busy(_) => true
-    | _ => false
-  }
-  pure def isRemoving(p: Presence): bool = match p {
-    | Removing(_) => true
-    | _ => false
-  }
-  pure def isPreparing(p: Presence): bool = match p {
-    | Preparing(_) => true
-    | _ => false
-  }
-  pure def canOpen(p: Presence): bool = p == Absent or p == Removed
 
   pure def runs(a: Agent): bool =
     a == Working or a == Waiting or a == Idle or a == Restarting or a == Unknown
@@ -447,14 +405,6 @@ module spaces {
   }
 
   // ---- Removal
-
-  pure def priorOf(p: Presence): Prior =
-    if (p == Failed) WasFailed else if (p == Preparing(AwaitingBlockers)) WasAwaitingBlockers else WasReady
-  pure def restoredFrom(r: Prior): Presence = match r {
-    | WasReady => Ready
-    | WasFailed => Failed
-    | WasAwaitingBlockers => Preparing(AwaitingBlockers)
-  }
 
   def startRemoval(m: str, s: str, why: Removal): State = { ...st,
     presence: setPresence(m, s, Removing(priorOf(at(m, s)))),

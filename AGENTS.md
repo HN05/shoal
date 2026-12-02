@@ -365,8 +365,10 @@ when a change touches doc tests.
 
 A change that moves a region of a space's state, which
 `docs/design/states.md` describes, in a new way, such as with a new event or
-guard, changes `specs/spaces.qnt` in the same commit. Check a spec with `quint test` and
-`quint run --invariant invariants`, as CI's `spec (quint)` job does.
+guard, changes the spec that models it in the same commit.
+[`docs/design/states.md`](docs/design/states.md#the-spec) says where specs
+live. Check a spec with `python3 scripts/check_specs.py`, as CI's
+`spec (quint)` job does.
 
 `python3 scripts/affected_packages.py origin/main` names the packages a
 branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs
