@@ -108,7 +108,8 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
 /// `spaces`, for a test whose rows in other tables name it.
 pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
     db.execute(
-        "INSERT INTO spaces(id,record) VALUES (?1,?2)",
+        "INSERT INTO spaces(id,record,number)
+            VALUES (?1,?2,(SELECT number FROM free_space_number))",
         params![id, space_record(id.as_str())],
     )?;
     top_level(db, id)
@@ -161,9 +162,11 @@ fn space<P: shoal_protocol::model::WorktreePart>(
     space: &Space<P>,
     (within, root_dir): (Option<&SpaceId>, Option<&str>),
 ) -> Result<SpaceNumber> {
-    db.execute(
-        "INSERT INTO spaces(id,repository_id,record,narrowing,within_id,root_dir,disposable)
-            VALUES (?1,?2,?3,?4,?5,?6,?7)",
+    let number = db.query_row(
+        "INSERT INTO spaces(id,repository_id,record,narrowing,within_id,root_dir,disposable,
+                number)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,(SELECT number FROM free_space_number))
+            RETURNING number",
         params![
             space.id,
             space.repository_id,
@@ -177,13 +180,10 @@ fn space<P: shoal_protocol::model::WorktreePart>(
             root_dir,
             space.disposable,
         ],
+        |row| row.get(0),
     )?;
     top_level(db, &space.id)?;
-    Ok(db.query_row(
-        "SELECT number FROM spaces WHERE id=?1",
-        [&space.id],
-        |row| row.get(0),
-    )?)
+    Ok(number)
 }
 
 /// Record `execution`.

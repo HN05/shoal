@@ -43,8 +43,7 @@ pub struct NewSpace<'a> {
 /// Returns its number.
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
-    // The trigger that numbers a recorded space gives one recorded with 0
-    // the smallest number free.
+    // A space recorded with 0 takes the smallest number free.
     let number = match space.number.get() {
         0 => records
             .numbers()
@@ -67,10 +66,12 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
         mode: space.mode.cloned(),
         created_at: space.created_at,
     };
-    tx.execute(
+    Ok(tx.query_row(
         "INSERT INTO spaces(id,repository_id,record,number,narrowing,within_id,root_dir,
             disposable)
-         VALUES (?1,?2,?3,NULLIF(?4,0),?5,?6,?7,?8)",
+         VALUES (?1,?2,?3,COALESCE(NULLIF(?4,0),(SELECT number FROM free_space_number)),
+            ?5,?6,?7,?8)
+         RETURNING number",
         params![
             space.id,
             space.repository_id,
@@ -83,12 +84,8 @@ fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<S
                 .map(|root| root.to_string_lossy().into_owned()),
             space.disposable,
         ],
-    )?;
-    Ok(
-        tx.query_row("SELECT number FROM spaces WHERE id=?1", [space.id], |row| {
-            row.get(0)
-        })?,
-    )
+        |row| row.get(0),
+    )?)
 }
 
 /// Every space has a parent: until one is recorded, space 0, which stands

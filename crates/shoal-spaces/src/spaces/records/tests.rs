@@ -46,3 +46,29 @@ fn a_renumbered_space_takes_its_new_number() {
         .unwrap();
     assert_eq!(number, SpaceNumber::new(42));
 }
+
+#[test]
+fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write(&mut db).unwrap();
+    let narrowing = PermissionsConfig::default();
+    let record = |id: &str, number: u32| {
+        let id = SpaceId::from(id);
+        let name = SpaceName::from(id.as_str().to_owned());
+        let space = NewSpace {
+            id: &id,
+            repository_id: None,
+            name: &name,
+            number: SpaceNumber::new(number),
+            mode: None,
+            narrowing: &narrowing,
+            created_at: crate::time::UnixTime::from_seconds(0),
+            within: None,
+            root_dir: None,
+            disposable: false,
+        };
+        insert(&tx, &space, space.number).unwrap()
+    };
+    let numbers = [record("kept", 2), record("first", 0), record("second", 0)];
+    assert_eq!(numbers.map(SpaceNumber::get), [2, 1, 3]);
+}

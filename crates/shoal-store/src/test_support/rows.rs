@@ -13,8 +13,8 @@ pub fn mapped_rows() -> Result<Connection> {
         r#"INSERT INTO repositories(id,path,name,record)
                 VALUES ('repo','/checkout','project','{"source":"origin","last_used":42,
                     "workspaces_dir":"/workspaces","shared_url":null}');
-            INSERT INTO spaces(id,repository_id,record)
-                VALUES ('workspace','repo','{"name":"worker","created_at":0}');
+            INSERT INTO spaces(id,repository_id,record,number)
+                VALUES ('workspace','repo','{"name":"worker","created_at":0}',1);
             INSERT INTO workspaces(id,path,branch,state,record,
                 base_commit,base_ref,git_dir,setup_finished)
                 VALUES ('workspace','/work','feature','failed','{"error":"setup error"}',

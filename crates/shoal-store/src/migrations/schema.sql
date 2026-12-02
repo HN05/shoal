@@ -581,16 +581,6 @@ CREATE TRIGGER space_leaving BEFORE DELETE ON spaces BEGIN
         FROM space_parents WHERE space_id=OLD.id;
 END;
 
-CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
-    UPDATE spaces SET number=(SELECT number FROM free_space_number)
-        WHERE id=NEW.id AND number IS NULL;
-    SELECT journal_append('created', NEW.id, json_object());
-    SELECT journal_append('ready', NEW.id, json_object())
-        WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
-    SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
-        FROM space_parents WHERE space_id=NEW.id;
-END;
-
 CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
 WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling') BEGIN
     SELECT journal_append('ready', NEW.id, json_object('record', json(NEW.record)));
@@ -605,4 +595,12 @@ CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
 WHEN OLD.execution_id IS NOT NULL BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
         AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
+END;
+
+CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
+    SELECT journal_append('created', NEW.id, json_object());
+    SELECT journal_append('ready', NEW.id, json_object())
+        WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
+    SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
+        FROM space_parents WHERE space_id=NEW.id;
 END;

@@ -1,67 +1,6 @@
-//! What the schema's triggers do: number spaces, and journal their events in
-//! the transaction that changes them, which removal keeps.
+//! What the schema's triggers do: journal spaces' events in the transaction
+//! that changes them, which removal keeps.
 use super::*;
-
-/// A database with the current schema that holds the repository `repo`,
-/// its workspace `workspace` and that workspace's running execution
-/// `execution`.
-fn seeded() -> Result<Connection> {
-    let db = crate::test_support::migrated()?;
-    db.execute_batch(
-        "PRAGMA foreign_keys=ON;
-        INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
-        BEGIN;
-        INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
-            VALUES ('workspace','/work','worker','ready','abc','/admin');
-        INSERT INTO spaces(id,repository_id,record)
-            VALUES ('workspace','repo','{\"name\":\"worker\",\"created_at\":0}');
-        COMMIT;
-        INSERT INTO executions(id,space_id,state) VALUES ('execution','workspace','running');",
-    )?;
-    Ok(db)
-}
-
-#[test]
-fn new_spaces_take_the_smallest_number_no_space_holds() -> Result<()> {
-    let db = seeded()?;
-    db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,record)
-             VALUES ('second','repo','{\"name\":\"second\",\"created_at\":0}');
-         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES ('second','/second','second','ready','abc','/admin');
-         INSERT INTO spaces(id,repository_id,record)
-             VALUES ('chat','repo','{\"name\":\"chat\",\"mode\":\"chat\",\"created_at\":0}');
-         DELETE FROM spaces WHERE id='second';
-         INSERT INTO spaces(id,repository_id,record)
-             VALUES ('reused','repo','{\"name\":\"reused\",\"mode\":\"chat\",\"created_at\":0}'),('next','repo','{\"name\":\"next\",\"mode\":\"chat\",\"created_at\":0}');
-         UPDATE spaces SET record='{\"name\":\"renamed\",\"created_at\":0}' WHERE id='workspace';",
-    )?;
-    assert_eq!(
-        space_numbers(&db)?,
-        [
-            ("chat".into(), 3),
-            ("next".into(), 4),
-            ("renamed".into(), 1),
-            ("reused".into(), 2),
-            ("user".into(), 0)
-        ]
-    );
-    Ok(())
-}
-
-/// Every space's name and number, by name.
-fn space_numbers(db: &Connection) -> Result<Vec<(String, i64)>> {
-    Ok(db
-        .prepare("SELECT record,number FROM spaces")?
-        .query_map([], |r| {
-            let name = crate::space_records::name(r, "record")?;
-            Ok((name.to_string(), r.get(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map(|mut spaces| {
-            spaces.sort();
-            spaces
-        })?)
-}
 
 #[test]
 fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {

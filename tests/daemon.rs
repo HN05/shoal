@@ -374,8 +374,8 @@ fn failed_startup_recovery_never_serves() {
         repository.workspaces_dir = "/shoal/repo".into();
         shoal_store::test_support::seeds::repository(&db, &repository).unwrap();
         db.execute_batch(&format!(
-            "INSERT INTO spaces(id,repository_id,record)
-                    VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}');
+            "INSERT INTO spaces(id,repository_id,record,number)
+                    VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}',1);
                 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
                     VALUES ('workspace','/missing/worker','worker','{state}','abc','/admin');
                 CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces
