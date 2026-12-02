@@ -1,7 +1,5 @@
 //! A start whose agent runs in its caller: here, in a place beside its
 //! terminal, or in this process.
-use std::path::Path;
-
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -30,16 +28,18 @@ pub struct Placed {
     pub space: Box<Space>,
     pub operation: Option<String>,
     pub entry: Option<Box<QueueEntry>>,
+    /// The launch creates the workspace, whose checkout's files may not
+    /// be there yet, rather than reopening one.
+    pub new_workspace: bool,
 }
 
 impl Placed {
-    /// Whose settings place the space: a workspace whose worktree does not
-    /// exist yet, as for a new one still being prepared, lacks its
-    /// checkout's config, so its repository's do. A reopened workspace
-    /// keeps its worktree's.
-    fn settings_target(&self, worktree_exists: impl Fn(&Path) -> bool) -> ConfigTarget {
+    /// Whose settings place the space: a new workspace's checkout may not
+    /// hold its files yet, its config among them, so its repository's do,
+    /// as for a start that creates it. A reopened workspace keeps its own.
+    fn settings_target(&self) -> ConfigTarget {
         match self.space.to_workspace() {
-            Some(workspace) if !worktree_exists(&workspace.path) => {
+            Some(workspace) if self.new_workspace => {
                 ConfigTarget::Repository(workspace.repository().into())
             }
             _ => ConfigTarget::space(&self.space),
@@ -48,14 +48,15 @@ impl Placed {
 
     /// The space `launched` recorded, with what follows its recording.
     pub fn of(launched: Launched) -> Self {
-        let operation = match launched.start {
-            Started::Preparing { operation, .. } => operation,
-            Started::Worker | Started::Queued { .. } | Started::Detached(_) => None,
+        let (operation, new_workspace) = match launched.start {
+            Started::Preparing { operation, reused } => (operation, !reused),
+            Started::Worker | Started::Queued { .. } | Started::Detached(_) => (None, false),
         };
         Self {
             space: launched.space,
             operation,
             entry: launched.entry,
+            new_workspace,
         }
     }
 }
@@ -83,6 +84,7 @@ async fn run_named(
         space,
         operation,
         entry,
+        ..
     } = placed;
     let _hold = match &entry {
         Some(entry) => {
@@ -124,7 +126,7 @@ async fn run_named(
 /// host under the space's settings opens one. That place follows a
 /// workspace's preparation. Otherwise run it here.
 async fn run_beside(starting: &impl Starting, placed: Placed, focused: bool) -> Result<i32> {
-    let target = placed.settings_target(Path::exists);
+    let target = placed.settings_target();
     let settings = &crate::settings::of(starting.caller().paths, target).await?;
     let entry = placed.entry.as_deref();
     if let Some(entry) = entry
@@ -224,6 +226,8 @@ async fn run_in_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> 
         space: Box::new(space),
         operation: plan.handoff.and_then(|handoff| handoff.preparation),
         entry: entry.map(Box::new),
+        // Its place is open already; nothing places it again.
+        new_workspace: false,
     };
     run_named(starting, placed, plan.place_name).await
 }

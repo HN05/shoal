@@ -66,6 +66,7 @@ pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
         space: Box::new((*started.workspace).clone().into()),
         operation: started.operation.clone(),
         entry: started.entry.clone(),
+        new_workspace: !started.reused,
     };
     let code = shoal_workers::starts::run(ctx, placed, attach).await?;
     Ok(Some(code))
