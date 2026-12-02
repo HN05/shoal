@@ -625,6 +625,51 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
 }
 
 #[tokio::test]
+async fn a_proposal_that_outlives_its_space_passes_on_past_a_chat_that_stops() {
+    use crate::daemon::test_support::{chat, working_below};
+    use crate::removal::{InspectionPolicy, UnsavedWork};
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let config = "[modes.worker.permissions]\nissue_open = 'propose'\n";
+    (manager.write_local_config(&repo.id, Some(config.into())))
+        .await
+        .unwrap();
+    let top = chat(&manager, "top", "chat", Some(&repo), None).await;
+    let lead = chat(&manager, "lead", "chat", Some(&repo), Some(&top.id)).await;
+    let worker = working_below(&manager, &repo, "worker", &lead.id, "worker").await;
+    let proposed = store_issue_proposal(&manager, &worker.clone().into()).await;
+    manager
+        .coordination
+        .notify_approval(&*manager, &proposed)
+        .await;
+    let decider = async || {
+        let request = manager.links.approval_request(proposed.number).await;
+        request.unwrap().unwrap().decider
+    };
+    assert_eq!(decider().await, Some(lead.id.clone()));
+
+    // The proposal outlives its space, so the walk goes on from the chat
+    // above the lead once the lead stops.
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &SpaceSelector::id(&worker.id),
+            UnsavedWork::default(),
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    manager.agents.end_executions(&*manager, &lead.id).await;
+    assert_eq!(decider().await, Some(top.id));
+}
+
+#[tokio::test]
 async fn approving_again_refuses_an_item_posted_before_the_origin_moved() {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");

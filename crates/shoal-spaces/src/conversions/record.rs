@@ -17,7 +17,7 @@ use super::pending::{ConvertedChat, forget};
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
     {
-        approvals::{ApprovalRequest, drop_worktree_requests, release_decided_by},
+        approvals::{Released, drop_worktree_requests, release_decided_by},
         scope::tokens,
         spaces::records as spaces,
     },
@@ -137,7 +137,7 @@ pub fn replace_workspace(
     records: &dyn Records,
     id: &SpaceId,
     chat: &ConvertedChat,
-) -> Result<Vec<ApprovalRequest>> {
+) -> Result<Released> {
     // The environments the workspace exported go with its worktree, and the
     // chat's agent carries a token of its own.
     tokens::clear(tx, id)?;

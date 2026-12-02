@@ -26,7 +26,7 @@ use shoal_ids::{
 use shoal_interface_derive::interface;
 use shoal_protocol::{
     agent::Agent,
-    approvals::ApprovalRequest,
+    approvals::{ApprovalRequest, Released},
     config::{
         modes::ModeName,
         permissions::{PermissionChange, PermissionsConfig},
@@ -455,9 +455,9 @@ pub trait Approvals: Send + Sync {
     /// Announce `request` to whoever decides it.
     fn notify_approval<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
 
-    /// Pass `requests`, which space 0 holds since their decider ended, on
-    /// to the parties above that may decide them.
-    fn pass_on_released<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()>;
+    /// Pass the `released` requests, which space 0 holds since their decider
+    /// ended, on to the parties above that may decide them.
+    fn pass_on_released<'a>(&'a self, released: &'a Released) -> BoxFuture<'a, ()>;
 }
 
 /// The spaces and queue entries a caller's scope reaches.
@@ -932,7 +932,7 @@ pub trait ScopeRecords: Send + Sync {
 pub trait ApprovalRecords: Send + Sync {
     /// Give the user back the requests the space `id` decides, which its
     /// agent leaves.
-    fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>>;
+    fn release_decided_by(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Released>;
 
     /// Whether a request the space `id` made or proposed waits for a
     /// decision.

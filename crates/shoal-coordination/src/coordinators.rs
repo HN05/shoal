@@ -47,5 +47,21 @@ pub fn parties_above(
     Ok(parties)
 }
 
+/// The parties from the space `id` up that may decide what passes up
+/// through it, nearest first: `id` itself while it has an agent, then the
+/// parties [`parties_above`] it lists.
+pub fn parties_from(
+    db: &Connection,
+    id: &SpaceId,
+    agents: &TrackedAgents,
+    elsewhere: Vec<SpaceId>,
+) -> Result<Vec<SpaceId>> {
+    let mut parties = parties_above(db, id, agents, elsewhere)?;
+    if has_running_agent(db, id, agents)? {
+        parties.insert(0, id.clone());
+    }
+    Ok(parties)
+}
+
 #[cfg(test)]
 mod tests;

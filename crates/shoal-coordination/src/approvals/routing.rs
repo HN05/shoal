@@ -16,6 +16,7 @@ use super::{
 };
 use crate::{
     config::permissions::{PermissionKey, Permissions},
+    coordinators::{deciders, parties_above, parties_from},
     daemon::Records,
     events::{self, EventKind},
     item_numbers::ItemNumber,
@@ -112,41 +113,60 @@ fn decided_for_staying(db: &Connection, leaving: &[SpaceId]) -> Result<Vec<Appro
     Ok(staying)
 }
 
-/// Where a routing walks for the parties that may decide a request: up
-/// from the space that made it or from `above`, past `leaving`, then on to
-/// `elsewhere`, the parties on the machines above, and space 0.
+/// Where a routing walks for the parties that may decide a request, from
+/// `start` up, then on to `elsewhere`, the parties on the machines above,
+/// and space 0.
 struct Walk {
-    requester: SpaceId,
-    above: Option<SpaceId>,
-    leaving: Option<SpaceId>,
+    start: Start,
     elsewhere: Vec<SpaceId>,
+}
+
+/// Where a walk for a request's decider starts.
+enum Start {
+    /// At the space that made it.
+    Requester(SpaceId),
+    /// Above its decider, which passes it up.
+    Above(SpaceId),
+    /// At the space that made it, past `leaving`, its decider, which leaves
+    /// the tree above that space.
+    PastLeaving {
+        requester: SpaceId,
+        leaving: SpaceId,
+    },
+    /// At the party that was above its decider as that decider ended,
+    /// counting that party.
+    From(SpaceId),
 }
 
 impl Walk {
     fn of(request: &ApprovalRequest, from: PassedFrom<'_>, elsewhere: Vec<SpaceId>) -> Self {
-        let (above, leaving) = match from {
-            PassedFrom::Nobody => (None, None),
-            PassedFrom::Decider(decider) => (Some(decider.clone()), None),
-            PassedFrom::Leaving { decider, .. } => (None, Some(decider.clone())),
+        let requester = request.space_id.clone();
+        let start = match from {
+            PassedFrom::Nobody => Start::Requester(requester),
+            PassedFrom::Decider(decider) => Start::Above(decider.clone()),
+            PassedFrom::Leaving(decider) => Start::PastLeaving {
+                requester,
+                leaving: decider.clone(),
+            },
+            PassedFrom::Released { above } => Start::From(above.clone()),
         };
-        Self {
-            requester: request.space_id.clone(),
-            above,
-            leaving,
-            elsewhere,
-        }
+        Self { start, elsewhere }
     }
 
     /// The parties, nearest first, with the spaces here that have one of
     /// `agents`. Space 0 ends them.
     fn parties(&self, db: &Connection, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
         let elsewhere = self.elsewhere.clone();
-        let mut parties = match &self.above {
-            Some(above) => crate::coordinators::parties_above(db, above, agents, elsewhere)?,
-            None => crate::coordinators::deciders(db, &self.requester, agents, elsewhere)?,
-        };
-        parties.retain(|party| Some(party) != self.leaving.as_ref());
-        Ok(parties)
+        Ok(match &self.start {
+            Start::Requester(requester) => deciders(db, requester, agents, elsewhere)?,
+            Start::Above(decider) => parties_above(db, decider, agents, elsewhere)?,
+            Start::PastLeaving { requester, leaving } => {
+                let mut parties = deciders(db, requester, agents, elsewhere)?;
+                parties.retain(|party| party != leaving);
+                parties
+            }
+            Start::From(above) => parties_from(db, above, agents, elsewhere)?,
+        })
     }
 }
 
@@ -159,9 +179,11 @@ pub(super) enum PassedFrom<'a> {
     /// Its decider, which passes it up, past itself.
     Decider(&'a SpaceId),
     /// Its decider, which leaves the tree above the space that made it, so
-    /// the walk goes from that space up, past the decider. `held` says
-    /// space 0 holds it meanwhile, as it does once its decider ended.
-    Leaving { decider: &'a SpaceId, held: bool },
+    /// the walk goes from that space up, past the decider.
+    Leaving(&'a SpaceId),
+    /// Space 0, which holds it since its decider ended, so the walk goes on
+    /// from `above`, the party that was above that decider.
+    Released { above: &'a SpaceId },
 }
 
 impl<'a> PassedFrom<'a> {
@@ -170,20 +192,16 @@ impl<'a> PassedFrom<'a> {
     fn holder(self) -> Option<SpaceId> {
         match self {
             Self::Nobody => None,
-            Self::Decider(decider)
-            | Self::Leaving {
-                decider,
-                held: false,
-            } => Some(decider.clone()),
-            Self::Leaving { held: true, .. } => Some(SpaceId::root()),
+            Self::Decider(decider) | Self::Leaving(decider) => Some(decider.clone()),
+            Self::Released { .. } => Some(SpaceId::root()),
         }
     }
 
     /// Where the walk for a decider of `request` starts.
     fn start(self, request: &'a ApprovalRequest) -> &'a SpaceId {
         match self {
-            Self::Decider(decider) => decider,
-            Self::Nobody | Self::Leaving { .. } => &request.space_id,
+            Self::Decider(decider) | Self::Released { above: decider } => decider,
+            Self::Nobody | Self::Leaving(_) => &request.space_id,
         }
     }
 }
@@ -625,10 +643,7 @@ impl Coordination {
                 continue;
             };
             let _claim = self.claim_announcement(&request.key).await?;
-            let from = PassedFrom::Leaving {
-                decider,
-                held: false,
-            };
+            let from = PassedFrom::Leaving(decider);
             let routed = self.route_among(daemon, &request, from, false).await?;
             self.announce_approval(daemon, &routed).await;
         }

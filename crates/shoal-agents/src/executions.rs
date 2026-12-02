@@ -919,10 +919,9 @@ impl Agents {
         let completed = self
             .record_execution_completion(&id, kind, exit_code, issue)
             .await?;
-        daemon
-            .approvals()
-            .pass_on_released(&completed.released)
-            .await;
+        if let Some(released) = &completed.released {
+            daemon.approvals().pass_on_released(released).await;
+        }
         if let Some(space) = &completed.agent_space {
             daemon.links().settle_agent(space);
             // An agent that comes back, asleep or restarting, keeps them.

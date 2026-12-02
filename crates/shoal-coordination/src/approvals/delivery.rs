@@ -6,7 +6,8 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 
 use super::{
-    ApprovalRequest, DecisionStatus, routing::PassedFrom, store::give_back, text::RequestText,
+    ApprovalRequest, DecisionStatus, Released, routing::PassedFrom, store::give_back,
+    text::RequestText,
 };
 use crate::{
     alerts::NewAlert,
@@ -117,16 +118,12 @@ impl Coordination {
     /// tell it. [`super::release_decided_by`] released them in the same
     /// transaction that ended their decider. Space 0 keeps one it could not
     /// pass on, and the user hears of it.
-    pub async fn pass_on_released(&self, daemon: &dyn Daemon, released: &[ApprovalRequest]) {
-        for request in released {
-            let Some(decider) = &request.decider else {
-                continue;
-            };
+    pub async fn pass_on_released(&self, daemon: &dyn Daemon, released: &Released) {
+        for request in &released.requests {
             let passed = async {
                 let _claim = self.claim_announcement(&request.key).await?;
-                let from = PassedFrom::Leaving {
-                    decider,
-                    held: true,
+                let from = PassedFrom::Released {
+                    above: &released.above,
                 };
                 let routed = self.route_among(daemon, request, from, false).await?;
                 self.announce_approval(daemon, &routed).await;

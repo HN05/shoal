@@ -1425,7 +1425,7 @@ async fn a_request_withdrawn_once_given_back_notifies_nobody() {
         .write(move |tx| crate::daemon::approvals::release_decided_by(tx, &id))
         .await
         .unwrap();
-    assert_eq!(released.len(), 1);
+    assert_eq!(released.requests.len(), 1);
     manager
         .coordination
         .withdraw_approval(&*manager, &SpaceSelector::id(&worker.id), requested.number)

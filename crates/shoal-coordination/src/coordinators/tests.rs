@@ -46,3 +46,24 @@ fn the_parties_above_its_coordinator_decide_for_a_space_without_an_agent() -> Re
     );
     Ok(())
 }
+
+#[test]
+fn the_parties_from_a_space_count_it_while_it_has_an_agent() -> Result<()> {
+    let db = migrated()?;
+    let [top, middle, _] = line(&db)?;
+    let agents = TrackedAgents::of(&[top.clone(), middle.clone()]);
+    assert_eq!(
+        parties_from(&db, &middle, &agents, Vec::new())?,
+        [middle.clone(), top.clone(), SpaceId::root()]
+    );
+    let agents = TrackedAgents::of(std::slice::from_ref(&top));
+    assert_eq!(
+        parties_from(&db, &middle, &agents, Vec::new())?,
+        [top, SpaceId::root()]
+    );
+    assert_eq!(
+        parties_from(&db, &SpaceId::root(), &agents, Vec::new())?,
+        [SpaceId::root()]
+    );
+    Ok(())
+}

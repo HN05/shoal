@@ -23,7 +23,7 @@ use crate::{
     state::WorkspaceState,
     time::UnixTime,
     {
-        approvals::{ApprovalRequest, release_decided_by},
+        approvals::{Released, release_decided_by},
         events,
         notifications::AlertKind,
         spaces, threads, workspace_files,
@@ -380,7 +380,7 @@ impl Spaces {
 struct Deleted {
     /// The last notification recorded for the space's unread messages.
     notification: Option<i64>,
-    released: Vec<ApprovalRequest>,
+    released: Released,
     /// The user's logins the space stood for on its assigned issues.
     assignees: Vec<Dropped>,
     /// The assigned issues whose agent account the removal settles.

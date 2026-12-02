@@ -9,13 +9,14 @@ use shoal_store::Write;
 use super::ExecutionKind;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
-use shoal_protocol::approvals::ApprovalRequest;
+use shoal_protocol::approvals::Released;
 
 /// What a verified completion recorded: the demo the execution ran, the
-/// requests it gave back to the user, and the space whose agent it ran.
+/// requests its chat released as no one attends them, and the space whose
+/// agent it ran.
 pub struct Completed {
     pub demo: Option<String>,
-    pub released: Vec<ApprovalRequest>,
+    pub released: Option<Released>,
     pub agent_space: Option<SpaceId>,
 }
 
@@ -42,7 +43,7 @@ impl Agents {
                     let released = release_attended_decisions(tx, &*records, &record_id)?;
                     (demo, released, record_agent_end(tx, &*records, &record_id)?)
                 } else {
-                    (None, Vec::new(), None)
+                    (None, None, None)
                 };
                 record_execution_end(tx, &record_id, complete)?;
                 Ok(Completed {
@@ -148,14 +149,14 @@ fn execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option<SpaceId>>
 const SETUP_NOT_STARTED: &str =
     "setup did not start: its wrapper left before the daemon registered it; retry with shoal setup";
 
-/// Give the user back the requests the space of execution `id` decides
-/// when the user attends that space, a chat, whose one execution is its
-/// agent: without it no one is there to decide them.
+/// Release the requests the space of execution `id` decides when the user
+/// attends that space, a chat, whose one execution is its agent: without
+/// it no one is there to decide them.
 fn release_attended_decisions(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
-) -> Result<Vec<ApprovalRequest>> {
+) -> Result<Option<Released>> {
     let space: Option<SpaceId> = tx
         .query_row("SELECT space_id FROM executions WHERE id=?1", [id], |row| {
             row.get(0)
@@ -163,9 +164,9 @@ fn release_attended_decisions(
         .optional()?;
     match space {
         Some(space) if shoal_store::spaces::is_chat(tx, &space)? => {
-            records.approvals().release_decided_by(tx, &space)
+            records.approvals().release_decided_by(tx, &space).map(Some)
         }
-        _ => Ok(Vec::new()),
+        _ => Ok(None),
     }
 }
 

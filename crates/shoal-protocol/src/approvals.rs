@@ -299,6 +299,15 @@ impl fmt::Display for Specification {
     }
 }
 
+/// The pending requests a decider gave space 0 to hold as it ended, and
+/// the party their walk for a new decider goes on from: the one above that
+/// decider as it ended, which may be space 0.
+#[derive(Debug, Clone)]
+pub struct Released {
+    pub above: SpaceId,
+    pub requests: Vec<ApprovalRequest>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ApprovalRequest {
     /// The number the user decides it by, its space's and its own; reused

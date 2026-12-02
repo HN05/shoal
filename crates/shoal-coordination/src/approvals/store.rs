@@ -8,7 +8,9 @@ use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
 use super::row::RequestLifecycle;
-use super::{ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Target, proposals, row};
+use super::{
+    ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Released, Target, proposals, row,
+};
 use crate::{
     events::{self, EventKind},
     item_numbers::{self, ItemKind, ItemNumber},
@@ -67,19 +69,28 @@ pub fn waits_for_decision(db: &Connection, id: &SpaceId) -> Result<bool> {
 
 /// Give the pending requests the space `id` decides to space 0, which
 /// holds them until they pass on, as it ends, is saved or is removed, in
-/// the caller's transaction; the requests as they were, which name it as
-/// their decider.
-pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
-    let mut released = list_decided(tx, id)?;
-    released.retain(|request| request.status == DecisionStatus::Pending);
-    for request in &released {
+/// the caller's transaction, before the removal takes the space above it
+/// from the tree; the requests as they were, which name it as their
+/// decider.
+pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
+    let mut requests = list_decided(tx, id)?;
+    requests.retain(|request| request.status == DecisionStatus::Pending);
+    for request in &requests {
         let held = ApprovalRequest {
             decider: None,
             ..request.clone()
         };
         row::write(tx, &held)?;
     }
-    Ok(released)
+    let above = tx
+        .query_row(
+            "SELECT parent_id FROM space_parents WHERE space_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(SpaceId::root);
+    Ok(Released { above, requests })
 }
 
 /// Delete the requests of the space `id` that bind its worktree, its branch
