@@ -26,7 +26,7 @@ pub(super) fn samples() -> Vec<Sides> {
 fn chat() -> Result<Connection> {
     let db = crate::test_support::migrated()?;
     db.execute_batch(
-        "INSERT INTO spaces(id,name,mode) VALUES ('chat','chat','chat');
+        "INSERT INTO spaces(id,record) VALUES ('chat','{\"name\":\"chat\",\"mode\":\"chat\",\"created_at\":0}');
          INSERT INTO executions(id,space_id,state,record)
              VALUES ('codex-run','chat','running','{\"agent\":\"codex\"}');",
     )?;
@@ -131,7 +131,10 @@ fn a_new_handoff_drops_one_that_never_started_a_session() -> Result<()> {
 fn forgetting_a_space_deletes_its_handoffs_alone() -> Result<()> {
     let mut db = chat()?;
     let db = &crate::test_support::write(&mut db).unwrap();
-    db.execute("INSERT INTO spaces(id,name) VALUES ('other','other')", [])?;
+    db.execute(
+        "INSERT INTO spaces(id,record) VALUES ('other','{\"name\":\"other\",\"created_at\":0}')",
+        [],
+    )?;
     let other = SpaceId::from("other".to_owned());
     let from = side("claude", Some("before"), IntegrationKind::Claude);
     let to = side("codex", None, IntegrationKind::Codex);

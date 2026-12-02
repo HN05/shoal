@@ -41,8 +41,11 @@ impl Spaces {
 /// When each workspace was created.
 fn started_at(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
     let mut statement =
-        db.prepare("SELECT spaces.id, spaces.created_at FROM spaces JOIN workspaces USING(id)")?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        db.prepare("SELECT spaces.id, spaces.record FROM spaces JOIN workspaces USING(id)")?;
+    let rows = statement.query_map([], |row| {
+        let created_at = shoal_store::space_records::stored(row, "record")?.created_at;
+        Ok((row.get(0)?, created_at))
+    })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

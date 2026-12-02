@@ -5,6 +5,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Execution;
+use shoal_protocol::space_names::SpaceName;
 use shoal_store as store;
 
 const REPOSITORY_SPACES_QUERY: &str = "SELECT 1 FROM spaces WHERE repository_id=?1";
@@ -15,10 +16,22 @@ pub fn repository_has_spaces(db: &Connection, repository_id: &RepositoryId) -> R
 
 /// The IDs of the repository's spaces, workspaces and chats, by name.
 pub fn repository_spaces(db: &Connection, repository_id: &RepositoryId) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare("SELECT id FROM spaces WHERE repository_id=?1 ORDER BY name, id")?
-        .query_map([repository_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    let spaces = db
+        .prepare("SELECT id,record FROM spaces WHERE repository_id=?1")?
+        .query_map([repository_id], |row| {
+            Ok((
+                shoal_store::space_records::name(row, "record")?,
+                row.get("id")?,
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(by_name(spaces))
+}
+
+/// The IDs of `spaces`, each with its name, by name and then by ID.
+fn by_name(mut spaces: Vec<(SpaceName, SpaceId)>) -> Vec<SpaceId> {
+    spaces.sort();
+    spaces.into_iter().map(|(_, id)| id).collect()
 }
 
 /// Whether any workspace of the repository has a tracked execution.

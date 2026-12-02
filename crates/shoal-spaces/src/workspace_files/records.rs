@@ -180,13 +180,13 @@ struct Home {
 fn home(db: &Connection, id: &SpaceId) -> Result<Option<Home>> {
     Ok(db
         .query_row(
-            "SELECT spaces.name,spaces.repository_id,spaces.root_dir,
+            "SELECT spaces.record,spaces.repository_id,spaces.root_dir,
                 (SELECT parent_id FROM space_parents WHERE space_id=?1) AS parent_id
                 FROM spaces WHERE spaces.id=?1",
             [id],
             |row| {
                 Ok(Home {
-                    name: row.get("name")?,
+                    name: shoal_store::space_records::name(row, "record")?,
                     parent_id: row.get("parent_id")?,
                     repository_id: row.get("repository_id")?,
                     root_dir: row.get("root_dir")?,
@@ -246,11 +246,7 @@ fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) -> Result<()> {
 
 /// The name of the space `id`, none for one that is gone.
 fn space_name(db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
-    Ok(db
-        .query_row("SELECT name FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+    shoal_store::space_records::name_of(db, id)
 }
 
 /// Each space without a repository whose files are kept, with its name and

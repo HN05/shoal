@@ -128,9 +128,9 @@ fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalReques
 /// may have none.
 fn space_record(db: &Connection, id: &SpaceId) -> Result<(SpaceName, Option<RepositoryId>)> {
     Ok(db.query_row(
-        "SELECT name,repository_id FROM spaces WHERE id=?1",
+        "SELECT record,repository_id FROM spaces WHERE id=?1",
         [id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((shoal_store::space_records::name(r, "record")?, r.get(1)?)),
     )?)
 }
 

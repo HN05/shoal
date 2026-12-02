@@ -363,12 +363,11 @@ async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
 /// `workspace`.
 async fn give(manager: &Manager, workspace: &Workspace, assignment: &str) {
     let given = PermissionsConfig::assigned(&[assignment.to_owned()]).unwrap();
-    let given = serde_json::to_string(&given).unwrap();
     let id = workspace.id.clone();
     (manager.store)
         .write(move |db| {
-            let sql = "UPDATE spaces SET mode='worker',narrowing=?2 WHERE id=?1";
-            Ok(db.execute(sql, rusqlite::params![id, given])?)
+            let worker = shoal_protocol::config::modes::ModeName::from("worker");
+            shoal_spaces::spaces::records::record_mode(db, &id, &worker, &given)
         })
         .await
         .unwrap();

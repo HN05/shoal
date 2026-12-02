@@ -30,6 +30,14 @@ pub fn register(db: &Connection) -> rusqlite::Result<()> {
     })
 }
 
+/// Give `db` functions of the same names that record nothing, for writes
+/// that change no space, such as a migration's.
+pub(crate) fn register_quiet(db: &Connection) -> rusqlite::Result<()> {
+    let flags = FunctionFlags::SQLITE_UTF8;
+    db.create_scalar_function("journal_append", 3, flags, |_| Ok(Null))?;
+    db.create_scalar_function("journal_amend_created_base", 2, flags, |_| Ok(Null))
+}
+
 /// Run `write` on the connection whose statement called the function,
 /// failing that statement with its error.
 fn with_connection(

@@ -11,6 +11,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
+use shoal_store::records::Json;
+use shoal_store::space_records::{SpaceRecord, StoredSpace};
 
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
@@ -60,18 +62,21 @@ pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Re
 /// Inserts the row of `space` under `number`, 0 for the smallest one free.
 /// Returns the number it took.
 fn insert(tx: &Write<'_>, space: &NewSpace<'_>, number: SpaceNumber) -> Result<SpaceNumber> {
+    let record = StoredSpace {
+        name: space.name.clone(),
+        mode: space.mode.cloned(),
+        created_at: space.created_at,
+    };
     tx.execute(
-        "INSERT INTO spaces(id,repository_id,name,number,mode,narrowing,created_at,within_id,
-            root_dir,disposable)
-         VALUES (?1,?2,?3,NULLIF(?4,0),?5,?6,?7,?8,?9,?10)",
+        "INSERT INTO spaces(id,repository_id,record,number,narrowing,within_id,root_dir,
+            disposable)
+         VALUES (?1,?2,?3,NULLIF(?4,0),?5,?6,?7,?8)",
         params![
             space.id,
             space.repository_id,
-            space.name,
+            Json::<SpaceRecord>::new(record),
             number,
-            space.mode,
             store::narrowing_column(space.narrowing),
-            space.created_at,
             space.within,
             space
                 .root_dir
@@ -111,11 +116,11 @@ pub fn convert(
         |row| row.get(0),
     )?;
     ensure_worktree_has_repository(tx, id, repository.as_ref())?;
+    super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
     tx.execute(
-        "UPDATE spaces SET mode=?2,narrowing=?3,within_id=?4,root_dir=?5 WHERE id=?1",
+        "UPDATE spaces SET narrowing=?2,within_id=?3,root_dir=?4 WHERE id=?1",
         params![
             id,
-            mode,
             store::narrowing_column(narrowing),
             within,
             root_dir.map(|root| root.to_string_lossy().into_owned()),
@@ -136,10 +141,25 @@ pub fn record_mode(
     mode: &ModeName,
     narrowing: &PermissionsConfig,
 ) -> Result<()> {
+    super::record::update(tx, id, |stored| stored.mode = Some(mode.clone()))?;
     tx.execute(
-        "UPDATE spaces SET mode=?2,narrowing=?3 WHERE id=?1",
-        params![id, mode, store::narrowing_column(narrowing)],
+        "UPDATE spaces SET narrowing=?2 WHERE id=?1",
+        params![id, store::narrowing_column(narrowing)],
     )?;
+    Ok(())
+}
+
+/// Give the space `id` the mode `mode`, or none, leaving its narrowing.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_mode(tx: &Write<'_>, id: &SpaceId, mode: Option<ModeName>) -> Result<()> {
+    super::record::update(tx, id, |stored| stored.mode = mode)?;
+    Ok(())
+}
+
+/// Record that the space `id` was created `at`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_created_at(tx: &Write<'_>, id: &SpaceId, at: crate::time::UnixTime) -> Result<()> {
+    super::record::update(tx, id, |stored| stored.created_at = at)?;
     Ok(())
 }
 

@@ -114,7 +114,7 @@ pub fn delegated_elsewhere(
 fn space_ref_of(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
         .query_row(
-            "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+            "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
                 FROM spaces
                 LEFT JOIN workspaces ON workspaces.id=spaces.id WHERE spaces.id=?1",
             [id],
@@ -138,34 +138,35 @@ pub fn with_agents(db: &Connection, agents: &TrackedAgents) -> Result<HashSet<Sp
 
 /// A query of `columns` from the workspace whose ID is parameter 1 and the
 /// workspaces below it, through spaces of either kind, or from every
-/// workspace when the parameter is NULL, by name.
+/// workspace when the parameter is NULL.
 pub fn subtree_query(columns: &str) -> String {
     format!(
         "{} SELECT {columns} FROM spaces JOIN workspaces USING(id)
-            WHERE ?1 IS NULL OR id IN (SELECT id FROM down) ORDER BY name",
+            WHERE ?1 IS NULL OR id IN (SELECT id FROM down)",
         down("true")
     )
 }
 
 /// By name.
 pub fn children(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
-    Ok(db
+    let children = db
         .prepare_cached(
-            "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+            "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
                 FROM space_parents
                 JOIN spaces ON spaces.id=space_parents.space_id
                 LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE space_parents.parent_id=?1 ORDER BY spaces.name",
+                WHERE space_parents.parent_id=?1",
         )?
         .query_map([id], space_ref)?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(super::by_name(children))
 }
 
 /// None for a top-level space.
 pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(db
         .prepare_cached(&format!(
-            "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+            "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
                 FROM {} AS link
                 JOIN spaces ON spaces.id=link.parent_id
                 LEFT JOIN workspaces ON workspaces.id=spaces.id
@@ -176,17 +177,23 @@ pub fn parent(db: &Connection, id: &SpaceId) -> Result<Option<SpaceRef>> {
         .optional()?)
 }
 
+/// Nearest first, those at one depth by name.
 pub fn delegated(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
-    Ok(db
+    let mut delegated: Vec<(i64, SpaceRef)> = db
         .prepare(&format!(
-            "{} SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+            "{} SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch,
+                depth
                 FROM down
                 JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
-                WHERE depth > 0 ORDER BY depth, name",
+                WHERE depth > 0",
             down(&format!("NOT {}", has_own_agent("space_parents.space_id")))
         ))?
-        .query_map(params![id, own.parameter()], space_ref)?
-        .collect::<rusqlite::Result<_>>()?)
+        .query_map(params![id, own.parameter()], |row| {
+            Ok((row.get("depth")?, space_ref(row)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    delegated.sort_by(|(a_depth, a), (b_depth, b)| (a_depth, &a.name).cmp(&(b_depth, &b.name)));
+    Ok(delegated.into_iter().map(|(_, space)| space).collect())
 }
 
 /// Each as the path of spaces down to it from the topmost space that

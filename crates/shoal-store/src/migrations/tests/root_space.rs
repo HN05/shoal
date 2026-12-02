@@ -17,7 +17,9 @@ fn space_0_is_recorded_and_each_top_level_space_goes_below_it_quietly() -> Resul
     };
     let before = events(&db)?;
 
-    migrate_to(&mut db, 382)?;
+    // The migration itself journals nothing, which the journal would show.
+    crate::journal::register(&db)?;
+    migrate_until(&mut db, 382)?;
 
     let root: (i64, String) = db.query_row(
         "SELECT number,mode FROM spaces WHERE id=?1 AND repository_id IS NULL",

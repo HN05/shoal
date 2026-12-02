@@ -46,7 +46,7 @@ fn forgetting_spaces_keeps_those_that_came_back() -> Result<()> {
     let db = &write(&mut db)?;
     // Recording a space journals its creation, so the spaces come first.
     db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,name) VALUES ('back',NULL,'back');
+        "INSERT INTO spaces(id,repository_id,record) VALUES ('back',NULL,'{\"name\":\"back\",\"created_at\":0}');
          INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
              VALUES ('restored',NULL,1,unixepoch()+60,'{}');",
     )?;

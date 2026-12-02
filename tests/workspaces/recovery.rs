@@ -456,8 +456,8 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
         "failed"
     );
     db.execute(
-        "UPDATE workspaces SET error=NULL WHERE id IN (SELECT id FROM spaces WHERE name='interrupted')",
-        [],
+        "UPDATE workspaces SET error=NULL WHERE id=?1",
+        [fixture.id("interrupted")],
     )
     .unwrap();
     let preview = recovery_report(&fixture, &["interrupted"]);

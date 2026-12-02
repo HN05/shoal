@@ -21,11 +21,8 @@ async fn an_unfinished_branch_names_its_base_and_start_until_its_work_is_done() 
     let id = stacked.id.clone();
     (fixture.store)
         .write(move |db| {
-            db.execute(
-                "UPDATE spaces SET created_at=?2 WHERE id=?1",
-                (&id, 2_000_000_000),
-            )?;
-            Ok(())
+            let at = crate::time::UnixTime::from_seconds(2_000_000_000);
+            crate::spaces::records::set_created_at(db, &id, at)
         })
         .await
         .unwrap();

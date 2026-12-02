@@ -50,7 +50,6 @@ run_usage = ["duration", "peak_memory"]
 schema_versions = ["version"]
 space_events = ["repository_id"]
 space_moves = ["created_at", "destination_kind", "held_until", "ticket"]
-spaces = ["created_at", "mode", "name"]
 waiting_preparations = ["for_agent", "scope_space_id"]
 workspaces = [
     "error",

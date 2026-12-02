@@ -171,20 +171,6 @@ CREATE TABLE alert_sequence (
     last INTEGER NOT NULL
 );
 
-CREATE TABLE "spaces" (
-    id TEXT PRIMARY KEY,
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    number INTEGER UNIQUE,
-    mode TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    created_at INTEGER NOT NULL DEFAULT 0,
-    within_id TEXT REFERENCES workspaces(id),
-    root_dir TEXT, disposable INTEGER NOT NULL DEFAULT 0
-    CHECK(disposable IN (0,1)),
-    CHECK(within_id IS NULL OR root_dir IS NULL)
-);
-
 CREATE TABLE moving_spaces (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     move_id TEXT NOT NULL REFERENCES space_moves(space_id) ON DELETE CASCADE,
@@ -497,6 +483,18 @@ CREATE TABLE "space_agent_state" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "spaces" (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    number INTEGER UNIQUE,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    within_id TEXT REFERENCES workspaces(id),
+    root_dir TEXT,
+    disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    CHECK(within_id IS NULL OR root_dir IS NULL)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
@@ -515,10 +513,6 @@ CREATE INDEX space_events_agents ON space_events(created_at)
     WHERE kind IN ('agent_started','agent_stopped','agent_exited');
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
-
-CREATE INDEX spaces_repository ON spaces(repository_id);
-
-CREATE INDEX spaces_within ON spaces(within_id);
 
 CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 
@@ -592,6 +586,10 @@ CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
+CREATE INDEX spaces_repository ON spaces(repository_id);
+
+CREATE INDEX spaces_within ON spaces(within_id);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
@@ -620,7 +618,7 @@ INSERT INTO "app_revisions" VALUES (1, 0);
 
 INSERT INTO "alert_sequence" VALUES (1, 0);
 
-INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 'user', 0, 'root', NULL, 0, NULL, NULL, 0);
+INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0}');
 
 CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN
@@ -707,26 +705,6 @@ WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
     SELECT journal_append('setup_failed', NEW.id, json_object('error', NEW.error));
 END;
 
-CREATE TRIGGER space_renamed AFTER UPDATE OF name ON spaces
-WHEN NEW.name IS NOT OLD.name BEGIN
-    SELECT journal_append('renamed', NEW.id, json_object());
-END;
-
-CREATE TRIGGER space_leaving BEFORE DELETE ON spaces BEGIN
-    SELECT journal_append('child_removed', parent_id, json_object('id', OLD.id))
-        FROM space_parents WHERE space_id=OLD.id;
-END;
-
-CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
-    UPDATE spaces SET number=(SELECT number FROM free_space_number)
-        WHERE id=NEW.id AND number IS NULL;
-    SELECT journal_append('created', NEW.id, json_object());
-    SELECT journal_append('ready', NEW.id, json_object())
-        WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
-    SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
-        FROM space_parents WHERE space_id=NEW.id;
-END;
-
 CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
 WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
     SELECT journal_append('parent_changed', NEW.space_id,
@@ -806,4 +784,19 @@ END;
 
 CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
     SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
+END;
+
+CREATE TRIGGER space_leaving BEFORE DELETE ON spaces BEGIN
+    SELECT journal_append('child_removed', parent_id, json_object('id', OLD.id))
+        FROM space_parents WHERE space_id=OLD.id;
+END;
+
+CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
+    UPDATE spaces SET number=(SELECT number FROM free_space_number)
+        WHERE id=NEW.id AND number IS NULL;
+    SELECT journal_append('created', NEW.id, json_object());
+    SELECT journal_append('ready', NEW.id, json_object())
+        WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
+    SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
+        FROM space_parents WHERE space_id=NEW.id;
 END;

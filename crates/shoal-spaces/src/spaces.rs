@@ -1,7 +1,6 @@
 //! Workspaces and chats share one namespace of IDs, so a request that names
 //! a space acts on whichever kind it names.
 use anyhow::Result;
-use rusqlite::OptionalExtension as _;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
@@ -10,11 +9,7 @@ use crate::daemon::Records;
 use crate::model::Space;
 
 pub fn space_name(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
-    Ok(db
-        .query_row("SELECT name FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+    shoal_store::space_records::name_of(db, id)
 }
 
 pub fn space_ids(db: &rusqlite::Connection) -> Result<std::collections::HashSet<SpaceId>> {
@@ -90,6 +85,7 @@ pub mod location;
 pub mod naming;
 pub mod offers;
 pub mod priority;
+mod record;
 pub mod records;
 pub mod removal_notices;
 pub mod scopes;

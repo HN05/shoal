@@ -21,6 +21,7 @@ mod record;
 mod sources;
 
 pub use functions::register;
+pub(crate) use functions::register_quiet;
 pub use pruning::{forget_shoal_before, forget_spaces};
 pub use record::{EventRecord, JournalRecord};
 
@@ -69,7 +70,7 @@ pub(crate) fn store_space_event(db: &Connection, details: &EventDetails) -> Resu
 pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
     Ok(db
         .query_row(
-            "SELECT base.id,spaces.name,base.branch FROM workspaces stacked
+            "SELECT base.id,spaces.record AS space_record,base.branch FROM workspaces stacked
                 JOIN workspaces base ON base.id=stacked.base_workspace_id
                 JOIN spaces ON spaces.id=base.id
                 WHERE stacked.id=?1",
@@ -77,7 +78,7 @@ pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
             |row| {
                 Ok(WorkspaceRef {
                     id: row.get(0)?,
-                    name: row.get(1)?,
+                    name: crate::space_records::name(row, "space_record")?,
                     branch: row.get(2)?,
                 })
             },
@@ -89,13 +90,13 @@ pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
 fn workspace_ref(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
     Ok(db
         .query_row(
-            "SELECT workspaces.id,spaces.name,workspaces.branch
+            "SELECT workspaces.id,spaces.record AS space_record,workspaces.branch
                 FROM workspaces JOIN spaces USING(id) WHERE id=?1",
             [id],
             |row| {
                 Ok(WorkspaceRef {
                     id: row.get(0)?,
-                    name: row.get(1)?,
+                    name: crate::space_records::name(row, "space_record")?,
                     branch: row.get(2)?,
                 })
             },
@@ -233,14 +234,14 @@ impl Space {
         let row = db
             .query_row(
                 &format!(
-                    "SELECT spaces.repository_id,spaces.name,workspaces.path,{branch}
+                    "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.path,{branch}
                     FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1"
                 ),
                 [id],
                 |row| {
                     Ok((
                         row.get(0)?,
-                        row.get(1)?,
+                        crate::space_records::name(row, "space_record")?,
                         row.get::<_, Option<String>>(2)?,
                         row.get(3)?,
                     ))

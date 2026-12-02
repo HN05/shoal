@@ -48,7 +48,7 @@ pub(super) fn ranked(db: &Connection) -> Result<HashMap<SpaceId, Space>> {
 fn rows(db: &Connection) -> Result<Vec<Row>> {
     Ok(db
         .prepare(
-            "SELECT s.id,s.number,s.name,
+            "SELECT s.id,s.number,s.record AS space_record,
                 (SELECT priority FROM space_priority WHERE space_id=s.id),
                 EXISTS(SELECT 1 FROM space_review WHERE space_id=s.id),
                 s.id NOT IN (SELECT id FROM workspaces)
@@ -63,7 +63,7 @@ fn rows(db: &Connection) -> Result<Vec<Row>> {
             Ok(Row {
                 id: row.get(0)?,
                 number: row.get(1)?,
-                name: row.get(2)?,
+                name: shoal_store::space_records::name(row, "space_record")?.to_string(),
                 priority: row.get(3)?,
                 ready: row.get(4)?,
                 started: row.get(5)?,

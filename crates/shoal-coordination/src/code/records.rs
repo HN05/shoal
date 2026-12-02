@@ -42,7 +42,7 @@ pub(super) struct StoredCode {
     pub(super) latest_blob: Option<String>,
 }
 
-const CODE: &str = "SELECT c.id,c.post_id,c.space_id,s.name AS space_name,
+const CODE: &str = "SELECT c.id,c.post_id,c.space_id,s.record AS space_record,
         s.number AS space_number,c.start,c.end,c.latest_start,c.latest_end,c.state,c.record
     FROM thread_code c LEFT JOIN spaces s ON s.id=c.space_id";
 
@@ -60,7 +60,7 @@ fn lines(row: &rusqlite::Row<'_>, start: &str, end: &str) -> rusqlite::Result<Op
 
 fn code(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, CodeRef)> {
     let stored = stored(row)?;
-    let name = row.get::<_, Option<SpaceName>>("space_name")?;
+    let name = shoal_store::space_records::name_if_any(row, "space_record")?;
     let code = CodeRef {
         id: row.get("id")?,
         space: ThreadSpace {

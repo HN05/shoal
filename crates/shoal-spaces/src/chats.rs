@@ -290,16 +290,17 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
-                    .prepare("SELECT id,name FROM spaces WHERE within_id=?1 ORDER BY name")?
+                let chats = db
+                    .prepare("SELECT id,record FROM spaces WHERE within_id=?1")?
                     .query_map([id], |row| {
                         Ok(SpaceRef {
-                            id: row.get(0)?,
-                            name: row.get(1)?,
+                            id: row.get("id")?,
+                            name: shoal_store::space_records::name(row, "record")?,
                             worktree: None,
                         })
                     })?
-                    .collect::<rusqlite::Result<_>>()?)
+                    .collect::<rusqlite::Result<_>>()?;
+                Ok(super::tree::by_name(chats))
             })
             .await
     }
@@ -557,18 +558,17 @@ fn recorded(
         .map(|repository| (repository.id.clone(), repository))
         .collect();
     db.prepare(
-        "SELECT space.id,space.repository_id,space.name,
-                    space.created_at AS started_at,
+        "SELECT space.id,space.repository_id,space.record AS space_record,
+                    space.rowid AS position,
                     space_completion.record,
-                    workspaces.id AS workspace_id,home.name AS workspace_name,
+                    workspaces.id AS workspace_id,home.record AS home_record,
                     workspaces.branch,workspaces.path AS worktree,
-                    space.number,space.mode,space.root_dir,space.narrowing,space.disposable
+                    space.number,space.root_dir,space.narrowing,space.disposable
              FROM spaces space
                 LEFT JOIN workspaces ON workspaces.id=space.within_id
                 LEFT JOIN spaces home ON home.id=workspaces.id
                 LEFT JOIN space_completion ON space_completion.space_id=space.id
-             WHERE space.id NOT IN (SELECT id FROM workspaces) AND space.id<>?1
-             ORDER BY space.created_at, space.rowid",
+             WHERE space.id NOT IN (SELECT id FROM workspaces) AND space.id<>?1",
     )?
     .query_map([SpaceId::ROOT], |row| {
         let id: SpaceId = row.get("id")?;
@@ -584,12 +584,13 @@ fn recorded(
         };
         let completion = crate::spaces::done::rows::completion(row).map_err(Into::into);
         let completion = crate::spaces::done::rows::shown(&id, completion);
-        Ok(Space {
+        let stored = shoal_store::space_records::stored(row, "space_record")?;
+        let chat = Space {
             id,
             number: row.get("number")?,
             repository_id,
-            name: row.get("name")?,
-            mode: row.get("mode")?,
+            name: stored.name,
+            mode: stored.mode,
             narrowing: shoal_store::narrowing(row, "narrowing")?,
             running: false,
             links: SpaceLinks::default(),
@@ -605,16 +606,18 @@ fn recorded(
             children: Vec::new(),
             workdir: workdir(row, repository, root_dir)?,
             agent: None,
-            started_at: row.get("started_at")?,
+            started_at: stored.created_at,
             tmp_dir,
             completion,
             disposable: row.get("disposable")?,
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
             worktree: None,
-        })
+        };
+        Ok((row.get::<_, i64>("position")?, chat))
     })?
-    .collect::<rusqlite::Result<Vec<Space>>>()?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .map(in_creation_order)?
     .into_iter()
     .filter(|chat| (reached.as_ref()).is_none_or(|reached| reached.contains(&chat.id)))
     .map(|mut chat| {
@@ -645,6 +648,13 @@ pub fn chat_runs_in(db: &Connection, id: &SpaceId) -> Result<bool> {
     Ok(false)
 }
 
+/// The chats, each with the position of its row, in the order they were
+/// created, those created at once in the order they were recorded.
+fn in_creation_order(mut chats: Vec<(i64, Space)>) -> Vec<Space> {
+    chats.sort_by_key(|(position, chat)| (chat.started_at, *position));
+    chats.into_iter().map(|(_, chat)| chat).collect()
+}
+
 fn workdir(
     row: &rusqlite::Row<'_>,
     repository: Option<&Repository>,
@@ -654,7 +664,7 @@ fn workdir(
         return Ok(Workdir::Worktree {
             workspace: WorkspaceRef {
                 id,
-                name: row.get("workspace_name")?,
+                name: shoal_store::space_records::name(row, "home_record")?,
                 branch: row.get("branch")?,
             },
             path: PathBuf::from(row.get::<_, String>("worktree")?),

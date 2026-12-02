@@ -247,14 +247,14 @@ fn receiver(db: &Connection, id: &SpaceId, agents: &TrackedAgents, from: u32) ->
 
 /// What [`space_ref`] reads, from `spaces` with `workspaces` left joined.
 pub const SPACE_REF_COLUMNS: &str =
-    "spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch";
+    "spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch";
 
 /// A space's ID, name, whether it has a worktree and its branch, as the
 /// first four columns hold them.
 pub fn space_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceRef> {
     Ok(SpaceRef {
         id: row.get(0)?,
-        name: row.get(1)?,
+        name: crate::space_records::name(row, "space_record")?,
         worktree: match row.get(2)? {
             true => Some(RefWorktree {
                 branch: row.get(3)?,

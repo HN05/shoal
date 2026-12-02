@@ -171,14 +171,23 @@ fn chat_row(db: &Connection, id: &SpaceId) -> Result<ChatRow> {
 /// The chat's columns, by name.
 fn chat_columns(db: &Connection, id: &SpaceId) -> Result<ChatColumns> {
     db.query_row(
-        "SELECT id,within_id,root_dir,mode,narrowing FROM spaces WHERE id=?1",
+        "SELECT id,within_id,root_dir,record,narrowing FROM spaces WHERE id=?1",
         [id],
         |row| {
+            let mode = shoal_store::space_records::stored(row, "record")?.mode;
+            let mode = mode.ok_or_else(|| {
+                let error = anyhow::anyhow!("chat {id} has no mode");
+                rusqlite::Error::FromSqlConversionFailure(
+                    3,
+                    rusqlite::types::Type::Text,
+                    error.into(),
+                )
+            })?;
             Ok(ChatColumns {
                 id: row.get("id")?,
                 within_id: row.get("within_id")?,
                 root_dir: (row.get::<_, Option<String>>("root_dir")?).map(PathBuf::from),
-                mode: row.get("mode")?,
+                mode,
                 narrowing: shoal_store::narrowing(row, "narrowing")?,
             })
         },

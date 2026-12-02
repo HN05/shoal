@@ -80,9 +80,14 @@ pub fn open(tx: &Write<'_>, finding: &FindingThread<'_>) -> Result<i64> {
 /// the worktree of the workspace `workspace` that holds it.
 fn finding_code(db: &Connection, workspace: &SpaceId, code: &FindingCode<'_>) -> Result<NewCode> {
     let (space_name, repository_id): (_, Option<_>) = db.query_row(
-        "SELECT name,repository_id FROM spaces WHERE id=?1",
+        "SELECT record,repository_id FROM spaces WHERE id=?1",
         [workspace],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| {
+            Ok((
+                shoal_store::space_records::name(row, "record")?,
+                row.get(1)?,
+            ))
+        },
     )?;
     Ok(NewCode {
         space_id: workspace.clone(),

@@ -17,12 +17,14 @@ pub(super) struct Stored;
 impl SpaceRecords for Stored {
     fn workspaces(&self, db: &Connection) -> Result<Vec<Workspace>> {
         let query = format!(
-            "SELECT {} FROM spaces JOIN workspaces USING(id) ORDER BY name",
+            "SELECT {} FROM spaces JOIN workspaces USING(id)",
             shoal_store::WORKSPACE_COLUMNS
         );
         let mut statement = db.prepare(&query)?;
         let rows = statement.query_map([], shoal_store::workspace)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut workspaces: Vec<Workspace> = rows.collect::<rusqlite::Result<_>>()?;
+        workspaces.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(workspaces)
     }
 
     fn removal_depth(&self, db: &Connection, id: &SpaceId) -> Result<u32> {

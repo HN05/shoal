@@ -15,14 +15,20 @@ fn a_recorded_mode_replaces_the_space_s_mode_and_narrowing() {
         ..Default::default()
     };
     record_mode(&tx, &id, &ModeName::from("review"), &narrowing).unwrap();
-    let (mode, recorded): (ModeName, PermissionsConfig) = tx
+    let (mode, recorded): (Option<ModeName>, PermissionsConfig) = tx
         .query_row(
-            "SELECT mode,narrowing FROM spaces WHERE id=?1",
+            "SELECT record,narrowing FROM spaces WHERE id=?1",
             [&id],
-            |row| Ok((row.get(0)?, store::narrowing(row, "narrowing")?)),
+            |row| {
+                let mode = shoal_store::space_records::stored(row, "record")?.mode;
+                Ok((mode, store::narrowing(row, "narrowing")?))
+            },
         )
         .unwrap();
-    assert_eq!((mode.as_ref(), recorded), ("review", narrowing));
+    assert_eq!(
+        (mode.as_ref().map(AsRef::as_ref), recorded),
+        (Some("review"), narrowing)
+    );
 }
 
 #[test]

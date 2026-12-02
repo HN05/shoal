@@ -634,10 +634,7 @@ fn waiting_commands(
         let space = oneshot.serving.map(|serving| serving.space);
         let (kind, name, command) = match (measured.kind, &space) {
             (MeasuredKind::Command(command), Some(space)) => {
-                let name = db.query_row("SELECT name FROM spaces WHERE id=?1", [space], |row| {
-                    row.get(0)
-                });
-                let Some(name) = name.optional()? else {
+                let Some(name) = shoal_store::space_records::name_of(db, space)? else {
                     continue;
                 };
                 (QueueKind::Command, name, Some(command))

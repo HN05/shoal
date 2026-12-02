@@ -30,8 +30,8 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
             [&owner],
         )?;
         db.execute(
-            "INSERT INTO spaces(id,repository_id,name) VALUES (?1,?1,?1)",
-            [&owner],
+            "INSERT INTO spaces(id,repository_id,record) VALUES (?1,?1,?2)",
+            rusqlite::params![owner, super::seeds::space_record(&owner)],
         )?;
         db.execute(
             "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES (?1,?1,'main','ready','abc','/admin')",

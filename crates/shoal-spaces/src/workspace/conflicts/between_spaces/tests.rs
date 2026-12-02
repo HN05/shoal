@@ -66,8 +66,8 @@ async fn set_started_at(fixture: &Fixture, workspace: &Workspace, at: i64) {
     let id = workspace.id.clone();
     (fixture.store)
         .write(move |db| {
-            db.execute("UPDATE spaces SET created_at=?2 WHERE id=?1", (&id, at))?;
-            Ok(())
+            let at = crate::time::UnixTime::from_seconds(at);
+            crate::spaces::records::set_created_at(db, &id, at)
         })
         .await
         .unwrap();

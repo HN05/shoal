@@ -107,10 +107,16 @@ pub fn require_ready_space(db: &Connection, id: &SpaceId) -> Result<()> {
 /// Fail unless the workspace is ready; resources may only change then.
 pub fn require_ready(db: &Connection, workspace_id: &SpaceId) -> Result<()> {
     let (number, name, state): (SpaceNumber, SpaceName, WorkspaceState) = db.query_row(
-        "SELECT s.number, s.name, w.state FROM workspaces w JOIN spaces s ON s.id=w.id
-             WHERE w.id=?1",
+        "SELECT s.number, s.record AS space_record, w.state FROM workspaces w
+             JOIN spaces s ON s.id=w.id WHERE w.id=?1",
         [workspace_id],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| {
+            Ok((
+                row.get(0)?,
+                crate::space_records::name(row, "space_record")?,
+                row.get(2)?,
+            ))
+        },
     )?;
     match state {
         WorkspaceState::Ready => Ok(()),

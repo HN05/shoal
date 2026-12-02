@@ -43,7 +43,7 @@ impl Spaces {
             .read(move |db| {
                 Ok(db
                     .prepare(&format!(
-                        "{} SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                        "{} SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
                             FROM taken JOIN spaces USING(id) LEFT JOIN workspaces ON workspaces.id=spaces.id
                             WHERE depth > 0 ORDER BY depth, spaces.id",
                         taken()
@@ -60,17 +60,21 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
+                let mut spaces: Vec<SpaceRef> = db
                     .prepare(&format!(
-                        "SELECT spaces.id,spaces.name,workspaces.id IS NOT NULL,workspaces.branch
+                        "SELECT spaces.id,spaces.record AS space_record,workspaces.id IS NOT NULL,workspaces.branch
                             FROM {} AS first
                             JOIN spaces ON spaces.id=first.space_id
                             LEFT JOIN workspaces ON workspaces.id=spaces.id
-                            WHERE first.parent_id=?1 ORDER BY workspaces.id IS NOT NULL, spaces.name",
+                            WHERE first.parent_id=?1",
                         taken_first()
                     ))?
                     .query_map([id], space_ref)?
-                    .collect::<rusqlite::Result<_>>()?)
+                    .collect::<rusqlite::Result<_>>()?;
+                spaces.sort_by(|a, b| {
+                    (a.worktree.is_some(), &a.name).cmp(&(b.worktree.is_some(), &b.name))
+                });
+                Ok(spaces)
             })
             .await
     }
@@ -161,10 +165,13 @@ pub fn parent_in_repository(
 ) -> Result<(String, Option<WorkspaceState>)> {
     let recorded: Option<(Option<RepositoryId>, String, Option<WorkspaceState>)> = db
         .query_row(
-            "SELECT spaces.repository_id,spaces.name,workspaces.state FROM spaces
+            "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.state FROM spaces
                 LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
             [parent],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| {
+                let name = shoal_store::space_records::name(row, "space_record")?;
+                Ok((row.get(0)?, name.to_string(), row.get(2)?))
+            },
         )
         .optional()?;
     let Some((repository, name, state)) = recorded else {
@@ -216,6 +223,12 @@ pub fn place_below(
 
 pub mod move_up;
 mod reads;
+
+/// `spaces` by name, those of one name in their order.
+pub(crate) fn by_name(mut spaces: Vec<SpaceRef>) -> Vec<SpaceRef> {
+    spaces.sort_by(|a, b| a.name.cmp(&b.name));
+    spaces
+}
 
 #[cfg(test)]
 mod tests;

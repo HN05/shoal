@@ -32,8 +32,8 @@ pub(super) const OPEN: &str = "t.outcome IS NULL";
 const NUMBERED: &str = "n.space_number IS NOT NULL";
 
 const THREADS: &str = "SELECT t.id,n.space_number,n.number,t.space_id,
-        COALESCE(s.name,t.space_id) AS space,t.opener,t.holder_id,h.name AS holder_name,
-        h.number AS holder_number,t.opener_id,o.name AS opener_name,o.number AS opener_number,
+        s.record AS space_record,t.opener,t.holder_id,h.record AS holder_record,
+        h.number AS holder_number,t.opener_id,o.record AS opener_record,o.number AS opener_number,
         t.outcome,t.outcome_details,t.resolved_by,t.resolved_at,t.severity,t.review_id,t.held,
         t.record,EXISTS (SELECT 1 FROM space_current_thread c
             WHERE c.thread_id=t.id AND c.space_id=t.holder_id) AS working
@@ -47,8 +47,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         None => Holder::User,
         Some(id) => Holder::Space(ThreadSpace {
             id,
-            name: row
-                .get::<_, Option<_>>("holder_name")?
+            name: (shoal_store::space_records::name_if_any(row, "holder_record")?)
                 .or(stored.holder_name),
             number: row
                 .get::<_, Option<_>>("holder_number")?
@@ -59,8 +58,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         None => None,
         Some(id) => Some(ThreadSpace {
             id,
-            name: row
-                .get::<_, Option<_>>("opener_name")?
+            name: (shoal_store::space_records::name_if_any(row, "opener_record")?)
                 .or(stored.opener_name),
             number: row
                 .get::<_, Option<_>>("opener_number")?
@@ -87,7 +85,10 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
             item: row.get("number")?,
         },
         space_id: row.get("space_id")?,
-        space: row.get("space")?,
+        space: match shoal_store::space_records::name_if_any(row, "space_record")? {
+            Some(name) => name,
+            None => SpaceName::from(row.get::<_, String>("space_id")?),
+        },
         kind: stored.kind,
         finding,
         name: stored.name,
@@ -103,7 +104,7 @@ fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
     })
 }
 
-const POSTS: &str = "SELECT p.id,p.thread_id,p.side,p.sender,p.sender_id,s.name AS sender_name,
+const POSTS: &str = "SELECT p.id,p.thread_id,p.side,p.sender,p.sender_id,s.record AS sender_record,
         s.number AS sender_number,p.ui,p.answer,p.in_chat,p.forwards,p.alert_id,p.record
     FROM thread_posts p LEFT JOIN spaces s ON s.id=p.sender_id";
 
@@ -131,8 +132,7 @@ fn post(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Post)> {
         None => None,
         Some(id) => Some(ThreadSpace {
             id,
-            name: row
-                .get::<_, Option<_>>("sender_name")?
+            name: (shoal_store::space_records::name_if_any(row, "sender_record")?)
                 .or(stored.sender_name),
             number: row
                 .get::<_, Option<_>>("sender_number")?
@@ -921,9 +921,16 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// The space `id` by its number and name while this machine has it.
 pub fn thread_space(db: &Connection, id: &SpaceId) -> Result<ThreadSpace> {
     let named: Option<(Option<SpaceNumber>, SpaceName)> = db
-        .query_row("SELECT number,name FROM spaces WHERE id=?1", [id], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_row(
+            "SELECT number,record FROM spaces WHERE id=?1",
+            [id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    shoal_store::space_records::name(row, "record")?,
+                ))
+            },
+        )
         .optional()?;
     Ok(match named {
         Some((number, name)) => ThreadSpace {
@@ -945,9 +952,16 @@ pub(super) fn label(db: &Connection, id: &SpaceId) -> Result<String> {
 /// them, while this machine has its record.
 pub(super) fn named(db: &Connection, id: &SpaceId) -> Result<Option<String>> {
     let named: Option<(Option<shoal_ids::space_ids::SpaceNumber>, SpaceName)> = db
-        .query_row("SELECT number,name FROM spaces WHERE id=?1", [id], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_row(
+            "SELECT number,record FROM spaces WHERE id=?1",
+            [id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    shoal_store::space_records::name(row, "record")?,
+                ))
+            },
+        )
         .optional()?;
     Ok(named.map(|named| match named {
         (Some(number), name) => shoal_protocol::space_names::label(number, &name),

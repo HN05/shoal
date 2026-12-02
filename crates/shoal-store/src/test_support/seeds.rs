@@ -110,8 +110,20 @@ pub fn chat(db: &Connection, chat: &Space) -> Result<SpaceNumber> {
 /// Record a chat `id`, named by its ID, with nothing besides its row in
 /// `spaces`, for a test whose rows in other tables name it.
 pub fn bare_space(db: &Connection, id: &SpaceId) -> Result<()> {
-    db.execute("INSERT INTO spaces(id,name) VALUES (?1,?1)", [id])?;
+    db.execute(
+        "INSERT INTO spaces(id,record) VALUES (?1,?2)",
+        params![id, space_record(id.as_str())],
+    )?;
     top_level(db, id)
+}
+
+/// The record of a space named `name`, without a mode, created at 0.
+pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
+    Json::new(crate::space_records::StoredSpace {
+        name: name.to_owned().into(),
+        mode: None,
+        created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+    })
 }
 
 /// Record the space `id` below space 0, as each new space starts.
@@ -153,13 +165,16 @@ fn space<P>(
     (within, root_dir): (Option<&SpaceId>, Option<&str>),
 ) -> Result<SpaceNumber> {
     db.execute(
-        "INSERT INTO spaces(id,repository_id,name,mode,narrowing,within_id,root_dir,disposable)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        "INSERT INTO spaces(id,repository_id,record,narrowing,within_id,root_dir,disposable)
+            VALUES (?1,?2,?3,?4,?5,?6,?7)",
         params![
             space.id,
             space.repository_id,
-            space.name,
-            space.mode,
+            Json::<crate::space_records::SpaceRecord>::new(crate::space_records::StoredSpace {
+                name: space.name.clone(),
+                mode: space.mode.clone(),
+                created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+            }),
             narrowing_column(&space.narrowing),
             within,
             root_dir,

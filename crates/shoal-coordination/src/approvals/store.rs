@@ -223,11 +223,8 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     }
     ensure!(!request.reason.trim().is_empty(), ReasonRequired);
     crate::validate::reason("approval", Some(&request.reason))?;
-    request.space = Some(tx.query_row(
-        "SELECT name FROM spaces WHERE id=?1",
-        [&request.space_id],
-        |r| r.get(0),
-    )?);
+    let space = shoal_store::space_records::name_of(tx, &request.space_id)?;
+    request.space = Some(space.context("the space that asks is gone")?);
     request.key = uuid::Uuid::new_v4().to_string();
     request.number = item_numbers::next(tx, &request.space_id)?;
     row::insert(tx, &request)?;

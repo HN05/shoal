@@ -239,13 +239,7 @@ pub async fn workspace_below(
     let id = workspace.id.clone();
     manager
         .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE spaces SET mode=?2 WHERE id=?1",
-                rusqlite::params![id, mode],
-            )?;
-            Ok(())
-        })
+        .write(move |db| shoal_spaces::spaces::records::set_mode(db, &id, mode))
         .await
         .unwrap();
     workspace

@@ -77,10 +77,13 @@ pub fn ensure_branch_available(
     };
     let owner: Option<(SpaceNumber, SpaceName)> = db
         .query_row(
-            "SELECT number,name FROM spaces JOIN workspaces USING(id)
+            "SELECT number,spaces.record AS space_record FROM spaces JOIN workspaces USING(id)
                 WHERE repository_id=?1 AND branch=?2 AND (?3 IS NULL OR id!=?3)",
             rusqlite::params![repository_id, branch, except_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| {
+                let name = shoal_store::space_records::name(row, "space_record")?;
+                Ok((row.get(0)?, name))
+            },
         )
         .optional()?;
     if let Some((number, name)) = owner {

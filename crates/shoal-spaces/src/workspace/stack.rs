@@ -229,26 +229,28 @@ fn ensure_base(
 pub(super) fn load(db: &Connection, workspace: &mut Workspace) -> Result<()> {
     workspace.base_workspace = db
         .prepare_cached(
-            "SELECT base.id,space.name,base.branch FROM workspaces stacked
+            "SELECT base.id,space.record AS space_record,base.branch FROM workspaces stacked
              JOIN workspaces base ON base.id=stacked.base_workspace_id
              JOIN spaces space ON space.id=base.id WHERE stacked.id=?1",
         )?
         .query_row([&workspace.id], row)
         .optional()?;
-    workspace.stacked_workspaces = db
+    let mut stacked: Vec<WorkspaceRef> = db
         .prepare_cached(
-            "SELECT id,name,branch FROM spaces JOIN workspaces USING(id)
-             WHERE base_workspace_id=?1 ORDER BY name",
+            "SELECT id,spaces.record AS space_record,branch FROM spaces JOIN workspaces USING(id)
+             WHERE base_workspace_id=?1",
         )?
         .query_map([&workspace.id], row)?
         .collect::<rusqlite::Result<_>>()?;
+    stacked.sort_by(|a, b| a.name.cmp(&b.name));
+    workspace.stacked_workspaces = stacked;
     Ok(())
 }
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceRef> {
     Ok(WorkspaceRef {
         id: row.get(0)?,
-        name: row.get(1)?,
+        name: shoal_store::space_records::name(row, "space_record")?,
         branch: row.get(2)?,
     })
 }

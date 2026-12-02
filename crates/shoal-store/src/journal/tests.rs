@@ -14,11 +14,11 @@ fn spaces() -> Result<Connection> {
          INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');
-         INSERT INTO spaces(id,repository_id,name) VALUES ('base','repo','api');
+         INSERT INTO spaces(id,repository_id,record) VALUES ('base','repo','{\"name\":\"api\",\"created_at\":0}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,base_workspace_id)
              VALUES ('work','/work','fix','ready','abc','/admin','base');
-         INSERT INTO spaces(id,repository_id,name) VALUES ('work','repo','fix');
-         INSERT INTO spaces(id,repository_id,name) VALUES ('chat',NULL,'planner');
+         INSERT INTO spaces(id,repository_id,record) VALUES ('work','repo','{\"name\":\"fix\",\"created_at\":0}');
+         INSERT INTO spaces(id,repository_id,record) VALUES ('chat',NULL,'{\"name\":\"planner\",\"created_at\":0}');
          DELETE FROM space_events;
          COMMIT;",
     )?;

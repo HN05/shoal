@@ -601,9 +601,16 @@ impl SpaceRecords for HubRecords {
         id: &SpaceId,
     ) -> Result<Option<(SpaceName, SpaceNumber)>> {
         Ok(db
-            .query_row("SELECT name, number FROM spaces WHERE id=?1", [id], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
+            .query_row(
+                "SELECT record, number FROM spaces WHERE id=?1",
+                [id],
+                |row| {
+                    Ok((
+                        shoal_store::space_records::name(row, "record")?,
+                        row.get(1)?,
+                    ))
+                },
+            )
             .optional()?)
     }
 

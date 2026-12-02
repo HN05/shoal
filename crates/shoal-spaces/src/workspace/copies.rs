@@ -749,14 +749,14 @@ pub(super) fn load(db: &Connection, workspace: &mut Workspace) -> Result<()> {
 fn source(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
     Ok(db
         .query_row(
-            "SELECT source.id, source_space.name, source.branch FROM workspaces source
+            "SELECT source.id, source_space.record, source.branch FROM workspaces source
                 JOIN spaces source_space ON source_space.id=source.id
                 WHERE source.id=?1",
             [id],
             |row| {
                 Ok(WorkspaceRef {
                     id: row.get(0)?,
-                    name: row.get(1)?,
+                    name: shoal_store::space_records::name(row, "record")?,
                     branch: row.get(2)?,
                 })
             },

@@ -82,7 +82,7 @@ pub(super) struct StoredChange {
     pub latest_blob: Option<String>,
 }
 
-pub(super) const CHANGES: &str = "SELECT c.id,c.number,c.space_id,s.name AS space_name,
+pub(super) const CHANGES: &str = "SELECT c.id,c.number,c.space_id,s.record AS space_record,
         s.number AS space_number,c.author,c.kind,t.space_number AS thread_space,
         t.number AS thread_item,c.start,c.end,c.latest_start,c.latest_end,c.state,c.record,
         c.removed,c.added
@@ -113,8 +113,7 @@ fn made_in(row: &rusqlite::Row<'_>, recorded: SpaceName) -> rusqlite::Result<Thr
     Ok(ThreadSpace {
         id: row.get("space_id")?,
         name: Some(
-            row.get::<_, Option<SpaceName>>("space_name")?
-                .unwrap_or(recorded),
+            shoal_store::space_records::name_if_any(row, "space_record")?.unwrap_or(recorded),
         ),
         number: row.get("space_number")?,
     })
@@ -347,7 +346,7 @@ fn made_before(made: Vec<(i64, UnixTime)>, before: UnixTime) -> Vec<i64> {
 }
 
 /// What change entries count of a change, without its lines.
-const COUNTED: &str = "SELECT c.thread_id,c.number,c.space_id,s.name AS space_name,
+const COUNTED: &str = "SELECT c.thread_id,c.number,c.space_id,s.record AS space_record,
         s.number AS space_number,c.kind,c.record
     FROM space_changes c LEFT JOIN spaces s ON s.id=c.space_id";
 

@@ -117,7 +117,7 @@ impl NewAlert {
 /// The columns [`row`] reads, of `alerts a` joined with the spaces it is
 /// for (`r`) and names (`s`) as [`FROM`] joins them.
 const COLUMNS: &str = "a.id,a.seq,a.created_at,a.kind,a.sender,a.recipient_id,
-    r.number AS recipient_number,r.name AS recipient_name,a.space,a.space_id,
+    r.number AS recipient_number,r.record AS recipient_record,a.space,a.space_id,
     s.number AS number,a.message,a.read,a.relayed_files";
 
 /// The alerts [`COLUMNS`] reads from.
@@ -143,7 +143,7 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Alert> {
     let recipient = match (
         row.get::<_, SpaceId>("recipient_id")?.unless_root(),
         row.get("recipient_number")?,
-        row.get("recipient_name")?,
+        shoal_store::space_records::name_if_any(row, "recipient_record")?,
     ) {
         (Some(id), Some(number), Some(name)) => Some(Recipient { number, id, name }),
         _ => None,

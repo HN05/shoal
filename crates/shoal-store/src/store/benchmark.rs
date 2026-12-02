@@ -123,8 +123,8 @@ fn fixture(path: &std::path::Path, rows: usize) -> Result<()> {
             [&id],
         )?;
         tx.execute(
-            "INSERT INTO spaces(id,repository_id,name) VALUES (?1,'repo',?1)",
-            [&id],
+            "INSERT INTO spaces(id,repository_id,record) VALUES (?1,'repo',?2)",
+            rusqlite::params![id, crate::test_support::seeds::space_record(&id)],
         )?;
         tx.execute(
             "INSERT INTO executions(id,space_id,state) VALUES (?1,?1,'running')",

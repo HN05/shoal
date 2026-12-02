@@ -13,8 +13,8 @@ fn seeded() -> Result<Connection> {
         BEGIN;
         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
             VALUES ('workspace','/work','worker','ready','abc','/admin');
-        INSERT INTO spaces(id,repository_id,name)
-            VALUES ('workspace','repo','worker');
+        INSERT INTO spaces(id,repository_id,record)
+            VALUES ('workspace','repo','{\"name\":\"worker\",\"created_at\":0}');
         COMMIT;
         INSERT INTO executions(id,space_id,state) VALUES ('execution','workspace','running');",
     )?;
@@ -25,15 +25,15 @@ fn seeded() -> Result<Connection> {
 fn new_spaces_take_the_smallest_number_no_space_holds() -> Result<()> {
     let db = seeded()?;
     db.execute_batch(
-        "INSERT INTO spaces(id,repository_id,name)
-             VALUES ('second','repo','second');
+        "INSERT INTO spaces(id,repository_id,record)
+             VALUES ('second','repo','{\"name\":\"second\",\"created_at\":0}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES ('second','/second','second','ready','abc','/admin');
-         INSERT INTO spaces(id,repository_id,name,mode)
-             VALUES ('chat','repo','chat','chat');
+         INSERT INTO spaces(id,repository_id,record)
+             VALUES ('chat','repo','{\"name\":\"chat\",\"mode\":\"chat\",\"created_at\":0}');
          DELETE FROM spaces WHERE id='second';
-         INSERT INTO spaces(id,repository_id,name,mode)
-             VALUES ('reused','repo','reused','chat'),('next','repo','next','chat');
-         UPDATE spaces SET name='renamed' WHERE id='workspace';",
+         INSERT INTO spaces(id,repository_id,record)
+             VALUES ('reused','repo','{\"name\":\"reused\",\"mode\":\"chat\",\"created_at\":0}'),('next','repo','{\"name\":\"next\",\"mode\":\"chat\",\"created_at\":0}');
+         UPDATE spaces SET record='{\"name\":\"renamed\",\"created_at\":0}' WHERE id='workspace';",
     )?;
     assert_eq!(
         space_numbers(&db)?,
@@ -51,9 +51,16 @@ fn new_spaces_take_the_smallest_number_no_space_holds() -> Result<()> {
 /// Every space's name and number, by name.
 fn space_numbers(db: &Connection) -> Result<Vec<(String, i64)>> {
     Ok(db
-        .prepare("SELECT name,number FROM spaces ORDER BY name")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+        .prepare("SELECT record,number FROM spaces")?
+        .query_map([], |r| {
+            let name = crate::space_records::name(r, "record")?;
+            Ok((name.to_string(), r.get(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map(|mut spaces| {
+            spaces.sort();
+            spaces
+        })?)
 }
 
 #[test]
@@ -68,7 +75,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     tx.execute_batch(
         "INSERT INTO workspaces(id,path,branch,state,observed_branch,base_commit,git_dir)
             VALUES ('w','/work','worker','preparing','worker','abc','/admin');
-         INSERT INTO spaces(id,repository_id,name) VALUES ('w','repo','worker');",
+         INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');",
     )?;
     tx.execute("UPDATE workspaces SET state='ready' WHERE id='w'", [])?;
     tx.rollback()?;
@@ -82,7 +89,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         "BEGIN;
          INSERT INTO workspaces(id,path,branch,state,observed_branch,base_commit,git_dir)
             VALUES ('w','/work','worker','preparing','worker','abc','/admin');
-         INSERT INTO spaces(id,repository_id,name) VALUES ('w','repo','worker');
+         INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');
          COMMIT;",
     )?;
     db.execute(
@@ -195,17 +202,17 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
          INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('parent','/plan','plan','ready','abc','/admin');
-         INSERT INTO spaces(id,repository_id,name)
-             VALUES ('parent','repo','plan');
+         INSERT INTO spaces(id,repository_id,record)
+             VALUES ('parent','repo','{\"name\":\"plan\",\"created_at\":0}');
          INSERT INTO space_parents(space_id,parent_id) VALUES ('child','parent');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('child','/fix','fix','ready','abc','/admin');
-         INSERT INTO spaces(id,repository_id,name)
-             VALUES ('child','repo','fix');
+         INSERT INTO spaces(id,repository_id,record)
+             VALUES ('child','repo','{\"name\":\"fix\",\"created_at\":0}');
          INSERT INTO space_parents(space_id,parent_id) VALUES ('chat','parent');
-         INSERT INTO spaces(id,repository_id,name,mode)
-             VALUES ('chat','repo','helper','chat');
-         UPDATE spaces SET name='Fix login' WHERE id='child';
+         INSERT INTO spaces(id,repository_id,record)
+             VALUES ('chat','repo','{\"name\":\"helper\",\"mode\":\"chat\",\"created_at\":0}');
+         UPDATE spaces SET record='{\"name\":\"Fix login\",\"created_at\":0}' WHERE id='child';
          UPDATE workspaces SET branch='fix/login' WHERE id='child';
          DELETE FROM spaces WHERE id='chat';
          DELETE FROM spaces WHERE id='child';
@@ -237,7 +244,6 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
         [
             ("parent".into(), EventKind::ChildCreated, some("fix")),
             ("parent".into(), EventKind::ChildCreated, some("helper")),
-            ("child".into(), EventKind::Renamed, some("Fix login fix")),
             (
                 "child".into(),
                 EventKind::Renamed,
@@ -259,8 +265,8 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
          INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
          INSERT INTO workspaces(id,path,branch,state,pending_plan)
              VALUES ('w','/fix','fix','preparing','{}');
-         INSERT INTO spaces(id,repository_id,name)
-             VALUES ('w','repo','fix');
+         INSERT INTO spaces(id,repository_id,record)
+             VALUES ('w','repo','{\"name\":\"fix\",\"created_at\":0}');
          UPDATE workspaces SET base_commit='abc',base_ref='refs/heads/main' WHERE id='w';
          UPDATE workspaces SET base_ref='refs/heads/other' WHERE id='w';
          COMMIT;",

@@ -87,7 +87,7 @@ fn ancestor_line(db: &Connection, claimant: Claimant<'_>) -> Result<HashSet<Spac
 /// The space `id` as the workers of an issue name it, with its PRs.
 pub fn space_worker(db: &Connection, id: &SpaceId) -> Result<Worker> {
     let worker = db.query_row(
-        "SELECT id,number,name FROM spaces WHERE id=?1",
+        "SELECT id,number,record AS space_record FROM spaces WHERE id=?1",
         [id],
         unlinked_worker,
     )?;
@@ -100,7 +100,8 @@ pub fn space_worker(db: &Connection, id: &SpaceId) -> Result<Worker> {
 fn assigned_to(db: &Connection, url: &str) -> Result<Vec<Worker>> {
     Ok(db
         .prepare_cached(
-            "SELECT s.id,s.number,s.name FROM space_issue i JOIN spaces s ON s.id=i.space_id
+            "SELECT s.id,s.number,s.record AS space_record FROM space_issue i
+                JOIN spaces s ON s.id=i.space_id
              WHERE i.url=?1
                 AND NOT EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
              ORDER BY s.number,s.id",
@@ -115,7 +116,7 @@ fn unlinked_worker(row: &rusqlite::Row<'_>) -> rusqlite::Result<Worker> {
     Ok(Worker {
         id: row.get(0)?,
         number: row.get(1)?,
-        name: row.get(2)?,
+        name: shoal_store::space_records::name(row, "space_record")?,
         machine: None,
         prs: Vec::new(),
     })

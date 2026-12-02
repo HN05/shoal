@@ -65,20 +65,23 @@ pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
     })
 }
 
-pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,name,mode,narrowing,path,branch,start_commit,made_for,state,error,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on,created_at";
+/// What a query of `spaces` joined with `workspaces` selects to read a
+/// workspace with [`workspace`].
+pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,spaces.record AS space_record,narrowing,path,branch,start_commit,made_for,state,error,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on";
 
 pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
+    let space = crate::space_records::stored(row, "space_record")?;
     let mut workspace = Workspace::record(
         row.get("id")?,
         row.get("repository_id")?,
-        row.get("name")?,
+        space.name,
         PathBuf::from(row.get::<_, String>("path")?),
         head(row)?,
         row.get("state")?,
     );
     workspace.number = row.get("number")?;
-    workspace.started_at = row.get("created_at")?;
-    workspace.mode = row.get("mode")?;
+    workspace.started_at = space.created_at;
+    workspace.mode = space.mode;
     workspace.narrowing = crate::narrowing(row, "narrowing")?;
     workspace.error = row.get("error")?;
     workspace.checkout = checkout(row)?;

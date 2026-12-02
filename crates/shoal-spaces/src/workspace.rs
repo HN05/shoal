@@ -198,6 +198,7 @@ pub fn workspaces_within(
         .prepare_cached(&super::tree::subtree_query(store::WORKSPACE_COLUMNS))?
         .query_map([root], store::workspace)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    workspaces.sort_by(|a, b| a.name.cmp(&b.name));
     let repositories = records.repositories().all(db)?;
     for workspace in &mut workspaces {
         load_details(db, records, &repositories, workspace)?;

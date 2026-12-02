@@ -63,13 +63,14 @@ fn working_in(work: &Work) -> Option<&SpaceId> {
 /// Every workspace with its state, by number.
 fn workspaces(tx: &Connection) -> Result<Vec<(WorkPlace, WorkspaceState)>> {
     let mut statement = tx.prepare(
-        "SELECT id, number, name, state FROM spaces JOIN workspaces USING(id) ORDER BY number",
+        "SELECT id, number, spaces.record AS space_record, state FROM spaces
+            JOIN workspaces USING(id) ORDER BY number",
     )?;
     let rows = statement.query_map([], |row| {
         let workspace = WorkPlace {
             id: row.get("id")?,
             number: row.get("number")?,
-            name: row.get("name")?,
+            name: shoal_store::space_records::name(row, "space_record")?,
         };
         Ok((workspace, row.get("state")?))
     })?;

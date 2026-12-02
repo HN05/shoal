@@ -92,11 +92,8 @@ impl SpaceRecords for AgentRecords {
 }
 
 fn space_name(db: &Connection, id: &SpaceId) -> Result<Option<String>> {
-    Ok(db
-        .query_row("SELECT name FROM spaces WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+    let name = shoal_store::space_records::name_of(db, id)?;
+    Ok(name.map(|name| name.to_string()))
 }
 
 fn first_line(text: &str) -> String {

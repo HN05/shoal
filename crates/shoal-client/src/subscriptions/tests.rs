@@ -599,12 +599,12 @@ async fn a_log_subscription_keeps_following_its_space_after_a_rename() {
         .await
         .unwrap();
     snapshot(&mut subscription).await;
-    let id = own.id.clone();
-    (daemon.manager.store)
-        .write(move |db| {
-            db.execute("UPDATE spaces SET name='renamed' WHERE id=?1", [&id])?;
-            Ok(())
-        })
+    let renamed = shoal_protocol::space_names::SpaceName::from("renamed".to_owned());
+    (daemon.manager.spaces)
+        .rename_space(
+            &shoal_protocol::space_names::SpaceSelector::id(&own.id),
+            &renamed,
+        )
         .await
         .unwrap();
     let Update::Changed(record) = until(&mut subscription, changed(RecordKind::LogEntry)).await

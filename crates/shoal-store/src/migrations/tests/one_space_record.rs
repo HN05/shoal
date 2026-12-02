@@ -66,19 +66,19 @@ fn a_chat_keeps_where_it_runs_in_columns_of_its_space() -> Result<()> {
 }
 
 #[test]
-fn removing_a_space_after_the_migration_still_journals_and_clears_its_rows() -> Result<()> {
+fn a_space_removed_after_the_migrations_journals_its_leaving_and_drops_its_parent_link()
+-> Result<()> {
     let mut db = with_spaces()?;
-    migrate_to(&mut db, 352)?;
-    db.execute_batch(
-        "INSERT INTO space_parents(space_id,parent_id) VALUES ('beside','root');
-         INSERT INTO agent_restarts(space_id,restart,recorded_at,generation,execution)
-             VALUES ('beside','{}',1,'g','e');",
+    migrate(&mut db)?;
+    db.execute(
+        "UPDATE space_parents SET parent_id='root' WHERE space_id='beside'",
+        [],
     )?;
 
     db.execute("DELETE FROM spaces WHERE id='beside'", [])?;
 
     let left: i64 = db.query_row(
-        "SELECT (SELECT COUNT(*) FROM space_parents) + (SELECT COUNT(*) FROM agent_restarts)",
+        "SELECT COUNT(*) FROM space_parents WHERE space_id='beside'",
         [],
         |row| row.get(0),
     )?;

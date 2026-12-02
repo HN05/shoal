@@ -35,7 +35,8 @@ impl SpaceFacts {
 }
 
 /// What [`space_facts`] reads of a space, before its condition.
-const SPACE_FACTS: &str = "SELECT s.id,s.number,w.id IS NOT NULL,s.repository_id,s.name,w.state,
+const SPACE_FACTS: &str = "SELECT s.id,s.number,w.id IS NOT NULL,s.repository_id,
+    s.record AS space_record,w.state,
     COALESCE(w.setup_finished,0),
     EXISTS (SELECT 1 FROM space_completion c WHERE c.space_id=s.id)
     FROM spaces s LEFT JOIN workspaces w USING(id)";
@@ -46,7 +47,7 @@ fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
         number: row.get(1)?,
         worktree: row.get(2)?,
         repository: row.get(3)?,
-        name: row.get(4)?,
+        name: crate::space_records::name(row, "space_record")?.to_string(),
         state: row.get(5)?,
         setup_finished: row.get(6)?,
         done: row.get(7)?,

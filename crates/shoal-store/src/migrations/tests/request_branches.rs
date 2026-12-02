@@ -5,8 +5,7 @@ use super::*;
 /// `specification`, and return the specification it then holds.
 fn migrated(specification: &str) -> Result<serde_json::Value> {
     let mut db = at_floor()?;
-    crate::journal::register(&db)?;
-    migrate_until(&mut db, 380)?;
+    migrate_to(&mut db, 380)?;
     db.execute_batch(
         "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
         BEGIN;
@@ -23,7 +22,7 @@ fn migrated(specification: &str) -> Result<serde_json::Value> {
             VALUES ('r','w','push','x','pending',?1,1,1,1)",
         [record],
     )?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, CORE.version)?;
     let record: String =
         db.query_row("SELECT record FROM access_requests", [], |row| row.get(0))?;
     Ok(serde_json::from_str::<serde_json::Value>(&record)?["specification"].clone())

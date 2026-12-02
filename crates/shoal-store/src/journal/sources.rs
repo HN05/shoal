@@ -438,11 +438,7 @@ impl Post {
         let Some(space) = (self.forwarded_to.as_ref()).filter(|space| !space.is_root()) else {
             return Ok("the user".to_owned());
         };
-        let name: Option<String> = db
-            .query_row("SELECT name FROM spaces WHERE id=?1", [space], |row| {
-                row.get(0)
-            })
-            .optional()?;
+        let name = crate::space_records::name_of(db, space)?.map(|name| name.to_string());
         Ok(name
             .or_else(|| self.forwarded_name.clone())
             .unwrap_or_else(|| space.to_string()))

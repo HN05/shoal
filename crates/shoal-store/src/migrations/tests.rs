@@ -28,11 +28,28 @@ fn migrated() -> Result<Connection> {
     Ok(db)
 }
 
-/// Apply the migrations of `db` up to `version`, with what their triggers
-/// call, as [`migrate`] applies them all.
+/// Apply the migrations of `db` up to `version` with triggers that journal
+/// nothing, as [`migrate`] applies them all: the journal reads the tables
+/// in this build's shapes, which an earlier version's rows lack.
 fn migrate_to(db: &mut Connection, version: i64) -> Result<()> {
-    crate::journal::register(db)?;
+    crate::journal::register_quiet(db)?;
     migrate_until(db, version)
+}
+
+#[test]
+fn a_migration_s_writes_journal_nothing_whatever_shape_the_tables_had() -> Result<()> {
+    let mut db = at_floor()?;
+    migrate_to(&mut db, 370)?;
+    // Migration 371 deletes this orphan, which fires a trigger that
+    // journals; the journal reads columns version 370 lacks.
+    db.execute(
+        "INSERT INTO space_parents(space_id,parent_id) VALUES ('gone','other')",
+        [],
+    )?;
+    migrate(&mut db)?;
+    let events: i64 = db.query_row("SELECT COUNT(*) FROM space_events", [], |row| row.get(0))?;
+    assert_eq!(events, 0);
+    Ok(())
 }
 
 /// Everything `db` holds.

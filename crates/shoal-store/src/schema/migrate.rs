@@ -9,9 +9,13 @@ use super::{FLOOR_RELEASE, Floor, Migration, Schema};
 /// Bring `db` to every schema of `schemas`, which start with core: a new
 /// database takes their generated schemas, and another their migrations.
 pub(crate) fn migrate(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
-    // A migration's writes can fire the triggers that record events.
+    // A migration rewrites what the store holds and changes no space, so
+    // the triggers its writes fire journal nothing. The journal reads the
+    // tables in this build's shapes, which an earlier version lacks.
+    crate::journal::register_quiet(db)?;
+    let migrated = migrate_registered(db, schemas);
     crate::journal::register(db)?;
-    migrate_registered(db, schemas)
+    migrated
 }
 
 /// [`migrate`] with the functions the triggers call registered already,

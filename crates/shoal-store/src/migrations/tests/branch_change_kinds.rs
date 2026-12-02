@@ -4,8 +4,7 @@ use super::*;
 #[test]
 fn an_intent_of_a_workspace_at_a_commit_creates_its_branch() -> Result<()> {
     let mut db = at_floor()?;
-    crate::journal::register(&db)?;
-    migrate_until(&mut db, 380)?;
+    migrate_to(&mut db, 380)?;
     db.execute_batch(
         "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
         BEGIN;
@@ -18,7 +17,7 @@ fn an_intent_of_a_workspace_at_a_commit_creates_its_branch() -> Result<()> {
         COMMIT;
         INSERT INTO workspace_renames(workspace_id,branch) VALUES ('named','fix'),('at','new');",
     )?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, CORE.version)?;
     let mut statement =
         db.prepare("SELECT workspace_id,kind FROM workspace_renames ORDER BY workspace_id")?;
     let rows = (statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?)

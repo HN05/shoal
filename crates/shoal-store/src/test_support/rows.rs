@@ -12,8 +12,8 @@ pub fn mapped_rows() -> Result<Connection> {
     db.execute_batch(
         r#"INSERT INTO repositories(id,path,source,last_used,name,workspaces_dir)
                 VALUES ('repo','/checkout','origin',42,'project','/workspaces');
-            INSERT INTO spaces(id,repository_id,name)
-                VALUES ('workspace','repo','worker');
+            INSERT INTO spaces(id,repository_id,record)
+                VALUES ('workspace','repo','{"name":"worker","created_at":0}');
             INSERT INTO workspaces(id,path,branch,state,error,
                 base_commit,base_ref,git_dir,setup_finished)
                 VALUES ('workspace','/work','feature','failed','setup error',

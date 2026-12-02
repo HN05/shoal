@@ -50,14 +50,16 @@ impl LinkRecords for AgentRecords {
         repository: Option<&RepositoryId>,
         url: &str,
     ) -> Result<Vec<Workspace>> {
-        Ok(db
+        let mut workspaces: Vec<Workspace> = db
             .prepare(&format!(
                 "SELECT {WORKSPACE_COLUMNS} FROM spaces JOIN workspaces USING(id)
                  WHERE (?1 IS NULL OR repository_id=?1)
-                 AND id IN (SELECT space_id FROM space_issue WHERE url=?2) ORDER BY name"
+                 AND id IN (SELECT space_id FROM space_issue WHERE url=?2)"
             ))?
             .query_map(params![repository, url], shoal_store::workspace)?
-            .collect::<rusqlite::Result<_>>()?)
+            .collect::<rusqlite::Result<_>>()?;
+        workspaces.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(workspaces)
     }
 }
 
