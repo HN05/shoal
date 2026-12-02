@@ -13,6 +13,7 @@ use super::{
 };
 use crate::{
     events::{self, EventKind},
+    follow_ups::{FollowUp, FollowUps},
     item_numbers::{self, ItemKind, ItemNumber},
     model::Space,
     notifications::{self, AlertKind},
@@ -298,6 +299,25 @@ fn own_request(db: &Connection, space: &Space, number: ItemNumber) -> Result<App
         })
 }
 
+/// [`withdraw`] the request `selected`, taking back its unread notification;
+/// the request, with what follows: a proposal's files go, and a decider
+/// who saw the request hears it needs no decision.
+pub(super) fn record_withdrawal(
+    tx: &Write<'_>,
+    selected: &ApprovalRequest,
+) -> Result<(ApprovalRequest, FollowUps)> {
+    let request = withdraw(tx, selected)?;
+    let retracted = notifications::retract_about(tx, AlertKind::ApprovalRequested, &request.key)?;
+    let mut follow_ups = FollowUps::default();
+    if request.target.is_proposal() {
+        follow_ups.add(FollowUp::PruneProposalFiles(Box::new(request.clone())));
+    }
+    if !retracted {
+        follow_ups.add(FollowUp::AnnounceWithdrawal(Box::new(request.clone())));
+    }
+    Ok((request, follow_ups))
+}
+
 /// Close the pending request `selected`, which its agent no longer needs. A
 /// proposed issue goes as a decided one does, since it would outlive the
 /// workspace; any other request stays as withdrawn, like an outdated one.
@@ -433,29 +453,11 @@ impl Coordination {
             daemon.links().ensure_not_pushing(&current)?;
         }
         let _announcement = self.claim_announcement(&selected.key).await?;
-        let (request, retracted) = self.record_withdrawal(selected).await?;
-        if request.target.is_proposal() {
-            daemon.links().prune_proposal_files(&request).await;
-        }
-        if !retracted {
-            self.announce_withdrawal(daemon, &request).await;
-        }
+        let (request, follow_ups) = (self.store)
+            .write(move |tx| record_withdrawal(tx, &selected))
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(request)
-    }
-
-    /// Atomically withdraw the selected request and retract its unread notification.
-    async fn record_withdrawal(
-        &self,
-        selected: ApprovalRequest,
-    ) -> Result<(ApprovalRequest, bool)> {
-        self.store
-            .write(move |tx| {
-                let request = withdraw(tx, &selected)?;
-                let retracted =
-                    notifications::retract_about(tx, AlertKind::ApprovalRequested, &request.key)?;
-                Ok((request, retracted))
-            })
-            .await
     }
 
     /// [`retire`] in its own transaction, such as for a stale request.

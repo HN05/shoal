@@ -308,7 +308,7 @@ pub struct Released {
     pub requests: Vec<ApprovalRequest>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ApprovalRequest {
     /// The number the user decides it by, its space's and its own; reused
     /// once the request is deleted.

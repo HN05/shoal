@@ -5,13 +5,18 @@ use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::resources::{Definition, LockMode, Scope};
 use shoal_store::test_support::{lifecycles, seeds};
 
-use super::routing::decide;
+use super::routing::{decide, route};
 use super::row::RequestLifecycle;
-use super::store::{BY_KEY, CANDIDATES, CURRENT, by_key, list, request_merge, withdraw};
+use super::store::{
+    BY_KEY, CANDIDATES, CURRENT, by_key, list, record_withdrawal, request_merge, withdraw,
+};
 use super::text::RequestText;
 use super::*;
 use crate::{
+    alerts::NewAlert,
+    follow_ups::{FollowUp, FollowUps},
     item_numbers::{self, ItemNumber},
+    notifications::{About, AlertKind},
     stand_in::Fixture,
     store,
 };
@@ -750,6 +755,55 @@ fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
     let error = error.to_string();
     assert!(error.contains("approved"), "{error}");
     assert_eq!(stands(&db, &request)?, (DecisionStatus::Approved, true));
+    Ok(())
+}
+
+#[test]
+fn a_new_decision_tells_its_requester_and_a_repeated_one_no_one() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    let decided = decide(&db, &request.key, true)?;
+    let told = FollowUp::TellRequester(Box::new(decided.request.clone()));
+    assert_eq!(decided.follow_ups, FollowUps::call(told));
+    let repeated = decide(&db, &request.key, true)?;
+    assert_eq!(repeated.follow_ups, FollowUps::default());
+    Ok(())
+}
+
+#[test]
+fn a_routed_request_is_announced_to_its_decider() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let request = pending_port(&db, "web")?;
+    let (routed, follow_ups) = route(&db, &request.key, &SpaceId::from("other"), None)?;
+    assert_eq!(routed.decider, Some(SpaceId::from("other")));
+    let announced = FollowUp::AnnounceApproval(Box::new(routed));
+    assert_eq!(follow_ups, FollowUps::call(announced));
+    Ok(())
+}
+
+#[test]
+fn a_withdrawal_tells_the_decider_only_once_the_request_s_notice_was_read() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = shoal_store::test_support::write(&mut db)?;
+    owners(&db)?;
+    let unread = pending_port(&db, "web")?;
+    let about = About {
+        name: None,
+        id: Some(unread.space_id.clone()),
+        subject: Some(unread.key.clone()),
+    };
+    let notice = NewAlert::shoal(AlertKind::ApprovalRequested, about, "web".into());
+    crate::notifications::insert(&db, &notice)?;
+    let (_, retracted) = record_withdrawal(&db, &unread)?;
+    assert_eq!(retracted, FollowUps::default());
+    let read = pending_port(&db, "api")?;
+    let (withdrawn, told) = record_withdrawal(&db, &read)?;
+    let announced = FollowUp::AnnounceWithdrawal(Box::new(withdrawn));
+    assert_eq!(told, FollowUps::call(announced));
     Ok(())
 }
 

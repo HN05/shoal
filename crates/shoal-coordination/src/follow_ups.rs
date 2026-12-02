@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::approvals::ApprovalRequest;
 
 use crate::{Coordination, daemon::Daemon, threads::Elsewhere};
 
@@ -31,6 +32,14 @@ pub enum FollowUp {
     KeepCodeVersions(RepositoryId, BTreeSet<SpaceId>),
     /// Have the reviewer answer the posts that wait for it.
     AnswerPosts,
+    /// Tell the decider of a routed request about it, or else the user.
+    AnnounceApproval(Box<ApprovalRequest>),
+    /// Tell the space that made a request of its decision.
+    TellRequester(Box<ApprovalRequest>),
+    /// Delete the files a withdrawn proposal kept.
+    PruneProposalFiles(Box<ApprovalRequest>),
+    /// Tell the decider of a withdrawn request that it needs no decision.
+    AnnounceWithdrawal(Box<ApprovalRequest>),
 }
 
 impl FollowUps {
@@ -104,6 +113,14 @@ impl Coordination {
                 self.keep_code_versions(daemon, &repository, spaces).await;
             }
             FollowUp::AnswerPosts => daemon.reviews().answer_posts(),
+            FollowUp::AnnounceApproval(request) => self.announce_approval(daemon, &request).await,
+            FollowUp::TellRequester(request) => self.tell_requester(daemon, &request).await,
+            FollowUp::PruneProposalFiles(request) => {
+                daemon.links().prune_proposal_files(&request).await;
+            }
+            FollowUp::AnnounceWithdrawal(request) => {
+                self.announce_withdrawal(daemon, &request).await;
+            }
         }
     }
 }

@@ -18,7 +18,7 @@ use crate::{
 impl Coordination {
     /// Tell the decider of a withdrawn request that it needs no decision:
     /// the coordinating agent it was routed to, or else the user.
-    pub(super) async fn announce_withdrawal(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
+    pub(crate) async fn announce_withdrawal(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let message = request.withdrawal_notification();
         if let Some(decider) = &request.decider
             && self
@@ -46,7 +46,7 @@ impl Coordination {
     }
 
     /// Failure only logs; the decision stands.
-    pub(super) async fn tell_requester(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
+    pub(crate) async fn tell_requester(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let message = request.decision_message();
         (self.tell_space(
             daemon,
@@ -94,7 +94,7 @@ impl Coordination {
 
     /// Message the request's decider, or notify the user when no space
     /// decides it or its decider cannot be told.
-    pub(super) async fn announce_approval(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
+    pub(crate) async fn announce_approval(&self, daemon: &dyn Daemon, request: &ApprovalRequest) {
         let told = match &request.decider {
             Some(decider) => {
                 let kind = AlertKind::ApprovalRequested;
@@ -136,8 +136,8 @@ impl Coordination {
     ) {
         let passed = async {
             let _claim = self.claim_announcement(&request.key).await?;
-            let routed = self.route_among(daemon, request, from, false).await?;
-            self.announce_approval(daemon, &routed).await;
+            let (_, follow_ups) = self.route_among(daemon, request, from, false).await?;
+            self.follow_up(daemon, follow_ups).await;
             anyhow::Ok(())
         };
         let Err(error) = passed.await else {

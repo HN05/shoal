@@ -19,6 +19,7 @@ use crate::{
     coordinators::{deciders, parties_above, parties_from},
     daemon::Records,
     events::{self, EventKind},
+    follow_ups::{FollowUp, FollowUps},
     item_numbers::ItemNumber,
     log,
     scope::{Caller, Requester},
@@ -78,7 +79,7 @@ pub(super) fn route(
     key: &str,
     decider: &SpaceId,
     from: Option<&SpaceId>,
-) -> Result<ApprovalRequest> {
+) -> Result<(ApprovalRequest, FollowUps)> {
     let mut request = by_key(tx, key)?.context("the approval request no longer exists")?;
     ensure!(
         request.status == DecisionStatus::Pending,
@@ -86,7 +87,7 @@ pub(super) fn route(
         request.number
     );
     match from {
-        None if request.routed => return Ok(request),
+        None if request.routed => return Ok(announced(request)),
         None => {}
         Some(from) => ensure!(
             SpaceId::or_root(request.decider.as_ref()) == *from,
@@ -97,7 +98,13 @@ pub(super) fn route(
     request.decider = decider.clone().unless_root();
     request.routed = true;
     row::write(tx, &request)?;
-    Ok(request)
+    Ok(announced(request))
+}
+
+/// `request`, routed, with what follows: its decider hears of it.
+fn announced(request: ApprovalRequest) -> (ApprovalRequest, FollowUps) {
+    let follow_ups = FollowUps::call(FollowUp::AnnounceApproval(Box::new(request.clone())));
+    (request, follow_ups)
 }
 
 /// The pending requests the spaces `leaving` decide for spaces that stay.
@@ -225,6 +232,8 @@ async fn acting_space(
 pub struct Decision {
     pub request: ApprovalRequest,
     pub new: bool,
+    /// A new decision reaches the space that made the request.
+    pub follow_ups: FollowUps,
 }
 
 /// Record a decision on the pending request stored under `key`; repeating the
@@ -245,11 +254,17 @@ pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
             request.decided_at = Some(crate::time::UnixTime::now());
             row::write(tx, &request)?;
             events::record_approval(tx, EventKind::ApprovalDecided, &request)?;
-            Ok(Decision { request, new: true })
+            let told = FollowUp::TellRequester(Box::new(request.clone()));
+            Ok(Decision {
+                request,
+                new: true,
+                follow_ups: FollowUps::call(told),
+            })
         }
         Transition::Stale(current) if current == status => Ok(Decision {
             request,
             new: false,
+            follow_ups: FollowUps::default(),
         }),
         Transition::Stale(current @ (DecisionStatus::Outdated | DecisionStatus::Withdrawn)) => {
             bail!("approval request {number} is {current}: it no longer applies")
@@ -260,13 +275,14 @@ pub fn decide(tx: &Write<'_>, key: &str, approve: bool) -> Result<Decision> {
 }
 
 /// [`decide`], placing the hold an approved hold request asks for in the
-/// same transaction unless a removal reserves its space.
+/// same transaction unless a removal reserves its space; the request, with
+/// what follows.
 fn decide_and_place(
     tx: &Write<'_>,
     key: &str,
     approve: bool,
     outside: &dyn Records,
-) -> Result<Decision> {
+) -> Result<(ApprovalRequest, FollowUps)> {
     let decision = decide(tx, key, approve)?;
     if decision.new
         && decision.request.status == DecisionStatus::Approved
@@ -276,7 +292,7 @@ fn decide_and_place(
             .spaces()
             .place_approved_hold(tx, &decision.request)?;
     }
-    Ok(decision)
+    Ok((decision.request, decision.follow_ups))
 }
 
 /// Check what carrying out the approval of `request` needs before the
@@ -382,11 +398,9 @@ impl Coordination {
             details == proposals::ProposalDecision::default(),
             "only issue and PR proposals take a title, body, reason or duplicate"
         );
-        let decision = self.record_decision(daemon, request, approve).await?;
-        if decision.new {
-            self.tell_requester(daemon, &decision.request).await;
-        }
-        Ok(decision.request)
+        let (request, follow_ups) = self.record_decision(daemon, request, approve).await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(request)
     }
 
     /// Record the decision of `coordinator`, the coordinating agent's
@@ -427,13 +441,11 @@ impl Coordination {
             details == proposals::ProposalDecision::default(),
             "only issue and PR proposals take a title, body, reason or duplicate"
         );
-        let decision = self
+        let (request, follow_ups) = self
             .record_routed_decision(daemon, &coordinator.space_id, &request, approve)
             .await?;
-        if decision.new {
-            self.tell_requester(daemon, &decision.request).await;
-        }
-        Ok(decision.request)
+        self.follow_up(daemon, follow_ups).await;
+        Ok(request)
     }
 
     /// Refuse `coordinator`'s decision on `request` unless its effective
@@ -509,7 +521,7 @@ impl Coordination {
         coordinator: &SpaceId,
         request: &ApprovalRequest,
         approve: bool,
-    ) -> Result<Decision> {
+    ) -> Result<(ApprovalRequest, FollowUps)> {
         let _held = prepare_carrying_out(daemon, request, approve).await?;
         let request = request.clone();
         let (coordinator, key, id) = (coordinator.to_owned(), request.key.clone(), request.number);
@@ -531,8 +543,7 @@ impl Coordination {
                     "approval {id}: this space holds no grant for {}; deny it or pass it up with shoal approvals --escalate {id}",
                     stored.subject()
                 );
-                let decision = decide_and_place(tx, &key, approve, &*outside)?;
-                Ok(decision)
+                decide_and_place(tx, &key, approve, &*outside)
             })
             .await
     }
@@ -544,7 +555,7 @@ impl Coordination {
         daemon: &dyn Daemon,
         request: ApprovalRequest,
         approve: bool,
-    ) -> Result<Decision> {
+    ) -> Result<(ApprovalRequest, FollowUps)> {
         let _held = prepare_carrying_out(daemon, &request, approve).await?;
         let key = request.key;
         // Simulator allocation checks approval and mutates devices in separate
@@ -588,11 +599,11 @@ impl Coordination {
             ),
         }
         let routed = match request.routed {
-            true => Ok(request.clone()),
+            true => Ok(announced(request.clone())),
             false => (self.route_among(daemon, request, PassedFrom::Nobody, false)).await,
         };
         match routed {
-            Ok(routed) => self.announce_approval(daemon, &routed).await,
+            Ok((_, follow_ups)) => self.follow_up(daemon, follow_ups).await,
             Err(error) => {
                 log!("approval {} not routed: {error:#}", request.number);
                 self.ask_user(daemon, request).await;
@@ -623,8 +634,8 @@ impl Coordination {
         );
         let _claim = self.claim_announcement(&request.key).await?;
         let from = PassedFrom::Decider(&decider);
-        let routed = self.route_among(daemon, &request, from, false).await?;
-        self.announce_approval(daemon, &routed).await;
+        let (routed, follow_ups) = self.route_among(daemon, &request, from, false).await?;
+        self.follow_up(daemon, follow_ups).await;
         // A decider that could not be told gave the request to space 0. Its
         // key, unlike its number, never names another request.
         Ok(self.approval_by_key(&routed.key).await?.unwrap_or(routed))
@@ -661,21 +672,21 @@ impl Coordination {
         };
         let _claim = self.claim_announcement(&request.key).await?;
         let from = PassedFrom::Decider(&decider);
-        let routed = self.route_among(daemon, request, from, true).await?;
-        self.announce_approval(daemon, &routed).await;
+        let (_, follow_ups) = self.route_among(daemon, request, from, true).await?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 
     /// Route `request` to the nearest party that may decide it as `from`
     /// passes it on, on this machine or the machines above it, only those
-    /// connected when `online`.
+    /// connected when `online`; the routed request, and what follows.
     pub(super) async fn route_among(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
         from: PassedFrom<'_>,
         online: bool,
-    ) -> Result<ApprovalRequest> {
+    ) -> Result<(ApprovalRequest, FollowUps)> {
         let elsewhere = (self.parties_elsewhere(daemon, request, from, online)).await;
         let walk = Arc::new(Walk::of(request, from, elsewhere));
         let (agents, read) = (daemon.agents().tracked_agents().await, walk.clone());
