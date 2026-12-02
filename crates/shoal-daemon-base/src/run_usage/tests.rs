@@ -236,3 +236,52 @@ pub(super) fn keys() -> Vec<StoredKey> {
 pub(super) fn families() -> Vec<Vec<String>> {
     vec![vec!["cargo".into(), "nextest".into(), "run".into()]]
 }
+
+/// What runs used, as the runs table keeps it.
+pub(super) fn runs() -> Vec<StoredRun> {
+    vec![
+        StoredRun {
+            peak_memory: 100,
+            duration: Some(10),
+        },
+        StoredRun {
+            peak_memory: 900,
+            duration: None,
+        },
+    ]
+}
+
+fn kept(row: i64, ended_at: i64, whole: bool, timed: bool) -> KeptRun {
+    KeptRun {
+        row,
+        ended_at: UnixTime::from_seconds(ended_at),
+        whole,
+        oom_killed: false,
+        timed,
+    }
+}
+
+#[test]
+fn runs_no_estimate_median_or_demand_reads_are_unread() {
+    let (median_since, demand_since) = (UnixTime::from_seconds(50), UnixTime::from_seconds(100));
+    // Latest first: a recent whole run, a short one before the demand
+    // window, an untimed whole run in the median's window and an old one.
+    let mut runs = vec![
+        kept(1, 200, true, true),
+        kept(2, 90, false, true),
+        kept(3, 60, true, false),
+        kept(4, 10, true, true),
+    ];
+    runs.extend((5..5 + WHOLE_RUNS).map(|row| kept(row, 5, true, true)));
+    let unread = unread(&runs, median_since, demand_since);
+    let mut expected = vec![2];
+    expected.extend(5 + WHOLE_RUNS - 3..5 + WHOLE_RUNS);
+    assert_eq!(unread, expected);
+}
+
+#[test]
+fn a_key_without_a_whole_run_keeps_its_runs_cut_short() {
+    let runs = [kept(1, 10, false, true), kept(2, 5, false, true)];
+    let since = UnixTime::from_seconds(100);
+    assert_eq!(unread(&runs, since, since), Vec::<i64>::new());
+}

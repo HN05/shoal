@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "github",
+    "scheme": "https"
+  },
+  {
+    "kind": "forgejo",
+    "scheme": "https"
+  },
+  {
+    "kind": "gitlab",
+    "scheme": "https"
+  },
+  {
+    "kind": "bitbucket",
+    "scheme": "https"
+  }
+]

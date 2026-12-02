@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "seen": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "taken": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "taken",
+    "seen"
+  ],
+  "title": "Highest",
+  "type": "object"
+}

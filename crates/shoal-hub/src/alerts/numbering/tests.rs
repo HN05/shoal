@@ -8,7 +8,7 @@ fn numbered(db: &mut rusqlite::Connection, read: &[(i64, UnixTime)]) -> AlertsRe
     tx.execute_batch(
         "INSERT INTO alerts(id,created_at,kind,sender,recipient_id,message)
              VALUES (6,0,'message','user','00000000-0000-0000-0000-000000000000','hi');
-         INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,0,0);
+         INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":0,\"seen\":0}');
          INSERT INTO hub_unconfirmed_alerts(number) VALUES (6);",
     )
     .unwrap();
@@ -75,7 +75,7 @@ fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     tx.execute_batch(
-        "INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,0,0);
+        "INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":0,\"seen\":0}');
          INSERT INTO hub_alert_numbering_spares(number) VALUES (5),(6);",
     )
     .unwrap();
@@ -98,7 +98,7 @@ fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() 
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     tx.execute(
-        "INSERT INTO hub_alert_numbering(id,taken,seen) VALUES (1,20,0)",
+        "INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":20,\"seen\":0}')",
         [],
     )
     .unwrap();

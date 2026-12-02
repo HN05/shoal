@@ -1,4 +1,8 @@
 use super::*;
+
+pub(super) fn highest() -> Vec<Highest> {
+    vec![Highest { taken: 7, seen: 9 }]
+}
 use rusqlite::Connection;
 use shoal_store::Write;
 
@@ -23,8 +27,8 @@ fn record(tx: &Write<'_>) -> Result<i64> {
 /// Keep `spares` as the hub gave them, with `taken` and `seen`.
 fn numbered(tx: &Write<'_>, spares: &[i64], taken: i64, seen: i64) -> Result<()> {
     tx.execute(
-        "INSERT INTO hub_alert_numbering(id, taken, seen) VALUES (1, ?1, ?2)",
-        params![taken, seen],
+        "INSERT INTO hub_alert_numbering(id, record) VALUES (1, ?1)",
+        [Json::<NumberingRecord>::new(Highest { taken, seen })],
     )?;
     for spare in spares {
         tx.execute(

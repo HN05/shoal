@@ -1,0 +1,10 @@
+[
+  {
+    "duration": 10,
+    "peak_memory": 100
+  },
+  {
+    "duration": null,
+    "peak_memory": 900
+  }
+]

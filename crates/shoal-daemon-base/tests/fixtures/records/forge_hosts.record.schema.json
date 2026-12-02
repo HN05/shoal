@@ -1,0 +1,28 @@
+{
+  "$defs": {
+    "ForgeKind": {
+      "enum": [
+        "github",
+        "forgejo",
+        "gitlab",
+        "bitbucket"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ForgeKind"
+    },
+    "scheme": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "scheme"
+  ],
+  "title": "StoredHost",
+  "type": "object"
+}

@@ -4,6 +4,8 @@ use std::{future::Future, path::Path};
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::{OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::{
     config::forges::{self, Forges},
     repository::remote_url_from_path,
@@ -15,6 +17,7 @@ use shoal_forge::{
     items::reference::ReferenceRequests,
 };
 use shoal_protocol::model::Repository;
+use shoal_store::records::Json;
 
 use super::ForgeAccess;
 use crate::{
@@ -37,6 +40,20 @@ impl HostTypes for ForgeHosts<'_> {
 
 /// A recorded answer: the host, its forge, and the scheme it was asked over.
 type Recorded = (String, ForgeKind, String);
+
+shoal_store::stored_record! {
+    /// What a host answered, beside the host.
+    HostRecord(StoredHost) in forge_hosts.record;
+    schema = crate::SCHEMA;
+    samples = tests::hosts();
+}
+
+/// The forge a host serves, and the scheme it was asked over.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredHost {
+    kind: ForgeKind,
+    scheme: String,
+}
 
 /// A recorded host that now serves another forge, which Shoal uses from now on.
 pub struct Change {
@@ -140,13 +157,14 @@ impl ForgeAccess {
         let host = host.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
+                let stored = db
                     .query_row(
-                        "SELECT kind FROM forge_hosts WHERE host=?1",
+                        "SELECT record FROM forge_hosts WHERE host=?1",
                         [host],
-                        |row| row.get(0),
+                        |row| row.get::<_, Json<HostRecord>>(0),
                     )
-                    .optional()?)
+                    .optional()?;
+                Ok(stored.map(|stored| stored.into_inner().kind))
             })
             .await
     }
@@ -155,8 +173,11 @@ impl ForgeAccess {
         self.store
             .read(|db| {
                 Ok(db
-                    .prepare("SELECT host,kind,scheme FROM forge_hosts ORDER BY host")?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .prepare("SELECT host,record FROM forge_hosts ORDER BY host")?
+                    .query_map([], |row| {
+                        let stored = row.get::<_, Json<HostRecord>>(1)?.into_inner();
+                        Ok((row.get(0)?, stored.kind, stored.scheme))
+                    })?
                     .collect::<rusqlite::Result<_>>()?)
             })
             .await
@@ -168,13 +189,17 @@ impl ForgeAccess {
         kind: ForgeKind,
         scheme: &str,
     ) -> Result<()> {
-        let (host, scheme) = (host.to_owned(), scheme.to_owned());
+        let host = host.to_owned();
+        let record = Json::<HostRecord>::new(StoredHost {
+            kind,
+            scheme: scheme.to_owned(),
+        });
         self.store
             .write(move |db| {
                 db.execute(
-                    "INSERT INTO forge_hosts(host,kind,scheme) VALUES (?1,?2,?3)
-                        ON CONFLICT(host) DO UPDATE SET kind=excluded.kind, scheme=excluded.scheme",
-                    params![host, kind, scheme],
+                    "INSERT INTO forge_hosts(host,record) VALUES (?1,?2)
+                        ON CONFLICT(host) DO UPDATE SET record=excluded.record",
+                    params![host, record],
                 )?;
                 Ok(())
             })
@@ -229,3 +254,6 @@ pub fn learn_forge_pins(previous: &Forges, pins: &Forges) {
         crate::forge::hosts::pin(pins.pins());
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -7,7 +7,9 @@ use rusqlite::{Connection, params};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::runs::{CommandEstimate, CommandKey, EstimateSource};
 
-use super::{PERCENTILE, RunKey, WHOLE, WHOLE_RUNS, counted_peak, expected_memory, percentile};
+use super::{
+    PERCENTILE, RunKey, WHOLE, WHOLE_RUNS, counted_peak, expected_memory, peak, percentile,
+};
 
 /// The share of the family's runs, or of the repository's command
 /// estimates, a fallback covers: their median.
@@ -52,12 +54,12 @@ fn family_median(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Re
         return Ok(None);
     };
     let mut statement = db.prepare(&format!(
-        "SELECT peak_memory, oom_killed FROM run_usage
+        "SELECT record, oom_killed FROM run_usage
          WHERE repository_id=?1 AND family=?2 AND {WHOLE}
          ORDER BY ended_at DESC, rowid DESC LIMIT ?3"
     ))?;
     let rows = statement.query_map(params![repository, family, WHOLE_RUNS], |row| {
-        Ok(counted_peak(row.get(0)?, row.get(1)?))
+        Ok(counted_peak(peak(row, 0)?, row.get(1)?))
     })?;
     let peaks: Vec<f64> = rows.collect::<rusqlite::Result<_>>()?;
     Ok((!peaks.is_empty()).then(|| percentile(peaks, MEDIAN) as u64))
@@ -77,7 +79,7 @@ struct KeyRuns {
     /// The counted peaks of its latest [`WHOLE_RUNS`] whole runs.
     whole: Vec<f64>,
     /// The highest peak of any of its runs.
-    highest: i64,
+    highest: u64,
 }
 
 impl KeyRuns {
@@ -93,13 +95,13 @@ impl KeyRuns {
 /// The runs of each command key of `repository`.
 fn command_runs(db: &Connection, repository: &RepositoryId) -> Result<Vec<KeyRuns>> {
     let mut statement = db.prepare(&format!(
-        "SELECT key, peak_memory, oom_killed, {WHOLE} FROM run_usage
+        "SELECT key, record, oom_killed, {WHOLE} FROM run_usage
          WHERE repository_id=?1 AND kind='command'
          ORDER BY key, ended_at DESC, rowid DESC"
     ))?;
     let rows = statement.query_map([repository], |row| {
         let key: String = row.get(0)?;
-        Ok((key, row.get::<_, i64>(1)?, row.get(2)?, row.get(3)?))
+        Ok((key, peak(row, 1)?, row.get(2)?, row.get(3)?))
     })?;
     let mut keys: Vec<(String, KeyRuns)> = Vec::new();
     for row in rows {

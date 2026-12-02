@@ -45,6 +45,21 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
+    /// What a run used, beside its key and how it ended.
+    RunRecord(StoredRun) in run_usage.record;
+    schema = crate::SCHEMA;
+    samples = tests::runs();
+}
+
+/// What a run used: the most memory it held, and how long it ran, which a
+/// run recorded before Shoal measured that lacks.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+struct StoredRun {
+    peak_memory: u64,
+    duration: Option<u64>,
+}
+
+shoal_store::stored_record! {
     /// The family of a `shoal run` command's key, the words its runs share.
     FamilyRecord(Vec<String>) in run_usage.family;
     schema = crate::SCHEMA;
@@ -130,20 +145,22 @@ pub fn record_run(
     key: &RunKey,
     run: &RunUsage,
 ) -> Result<()> {
+    let record = Json::<RunRecord>::new(StoredRun {
+        peak_memory: run.peak_memory,
+        duration: Some(run.duration.as_secs()),
+    });
     db.execute(
-        "INSERT INTO run_usage(repository_id,kind,key,family,ended_at,peak_memory,duration,whole,
-             oom_killed)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO run_usage(repository_id,kind,key,family,ended_at,whole,oom_killed,record)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             repository,
             key.kind(),
             key.stored(),
             key.family(),
             run.ended_at,
-            i64::try_from(run.peak_memory).unwrap_or(i64::MAX),
-            i64::try_from(run.duration.as_secs()).unwrap_or(i64::MAX),
             run.whole,
             run.oom_killed,
+            record,
         ],
     )?;
     let ended = run.ended_at;
@@ -161,15 +178,20 @@ pub fn record_run(
 /// ended since `since`, which placement reads as the repository's demand.
 pub fn busy_since(db: &Connection, since: UnixTime) -> Result<HashMap<RepositoryId, Duration>> {
     let mut statement = db.prepare(
-        "SELECT repository_id, SUM(duration) FROM run_usage
-         WHERE ended_at>=?1 AND kind IN ('ci_job','command') AND duration IS NOT NULL
-         GROUP BY repository_id",
+        "SELECT repository_id, record FROM run_usage
+         WHERE ended_at>=?1 AND kind IN ('ci_job','command')",
     )?;
     let rows = statement.query_map([since], |row| {
-        let seconds: i64 = row.get(1)?;
-        Ok((row.get(0)?, Duration::from_secs(seconds.max(0) as u64)))
+        let run = row.get::<_, Json<RunRecord>>(1)?.into_inner();
+        Ok((row.get::<_, RepositoryId>(0)?, run.duration))
     })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let mut busy: HashMap<RepositoryId, Duration> = HashMap::new();
+    for row in rows {
+        if let (repository, Some(seconds)) = row? {
+            *busy.entry(repository).or_default() += Duration::from_secs(seconds);
+        }
+    }
+    Ok(busy)
 }
 
 /// What a run of `key` in `repository` is expected to use: the
@@ -222,23 +244,27 @@ type Keyed = (RepositoryId, String);
 /// key's in order.
 fn durations_by_key(db: &Connection, since: UnixTime) -> Result<Vec<(Keyed, Vec<u64>)>> {
     let mut statement = db.prepare(&format!(
-        "SELECT repository_id, kind, key, duration FROM run_usage
+        "SELECT repository_id, kind, key, record FROM run_usage
          WHERE {TIMED} AND ended_at>=?1
-         ORDER BY repository_id, kind, key, duration"
+         ORDER BY repository_id, kind, key"
     ))?;
     let rows = statement.query_map([since], |row| {
         let (kind, key): (String, String) = (row.get(1)?, row.get(2)?);
-        let seconds: i64 = row.get(3)?;
-        Ok(((row.get(0)?, format!("{kind} {key}")), seconds))
+        let run = row.get::<_, Json<RunRecord>>(3)?.into_inner();
+        Ok(((row.get(0)?, format!("{kind} {key}")), run.duration))
     })?;
     let mut keys: Vec<(Keyed, Vec<u64>)> = Vec::new();
     for row in rows {
-        let (key, seconds) = row?;
-        let seconds = u64::try_from(seconds).unwrap_or_default();
+        let (key, Some(seconds)) = row? else {
+            continue;
+        };
         match keys.last_mut() {
             Some((last, durations)) if *last == key => durations.push(seconds),
             _ => keys.push((key, vec![seconds])),
         }
+    }
+    for (_, durations) in &mut keys {
+        durations.sort_unstable();
     }
     Ok(keys)
 }
@@ -261,37 +287,47 @@ const KEY: &str = "repository_id=?1 AND kind=?2 AND key=?3";
 const WHOLE: &str = "(whole OR oom_killed)";
 
 /// The condition that selects the runs a median reads, of those in its
-/// window.
-const TIMED: &str = "(whole AND NOT oom_killed AND duration IS NOT NULL)";
+/// window, once those without a recorded duration are left out.
+const TIMED: &str = "(whole AND NOT oom_killed)";
 
 /// The peaks of the latest [`WHOLE_RUNS`] whole runs of `key`, each one the
 /// OOM killer hit raised by [`OOM_KILLED_FACTOR`].
 fn whole_peaks(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Vec<f64>> {
     let mut statement = db.prepare(&format!(
-        "SELECT peak_memory, oom_killed FROM run_usage WHERE {KEY} AND {WHOLE}
+        "SELECT record, oom_killed FROM run_usage WHERE {KEY} AND {WHOLE}
          ORDER BY ended_at DESC, rowid DESC LIMIT ?4"
     ))?;
     let rows = statement.query_map(
         params![repository, key.kind(), key.stored(), WHOLE_RUNS],
-        |row| Ok(counted_peak(row.get(0)?, row.get(1)?)),
+        |row| Ok(counted_peak(peak(row, 0)?, row.get(1)?)),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The peak of the run whose record is the column `index` of `row`.
+fn peak(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+    Ok(row
+        .get::<_, Json<RunRecord>>(index)?
+        .into_inner()
+        .peak_memory)
+}
+
 /// The peak an estimate counts of a whole run that reached `peak`, raised
 /// by [`OOM_KILLED_FACTOR`] when the OOM killer hit it.
-fn counted_peak(peak: i64, oom_killed: bool) -> f64 {
+fn counted_peak(peak: u64, oom_killed: bool) -> f64 {
     peak as f64 * if oom_killed { OOM_KILLED_FACTOR } else { 1.0 }
 }
 
 /// The highest peak among the runs of `key`.
 fn highest_peak(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Option<u64>> {
-    let peak: Option<i64> = db.query_row(
-        &format!("SELECT max(peak_memory) FROM run_usage WHERE {KEY}"),
-        params![repository, key.kind(), key.stored()],
-        |row| row.get(0),
-    )?;
-    Ok(peak.and_then(|peak| u64::try_from(peak).ok()))
+    let mut statement = db.prepare(&format!("SELECT record FROM run_usage WHERE {KEY}"))?;
+    let peaks = statement.query_map(params![repository, key.kind(), key.stored()], |row| {
+        peak(row, 0)
+    })?;
+    Ok(peaks
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .max())
 }
 
 /// The peak that the `share` of `peaks`, at least one, reach no higher
@@ -315,24 +351,73 @@ fn forget_unread_runs(
     median_since: UnixTime,
     demand_since: UnixTime,
 ) -> Result<()> {
-    db.execute(
-        &format!(
-            "DELETE FROM run_usage WHERE {KEY} AND ended_at<?6
-             AND rowid NOT IN (SELECT rowid FROM run_usage WHERE {KEY} AND {WHOLE}
-                 ORDER BY ended_at DESC, rowid DESC LIMIT ?4)
-             AND NOT ({TIMED} AND ended_at>=?5)
-             AND ({WHOLE} OR EXISTS (SELECT 1 FROM run_usage WHERE {KEY} AND {WHOLE}))"
-        ),
-        params![
-            repository,
-            key.kind(),
-            key.stored(),
-            WHOLE_RUNS,
-            median_since,
-            demand_since
-        ],
-    )?;
+    let runs = key_runs(db, repository, key)?;
+    let mut delete = db.prepare_cached("DELETE FROM run_usage WHERE rowid=?1")?;
+    for row in unread(&runs, median_since, demand_since) {
+        delete.execute([row])?;
+    }
     Ok(())
+}
+
+/// A kept run of one key, as [`unread`] decides over it.
+#[derive(Debug, Clone, Copy)]
+struct KeptRun {
+    row: i64,
+    ended_at: UnixTime,
+    whole: bool,
+    oom_killed: bool,
+    timed: bool,
+}
+
+impl KeptRun {
+    /// Whether an estimate reads it as whole, as [`WHOLE`] selects it.
+    fn counts_whole(&self) -> bool {
+        self.whole || self.oom_killed
+    }
+
+    /// Whether a median from `since` reads it.
+    fn read_by_median(&self, since: UnixTime) -> bool {
+        self.whole && !self.oom_killed && self.timed && self.ended_at >= since
+    }
+}
+
+/// The runs of `key` in `repository`, the latest first.
+fn key_runs(db: &Connection, repository: &RepositoryId, key: &RunKey) -> Result<Vec<KeptRun>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT rowid, ended_at, whole, oom_killed, record FROM run_usage WHERE {KEY}
+         ORDER BY ended_at DESC, rowid DESC"
+    ))?;
+    let runs = statement.query_map(params![repository, key.kind(), key.stored()], |row| {
+        let run = row.get::<_, Json<RunRecord>>(4)?.into_inner();
+        Ok(KeptRun {
+            row: row.get(0)?,
+            ended_at: row.get(1)?,
+            whole: row.get(2)?,
+            oom_killed: row.get(3)?,
+            timed: run.duration.is_some(),
+        })
+    })?;
+    Ok(runs.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The rows of `runs`, one key's latest first, that neither an estimate,
+/// nor a median from `median_since`, nor placement's demand from
+/// `demand_since` reads: whole runs before the latest [`WHOLE_RUNS`], and
+/// runs cut short once the key has a whole one.
+fn unread(runs: &[KeptRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<i64> {
+    let estimated: Vec<i64> = (runs.iter())
+        .filter(|run| run.counts_whole())
+        .take(WHOLE_RUNS as usize)
+        .map(|run| run.row)
+        .collect();
+    let has_whole = !estimated.is_empty();
+    (runs.iter())
+        .filter(|run| run.ended_at < demand_since)
+        .filter(|run| !estimated.contains(&run.row))
+        .filter(|run| !run.read_by_median(median_since))
+        .filter(|run| run.counts_whole() || has_whole)
+        .map(|run| run.row)
+        .collect()
 }
 
 /// Forget every key whose latest run ended before `before`.
