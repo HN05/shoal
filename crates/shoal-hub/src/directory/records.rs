@@ -10,8 +10,15 @@ use shoal_protocol::hub::directory::{
     Conflict, Keeps, Kept, KeptRemoved, Listed, Report, SpaceSummary,
 };
 
-use super::{super::members, numbers, repositories, stored::Stored, takeovers};
+use super::{
+    super::members,
+    numbers, repositories,
+    stored::{CopyRecord, ListingRecord, Stored, StoredCopy, StoredListing},
+    takeovers,
+};
+use crate::kept_messages::KeptMessage;
 use crate::{log, time::UnixTime};
+use shoal_store::records::Json;
 
 /// Apply `member`'s `report`, and the conflicts it newly raised: the space
 /// IDs it reported that another machine owns. A member the hub revoked
@@ -61,15 +68,21 @@ pub(crate) fn listed_spaces(tx: &Connection) -> Result<Vec<Listed>> {
 /// the directory leaves out.
 pub(super) fn read(tx: &Connection) -> Result<(Vec<Listed>, Vec<Conflict>)> {
     let mut statement = tx.prepare(
-        "SELECT member_id, space_id, number, summary, reported_at FROM hub_spaces
+        "SELECT member_id, space_id, summary, record FROM hub_spaces
             ORDER BY member_id, space_id",
     )?;
     let listed = statement.query_map([], |row| {
+        let listing = row.get::<_, Json<ListingRecord>>(3)?.into_inner();
         let stored = Stored {
-            number: row.get(2)?,
-            summary: row.get(3)?,
+            number: listing.number,
+            summary: row.get(2)?,
         };
-        Ok((row.get(0)?, row.get::<_, SpaceId>(1)?, stored, row.get(4)?))
+        Ok((
+            row.get(0)?,
+            row.get::<_, SpaceId>(1)?,
+            stored,
+            listing.reported_at,
+        ))
     })?;
     let mut spaces = Vec::new();
     for row in listed {
@@ -200,14 +213,31 @@ fn keep_copy(
     summary: &Stored,
     now: UnixTime,
 ) -> Result<()> {
+    let copy = StoredCopy {
+        number: summary.number,
+        since: copy_since(tx, id, member)?.unwrap_or(now),
+    };
     tx.execute(
-        "INSERT INTO hub_space_copies(space_id, member_id, number, summary, since)
-         VALUES (?1,?2,?3,?4,?5)
+        "INSERT INTO hub_space_copies(space_id, member_id, summary, record)
+         VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id, member_id) DO UPDATE
-            SET number=excluded.number, summary=excluded.summary",
-        params![id, member, summary.number, summary.summary, now],
+            SET summary=excluded.summary, record=excluded.record",
+        params![id, member, summary.summary, Json::<CopyRecord>::new(copy)],
     )?;
     Ok(())
+}
+
+/// Since when `member` reported a copy of the space `id`, none while it
+/// keeps none.
+fn copy_since(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<Option<UnixTime>> {
+    let copy: Option<Json<CopyRecord>> = tx
+        .query_row(
+            "SELECT record FROM hub_space_copies WHERE space_id=?1 AND member_id=?2",
+            params![id, member],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(copy.map(|copy| copy.into_inner().since))
 }
 
 /// Record `member` as the owner of the space `id`, with its `summary`, in
@@ -220,13 +250,20 @@ fn own(
     now: UnixTime,
 ) -> Result<()> {
     drop_copy(tx, member, id)?;
+    let listing = StoredListing {
+        number: summary.number,
+        reported_at: now,
+    };
     tx.execute(
-        "INSERT INTO hub_spaces(space_id, member_id, number, summary, reported_at)
-         VALUES (?1,?2,?3,?4,?5)
+        "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
-            number=excluded.number, summary=excluded.summary,
-            reported_at=excluded.reported_at",
-        params![id, member, summary.number, summary.summary, now],
+            summary=excluded.summary, record=excluded.record",
+        params![
+            id,
+            member,
+            summary.summary,
+            Json::<ListingRecord>::new(listing)
+        ],
     )?;
     numbers::settle(tx, member, id)
 }
@@ -278,12 +315,26 @@ fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
 /// machine that claimed it takes the ID over; the copy goes once its space
 /// ends there, and never takes the ID back.
 fn hand_over(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
+    let listed: Option<(MemberId, Json<KeptMessage>, Json<ListingRecord>)> = tx
+        .query_row(
+            "SELECT member_id, summary, record FROM hub_spaces WHERE space_id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?;
+    let Some((owner, summary, listing)) = listed else {
+        return Ok(());
+    };
+    let copy = StoredCopy {
+        number: listing.into_inner().number,
+        since: copy_since(tx, id, &owner)?.unwrap_or(now),
+    };
     tx.execute(
-        "INSERT INTO hub_space_copies(space_id, member_id, number, summary, since, handed_over)
-         SELECT space_id, member_id, number, summary, ?2, 1 FROM hub_spaces WHERE space_id=?1
+        "INSERT INTO hub_space_copies(space_id, member_id, summary, handed_over, record)
+         VALUES (?1,?2,?3,1,?4)
          ON CONFLICT(space_id, member_id) DO UPDATE
-            SET number=excluded.number, summary=excluded.summary, handed_over=1",
-        params![id, now],
+            SET summary=excluded.summary, record=excluded.record, handed_over=1",
+        params![id, owner, summary, Json::<CopyRecord>::new(copy)],
     )?;
     Ok(())
 }
@@ -341,21 +392,21 @@ fn drop_copy(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
 /// owner's. A copy its machine handed over does not count, since that
 /// machine retires it.
 fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    let earliest: Option<(MemberId, Stored, UnixTime)> = tx
-        .query_row(
-            "SELECT member_id, number, summary, since FROM hub_space_copies
-             WHERE space_id=?1 AND NOT handed_over
-             ORDER BY since, member_id LIMIT 1",
-            [id],
-            |row| {
-                let stored = Stored {
-                    number: row.get(1)?,
-                    summary: row.get(2)?,
-                };
-                Ok((row.get(0)?, stored, row.get(3)?))
-            },
-        )
-        .optional()?;
+    let mut statement = tx.prepare(
+        "SELECT member_id, summary, record FROM hub_space_copies
+         WHERE space_id=?1 AND NOT handed_over",
+    )?;
+    let copies = statement.query_map([id], |row| {
+        let copy = row.get::<_, Json<CopyRecord>>(2)?.into_inner();
+        let stored = Stored {
+            number: copy.number,
+            summary: row.get(1)?,
+        };
+        Ok((row.get::<_, MemberId>(0)?, stored, copy.since))
+    })?;
+    let copies = copies.collect::<rusqlite::Result<Vec<_>>>()?;
+    let earliest = (copies.into_iter())
+        .min_by(|(a, _, a_since), (b, _, b_since)| (a_since, a).cmp(&(b_since, b)));
     if let Some((copy, summary, since)) = earliest {
         drop_copy(tx, &copy, id)?;
         own(tx, &copy, id, &summary, since)?;
@@ -367,26 +418,29 @@ fn promote_earliest_copy(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 /// machine retires, with the machine that owns its ID.
 fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
     let mut statement = tx.prepare(
-        "SELECT c.space_id, c.member_id, c.number, c.summary, c.since, s.member_id
+        "SELECT c.space_id, c.member_id, c.summary, c.record, s.member_id
          FROM hub_space_copies c JOIN hub_spaces s USING (space_id)
-         WHERE NOT c.handed_over ORDER BY c.since, c.space_id",
+         WHERE NOT c.handed_over",
     )?;
     let rows = statement.query_map([], |row| {
+        let copy = row.get::<_, Json<CopyRecord>>(3)?.into_inner();
         let stored = Stored {
-            number: row.get(2)?,
-            summary: row.get(3)?,
+            number: copy.number,
+            summary: row.get(2)?,
         };
         Ok((
             row.get::<_, SpaceId>(0)?,
             row.get(1)?,
             stored,
+            copy.since,
             row.get(4)?,
-            row.get(5)?,
         ))
     })?;
+    let mut rows =
+        rows.collect::<rusqlite::Result<Vec<(SpaceId, MemberId, Stored, UnixTime, MemberId)>>>()?;
+    rows.sort_by(|a, b| (a.3, &a.0).cmp(&(b.3, &b.0)));
     let mut conflicts = Vec::new();
-    for row in rows {
-        let (space, copy, stored, since, owner): (SpaceId, MemberId, Stored, _, _) = row?;
+    for (space, copy, stored, since, owner) in rows {
         let summary = match stored.summary(&space) {
             Ok(summary) => summary,
             Err(error) => {
@@ -403,6 +457,31 @@ fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
         });
     }
     Ok(conflicts)
+}
+
+/// Record `member`'s space `id` as listed, numbered `number`, with the
+/// summary `fields` hold but its ID and number, as tests seed the directory.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn seed_listed(
+    tx: &Write<'_>,
+    member: &MemberId,
+    (id, number): (&SpaceId, shoal_ids::space_ids::SpaceNumber),
+    fields: &serde_json::Value,
+) -> Result<()> {
+    let listing = StoredListing {
+        number,
+        reported_at: UnixTime::from_seconds(0),
+    };
+    tx.execute(
+        "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)",
+        params![
+            id,
+            member,
+            crate::kept_messages::column(fields)?,
+            Json::<ListingRecord>::new(listing)
+        ],
+    )?;
+    Ok(())
 }
 
 /// Refuse what `member` records once the hub revoked it, in the

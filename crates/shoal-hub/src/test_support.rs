@@ -2,7 +2,10 @@
 //! stand-in for the hub that a machine joins.
 use std::sync::Arc;
 
-use shoal_ids::member_ids::MemberId;
+use shoal_ids::{
+    member_ids::MemberId,
+    space_ids::{SpaceId, SpaceNumber},
+};
 use shoal_protocol::{
     hub::{
         Membership, Route,
@@ -116,12 +119,6 @@ impl Linked {
     }
 }
 
-/// `message` as a row keeps what the hub keeps as sent, written by this
-/// release.
-pub fn kept<T: serde::Serialize>(message: &T) -> String {
-    crate::kept_messages::text(message)
-}
-
 /// Keep the membership of the machine `member`, named `name`, which joined
 /// the hub at `url` whose key is `hub_key`.
 pub fn save_membership(
@@ -158,6 +155,19 @@ pub fn record_machine(tx: &shoal_store::Write<'_>, id: &str, key: &str) -> anyho
         ],
     )?;
     Ok(())
+}
+
+/// List `member`'s space `id` in the directory, numbered `number`, with
+/// the summary `fields` hold but its ID and number.
+pub fn record_listed_space(
+    tx: &shoal_store::Write<'_>,
+    member: &str,
+    (id, number): (&str, u32),
+    fields: &serde_json::Value,
+) -> anyhow::Result<()> {
+    let member = MemberId::from(member.to_owned());
+    let listed = (&SpaceId::from(id.to_owned()), SpaceNumber::new(number));
+    crate::directory::seed_listed(tx, &member, listed, fields)
 }
 
 /// A database of the hub's tests whose members are the machines `ids`,

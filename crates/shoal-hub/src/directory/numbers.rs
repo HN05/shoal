@@ -8,7 +8,9 @@ use shoal_ids::{
 };
 use shoal_protocol::hub::numbering::{Numbering, Renumbering, ReservedRenumbering};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
+use super::stored::ListingRecord;
 use holders::Holders;
 
 /// How many spare numbers the hub keeps for each machine.
@@ -161,13 +163,14 @@ fn listed_number(tx: &Connection, id: &SpaceId) -> Result<SpaceNumber> {
 
 /// The number the directory lists the space `id` with, if it lists it.
 pub(super) fn of_listed(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNumber>> {
-    Ok(tx
+    let listing: Option<Json<ListingRecord>> = tx
         .query_row(
-            "SELECT number FROM hub_spaces WHERE space_id=?1",
+            "SELECT record FROM hub_spaces WHERE space_id=?1",
             [id],
             |row| row.get(0),
         )
-        .optional()?)
+        .optional()?;
+    Ok(listing.map(|listing| listing.into_inner().number))
 }
 
 /// Keep `number` for `member`: for its space `space`, or as a spare.

@@ -8,6 +8,9 @@ use shoal_ids::{
     member_ids::MemberId,
     space_ids::{SpaceId, SpaceNumber},
 };
+use shoal_store::records::Json;
+
+use super::super::stored::{CopyRecord, ListingRecord};
 
 /// A number a machine's space holds, listed or a copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,8 +45,8 @@ pub(super) struct Holders {
 impl Holders {
     pub fn read(tx: &Connection) -> Result<Self> {
         Ok(Self {
-            listed: holdings(tx, "hub_spaces")?,
-            copies: holdings(tx, "hub_space_copies")?,
+            listed: holdings::<ListingRecord>(tx, "hub_spaces", |listing| listing.number)?,
+            copies: holdings::<CopyRecord>(tx, "hub_space_copies", |copy| copy.number)?,
             kept: kept(tx)?,
             reserved: reserved(tx)?,
         })
@@ -149,14 +152,23 @@ impl Holders {
     }
 }
 
-/// The number each row of `table` gives its machine's space.
-fn holdings(tx: &Connection, table: &str) -> Result<Vec<Holding>> {
-    let mut statement = tx.prepare(&format!("SELECT member_id, space_id, number FROM {table}"))?;
+/// The number each row of `table`, whose record `R` holds it as `number`
+/// reads, gives its machine's space.
+fn holdings<R>(
+    tx: &Connection,
+    table: &str,
+    number: impl Fn(&R::Value) -> SpaceNumber,
+) -> Result<Vec<Holding>>
+where
+    R: shoal_store::records::StoredRecord,
+{
+    let mut statement = tx.prepare(&format!("SELECT member_id, space_id, record FROM {table}"))?;
     let rows = statement.query_map([], |row| {
+        let record = row.get::<_, Json<R>>(2)?.into_inner();
         Ok(Holding {
             member: row.get(0)?,
             space: row.get(1)?,
-            number: row.get(2)?,
+            number: number(&record),
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

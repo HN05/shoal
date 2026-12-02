@@ -8,7 +8,7 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 16,
+    version: 17,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -80,6 +80,11 @@ const MIGRATIONS: &[Migration] = &[
     (
         16,
         include_str!("migrations/0016_held_call_records.sql"),
+        None,
+    ),
+    (
+        17,
+        include_str!("migrations/0017_directory_records.sql"),
         None,
     ),
 ];

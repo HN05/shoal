@@ -21,6 +21,8 @@ mod fences;
 mod numbers;
 mod overlaps;
 mod records;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use records::seed_listed;
 mod repositories;
 mod stored;
 pub(crate) mod takeovers;

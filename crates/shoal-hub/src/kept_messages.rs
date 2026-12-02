@@ -47,17 +47,6 @@ pub fn read<T: DeserializeOwned>(kept: Json<KeptMessage>) -> Result<T> {
     }
 }
 
-/// The JSON text of `message` as this release keeps it, for the tests that
-/// seed the rows other crates read.
-#[cfg(any(test, feature = "test-support"))]
-pub fn text<T: Serialize>(message: &T) -> String {
-    let kept = Kept {
-        release: Some(RELEASE.to_owned()),
-        message: serde_json::to_value(message).unwrap(),
-    };
-    serde_json::to_string(&kept).unwrap()
-}
-
 /// The message the JSON text of a kept row holds.
 #[cfg(any(test, feature = "test-support"))]
 pub fn from_text<T: DeserializeOwned>(text: &str) -> T {

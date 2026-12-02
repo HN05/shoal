@@ -90,24 +90,6 @@ CREATE TABLE "hub_shared_items" (
     PRIMARY KEY(kind, key)
 );
 
-CREATE TABLE "hub_space_copies" (
-    space_id TEXT NOT NULL,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    number INTEGER NOT NULL,
-    summary TEXT NOT NULL CHECK (json_valid(summary)),
-    since INTEGER NOT NULL,
-    handed_over INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(space_id, member_id)
-);
-
-CREATE TABLE "hub_spaces" (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    number INTEGER NOT NULL,
-    summary TEXT NOT NULL CHECK (json_valid(summary)),
-    reported_at INTEGER NOT NULL
-);
-
 CREATE TABLE hub_freed_alert_numbers (
     number INTEGER PRIMARY KEY,
     freed_at INTEGER NOT NULL
@@ -257,13 +239,27 @@ CREATE TABLE "hub_queue" (
     delivering INTEGER NOT NULL DEFAULT 0 CHECK(delivering IN (0, 1))
 );
 
+CREATE TABLE "hub_spaces" (
+    space_id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    summary TEXT NOT NULL CHECK (json_valid(summary)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "hub_space_copies" (
+    space_id TEXT NOT NULL,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    summary TEXT NOT NULL CHECK (json_valid(summary)),
+    handed_over INTEGER NOT NULL DEFAULT 0 CHECK(handed_over IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, member_id)
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
 
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);
-
-CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
 
 CREATE INDEX hub_dark_busy_member ON hub_dark_busy(member_id);
 
@@ -292,9 +288,7 @@ CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 
 CREATE INDEX hub_queue_expiry ON hub_queue(expires_at);
 
-CREATE VIEW hub_held_numbers AS
-    SELECT member_id, number, NULL AS space_id FROM hub_reserved_numbers
-    UNION ALL SELECT member_id, number, space_id FROM hub_space_copies;
+CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
 
 CREATE TRIGGER hub_packages_ended AFTER DELETE ON hub_spaces BEGIN
     DELETE FROM hub_packages

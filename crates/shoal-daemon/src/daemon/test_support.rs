@@ -297,12 +297,7 @@ pub async fn away_of_kind_on_offline_machine(
         .write(move |tx| {
             let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
             shoal_hub::test_support::record_machine(tx, "desk", key)?;
-            tx.execute(
-                "INSERT INTO hub_spaces(space_id, member_id, number, summary, reported_at)
-                    VALUES ('away', 'desk', 90, ?1, 0)",
-                [shoal_hub::test_support::kept(&away)],
-            )?;
-            Ok(())
+            shoal_hub::test_support::record_listed_space(tx, "desk", ("away", 90), &away)
         })
         .await
         .unwrap();
