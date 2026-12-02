@@ -6,6 +6,7 @@ use crate::{
 };
 use shoal_core::test_support::{git, repository};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::state::WorkspaceState;
 use shoal_protocol::{progress::ProgressChange, space_names::SpaceSelector};
 use shoal_refs::BranchName;
 use std::path::Path;
@@ -352,9 +353,10 @@ async fn a_disposable_chat_takes_no_existing_branch() {
     assert!(space.worktree().is_none() && space.disposable);
 }
 
-/// A chat of `manager` that became a workspace on `fix-login`, whose
-/// conversion a cancel then moved to giving the chat back.
-async fn cancelled_conversion(manager: &Fixture) -> SpaceId {
+/// A chat of `manager` that became a workspace on `fix-login`, whose setup
+/// a cancel interrupted, leaving it `state`, and whose conversion the
+/// cancel then reached.
+async fn cancelled_in(manager: &Fixture, state: WorkspaceState) -> SpaceId {
     let repo = manager.repository("repo").await;
     let talk = manager.chat("talk", "worker", Some(&repo), None).await;
     manager.run_agent(&talk.id).await;
@@ -376,6 +378,7 @@ async fn cancelled_conversion(manager: &Fixture) -> SpaceId {
     let id = talk.id.clone();
     (manager.store)
         .write(move |tx| {
+            shoal_store::test_support::lifecycles::put_workspace(tx, &id, state)?;
             let cancel = crate::conversions::decide::Event::Cancel;
             crate::conversions::pending::change(tx, &id, &cancel).map(drop)
         })
@@ -410,7 +413,7 @@ async fn step(manager: &Fixture, id: &SpaceId) -> Option<crate::conversions::ste
 #[tokio::test]
 async fn a_cancelled_conversion_takes_the_workspace_down_and_gives_the_chat_back() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    let id = cancelled_conversion(&manager).await;
+    let id = cancelled_in(&manager, WorkspaceState::Failed).await;
     let path = manager
         .spaces
         .workspace_by_id(&id)
@@ -434,7 +437,7 @@ async fn a_cancelled_conversion_takes_the_workspace_down_and_gives_the_chat_back
 #[tokio::test]
 async fn a_workspace_whose_containers_stay_keeps_its_conversion_undoing() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::StuckContainers)).await;
-    let id = cancelled_conversion(&manager).await;
+    let id = cancelled_in(&manager, WorkspaceState::Failed).await;
 
     // The failure stays with this conversion: the pass itself goes on.
     manager
@@ -452,4 +455,14 @@ async fn a_workspace_whose_containers_stay_keeps_its_conversion_undoing() {
         "{} removed",
         workspace.path.display()
     );
+}
+
+#[tokio::test]
+async fn a_cancel_once_the_workspace_got_past_its_setup_lets_the_conversion_go_on() {
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = cancelled_in(&manager, WorkspaceState::Ready).await;
+
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
+    assert_eq!(step(&manager, &id).await, creating);
 }

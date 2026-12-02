@@ -11,7 +11,7 @@ use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
-use super::decide::{Decision, Event, Next};
+use super::decide::{Decision, Event, Next, Observed};
 use super::handoff::Taking;
 use super::record::ChatRow;
 use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
@@ -20,7 +20,7 @@ use crate::{
     agent::Agent,
     config::{modes::ModeName, permissions::PermissionsConfig},
     sessions::Origin,
-    state::SpaceOperationKind,
+    state::{SpaceOperationKind, WorkspaceState},
 };
 
 /// The agent still runs where the space was, until its turn ends. Its
@@ -214,9 +214,23 @@ pub fn change(tx: &Write<'_>, id: &SpaceId, event: &Event<'_>) -> Result<Option<
     let Some(conversion) = conversion(tx, id)? else {
         return Ok(None);
     };
-    let decision = super::decide::decide(&conversion.step, &conversion.pending, event);
+    let observed = observed(tx, id)?;
+    let decision = super::decide::decide(&conversion.step, &conversion.pending, event, observed);
     apply(tx, &conversion, &decision)?;
     Ok(Some(decision))
+}
+
+/// What a conversion's decision reads of the space `id`: whether its
+/// workspace left the states of its creation and setup.
+fn observed(db: &Connection, id: &SpaceId) -> Result<Observed> {
+    let lifecycle = crate::store::lifecycle::lifecycle(db, id)?;
+    let past_setup = lifecycle.is_some_and(|lifecycle| {
+        !matches!(
+            lifecycle.state,
+            WorkspaceState::Preparing | WorkspaceState::Failed
+        )
+    });
+    Ok(Observed { past_setup })
 }
 
 /// Records what `decision` changed of `conversion`.
@@ -268,7 +282,8 @@ pub fn begin_step(
     let Some(conversion) = conversion(tx, id)? else {
         return Ok(None);
     };
-    let decision = super::decide::decide(&conversion.step, &conversion.pending, event);
+    let observed = observed(tx, id)?;
+    let decision = super::decide::decide(&conversion.step, &conversion.pending, event, observed);
     let Next::Move(step) = decision.next else {
         return Ok(None);
     };

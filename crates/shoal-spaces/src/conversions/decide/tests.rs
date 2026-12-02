@@ -1,4 +1,9 @@
 use super::*;
+
+/// A space whose workspace has yet to get past its setup.
+const UNTOUCHED: Observed = Observed { past_setup: false };
+/// A space whose workspace got past its setup.
+const SET_UP: Observed = Observed { past_setup: true };
 use crate::conversions::pending::tests::{to_agent, to_chat, to_workspace};
 
 use HandoffState::{HandingOff, Waiting};
@@ -25,6 +30,7 @@ fn a_started_preparation_is_recorded_as_the_one_the_agent_waits_for() {
         &Step::ToWorkspace(Creating),
         &workspace(None),
         &Event::PreparationStarted("op"),
+        UNTOUCHED,
     );
     assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Preparing)));
     assert_eq!(
@@ -40,7 +46,12 @@ fn a_preparation_s_end_records_it_with_its_hook_failure() {
             operation: "op",
             hook_failure: Some("hook exited 1"),
         };
-        let decision = decide(&Step::ToWorkspace(state), &workspace(None), &ended);
+        let decision = decide(
+            &Step::ToWorkspace(state),
+            &workspace(None),
+            &ended,
+            UNTOUCHED,
+        );
         assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Prepared)));
         let to = changed_workspace(&decision);
         assert_eq!(to.preparation.as_deref(), Some("op"));
@@ -58,6 +69,7 @@ fn the_end_of_another_preparation_changes_nothing() {
         &Step::ToWorkspace(Preparing),
         &workspace(Some("op")),
         &ended,
+        UNTOUCHED,
     );
     assert_eq!(decision.next, Next::Stay);
     assert!(decision.record.is_none());
@@ -66,7 +78,12 @@ fn the_end_of_another_preparation_changes_nothing() {
 #[test]
 fn a_cancel_before_the_hand_over_gives_the_chat_back() {
     for state in [Creating, Preparing, Prepared] {
-        let decision = decide(&Step::ToWorkspace(state), &workspace(None), &Event::Cancel);
+        let decision = decide(
+            &Step::ToWorkspace(state),
+            &workspace(None),
+            &Event::Cancel,
+            UNTOUCHED,
+        );
         assert_eq!(
             decision.next,
             Next::Move(Step::ToWorkspace(Undoing)),
@@ -82,6 +99,7 @@ fn a_worktree_that_failed_gives_the_chat_back() {
         &Step::ToWorkspace(Creating),
         &workspace(None),
         &Event::WorktreeFailed,
+        UNTOUCHED,
     );
     assert_eq!(failed.next, Next::Move(Step::ToWorkspace(Undoing)));
     assert_eq!(failed.effect, Some(Effect::GiveChatBack));
@@ -93,6 +111,7 @@ fn a_cancel_after_the_hand_over_began_lets_it_finish() {
         &Step::ToWorkspace(HandingOver),
         &workspace(Some("op")),
         &Event::Cancel,
+        UNTOUCHED,
     );
     assert_eq!(decision.next, Next::Stay);
     assert_eq!(decision.effect, None);
@@ -101,7 +120,12 @@ fn a_cancel_after_the_hand_over_began_lets_it_finish() {
 #[test]
 fn a_due_step_hands_over_or_goes_on_giving_the_chat_back() {
     for state in [Creating, Preparing, Prepared, HandingOver] {
-        let decision = decide(&Step::ToWorkspace(state), &workspace(None), &Event::Proceed);
+        let decision = decide(
+            &Step::ToWorkspace(state),
+            &workspace(None),
+            &Event::Proceed,
+            UNTOUCHED,
+        );
         assert_eq!(decision.next, Next::Move(Step::ToWorkspace(HandingOver)));
         assert_eq!(decision.effect, Some(Effect::HandOver));
     }
@@ -109,6 +133,7 @@ fn a_due_step_hands_over_or_goes_on_giving_the_chat_back() {
         &Step::ToWorkspace(Undoing),
         &workspace(None),
         &Event::Proceed,
+        UNTOUCHED,
     );
     assert_eq!(undoing.next, Next::Move(Step::ToWorkspace(Undoing)));
     assert_eq!(undoing.effect, Some(Effect::GiveChatBack));
@@ -120,17 +145,18 @@ fn a_cancel_while_waiting_forgets_a_conversion_into_a_chat_or_an_agent_tool() {
         &Step::ToChat(Waiting),
         &Pending::Chat(to_chat()),
         &Event::Cancel,
+        UNTOUCHED,
     );
     assert_eq!(chat.next, Next::Finish);
     let agent = Pending::Agent(to_agent());
-    let switch = decide(&Step::ToAgent(Waiting), &agent, &Event::Cancel);
+    let switch = decide(&Step::ToAgent(Waiting), &agent, &Event::Cancel, UNTOUCHED);
     assert_eq!(switch.next, Next::Finish);
 }
 
 #[test]
 fn a_cancel_once_the_hand_off_began_lets_it_finish() {
     let chat = Pending::Chat(to_chat());
-    let decision = decide(&Step::ToChat(HandingOff), &chat, &Event::Cancel);
+    let decision = decide(&Step::ToChat(HandingOff), &chat, &Event::Cancel, UNTOUCHED);
     assert_eq!(decision.next, Next::Stay);
 }
 
@@ -140,6 +166,7 @@ fn a_hold_keeps_the_agent_that_carries_on_stopped() {
         &Step::ToAgent(Waiting),
         &Pending::Agent(to_agent()),
         &Event::Held,
+        UNTOUCHED,
     );
     assert_eq!(held.next, Next::Stay);
     let record = held.record.expect("a held record");
@@ -152,7 +179,34 @@ fn a_due_conversion_into_a_chat_hands_off() {
         &Step::ToChat(Waiting),
         &Pending::Chat(to_chat()),
         &Event::Proceed,
+        UNTOUCHED,
     );
     assert_eq!(decision.next, Next::Move(Step::ToChat(HandingOff)));
+    assert_eq!(decision.effect, Some(Effect::HandOver));
+}
+
+#[test]
+fn a_cancel_once_the_workspace_got_past_its_setup_lets_the_conversion_go_on() {
+    for state in [Creating, Preparing, Prepared] {
+        let decision = decide(
+            &Step::ToWorkspace(state),
+            &workspace(None),
+            &Event::Cancel,
+            SET_UP,
+        );
+        assert_eq!(decision.next, Next::Stay, "{state}");
+        assert_eq!(decision.effect, None, "{state}");
+    }
+}
+
+#[test]
+fn a_chat_being_given_back_once_the_workspace_got_past_its_setup_is_handed_over() {
+    let decision = decide(
+        &Step::ToWorkspace(Undoing),
+        &workspace(None),
+        &Event::Proceed,
+        SET_UP,
+    );
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(HandingOver)));
     assert_eq!(decision.effect, Some(Effect::HandOver));
 }

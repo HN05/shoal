@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
-use super::decide::{Decision, Event, decide};
+use super::decide::{Decision, Event};
 use super::pending::{self, Pending};
 use crate::Spaces;
 
@@ -43,12 +43,10 @@ fn cancel_waiting_on(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<Op
         Pending::Workspace(to) => to.preparation.as_deref() == Some(operation),
         Pending::Chat(_) | Pending::Agent(_) => false,
     };
-    if !waits {
-        return Ok(None);
+    match waits {
+        true => pending::change(tx, id, &Event::Cancel),
+        false => Ok(None),
     }
-    let decision = decide(&conversion.step, &conversion.pending, &Event::Cancel);
-    pending::apply(tx, &conversion, &decision)?;
-    Ok(Some(decision))
 }
 
 #[cfg(test)]

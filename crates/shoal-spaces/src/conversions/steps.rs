@@ -16,8 +16,9 @@ shoal_states::states! {
         /// The chat's agent is handed over to the workspace, from which the
         /// conversion no longer turns back.
         HandingOver => "handing_over",
-        /// The worktree is removed and the chat given back, as a cancel or
-        /// a worktree that failed asks.
+        /// The workspace is taken down and the chat given back, as a cancel
+        /// or a worktree that failed asks before the workspace got past its
+        /// setup.
         Undoing => "undoing",
     }
 }
@@ -42,6 +43,7 @@ shoal_store::lifecycle! {
         Creating => Preparing, Prepared, HandingOver, Undoing;
         Preparing => Prepared, HandingOver, Undoing;
         Prepared => HandingOver, Undoing;
+        Undoing => HandingOver;
     }
 }
 
