@@ -5,7 +5,7 @@ mod access;
 mod reach;
 pub mod tokens;
 
-pub use reach::outside_scope;
+pub use reach::{OutsideScope, outside_scope};
 pub use shoal_daemon_base::callers::{Access, Caller, Requester, ScopedExecution};
 
 use anyhow::Result;

@@ -1,4 +1,5 @@
-//! Actions a permission key governs.
+//! Actions a permission key governs, reaching a space outside the
+//! caller's subtree among them.
 use crate::approvals::ApprovalRequestExt;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
@@ -17,8 +18,10 @@ use crate::{
         ActionSpecification, ApprovalRequest, Specification, Target, Undecided, request_action,
     },
     config::permissions::{Acting, PermissionKey, Permissions},
+    model::Located,
     scope::Caller,
 };
+use shoal_protocol::approvals::Grant;
 
 impl Coordination {
     /// Let `caller` take `action` as its space's permission for the action's
@@ -151,10 +154,42 @@ impl Coordination {
         caller: &Caller,
         action: Action,
     ) -> Result<Option<ScopeToken>> {
-        let key = action.key;
+        let grant = Grant {
+            key: Some(action.key),
+            reach: caller.granted_reach().to_vec(),
+        };
         Ok(
             match self.take_action(daemon, caller, action, Use::Take).await? {
-                Taken::Approved => Some(self.grants.issue(caller, key)),
+                Taken::Approved => Some(self.grants.issue(caller, grant)),
+                Taken::AtOnce => None,
+            },
+        )
+    }
+
+    /// Let `caller`'s command `command` reach `space`, outside its subtree,
+    /// with the spaces below it, as its `any_space` permission allows: at
+    /// once, or with a scope token for the command's requests once a
+    /// decision approves the request it makes, which binds the space by
+    /// ID.
+    pub async fn grant_reach(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        command: &str,
+        space: &Located,
+    ) -> Result<Option<ScopeToken>> {
+        if self.reaches(daemon, caller, space.id()).await? {
+            return Ok(None);
+        }
+        let action = Action {
+            space: Some(space.id().clone()),
+            ..Action::new(PermissionKey::AnySpace, reaching(command, space))
+        };
+        let mut grant = caller.granted.clone().unwrap_or_default();
+        grant.reach.push(space.id().clone());
+        Ok(
+            match self.take_action(daemon, caller, action, Use::Take).await? {
+                Taken::Approved => Some(self.grants.issue(caller, grant)),
                 Taken::AtOnce => None,
             },
         )
@@ -223,7 +258,7 @@ impl Coordination {
         match permissions.acting(action.key) {
             Acting::Direct => Ok(Taken::AtOnce),
             Acting::Deny => Err(denied(&action.action, &permissions, action.key)),
-            Acting::Propose if caller.granted == Some(action.key) => Ok(Taken::AtOnce),
+            Acting::Propose if caller.takes_granted(action.key) => Ok(Taken::AtOnce),
             // Its approval requests live on its own machine.
             Acting::Propose if caller.vouched.is_some() => {
                 Err(proposed_elsewhere(&action.action, &permissions, action.key))
@@ -308,11 +343,11 @@ const GRANT_LIFETIME: Duration = Duration::from_secs(60 * 60);
 pub struct Grants(Mutex<HashMap<ScopeToken, (Caller, Instant)>>);
 
 impl Grants {
-    /// A new token for `caller`, granted `key`.
-    fn issue(&self, caller: &Caller, key: PermissionKey) -> ScopeToken {
+    /// A new token for `caller`, granted `grant`.
+    fn issue(&self, caller: &Caller, grant: Grant) -> ScopeToken {
         let token = ScopeToken::generate();
         let granted = Caller {
-            granted: Some(key),
+            granted: Some(grant),
             ..caller.clone()
         };
         let expires = Instant::now() + GRANT_LIFETIME;
@@ -331,6 +366,16 @@ impl Grants {
     }
 }
 
+/// The action of `command` reaching `space`, which names the space by ID
+/// too, so that a request for another space of the same number is another.
+fn reaching(command: &str, space: &Located) -> String {
+    format!(
+        "{command}, reaching space {} ({})",
+        space.number(),
+        space.id()
+    )
+}
+
 /// The request `caller`'s space makes for `action`, which names the
 /// permission that made it ask.
 fn action_request(caller: &Caller, action: Action) -> ApprovalRequest {
@@ -342,6 +387,7 @@ fn action_request(caller: &Caller, action: Action) -> ApprovalRequest {
         Specification::Action(ActionSpecification {
             action: action.action.clone(),
             repository: action.repository,
+            space: action.space,
         }),
         Lifetime::Lease,
         Some(&reason),

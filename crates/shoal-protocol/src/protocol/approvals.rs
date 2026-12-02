@@ -66,6 +66,14 @@ pub enum ApprovalMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repository: Option<crate::repository::Selector>,
     },
+    /// Let the caller's command `action` reach the space `space`, outside
+    /// the caller's subtree, with the spaces below it, as its `any_space`
+    /// permission allows. An approval grants a scope token for the
+    /// requests the command sends.
+    AuthorizeReach {
+        action: String,
+        space: shoal_ids::space_ids::SpaceId,
+    },
     /// The push approval `key` started has ended, failed with `failure`
     /// or done; a done push decides the request.
     FinishPush {
@@ -85,6 +93,7 @@ impl ApprovalMethod {
             | Self::BranchPush { .. }
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
+            | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => false,
         }
     }
@@ -99,6 +108,7 @@ impl ApprovalMethod {
             | Self::WithdrawApproval { .. }
             | Self::RequestPush { .. }
             | Self::AuthorizeAction { .. }
+            | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => false,
         }
     }
@@ -117,7 +127,9 @@ impl ApprovalMethod {
             | Self::WithdrawApproval { .. }
             | Self::BranchPush { .. }
             | Self::RequestPush { .. } => Forwarding::Online,
-            Self::AuthorizeAction { .. } | Self::FinishPush { .. } => Forwarding::Never,
+            Self::AuthorizeAction { .. }
+            | Self::AuthorizeReach { .. }
+            | Self::FinishPush { .. } => Forwarding::Never,
         }
     }
 
@@ -134,6 +146,7 @@ impl ApprovalMethod {
             }
             Self::ListApprovals { space: None }
             | Self::AuthorizeAction { .. }
+            | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => None,
         }
     }

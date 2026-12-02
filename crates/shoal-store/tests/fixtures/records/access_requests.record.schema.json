@@ -15,6 +15,16 @@
               "type": "null"
             }
           ]
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -855,6 +865,9 @@
         "profile"
       ],
       "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
     },
     "SpaceName": {
       "type": "string"

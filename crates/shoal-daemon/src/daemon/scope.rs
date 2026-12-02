@@ -102,7 +102,9 @@ pub(in crate::daemon) async fn confine_target(
     let id = space.id.to_owned();
     if !manager.coordination.reaches(manager, caller, &id).await? {
         let home = manager.spaces.chat_home(&caller.space_id).await?;
-        ensure!(home.as_ref() == Some(&id), "{}", outside_scope(&space));
+        if home.as_ref() != Some(&id) {
+            return Err(outside_scope(&space).into());
+        }
         ensure!(
             reads,
             "a chat only reads the workspace it runs in; ask the user, or the workspace's agent, to change it"

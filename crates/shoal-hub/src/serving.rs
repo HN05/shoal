@@ -154,7 +154,7 @@ impl Hub {
             Vouched::Space(space) => Caller {
                 space_id: space.space.clone(),
                 execution: None,
-                granted: space.granted,
+                granted: space.granted.clone(),
                 access: match space.read_only {
                     true => Access::ReadOnly,
                     false => Access::Full,

@@ -521,7 +521,8 @@
     "reason": "keep it for review",
     "space": "worker",
     "specification": {
-      "action": "shoal cleanup"
+      "action": "shoal stop 4, reaching space 4 (top)",
+      "space": "top"
     }
   },
   {

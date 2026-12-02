@@ -474,7 +474,7 @@ impl Hub {
             space: caller.space_id.clone(),
             everywhere,
             permissions,
-            granted: caller.granted,
+            granted: caller.granted.clone(),
             // A review's or answer's run writes only on its own machine.
             read_only: caller.access != Access::Full,
             priority,

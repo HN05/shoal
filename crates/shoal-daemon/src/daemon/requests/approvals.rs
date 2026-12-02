@@ -90,6 +90,16 @@ pub(super) async fn handle(
                     .await?,
             )
         }
+        ApprovalMethod::AuthorizeReach { action, space } => {
+            let selector = SpaceSelector::id(&space);
+            let space = manager.spaces.space_anywhere(&**manager, &selector).await?;
+            Body::Granted(
+                manager
+                    .coordination
+                    .grant_reach(&**manager, caller, &action, &space)
+                    .await?,
+            )
+        }
         ApprovalMethod::FinishPush { key, failure } => Body::ApprovalRequest(Box::new(
             manager
                 .links
@@ -126,6 +136,7 @@ impl Checked for ApprovalMethod {
             | Self::DecideApproval { .. }
             | Self::EscalateApproval { .. }
             | Self::AuthorizeAction { .. }
+            | Self::AuthorizeReach { .. }
             | Self::FinishPush { .. } => None,
         }
     }
@@ -159,8 +170,9 @@ impl Scoped for ApprovalMethod {
             ApprovalMethod::WithdrawApproval { space, .. } => Some(space),
             ApprovalMethod::BranchPush { workspace }
             | ApprovalMethod::RequestPush { workspace, .. } => Some(workspace),
-            // The caller's own permission decides it.
-            ApprovalMethod::AuthorizeAction { .. } => None,
+            // The caller's own permission decides it, for a space it may
+            // not reach yet.
+            ApprovalMethod::AuthorizeAction { .. } | ApprovalMethod::AuthorizeReach { .. } => None,
             // Only the push the user approved, which runs unscoped, ends it.
             ApprovalMethod::FinishPush { .. } => return Err(denied()),
         })

@@ -8,6 +8,7 @@ pub use requester::Requester;
 use crate::config::permissions::PermissionKey;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::Grant;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::reviews::ReviewId;
@@ -19,10 +20,10 @@ use std::sync::{Arc, LazyLock};
 pub struct Caller {
     pub space_id: SpaceId,
     pub execution: Option<ScopedExecution>,
-    /// The permission whose action an approval let this caller's command
-    /// take, which lets the requests that command sends take actions that
-    /// permission governs without asking again.
-    pub granted: Option<PermissionKey>,
+    /// What approvals let this caller's command take, which the requests
+    /// that command sends take without asking again: the actions of a
+    /// permission, and the spaces outside its subtree it reaches.
+    pub granted: Option<Grant>,
     /// What it may change of what its scope reaches.
     pub access: Access,
     /// What another machine vouches for this caller, a process of a space
@@ -104,6 +105,18 @@ impl Caller {
 
     pub fn kind(&self) -> Option<ExecutionKind> {
         self.execution.as_ref().map(|execution| execution.kind)
+    }
+
+    /// Whether an approval of its command lets it take the actions `key`
+    /// governs without asking again.
+    pub fn takes_granted(&self, key: PermissionKey) -> bool {
+        self.granted.as_ref().is_some_and(|grant| grant.takes(key))
+    }
+
+    /// The spaces outside its subtree that approvals of its command let it
+    /// reach, with the spaces below each.
+    pub fn granted_reach(&self) -> &[SpaceId] {
+        self.granted.as_ref().map_or(&[], |grant| &grant.reach)
     }
 
     /// Whether `selector` names this caller's own space where another

@@ -5,10 +5,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 
 use crate::{
-    alerts::AlertKind,
-    config::permissions::{PermissionKey, Permissions},
-    files::SentFile,
-    space_names::SpaceName,
+    alerts::AlertKind, config::permissions::Permissions, files::SentFile, space_names::SpaceName,
     time::UnixTime,
 };
 
@@ -36,9 +33,10 @@ pub struct VouchedSpace {
     /// Its effective permissions, as its machine computes them in its own
     /// repository, or for a chat without one in the global config.
     pub permissions: Permissions,
-    /// The permission an approval let its command take actions of.
+    /// What approvals let its command take: the actions of a permission,
+    /// and the spaces outside its subtree it reaches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub granted: Option<PermissionKey>,
+    pub granted: Option<crate::approvals::Grant>,
     /// It only reads, as the gate's runs do.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_only: bool,

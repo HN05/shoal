@@ -8,7 +8,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use std::collections::HashMap;
 
-use super::{Caller, Requester};
+use super::{Caller, OutsideScope, Requester};
 use crate::{
     config::permissions::PermissionKey,
     item_numbers::ItemNumber,
@@ -47,11 +47,10 @@ impl Coordination {
     /// The ID of space 0, which `caller`'s scope must reach.
     async fn reached_root(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<SpaceId> {
         let root = SpaceId::root();
-        ensure!(
-            self.reaches(daemon, caller, &root).await?,
-            "space 0 is outside this space's scope; a space it starts goes below a space in its scope"
-        );
-        Ok(root)
+        match self.reaches(daemon, caller, &root).await? {
+            true => Ok(root),
+            false => Err(OutsideScope::named(&0).into()),
+        }
     }
 
     /// The ID of the space `named`, which `caller`'s scope must reach: one
@@ -68,10 +67,8 @@ impl Coordination {
         let id = daemon.spaces().space_anywhere(named).await?.id().clone();
         match daemon.spaces().find_space(&id).await? {
             Some(space) => self.ensure_reaches(daemon, caller, &space).await?,
-            None => ensure!(
-                daemon.hub().reaches_elsewhere(caller, &id).await?,
-                "space {named} is outside this space's scope"
-            ),
+            None if daemon.hub().reaches_elsewhere(caller, &id).await? => {}
+            None => return Err(OutsideScope::named(named).into()),
         }
         Ok(id)
     }
@@ -293,11 +290,15 @@ impl Coordination {
     /// The spaces `caller` sees, running or stopped: those its scope
     /// reaches, its own first, since scoped commands without a target act
     /// on the first one, and for a chat in a workspace's worktree that
-    /// workspace too, last; every space for an unscoped caller.
+    /// workspace too, last, after the spaces an approval of its command let
+    /// it reach; every space for an unscoped caller.
     pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
         let root = self.reach_root(daemon, caller).await?;
         let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
         if let Some(root) = &root {
+            for granted in caller.granted_reach() {
+                spaces.extend(daemon.spaces().spaces_within(Some(granted)).await?);
+            }
             if let Some(home) = daemon.spaces().chat_home(root).await? {
                 spaces.push(daemon.spaces().space_by_id(&home).await?);
             }

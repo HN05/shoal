@@ -1,5 +1,6 @@
 //! An action a permission key governs, as a scoped caller asks to take it.
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::PermissionKey;
 
 /// An action a permission governs, as a scoped caller asks to take it.
@@ -12,6 +13,9 @@ pub struct Action {
     /// The registered repository it acts in, whose config resolves the
     /// permission of a chat without one; none for an action outside any.
     pub repository: Option<RepositoryId>,
+    /// The space outside the caller's subtree it reaches, which an
+    /// `any_space` approval binds by ID.
+    pub space: Option<SpaceId>,
 }
 
 impl Action {
@@ -21,6 +25,7 @@ impl Action {
             key,
             action: action.into(),
             repository: None,
+            space: None,
         }
     }
 
@@ -43,6 +48,7 @@ impl Action {
             key,
             action: request_text(request),
             repository,
+            space: None,
         }
     }
 }

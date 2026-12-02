@@ -749,7 +749,9 @@ Each key governs these actions:
   [`review_token`](#forges).
 - `triggers`: pausing, resuming and running [triggers](#triggers).
 - `any_space`: acting on spaces outside the agent's own space and those below
-  it, as on those below it.
+  it, as on those below it. Under `"propose"`, each request that names such a
+  space waits for an approval bound to that request, and lists show only the
+  agent's own subtree.
 - `admin`: the rest of administering Shoal. That covers changing its config;
   registering, renaming and removing repositories, their local config and
   kept branches; `shoal cleanup`, `shoal setup --skip` and

@@ -266,6 +266,8 @@ apply only under a condition:
 
 - `pr_review` binds the PR's head commit and the review's text.
 - `triggers` binds the [trigger](triggers.md) and the action.
+- `any_space` binds the request that names a space outside the agent's
+  subtree. Lists show only that subtree.
 - `limits` covers `--now`, `--focus`, `queue start` and the queue picker's
   start.
 - `daemon` lets a scoped process take its action only while a daemon of the

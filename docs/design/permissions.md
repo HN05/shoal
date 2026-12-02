@@ -237,6 +237,9 @@ mode can hold. Scope is then no special case beside the tree: what a space
 reaches follows from its place and its permissions, never from its kind.
 
 - `"direct"` lets the space act on every space as it acts on those below it.
+- `"propose"` turns each request that names a space outside its subtree into an
+  approval request bound to that request. Lists show only its subtree, since a
+  list names no space to ask about.
 - `"deny"`, the default, keeps it to its subtree.
 
 A parent caps it as it caps every key, so a child of a space that reaches only

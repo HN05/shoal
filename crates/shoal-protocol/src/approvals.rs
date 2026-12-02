@@ -291,6 +291,31 @@ pub struct ActionSpecification {
     /// space without a repository resolves the permissions of its decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryId>,
+    /// The space outside the requester's subtree the action reaches, by
+    /// ID, which an `any_space` approval binds: a number may name another
+    /// space later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<SpaceId>,
+}
+
+/// What approvals let a command take without asking again, which the scope
+/// token they granted carries to the command's requests.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Grant {
+    /// The permission whose actions it takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<PermissionKey>,
+    /// The spaces outside the requester's subtree it reaches, with the
+    /// spaces below each, as an `any_space` approval bound to each lets it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reach: Vec<SpaceId>,
+}
+
+impl Grant {
+    /// Whether it takes the actions `key` governs.
+    pub fn takes(&self, key: PermissionKey) -> bool {
+        self.key == Some(key)
+    }
 }
 
 impl fmt::Display for Specification {

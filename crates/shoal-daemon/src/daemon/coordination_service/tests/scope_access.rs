@@ -2,16 +2,18 @@ use crate::daemon::scope::Access;
 use serde_json::json;
 use shoal_protocol::progress::Blocker;
 
-use crate::config::permissions::{Acting, PermissionsConfig};
+use crate::config::permissions::{Acting, PermissionKey, PermissionsConfig};
 use crate::daemon::{
     Manager,
-    scope::Caller,
+    approvals::{Specification, Target, Undecided},
+    scope::{self, Caller},
     test_support::{chat, given_chat, manager, repository, workspace_below},
 };
 use crate::model::{QueueRequest, Repository, Workspace};
 use crate::state::{QueueKind, QueueState};
 use shoal_agents::queue::store::seeds;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::model::Located;
 
 fn caller(space: &SpaceId) -> Caller {
     Caller {
@@ -188,4 +190,68 @@ async fn any_space_decides_whether_a_scope_reaches_beyond_its_subtree() {
     assert!(reaches(&reaching.id, &top.id).await);
     // A chat without a repository reaches no further than its permission.
     assert!(!reaches(&master.id, &top.id).await);
+}
+
+/// Under `any_space = "propose"`, a command asks to reach a space outside
+/// its subtree. Approval grants it a scope token that reaches that space,
+/// bound by ID, and no other; the next command asks again.
+#[tokio::test]
+async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let create = |name: &str| manager.create_workspace(&repo.id, name.into(), None, None, None);
+    let top = create("top").await.unwrap();
+    let other = create("other").await.unwrap();
+    let given = any_space(Acting::Propose);
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    let lead = caller(&lead.id);
+    let target = Located::Here(Box::new(manager.spaces.space_by_id(&top.id).await.unwrap()));
+    let grant = async || {
+        (manager.coordination)
+            .grant_reach(&*manager, &lead, "shoal stop", &target)
+            .await
+    };
+    let request = undecided(grant().await);
+    assert_eq!(request.target, Target::Action(PermissionKey::AnySpace));
+    let Specification::Action(bound) = &request.specification else {
+        panic!("expected an action: {:?}", request.specification);
+    };
+    assert_eq!(bound.space.as_ref(), Some(&top.id));
+    (manager.coordination.decide_approval(
+        &*manager,
+        request.number,
+        true,
+        None,
+        Default::default(),
+        None,
+    ))
+    .await
+    .unwrap();
+    let token = grant()
+        .await
+        .unwrap()
+        .expect("a scope token for the command");
+    let granted = scope::caller_of(&manager, &token).await.unwrap();
+    let reaches = async |id: &SpaceId| {
+        (manager.coordination.reaches(&*manager, &granted, id))
+            .await
+            .unwrap()
+    };
+    assert!(reaches(&top.id).await);
+    assert!(!reaches(&other.id).await);
+    // The approval let one command through; the next asks again.
+    undecided(grant().await);
+}
+
+/// The request `result` waits for.
+fn undecided<T>(result: anyhow::Result<T>) -> Box<crate::daemon::approvals::ApprovalRequest> {
+    match result.map(drop).unwrap_err().downcast::<Undecided>() {
+        Ok(Undecided(request)) => request,
+        Err(error) => panic!("expected an approval request: {error:#}"),
+    }
 }

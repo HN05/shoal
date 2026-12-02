@@ -1,10 +1,10 @@
 //! The spaces a scope reaches. Another machine vouches for its own callers'
 //! reach.
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
-use super::{Caller, Requester};
+use super::{Caller, Requester, ScopeRefusal};
 use crate::config::permissions::{Acting, PermissionKey};
 use crate::model::Space;
 
@@ -33,7 +33,9 @@ impl Coordination {
     }
 
     /// Whether `caller`'s scope reaches the space `id`, through the spaces
-    /// above it on other machines too.
+    /// above it on other machines too: below its own space, below a space
+    /// an approval of its command let it reach, or anywhere as its
+    /// `any_space` permission allows.
     pub async fn reaches(
         &self,
         daemon: &dyn Daemon,
@@ -44,10 +46,17 @@ impl Coordination {
         if caller.reaches_every_space() || self.within_subtree(&caller.space_id, id).await? {
             return Ok(true);
         }
-        match self.reach_root(daemon, caller).await? {
-            Some(root) => Ok(daemon.hub().ancestors_elsewhere(id).await.contains(&root)),
-            None => Ok(true),
+        for granted in caller.granted_reach() {
+            if self.within_subtree(granted, id).await? {
+                return Ok(true);
+            }
         }
+        let Some(root) = self.reach_root(daemon, caller).await? else {
+            return Ok(true);
+        };
+        let ancestors = daemon.hub().ancestors_elsewhere(id).await;
+        let mut roots = std::iter::once(&root).chain(caller.granted_reach());
+        Ok(roots.any(|root| ancestors.contains(root)))
     }
 
     /// Refuse `caller` the space `selector` names unless its scope reaches
@@ -74,12 +83,10 @@ impl Coordination {
         caller: &Caller,
         space: &Space,
     ) -> Result<()> {
-        ensure!(
-            self.reaches(daemon, caller, &space.id).await?,
-            "{}",
-            outside_scope(space)
-        );
-        Ok(())
+        match self.reaches(daemon, caller, &space.id).await? {
+            true => Ok(()),
+            false => Err(outside_scope(space).into()),
+        }
     }
 
     /// The IDs of this machine's spaces `caller`'s scope reaches, through
@@ -92,16 +99,49 @@ impl Coordination {
         let Some(root) = self.reach_root(daemon, caller).await? else {
             return Ok(None);
         };
-        let mut reached = self.subtree(&root).await?;
-        // This machine's spaces below it through spaces elsewhere.
-        for below in daemon.hub().reached_through_elsewhere(&root).await {
-            reached.extend(self.subtree(&below).await?);
+        let mut reached = Vec::new();
+        for root in std::iter::once(&root).chain(caller.granted_reach()) {
+            reached.extend(self.subtree(root).await?);
+            // This machine's spaces below it through spaces elsewhere.
+            for below in daemon.hub().reached_through_elsewhere(root).await {
+                reached.extend(self.subtree(&below).await?);
+            }
         }
         Ok(Some(reached))
     }
 }
 
 /// Why a scoped caller is refused `space`, which its scope does not reach.
-pub fn outside_scope(space: &Space) -> String {
-    format!("space {} is outside this space's scope", space.label())
+pub fn outside_scope(space: &Space) -> OutsideScope {
+    OutsideScope::named(&space.label())
 }
+
+/// The refusal of a space outside the caller's scope, which a caller whose
+/// `any_space` permission is `propose` asks approval for instead.
+#[derive(Debug)]
+pub struct OutsideScope(String);
+
+impl OutsideScope {
+    /// The refusal of the space `named`, as the request named it.
+    pub fn named(named: &impl std::fmt::Display) -> Self {
+        Self(format!("space {named} is outside this space's scope"))
+    }
+
+    /// Whether `error` is such a refusal, or was caused by one, which a
+    /// handler's [`ScopeRefusal`] may wrap.
+    pub fn caused(error: &anyhow::Error) -> bool {
+        error.chain().any(|cause| {
+            cause.is::<Self>()
+                || (cause.downcast_ref::<ScopeRefusal>())
+                    .is_some_and(|refusal| Self::caused(&refusal.0))
+        })
+    }
+}
+
+impl std::fmt::Display for OutsideScope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for OutsideScope {}
