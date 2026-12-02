@@ -184,12 +184,12 @@ const LEASED: &str = r#"INSERT INTO simulators(id,state,workspace_id,record)
         "lease_name":"default"}');"#;
 
 const DEMO: &str = r#"INSERT INTO executions(id,space_id,state) VALUES ('e','work','running');
-    INSERT INTO demos(execution_id,workspace_id,name,started_at,record,has_run)
-    VALUES ('e','work','app',1,'{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',0);"#;
+    INSERT INTO demos(execution_id,workspace_id,name,record,has_run)
+    VALUES ('e','work','app','{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',0);"#;
 
 const RUN_DEMO: &str = r#"INSERT INTO executions(id,space_id,state) VALUES ('e','work','running');
-    INSERT INTO demos(execution_id,workspace_id,name,started_at,record,has_run)
-    VALUES ('e','work','app',1,'{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',1);"#;
+    INSERT INTO demos(execution_id,workspace_id,name,record,has_run)
+    VALUES ('e','work','app','{"preset":"simulator","environment":{"SHOAL_SIM_UDID":"U"}}',1);"#;
 
 fn cases() -> Vec<Case> {
     let file = json!({"id": 7, "space": {"id": "work", "name": "fix", "kind": "workspace"},

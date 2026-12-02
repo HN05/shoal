@@ -53,7 +53,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 420;
+pub const SCHEMA_VERSION: i64 = 421;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -603,6 +603,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0420_repository_records.sql"),
         None,
     ),
+    (
+        421,
+        include_str!("migrations/0421_demo_narrowing.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference.
@@ -815,10 +820,11 @@ const HANDED_OVER: &[HandedOver] = &[
             "reviews",
         ],
     },
-    // Made by core's migrations up to 414.
+    // Made by core's migrations up to 414, and demo_launches up to the
+    // migration that narrows demos.
     HandedOver {
         to: "demos",
-        tables: &["demo_starts", "demo_viewers"],
+        tables: &["demo_launches", "demo_starts", "demo_viewers"],
     },
     // Made by core's migrations up to 417.
     HandedOver {

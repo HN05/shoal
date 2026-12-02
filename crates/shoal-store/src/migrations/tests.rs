@@ -249,6 +249,7 @@ mod claim_states;
 mod clean_request_columns;
 mod completion_error;
 mod conversion_columns;
+mod demo_narrowing;
 mod execution_records;
 mod file_parents;
 mod github_activity;

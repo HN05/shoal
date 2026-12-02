@@ -32,7 +32,6 @@ CREATE TABLE "demos" (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
-    started_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record)),
     has_run INTEGER NOT NULL DEFAULT 0 CHECK(has_run IN (0,1)),
     UNIQUE(workspace_id,name)

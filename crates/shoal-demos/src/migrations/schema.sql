@@ -11,6 +11,11 @@ CREATE TABLE demo_starts (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE demo_launches (
+    execution_id TEXT PRIMARY KEY REFERENCES demos(execution_id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE TABLE "demo_viewers" (
     execution_id TEXT PRIMARY KEY REFERENCES demos(execution_id) ON DELETE CASCADE,
     serving INTEGER NOT NULL CHECK(serving IN (0,1)),

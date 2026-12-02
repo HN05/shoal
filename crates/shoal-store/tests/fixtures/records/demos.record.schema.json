@@ -1,64 +1,5 @@
 {
   "$defs": {
-    "HostName": {
-      "enum": [
-        "herdr",
-        "rex",
-        "zmx",
-        "tmux",
-        "zellij",
-        "terminal"
-      ],
-      "type": "string"
-    },
-    "Origin": {
-      "properties": {
-        "data": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "type": "object"
-        },
-        "group": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "host": {
-          "$ref": "#/$defs/HostName"
-        },
-        "instance": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "nested": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Origin"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "owned": {
-          "type": "boolean"
-        },
-        "place": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "host"
-      ],
-      "type": "object"
-    },
     "Preset": {
       "enum": [
         "server",
@@ -66,74 +7,15 @@
         "simulator"
       ],
       "type": "string"
-    },
-    "Scheme": {
-      "enum": [
-        "http",
-        "https"
-      ],
-      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "data": {
-      "additionalProperties": {
-        "type": "string"
-      },
-      "type": "object"
-    },
     "environment": {
       "additionalProperties": {
         "type": "string"
       },
       "type": "object"
-    },
-    "group": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "host": {
-      "$ref": "#/$defs/HostName"
-    },
-    "id": {
-      "type": "string"
-    },
-    "instance": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "nested": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Origin"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "open": {
-      "items": {
-        "type": "string"
-      },
-      "type": [
-        "array",
-        "null"
-      ]
-    },
-    "owned": {
-      "type": "boolean"
-    },
-    "place": {
-      "type": [
-        "string",
-        "null"
-      ]
     },
     "preset": {
       "anyOf": [
@@ -144,31 +26,8 @@
           "type": "null"
         }
       ]
-    },
-    "scheme": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Scheme"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "viewer_command": {
-      "items": {
-        "type": "string"
-      },
-      "type": [
-        "array",
-        "null"
-      ]
     }
   },
-  "required": [
-    "id",
-    "host"
-  ],
-  "title": "StoredLaunch",
+  "title": "Journaled",
   "type": "object"
 }
