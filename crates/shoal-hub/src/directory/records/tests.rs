@@ -249,7 +249,7 @@ fn a_returning_machine_s_copy_of_a_space_taken_from_it_raises_no_conflict() {
     let mut db = database();
     report(&mut db, "desk", Report::Whole(vec![space("a", "taken")]));
     db.execute(
-        "INSERT INTO hub_takeovers(space_id, member_id, taken_at) VALUES ('a','laptop',0)",
+        "INSERT INTO hub_takeovers(space_id, member_id) VALUES ('a','laptop')",
         [],
     )
     .unwrap();

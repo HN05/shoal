@@ -1,7 +1,7 @@
 //! Events that go up a tree spanning machines.
 use anyhow::{Context as _, Result};
 use rusqlite::Connection;
-use rusqlite::{OptionalExtension as _, params};
+use rusqlite::OptionalExtension as _;
 use shoal_daemon_base::slow_record;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -16,7 +16,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{membership, session::Calls};
-use crate::{Hub, daemon::Daemon, daemon::Receiver, kept_messages, log, time::UnixTime};
+use crate::{Hub, daemon::Daemon, daemon::Receiver, kept_messages, log};
 use shoal_daemon_base::alerts::{About, NewAlert, Sender};
 
 /// How often the outbox looks for what it keeps, besides when it keeps
@@ -123,10 +123,7 @@ impl Hub {
         {
             return Ok(Some(reply));
         }
-        let queued_at = UnixTime::now();
-        (self.store)
-            .write(move |tx| push_outbox(tx, &call, queued_at))
-            .await?;
+        (self.store).write(move |tx| push_outbox(tx, &call)).await?;
         // The link may have opened since this looked.
         self.outbox.notify_one();
         Ok(None)
@@ -322,10 +319,10 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
     }
 }
 
-fn push_outbox(tx: &Write<'_>, call: &Call, queued_at: UnixTime) -> Result<()> {
+fn push_outbox(tx: &Write<'_>, call: &Call) -> Result<()> {
     tx.execute(
-        "INSERT INTO hub_outbox (call, queued_at) VALUES (?1, ?2)",
-        params![kept_messages::column(call)?, queued_at],
+        "INSERT INTO hub_outbox (call) VALUES (?1)",
+        [kept_messages::column(call)?],
     )?;
     Ok(())
 }

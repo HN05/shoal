@@ -50,10 +50,9 @@ pub(crate) fn record_takeover(
         );
     }
     tx.execute(
-        "INSERT INTO hub_takeovers(space_id, member_id, taken_at) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
-            taken_at=excluded.taken_at",
-        params![id, owner, UnixTime::now()],
+        "INSERT INTO hub_takeovers(space_id, member_id) VALUES (?1,?2)
+         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id",
+        params![id, owner],
     )?;
     Ok(())
 }

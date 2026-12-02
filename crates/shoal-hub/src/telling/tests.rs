@@ -22,7 +22,7 @@ fn the_outbox_sends_in_the_order_events_came() {
             message: message.into(),
             files: Vec::new(),
         };
-        push_outbox(&tx, &Call::Tell { told: event }, UnixTime::now()).unwrap();
+        push_outbox(&tx, &Call::Tell { told: event }).unwrap();
     }
     let mut sent = Vec::new();
     while let Some((seq, call)) = first_outbox(&tx).unwrap() {
@@ -124,12 +124,8 @@ fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
         Call::Tell { told: event }
     };
     let stale = crate::kept_messages::of_release(None, &event("stale"));
-    (tx.execute(
-        "INSERT INTO hub_outbox(call, queued_at) VALUES (?1, ?2)",
-        rusqlite::params![stale, UnixTime::now()],
-    ))
-    .unwrap();
-    push_outbox(&tx, &event("current"), UnixTime::now()).unwrap();
+    (tx.execute("INSERT INTO hub_outbox(call) VALUES (?1)", [stale])).unwrap();
+    push_outbox(&tx, &event("current")).unwrap();
 
     let Some((seq, Call::Tell { told })) = next_outbox(&tx).unwrap() else {
         panic!("the outbox sent nothing readable");

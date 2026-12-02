@@ -71,9 +71,7 @@ CREATE TABLE hub_move_fences (
 
 CREATE TABLE hub_takeovers (
     space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    taken_at INTEGER NOT NULL
-);
+    member_id TEXT NOT NULL REFERENCES hub_members(id));
 
 CREATE TABLE "hub_dark_lags" (
     space_id TEXT PRIMARY KEY,
@@ -125,9 +123,7 @@ CREATE TABLE "hub_membership" (
 
 CREATE TABLE "hub_outbox" (
     seq INTEGER PRIMARY KEY,
-    call TEXT NOT NULL CHECK (json_valid(call)),
-    queued_at INTEGER NOT NULL
-);
+    call TEXT NOT NULL CHECK (json_valid(call)));
 
 CREATE TABLE "hub_packages" (
     space_id TEXT PRIMARY KEY,
@@ -296,6 +292,14 @@ CREATE UNIQUE INDEX hub_numbers_reserved ON hub_numbers(member_id, reserved)
     WHERE reserved IS NOT NULL;
 
 CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
+
+CREATE INDEX hub_forward_nonces_expiry ON hub_forward_nonces(expires_at);
+
+CREATE INDEX hub_move_fences_settled ON hub_move_fences(settled_at);
+
+CREATE INDEX hub_presence_ended ON hub_presence(ended_at);
+
+CREATE INDEX hub_freed_alert_numbers_freed ON hub_freed_alert_numbers(freed_at);
 
 CREATE VIEW hub_held_numbers AS
     SELECT member_id, number, NULL AS space_id FROM hub_reserved_numbers
