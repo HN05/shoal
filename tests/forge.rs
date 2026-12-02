@@ -5179,7 +5179,7 @@ fn ci_run_actions_rerun_and_cancel_runs_of_the_workspace_branch() {
         "--space",
         &fixture.id("topic"),
     ]);
-    assert_eq!(rerun, json!({"url": url, "action": "rerun"}));
+    assert_eq!(rerun, json!({"url": url, "action": "rerun", "jobs": []}));
     assert_eq!(
         writes(&fixture),
         [json!([
