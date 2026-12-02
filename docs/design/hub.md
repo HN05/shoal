@@ -485,14 +485,22 @@ through only over HTTP/1.1.
 
 ## Starting on another machine
 
-`shoal start --machine` forwards its launch through the hub to the machine it
-names. That machine's daemon starts it as its own caller's. So the space's
-queue, admission, cleanup and leases are that machine's, and so are its mode
-and the kind of space the mode implies.
+A start that [placement](#placement) sends to another machine, whether
+`--machine`, a fact of the start or the policy sends it there, goes through
+the hub to that machine. That machine's daemon settles and starts it as its
+own caller's. So the space's queue, admission, cleanup and leases are that
+machine's, and so are its mode, the kind of space the mode implies, its
+labelled modes, git profiles, branch names and the workspaces it reopens.
 
-The caller's machine reads that machine's modes through the hub. It names the
-repository by its origin and sends the config the repository tracks. That
-machine reads the modes under that config where it lacks the repository.
+The caller's machine settles only what every machine reads alike: the
+spaces the start names and its repository, as
+[Settling a start](spaces.md#settling-a-start) says. It then forwards each
+later round of the dialogue to that machine, so the choices a terminal
+picks among are that machine's. The rounds name the repository by its
+origin and send the config the repository tracks. That machine reads the
+modes under that config where it lacks the repository, and registers the
+repository only once a step needs it, such as a picker of its branches or
+items, or a mode that starts in it.
 
 The caller's machine refuses a start whose agent the hub lists that machine
 without, before it carries anything there, since that machine would refuse
@@ -536,11 +544,15 @@ machine.
 
 ### Repositories and devices
 
-A start below another machine's space may go in a repository the starting
-machine has not registered. It then clones the URL of the origin, which the
-parent's machine reports to the hub beside the key repositories match by. It
-reads its modes under the config that repository tracks, which the parent's
-machine reads for it.
+A start may go in a repository only other machines register: one it names
+by name or origin, one the caller picks among the hub's, or the one of
+another machine's space it goes below, whose origin's URL that machine
+reports to the hub beside the key repositories match by. Placement then
+considers only the machines that register it, and refuses the start, naming
+the origin, while none of them is connected. A start that stays on the
+caller's machine below such a space clones the origin there, and one that
+names such a repository is refused there, naming `--machine` and
+`shoal repo add`.
 
 A device is on no machine. Its start, and its read of the modes it may start
 in, go to the machine its launch names. Without one, they go to the hub's
@@ -827,11 +839,35 @@ machines. Unpausing retires the copies that went there too.
 
 ## Placement
 
-A space starts on the caller's machine, or on the joined machine
-`shoal start --machine` names. A start that names none goes where the hub's
-placement policy puts it, unless it needs the caller's machine. A start that
-names the caller's machine needs it, so it starts there as any start that
-stays does.
+The daemon decides the machine a start goes to before it reads anything
+for the start that differs between machines. One decision takes the first
+rule that applies:
+
+1. `--machine` names the machine. A start that names the caller's machine
+   needs it.
+2. A start that needs the caller's machine stays there: one whose agent runs
+   in the caller, as below, and one with `--path` or a repository's setup.
+3. A start in an existing workspace, with `--in`, goes to that workspace's
+   machine.
+4. A start that reopens a workspace, by its branch or issue, goes to that
+   workspace's machine.
+5. A start held on spaces or queued agents goes to the machine they run on,
+   since a machine's queue waits only for its own spaces. It stacks there on
+   a done blocker's branch as on one machine.
+6. Otherwise the hub's placement policy chooses, among the machines that
+   register the start's repository, or any machine for a start without one.
+
+Only spaces in the caller's scope count for rules 3 to 5, so neither the
+start nor its refusal reveals where any other space runs. Two facts that
+point to different machines refuse the start, such as blockers on one
+machine and a workspace it reopens on another, or blockers on several. The
+refusal names each fact's machine and what brings them together: `--machine
+<name>`, or `shoal move <space> --machine <name>`. A start whose machine
+these rules fix on a machine that is not connected is refused, naming it.
+
+A copy and a fork are placed like any start: the launch carries the copy's
+files and the forked session to the machine it goes to, as
+[What a launch carries](#what-a-launch-carries) says.
 
 A start that some connected machine would start now goes there at once, and
 that machine's own [queue](queue.md) and admission decide when its agent
@@ -868,12 +904,6 @@ launch records apart from whether its agent runs in the caller:
 
 Those starts stay, and so does one whose agent a space's process runs, since
 `shoal attach` refuses that process.
-
-A machine's queue waits only for that machine's own spaces. So a start held
-on spaces of another machine goes there without asking the policy, as
-[Blockers](../reference/queue.md#blockers) says, and stacks there on a done
-blocker's branch as on one machine. Only spaces in the caller's scope count,
-so neither the start nor its refusal reveals where any other space runs.
 
 Placement is a policy in `shoal-schedule`, beside the queue's scheduler, under
 the same rule. It reads only a snapshot of the start and of each connected

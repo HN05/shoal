@@ -1,0 +1,253 @@
+//! The repository a start goes in, which its caller's machine settles
+//! before the machine the start goes to, as a value every machine reads
+//! alike: this machine's repository, or the origin of one only other
+//! machines register. `docs/design/spaces.md` (Settling a start) describes
+//! it.
+use crate::Spaces;
+use crate::daemon::Daemon;
+use anyhow::{Context as _, Result, anyhow};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::launches::Launch;
+use shoal_protocol::space_names::SpaceSelector;
+
+use super::decide::{self, Asks, Chosen, Found, Registered, Step};
+use super::elsewhere::carried_origin;
+use crate::launches::destination::Machine;
+use crate::launches::origins::named_elsewhere;
+use crate::scope::Caller;
+use shoal_core::launches::{self, fit};
+
+impl Spaces {
+    /// The repository the arguments name: this machine's, else one only
+    /// other machines register, else one to register.
+    pub(super) async fn start_named_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<Found>> {
+        let Some(named) = crate::launches::origins::named_repository(launch) else {
+            return Ok(None);
+        };
+        let found = self.named_repository(daemon, launch).await;
+        if let Ok(Some(Found::Repository(_))) = &found {
+            return found;
+        }
+        let listed = self.listed_elsewhere(daemon, caller).await;
+        match named_elsewhere(named, &listed).and_then(|listed| listed.url.clone()) {
+            Some(url) => Ok(Some(Found::Elsewhere(url))),
+            None => found,
+        }
+    }
+
+    /// The repository the start goes in: the one its arguments name, the
+    /// space it starts in, copies or goes below, or its directory, else one
+    /// the caller picks among the hub's, where the start needs one.
+    pub(super) async fn settle_start_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        (asks, starts): (Asks, shoal_protocol::launches::settling::Starts),
+        caller: &Caller,
+    ) -> Result<Step<Option<Chosen>>> {
+        let found = match self.start_named_repository(daemon, launch, caller).await? {
+            Some(found) => found,
+            None => self.unnamed_repository(daemon, launch, caller).await?,
+        };
+        let found = match decide::registration(found, asks)? {
+            Step::Settled(found) => found,
+            Step::Open(open) => return Ok(Step::Open(open)),
+        };
+        let creates = starts == shoal_protocol::launches::settling::Starts::Workspace;
+        let needs =
+            found.is_none() && (creates || self.needs_repository(daemon, launch, caller).await?);
+        if !needs {
+            return Ok(Step::Settled(found));
+        }
+        let stays = self.stays_on_caller(daemon, launch, caller).await?;
+        let options = self.repository_options(daemon, launch, caller).await?;
+        decide::repository(found, (needs, asks.picks, stays), options)
+    }
+
+    /// The repository of the space it starts in, copies or goes below, or
+    /// of its link or directory. A parent another machine runs in a
+    /// repository this machine has not registered gives its origin.
+    async fn unnamed_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Found> {
+        let found = self.settling_repository(daemon, launch, caller).await?;
+        if !matches!(found, Found::Repository(None))
+            || !self.inherits_unregistered(daemon, launch).await?
+        {
+            return Ok(found);
+        }
+        let Some(SpaceSelector::Id(parent)) = &launch.parent else {
+            return Ok(found);
+        };
+        // A parent outside the caller's scope is refused before its
+        // repository is read.
+        let mut named = launch.parent.clone();
+        (daemon.coordination())
+            .parent_below(daemon.coordination_daemon(), caller, &mut named)
+            .await?;
+        let url = daemon.hub().origin_url_elsewhere(parent).await?;
+        let url = url.with_context(|| {
+            format!("the machine of space {parent} reports no URL to clone its repository from")
+        })?;
+        Ok(Found::Elsewhere(url))
+    }
+
+    /// Whether a start that found no repository needs one: its arguments
+    /// do, or the mode it names, else its default mode, as this machine
+    /// defines it. A mode this machine does not define leaves it to the
+    /// machine the start goes to.
+    async fn needs_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<bool> {
+        if fit::requires_repository(launch)? {
+            return Ok(true);
+        }
+        if launch.setup.is_some() {
+            return Ok(false);
+        }
+        let mode = (launch.mode.clone()).unwrap_or_else(|| launches::default_mode(launch));
+        let modes = self.local_launch_modes(daemon, launch, caller).await?;
+        Ok(modes.get(mode.as_str()).is_some_and(|mode| mode.repository))
+    }
+
+    /// This machine's repositories and the other machines', or only those
+    /// of the machine the start names.
+    async fn repository_options(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<decide::RepositoryOptions> {
+        let mut here = Vec::new();
+        for repository in daemon.repositories().all().await? {
+            let url = crate::repository::remote_url_from_source(&repository.source).await;
+            let origin = url
+                .ok()
+                .flatten()
+                .map(|url| shoal_protocol::repository::url_key(&url));
+            here.push(Registered { repository, origin });
+        }
+        let listed = self.listed_elsewhere(daemon, caller).await;
+        let only = match self.named_destination(daemon, launch).await? {
+            Some(Machine::Elsewhere(machine)) => Some(machine.id),
+            _ => None,
+        };
+        Ok(decide::repository_options(here, listed, only.as_ref()))
+    }
+
+    /// The repository of a start that this machine settles the rest of. One
+    /// only other machines register is this machine's to clone where the
+    /// start goes below a space of it, else the user's to register here.
+    pub(super) async fn chosen_here(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        chosen: Option<Chosen>,
+        asks: Asks,
+        caller: &Caller,
+    ) -> Result<Step<Option<RepositoryId>>> {
+        let url = match chosen {
+            None => return Ok(Step::Settled(None)),
+            Some(Chosen::Here(id)) => return Ok(Step::Settled(Some(id))),
+            Some(Chosen::Elsewhere(url)) => url,
+        };
+        if self.inherits_unregistered(daemon, launch).await? {
+            self.take_parent_repository(daemon, launch, caller).await?;
+            let taken = launch.repository.as_deref().map(str::parse).transpose()?;
+            return Ok(Step::Settled(taken));
+        }
+        let refusal = anyhow!(
+            "repository {url} is registered only on other machines; start it on one of them with --machine <name>, or register it here with shoal repo add {url}"
+        );
+        let unregistered = Found::Unregistered {
+            source: url,
+            refusal,
+        };
+        Ok(match decide::registration(unregistered, asks)? {
+            Step::Open(open) => Step::Open(open),
+            Step::Settled(Some(Chosen::Here(id))) => Step::Settled(Some(id)),
+            Step::Settled(_) => Step::Settled(None),
+        })
+    }
+
+    /// The repository a launch another machine forwarded here goes in: the
+    /// one of the origin it carries, where this machine registered it,
+    /// which the launch then names for the steps that read it, else as
+    /// this machine finds it.
+    pub(super) async fn carried_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<Option<RepositoryId>> {
+        if let Some(origin) = carried_origin(launch) {
+            let repositories = daemon.repositories().all().await?;
+            let key = shoal_protocol::repository::url_key(origin);
+            let found = crate::repository::with_origin(&repositories, &key).await;
+            let found = found.map(|repository| repository.id.clone());
+            if let Some(id) = &found {
+                launch.repository = Some(id.to_string());
+            }
+            return Ok(found);
+        }
+        match self.settling_repository(daemon, launch, caller).await? {
+            Found::Repository(found) => Ok(found),
+            Found::Elsewhere(url) | Found::Unregistered { source: url, .. } => {
+                anyhow::bail!("this machine has not registered repository {url}")
+            }
+        }
+    }
+
+    /// [`Self::carried_repository`], registering the origin it carries where
+    /// this machine has none and the start needs it: it names no mode, as
+    /// its labels or a picker leave it, or a mode this machine defines with
+    /// a repository. The start's checks read the repository.
+    pub(super) async fn carried_here(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<Option<RepositoryId>> {
+        let found = self.carried_repository(daemon, launch, caller).await?;
+        if found.is_some() || carried_origin(launch).is_none() {
+            return Ok(found);
+        }
+        let needs = match &launch.mode {
+            None => true,
+            Some(mode) => {
+                let modes = self.launch_modes(daemon, launch, caller).await?;
+                modes.get(mode.as_str()).is_none_or(|mode| mode.repository)
+            }
+        };
+        match needs {
+            true => self.register_carried(daemon, launch).await.map(Some),
+            false => Ok(None),
+        }
+    }
+
+    /// Registers the origin a forwarded launch carries, as the launch would,
+    /// where a step needs the repository now, and names it in the launch.
+    pub(super) async fn register_carried(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+    ) -> Result<RepositoryId> {
+        let origin = carried_origin(launch).context("the launch carries no origin")?;
+        let repository = (daemon.repositories())
+            .register_repository(origin.to_owned().into(), None, None)
+            .await?;
+        launch.repository = Some(repository.id.to_string());
+        Ok(repository.id)
+    }
+}

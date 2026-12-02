@@ -15,6 +15,7 @@ use shoal_protocol::protocol::{ConfigMethod, LaunchMethod, Launched, Operation};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
+use super::origins::named_repository;
 use crate::{git::clone_base::CloneBase, model::Repository, scope::Caller};
 use shoal_core::launches;
 
@@ -115,7 +116,16 @@ impl Spaces {
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
-        let carried = match self.found_repository(daemon, &launch, caller).await? {
+        let elsewhere = self.origin_elsewhere(daemon, &launch, caller).await?;
+        let found = match elsewhere {
+            Some(_) => None,
+            None => self.found_repository(daemon, &launch, caller).await?,
+        };
+        let carried = match found {
+            None if elsewhere.is_some() => Carried {
+                origin: elsewhere,
+                ..Carried::default()
+            },
             Some(repository) => Carried {
                 origin: crate::repository::remote_url_from_source(&repository.source).await?,
                 tracked_config: Some(daemon.repositories().tracked_config(&repository).await?),
@@ -402,6 +412,17 @@ impl Spaces {
         machine: &Member,
         caller: &Caller,
     ) -> Result<Carried> {
+        // A repository only other machines have goes by its origin, which
+        // that machine reads the mode under. Only they have its commits, so
+        // the base goes as the launch names it.
+        if let Some(origin) = self.origin_elsewhere(daemon, launch, caller).await? {
+            (self.ensure_launches(daemon, launch, machine, Some(&origin))).await?;
+            unname_repository(launch);
+            return Ok(Carried {
+                origin: Some(origin),
+                ..Carried::default()
+            });
+        }
         if !self.launch_shape(daemon, launch, caller).await?.repository {
             self.ensure_launches(daemon, launch, machine, None).await?;
             return Ok(Carried::default());
@@ -522,15 +543,6 @@ impl Spaces {
         let repository = self.parent_repository(daemon, parent).await?;
         Ok(repository == launches::SpaceRepository::Unregistered)
     }
-}
-
-/// With `--repo` or as its positional argument.
-fn named_repository(launch: &Launch) -> Option<&str> {
-    let positional = match &launch.target {
-        Some(StartTarget::Repository(named)) => Some(named.as_str()),
-        _ => None,
-    };
-    launch.repository.as_deref().or(positional)
 }
 
 /// A URL then names the repository for another machine.

@@ -90,14 +90,20 @@ pub(crate) fn destination(facts: &Facts) -> Result<Destination> {
 fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
     let mut pointing = Vec::new();
     if let Some(machine) = &facts.named {
-        pointing.push((format!("--machine names {}", machine.described()), machine.clone()));
+        pointing.push((
+            format!("--machine names {}", machine.described()),
+            machine.clone(),
+        ));
     }
     if let Some(needs) = facts.needs_here {
         pointing.push((format!("{needs} needs this machine"), Machine::Here));
     }
     let located = |located: &Located, said: String| {
         let machine = &located.machine;
-        (format!("{said} runs on {}", machine.described()), machine.clone())
+        (
+            format!("{said} runs on {}", machine.described()),
+            machine.clone(),
+        )
     };
     let reached = |located: &&Located| located.reached;
     if let Some(workspace) = facts.in_workspace.as_ref().filter(reached) {

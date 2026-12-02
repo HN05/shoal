@@ -21,7 +21,7 @@ use shoal_protocol::{
 use shoal_schedule::placement::{Placement, snapshot::Weight};
 
 use super::{
-    directory::{give_origin, hub_machine, join, workspace},
+    directory::{give_origin, hub_machine, join, registered_with_origin, workspace},
     routing::{ready_at, scope_of},
     support::{
         fixture::{Base, home},
@@ -284,7 +284,8 @@ fn a_start_that_reopens_a_workspace_here_stays_whatever_mode_it_names() {
     assert!(!started.status.success(), "{}", printed(&started));
     let refusal = printed(&started).to_string();
     assert!(
-        refusal.contains("goes into a workspace of this machine"),
+        refusal.contains("it reopens runs on this machine")
+            && refusal.contains("runs on machine server"),
         "{refusal}"
     );
 }
@@ -433,4 +434,89 @@ fn without_an_answer_from_the_placer_balanced_places_the_start() {
     assert_eq!(weight, Ok(Weight::Heavy));
     let refused = runtime.block_on(answer_placement(&app, asked.number, Placement::default()));
     assert!(refused.is_err(), "{refused:?}");
+}
+
+/// The machine that registers `name` and has the agent, as the hub lists
+/// its repositories, once it lists one of that name with an origin.
+fn listed_elsewhere(machines: &Machines, name: &str) {
+    wait_for("the server's repository on the hub", || {
+        let listed = machines.hub.ok(&["repo", "ls"]);
+        (listed.as_array().unwrap().iter())
+            .any(|repository| {
+                repository["machine"] == "server"
+                    && repository["name"] == name
+                    && repository["url"].is_string()
+            })
+            .then_some(())
+    });
+}
+
+#[test]
+fn a_start_in_a_repository_only_another_machine_registers_goes_there() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
+    registered_with_origin(&machines.server, "lone");
+    listed_elsewhere(&machines, "lone");
+    // Placement reads the repositories of the server's capacity report:
+    // its clone and this one.
+    wait_for("the server's capacity with the repository", || {
+        let members = machines.hub.ok(&["hub", "ls"])["members"].clone();
+        let server = (members.as_array().unwrap().iter())
+            .find(|member| member["id"] == machines.server_id.as_str())
+            .cloned()?;
+        let repositories = server["capacity"]["repositories"].as_array()?;
+        (repositories.len() == 2).then_some(())
+    });
+    let args = [
+        "start", "--repo", "lone", "--branch", "there", "--agent", "pi",
+    ];
+    let started = machines
+        .hub
+        .run(&[&args[..], &["--json", "--", "work"]].concat());
+    assert!(started.status.success(), "{}", printed(&started));
+    created_on_server(&machines, "there");
+}
+
+/// A start of the hub's repository that names a branch and a task, which
+/// placement sends to the server.
+fn heavy_launch(machines: &Machines, branch: &str) -> Launch {
+    Launch {
+        task: vec!["work".into()],
+        ..terminal_launch(machines, branch, false)
+    }
+}
+
+/// The server's daemon stops, and the hub lists it disconnected.
+fn server_drops_out(machines: &Machines) {
+    machines.server.ok(&["daemon", "stop"]);
+    wait_for("the server's disconnection", || {
+        let members = machines.hub.ok(&["hub", "ls"])["members"].clone();
+        (members.as_array().unwrap().iter())
+            .any(|member| {
+                member["id"] == machines.server_id.as_str() && member["connected"] == false
+            })
+            .then_some(())
+    });
+}
+
+#[test]
+fn a_start_its_facts_fix_on_a_machine_that_dropped_out_is_refused() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
+    server_drops_out(&machines);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let fixed = Launch {
+        machine: Some(machines.server_id.clone()),
+        here: false,
+        ..heavy_launch(&machines, "fixed")
+    };
+    let refused = round_refusal(&runtime, &machines, fixed);
+    assert!(
+        refused.contains("machine server, which is not connected"),
+        "{refused}"
+    );
+}
+
+fn round_refusal(runtime: &tokio::runtime::Runtime, machines: &Machines, launch: Launch) -> String {
+    let app = app(machines);
+    let round = launches::settle(&app, launch, Dialogue::default());
+    format!("{:#}", runtime.block_on(round).unwrap_err())
 }

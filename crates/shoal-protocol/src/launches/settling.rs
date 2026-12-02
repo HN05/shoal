@@ -4,6 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
+    member_ids::MemberId,
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
@@ -53,6 +54,10 @@ pub struct Dialogue {
     /// agent is placed by.
     #[serde(default)]
     pub terminal: Terminal,
+    /// The machine the hub's placement chose as the start settled, which
+    /// settles its later rounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed: Option<MemberId>,
 }
 
 /// A branch a caller picked as a new workspace's source.
@@ -98,6 +103,9 @@ pub enum Settling {
     Open(OpenChoice),
     /// The launch leaves nothing open.
     Settled(Box<Settled>),
+    /// The hub's placement chose `machine`, which the caller names as its
+    /// dialogue's `placed` from the next round on.
+    Placed { machine: MemberId },
 }
 
 /// A settled start, with how its caller runs or attaches to its agent. The
@@ -112,6 +120,28 @@ pub struct Settled {
     pub agent: Option<Agent>,
     #[serde(default)]
     pub placing: Placing,
+    /// The other machine the start goes to, which settled it; none for the
+    /// caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<SettledMachine>,
+}
+
+/// The other machine a settled start goes to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettledMachine {
+    pub id: MemberId,
+    pub name: String,
+    /// The hub's placement chose it, rather than a fact of the start, so
+    /// another may take the start where it drops out before the launch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub placed: bool,
+}
+
+impl SettledMachine {
+    /// Name the machine in the `launch` its caller sends.
+    pub fn apply(&self, launch: &mut Launch) {
+        launch.machine = Some(self.id.to_string());
+    }
 }
 
 /// What the daemon leaves open for the caller to pick, with the options it
@@ -127,8 +157,13 @@ pub enum OpenChoice {
     /// that no registered repository is. Declining refuses the start with
     /// `refusal`.
     Registration { source: String, refusal: String },
-    /// The repository the start goes in, among the registered ones.
-    Repository { options: Vec<Repository> },
+    /// The repository the start goes in: among this machine's, then among
+    /// those only `elsewhere`, other machines of the hub, register.
+    Repository {
+        options: Vec<Repository>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        elsewhere: Vec<OriginOption>,
+    },
     /// The issue or PR the launch asks for without naming it, among the
     /// open ones, which carry `label` where its mode has one.
     Item {
@@ -181,6 +216,17 @@ pub struct ModeOption {
     pub repository: bool,
 }
 
+/// A repository that only other machines of the hub register, by its
+/// origin, which the machine the start goes to registers where it has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OriginOption {
+    /// The URL its origin is fetched from, which the answer names it by.
+    pub url: String,
+    pub name: String,
+    /// The names of the machines that register it.
+    pub machines: Vec<String>,
+}
+
 /// A branch a new workspace may start on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BranchOption {
@@ -203,6 +249,8 @@ pub enum Answer {
     Space(SpacePurpose, SpaceSelector),
     /// The repository registered or picked.
     Repository(RepositoryId),
+    /// The URL of the origin of a repository only other machines register.
+    Origin(String),
     /// The number of the issue or PR picked.
     Item(ItemKind, u64),
     Run(ItemRef),
@@ -231,7 +279,8 @@ impl Answer {
             Self::Space(SpacePurpose::Fork, space) => {
                 launch.fork_from = Some(SpaceChoice::Space(space))
             }
-            Self::Repository(id) => repository(launch, id),
+            Self::Repository(id) => repository(launch, id.to_string()),
+            Self::Origin(url) => repository(launch, url),
             Self::Item(ItemKind::Pr, number) => launch.pr = Some(named(number)),
             Self::Item(_, number) => launch.issue = Some(named(number)),
             Self::Run(run) => launch.ci = Some(ItemChoice::Named(ItemInput::Url(run))),
@@ -247,10 +296,10 @@ impl Answer {
 }
 
 /// A repository named positionally keeps its place, which refusals name.
-fn repository(launch: &mut Launch, id: RepositoryId) {
+fn repository(launch: &mut Launch, named: String) {
     match &mut launch.target {
-        Some(StartTarget::Repository(named)) => *named = id.to_string(),
-        _ => launch.repository = Some(id.to_string()),
+        Some(StartTarget::Repository(positional)) => *positional = named,
+        _ => launch.repository = Some(named),
     }
 }
 

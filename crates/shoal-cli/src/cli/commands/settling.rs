@@ -6,7 +6,10 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::placing::Terminal;
 use shoal_protocol::launches::{
     Launch,
-    settling::{Answer, Answers, Dialogue, OpenChoice, Settled, Settling, SpacePurpose, Starts},
+    settling::{
+        Answer, Answers, Dialogue, OpenChoice, OriginOption, Settled, Settling, SpacePurpose,
+        Starts,
+    },
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -51,6 +54,10 @@ pub(in crate::cli::commands) async fn settle(
         let open = match round.await? {
             Settling::Settled(settled) => return Ok(Outcome::Settled(settled)),
             Settling::Open(open) => open,
+            Settling::Placed { machine } => {
+                dialogue.placed = Some(machine);
+                continue;
+            }
         };
         match answer(ctx, open, launch).await? {
             Answered::Answer(answer) => answer.apply(launch, &mut dialogue),
@@ -71,9 +78,8 @@ async fn answer(ctx: &Context, open: OpenChoice, launch: &Launch) -> Result<Answ
             Answer::Space(purpose, picked_space(ctx, purpose, launch).await?)
         }
         OpenChoice::Registration { source, refusal } => registered(ctx, &source, refusal).await?,
-        OpenChoice::Repository { options } => {
-            let entries = ui::repository_choices(options).await;
-            Answer::Repository(ui::pick(ctx, "Repository> ", entries)?.into())
+        OpenChoice::Repository { options, elsewhere } => {
+            picked_repository(ctx, options, elsewhere).await?
         }
         OpenChoice::Item {
             kind,
@@ -121,6 +127,29 @@ async fn registered(ctx: &Context, source: &str, refusal: String) -> Result<Answ
         Some(repository) => Ok(Answer::Repository(repository.id)),
         None => bail!(refusal),
     }
+}
+
+/// This machine's repositories come first, then those only other machines
+/// register, each with the machines that do.
+async fn picked_repository(
+    ctx: &Context,
+    here: Vec<shoal_protocol::model::Repository>,
+    elsewhere: Vec<OriginOption>,
+) -> Result<Answer> {
+    let ids: Vec<String> = here
+        .iter()
+        .map(|repository| repository.id.to_string())
+        .collect();
+    let mut entries = ui::repository_choices(here).await;
+    entries.extend(elsewhere.into_iter().map(|origin| {
+        let label = format!("{}  on {}", origin.name, origin.machines.join(", "));
+        (origin.url, label)
+    }));
+    let picked = ui::pick(ctx, "Repository> ", entries)?;
+    Ok(match ids.contains(&picked) {
+        true => Answer::Repository(picked.into()),
+        false => Answer::Origin(picked),
+    })
 }
 
 fn picked_item(

@@ -7,10 +7,13 @@ use anyhow::{Result, bail};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::launches::{
     ItemChoice, LabelledMode, Launch, SeveralModes, SpaceChoice,
-    settling::{Dialogue, ModeOption, OpenChoice, PickedSource, SpacePurpose, Starts},
+    settling::{
+        Dialogue, ModeOption, OpenChoice, OriginOption, PickedSource, SpacePurpose, Starts,
+    },
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+use crate::launches::origins::Listed;
 use crate::{
     agent::Agent,
     config::modes::{ModeName, ModeShape, ModeShapes},
@@ -87,6 +90,9 @@ pub(super) fn names_repository(launch: &Launch) -> Result<bool> {
 #[derive(Debug)]
 pub(super) enum Found {
     Repository(Option<RepositoryId>),
+    /// One only other machines of the hub register, by the URL of its
+    /// origin.
+    Elsewhere(String),
     /// A checkout or URL it names that no registered repository is,
     /// refused with `refusal`.
     Unregistered {
@@ -95,11 +101,23 @@ pub(super) enum Found {
     },
 }
 
+/// The repository a start goes in, as its caller's machine settles it
+/// before the machine it goes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Chosen {
+    /// This machine's.
+    Here(RepositoryId),
+    /// One only other machines register, by the URL of its origin, which
+    /// the machine the start goes to registers where it has none.
+    Elsewhere(String),
+}
+
 /// A caller that registers repositories is asked whether to register an
 /// unregistered one.
-pub(super) fn registration(found: Found, asks: Asks) -> Result<Step<Option<RepositoryId>>> {
+pub(super) fn registration(found: Found, asks: Asks) -> Result<Step<Option<Chosen>>> {
     match found {
-        Found::Repository(found) => Ok(Step::Settled(found)),
+        Found::Repository(found) => Ok(Step::Settled(found.map(Chosen::Here))),
+        Found::Elsewhere(url) => Ok(Step::Settled(Some(Chosen::Elsewhere(url)))),
         Found::Unregistered { source, refusal } if asks.registers => {
             let refusal = format!("{refusal:#}");
             Ok(Step::Open(OpenChoice::Registration { source, refusal }))
@@ -108,46 +126,130 @@ pub(super) fn registration(found: Found, asks: Asks) -> Result<Step<Option<Repos
     }
 }
 
-/// Who settles the repository of a start that needs one and found none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Pickable {
-    /// The caller picks it.
-    Picks,
-    /// Nobody: the start is refused, naming the flag that names it.
-    Refused,
-    /// The machine the start goes to, as another machine's start or one
-    /// below another machine's space in a repository this machine has not
-    /// registered finds it there.
-    Elsewhere,
-}
-
-/// A start that goes to another machine, or below another machine's space
-/// in a repository this machine has not registered, leaves it there.
-pub(super) fn pickable(elsewhere: bool, asks: Asks) -> Pickable {
-    match (elsewhere, asks.picks) {
-        (true, _) => Pickable::Elsewhere,
-        (false, true) => Pickable::Picks,
-        (false, false) => Pickable::Refused,
-    }
+/// The repositories a caller picks among: this machine's, then the origins
+/// only other machines register.
+#[derive(Debug, Default)]
+pub(super) struct RepositoryOptions {
+    pub here: Vec<Repository>,
+    pub elsewhere: Vec<OriginOption>,
 }
 
 /// The repository of a start that `needs` one and found none, which the
-/// caller picks among `options` where it picks one.
+/// caller picks among `options` where it `picks`, the only one without
+/// asking. A start that `stays` on the caller's machine may be made in a
+/// checkout instead.
 pub(super) fn repository(
-    found: Option<RepositoryId>,
-    needs: bool,
-    pickable: Pickable,
-    options: Vec<Repository>,
-) -> Result<Step<Option<RepositoryId>>> {
+    found: Option<Chosen>,
+    (needs, picks, stays): (bool, bool, bool),
+    mut options: RepositoryOptions,
+) -> Result<Step<Option<Chosen>>> {
     if found.is_some() || !needs {
         return Ok(Step::Settled(found));
     }
-    match pickable {
-        Pickable::Picks => Ok(Step::Open(OpenChoice::Repository { options })),
-        Pickable::Refused => bail!(
+    match (options.here.len(), options.elsewhere.len(), picks) {
+        (1, 0, true) => return Ok(Step::Settled(Some(Chosen::Here(options.here.remove(0).id)))),
+        (0, 1, true) => {
+            return Ok(Step::Settled(Some(Chosen::Elsewhere(
+                options.elsewhere.remove(0).url,
+            ))));
+        }
+        (_, _, true) => {
+            return Ok(Step::Open(OpenChoice::Repository {
+                options: options.here,
+                elsewhere: options.elsewhere,
+            }));
+        }
+        _ => {}
+    }
+    match stays {
+        true => bail!(
             "no current registered repository; pass --repo <repository> or a forge URL, or run it in a registered checkout"
         ),
-        Pickable::Elsewhere => Ok(Step::Settled(None)),
+        false => bail!("name the repository with --repo <repository>"),
+    }
+}
+
+/// The repository a start that `needs` one goes in on the machine that
+/// settles the rest: the one it found, else the one it carries by its
+/// origin, which this machine registers as it launches the start. It never
+/// looks for one of its own.
+pub(super) fn needed_repository(
+    found: Option<RepositoryId>,
+    needs: bool,
+    carries_origin: bool,
+) -> Result<Option<RepositoryId>> {
+    anyhow::ensure!(
+        found.is_some() || !needs || carries_origin,
+        "name the repository with --repo <repository>"
+    );
+    Ok(found)
+}
+
+/// A repository this machine registers, with the key machines match its
+/// origin by, if it has one.
+pub(super) struct Registered {
+    pub repository: Repository,
+    pub origin: Option<String>,
+}
+
+/// The repositories a start may go in: all of this machine's, then each
+/// origin only other machines register, with their names. Where the start
+/// names a machine, `only` that machine's, those shared with the hub's
+/// machines included.
+pub(super) fn repository_options(
+    here: Vec<Registered>,
+    listed: Vec<Listed>,
+    only: Option<&shoal_ids::member_ids::MemberId>,
+) -> RepositoryOptions {
+    let goes =
+        |listed: &Listed| only.is_none_or(|only| listed.shared || &listed.machine_id == only);
+    let there: Vec<&Listed> = listed.iter().filter(|listed| goes(listed)).collect();
+    let keys = |listed: &Vec<&Listed>| -> Vec<String> {
+        (listed.iter())
+            .filter_map(|listed| listed.origin.clone())
+            .collect()
+    };
+    let there_keys = keys(&there);
+    let here: Vec<Registered> = (here.into_iter())
+        .filter(|registered| {
+            only.is_none()
+                || registered.repository.shared_url.is_some()
+                || (registered.origin.as_ref()).is_some_and(|origin| there_keys.contains(origin))
+        })
+        .collect();
+    let here_keys: Vec<&String> = here
+        .iter()
+        .filter_map(|registered| registered.origin.as_ref())
+        .collect();
+    let mut elsewhere: Vec<OriginOption> = Vec::new();
+    for listed in there {
+        let (Some(origin), Some(url)) = (&listed.origin, &listed.url) else {
+            continue;
+        };
+        if here_keys.contains(&origin) {
+            continue;
+        }
+        let same = |option: &&mut OriginOption| {
+            shoal_protocol::repository::url_key(&option.url) == *origin
+        };
+        match elsewhere.iter_mut().find(same) {
+            Some(option) if !option.machines.contains(&listed.machine) => {
+                option.machines.push(listed.machine.clone())
+            }
+            Some(_) => {}
+            None => elsewhere.push(OriginOption {
+                url: url.clone(),
+                name: listed.name.clone(),
+                machines: vec![listed.machine.clone()],
+            }),
+        }
+    }
+    RepositoryOptions {
+        here: here
+            .into_iter()
+            .map(|registered| registered.repository)
+            .collect(),
+        elsewhere,
     }
 }
 

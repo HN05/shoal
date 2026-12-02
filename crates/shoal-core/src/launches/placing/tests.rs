@@ -189,6 +189,18 @@ fn a_start_elsewhere_is_shown_here_when_asked() {
     assert_eq!(detached.attach, None);
 }
 
+/// The machine a caller's machine forwarded the start to places it as that
+/// caller would, for an agent on another machine.
+#[test]
+fn a_forwarded_start_is_placed_as_one_elsewhere() {
+    let launch = Launch {
+        forwarded: Some(shoal_protocol::launches::Carried::default()),
+        ..told(ModeName::DEFAULT, &["fix it"])
+    };
+    let shown = here("", &launch, true, false);
+    assert!(shown.elsewhere && shown.now);
+}
+
 /// A start its caller leaves to the daemon carries why no host would start
 /// its agent in the background; one the caller runs carries nothing.
 #[test]

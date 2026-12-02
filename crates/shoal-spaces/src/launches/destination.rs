@@ -4,8 +4,8 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::forge::items::reference::ItemInput;
+use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
@@ -29,6 +29,10 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Destination> {
         if launch.forwarded.is_some() || launch.pooled.is_some() {
+            return Ok(Destination::Fixed(Machine::Here));
+        }
+        // Without other machines, a start can only stay.
+        if launch.machine.is_none() && daemon.machines().other_machines().await.is_empty() {
             return Ok(Destination::Fixed(Machine::Here));
         }
         let facts = Facts {
@@ -57,8 +61,20 @@ impl Spaces {
         Ok(())
     }
 
+    /// Whether the start stays on the caller's machine whatever else it
+    /// names: it names that machine, or needs it.
+    pub(in crate::launches) async fn stays_on_caller(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<bool> {
+        let named = self.named_destination(daemon, launch).await?;
+        Ok(matches!(named, Some(Machine::Here)) || needs_here(launch, caller).is_some())
+    }
+
     /// The machine `--machine` names.
-    async fn named_destination(
+    pub(in crate::launches) async fn named_destination(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
@@ -103,7 +119,10 @@ impl Spaces {
             let Ok(selector) = SpaceSelector::parse(&named) else {
                 continue;
             };
-            if let Some(found) = self.space_located(daemon, &selector, &named, caller).await? {
+            if let Some(found) = self
+                .space_located(daemon, &selector, &named, caller)
+                .await?
+            {
                 located.push(found);
             }
         }
@@ -159,7 +178,8 @@ impl Spaces {
         let Some(origin) = self.launch_origin(daemon, launch, caller).await else {
             return Ok(None);
         };
-        let Some(view) = daemon.hub().hub_view(caller).await? else {
+        // A hub that cannot be asked lists no other machine's.
+        let Ok(Some(view)) = daemon.hub().hub_view(caller).await else {
             return Ok(None);
         };
         let issue = issue.map(|issue| match issue {
@@ -178,8 +198,11 @@ impl Spaces {
         }))
     }
 
-    /// The one this machine opens, where its modes start the launch in a
-    /// workspace. A launch this machine refuses reopens none here.
+    /// The one this machine opens, unless its modes start the launch as a
+    /// chat. A mode only another machine defines still reopens the
+    /// workspace with its branch here. This machine's refusal of the
+    /// workspace refuses the start, as it would one that stays. A launch in
+    /// a repository this machine has not registered reopens none here.
     async fn reopened_here(
         &self,
         daemon: &dyn Daemon,
@@ -188,18 +211,24 @@ impl Spaces {
     ) -> Result<Option<Located>> {
         let mut here = Launch {
             machine: None,
+            target: launches::decided_target(launch)?,
             ..launch.clone()
         };
-        if self.select_launch_spaces(daemon, &mut here).await.is_err()
-            || self.settle_launch_run(daemon, &mut here, caller).await.is_err()
+        if self
+            .origin_elsewhere(daemon, &here, caller)
+            .await?
+            .is_some()
+            || self.inherits_unregistered(daemon, &here).await?
         {
             return Ok(None);
         }
+        self.select_launch_spaces(daemon, &mut here).await?;
+        self.settle_launch_run(daemon, &mut here, caller).await?;
         let shape = self.checked_shape(daemon, &here, caller).await;
-        if !matches!(shape, Ok(Some(shape)) if shape.kind == SpaceKind::Workspace) {
+        if matches!(shape, Ok(Some(shape)) if shape.kind != SpaceKind::Workspace) {
             return Ok(None);
         }
-        let Ok(Some(workspace)) = self.opened_workspace(daemon, &here, caller).await else {
+        let Some(workspace) = self.opened_workspace(daemon, &here, caller).await? else {
             return Ok(None);
         };
         let reached = (daemon.coordination())
@@ -220,6 +249,9 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Option<String> {
+        if let Ok(Some(url)) = self.origin_elsewhere(daemon, launch, caller).await {
+            return Some(shoal_protocol::repository::url_key(&url));
+        }
         let found = self.found_repository(daemon, launch, caller).await.ok()??;
         let url = crate::repository::remote_url_from_source(&found.source).await;
         Some(shoal_protocol::repository::url_key(&url.ok()??))
@@ -239,7 +271,8 @@ fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u6
     let on_branch = branch.is_some_and(|branch| {
         (worktree.branch.as_ref()).is_some_and(|listed| listed.as_str() == branch)
     });
-    let works = issue.is_some_and(|issue| (space.issues.iter()).any(|item| item.number().get() == issue));
+    let works =
+        issue.is_some_and(|issue| (space.issues.iter()).any(|item| item.number().get() == issue));
     on_branch || works
 }
 

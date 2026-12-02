@@ -10,15 +10,18 @@ use shoal_protocol::hub::placement::Decision;
 use shoal_protocol::launches::{Launch, settling::Settled};
 use shoal_protocol::protocol::{Launched, Started};
 
-/// Carry out the start the daemon `settled`: show its agent through the
-/// other machine it runs on, or send it and run or attach to its agent as
-/// the daemon placed it.
+/// Carry out the start the daemon `settled`, on the machine that settled
+/// it: show its agent through the other machine it runs on, or send it and
+/// run or attach to its agent as the daemon placed it.
 pub(in crate::cli::commands) async fn place_settled<C: super::Starts>(
     ctx: &CommandContext<C>,
     mut launch: Launch,
     settled: Settled,
     options: &super::StartOptions,
 ) -> Result<i32> {
+    if let Some(machine) = &settled.machine {
+        machine.apply(&mut launch);
+    }
     let placing = &settled.placing;
     if placing.elsewhere {
         return super::shown::start(ctx, launch).await;

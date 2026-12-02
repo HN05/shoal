@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::support::{
     fixture::{Base, home},
-    git,
+    git, git_with_identity,
     home::Home,
     install_test_script, printed, shoal_binary,
     wait::wait_for,
@@ -113,6 +113,26 @@ pub(super) fn give_origin(machine: &Base) -> String {
     git(&machine.repo, &["remote", "add", "origin", &origin]);
     git(&machine.repo, &["push", "-q", "-u", "origin", "HEAD:main"]);
     git(&machine.repo, &["remote", "set-head", "origin", "main"]);
+    origin
+}
+
+/// A repository of `machine`'s named `name`, with an origin of its own,
+/// which it registers with that origin, so the hub lists it. Returns the
+/// origin's URL.
+pub(super) fn registered_with_origin(machine: &Base, name: &str) -> String {
+    let root = machine.root.path();
+    git(root, &["init", "-q", "-b", "main", name]);
+    let repo = root.join(name);
+    git_with_identity(&repo, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let bare = format!("{name}.git");
+    git(root, &["init", "-q", "--bare", "-b", "main", &bare]);
+    let origin = format!(
+        "file://{}",
+        fs::canonicalize(root.join(&bare)).unwrap().display()
+    );
+    git(&repo, &["remote", "add", "origin", &origin]);
+    git(&repo, &["push", "-q", "-u", "origin", "HEAD:main"]);
+    machine.ok(&["repo", "add", repo.to_str().unwrap()]);
     origin
 }
 

@@ -337,8 +337,11 @@ first:
 - the workspace a bare `--in` or `--copy` names, or the space whose session
   `--fork` forks, where the directory the start was made in gives none;
 - a repository the launch names that none registered is, to register;
-- the repository, the issue, PR or CI run the launch asks for without naming
-  it, or the mode;
+- the repository, among this machine's and then the origins only other
+  machines of the hub register, each with its machine, or only those of the
+  machine `--machine` names;
+- the issue, PR or CI run the launch asks for without naming it, or the
+  mode;
 - what a new workspace starts from, and the name of a creation's new branch;
 - the agent, where no default names one;
 - the stopped agent of the workspace the start goes into, which the caller
@@ -347,18 +350,34 @@ first:
 The steps run in one order. What the arguments refuse comes first, a
 repository they name included. The spaces the start copies, starts in or
 forks from come next, since its repository and settings otherwise follow from
-them. What those settings refuse or leave open comes last, the mode before the
-choices it decides, such as a new workspace's source. A picker thus never asks
-for what would be refused whatever it picks. A refusal that depends on the
-pick, such as a copy in a mode the copied workspace's repository defines as a
-chat, follows it.
+them. The start's repository follows, as a value every machine reads alike:
+the one its arguments, those spaces, its parent or its directory give, else
+one the caller picks. A start needs one unless its arguments need none and
+the mode it names, or its default mode, starts without one. The machine the
+start goes to comes next, by the rules of [Placement](hub.md#placement).
+What its settings refuse or leave open comes last, the mode before the
+choices it decides, such as a new workspace's source. A picker thus never
+asks for what would be refused whatever it picks. A refusal that depends on
+the pick, such as a copy in a mode the copied workspace's repository defines
+as a chat, follows it.
+
+The caller's machine runs the steps up to the machine the start goes to.
+Where that is another machine, it forwards every later step there through
+the hub, with the repository by its origin, so that machine settles the
+start as if it had been started there. That machine never looks for a
+repository of its own. A start the policy places answers its round with the
+machine it chose, which the caller names in its later rounds, so the start
+settles on one machine throughout. The settled start names the machine that
+settled it, which the launch the caller sends then names.
 
 The caller says what it answers: nothing without a terminal, prompts on a
 terminal without a picker, and every choice on one with a picker. Where it
 answers nothing, the daemon takes the default, or refuses where there is none,
-naming the flag that gives it. An agent that no default here names stays
-unnamed instead, since the machine the hub places the start on may have one.
-Only the user's own terminal registers a repository.
+naming the flag that gives it, such as `--repo <repository>`. A start whose
+caller's machine runs it may name the repository by its directory too. An
+agent that no default here names stays unnamed instead, since the machine
+the hub places the start on may have one. Only the user's own terminal
+registers a repository.
 
 The CLI puts each answer back into the launch, which leaves unnamed the mode
 and agent the user did not pick. The machine the start goes to thus resolves

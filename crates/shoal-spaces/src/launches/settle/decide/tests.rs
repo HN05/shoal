@@ -108,25 +108,175 @@ fn an_unregistered_repository_is_offered_only_to_a_caller_that_registers() {
     assert_eq!(error.to_string(), "no repository ../app");
 }
 
+fn registered(id: &str, origin: Option<&str>) -> Registered {
+    Registered {
+        repository: crate::model::Repository {
+            id: id.into(),
+            path: format!("/work/{id}").into(),
+            source: format!("/work/{id}"),
+            last_used: 0,
+            name: None,
+            workspaces_dir: "/tmp/shoal/repo".into(),
+            contribution: false,
+            shared_url: None,
+        },
+        origin: origin.map(shoal_protocol::repository::url_key),
+    }
+}
+
+fn listed(machine: &str, url: &str) -> Listed {
+    Listed {
+        machine: machine.to_owned(),
+        machine_id: machine.into(),
+        origin: Some(shoal_protocol::repository::url_key(url)),
+        url: Some(url.to_owned()),
+        name: url
+            .rsplit('/')
+            .next()
+            .unwrap_or(url)
+            .trim_end_matches(".git")
+            .to_owned(),
+        shared: false,
+    }
+}
+
+const APP: &str = "https://forge.test/team/app.git";
+const LIB: &str = "https://forge.test/team/lib.git";
+
+fn options(here: usize, elsewhere: usize) -> RepositoryOptions {
+    let here = (0..here).map(|n| registered(&format!("r{n}"), None).repository);
+    let elsewhere = (0..elsewhere).map(|n| OriginOption {
+        url: format!("https://forge.test/team/r{n}.git"),
+        name: format!("r{n}"),
+        machines: vec!["desk".to_owned()],
+    });
+    RepositoryOptions {
+        here: here.collect(),
+        elsewhere: elsewhere.collect(),
+    }
+}
+
 /// A start that needs a repository and has none asks for one where its
-/// caller picks, is refused naming the flag where it does not, and leaves
-/// it to the machine it goes to.
+/// caller picks, and is refused naming the flag where it does not.
 #[test]
-fn a_missing_repository_is_picked_refused_or_left_elsewhere() {
-    let missing = |pickable| repository(None, true, pickable, Vec::new());
-    let picked = open(missing(Pickable::Picks).unwrap());
+fn a_missing_repository_is_picked_or_refused() {
+    let missing = |picks, stays| repository(None, (true, picks, stays), options(2, 1));
+    let picked = open(missing(true, false).unwrap());
     assert!(
-        matches!(picked, OpenChoice::Repository { .. }),
+        matches!(&picked, OpenChoice::Repository { options, elsewhere } if options.len() == 2 && elsewhere.len() == 1),
         "{picked:?}"
     );
-    let refused = missing(Pickable::Refused).unwrap_err();
-    assert!(refused.to_string().contains("--repo"), "{refused}");
-    assert!(matches!(
-        missing(Pickable::Elsewhere).unwrap(),
-        Step::Settled(None)
-    ));
-    let unneeded = repository(None, false, Pickable::Refused, Vec::new()).unwrap();
+    let refused = format!("{:#}", missing(false, false).unwrap_err());
+    assert!(
+        refused.contains("name the repository with --repo <repository>")
+            && !refused.contains("checkout"),
+        "{refused}"
+    );
+    // Only a start that stays here could be made in a checkout here.
+    let here = format!("{:#}", missing(false, true).unwrap_err());
+    assert!(here.contains("run it in a registered checkout"), "{here}");
+}
+
+#[test]
+fn a_start_takes_its_only_repository_without_asking() {
+    let here = repository(None, (true, true, false), options(1, 0)).unwrap();
+    assert!(
+        matches!(here, Step::Settled(Some(Chosen::Here(_)))),
+        "{here:?}"
+    );
+    let elsewhere = repository(None, (true, true, false), options(0, 1)).unwrap();
+    assert!(
+        matches!(&elsewhere, Step::Settled(Some(Chosen::Elsewhere(url))) if url.ends_with("r0.git")),
+        "{elsewhere:?}"
+    );
+    // A caller without a terminal names it, whatever there is.
+    assert!(repository(None, (true, false, false), options(1, 0)).is_err());
+}
+
+#[test]
+fn a_start_that_found_or_needs_no_repository_settles_it() {
+    let found = Some(Chosen::Elsewhere(APP.to_owned()));
+    let kept = repository(found.clone(), (true, false, false), options(0, 0)).unwrap();
+    assert!(matches!(kept, Step::Settled(ref kept) if *kept == found));
+    let unneeded = repository(None, (false, false, false), options(0, 0)).unwrap();
     assert!(matches!(unneeded, Step::Settled(None)));
+}
+
+/// The machine that settles the rest never looks for a repository of its
+/// own: it takes the one the start found, or the origin it carries.
+#[test]
+fn the_machine_that_settles_the_rest_takes_the_repository_it_is_given() {
+    let id: RepositoryId = "r1".into();
+    assert_eq!(
+        needed_repository(Some(id.clone()), true, false).unwrap(),
+        Some(id)
+    );
+    assert_eq!(needed_repository(None, true, true).unwrap(), None);
+    assert_eq!(needed_repository(None, false, false).unwrap(), None);
+    let refused = needed_repository(None, true, false).unwrap_err();
+    assert!(
+        refused.to_string().contains("--repo <repository>"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_repository_only_another_machine_registers_is_found_by_its_origin() {
+    let found = registration(Found::Elsewhere(APP.to_owned()), asks_nothing()).unwrap();
+    assert!(matches!(found, Step::Settled(Some(Chosen::Elsewhere(url))) if url == APP));
+}
+
+fn asks_nothing() -> Asks {
+    Asks {
+        picks: false,
+        prompts: false,
+        registers: false,
+    }
+}
+
+/// The hub's repositories: this machine's first, then each origin only
+/// other machines have, with the machines that have it.
+#[test]
+fn a_picker_offers_the_hub_s_repositories() {
+    let here = vec![registered("app", Some(APP))];
+    let listed = vec![
+        listed("desk", APP),
+        listed("desk", LIB),
+        listed("laptop", LIB),
+    ];
+    let offered = repository_options(here, listed, None);
+    let here: Vec<_> = offered
+        .here
+        .iter()
+        .map(|repository| repository.id.to_string())
+        .collect();
+    assert_eq!(here, ["app"]);
+    let elsewhere: Vec<_> = (offered.elsewhere.iter())
+        .map(|option| (option.url.as_str(), option.machines.join(",")))
+        .collect();
+    assert_eq!(elsewhere, [(LIB, "desk,laptop".to_owned())]);
+}
+
+/// `--machine` narrows the picker to that machine's repositories and those
+/// shared with every machine.
+#[test]
+fn a_start_on_a_named_machine_offers_that_machine_s_repositories() {
+    let mut shared = registered("shared", None);
+    shared.repository.shared_url = Some("https://forge.test/team/shared.git".to_owned());
+    let here = vec![
+        registered("app", Some(APP)),
+        registered("own", Some(LIB)),
+        shared,
+    ];
+    let listed = vec![listed("desk", APP), listed("laptop", LIB)];
+    let offered = repository_options(here, listed, Some(&"desk".into()));
+    let here: Vec<_> = offered
+        .here
+        .iter()
+        .map(|repository| repository.id.to_string())
+        .collect();
+    assert_eq!(here, ["app", "shared"]);
+    assert!(offered.elsewhere.is_empty(), "{:?}", offered.elsewhere);
 }
 
 #[test]
@@ -331,20 +481,6 @@ fn only_a_stopped_agent_asks_whether_to_resume_or_replace_it() {
     assert!(!asks_about_stopped(&stopped, false));
     let other: anyhow::Error = Refusal::new(Reason::NotFound, "gone").into();
     assert!(!asks_about_stopped(&other, true));
-}
-
-/// Another machine settles the repository of a start that goes there or
-/// below its space, whatever the caller answers here.
-#[test]
-fn a_start_that_goes_elsewhere_leaves_its_repository_there() {
-    let asks = |picks| Asks {
-        picks,
-        prompts: picks,
-        registers: false,
-    };
-    assert_eq!(pickable(true, asks(true)), Pickable::Elsewhere);
-    assert_eq!(pickable(false, asks(true)), Pickable::Picks);
-    assert_eq!(pickable(false, asks(false)), Pickable::Refused);
 }
 
 #[test]

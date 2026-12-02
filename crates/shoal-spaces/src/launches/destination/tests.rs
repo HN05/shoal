@@ -47,20 +47,19 @@ fn a_copy_a_fork_and_blockers_need_no_machine_of_their_own() {
 fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {
     serde_json::from_value(serde_json::json!({
         "machine": "desk",
-        "space": {
-            "id": "s9",
-            "number": 9,
-            "name": "work",
-            "kind": "workspace",
-            "branch": branch,
-            "repository": RepositoryOrigin {
-                origin: Some(origin.to_owned()),
-                url: None,
-                name: "app".to_owned(),
-            },
-            "status": "idle",
-            "issues": issues,
+        "reported_at": 0,
+        "id": "s9",
+        "number": 9,
+        "name": "work",
+        "kind": "workspace",
+        "branch": branch,
+        "repository": RepositoryOrigin {
+            origin: Some(origin.to_owned()),
+            url: None,
+            name: "app".to_owned(),
         },
+        "status": "inactive",
+        "issues": issues,
     }))
     .expect("listed")
 }

@@ -62,6 +62,13 @@ fn a_repository_answer_replaces_the_one_named_positionally() {
     assert_eq!(picked.repository, Some(id.to_string()));
 }
 
+#[test]
+fn a_repository_only_other_machines_have_is_named_by_its_origin() {
+    let url = "https://forge.test/team/app.git";
+    let (picked, _) = answered(Answer::Origin(url.into()));
+    assert_eq!(picked.repository.as_deref(), Some(url));
+}
+
 /// A picked space fills the flag that left it open.
 #[test]
 fn a_picked_space_fills_its_flag() {

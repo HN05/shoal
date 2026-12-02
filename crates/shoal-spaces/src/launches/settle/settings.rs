@@ -67,9 +67,9 @@ impl Spaces {
         if let StartTarget::Settled(target) = decided {
             return Ok(target);
         }
-        let repository = (round.repositories.iter())
-            .find(|repository| Some(&repository.id) == settling.found)
-            .cloned();
+        let repositories = daemon.repositories().all().await?;
+        let repository =
+            (repositories.into_iter()).find(|repository| Some(&repository.id) == settling.found);
         let workspaces = match &launch.branch {
             Some(_) => self.launch_workspaces(daemon, round.caller).await?,
             None => Vec::new(),

@@ -62,7 +62,7 @@ pub fn placing(settings: &Effective, calling: Calling, start: Start) -> Result<P
         user: starts_in_its_terminal && terminal.attended,
         leaves: leaves(terminal, starts_in_its_terminal),
     };
-    if start.launch.machine.is_some() && shown_elsewhere(settings, &caller, start) {
+    if runs_elsewhere(start.launch) && shown_elsewhere(settings, &caller, start) {
         return Ok(Placing {
             elsewhere: true,
             now: true,
@@ -107,7 +107,7 @@ struct Caller<'a> {
 
 /// `None` leaves the agent's start to the daemon.
 fn attach(settings: &Effective, caller: &Caller, start: Start) -> Option<Attach> {
-    if start.launch.machine.is_some() {
+    if runs_elsewhere(start.launch) {
         return None;
     }
     if caller.leaves {
@@ -139,6 +139,12 @@ fn opens_beside(settings: &Effective, terminal: &Terminal) -> bool {
     }
     let host = crate::terminal::hosts::current_for(settings, &terminal.hosts, terminal.shows);
     host.places().is_some()
+}
+
+/// Whether the agent runs on another machine than its caller's: one the
+/// launch names, or the one its caller's machine forwarded it to.
+fn runs_elsewhere(launch: &Launch) -> bool {
+    launch.machine.is_some() || launch.forwarded.is_some()
 }
 
 /// Whether a start on another machine attaches this terminal to its agent

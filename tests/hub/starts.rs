@@ -6,7 +6,7 @@ use std::{fs, os::unix::fs::PermissionsExt as _, path::Path, process::Stdio};
 use serde_json::Value;
 
 use super::{
-    directory::{give_origin, hub_machine, join, workspace},
+    directory::{give_origin, hub_machine, join, registered_with_origin, workspace},
     routing::{ready_at, scope_of},
     support::{
         self as support,
@@ -600,7 +600,18 @@ fn a_start_below_another_machine_s_space_clones_its_repository_where_it_starts()
     let notes = machines.laptop.repo.to_str().unwrap().to_owned();
     let there = workspace_of(&machines.laptop, &notes, "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
-    let args = ["start", "--parent", &there, "--branch", "child"];
+    // It names the hub, which then clones the repository; placement would
+    // send it to the laptop, which has it.
+    let hub = hub_machine(&machines.hub);
+    let args = [
+        "start",
+        "--machine",
+        &hub,
+        "--parent",
+        &there,
+        "--branch",
+        "child",
+    ];
     let started = (machines.hub).run(&[&args[..], &["--agent", "pi", "--json"]].concat());
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_hub(&machines, "child", "workspace");
@@ -622,8 +633,17 @@ fn a_first_start_below_another_machine_s_space_takes_a_mode_its_repository_defin
     give_origin(&machines.laptop);
     let there = workspace_of(&machines.laptop, notes.to_str().unwrap(), "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
+    let hub = hub_machine(&machines.hub);
     let args = [
-        "start", "--parent", &there, "--mode", "custom", "--branch", "child",
+        "start",
+        "--machine",
+        &hub,
+        "--parent",
+        &there,
+        "--mode",
+        "custom",
+        "--branch",
+        "child",
     ];
     let started = (machines.hub).run(&[&args[..], &["--agent", "pi", "--json"]].concat());
     assert!(started.status.success(), "{}", printed(&started));
@@ -643,8 +663,17 @@ fn a_first_chat_below_another_machine_s_space_takes_an_agent_its_repository_defi
     give_origin(&machines.laptop);
     let there = workspace_of(&machines.laptop, notes.to_str().unwrap(), "there");
     ready_at(&machines.hub, &there, &machines.laptop_id);
+    let hub = hub_machine(&machines.hub);
     let args = [
-        "start", "--parent", &there, "--mode", "chat", "--name", "talk",
+        "start",
+        "--machine",
+        &hub,
+        "--parent",
+        &there,
+        "--mode",
+        "chat",
+        "--name",
+        "talk",
     ];
     let rest = ["--agent", "tracked", "--json"];
     let started = (machines.hub).run(&[&args[..], &rest[..]].concat());
@@ -809,7 +838,8 @@ fn a_start_on_a_terminal_below_another_machine_s_space_picks_its_agent() {
     let agents = "[agents.quick]\ncommand = ['true']\n[agents.other]\ncommand = ['true']\n";
     let machines = machines_with((agents, &[]), "");
     let there = laptop_space(&machines, None);
-    let args = ["--parent", &there, "--branch", "child"];
+    let hub = hub_machine(&machines.hub);
+    let args = ["--machine", &hub, "--parent", &there, "--branch", "child"];
     let (started, transcript, rows) = start_on_terminal(&machines, &args, "quick");
     assert!(
         started.status.success(),
@@ -865,4 +895,47 @@ fn a_start_below_another_machine_s_space_with_arguments_its_mode_refuses_clones_
     assert!(!started.status.success(), "{}", printed(&started));
     let repositories = registered_here(&machines.hub);
     assert_eq!(repositories.len(), 1, "{repositories:?}");
+}
+
+/// Once the hub lists `count` of the laptop's repositories with origins.
+fn laptop_repositories_listed(machines: &Machines, count: usize) {
+    wait_for("the laptop's repositories on the hub", || {
+        let listed = machines.hub.ok(&["repo", "ls"]);
+        let elsewhere = (listed.as_array().unwrap().iter())
+            .filter(|repository| repository["machine"] == "laptop" && repository["url"].is_string())
+            .count();
+        (elsewhere == count).then_some(())
+    });
+}
+
+#[test]
+fn a_start_on_another_machine_outside_a_checkout_offers_that_machine_s_repositories() {
+    let machines = machines();
+    let first = registered_with_origin(&machines.laptop, "first");
+    registered_with_origin(&machines.laptop, "extra");
+    laptop_repositories_listed(&machines, 2);
+    let args = [
+        "--machine",
+        "laptop",
+        "--branch",
+        "picked",
+        "--agent",
+        "pi",
+        "--",
+        "work",
+    ];
+    let (started, transcript, rows) = start_on_terminal(&machines, &args, &first);
+    assert!(
+        started.status.success(),
+        "{}\n{transcript}",
+        printed(&started)
+    );
+    // The picker offered the laptop's repositories, and none only the hub
+    // has.
+    let listed = fs::read_to_string(&rows).unwrap_or_default();
+    assert!(
+        listed.contains("first") && listed.contains("extra") && !listed.contains(&machines.origin),
+        "{listed}"
+    );
+    on_laptop(&machines, "picked", "workspace");
 }

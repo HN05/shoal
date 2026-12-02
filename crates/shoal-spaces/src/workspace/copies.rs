@@ -295,6 +295,15 @@ impl Spaces {
         })
     }
 
+    /// The HEAD a copy of `request` starts from, read without checking its
+    /// files, which a copy on another machine settles there from.
+    pub async fn copy_head(&self, daemon: &dyn Daemon, request: &CopySource) -> Result<CommitId> {
+        let source = self
+            .copy_source(daemon, request, FilesCheck::AtCreation)
+            .await?;
+        Ok(source.head)
+    }
+
     /// Reads it as [`Self::copy_source`] does.
     pub async fn copied_repository(&self, request: &CopySource) -> Result<RepositoryId> {
         match self.workspace(&request.workspace).await {

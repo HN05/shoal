@@ -124,7 +124,8 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
-        self.route_to_destination(daemon, &mut launch, caller).await?;
+        self.route_to_destination(daemon, &mut launch, caller)
+            .await?;
         self.launch_modes(daemon, &launch, caller).await
     }
 
@@ -161,7 +162,7 @@ impl Spaces {
 
     /// From the settings of the target
     /// [`launches::shape::settings_target`] finds.
-    async fn local_launch_modes(
+    pub(super) async fn local_launch_modes(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,

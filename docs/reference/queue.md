@@ -471,10 +471,11 @@ A start that waits in the hub's [pool](hub.md#the-pool) is blocked by
 command adds or removes it.
 
 On a machine joined to a hub, a start held on spaces of another machine
-starts on that machine, as `--machine` would send it. A start that cannot go
-there, such as one that reopens a workspace of the caller's machine, or whose
-blocking spaces run on several machines, is refused, naming the machine each
-runs on.
+starts on that machine, as `--machine` would send it, and stacks there on a
+done blocker's branch. A start that cannot go there, such as one that
+reopens a workspace of the caller's machine, or whose blocking spaces run on
+several machines, is refused, naming the machine each runs on and the
+`--machine` or `shoal move` that brings them together.
 
 ## List the queue
 

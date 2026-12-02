@@ -174,6 +174,14 @@ async fn a_start_without_a_terminal_takes_the_defaults() {
 async fn an_issue_number_without_a_repository_asks_for_one() {
     let (temp, manager) = manager().await;
     let repo = offline_machine(&manager, &temp).await;
+    // With one repository, a terminal takes it without asking.
+    let other = repository(temp.path(), "other");
+    let other = other.to_str().unwrap().into();
+    manager
+        .repositories
+        .register(other, None, None)
+        .await
+        .unwrap();
     let mut start = Start {
         manager: &manager,
         launch: Launch {
@@ -183,7 +191,7 @@ async fn an_issue_number_without_a_repository_asks_for_one() {
         },
         dialogue: terminal(Starts::Agent),
     };
-    let OpenChoice::Repository { options } = start.opened().await else {
+    let OpenChoice::Repository { options, .. } = start.opened().await else {
         panic!("no repository asked");
     };
     assert!(

@@ -177,7 +177,7 @@ impl Spaces {
 
     /// Made on the machine `this`, of what the start names whatever machine
     /// it goes to. None where it starts here whatever the policy.
-    async fn placement_request(
+    pub(in crate::launches) async fn placement_request(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
@@ -188,7 +188,7 @@ impl Spaces {
         let (repository, origin) = match self.placed_repository(daemon, launch, caller).await? {
             PlacedIn::Here => return Ok(None),
             PlacedIn::Outside => (None, None),
-            PlacedIn::Repository { id, origin } => (Some(id), Some(origin)),
+            PlacedIn::Repository { id, origin } => (id, Some(origin)),
         };
         let agent = self.agent_start(daemon, launch, caller, repository.as_ref());
         Ok(Some(Request {
@@ -225,15 +225,20 @@ impl Spaces {
         })
     }
 
-    /// The repository it finds here, which machines match by its origin.
-    /// One without an origin matches none, so the start goes as one
-    /// without a repository.
+    /// The repository it finds here, which machines match by its origin,
+    /// else the one only other machines register that it names. One
+    /// without an origin matches none, so the start goes as one without a
+    /// repository.
     async fn placed_repository(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<PlacedIn> {
+        if let Some(url) = self.origin_elsewhere(daemon, launch, caller).await? {
+            let origin = shoal_protocol::repository::url_key(&url);
+            return Ok(PlacedIn::Repository { id: None, origin });
+        }
         let found = self.found_repository(daemon, launch, caller).await?;
         let url = match &found {
             Some(repository) => {
@@ -243,7 +248,7 @@ impl Spaces {
         };
         Ok(match (found, url) {
             (Some(repository), Some(url)) => PlacedIn::Repository {
-                id: repository.id,
+                id: Some(repository.id),
                 origin: shoal_protocol::repository::url_key(&url),
             },
             _ => without_repository(launch)?,
@@ -282,8 +287,12 @@ enum PlacedIn {
     Here,
     /// None, for the modes that start without one.
     Outside,
-    /// The registered repository `id`, which machines match by `origin`.
-    Repository { id: RepositoryId, origin: String },
+    /// The repository machines match by `origin`, which this machine
+    /// registers as `id`, if it does.
+    Repository {
+        id: Option<RepositoryId>,
+        origin: String,
+    },
 }
 
 /// Where a start that brings no repository with an origin goes: here where

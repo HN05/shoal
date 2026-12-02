@@ -428,6 +428,10 @@ clear it.
 A launch that blocks another becomes its workspace once it opens one. Removed
 work clears, since nothing is left to wait for.
 
+A machine's queue waits only for its own spaces, so a start held on spaces of
+another machine goes to that machine by the rules of
+[Placement](hub.md#placement), which refuse blockers on several machines.
+
 A start that waits in the hub's [pool](hub.md#the-pool) waits behind a
 `placement` blocker, which holds its preparation as any blocker does. It
 clears once a machine claims the start: on its holder, the claim lets the

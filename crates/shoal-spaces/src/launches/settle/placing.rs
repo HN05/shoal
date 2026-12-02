@@ -12,9 +12,10 @@ use crate::{
 };
 use shoal_core::launches::placing::{Calling, Start, leaves, placing};
 
-/// Placed from the launch as its caller sent it, which names the machine
-/// it asked for rather than one its blockers route it to. An agent the
-/// caller runs must be installed on the caller's search path.
+/// Placed from the launch as its caller sent it. An agent the caller runs
+/// must be installed on the caller's search path. A launch another machine
+/// forwarded here starts its agent here in the background, whatever that
+/// machine's caller can run.
 pub(super) fn settled_placing(
     settings: &Effective,
     (mode, agent): (&ModeName, Option<&Agent>),
@@ -29,7 +30,8 @@ pub(super) fn settled_placing(
     };
     let terminal = &round.dialogue.terminal;
     let starts_in_its_terminal = round.caller.starts_in_its_terminal();
-    let background_refused = (leaves(terminal, starts_in_its_terminal))
+    let forwarded = round.given.forwarded.is_some();
+    let background_refused = (leaves(terminal, starts_in_its_terminal) && !forwarded)
         .then(|| background_refused(settings, round.given))
         .flatten();
     let calling = Calling {

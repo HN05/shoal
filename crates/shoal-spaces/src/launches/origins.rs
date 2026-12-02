@@ -1,0 +1,111 @@
+//! The repositories a start may go in that only other machines of the hub
+//! register, which the start names by the URL of their origin. The machine
+//! the start goes to registers one it lacks as it launches the start. See
+//! `docs/design/hub.md` (Starting on another machine).
+use crate::Spaces;
+use crate::daemon::Daemon;
+use anyhow::Result;
+use shoal_ids::member_ids::MemberId;
+use shoal_protocol::launches::{Launch, StartTarget};
+use shoal_protocol::repository::{is_remote_url, url_key};
+
+use crate::scope::Caller;
+
+/// A repository another machine registers, as the hub lists it.
+#[derive(Debug, Clone)]
+pub(super) struct Listed {
+    pub machine: String,
+    pub machine_id: MemberId,
+    /// The key machines match its origin by.
+    pub origin: Option<String>,
+    /// The URL its origin is fetched from.
+    pub url: Option<String>,
+    pub name: String,
+    pub shared: bool,
+}
+
+impl Spaces {
+    /// The repositories the other machines register that `caller` sees, as
+    /// `shoal repo ls` lists them; none while the hub cannot be asked.
+    pub(super) async fn listed_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+    ) -> Vec<Listed> {
+        let coordination = daemon.coordination();
+        let visible =
+            coordination.visible_repositories_elsewhere(daemon.coordination_daemon(), caller);
+        let Ok(Some(view)) = visible.await else {
+            return Vec::new();
+        };
+        let directory = &view.directory;
+        (directory.repositories.iter())
+            .filter(|listed| listed.machine != view.machine)
+            .filter_map(|listed| {
+                let machine = directory.machine(&listed.machine)?;
+                let repository = &listed.repository.repository;
+                Some(Listed {
+                    machine: machine.name.clone(),
+                    machine_id: machine.id.clone(),
+                    origin: repository.origin.as_deref().map(url_key),
+                    url: repository.url.clone(),
+                    name: repository.name.clone(),
+                    shared: listed.repository.shared,
+                })
+            })
+            .collect()
+    }
+
+    /// The URL of the origin of the repository the launch names, where
+    /// this machine has not registered it: the one of the other machine's
+    /// repository it names by name or origin, else the URL it names.
+    pub(super) async fn origin_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<String>> {
+        let Some(named) = named_repository(launch) else {
+            return Ok(None);
+        };
+        let repositories = daemon.repositories().all().await?;
+        let directory = launch.directory.as_deref();
+        let registered = match crate::repository::named_in(named.to_owned(), directory) {
+            Ok(selector) => crate::repository::select(&repositories, selector)
+                .await
+                .is_ok(),
+            Err(_) => false,
+        };
+        if registered {
+            return Ok(None);
+        }
+        let listed = self.listed_elsewhere(daemon, caller).await;
+        if let Some(listed) = named_elsewhere(named, &listed) {
+            return Ok(listed.url.clone());
+        }
+        let url = is_remote_url(named) || named.contains("://");
+        Ok(url.then(|| named.to_owned()))
+    }
+}
+
+/// With `--repo` or as its positional argument.
+pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
+    let positional = match &launch.target {
+        Some(StartTarget::Repository(named)) => Some(named.as_str()),
+        _ => None,
+    };
+    launch.repository.as_deref().or(positional)
+}
+
+/// The one among `listed`, other machines' repositories, that `named`
+/// names by its name or its origin's URL.
+pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Option<&'a Listed> {
+    let key = url_key(named);
+    (listed.iter()).find(|listed| {
+        listed.url.is_some()
+            && (listed.name == named || listed.origin.as_deref() == Some(key.as_str()))
+    })
+}
+
+#[cfg(test)]
+mod tests;
