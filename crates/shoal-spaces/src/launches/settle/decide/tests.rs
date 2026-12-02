@@ -459,3 +459,22 @@ fn a_start_runs_under_the_settings_its_mode_and_workspace_decide() {
     let branch = decided(false, false, None);
     assert!(matches!(branch, StartTarget::OfBranch), "{branch:?}");
 }
+
+/// The workspace a start was made in is the visible one its directory is
+/// in, else the caller's own; a worktree the caller's scope does not reach
+/// gives none.
+#[test]
+fn the_workspace_made_in_is_one_the_caller_sees() {
+    let own: SpaceId = "own".into();
+    let other: SpaceId = "other".into();
+    let worktrees = [
+        (own.clone(), PathBuf::from("/work/own")),
+        (other.clone(), PathBuf::from("/work/other")),
+    ];
+    let other_root = Some(Path::new("/work/other"));
+    assert_eq!(made_in(&worktrees, other_root, &own), Some(other));
+    let only_own = &worktrees[..1];
+    assert_eq!(made_in(only_own, other_root, &own), Some(own.clone()));
+    assert_eq!(made_in(only_own, None, &own), Some(own));
+    assert_eq!(made_in(only_own, None, &"root".into()), None);
+}

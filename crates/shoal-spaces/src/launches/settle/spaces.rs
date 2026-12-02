@@ -30,7 +30,7 @@ impl Spaces {
             if *given != Some(SpaceChoice::Current) {
                 continue;
             }
-            let made_in = self.made_in(launch, caller).await?;
+            let made_in = self.made_in(daemon, launch, caller).await?;
             let space = match decide::made_in_space(made_in, purpose, picks)? {
                 Step::Settled(space) => space,
                 Step::Open(open) => return Ok(Step::Open(open)),
@@ -44,17 +44,30 @@ impl Spaces {
         self.settle_fork(daemon, launch, picks, caller).await
     }
 
-    /// The workspace a start was made in, which a bare flag names: the one
-    /// its directory is in, else a scoped caller's own, as a command's
-    /// target falls back.
-    async fn made_in(&self, launch: &Launch, caller: &Caller) -> Result<Option<SpaceId>> {
-        if let Some(workspace) = self.launch_directory_workspace(launch).await? {
-            return Ok(Some(workspace));
-        }
-        let workspaces = self.list_workspaces().await?;
-        Ok((workspaces.into_iter())
-            .find(|workspace| workspace.id == caller.space_id)
-            .map(|workspace| workspace.id))
+    /// The workspace a start was made in, which a bare flag names, among
+    /// those the caller's scope reaches.
+    async fn made_in(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<SpaceId>> {
+        let visible = (daemon.coordination())
+            .visible_spaces(daemon.coordination_daemon(), caller)
+            .await?;
+        let worktrees: Vec<_> = (visible.into_iter())
+            .filter_map(|space| space.into_workspace().ok())
+            .map(|workspace| (workspace.id.clone(), workspace.path.clone()))
+            .collect();
+        let root = match &launch.directory {
+            Some(directory) => crate::repository::worktree_root(directory).await?,
+            None => None,
+        };
+        Ok(decide::made_in(
+            &worktrees,
+            root.as_deref(),
+            &caller.space_id,
+        ))
     }
 
     /// A copy goes into the copied workspace's repository unless the launch
@@ -110,7 +123,7 @@ impl Spaces {
                 keeps_parent,
             } => (space, keeps_parent),
             ForkSource::MadeIn { keeps_parent } => {
-                let made_in = self.made_in(launch, caller).await?;
+                let made_in = self.made_in(daemon, launch, caller).await?;
                 match decide::made_in_space(made_in, SpacePurpose::Fork, picks)? {
                     Step::Settled(space) => (space, keeps_parent),
                     Step::Open(open) => return Ok(Step::Open(open)),

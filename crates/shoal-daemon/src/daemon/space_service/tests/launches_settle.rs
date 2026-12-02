@@ -775,3 +775,32 @@ async fn a_named_repositorys_missing_mode_is_refused_before_the_copy_picker() {
     let refusal = start.refusal().await;
     assert!(refusal.contains("no mode missing"), "{refusal}");
 }
+
+/// A scoped caller whose directory is another workspace's worktree, which
+/// its scope does not reach, copies its own workspace.
+#[tokio::test]
+async fn a_scoped_bare_copy_skips_a_worktree_outside_its_scope() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let create = |name: &str| {
+        manager.create_workspace(&repo.id, name.into(), Some("main".into()), None, None)
+    };
+    let own = create("own").await.unwrap();
+    let other = create("other").await.unwrap();
+    let launch = Launch {
+        copy: Some(SpaceChoice::Current),
+        mode: Some(ModeName::DEFAULT),
+        target: None,
+        ..in_repository(&repo, temp.path())
+    };
+    let launch = Launch {
+        directory: Some(other.path.clone()),
+        ..launch
+    };
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&own.id));
+    let settled = (manager.spaces)
+        .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
+        .await
+        .unwrap();
+    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
+}

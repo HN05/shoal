@@ -1,6 +1,8 @@
 //! The decisions of each step that settles a start, over what the step
 //! read: the value it settles, what it leaves open for the caller to pick,
 //! or the refusal.
+use std::path::{Path, PathBuf};
+
 use anyhow::{Result, bail};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::launches::{
@@ -189,6 +191,18 @@ impl Picked {
         };
         anyhow::anyhow!("name the repository whose {noun} to pick from")
     }
+}
+
+/// The workspace a start was made in, among the `worktrees` its caller's
+/// scope reaches: the one whose worktree is its directory's `root`, else
+/// the caller's `own`, as a command's target falls back.
+pub(super) fn made_in(
+    worktrees: &[(SpaceId, PathBuf)],
+    root: Option<&Path>,
+    own: &SpaceId,
+) -> Option<SpaceId> {
+    let at_root = root.and_then(|root| worktrees.iter().find(|(_, path)| path == root));
+    (at_root.or_else(|| worktrees.iter().find(|(id, _)| id == own))).map(|(id, _)| id.clone())
 }
 
 /// The space a bare flag for `purpose` names: the one the start was
