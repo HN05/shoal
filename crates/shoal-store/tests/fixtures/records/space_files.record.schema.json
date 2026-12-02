@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "FileSource": {
+      "enum": [
+        "message",
+        "added",
+        "result",
+        "alert",
+        "thread",
+        "handoff"
+      ],
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "bytes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "name": {
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/FileSource"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "space",
+    "source",
+    "name",
+    "bytes",
+    "created_at"
+  ],
+  "title": "StoredSpaceFile",
+  "type": "object"
+}

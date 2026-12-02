@@ -15,6 +15,7 @@ mod ports;
 pub mod records;
 mod rows;
 pub mod schema;
+pub mod space_files;
 pub mod spaces;
 mod sql;
 mod store;

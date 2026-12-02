@@ -601,23 +601,6 @@ CREATE TABLE "container_projects" (
     error TEXT
 );
 
-CREATE TABLE "space_files" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    space TEXT NOT NULL,
-    parent_id TEXT NOT NULL,
-    repository_id TEXT,
-    source TEXT NOT NULL,
-    name TEXT NOT NULL,
-    path TEXT NOT NULL UNIQUE,
-    bytes INTEGER NOT NULL,
-    created_at INTEGER NOT NULL,
-    attached_by TEXT CHECK (json_valid(attached_by)),
-    title TEXT,
-    root_dir TEXT,
-    session TEXT CHECK (json_valid(session))
-);
-
 CREATE TABLE demo_starts (
     launch_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -651,6 +634,18 @@ CREATE TABLE "space_review" (
 CREATE TABLE "workspace_renames" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK(kind IN ('rename','create','pull_head')),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_files" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    parent_id TEXT NOT NULL,
+    repository_id TEXT,
+    root_dir TEXT,
+    path TEXT NOT NULL UNIQUE,
+    attached_by TEXT CHECK (json_valid(attached_by)),
+    session TEXT CHECK (json_valid(session)),
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
@@ -750,8 +745,6 @@ CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 
 CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
-CREATE INDEX space_files_space ON space_files(space_id, id);
-
 CREATE UNIQUE INDEX demo_start_claims ON demo_starts(workspace_id, name)
     WHERE state = 'placing';
 
@@ -762,6 +755,12 @@ CREATE INDEX space_operations_ages ON space_operations(created_at);
 CREATE INDEX removed_spaces_expiry ON removed_spaces(expires_at);
 
 CREATE INDEX removed_space_files_expiry ON removed_space_files(expires_at);
+
+CREATE INDEX space_files_space ON space_files(space_id, id);
+
+CREATE INDEX space_files_home ON space_files(repository_id, root_dir);
+
+CREATE INDEX space_files_parent ON space_files(parent_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -1006,24 +1005,6 @@ WHEN (OLD.outcome IS NOT NEW.outcome OR OLD.cause IS NOT NEW.cause
             'outcome', NEW.outcome));
 END;
 
-CREATE TRIGGER file_added AFTER INSERT ON space_files BEGIN
-    SELECT journal_append('file_added', NEW.space_id,
-        json_object('id', NEW.id, 'space_id', NEW.space_id, 'space', NEW.space,
-            'repository_id', NEW.repository_id, 'source', NEW.source, 'name', NEW.name,
-            'title', NEW.title, 'path', NEW.path, 'bytes', NEW.bytes,
-            'created_at', NEW.created_at, 'attached_by', json(NEW.attached_by),
-            'session', json(NEW.session)));
-END;
-
-CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
-    SELECT journal_append('file_removed', OLD.space_id,
-        json_object('id', OLD.id, 'space_id', OLD.space_id, 'space', OLD.space,
-            'repository_id', OLD.repository_id, 'source', OLD.source, 'name', OLD.name,
-            'title', OLD.title, 'path', OLD.path, 'bytes', OLD.bytes,
-            'created_at', OLD.created_at, 'attached_by', json(OLD.attached_by),
-            'session', json(OLD.session)));
-END;
-
 CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
     SELECT journal_append('review_ready', NEW.space_id,
         json_object('kind', NEW.kind, 'url', NEW.url));
@@ -1037,4 +1018,20 @@ END;
 CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
     SELECT journal_append('review_cleared', OLD.space_id,
         json_object('kind', OLD.kind, 'url', OLD.url));
+END;
+
+CREATE TRIGGER file_added AFTER INSERT ON space_files BEGIN
+    SELECT journal_append('file_added', NEW.space_id,
+        json_object('id', NEW.id, 'space_id', NEW.space_id,
+            'repository_id', NEW.repository_id, 'path', NEW.path,
+            'attached_by', json(NEW.attached_by), 'session', json(NEW.session),
+            'record', json(NEW.record)));
+END;
+
+CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
+    SELECT journal_append('file_removed', OLD.space_id,
+        json_object('id', OLD.id, 'space_id', OLD.space_id,
+            'repository_id', OLD.repository_id, 'path', OLD.path,
+            'attached_by', json(OLD.attached_by), 'session', json(OLD.session),
+            'record', json(OLD.record)));
 END;

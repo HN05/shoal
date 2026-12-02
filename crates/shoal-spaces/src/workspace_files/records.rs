@@ -12,8 +12,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{
     AttachedFile, AttachedTo, Attacher, FileSource, HomeKey, KeptCopy, Space, layout::Copy,
 };
+use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::{files::SentFile, model::SpaceKind};
 use shoal_store::records::Json;
+use shoal_store::space_files::{SpaceFileRecord, StoredSpaceFile};
 
 mod stored;
 
@@ -31,46 +33,65 @@ shoal_store::stored_record! {
     samples = tests::session_copies();
 }
 
-const COLUMNS: &str = "id,space,source,name,title,path,bytes,created_at,attached_by,
-    (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id),
+const COLUMNS: &str = "id,record,path,attached_by,
+    (SELECT expires_at FROM removed_space_files r WHERE r.space_id=space_files.space_id)
+        AS expires_at,
     space_id IN (SELECT id FROM spaces WHERE id NOT IN (SELECT id FROM workspaces))
-        OR space_id IN (SELECT space_id FROM removed_space_files WHERE chat),
+        OR space_id IN (SELECT space_id FROM removed_space_files WHERE chat) AS chat,
     space_id,session";
 
 const GONE: &str = "space_id NOT IN (SELECT id FROM spaces)";
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttachedFile> {
-    let kind = SpaceKind::of(!row.get::<_, bool>(10)?);
+    let kind = SpaceKind::of(!row.get::<_, bool>("chat")?);
+    let StoredSpaceFile {
+        space,
+        source,
+        name,
+        title,
+        bytes,
+        created_at,
+    } = stored(row)?;
     Ok(AttachedFile {
-        id: row.get(0)?,
+        id: row.get("id")?,
         space: AttachedTo {
-            id: row.get(11)?,
-            name: row.get(1)?,
+            id: row.get("space_id")?,
+            name: space,
             kind,
         },
-        source: row.get(2)?,
-        name: row.get(3)?,
-        title: row.get(4)?,
+        source,
+        name,
+        title,
         copy: KeptCopy::Here {
-            path: PathBuf::from(row.get::<_, String>(5)?),
+            path: PathBuf::from(row.get::<_, String>("path")?),
         },
-        bytes: row.get::<_, i64>(6)?.try_into().unwrap_or_default(),
-        created_at: row.get(7)?,
-        attached_by: row.get::<_, Json<AttacherRecord>>(8)?.into_inner().into(),
-        expires_at: row.get(9)?,
-        session: (row.get::<_, Option<Json<SessionCopyRecord>>>(12)?)
+        bytes,
+        created_at,
+        attached_by: row
+            .get::<_, Json<AttacherRecord>>("attached_by")?
+            .into_inner()
+            .into(),
+        expires_at: row.get("expires_at")?,
+        session: (row.get::<_, Option<Json<SessionCopyRecord>>>("session")?)
             .map(|session| session.into_inner().into()),
     })
 }
 
+fn stored(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredSpaceFile> {
+    Ok(row.get::<_, Json<SpaceFileRecord>>("record")?.into_inner())
+}
+
+/// What a query selects to read a file's space with [`space`].
+const SPACE_COLUMNS: &str = "space_id,record,repository_id,parent_id,root_dir";
+
 fn space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Space> {
     Ok(Space {
-        id: row.get(0)?,
-        name: row.get(1)?,
-        repository_id: row.get(2)?,
-        parent_id: row.get::<_, SpaceId>(3)?.unless_root(),
+        id: row.get("space_id")?,
+        name: stored(row)?.space.to_string(),
+        repository_id: row.get("repository_id")?,
+        parent_id: row.get::<_, SpaceId>("parent_id")?.unless_root(),
         root_dir: row
-            .get::<_, Option<String>>(4)?
+            .get::<_, Option<String>>("root_dir")?
             .map(std::path::PathBuf::from),
     })
 }
@@ -85,37 +106,168 @@ pub fn record(
     attacher: &Attacher,
     copies: &[Copy],
 ) -> Result<()> {
-    let attacher = Json::<AttacherRecord>::new(attacher.clone().into());
+    let Some(home) = home(tx, space_id)? else {
+        return Ok(());
+    };
+    let attached = Attached {
+        space_id,
+        home: &home,
+        source,
+        attacher: Json::new(attacher.clone().into()),
+        created_at: crate::time::UnixTime::now(),
+    };
     for copy in copies {
-        let name = copy
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let session =
-            (copy.session.clone()).map(|session| Json::<SessionCopyRecord>::new(session.into()));
-        tx.execute(
-            "INSERT INTO space_files
-                (space_id,space,parent_id,repository_id,root_dir,source,name,title,path,bytes,
-                    created_at,attached_by,session)
-                SELECT spaces.id,spaces.name,
-                    (SELECT parent_id FROM space_parents WHERE space_id=?1),
-                    spaces.repository_id,spaces.root_dir,?2,?3,?4,?5,?6,unixepoch(),?7,?8
-                FROM spaces WHERE spaces.id=?1
-                ON CONFLICT(path) DO UPDATE SET title=COALESCE(excluded.title,title)",
-            params![
-                space_id,
-                source,
-                name,
-                copy.title,
-                copy.path.to_string_lossy(),
-                i64::try_from(copy.bytes)?,
-                attacher,
-                session
-            ],
-        )?;
+        match by_path(tx, &copy.path.to_string_lossy())? {
+            Some((id, recorded)) => retitle(tx, id, recorded, copy.title.as_deref())?,
+            None => insert(tx, &attached, copy)?,
+        }
     }
     Ok(())
+}
+
+/// What the copies one attachment records share.
+struct Attached<'a> {
+    space_id: &'a SpaceId,
+    home: &'a Home,
+    source: FileSource,
+    attacher: Json<AttacherRecord>,
+    created_at: crate::time::UnixTime,
+}
+
+fn insert(tx: &Write<'_>, attached: &Attached<'_>, copy: &Copy) -> Result<()> {
+    let name = copy
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let record = StoredSpaceFile {
+        space: attached.home.name.clone(),
+        source: attached.source,
+        name,
+        title: copy.title.clone(),
+        bytes: copy.bytes,
+        created_at: attached.created_at,
+    };
+    let session =
+        (copy.session.clone()).map(|session| Json::<SessionCopyRecord>::new(session.into()));
+    tx.execute(
+        "INSERT INTO space_files
+            (space_id,parent_id,repository_id,root_dir,path,attached_by,session,record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![
+            attached.space_id,
+            attached.home.parent_id,
+            attached.home.repository_id,
+            attached.home.root_dir,
+            copy.path.to_string_lossy(),
+            attached.attacher,
+            session,
+            Json::<SpaceFileRecord>::new(record)
+        ],
+    )?;
+    Ok(())
+}
+
+/// Where the space `id` keeps the files it attaches, and under what name
+/// and parent; none for a space that is gone.
+struct Home {
+    name: SpaceName,
+    parent_id: SpaceId,
+    repository_id: Option<RepositoryId>,
+    root_dir: Option<String>,
+}
+
+fn home(db: &Connection, id: &SpaceId) -> Result<Option<Home>> {
+    Ok(db
+        .query_row(
+            "SELECT spaces.name,spaces.repository_id,spaces.root_dir,
+                (SELECT parent_id FROM space_parents WHERE space_id=?1) AS parent_id
+                FROM spaces WHERE spaces.id=?1",
+            [id],
+            |row| {
+                Ok(Home {
+                    name: row.get("name")?,
+                    parent_id: row.get("parent_id")?,
+                    repository_id: row.get("repository_id")?,
+                    root_dir: row.get("root_dir")?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// The record of the copy at `path`, by its ID.
+fn by_path(db: &Connection, path: &str) -> Result<Option<(i64, StoredSpaceFile)>> {
+    Ok(db
+        .query_row(
+            "SELECT id,record FROM space_files WHERE path=?1",
+            [path],
+            |row| Ok((row.get("id")?, stored(row)?)),
+        )
+        .optional()?)
+}
+
+/// Give the file `id` the new `title`, when there is one.
+fn retitle(
+    tx: &Write<'_>,
+    id: i64,
+    mut recorded: StoredSpaceFile,
+    title: Option<&str>,
+) -> Result<()> {
+    let Some(title) = title else {
+        return Ok(());
+    };
+    recorded.title = Some(title.to_owned());
+    rewrite(tx, id, &recorded)
+}
+
+fn rewrite(tx: &Write<'_>, id: i64, recorded: &StoredSpaceFile) -> Result<()> {
+    tx.execute(
+        "UPDATE space_files SET record=?2 WHERE id=?1",
+        params![id, Json::<SpaceFileRecord>::new(recorded.clone())],
+    )?;
+    Ok(())
+}
+
+/// Give the files of the space `id` its name `name`.
+fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) -> Result<()> {
+    let recorded: Vec<(i64, StoredSpaceFile)> = tx
+        .prepare("SELECT id,record FROM space_files WHERE space_id=?1")?
+        .query_map([id], |row| Ok((row.get("id")?, stored(row)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (file, mut record) in recorded {
+        if record.space != *name {
+            record.space = name.clone();
+            rewrite(tx, file, &record)?;
+        }
+    }
+    Ok(())
+}
+
+/// The name of the space `id`, none for one that is gone.
+fn space_name(db: &Connection, id: &SpaceId) -> Result<Option<SpaceName>> {
+    Ok(db
+        .query_row("SELECT name FROM spaces WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+/// Each space without a repository whose files are kept, with its name and
+/// the directory it ran in, by ID.
+pub(crate) fn outside_homes(db: &Connection) -> Result<Vec<(SpaceId, SpaceName, Option<PathBuf>)>> {
+    let spaces: Vec<Space> = db
+        .prepare(&format!(
+            "SELECT {SPACE_COLUMNS} FROM space_files WHERE repository_id IS NULL"
+        ))?
+        .query_map([], space)?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut homes: Vec<_> = (spaces.into_iter())
+        .map(|space| (space.id, space.name.into(), space.root_dir))
+        .collect();
+    homes.sort();
+    homes.dedup();
+    Ok(homes)
 }
 
 /// Returns the copies' records in their order.
@@ -221,7 +373,7 @@ pub(super) fn gone_space(db: &Connection, id: &SpaceId) -> Result<Option<Space>>
     Ok(db
         .query_row(
             &format!(
-                "SELECT space_id,space,repository_id,parent_id,root_dir FROM space_files
+                "SELECT {SPACE_COLUMNS} FROM space_files
                     WHERE space_id=?1 AND {GONE}
                     ORDER BY id DESC LIMIT 1"
             ),
@@ -235,7 +387,7 @@ pub(super) fn gone_space(db: &Connection, id: &SpaceId) -> Result<Option<Space>>
 pub(super) fn kept(db: &Connection) -> Result<Vec<Space>> {
     Ok(db
         .prepare(&format!(
-            "SELECT space_id,space,repository_id,parent_id,root_dir FROM space_files
+            "SELECT {SPACE_COLUMNS} FROM space_files
                 WHERE {GONE} GROUP BY space_id ORDER BY MIN(id)"
         ))?
         .query_map([], space)?
@@ -305,11 +457,9 @@ pub fn keep_removed(
     space_id: &SpaceId,
     expires_at: crate::time::UnixTime,
 ) -> Result<()> {
-    tx.execute(
-        "UPDATE space_files SET space=(SELECT name FROM spaces WHERE id=?1)
-            WHERE space_id=?1",
-        [space_id],
-    )?;
+    if let Some(name) = space_name(tx, space_id)? {
+        rename(tx, space_id, &name)?;
+    }
     reparent(tx, space_id)?;
     tx.execute(
         "INSERT OR REPLACE INTO removed_space_files(space_id,chat,expires_at)
@@ -333,9 +483,11 @@ pub(super) fn forget_expired(db: &Write<'_>) -> Result<()> {
 /// Under the space's name and parent now, in the transaction that records
 /// the restore.
 pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    if let Some(name) = space_name(tx, id)? {
+        rename(tx, id, &name)?;
+    }
     tx.execute(
-        "UPDATE space_files SET space=(SELECT name FROM spaces WHERE id=?1),
-            parent_id=(SELECT parent_id FROM space_parents WHERE space_id=?1)
+        "UPDATE space_files SET parent_id=(SELECT parent_id FROM space_parents WHERE space_id=?1)
             WHERE space_id=?1",
         [id],
     )?;

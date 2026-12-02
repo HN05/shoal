@@ -5,28 +5,20 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
-use shoal_protocol::files::{KeptCopy, SentFile};
+use shoal_protocol::files::SentFile;
 
 /// The files the posts `posts` sent, by post, each post's in order. A file
 /// whose record is gone, as after `shoal files rm`, drops out.
 pub(super) fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<SentFile>>> {
     let found = db
         .prepare(
-            "SELECT p.post_id,f.id,f.space_id,f.name,f.title,f.path
+            "SELECT p.post_id,f.id,f.space_id,f.path,f.record
                 FROM thread_post_files p JOIN space_files f ON f.id=p.file_id
                 WHERE p.post_id IN (SELECT value FROM json_each(?1))
                 ORDER BY p.post_id,p.position",
         )?
         .query_map([serde_json::to_string(posts)?], |row| {
-            let file = SentFile {
-                id: row.get("id")?,
-                space: row.get("space_id")?,
-                name: row.get("name")?,
-                title: row.get("title")?,
-                copy: KeptCopy::Here {
-                    path: row.get::<_, String>("path")?.into(),
-                },
-            };
+            let file = shoal_store::space_files::sent_file(row)?;
             Ok((row.get::<_, i64>("post_id")?, file))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

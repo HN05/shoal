@@ -26,6 +26,7 @@ mod records;
 mod retention;
 
 pub use copying::{FilesOf, Received};
+pub(crate) use records::outside_homes;
 pub use records::{claim, count, keep_removed, kept_ids, rebase, record, restore};
 
 use layout::{Kept, Layout};

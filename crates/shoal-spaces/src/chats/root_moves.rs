@@ -232,16 +232,7 @@ async fn move_into(source: &Path, destination: PathBuf) -> Result<()> {
 fn outside_file_homes(
     db: &rusqlite::Connection,
 ) -> Result<Vec<(SpaceId, SpaceName, Option<PathBuf>)>> {
-    Ok(db
-        .prepare(
-            "SELECT DISTINCT space_id,space,root_dir FROM space_files
-                WHERE repository_id IS NULL ORDER BY space_id",
-        )?
-        .query_map([], |row| {
-            let root_dir: Option<String> = row.get(2)?;
-            Ok((row.get(0)?, row.get(1)?, root_dir.map(PathBuf::from)))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    crate::workspace_files::outside_homes(db)
 }
 
 /// Rewrites the chat's record, its removal record and the paths of its

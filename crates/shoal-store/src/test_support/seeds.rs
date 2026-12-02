@@ -381,11 +381,23 @@ pub fn issue_proposal(
 /// Record a file named `name` that the user attached to the space `space`
 /// with a thread's post, kept at `path`; its record's ID.
 pub fn space_file(db: &Connection, space: &SpaceId, name: &str, path: &Path) -> Result<i64> {
+    let record = crate::space_files::StoredSpaceFile {
+        space: space.as_str().to_owned().into(),
+        source: shoal_protocol::files::FileSource::Thread,
+        name: name.to_owned(),
+        title: None,
+        bytes: 0,
+        created_at: shoal_protocol::time::UnixTime::from_seconds(1),
+    };
     db.execute(
-        "INSERT INTO space_files(space_id,space,source,name,path,bytes,created_at,attached_by,
-                parent_id)
-            VALUES (?1,?1,'thread',?2,?3,0,1,'{\"kind\":\"user\"}',?4)",
-        params![space, name, path.to_string_lossy(), SpaceId::ROOT],
+        "INSERT INTO space_files(space_id,path,attached_by,parent_id,record)
+            VALUES (?1,?2,'{\"kind\":\"user\"}',?3,?4)",
+        params![
+            space,
+            path.to_string_lossy(),
+            SpaceId::ROOT,
+            Json::<crate::space_files::SpaceFileRecord>::new(record)
+        ],
     )?;
     Ok(db.last_insert_rowid())
 }

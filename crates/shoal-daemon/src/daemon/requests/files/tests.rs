@@ -25,11 +25,11 @@ async fn long_file_listings_go_in_pages() {
         .write(move |db| {
             for n in 0..1000 {
                 db.execute(
-                    "INSERT INTO space_files
-                        (space_id,space,repository_id,source,name,path,bytes,created_at,
-                            attached_by,parent_id)
-                        VALUES (?1,'receiver',?2,'added','notes.md',?3,1,0,'{\"kind\":\"user\"}',
-                            '00000000-0000-0000-0000-000000000000')",
+                    r#"INSERT INTO space_files
+                        (space_id,repository_id,path,attached_by,parent_id,record)
+                        VALUES (?1,?2,?3,'{"kind":"user"}','00000000-0000-0000-0000-000000000000',
+                            '{"space":"receiver","source":"added","name":"notes.md","bytes":1,
+                                "created_at":0}')"#,
                     rusqlite::params![id, repository_id, format!("/attachments/{n:0>64}/notes.md")],
                 )?;
             }

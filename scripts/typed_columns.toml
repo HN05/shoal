@@ -122,17 +122,6 @@ space_changes = [
 space_edit_reports = ["at"]
 space_engagement = ["interacted_at", "previous_turn_ended_at", "turn_ended_at"]
 space_events = ["repository_id"]
-space_files = [
-    "bytes",
-    "created_at",
-    "name",
-    "parent_id",
-    "repository_id",
-    "root_dir",
-    "source",
-    "space",
-    "title",
-]
 space_issue = ["assignee", "error", "linked_by", "title"]
 space_items = ["created_at", "title"]
 space_moves = ["created_at", "destination_kind", "held_until", "ticket"]

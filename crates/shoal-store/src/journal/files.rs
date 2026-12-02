@@ -5,11 +5,10 @@ use serde::Deserialize;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{FileEventDetails, FileEventKind};
-use shoal_protocol::files::{
-    AttachedFile, AttachedTo, Attacher, FileSource, KeptCopy, SessionCopy,
-};
+use shoal_protocol::files::{AttachedFile, AttachedTo, Attacher, KeptCopy, SessionCopy};
 use shoal_protocol::model::SpaceKind;
-use shoal_protocol::space_names::SpaceName;
+
+use crate::space_files::StoredSpaceFile;
 
 /// Record that the file `source`, a `space_files` row, was added or
 /// removed as `kind` says.
@@ -26,23 +25,26 @@ pub(super) fn append(db: &Connection, kind: FileEventKind, source: &str) -> Resu
 struct FileRow {
     id: i64,
     space_id: SpaceId,
-    space: SpaceName,
     repository_id: Option<RepositoryId>,
-    source: FileSource,
-    name: String,
-    title: Option<String>,
     path: std::path::PathBuf,
-    bytes: u64,
-    created_at: shoal_protocol::time::UnixTime,
     attached_by: Attacher,
     session: Option<SessionCopy>,
+    record: StoredSpaceFile,
 }
 
 impl FileRow {
     fn details(self, db: &Connection, kind: FileEventKind) -> Result<FileEventDetails> {
+        let StoredSpaceFile {
+            space,
+            source,
+            name,
+            title,
+            bytes,
+            created_at,
+        } = self.record;
         let space = AttachedTo {
             id: self.space_id.clone(),
-            name: self.space,
+            name: space,
             kind: space_kind(db, &self.space_id)?,
         };
         Ok(FileEventDetails {
@@ -52,12 +54,12 @@ impl FileRow {
             file: AttachedFile {
                 id: self.id,
                 space,
-                source: self.source,
-                name: self.name,
-                title: self.title,
+                source,
+                name,
+                title,
                 copy: KeptCopy::Here { path: self.path },
-                bytes: self.bytes,
-                created_at: self.created_at,
+                bytes,
+                created_at,
                 attached_by: self.attached_by,
                 session: self.session,
                 expires_at: None,

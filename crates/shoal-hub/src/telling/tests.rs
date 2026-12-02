@@ -80,10 +80,11 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     (hub.store)
         .write(|tx| {
             tx.execute(
-                "INSERT INTO space_files(id,space_id,space,source,name,path,bytes,created_at,
-                        attached_by,parent_id)
-                    VALUES (7,'child','child','alert','kept.md','/shoal/kept.md',1,1,
-                        '{\"kind\":\"user\"}','00000000-0000-0000-0000-000000000000')",
+                r#"INSERT INTO space_files(id,space_id,path,attached_by,parent_id,record)
+                    VALUES (7,'child','/shoal/kept.md','{"kind":"user"}',
+                        '00000000-0000-0000-0000-000000000000',
+                        '{"space":"child","source":"alert","name":"kept.md","bytes":1,
+                            "created_at":1}')"#,
                 [],
             )?;
             Ok(())

@@ -7,8 +7,11 @@ use shoal_ids::space_ids::SpaceId;
 fn a_top_level_space_s_files_record_space_0_and_keep_their_ids() -> Result<()> {
     let mut db = at_floor()?;
     migrate_to(&mut db, 388)?;
+    // The journal reads the files' events in today's shape, which the
+    // trigger of version 388 does not pass.
     db.execute_batch(
-        "INSERT INTO space_files(id,space_id,space,parent_id,source,name,path,bytes,created_at,
+        "DROP TRIGGER file_added;
+         INSERT INTO space_files(id,space_id,space,parent_id,source,name,path,bytes,created_at,
                  attached_by)
              VALUES (3,'top','top',NULL,'added','a.md','/a.md',1,1,'{\"kind\":\"user\"}'),
                  (5,'child','child','top','added','b.md','/b.md',1,1,'{\"kind\":\"user\"}');",

@@ -1,4 +1,5 @@
 use super::*;
+use shoal_protocol::files::KeptCopy;
 
 use crate::notifications;
 

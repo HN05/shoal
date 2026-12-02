@@ -179,10 +179,11 @@ const HELD_THREAD: &str =
     INSERT INTO thread_posts(thread_id,created_at,side,sender,sender_name,text)
         VALUES (1,1,'opener','space','fix','Postgres?');";
 
-const FILE: &str = "INSERT INTO space_files(id,space_id,space,repository_id,source,name,path,bytes,
-        created_at,attached_by,parent_id)
-    VALUES (7,'work','fix','repo','added','notes.md','/files/notes.md',3,1,'{\"kind\":\"user\"}',
-        '00000000-0000-0000-0000-000000000000');";
+const FILE: &str = r#"INSERT INTO space_files(id,space_id,repository_id,path,attached_by,parent_id,
+        record)
+    VALUES (7,'work','repo','/files/notes.md','{"kind":"user"}',
+        '00000000-0000-0000-0000-000000000000',
+        '{"space":"fix","source":"added","name":"notes.md","bytes":3,"created_at":1}');"#;
 
 const LEASED: &str = r#"INSERT INTO simulators(id,state,workspace_id,record)
     VALUES ('sim','leased','work','{"udid":"U","device":"iPhone","runtime":"iOS 18",

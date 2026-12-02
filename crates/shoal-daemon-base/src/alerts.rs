@@ -10,7 +10,7 @@ use rusqlite::{Connection, Params, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::MarkedAlert;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Recipient, Sender, Sent};
-use shoal_protocol::files::{KeptCopy, SentFile};
+use shoal_protocol::files::SentFile;
 
 use shoal_protocol::space_names::SpaceName;
 
@@ -177,21 +177,11 @@ fn with_kept_files(db: &Connection, mut alert: Alert) -> Result<Alert> {
 /// attaches, in its order. A copy whose record is gone is left out.
 fn kept_files(db: &Connection, id: i64) -> Result<Vec<SentFile>> {
     let mut statement = db.prepare_cached(
-        "SELECT f.id,f.space_id,f.name,f.title,f.path
+        "SELECT f.id,f.space_id,f.path,f.record
             FROM alert_attachments t JOIN space_files f ON f.path=t.path
             WHERE t.alert_id=?1 ORDER BY t.position",
     )?;
-    let files = statement.query_map([id], |row| {
-        Ok(SentFile {
-            id: row.get(0)?,
-            space: row.get(1)?,
-            name: row.get(2)?,
-            title: row.get(3)?,
-            copy: KeptCopy::Here {
-                path: PathBuf::from(row.get::<_, String>(4)?),
-            },
-        })
-    })?;
+    let files = statement.query_map([id], shoal_store::space_files::sent_file)?;
     Ok(files.collect::<rusqlite::Result<_>>()?)
 }
 
