@@ -154,6 +154,7 @@ shoal-runner = [
 ]
 shoal-spaces = [
     "blocker_dependency_removals",
+    "blocker_dependency_writes",
     "changed_on_both_sides",
     "chat_marks",
     "checkpoint_numbers",

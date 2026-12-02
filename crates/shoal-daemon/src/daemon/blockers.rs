@@ -16,7 +16,7 @@ impl Manager {
     /// every forge blocker of the queue and of each space's progress,
     /// forget the queue's that cleared, and clear the spaces'.
     pub(crate) async fn poll_blockers(&self) -> Result<()> {
-        if let Err(error) = self.spaces.sync_dependencies().await {
+        if let Err(error) = self.spaces.sync_dependencies(self).await {
             log!("blocker dependencies: {error:#}");
         }
         let mut targets: HashSet<Target> = self.agents.queued_forge_blockers().await?;

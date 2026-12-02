@@ -77,9 +77,10 @@ agent account, without approval, as it adds assignees. A space with several
 assigned issues names the one the blocker holds back with `--issue`, and
 `--add-blocker` without it is refused with the choices.
 
-- Removing a blocker in Shoal removes the dependency Shoal wrote for it:
-  `--remove-blocker`, `shoal done`, and a step the plan drops. A dependency
-  that existed before the blocker stays on the forge.
+- A blocker that goes takes the dependency Shoal wrote for it along:
+  `--remove-blocker`, `shoal done`, a step the plan drops, and a blocker that
+  clears. A dependency that existed before the blocker stays on the forge, and
+  so does one another space's blocker still ties.
 - Removing the dependency on the forge, whoever wrote it, clears its blocker
   within a check, as [When a blocker clears](#when-a-blocker-clears) says.
 - A dependency added by hand on the forge never becomes a blocker.

@@ -4,6 +4,7 @@
 //! forge.
 use crate::daemon::scope::Caller;
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use shoal_daemon_base::blockers::{Lookup, Lookups};
@@ -32,6 +33,9 @@ struct Forge {
     repo: Repository,
     url: String,
     recorded: Recorded,
+    /// Whether the forge records a dependency but loses its answer, as a
+    /// crash after the request does.
+    answers_lost: Arc<AtomicBool>,
     _server: shoal_forge::test_support::Server,
 }
 
@@ -39,7 +43,8 @@ impl Forge {
     async fn new(assigned: &[u64]) -> Self {
         let (root, manager) = manager().await;
         let recorded = Recorded::default();
-        let server = server(recorded.clone());
+        let answers_lost = Arc::<AtomicBool>::default();
+        let server = server(recorded.clone(), answers_lost.clone());
         let host = server.host.clone();
         crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
         configure(
@@ -68,6 +73,7 @@ impl Forge {
             repo,
             url,
             recorded,
+            answers_lost,
             _server: server,
         };
         for number in assigned {
@@ -176,8 +182,10 @@ impl Forge {
 }
 
 /// A Forgejo forge for `team/repo` whose issue 42 is blocked by the issues
-/// `recorded` holds, which its dependency requests change.
-fn server(recorded: Recorded) -> shoal_forge::test_support::Server {
+/// `recorded` holds, which its dependency requests change. While
+/// `answers_lost`, it records an added dependency but answers with a
+/// failure.
+fn server(recorded: Recorded, answers_lost: Arc<AtomicBool>) -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let (method, path) = request.line.split_once(' ').unwrap_or_default();
         let path = path.split_once('?').map_or(path, |(path, _)| path);
@@ -202,6 +210,9 @@ fn server(recorded: Recorded) -> shoal_forge::test_support::Server {
                     "POST" => recorded.insert(number),
                     _ => recorded.remove(&number),
                 };
+                if method == "POST" && answers_lost.load(Ordering::SeqCst) {
+                    return (409, Vec::new(), Vec::new());
+                }
                 issue(42)
             }
             ("GET", Some(item)) => match item.strip_prefix("issues/") {
@@ -307,5 +318,39 @@ async fn a_dependency_stays_while_another_space_blocks_on_it() {
     forge.unblock(12).await;
     assert_eq!(forge.recorded(), BTreeSet::from([12]));
     forge.unblock_in(&sibling, 12).await;
+    assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
+}
+
+#[tokio::test]
+async fn a_dependency_the_forge_took_before_its_answer_was_lost_stays_shoals() {
+    let forge = Forge::new(&[42]).await;
+    forge.answers_lost.store(true, Ordering::SeqCst);
+    let recorded = forge.block(12, None).await.unwrap();
+    assert_eq!(recorded, dependency(&forge, DependencyState::Writing));
+    forge.answers_lost.store(false, Ordering::SeqCst);
+    forge
+        .manager
+        .spaces
+        .sync_dependencies(&*forge.manager)
+        .await
+        .unwrap();
+    forge.unblock(12).await;
+    assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
+}
+
+#[tokio::test]
+async fn a_blocker_that_clears_takes_the_dependency_shoal_wrote_with_it() {
+    let forge = Forge::new(&[42]).await;
+    forge.block(12, None).await.unwrap();
+    let closed = (
+        (BlockerKind::Issue, forge.issue(12)),
+        Lookup::Cleared("closed".into()),
+    );
+    let lookups: Lookups = [closed].into_iter().collect();
+    (forge.manager.spaces)
+        .clear_progress_blockers(&*forge.manager, &lookups)
+        .await
+        .unwrap();
+    assert!(forge.blockers().await.is_empty());
     assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
 }

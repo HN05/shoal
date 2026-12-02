@@ -138,10 +138,7 @@ pub(super) fn tied_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
     Ok((records.into_iter())
         .map(Json::into_inner)
         .filter_map(|record| match record.recorded? {
-            Recording::Dependency { issue, .. } => Some(Pair {
-                issue: issue.url().to_owned(),
-                blocker: record.target,
-            }),
+            Recording::Dependency { issue, .. } => Some(Pair::of(&issue, &record.target)),
             Recording::ShoalOnly { .. } => None,
         })
         .collect())

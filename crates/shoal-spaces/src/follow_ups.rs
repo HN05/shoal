@@ -106,12 +106,12 @@ impl Spaces {
             FollowUp::PublishProgress(id) => self.publications.request(&id),
             // What the forge refused waits for the next blocker check.
             FollowUp::WriteDependencies(id) => {
-                if let Err(error) = self.write_dependencies(&id).await {
+                if let Err(error) = self.write_dependencies(daemon, &id).await {
                     crate::log!("blocker dependencies of {id} unwritten: {error:#}");
                 }
             }
             FollowUp::RemoveDependencies => {
-                if let Err(error) = self.remove_dependencies().await {
+                if let Err(error) = self.remove_dependencies(daemon).await {
                     crate::log!("blocker dependencies unremoved: {error:#}");
                 }
             }

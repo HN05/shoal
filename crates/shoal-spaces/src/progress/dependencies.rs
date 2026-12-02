@@ -17,15 +17,43 @@ use shoal_protocol::progress::{DependencyState, Recording, ShoalOnly};
 
 mod forge;
 mod removals;
+mod writes;
 
 pub use removals::{forget as forget_removals, queue as queue_removals, queued as queued_removals};
 
-/// A dependency by the URLs of the issue it blocks and of its blocker, as
-/// the blocker's target holds it.
+/// A dependency by the URLs of the issue it blocks and of its blocker,
+/// each in one form for every way a space may have named it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Pair {
     pub issue: String,
     pub blocker: String,
+}
+
+impl Pair {
+    /// The dependency of `issue` on the blocker whose target is `blocker`.
+    pub fn of(issue: &ItemRef, blocker: &str) -> Self {
+        Self {
+            issue: identity(issue.url()),
+            blocker: identity(blocker),
+        }
+    }
+}
+
+/// `url` in one form whatever letter case its host and repository path
+/// take, which forges match in any case: the item's URL rebuilt from them in
+/// lower case. A URL that names no item stays as it is.
+fn identity(url: &str) -> String {
+    let rebuilt = url.parse::<ItemRef>().and_then(|item| {
+        let repository = item.repository();
+        let lower = shoal_forge_types::ForgeRepo::on(
+            repository.kind(),
+            repository.host.to_ascii_lowercase(),
+            &repository.path.to_ascii_lowercase(),
+            repository.web_scheme(),
+        )?;
+        ItemRef::numbered(&lower, item.kind(), item.number().get())
+    });
+    rebuilt.map_or_else(|_| url.to_owned(), |item| item.url().to_owned())
 }
 
 /// Where a new blocker of `kind` is recorded, in a space whose
@@ -97,13 +125,9 @@ impl Stored {
     /// The blocker's dependency with where Shoal's part in it stands.
     fn dependency(&self) -> Option<(Pair, DependencyState)> {
         match &self.blocker.recorded {
-            Some(Recording::Dependency { issue, state }) => Some((
-                Pair {
-                    issue: issue.url().to_owned(),
-                    blocker: self.blocker.target.clone(),
-                },
-                *state,
-            )),
+            Some(Recording::Dependency { issue, state }) => {
+                Some((Pair::of(issue, &self.blocker.target), *state))
+            }
             _ => None,
         }
     }

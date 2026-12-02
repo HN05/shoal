@@ -296,3 +296,46 @@ fn a_listed_dependency_matches_its_blocker_by_repository_and_number() {
         &stored
     ));
 }
+
+#[test]
+fn a_pair_names_its_items_whatever_their_letter_case() {
+    let issue: ItemRef = "https://github.com/Team/App/issues/42".parse().unwrap();
+    assert_eq!(
+        Pair::of(&issue, "https://GitHub.com/TEAM/app/issues/12"),
+        Pair::of(
+            &assigned_on_github(42),
+            "https://github.com/team/app/issues/12"
+        ),
+    );
+}
+
+fn assigned_on_github(number: u64) -> ItemRef {
+    format!("https://github.com/team/app/issues/{number}")
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn a_started_removal_is_no_blockers_to_take_over() -> anyhow::Result<()> {
+    use removals::Start;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let id = shoal_ids::space_ids::SpaceId::from("space");
+    let queued = BTreeSet::from([pair(42, 12)]);
+    removals::queue(db, &queued)?;
+    // A blocker that ties the dependency keeps it queued for itself.
+    let tied = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Existing)),
+        None,
+    )]);
+    crate::progress::rows::write(db, &id, &tied, crate::time::UnixTime::EPOCH)?;
+    assert_eq!(removals::start(db, &pair(42, 12))?, Start::Tied);
+    assert_eq!(removals::queued(db)?, queued);
+    // Once none does, its removal starts, and no new blocker takes it.
+    crate::progress::rows::write(db, &id, &plan(Vec::new()), crate::time::UnixTime::EPOCH)?;
+    assert_eq!(removals::start(db, &pair(42, 12))?, Start::Removing);
+    assert!(removals::queued(db)?.is_empty());
+    removals::forget(db, &queued)?;
+    assert_eq!(removals::start(db, &pair(42, 12))?, Start::Gone);
+    Ok(())
+}

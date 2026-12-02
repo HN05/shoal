@@ -11,7 +11,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
 
-use super::{Plan, dependencies::Pair, stored, write};
+use super::{Plan, dependencies::Pair, settle, stored, write};
+use crate::follow_ups::FollowUps;
 use crate::{
     blockers::{Lookup, Lookups, Target},
     state::BlockerKind,
@@ -85,30 +86,38 @@ impl Spaces {
         lookups: &Lookups,
     ) -> Result<Vec<Cleared>> {
         let blocked = self.store.read(blocked_plans).await?;
-        let removed =
-            (self.removed_dependencies(blocked.iter().map(|blocked| &blocked.plan))).await;
+        let plans = blocked.iter().map(|blocked| &blocked.plan);
+        // The claim keeps Shoal from changing the dependencies read until
+        // their blockers are cleared, so none reads as removed by mistake.
+        let (removed, claim) = self.removed_dependencies(plans).await?;
         let mut changed = Vec::new();
+        let mut follow_ups = FollowUps::default();
         let mut failure = None;
         for space in blocked {
             match (self.clear_space_blockers(daemon, space, lookups, &removed)).await {
-                Ok(Some(cleared)) => changed.push(cleared),
-                Ok(None) => {}
+                Ok((cleared, more)) => {
+                    changed.extend(cleared);
+                    follow_ups = follow_ups.and(more);
+                }
                 Err(error) => {
                     failure.get_or_insert(error);
                 }
             }
         }
+        // Removing a dependency claims its issue too.
+        drop(claim);
+        self.follow_up(daemon, follow_ups).await?;
         failure.map_or(Ok(changed), Err)
     }
 
-    /// None unless any cleared.
+    /// What cleared, none unless any did, with the forge work it leaves.
     async fn clear_space_blockers(
         &self,
         daemon: &dyn Daemon,
         blocked: Blocked,
         lookups: &Lookups,
         removed: &BTreeSet<Pair>,
-    ) -> Result<Option<Cleared>> {
+    ) -> Result<(Option<Cleared>, FollowUps)> {
         let mut found = Lookups::new();
         for (kind, target) in blocked.plan.targets() {
             let lookup = lookups.get(&(kind, target.clone())).cloned();
@@ -128,13 +137,13 @@ impl Spaces {
         let id = blocked.space.clone();
         let now = UnixTime::now();
         let removed = removed.clone();
-        let cleared = (self.store)
+        let (cleared, follow_ups) = (self.store)
             .write(move |tx| clear(tx, &id, &found, &removed, now))
             .await?;
         if cleared.is_some() {
             self.publications.request(&blocked.space);
         }
-        Ok(cleared)
+        Ok((cleared, follow_ups))
     }
 }
 
@@ -160,20 +169,22 @@ pub(super) fn blocked_plans(db: &Connection) -> Result<Vec<Blocked>> {
     Ok(blocked)
 }
 
-/// Journals each. None unless any cleared.
+/// Journals each. None unless any cleared, with the forge work the
+/// dependencies of those that cleared take.
 fn clear(
     tx: &Write<'_>,
     id: &SpaceId,
     found: &Lookups,
     removed: &BTreeSet<Pair>,
     now: UnixTime,
-) -> Result<Option<Cleared>> {
+) -> Result<(Option<Cleared>, FollowUps)> {
     let Some((before, _)) = stored(tx, id)? else {
-        return Ok(None);
+        return Ok((None, FollowUps::default()));
     };
     let (after, cleared) = before.clone().cleared(found, removed);
+    let (after, follow_ups) = settle(tx, id, &before, after)?;
     if write(tx, id, &before, after, &[], now)?.is_none() {
-        return Ok(None);
+        return Ok((None, follow_ups));
     }
     for event in &cleared {
         crate::events::record_blocker(
@@ -183,8 +194,9 @@ fn clear(
             event,
         )?;
     }
-    Ok((!cleared.is_empty()).then(|| Cleared {
+    let cleared = (!cleared.is_empty()).then(|| Cleared {
         space: id.to_owned(),
         cleared,
-    }))
+    });
+    Ok((cleared, follow_ups))
 }

@@ -28,7 +28,7 @@ const MIGRATIONS: &[Migration] = &[
     (2, include_str!("migrations/0002_blocker_records.sql"), None),
     (
         3,
-        include_str!("migrations/0003_blocker_dependency_removals.sql"),
+        include_str!("migrations/0003_blocker_dependency_changes.sql"),
         None,
     ),
 ];

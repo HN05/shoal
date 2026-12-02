@@ -127,9 +127,12 @@ issue of its own: its blocker names one the same way.
 Each blocker records where it is recorded: the dependency's issue and whether
 Shoal wrote it, or why it stays in Shoal only. Shoal removes only what it
 wrote, since a dependency that existed before the blocker belongs to whoever
-made it. When several blockers tie the same dependency, one owns it, and the
-ownership passes to another when its blocker goes, so a dependency stays while
-any blocker needs it.
+made it. Blockers that name one item in different letter case tie the same
+dependency, since forges match repository paths in any case. When several
+blockers tie a dependency, one owns it, and the ownership passes to another
+when its blocker goes, so a dependency stays while any blocker needs it. A
+blocker that clears takes its dependency along as one removed in Shoal does,
+so an issue never stays blocked on the forge by a dependency nobody owns.
 
 A dependency removed on the forge lifts its blocker, whoever wrote it: the
 person who removed it decided the work may go on. A dependency added by hand
@@ -137,11 +140,23 @@ never becomes a blocker, since Shoal cannot tell what its agent should wait
 for; the agent hears of it and adds the blocker itself.
 
 The forge's answer arrives after the blocker is recorded. So a new blocker
-records its dependency as being written, and the write follows the commit. A
-removal is queued in the transaction that removes its blocker, and the forge
-request follows. The blocker check retries both, so a crash or a failed
-request between the two steps leaves nothing behind. A blocker whose
-dependency is being written never clears as removed on the forge.
+records its dependency as being written, and the write follows the commit.
+Shoal records each write it asks the forge for before it asks, so a retry that
+finds the dependency there after a crash knows Shoal wrote it. A removal is
+queued in the transaction that removes its blocker, and the forge request
+follows. The blocker check retries both, so a crash or a failed request
+between the two steps leaves nothing behind.
+
+Changes to one issue's dependencies hold the issue's `issue_dependencies`
+[claim](daemon.md#claims): writes, removals and the check that reads which
+dependencies the forge lost. A removal under way thus marks its dependency as
+started, and a blocker added meanwhile writes it anew instead of taking over
+one about to go. The check holds the claim until it has cleared the blockers
+it read, so no dependency Shoal writes meanwhile reads as removed, and a
+blocker whose dependency is being written never clears as removed on the
+forge. A watch's poll reads the claim as Shoal's own change under way, and
+Shoal records each dependency it adds or removes as every space's own edit
+of the issue, so no watch reports it back.
 
 ### When a blocker clears
 
