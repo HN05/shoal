@@ -68,15 +68,17 @@ pub(super) struct DarkMachine {
 /// The dark machines the store records, each with the wait it last
 /// reported, else the default one.
 pub(super) fn dark_machines(tx: &Connection) -> Result<Vec<DarkMachine>> {
-    let dark = (members::record::rows(tx)?.into_iter()).filter_map(|row| {
-        let dark_at = row.stored.dark_at?;
-        Some((row.id, dark_at, row.stored.takeover_after_minutes))
-    });
+    let dark = super::dark(members::record::rows(tx)?);
     let mut lags = tx.prepare("SELECT space_id, record FROM hub_dark_lags WHERE member_id=?1")?;
     let mut busy = tx.prepare("SELECT space_id FROM hub_dark_busy WHERE member_id=?1")?;
     let mut tried = tx.prepare("SELECT space_id FROM hub_dark_tried WHERE member_id=?1")?;
     let mut dark_machines = Vec::new();
-    for (member, dark_at, minutes) in dark {
+    for super::Dark {
+        member,
+        dark_at,
+        takeover_after_minutes: minutes,
+    } in dark
+    {
         let rows = lags.query_map([&member], |row| {
             let lag = row.get::<_, Json<LagRecord>>(1)?.into_inner();
             Ok((row.get(0)?, lag.since))

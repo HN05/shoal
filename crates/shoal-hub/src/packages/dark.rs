@@ -179,10 +179,32 @@ pub(super) fn busy_of(tx: &Connection, member: &MemberId) -> Result<HashSet<Spac
 }
 
 pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
-    Ok((record::rows(tx)?.into_iter())
-        .filter(|row| row.stored.dark_at.is_some())
-        .map(|row| row.id)
+    Ok((dark(record::rows(tx)?).into_iter())
+        .map(|dark| dark.member)
         .collect())
+}
+
+/// A member that went dark, as the hub records it.
+#[derive(Debug, PartialEq, Eq)]
+struct Dark {
+    member: MemberId,
+    dark_at: UnixTime,
+    /// How long after it goes dark the hub takes its spaces over, as it
+    /// last said.
+    takeover_after_minutes: Option<u32>,
+}
+
+/// The members of `rows` that are dark.
+fn dark(rows: Vec<record::MemberRow>) -> Vec<Dark> {
+    (rows.into_iter())
+        .filter_map(|row| {
+            Some(Dark {
+                dark_at: row.stored.dark_at?,
+                takeover_after_minutes: row.stored.takeover_after_minutes,
+                member: row.id,
+            })
+        })
+        .collect()
 }
 
 /// When `member` went dark, none while it is not dark.
@@ -211,13 +233,20 @@ pub(super) fn caught_up(
     id: &SpaceId,
     arrived_at: UnixTime,
 ) -> Result<()> {
-    if dark_at(tx, member)?.is_some_and(|dark_at| arrived_at >= dark_at) {
+    if catches_up(dark_at(tx, member)?, arrived_at) {
         tx.execute(
             "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2",
             params![id, member],
         )?;
     }
     Ok(())
+}
+
+/// Whether a package that began to arrive at `arrived_at` catches its
+/// space up for a machine that went dark at `dark_at`, none for one that is
+/// not dark.
+fn catches_up(dark_at: Option<UnixTime>, arrived_at: UnixTime) -> bool {
+    dark_at.is_some_and(|dark_at| arrived_at >= dark_at)
 }
 
 mod taking_over;

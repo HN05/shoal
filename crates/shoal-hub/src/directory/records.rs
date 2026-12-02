@@ -426,30 +426,8 @@ fn earliest<T>(copies: Vec<(MemberId, UnixTime, T)>) -> Option<(MemberId, UnixTi
 /// Every copy the directory leaves out but one handed over, which its
 /// machine retires, with the machine that owns its ID.
 fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
-    let mut statement = tx.prepare(
-        "SELECT c.space_id, c.member_id, c.summary, c.record, s.member_id
-         FROM hub_space_copies c JOIN hub_spaces s USING (space_id)
-         WHERE NOT c.handed_over",
-    )?;
-    let rows = statement.query_map([], |row| {
-        let copy = row.get::<_, Json<CopyRecord>>(3)?.into_inner();
-        let stored = Stored {
-            number: copy.number,
-            summary: row.get(2)?,
-        };
-        Ok((
-            row.get::<_, SpaceId>(0)?,
-            row.get(1)?,
-            stored,
-            copy.since,
-            row.get(4)?,
-        ))
-    })?;
-    let mut rows =
-        rows.collect::<rusqlite::Result<Vec<(SpaceId, MemberId, Stored, UnixTime, MemberId)>>>()?;
-    rows.sort_by(|a, b| (a.3, &a.0).cmp(&(b.3, &b.0)));
     let mut conflicts = Vec::new();
-    for (space, copy, stored, since, owner) in rows {
+    for (since, space, (copy, stored, owner)) in oldest_first(conflicting_copies(tx)?) {
         let summary = match stored.summary(&space) {
             Ok(summary) => summary,
             Err(error) => {
@@ -466,6 +444,35 @@ fn conflicts(tx: &Connection) -> Result<Vec<Conflict>> {
         });
     }
     Ok(conflicts)
+}
+
+/// A copy's machine and summary, with the machine that owns its space's ID.
+type Conflicting = (MemberId, Stored, MemberId);
+
+/// Each copy but one handed over of a space another machine owns, with
+/// since when its machine reported it and the space's ID.
+fn conflicting_copies(tx: &Connection) -> Result<Vec<(UnixTime, SpaceId, Conflicting)>> {
+    let mut statement = tx.prepare(
+        "SELECT c.space_id, c.member_id, c.summary, c.record, s.member_id
+         FROM hub_space_copies c JOIN hub_spaces s USING (space_id)
+         WHERE NOT c.handed_over",
+    )?;
+    let rows = statement.query_map([], |row| {
+        let copy = row.get::<_, Json<CopyRecord>>(3)?.into_inner();
+        let stored = Stored {
+            number: copy.number,
+            summary: row.get(2)?,
+        };
+        Ok((copy.since, row.get(0)?, (row.get(1)?, stored, row.get(4)?)))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The copies of `copies` by since when their machines reported them, then
+/// by space ID.
+fn oldest_first<T>(mut copies: Vec<(UnixTime, SpaceId, T)>) -> Vec<(UnixTime, SpaceId, T)> {
+    copies.sort_by(|(a_since, a, _), (b_since, b, _)| (a_since, a).cmp(&(b_since, b)));
+    copies
 }
 
 /// Record `member`'s space `id` as listed, numbered `number`, with the

@@ -69,8 +69,16 @@ pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
             Err(error) => log!("hub: left out the pooled task of space {space}: {error:#}"),
         }
     }
-    entries.sort_by(|(a, first), (b, second)| (first.pooled_at, a).cmp(&(second.pooled_at, b)));
-    Ok(entries.into_iter().map(|(_, entry)| entry).collect())
+    let entries = entries
+        .into_iter()
+        .map(|(space, entry)| (entry.pooled_at, space, entry));
+    Ok(oldest_first(entries.collect()))
+}
+
+/// The items of `pooled` by when they entered the pool, then by space ID.
+fn oldest_first<T>(mut pooled: Vec<(UnixTime, SpaceId, T)>) -> Vec<T> {
+    pooled.sort_by(|(a_at, a, _), (b_at, b, _)| (a_at, a).cmp(&(b_at, b)));
+    pooled.into_iter().map(|(.., item)| item).collect()
 }
 
 type ReadEntry = (SpaceId, Result<PoolEntry>);

@@ -94,18 +94,22 @@ fn the_hubs_own_host_name_of_digits_takes_a_suffix() {
     assert_eq!(own[0].number.get(), 1);
 }
 
-#[test]
-fn only_a_numbered_member_revoked_before_the_quiet_period_gives_its_number_up() {
-    let row = |id: &str, number: Option<u32>, revoked_at: Option<i64>| record::MemberRow {
+/// A machine's row, named as its ID, with its own key.
+fn row(id: &str, number: Option<u32>, revoked_at: Option<i64>) -> MemberRow {
+    MemberRow {
         id: MemberId::from(id.to_owned()),
         number: number.map(MemberNumber::new),
         kind: MemberKind::Machine,
-        key: key(1),
+        key: key(id.as_bytes()[0]),
         stored: StoredMember {
             revoked_at: revoked_at.map(UnixTime::from_seconds),
             ..StoredMember::new(id, UnixTime::from_seconds(0))
         },
-    };
+    }
+}
+
+#[test]
+fn only_a_numbered_member_revoked_before_the_quiet_period_gives_its_number_up() {
     let rows = [
         row("quiet", Some(1), Some(5)),
         row("recent", Some(2), Some(10)),
@@ -114,4 +118,34 @@ fn only_a_numbered_member_revoked_before_the_quiet_period_gives_its_number_up() 
     ];
     let quiet = quiet_numbers(&rows, UnixTime::from_seconds(10));
     assert_eq!(quiet, [&MemberId::from("quiet".to_owned())]);
+}
+
+#[test]
+fn the_hub_s_own_machine_comes_first_then_the_others_by_number() {
+    let rows = vec![
+        row("desk", Some(2), None),
+        row("server", Some(3), None),
+        row("laptop", Some(1), None),
+        row("gone", Some(4), Some(1)),
+    ];
+    let own = key(b's');
+    let admitted = in_order(rows, &own, |recorded| recorded.revoked_at.is_none());
+    let ids: Vec<_> = admitted
+        .iter()
+        .map(|recorded| recorded.member.id.as_str())
+        .collect();
+    assert_eq!(ids, ["server", "laptop", "desk"]);
+}
+
+#[test]
+fn a_name_is_held_by_another_member_the_hub_has_not_revoked() {
+    let rows = [row("desk", Some(1), None), row("old", None, Some(1))];
+    let laptop = MemberId::from("laptop".to_owned());
+    assert!(holds_name(&rows, "desk", &laptop));
+    assert!(!holds_name(
+        &rows,
+        "desk",
+        &MemberId::from("desk".to_owned())
+    ));
+    assert!(!holds_name(&rows, "old", &laptop));
 }

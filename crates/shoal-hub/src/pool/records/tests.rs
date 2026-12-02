@@ -9,7 +9,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::snapshot::{Lifetime, Request};
 
-use super::{claim, entries, forget, put, unclaim, unpool, withdraw};
+use super::{claim, entries, forget, oldest_first, put, unclaim, unpool, withdraw};
 use crate::time::UnixTime;
 
 fn database() -> Connection {
@@ -199,4 +199,17 @@ fn only_the_holder_withdraws_a_task_another_machine_claimed() {
     assert!(!entries(&tx).unwrap()[0].withdrawn);
     withdraw(&tx, &space(), &member("laptop")).unwrap();
     assert!(entries(&tx).unwrap()[0].withdrawn);
+}
+
+#[test]
+fn pooled_tasks_come_oldest_first_then_by_space() {
+    let pooled = |at: i64, space: &str| {
+        (
+            UnixTime::from_seconds(at),
+            SpaceId::from(space.to_owned()),
+            space.to_owned(),
+        )
+    };
+    let order = oldest_first(vec![pooled(5, "late"), pooled(3, "b"), pooled(3, "a")]);
+    assert_eq!(order, ["a", "b", "late"]);
 }

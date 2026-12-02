@@ -63,18 +63,27 @@ pub(super) fn stored(tx: &Connection, id: &SpaceId) -> Result<Option<Recorded>> 
 /// Since when each space has changes the hub's package lacks, of those
 /// that have.
 pub(in crate::packages) fn unsent(tx: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
+    Ok(unsent_of(states(tx)?))
+}
+
+/// What the machine recorded of each space.
+fn states(tx: &Connection) -> Result<Vec<(SpaceId, Recorded)>> {
     let mut statement = tx.prepare("SELECT space_id, record FROM hub_package_states")?;
     let rows = statement.query_map([], |row| {
-        let recorded = row.get::<_, Json<StateRecord>>(1)?.into_inner();
-        Ok((row.get(0)?, recorded.unsent_since))
+        Ok((
+            row.get(0)?,
+            row.get::<_, Json<StateRecord>>(1)?.into_inner(),
+        ))
     })?;
-    let mut unsent = HashMap::new();
-    for row in rows {
-        if let (id, Some(since)) = row? {
-            unsent.insert(id, since);
-        }
-    }
-    Ok(unsent)
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Since when each space of `states` has changes the hub's package lacks,
+/// of those that have.
+fn unsent_of(states: Vec<(SpaceId, Recorded)>) -> HashMap<SpaceId, UnixTime> {
+    (states.into_iter())
+        .filter_map(|(id, recorded)| Some((id, recorded.unsent_since?)))
+        .collect()
 }
 
 /// Keep `recorded` as what this machine recorded of the space `id`.
@@ -137,3 +146,6 @@ pub(in crate::packages) fn record_sent(tx: &Write<'_>, id: &SpaceId, state: &str
     };
     save(tx, id, recorded)
 }
+
+#[cfg(test)]
+mod tests;

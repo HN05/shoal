@@ -164,7 +164,16 @@ fn members(
     own: &PublicKey,
     picked: impl Fn(&Recorded) -> bool,
 ) -> Result<Vec<Recorded>> {
-    let rows = record::rows(tx)?;
+    Ok(in_order(record::rows(tx)?, own, picked))
+}
+
+/// The members of `rows` that `picked` picks, the hub's own machine first,
+/// then by number, join time and ID.
+fn in_order(
+    rows: Vec<MemberRow>,
+    own: &PublicKey,
+    picked: impl Fn(&Recorded) -> bool,
+) -> Vec<Recorded> {
     let mut members: Vec<_> = (rows.into_iter())
         .map(|row| recorded(row, own))
         .filter(|recorded| picked(recorded))
@@ -181,7 +190,7 @@ fn members(
         };
         order(a).cmp(&order(b))
     });
-    Ok(members)
+    members
 }
 
 /// The member that `selector`, its number, its ID or a name only one
@@ -237,9 +246,14 @@ pub fn rename(tx: &Write<'_>, id: &MemberId, name: &str) -> Result<()> {
 /// Whether a member other than `except` that the hub has not revoked is
 /// named `name`.
 pub fn name_held(tx: &Connection, name: &str, except: &MemberId) -> Result<bool> {
-    Ok(record::rows(tx)?
-        .into_iter()
-        .any(|row| &row.id != except && row.stored.name == name && row.stored.revoked_at.is_none()))
+    Ok(holds_name(&record::rows(tx)?, name, except))
+}
+
+/// Whether a member of `rows` but `except` that the hub has not revoked is
+/// named `name`.
+fn holds_name(rows: &[MemberRow], name: &str, except: &MemberId) -> bool {
+    (rows.iter())
+        .any(|row| &row.id != except && row.stored.name == name && row.stored.revoked_at.is_none())
 }
 
 /// Whether `text` is the ID of a member, revoked or not.

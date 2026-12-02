@@ -303,3 +303,16 @@ fn the_earliest_copy_is_the_one_reported_first_then_by_machine() {
     assert_eq!(first, Some(copy("desk", 3)));
     assert_eq!(earliest::<()>(Vec::new()), None);
 }
+
+#[test]
+fn conflicts_come_by_since_when_their_copies_were_reported_then_by_space() {
+    let copy = |since: i64, space: &str| {
+        (
+            UnixTime::from_seconds(since),
+            SpaceId::from(space.to_owned()),
+            (),
+        )
+    };
+    let order = oldest_first(vec![copy(5, "a"), copy(3, "c"), copy(3, "b")]);
+    assert_eq!(order, [copy(3, "b"), copy(3, "c"), copy(5, "a")]);
+}

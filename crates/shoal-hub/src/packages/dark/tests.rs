@@ -158,3 +158,35 @@ fn a_drop_at_risk_lags_as_the_last_report_said_and_unknown_where_no_package_is_k
     };
     assert_eq!(reported_lags(&directory, &desk), [unknown]);
 }
+
+#[test]
+fn only_a_member_with_a_dark_time_is_dark() {
+    let row = |id: &str, dark_at: Option<i64>| crate::members::record::MemberRow {
+        id: MemberId::from(id.to_owned()),
+        number: None,
+        kind: shoal_protocol::hub::MemberKind::Machine,
+        key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            .parse()
+            .unwrap(),
+        stored: crate::members::record::StoredMember {
+            dark_at: dark_at.map(UnixTime::from_seconds),
+            takeover_after_minutes: Some(30),
+            ..crate::members::record::StoredMember::new(id, UnixTime::from_seconds(0))
+        },
+    };
+    let dark = dark(vec![row("laptop", Some(5)), row("desk", None)]);
+    let laptop = Dark {
+        member: MemberId::from("laptop".to_owned()),
+        dark_at: UnixTime::from_seconds(5),
+        takeover_after_minutes: Some(30),
+    };
+    assert_eq!(dark, [laptop]);
+}
+
+#[test]
+fn a_package_catches_its_space_up_once_it_arrived_since_its_machine_went_dark() {
+    let dark_at = Some(UnixTime::from_seconds(5));
+    assert!(catches_up(dark_at, UnixTime::from_seconds(5)));
+    assert!(!catches_up(dark_at, UnixTime::from_seconds(4)));
+    assert!(!catches_up(None, UnixTime::from_seconds(9)));
+}
