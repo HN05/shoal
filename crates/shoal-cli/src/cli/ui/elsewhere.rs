@@ -29,7 +29,7 @@ fn view_entries(
     palette: Palette,
     width: Option<usize>,
 ) -> Entries {
-    let mut spaces: Vec<_> = (view.directory.spaces.iter())
+    let mut spaces: Vec<_> = (view.directory.shown_spaces())
         .filter(|listed| offered.offers(&listed.space))
         .filter_map(|listed| match offers.shown(&listed.space.id)? {
             Shown::Taken => Some((listed, None)),

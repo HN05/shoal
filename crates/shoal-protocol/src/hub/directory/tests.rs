@@ -172,3 +172,22 @@ fn a_selector_of_digits_names_a_machine_by_its_number_only() {
     assert_eq!(directory.named_machine("1").unwrap().id.as_str(), "m1");
     assert!(directory.named_machine("3").is_err());
 }
+
+#[test]
+fn lists_and_pickers_show_no_task_space() {
+    let listed = |id: &str, task: Option<&str>| -> Listed {
+        serde_json::from_value(json!({
+            "machine": "laptop", "id": id, "number": 1, "name": id, "kind": "chat",
+            "status": "working", "reported_at": 0, "task": task,
+        }))
+        .unwrap()
+    };
+    let directory = Directory {
+        spaces: vec![listed("notes", None), listed("seed", Some("seed_build"))],
+        ..Directory::default()
+    };
+    let shown: Vec<_> = (directory.shown_spaces())
+        .map(|listed| listed.space.id.to_string())
+        .collect();
+    assert_eq!(shown, ["notes"]);
+}

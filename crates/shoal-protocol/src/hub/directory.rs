@@ -361,6 +361,11 @@ impl Listed {
 }
 
 impl Directory {
+    /// The spaces that lists and pickers show: every one but a task's.
+    pub fn shown_spaces(&self) -> impl Iterator<Item = &Listed> {
+        (self.spaces.iter()).filter(|listed| listed.space.task.is_none())
+    }
+
     /// The machine `id`.
     pub fn machine(&self, id: &MemberId) -> Option<&Member> {
         self.machines.iter().find(|machine| &machine.id == id)

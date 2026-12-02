@@ -354,7 +354,7 @@ async fn elsewhere_rows(ctx: &Context, palette: Palette) -> Entries {
     else {
         return Entries::new();
     };
-    let spaces: Vec<_> = view.directory.spaces.iter().collect();
+    let spaces: Vec<_> = view.directory.shown_spaces().collect();
     let machines = ui::Machines::new(&view);
     let rows = ui::remote_rows(&spaces, &machines, palette, ui::picker_width());
     (spaces.iter())
