@@ -2,7 +2,7 @@
 //! built from the snapshot of records its state derives from.
 use std::path::Path;
 
-use crate::model::{AgentStatus, Asleep, QueueEntry, ReviewMark, Space};
+use crate::model::{AgentStatus, Asleep, QueueEntry, ReviewMark, Space, Workspace};
 use crate::progress::{Progress, RecordedBlocker};
 use crate::space_state::{AgentRecords, PendingStart, SpaceSnapshot, SpaceState, StartKind};
 use crate::state::{AgentState, BlockerKind, ExecutionState, QueueState, Sleep, WorkspaceState};
@@ -13,8 +13,6 @@ pub struct Sample {
     /// What the sample shows, which is also the space's name.
     pub name: &'static str,
     pub space: Space,
-    /// Whether its stopped agent saved unfinished work.
-    pub stopped: bool,
     /// The agent queued to start in it.
     pub queued: Option<QueueEntry>,
 }
@@ -25,24 +23,24 @@ pub fn samples() -> Vec<Sample> {
         ("preparing", workspace(WorkspaceState::Preparing)),
         ("failed setup", workspace(WorkspaceState::Failed)),
         ("removing", workspace(WorkspaceState::Removing)),
-        ("working", running(AgentState::Working)),
-        ("needs input", running(AgentState::Waiting)),
-        ("waiting", running(AgentState::Idle)),
-        ("idle asleep", Recorded::sleeping(running(AgentState::Idle))),
+        ("working", working(AgentState::Working)),
+        ("needs input", working(AgentState::Waiting)),
+        ("waiting", working(AgentState::Idle)),
+        ("idle asleep", Recorded::sleeping(working(AgentState::Idle))),
         (
             "stopped asleep",
             asleep(SpaceSnapshot::workspace(WorkspaceState::Ready)),
         ),
-        ("ready", Recorded::marked(running(AgentState::Idle))),
-        ("blocked", Recorded::blocked(running(AgentState::Idle))),
-        ("finished", Recorded::done(running(AgentState::Idle))),
+        ("ready", Recorded::marked(working(AgentState::Idle))),
+        ("blocked", Recorded::blocked(working(AgentState::Idle))),
+        ("finished", Recorded::done(working(AgentState::Idle))),
         (
             "stopped",
-            stopped(SpaceSnapshot::workspace(WorkspaceState::Ready)),
+            saved(SpaceSnapshot::workspace(WorkspaceState::Ready)),
         ),
         (
             "stopped done",
-            Recorded::done(stopped(SpaceSnapshot::workspace(WorkspaceState::Ready))),
+            Recorded::done(saved(SpaceSnapshot::workspace(WorkspaceState::Ready))),
         ),
         ("process running", executions(ExecutionState::Running)),
         ("unconfirmed", executions(ExecutionState::Unknown)),
@@ -53,21 +51,21 @@ pub fn samples() -> Vec<Sample> {
         ("starting", queued(QueueState::Starting)),
     ];
     let chats = [
-        ("chat working", chat_running(AgentState::Working)),
+        ("chat working", chat_working(AgentState::Working)),
         (
             "chat ready",
-            Recorded::marked(chat_running(AgentState::Idle)),
+            Recorded::marked(chat_working(AgentState::Idle)),
         ),
-        ("chat done", Recorded::done(chat_running(AgentState::Idle))),
-        ("chat needs input", chat_running(AgentState::Waiting)),
-        ("chat stopped", stopped(SpaceSnapshot::chat())),
+        ("chat done", Recorded::done(chat_working(AgentState::Idle))),
+        ("chat needs input", chat_working(AgentState::Waiting)),
+        ("chat stopped", saved(SpaceSnapshot::chat())),
         (
             "chat finished",
-            Recorded::done(stopped(SpaceSnapshot::chat())),
+            Recorded::done(saved(SpaceSnapshot::chat())),
         ),
         (
             "chat blocked",
-            Recorded::blocked(stopped(SpaceSnapshot::chat())),
+            Recorded::blocked(saved(SpaceSnapshot::chat())),
         ),
         ("chat asleep", asleep(SpaceSnapshot::chat())),
     ];
@@ -75,6 +73,39 @@ pub fn samples() -> Vec<Sample> {
         .enumerate()
         .map(|(index, (name, recorded))| recorded.sample(name, index + 1))
         .collect()
+}
+
+/// The workspaces and the chats of `samples`, each in their order.
+pub fn spaces(samples: &[Sample]) -> (Vec<Workspace>, Vec<Space>) {
+    let (mut workspaces, mut chats) = (Vec::new(), Vec::new());
+    for sample in samples {
+        match sample.space.to_workspace() {
+            Some(workspace) => workspaces.push(workspace),
+            None => chats.push(sample.space.clone()),
+        }
+    }
+    (workspaces, chats)
+}
+
+/// A ready workspace whose running agent reports `turn`.
+pub fn running(turn: Option<AgentState>) -> SpaceSnapshot {
+    let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
+    snapshot.agent.executions = vec![ExecutionState::Running];
+    snapshot.agent.turn = turn;
+    snapshot
+}
+
+/// A ready workspace with a stopped agent's record saved.
+pub fn stopped() -> SpaceSnapshot {
+    let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
+    snapshot.agent.recovery = true;
+    snapshot
+}
+
+/// `snapshot` with `shoal done` recorded.
+pub fn done(mut snapshot: SpaceSnapshot) -> SpaceSnapshot {
+    snapshot.completion = Some(super::completion());
+    snapshot
 }
 
 /// What a sample records: the snapshot its state derives from, and what its
@@ -108,9 +139,11 @@ impl Recorded {
         self
     }
 
-    fn done(mut self) -> Self {
-        self.snapshot.completion = Some(super::completion());
-        self
+    fn done(self) -> Self {
+        Self {
+            snapshot: done(self.snapshot),
+            ..self
+        }
     }
 
     /// The space `name`, numbered `number`, with its record's fields as the
@@ -147,7 +180,6 @@ impl Recorded {
         Sample {
             name,
             space,
-            stopped: agent.recovery,
             queued,
         }
     }
@@ -174,14 +206,11 @@ fn executions(state: ExecutionState) -> Recorded {
     recorded(snapshot)
 }
 
-/// A ready workspace whose running agent reports `turn`.
-fn running(turn: AgentState) -> Recorded {
-    let mut recorded = executions(ExecutionState::Running);
-    recorded.snapshot.agent.turn = Some(turn);
-    recorded
+fn working(turn: AgentState) -> Recorded {
+    recorded(running(Some(turn)))
 }
 
-fn chat_running(turn: AgentState) -> Recorded {
+fn chat_working(turn: AgentState) -> Recorded {
     let mut snapshot = SpaceSnapshot::chat();
     snapshot.agent.executions = vec![ExecutionState::Running];
     snapshot.agent.turn = Some(turn);
@@ -189,7 +218,7 @@ fn chat_running(turn: AgentState) -> Recorded {
 }
 
 /// `snapshot`'s space with a stopped agent's record saved.
-fn stopped(mut snapshot: SpaceSnapshot) -> Recorded {
+fn saved(mut snapshot: SpaceSnapshot) -> Recorded {
     snapshot.agent.recovery = true;
     recorded(snapshot)
 }

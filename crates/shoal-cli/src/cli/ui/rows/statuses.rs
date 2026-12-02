@@ -1,23 +1,17 @@
-//! What lists read besides a workspace's record to tell its status: whether
-//! its work is stopped, and the agents queued to start in it.
-use std::collections::HashSet;
-
+//! What lists read besides a workspace's record to tell its status: the
+//! agents queued to start in it.
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
 use crate::model::{QueueEntry, Workspace};
-use shoal_ids::space_ids::SpaceId;
 
 #[derive(Default)]
 pub struct Statuses {
-    /// The workspaces whose work `shoal stop` saved.
-    pub stopped: HashSet<SpaceId>,
     pub queued: Vec<QueueEntry>,
 }
 
 impl Statuses {
     pub fn of(&self, workspace: &Workspace) -> ListStatus {
-        let stopped = self.stopped.contains(&workspace.id);
-        ListStatus::of_queued_workspace(workspace, stopped, &self.queued)
+        ListStatus::of_queued(workspace, &self.queued)
     }
 
     /// Every status the row of `workspace` shows: its own, and those of the

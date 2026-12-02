@@ -136,6 +136,22 @@ fn an_agent_shoal_did_not_launch_runs_while_it_reports_its_turn() {
 }
 
 #[test]
+fn a_command_that_reports_turns_runs_an_agent_unless_it_sleeps() {
+    let mut records = AgentRecords {
+        turn: Some(AgentState::Waiting),
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&records),
+        AgentStage::Running {
+            turn: Some(AgentState::Waiting)
+        }
+    );
+    records.asleep = Some(asleep());
+    assert!(AgentStage::of(&records).asleep());
+}
+
+#[test]
 fn an_admitted_restore_starts_while_its_sleep_and_waiting_wrapper_remain() {
     let records = AgentRecords {
         executions: vec![ExecutionState::Running],

@@ -72,11 +72,8 @@ impl Inbox {
         let everywhere = crate::cli::everywhere::spaces(ctx).await?;
         let (spaces, view) = (everywhere.here, everywhere.elsewhere);
         let mut workspaces = spaces.workspaces();
-        let stopped = ui::stopped_spaces(&ctx.paths).await;
         let existing: HashSet<SpaceId> = workspaces.iter().map(|w| w.id.clone()).collect();
-        workspaces.retain(|w| {
-            filter.keeps_workspace(w, &[ListStatus::of_workspace(w, stopped.contains(&w.id))])
-        });
+        workspaces.retain(|w| filter.keeps_workspace(w, &[ListStatus::of(w)]));
         // Scoped processes see the chats of their own tree. A stopped chat
         // keeps its threads.
         let mut chats = spaces.into_chats();
@@ -92,7 +89,7 @@ impl Inbox {
         };
         let demos = crate::client::demos::running(&ctx.paths, None).await?;
         let mut items = decision_items(threads, requests, &workspaces, &chats, detached);
-        items.extend(workspace_items(&workspaces, &stopped));
+        items.extend(workspace_items(&workspaces));
         items.extend(chat_items(&chats));
         let entries = crate::client::queue::entries(&ctx.paths).await?;
         items.extend(failed_starts(entries, &workspaces, &chats));
@@ -267,8 +264,8 @@ fn failed_starts(entries: Vec<QueueEntry>, workspaces: &[Workspace], chats: &[Sp
         .collect()
 }
 
-fn workspace_items(workspaces: &[Workspace], stopped: &HashSet<SpaceId>) -> Vec<Item> {
-    let status = |w: &Workspace| ListStatus::of_workspace(w, stopped.contains(&w.id));
+fn workspace_items(workspaces: &[Workspace]) -> Vec<Item> {
+    let status = |w: &Workspace| ListStatus::of(w);
     let waiting = workspaces
         .iter()
         .filter(|w| status(w) == ListStatus::NeedsInput)
@@ -309,10 +306,10 @@ fn workspace_items(workspaces: &[Workspace], stopped: &HashSet<SpaceId>) -> Vec<
 fn chat_items(chats: &[Space]) -> Vec<Item> {
     let running = || chats.iter().filter(|chat| chat.running);
     let waiting = running()
-        .filter(|chat| ListStatus::of_chat(chat) == ListStatus::NeedsInput)
+        .filter(|chat| ListStatus::of(chat) == ListStatus::NeedsInput)
         .map(|chat| Item::ChatNeedsInput { chat: chat.clone() });
     let blocked = (chats.iter())
-        .filter(|chat| ListStatus::of_chat(chat) == ListStatus::Blocked)
+        .filter(|chat| ListStatus::of(chat) == ListStatus::Blocked)
         .map(|chat| Item::ChatBlocked { chat: chat.clone() });
     let asleep = (chats.iter())
         .filter(|chat| chat.asleep.is_some())

@@ -1,8 +1,8 @@
 //! The status lists show for a space or a queued agent.
 use crate::{
-    model::{QueueEntry, Space, Workspace},
-    progress::Progress,
-    state::{AgentState, QueueKind, QueueState, Sleep, WorkspaceState},
+    model::{QueueEntry, Space, WorktreePart},
+    space_state::{AgentStage, Presence},
+    state::{AgentState, QueueKind, QueueState, Sleep},
 };
 
 shoal_states::states! {
@@ -29,6 +29,8 @@ shoal_states::states! {
         Reconciling => "reconciling",
         Stopping => "stopping",
         Removing => "removing",
+        /// A move to another machine carries it.
+        Moving => "moving",
         Queued => "queued",
         /// Its progress records what blocks it.
         Blocked => "blocked",
@@ -42,81 +44,82 @@ shoal_states::states! {
 }
 
 impl ListStatus {
-    pub fn of_workspace(workspace: &Workspace, stopped: bool) -> Self {
-        let agent = workspace.agent_state.map(|status| status.state);
-        let blocked = workspace.progress.as_ref().is_some_and(Progress::blocked);
-        match workspace.state {
-            WorkspaceState::Preparing => Self::Preparing,
-            WorkspaceState::Stopping => Self::Stopping,
-            WorkspaceState::Removing => Self::Removing,
-            WorkspaceState::Reconciling => Self::Reconciling,
-            WorkspaceState::Restoring => Self::Restoring,
-            WorkspaceState::Updating => Self::Updating,
-            WorkspaceState::Failed => Self::Failed,
-            WorkspaceState::Ready if workspace.asleep.is_some() => Self::Asleep,
-            WorkspaceState::Ready if stopped && workspace.done() => Self::Finished,
-            WorkspaceState::Ready if stopped && !blocked => Self::Stopped,
-            WorkspaceState::Ready if agent == Some(AgentState::Waiting) => Self::NeedsInput,
-            WorkspaceState::Ready if blocked => Self::Blocked,
-            WorkspaceState::Ready if workspace.done() => Self::Finished,
-            WorkspaceState::Ready if !workspace.review.is_empty() && marks_wait(agent) => {
-                Self::Ready
-            }
-            WorkspaceState::Ready => match agent {
-                Some(state) => Self::sleeping(state, workspace.sleep),
-                None if workspace.running => Self::ProcessRunning,
-                None if workspace.coordinator_state == Some(AgentState::Working) => {
-                    Self::ParentWorking
-                }
-                None => Self::Inactive,
-            },
+    /// What `space`'s state shows, with what its record adds: its ready
+    /// marks, its sleep, and the turn of the coordinator that does its work.
+    pub fn of<W: WorktreePart>(space: &Space<W>) -> Self {
+        match space.space_state.presence {
+            Presence::Ready => Self::of_ready(space),
+            Presence::Preparing => Self::Preparing,
+            Presence::Stopping => Self::Stopping,
+            Presence::Updating => Self::Updating,
+            Presence::Reconciling => Self::Reconciling,
+            Presence::Restoring => Self::Restoring,
+            Presence::Removing => Self::Removing,
+            Presence::Failed => Self::Failed,
+            Presence::Moving { .. } => Self::Moving,
         }
     }
 
-    /// [`Self::of_workspace`], or while nothing Shoal started runs in the
-    /// ready workspace, the status of `entry`, an agent queued to start there.
-    pub fn of_listed_workspace(
-        workspace: &Workspace,
-        stopped: bool,
-        entry: Option<&QueueEntry>,
-    ) -> Self {
+    fn of_ready<W: WorktreePart>(space: &Space<W>) -> Self {
+        let state = &space.space_state;
+        let work = &state.work;
+        match &state.agent {
+            AgentStage::Asleep { .. } => Self::Asleep,
+            AgentStage::Stopped if work.done.is_some() => Self::Finished,
+            AgentStage::Stopped if work.blocked => Self::Blocked,
+            AgentStage::Stopped => Self::Stopped,
+            AgentStage::Running { turn } => Self::of_turn(space, *turn),
+            AgentStage::Restarting | AgentStage::Unknown => Self::of_turn(space, None),
+            AgentStage::Queued { .. } => Self::Queued,
+            AgentStage::Starting { .. } => Self::Starting,
+            AgentStage::Failed => Self::Failed,
+            AgentStage::None => Self::of_unattended(space),
+        }
+    }
+
+    /// A space whose agent runs and last reported `turn`.
+    fn of_turn<W: WorktreePart>(space: &Space<W>, turn: Option<AgentState>) -> Self {
+        let work = &space.space_state.work;
+        match turn {
+            Some(AgentState::Waiting) => Self::NeedsInput,
+            _ if work.blocked => Self::Blocked,
+            _ if work.done.is_some() => Self::Finished,
+            _ if !space.review.is_empty() && marks_wait(turn) => Self::Ready,
+            Some(state) => Self::sleeping(state, space.sleep),
+            None => Self::ProcessRunning,
+        }
+    }
+
+    /// A space without an agent of its own.
+    fn of_unattended<W: WorktreePart>(space: &Space<W>) -> Self {
+        let state = &space.space_state;
+        match () {
+            _ if state.work.blocked => Self::Blocked,
+            _ if state.work.done.is_some() => Self::Finished,
+            _ if !space.review.is_empty() => Self::Ready,
+            _ if state.runs_commands() => Self::ProcessRunning,
+            _ if space.coordinator_state == Some(AgentState::Working) => Self::ParentWorking,
+            _ => Self::Inactive,
+        }
+    }
+
+    /// [`Self::of`], or while nothing Shoal started runs in the ready
+    /// space, the status of `entry`, an agent queued to start there.
+    pub fn of_listed<W: WorktreePart>(space: &Space<W>, entry: Option<&QueueEntry>) -> Self {
+        let state = &space.space_state;
         match entry {
-            Some(entry) if workspace.state == WorkspaceState::Ready && !workspace.running => {
+            Some(entry) if state.presence == Presence::Ready && !state.runs() => {
                 Self::of_entry(entry)
             }
-            _ => Self::of_workspace(workspace, stopped),
+            _ => Self::of(space),
         }
     }
 
-    /// [`Self::of_listed_workspace`] with the first agent of `queued` that
-    /// [`queued_in`] finds in `workspace`.
-    pub fn of_queued_workspace(
-        workspace: &Workspace,
-        stopped: bool,
-        queued: &[QueueEntry],
-    ) -> Self {
-        let entry = queued_in(workspace, queued).into_iter().next();
-        Self::of_listed_workspace(workspace, stopped, entry)
-    }
-
-    pub fn of_chat(chat: &Space) -> Self {
-        let agent = chat.agent_state.map(|status| status.state);
-        let blocked = chat.progress.as_ref().is_some_and(Progress::blocked);
-        if chat.asleep.is_some() {
-            return Self::Asleep;
-        }
-        match chat.running {
-            false if chat.completion.is_some() => Self::Finished,
-            false if blocked => Self::Blocked,
-            false => Self::Stopped,
-            true if agent == Some(AgentState::Waiting) => Self::NeedsInput,
-            true if blocked => Self::Blocked,
-            true if chat.completion.is_some() => Self::Finished,
-            true if !chat.review.is_empty() && marks_wait(agent) => Self::Ready,
-            true => agent.map_or(Self::ProcessRunning, |state| {
-                Self::sleeping(state, chat.sleep)
-            }),
-        }
+    /// [`Self::of_listed`] with the first agent of `queued` that
+    /// [`queued_in`] finds in `space`.
+    pub fn of_queued<W: WorktreePart>(space: &Space<W>, queued: &[QueueEntry]) -> Self {
+        let entry = queued_in(space, queued).into_iter().next();
+        Self::of_listed(space, entry)
     }
 
     pub fn of_entry(entry: &QueueEntry) -> Self {
@@ -151,6 +154,7 @@ impl ListStatus {
             Self::Preparing => "preparing",
             Self::Stopping => "stopping",
             Self::Removing => "removing",
+            Self::Moving => "moving",
             Self::Reconciling => "reconciling",
             Self::Restoring => "restoring",
             Self::Updating => "updating",
@@ -185,6 +189,7 @@ impl ListStatus {
             Self::Preparing
             | Self::Stopping
             | Self::Removing
+            | Self::Moving
             | Self::Reconciling
             | Self::Restoring
             | Self::Updating
@@ -194,17 +199,20 @@ impl ListStatus {
     }
 }
 
-/// The agents of `queued` waiting to start in `workspace`, in queue order,
+/// The agents of `queued` waiting to start in `space`, in queue order,
 /// except the restore that brings back its asleep agent, which its own
 /// status shows.
-pub fn queued_in<'a>(workspace: &Workspace, queued: &'a [QueueEntry]) -> Vec<&'a QueueEntry> {
+pub fn queued_in<'a, W: WorktreePart>(
+    space: &Space<W>,
+    queued: &'a [QueueEntry],
+) -> Vec<&'a QueueEntry> {
     let asleep = |entry: &QueueEntry| {
-        workspace.asleep.is_some()
+        matches!(space.space_state.agent, AgentStage::Asleep { .. })
             && entry.kind == QueueKind::Restore
             && entry.state == QueueState::Queued
     };
     (queued.iter())
-        .filter(|entry| entry.space() == Some(&workspace.id) && !asleep(entry))
+        .filter(|entry| entry.space() == Some(&space.id) && !asleep(entry))
         .collect()
 }
 

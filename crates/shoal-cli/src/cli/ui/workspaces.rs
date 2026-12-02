@@ -1,16 +1,13 @@
 //! Choosing the workspace a command acts on: the named one, the current
 //! one, or one from a picker.
 use shoal_ids::space_ids::SpaceId;
-use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
 
 use super::{
     Acting, Entries, elsewhere_entries,
     offers::{Offers, Shown},
-    pick, picker_width, require_argument, rows_with_status,
-    spaces::stopped_spaces,
-    status_cell,
+    pick, picker_width, require_argument, rows_with_status, status_cell,
 };
 use crate::{
     cli::{
@@ -213,14 +210,7 @@ pub(super) async fn workspace_entries(
     markers: bool,
     offers: &Offers,
 ) -> Entries {
-    let stopped = stopped_spaces(&ctx.paths).await;
-    offered_entries(
-        workspaces,
-        offers,
-        &stopped,
-        Palette::stderr(ctx.json),
-        markers,
-    )
+    offered_entries(workspaces, offers, Palette::stderr(ctx.json), markers)
 }
 
 /// Workspaces the command would act on come first; those it would refuse
@@ -229,7 +219,6 @@ pub(super) async fn workspace_entries(
 fn offered_entries(
     workspaces: Vec<Workspace>,
     offers: &Offers,
-    stopped: &HashSet<SpaceId>,
     palette: Palette,
     markers: bool,
 ) -> Entries {
@@ -244,7 +233,7 @@ fn offered_entries(
     let (statuses, workspaces): (Vec<_>, Vec<_>) = rows
         .into_iter()
         .map(|(refusal, w)| {
-            let status = ListStatus::of_workspace(&w, stopped.contains(&w.id));
+            let status = ListStatus::of(&w);
             let cell = match refusal {
                 Some(refusal) => (refusal, Some(Style::Muted)),
                 None => status_cell(status),

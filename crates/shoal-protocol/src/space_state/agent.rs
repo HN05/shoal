@@ -70,6 +70,12 @@ impl AgentStage {
                 wakes_when: asleep.wakes_when.clone(),
             };
         }
+        // A turn stays recorded only while what reported it runs, so a
+        // command execution that reports turns, such as an agent started
+        // through `shoal run`, runs an agent too.
+        if let Some(turn) = records.turn {
+            return Self::Running { turn: Some(turn) };
+        }
         match records.queued {
             Some(queued) => match queued.state {
                 QueueState::Queued => Self::Queued { start: queued.kind },

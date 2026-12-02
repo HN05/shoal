@@ -151,7 +151,7 @@ impl<'a> SpaceTree<'a> {
         let listed: HashSet<&SpaceId> = workspaces.iter().map(|workspace| &workspace.id).collect();
         let workspaces = (workspaces.iter())
             .map(|workspace| (Listed::Workspace(workspace), statuses.of(workspace)));
-        let chats = (chats.iter()).map(|chat| (Listed::Chat(chat), ListStatus::of_chat(chat)));
+        let chats = (chats.iter()).map(|chat| (Listed::Chat(chat), ListStatus::of(chat)));
         let queued = (statuses.queued.iter())
             .filter(|entry| entry.space().is_none_or(|id| !listed.contains(id)))
             .map(|entry| (Listed::Queued(entry), ListStatus::of_entry(entry)));

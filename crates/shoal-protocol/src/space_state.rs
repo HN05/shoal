@@ -41,4 +41,14 @@ impl SpaceState {
             work: Work::of(snapshot),
         }
     }
+
+    /// Whether its own agent, or a command Shoal tracks, runs in it.
+    pub fn runs(&self) -> bool {
+        self.agent.runs() || self.runs_commands()
+    }
+
+    /// Whether a command Shoal tracks runs in it.
+    pub fn runs_commands(&self) -> bool {
+        self.retention.contains(&Claim::RunningCommands)
+    }
 }

@@ -67,10 +67,6 @@ impl Hub {
     ) -> Result<HashMap<SpaceId, SpaceSummary>> {
         let spaces = daemon.spaces().listed_spaces(Caller::root()).await?;
         let saved = daemon.saved().saved_summaries(Caller::root()).await?;
-        let stopped = (saved.iter())
-            .filter(|saved| saved.unfinished)
-            .map(|saved| saved.space.clone())
-            .collect();
         let mut threads = daemon.threads().open_threads().await?;
         // Only a pending review's writer's side reads its comments, which
         // another machine cannot check.
@@ -87,7 +83,6 @@ impl Hub {
             .await?;
         let with_agents = daemon.spaces().with_agents().await?;
         let around = Around {
-            stopped,
             saved: saved.into_iter().map(|saved| saved.space).collect(),
             stoppable: daemon.agents().stoppable().await?,
             working: daemon.agents().working_agent_spaces().await?,
@@ -171,16 +166,14 @@ impl Hub {
     }
 }
 
-/// What a summary reads besides a space's record. It holds the spaces whose
-/// stop saved work to restore, those with any stopped work or last
-/// sessions, those `shoal stop --all` stops, those whose agent can still
+/// What a summary reads besides a space's record. It holds the spaces with
+/// any stopped work or last sessions, those `shoal stop --all` stops, those whose agent can still
 /// report on its own, those that await their items' activity, and those with
 /// an agent of their own. It holds the agents queued
 /// to start or whose launch failed, every space's open threads and pending
 /// approval requests, and the space above each, which may run elsewhere.
 /// It holds the spaces with an agent, and the agent that runs in each.
 struct Around {
-    stopped: HashSet<SpaceId>,
     saved: HashSet<SpaceId>,
     stoppable: HashSet<SpaceId>,
     working: HashSet<SpaceId>,
@@ -213,7 +206,6 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let (mode, progress, task) = (space.mode.clone(), space.progress.clone(), space.task());
     let agent_state = space.agent_state.map(|status| status.state);
     let space_state = Some(space.space_state.clone());
-    let stopped = around.stopped.contains(&id);
     let resumable = resumable(&space, around);
     // A done space works its issues no more.
     let issues = match space.done() {
@@ -224,8 +216,8 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     };
     let prs = (space.links.prs.iter()).map(|pr| pr.url.clone()).collect();
     let status = match space.into_workspace() {
-        Ok(workspace) => ListStatus::of_queued_workspace(&workspace, stopped, &around.queued),
-        Err(chat) => ListStatus::of_chat(&chat),
+        Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
+        Err(chat) => ListStatus::of(&chat),
     };
     let threads = (around.threads.iter())
         .filter(|thread| thread.space_id == id)

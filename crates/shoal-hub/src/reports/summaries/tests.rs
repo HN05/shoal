@@ -28,7 +28,6 @@ fn a_workspace_whose_agent_waits_in_the_queue_reports_queued() {
 
 fn around() -> Around {
     Around {
-        stopped: HashSet::new(),
         saved: HashSet::new(),
         stoppable: HashSet::new(),
         working: HashSet::new(),

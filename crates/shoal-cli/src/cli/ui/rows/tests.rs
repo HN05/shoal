@@ -2,6 +2,8 @@ use super::*;
 use crate::model::HeldBy;
 use crate::time::UnixTime;
 use crate::{forge::items::link::ItemKind, state::WorkspaceState};
+use shoal_protocol::space_state::SpaceState;
+use shoal_protocol::test_support::states;
 use shoal_schedule::priority::Priority;
 
 /// The tree rows of this machine's `workspaces` and `chats` alone.
@@ -274,7 +276,7 @@ fn unreachable_queues_name_their_machine_and_why() {
 #[test]
 fn a_waiting_preparation_shows_what_its_agent_does_not() {
     let mut waiting = workspace("repo", "ui", "ui", WorkspaceState::Preparing);
-    let status = ListStatus::of_workspace(&waiting, false);
+    let status = ListStatus::of(&waiting);
     waiting.worktree.preparation_waits = Some(crate::model::PreparationWait::Disk);
     let (label, _) = workspace_status_cell(&waiting, status, &[]);
     assert_eq!(label, "preparing, waiting for disk space");
@@ -289,7 +291,7 @@ fn a_waiting_preparation_shows_what_its_agent_does_not() {
 #[test]
 fn a_recorded_restart_shows_beside_the_status_until_it_happens() {
     let mut space = workspace("repo", "ui", "ui", WorkspaceState::Ready);
-    let status = ListStatus::of_workspace(&space, false);
+    let status = ListStatus::of(&space);
     let (plain, _) = workspace_status_cell(&space, status, &[]);
     let restart = AgentRestart {
         wait: true,
@@ -474,7 +476,9 @@ fn workspace_rows_align_status_and_titles() {
         workspace("a", "review", "review", WorkspaceState::Ready),
         workspace("a", "quiet", "quiet", WorkspaceState::Ready),
     ];
-    workspaces[3].running = true;
+    let state = |turn| SpaceState::of(&states::running(turn));
+    workspaces[0].space_state = SpaceState::of(&states::stopped());
+    workspaces[3].space_state = state(None);
     workspaces[3].links.issues = vec![issue("Refine the list view")];
     let mark = || crate::model::ReviewMark {
         kind: None,
@@ -482,15 +486,8 @@ fn workspace_rows_align_status_and_titles() {
         created_at: UnixTime::from_seconds(0),
         warnings: Vec::new(),
     };
-    workspaces[4].running = true;
+    workspaces[4].space_state = state(None);
     workspaces[4].review = vec![mark()];
-    let agent = |state| {
-        Some(crate::model::AgentStatus {
-            state,
-            since: UnixTime::from_seconds(0),
-            prompt_cache_expires_at: None,
-        })
-    };
     // Needing input outranks completion, which outranks a working agent,
     // which outranks a current mark, which outranks other turn states.
     workspaces.extend([
@@ -501,16 +498,15 @@ fn workspace_rows_align_status_and_titles() {
         workspace("a", "follow-up", "follow-up", WorkspaceState::Ready),
     ]);
     workspaces[6].review = vec![mark()];
-    workspaces[6].agent_state = agent(AgentState::Waiting);
+    workspaces[6].space_state = state(Some(AgentState::Waiting));
     workspaces[7].review = vec![mark()];
-    workspaces[7].agent_state = agent(AgentState::Working);
-    workspaces[8].running = true;
-    workspaces[8].agent_state = agent(AgentState::Idle);
-    workspaces[9].completion = Some(shoal_protocol::test_support::completion());
+    workspaces[7].space_state = state(Some(AgentState::Working));
+    workspaces[8].space_state = state(Some(AgentState::Idle));
     workspaces[9].review = vec![mark()];
-    workspaces[9].agent_state = agent(AgentState::Idle);
-    workspaces[10].completion = Some(shoal_protocol::test_support::completion());
-    workspaces[10].agent_state = agent(AgentState::Waiting);
+    workspaces[9].space_state =
+        SpaceState::of(&states::done(states::running(Some(AgentState::Idle))));
+    workspaces[10].space_state =
+        SpaceState::of(&states::done(states::running(Some(AgentState::Waiting))));
     for (number, workspace) in (1..).zip(&mut workspaces) {
         workspace.number = number.into();
     }
@@ -518,10 +514,7 @@ fn workspace_rows_align_status_and_titles() {
         workspace_rows(
             &workspaces,
             &[("a".into(), "shoal".into())],
-            &Statuses {
-                stopped: HashSet::from([workspaces[0].id.clone(), workspaces[1].id.clone()]),
-                queued: Vec::new(),
-            },
+            &Statuses::default(),
             plain,
             None,
         ),
@@ -657,7 +650,7 @@ fn a_chat_in_a_workspace_shows_the_workspace() {
     let chat: Space = serde_json::from_value(serde_json::json!({
         "id": "c", "number": 4, "repository_id": "a", "name": "worker-chat", "agent": "claude",
         "running": true, "started_at": 0,
-        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running"}, "work": {"blocked": false}, "retention": []},
         "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
@@ -673,8 +666,12 @@ fn a_chat_in_a_workspace_shows_the_workspace() {
 #[test]
 fn a_chat_shows_its_agents_turn_state_with_its_marker() {
     let chat = |agent_state: serde_json::Value, running: bool| -> Space {
+        let agent = match running {
+            true => serde_json::json!({"state": "running", "turn": agent_state["state"]}),
+            false => serde_json::json!({"state": "stopped"}),
+        };
         serde_json::from_value(serde_json::json!({
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+            "space_state": {"presence": {"state": "ready"}, "agent": agent, "work": {"blocked": false}, "retention": []},
             "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
             "id": "c", "number": 4, "repository_id": "a", "name": "talk", "agent": "claude",
             "running": running, "started_at": 0, "agent_state": agent_state,
@@ -709,7 +706,7 @@ fn spaces_show_a_mode_other_than_their_kinds_usual_one() {
     let chat: Space = serde_json::from_value(serde_json::json!({
         "id": "c", "number": 4, "repository_id": "a", "name": "repo-plan-7", "agent": "claude",
         "mode": "plan", "running": true, "started_at": 0,
-        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running"}, "work": {"blocked": false}, "retention": []},
         "kind": "chat", "workdir": {"kind": "worktree", "path": "/worker",
                     "workspace": {"id": "w", "name": "worker", "branch": "worker"}},
     }))
@@ -794,18 +791,16 @@ fn rows_show_the_steps_done_and_the_status_line_in_place_of_the_title() {
 #[test]
 fn an_agent_shoal_brings_back_shows_asleep_rather_than_stopped_or_queued() {
     let mut workspace = workspace("repo", "child", "child", WorkspaceState::Ready);
-    workspace.coordinator_state = Some(crate::state::AgentState::Idle);
-    workspace.asleep = Some(crate::model::Asleep {
+    // Its stop saved work, which comes back on its own.
+    let mut snapshot = states::stopped();
+    snapshot.agent.asleep = Some(crate::model::Asleep {
         reason: "critical memory pressure".into(),
         wakes_when: "an update arrives for it".into(),
         keeps: Vec::new(),
         held_by: None,
     });
-    // Its stop saved work, which comes back on its own.
-    assert_eq!(
-        ListStatus::of_workspace(&workspace, true),
-        ListStatus::Asleep
-    );
+    workspace.space_state = SpaceState::of(&snapshot);
+    assert_eq!(ListStatus::of(&workspace), ListStatus::Asleep);
     let mut restore: QueueEntry = serde_json::from_value(serde_json::json!({
         "id": "entry", "kind": "restore", "repository_id": "repo", "name": "work",
         "agent": "claude", "issue_title": null, "state": "queued", "position": 1,
@@ -813,7 +808,6 @@ fn an_agent_shoal_brings_back_shows_asleep_rather_than_stopped_or_queued() {
     }))
     .unwrap();
     let statuses = |restore: &QueueEntry| Statuses {
-        stopped: [workspace.id.clone()].into(),
         queued: vec![restore.clone()],
     };
     assert_eq!(statuses(&restore).shown(&workspace), [ListStatus::Asleep]);
@@ -855,20 +849,11 @@ fn an_asleep_agent_due_to_wake_shows_what_holds_its_restore() {
 fn the_list_shows_each_state() {
     let samples = shoal_protocol::test_support::states::samples();
     let statuses = Statuses {
-        stopped: (samples.iter())
-            .filter(|sample| sample.stopped)
-            .map(|sample| sample.space.id.clone())
-            .collect(),
         queued: (samples.iter())
             .filter_map(|sample| sample.queued.clone())
             .collect(),
     };
-    let spaces = samples
-        .into_iter()
-        .map(|sample| sample.space.into_workspace());
-    let (workspaces, chats): (Vec<_>, Vec<_>) = spaces.partition(Result::is_ok);
-    let workspaces: Vec<_> = workspaces.into_iter().flatten().collect();
-    let chats: Vec<_> = chats.into_iter().filter_map(Result::err).collect();
+    let (workspaces, chats) = states::spaces(&samples);
     let repositories = [("repo".to_owned(), "repo".to_owned())];
     let rows = workspace_tree_rows(
         &workspaces,

@@ -160,7 +160,7 @@ fn render_changed_on_both_sides(out: &mut Text, status: &WorktreeStatus, palette
 }
 
 fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
-    let status = ListStatus::of_chat(chat);
+    let status = ListStatus::of(chat);
     writeln!(
         out,
         "{}  {}",

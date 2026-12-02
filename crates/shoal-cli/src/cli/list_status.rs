@@ -25,6 +25,7 @@ impl ListStatusStyle for ListStatus {
             Self::Preparing
             | Self::Stopping
             | Self::Removing
+            | Self::Moving
             | Self::Reconciling
             | Self::Restoring
             | Self::Updating

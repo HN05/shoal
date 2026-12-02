@@ -1,7 +1,7 @@
 //! Choosing the spaces a command acts on: the named ones, the current one, or
 //! those from a picker.
 use shoal_ids::space_ids::SpaceId;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use anyhow::{Result, ensure};
 
@@ -143,7 +143,7 @@ fn resumable_workspace_entries(ctx: &Context, resumable: &[ResumableSpace]) -> E
         .filter_map(|space| {
             let workspace = space.space.to_workspace()?;
             let (text, unfinished) = self::resumable(space);
-            let status = ListStatus::of_workspace(&workspace, unfinished);
+            let status = ListStatus::of(&workspace);
             Some(((status, resumable_status_cell(text, unfinished)), workspace))
         })
         .unzip();
@@ -416,12 +416,4 @@ fn picked_ids(picked: Vec<String>) -> Vec<SpaceSelector> {
         .into_iter()
         .map(|id| SpaceSelector::Id(SpaceId::from(id)))
         .collect()
-}
-
-/// Spaces with agents or commands saved by `shoal stop` for `shoal
-/// resume`; none when the daemon cannot say, which only loses the marks.
-pub async fn stopped_spaces(paths: &CommandPaths) -> HashSet<SpaceId> {
-    let summaries = saved_summaries(paths).await.into_values();
-    let unfinished = summaries.filter(|summary| summary.unfinished);
-    unfinished.map(|summary| summary.space).collect()
 }

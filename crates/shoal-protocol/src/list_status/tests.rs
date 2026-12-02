@@ -1,18 +1,40 @@
 use super::*;
 use crate::model::ReviewMark;
+use crate::space_state::{AgentRecords, PendingStart, SpaceSnapshot, SpaceState, StartKind};
+use crate::state::{ExecutionState, WorkspaceState};
+use crate::transfer::MovePhase;
 
-/// A ready workspace whose coordinator's agent does its work and reports
-/// `coordinator`.
-fn coordinated(coordinator: AgentState) -> Workspace {
-    let mut workspace = Workspace::new_record(
-        "repo".into(),
-        "child".into(),
-        "/child".into(),
-        crate::model::Head::Branch("child".into()),
-        WorkspaceState::Ready,
-    );
-    workspace.coordinator_state = Some(coordinator);
-    workspace
+/// A ready workspace whose state `snapshot` records.
+fn space(snapshot: &SpaceSnapshot) -> Space {
+    let path = std::path::Path::new("/child");
+    let mut space = crate::test_support::space(&crate::test_support::workspace(
+        "child", "repo", "child", path,
+    ));
+    space.space_state = SpaceState::of(snapshot);
+    space
+}
+
+fn ready() -> SpaceSnapshot {
+    SpaceSnapshot::workspace(WorkspaceState::Ready)
+}
+
+/// A ready workspace whose running agent reports `turn`.
+fn running(turn: Option<AgentState>) -> SpaceSnapshot {
+    let mut snapshot = ready();
+    snapshot.agent.executions = vec![ExecutionState::Running];
+    snapshot.agent.turn = turn;
+    snapshot
+}
+
+/// A ready workspace without an agent of its own, below one whose running
+/// agent does its work.
+fn coordinated() -> SpaceSnapshot {
+    let mut snapshot = ready();
+    snapshot.claims.above = vec![AgentRecords {
+        executions: vec![ExecutionState::Running],
+        ..AgentRecords::default()
+    }];
+    snapshot
 }
 
 fn mark() -> ReviewMark {
@@ -26,67 +48,41 @@ fn mark() -> ReviewMark {
 
 #[test]
 fn a_working_coordinator_replaces_only_inactive() {
-    let status = |workspace: &Workspace| ListStatus::of_workspace(workspace, false);
-    let mut workspace = coordinated(AgentState::Working);
-    assert_eq!(status(&workspace), ListStatus::ParentWorking);
+    let mut workspace = space(&coordinated());
+    workspace.coordinator_state = Some(AgentState::Working);
+    assert_eq!(ListStatus::of(&workspace), ListStatus::ParentWorking);
     workspace.review = vec![mark()];
-    assert_eq!(status(&workspace), ListStatus::Ready);
+    assert_eq!(ListStatus::of(&workspace), ListStatus::Ready);
     workspace.review.clear();
-    workspace.running = true;
-    assert_eq!(status(&workspace), ListStatus::ProcessRunning);
-    assert_eq!(
-        ListStatus::of_workspace(&workspace, true),
-        ListStatus::Stopped
-    );
+    let mut commands = coordinated();
+    commands.claims.running_commands = true;
+    workspace.space_state = SpaceState::of(&commands);
+    assert_eq!(ListStatus::of(&workspace), ListStatus::ProcessRunning);
     for idle in [AgentState::Idle, AgentState::Waiting] {
-        assert_eq!(status(&coordinated(idle)), ListStatus::Inactive);
+        let mut workspace = space(&coordinated());
+        workspace.coordinator_state = Some(idle);
+        assert_eq!(ListStatus::of(&workspace), ListStatus::Inactive);
     }
 }
 
 #[test]
-fn a_done_workspace_with_stopped_work_is_finished() {
-    let mut workspace = coordinated(AgentState::Idle);
-    assert_eq!(
-        ListStatus::of_workspace(&workspace, true),
-        ListStatus::Stopped
-    );
-    workspace.completion = Some(crate::test_support::completion());
-    assert_eq!(
-        ListStatus::of_workspace(&workspace, true),
-        ListStatus::Finished
-    );
-}
-
-#[test]
-fn a_done_chat_that_is_stopped_is_finished() {
-    let chat = |completion: serde_json::Value| -> Space {
-        serde_json::from_value(serde_json::json!({
-            "id": "c", "name": "talk", "agent": "claude",
-            "started_at": 0, "completion": completion,
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-            "workdir": {"kind": "root_dir", "path": "/root"}, "kind": "chat",
-        }))
-        .expect("a chat record")
-    };
-    assert_eq!(
-        ListStatus::of_chat(&chat(serde_json::Value::Null)),
-        ListStatus::Stopped
-    );
-    let done = serde_json::json!({"head": "abc", "cleanup": true, "error": null});
-    assert_eq!(ListStatus::of_chat(&chat(done)), ListStatus::Finished);
+fn a_stopped_agent_shows_its_work_done_or_blocked() {
+    let mut stopped = ready();
+    stopped.agent.last_session = true;
+    assert_eq!(ListStatus::of(&space(&stopped)), ListStatus::Stopped);
+    let mut blocked = stopped.clone();
+    blocked.blocked = true;
+    assert_eq!(ListStatus::of(&space(&blocked)), ListStatus::Blocked);
+    blocked.completion = Some(crate::test_support::completion());
+    assert_eq!(ListStatus::of(&space(&blocked)), ListStatus::Finished);
 }
 
 #[test]
 fn only_an_idle_agent_shows_its_sleep() {
     let status = |state: AgentState, sleep: Option<Sleep>| {
-        let mut workspace = coordinated(AgentState::Idle);
-        workspace.agent_state = Some(crate::model::AgentStatus {
-            state,
-            since: crate::time::UnixTime::EPOCH,
-            prompt_cache_expires_at: None,
-        });
+        let mut workspace = space(&running(Some(state)));
         workspace.sleep = sleep;
-        ListStatus::of_workspace(&workspace, false)
+        ListStatus::of(&workspace)
     };
     assert_eq!(status(AgentState::Idle, None), ListStatus::Waiting);
     assert_eq!(
@@ -101,86 +97,105 @@ fn only_an_idle_agent_shows_its_sleep() {
 }
 
 #[test]
-fn a_blocked_workspace_ranks_below_needs_input_and_above_stopped_work() {
-    let mut workspace = coordinated(AgentState::Idle);
-    workspace.progress = Some(crate::progress::Progress {
-        status: None,
-        steps: Vec::new(),
-        current: None,
-        blockers: vec![crate::progress::RecordedBlocker {
-            kind: crate::state::BlockerKind::Issue,
-            target: "https://forge.example/o/r/issues/1".into(),
-            name: "https://forge.example/o/r/issues/1".into(),
-            reason: "Needs it".into(),
-            lookup_failed: None,
-            recorded: None,
-        }],
-        updated_at: crate::time::UnixTime::EPOCH,
-    });
+fn a_blocked_space_ranks_below_needs_input() {
+    let mut blocked = running(Some(AgentState::Idle));
+    blocked.blocked = true;
+    assert_eq!(ListStatus::of(&space(&blocked)), ListStatus::Blocked);
+    blocked.agent.turn = Some(AgentState::Waiting);
+    assert_eq!(ListStatus::of(&space(&blocked)), ListStatus::NeedsInput);
+}
+
+#[test]
+fn an_agent_without_a_turn_runs_as_a_process() {
+    for stage in [ExecutionState::Running, ExecutionState::Unknown] {
+        let mut snapshot = ready();
+        snapshot.agent.executions = vec![stage];
+        assert_eq!(
+            ListStatus::of(&space(&snapshot)),
+            ListStatus::ProcessRunning
+        );
+    }
+}
+
+#[test]
+fn a_pending_start_shows_where_it_is() {
+    for (state, shown) in [
+        (QueueState::Queued, ListStatus::Queued),
+        (QueueState::Starting, ListStatus::Starting),
+        (QueueState::Failed, ListStatus::Failed),
+    ] {
+        let mut snapshot = ready();
+        snapshot.agent.queued = Some(PendingStart {
+            kind: StartKind::Launch,
+            state,
+        });
+        assert_eq!(ListStatus::of(&space(&snapshot)), shown);
+    }
+}
+
+#[test]
+fn a_move_shows_over_the_worktree() {
+    let mut snapshot = running(Some(AgentState::Working));
+    snapshot.moving = Some(MovePhase::Packing);
+    assert_eq!(ListStatus::of(&space(&snapshot)), ListStatus::Moving);
+}
+
+#[test]
+fn a_queued_agent_gives_its_status_to_a_space_where_nothing_runs() {
+    let entry: QueueEntry = serde_json::from_value(serde_json::json!({
+        "id": "entry", "kind": "restore", "repository_id": "repo", "name": "child",
+        "agent": "claude", "state": "queued", "position": 2, "created_at": 0,
+        "space_id": "child",
+    }))
+    .expect("a queue entry");
+    let status = |snapshot: &SpaceSnapshot| ListStatus::of_listed(&space(snapshot), Some(&entry));
+    assert_eq!(status(&ready()), ListStatus::Queued);
+    assert_eq!(status(&running(None)), ListStatus::ProcessRunning);
+    let mut commands = ready();
+    commands.claims.running_commands = true;
+    assert_eq!(status(&commands), ListStatus::ProcessRunning);
     assert_eq!(
-        ListStatus::of_workspace(&workspace, false),
-        ListStatus::Blocked
-    );
-    // Shoal stops a blocked agent, which stays blocked.
-    assert_eq!(
-        ListStatus::of_workspace(&workspace, true),
-        ListStatus::Blocked
-    );
-    workspace.agent_state = Some(crate::model::AgentStatus {
-        state: AgentState::Waiting,
-        since: crate::time::UnixTime::EPOCH,
-        prompt_cache_expires_at: None,
-    });
-    assert_eq!(
-        ListStatus::of_workspace(&workspace, false),
-        ListStatus::NeedsInput
+        status(&SpaceSnapshot::workspace(WorkspaceState::Removing)),
+        ListStatus::Removing
     );
 }
 
 #[test]
-fn a_queued_agent_gives_its_status_to_a_workspace_where_nothing_runs() {
+fn an_asleep_agent_s_restore_stays_out_of_its_queued_agents() {
     let entry: QueueEntry = serde_json::from_value(serde_json::json!({
         "id": "entry", "kind": "restore", "repository_id": "repo", "name": "child",
         "agent": "claude", "state": "queued", "position": 2, "created_at": 0,
-        "workspace_id": "child",
+        "space_id": "child",
     }))
     .expect("a queue entry");
-    let mut workspace = coordinated(AgentState::Idle);
-    let status = |workspace: &Workspace, stopped| {
-        ListStatus::of_listed_workspace(workspace, stopped, Some(&entry))
-    };
-    assert_eq!(status(&workspace, true), ListStatus::Queued);
-    workspace.running = true;
-    assert_eq!(status(&workspace, false), ListStatus::ProcessRunning);
-    workspace.running = false;
-    workspace.state = WorkspaceState::Removing;
-    assert_eq!(status(&workspace, true), ListStatus::Removing);
+    let queued = [entry];
+    let mut asleep = ready();
+    asleep.agent.asleep = Some(crate::model::Asleep {
+        reason: "idle".into(),
+        wakes_when: "a message arrives".into(),
+        keeps: Vec::new(),
+        held_by: None,
+    });
+    assert!(queued_in(&space(&asleep), &queued).is_empty());
+    assert_eq!(queued_in(&space(&ready()), &queued).len(), 1);
 }
 
 #[test]
 fn a_working_agent_outranks_its_ready_mark_in_every_space() {
-    let status = |state| crate::model::AgentStatus {
-        state,
-        since: crate::time::UnixTime::EPOCH,
-        prompt_cache_expires_at: None,
-    };
-    let mut workspace = coordinated(AgentState::Idle);
-    workspace.review = vec![mark()];
-    let mut chat: Space = serde_json::from_value(serde_json::json!({
-        "id": "c", "name": "talk", "agent": "claude", "running": true, "started_at": 0,
-        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
-        "workdir": {"kind": "root_dir", "path": "/root"}, "kind": "chat",
-    }))
-    .expect("a chat record");
-    chat.review = vec![mark()];
     for (state, shown) in [
         (AgentState::Working, ListStatus::Working),
         (AgentState::Idle, ListStatus::Ready),
     ] {
-        workspace.agent_state = Some(status(state));
-        chat.agent_state = Some(status(state));
-        assert_eq!(ListStatus::of_workspace(&workspace, false), shown);
-        assert_eq!(ListStatus::of_chat(&chat), shown);
+        let mut workspace = space(&running(Some(state)));
+        workspace.review = vec![mark()];
+        let mut chat = crate::test_support::chat("c", None, "chat", "/root".as_ref());
+        let mut snapshot = SpaceSnapshot::chat();
+        snapshot.agent.executions = vec![ExecutionState::Running];
+        snapshot.agent.turn = Some(state);
+        chat.space_state = SpaceState::of(&snapshot);
+        chat.review = vec![mark()];
+        assert_eq!(ListStatus::of(&workspace), shown);
+        assert_eq!(ListStatus::of(&chat), shown);
     }
 }
 

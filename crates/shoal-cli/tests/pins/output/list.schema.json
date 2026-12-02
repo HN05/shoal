@@ -2023,6 +2023,7 @@
         "reconciling",
         "stopping",
         "removing",
+        "moving",
         "queued",
         "blocked",
         "waiting",

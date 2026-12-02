@@ -98,7 +98,7 @@ impl ListFilter {
     /// leaves out.
     pub(super) fn keeps_chat(&self, chat: &Space) -> bool {
         self.keeps_space_repository(chat.repository_id.as_ref())
-            && self.keeps_status(ListStatus::of_chat(chat))
+            && self.keeps_status(ListStatus::of(chat))
     }
 
     /// Whether the repository filter keeps a space of `repository`, or one

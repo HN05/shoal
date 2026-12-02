@@ -103,8 +103,12 @@ fn a_chat_item_shows_its_mode_in_its_own_column() {
 #[test]
 fn a_running_chat_whose_agent_needs_input_is_listed() {
     let chat = |id: &str, state: &str, running: bool| -> crate::model::Space {
+        let agent = match running {
+            true => serde_json::json!({"state": "running", "turn": state}),
+            false => serde_json::json!({"state": "stopped"}),
+        };
         serde_json::from_value(serde_json::json!({
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+            "space_state": {"presence": {"state": "ready"}, "agent": agent, "work": {"blocked": false}, "retention": []},
             "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
             "id": id, "repository_id": "r1", "name": id, "agent": "claude",
             "running": running, "started_at": 0,
@@ -200,8 +204,7 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
             })
             .collect()
     };
-    let none = Default::default();
-    assert_eq!(marked(super::workspace_items(&workspaces, &none)), ["idle"]);
+    assert_eq!(marked(super::workspace_items(&workspaces)), ["idle"]);
     assert_eq!(marked(super::chat_items(&chats)), ["idle"]);
 }
 
@@ -252,16 +255,8 @@ fn another_machines_thread_names_its_machine() {
 
 /// The inbox items of `samples`, the spaces in each state.
 fn sample_items(samples: &[shoal_protocol::test_support::states::Sample]) -> Inbox {
-    let stopped = (samples.iter())
-        .filter(|sample| sample.stopped)
-        .map(|sample| sample.space.id.clone())
-        .collect();
-    let (workspaces, chats): (Vec<_>, Vec<_>) = (samples.iter())
-        .map(|sample| sample.space.clone().into_workspace())
-        .partition(Result::is_ok);
-    let workspaces: Vec<_> = workspaces.into_iter().flatten().collect();
-    let chats: Vec<_> = (chats.into_iter()).filter_map(Result::err).collect();
-    let mut items = super::workspace_items(&workspaces, &stopped);
+    let (workspaces, chats) = shoal_protocol::test_support::states::spaces(samples);
+    let mut items = super::workspace_items(&workspaces);
     items.extend(super::chat_items(&chats));
     Inbox {
         items,

@@ -1,8 +1,8 @@
-use std::collections::HashSet;
-
 use super::*;
 use crate::cli::ui::rows::tests::{workspace, workspace_tree_rows};
 use crate::state::WorkspaceState;
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+use shoal_protocol::test_support::states;
 
 #[test]
 fn tree_rows_list_children_below_their_parent() {
@@ -84,7 +84,10 @@ fn spaces_under_one_parent_list_by_status_then_number() {
     let plain = Palette::stdout(true);
     let numbered = |name: &str, number: u32, running: bool| Workspace {
         number: number.into(),
-        running,
+        space_state: match running {
+            true => SpaceState::of(&states::running(None)),
+            false => SpaceState::of(&SpaceSnapshot::workspace(WorkspaceState::Ready)),
+        },
         ..workspace("a", name, name, WorkspaceState::Ready)
     };
     let mut child = numbered("child", 2, false);
@@ -105,6 +108,7 @@ fn spaces_under_one_parent_list_by_status_then_number() {
         numbered("busy-first", 4, true),
     ];
     workspaces[4].state = WorkspaceState::Failed;
+    workspaces[4].space_state = SpaceState::of(&SpaceSnapshot::workspace(WorkspaceState::Failed));
     let rows = workspace_tree_rows(&workspaces, &[], &Statuses::default(), &[], plain, None);
     let names: Vec<_> = (rows.iter())
         .map(|row| row.split("  ").nth(1).unwrap_or_default().trim())
@@ -133,12 +137,11 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
         ..workspace("a", name, name, WorkspaceState::Ready)
     };
     let mut runs = numbered("runs", 3);
-    runs.running = true;
+    runs.space_state = SpaceState::of(&states::running(None));
     let workspaces = [numbered("waits", 2), numbered("idle", 1), runs];
     let mut after_update = entry("restore", Some(5), Some(&workspaces[0].id));
     after_update.waits_for_update = true;
     let statuses = Statuses {
-        stopped: HashSet::new(),
         queued: vec![
             entry("new", Some(1), None),
             entry("in-waits", Some(2), Some(&workspaces[0].id)),
@@ -171,10 +174,7 @@ fn rows_name_the_repository_when_they_span_several() {
     let workspaces = [workspace("a", "local", "local", WorkspaceState::Ready)];
     let repositories = [("a".into(), "shoal".into()), ("b".into(), "docs".into())];
     let rows = |queued| {
-        let statuses = Statuses {
-            stopped: HashSet::new(),
-            queued,
-        };
+        let statuses = Statuses { queued };
         workspace_tree_rows(&workspaces, &[], &statuses, &repositories, plain, None)
     };
     assert_eq!(

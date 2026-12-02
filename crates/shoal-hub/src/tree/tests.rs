@@ -134,3 +134,9 @@ fn another_machine_s_task_space_takes_no_children() {
     let refusal = format!("{:#}", parent_takes_children(&task.space).unwrap_err());
     assert!(refusal.contains("seed build"), "{refusal}");
 }
+
+#[test]
+fn a_space_a_move_carries_takes_no_children() {
+    assert!(takes_children(ListStatus::Ready));
+    assert!(!takes_children(ListStatus::Moving));
+}

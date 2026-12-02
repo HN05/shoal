@@ -225,7 +225,7 @@ pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> 
 /// runs in, its mode, its status, its progress, and its agent's status
 /// line, else its agent.
 fn chat_row(chat: &Space, depth: usize, palette: Palette) -> (String, [Cell; 8]) {
-    let status = ListStatus::of_chat(chat);
+    let status = ListStatus::of(chat);
     let place = chat.workdir.workspace();
     (
         status.marker(palette),

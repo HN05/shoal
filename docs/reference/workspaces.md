@@ -355,33 +355,32 @@ count, and `--json` gives `usage` in bytes and percent.
 
 ### Statuses
 
-A workspace's status is its lifecycle state while it is not ready. A ready
-workspace shows the first of these that holds:
+A space's status, a workspace's or a chat's, shows its
+[state](../design/states.md). While the space is not ready, it is the
+workspace's lifecycle state, or `moving` while a move carries the space to
+another machine. A ready space shows the first of these that holds:
 
 - `queued (N)` while nothing Shoal started runs there and an agent, other than
   one asleep there, waits at place N in the [agent queue](queue.md#list-the-queue) to start in
   it, or `starting` once the queue admits it. Each is followed by what else it
   waits for, as `shoal queue` shows. Another status names such agents after
   it, as in `process running, queued (2)`.
-- `stopped` while stopped agents or commands wait for `shoal resume`, and the
-  workspace is neither done nor [blocked](progress.md).
 - `asleep` while its agent is [asleep](sleep.md).
+- `stopped` while its stopped agent waits for `shoal resume`, unless its work
+  is done, which shows `finished`, or [blocked](progress.md), which shows
+  `blocked`.
+- `queued`, `starting` or `failed` while its agent's start waits in the
+  queue, starts or failed.
 - `needs input`.
 - `blocked` while its progress records what blocks it.
-- `finished` after `shoal done`, also while its work is stopped, until
-  `shoal done --undo` or `shoal resume` withdraws the completion.
+- `finished` after `shoal done`, until `shoal done --undo` or `shoal resume`
+  withdraws the completion.
 - `working`, `ready` and the other [agent states](agents.md#agent-state).
 - `process running` while a command, or an agent that reports no state, runs.
 - `parent working` while the space has no agent of its own and the agent of
   the nearest space above with one works, as when that agent's
   subagents work in a child it created.
 - `inactive`.
-
-A chat's status is `asleep` while its agent is asleep. A stopped chat shows
-`stopped` until it is restored, or `finished` or `blocked` when it is.
-Otherwise it is the first of `needs input`, `blocked`,
-`finished`, `working`, `ready`, its agent's other states, and
-`process running` before its agent reports one.
 
 ### Keys
 

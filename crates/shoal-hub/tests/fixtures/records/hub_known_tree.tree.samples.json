@@ -189,7 +189,7 @@
         "number": 24,
         "parent": null,
         "repository": null,
-        "unready": "queued"
+        "unready": "moving"
       },
       {
         "id": "space-15",
@@ -199,7 +199,7 @@
         "number": 25,
         "parent": null,
         "repository": null,
-        "unready": "blocked"
+        "unready": "queued"
       },
       {
         "id": "space-16",
@@ -209,7 +209,7 @@
         "number": 26,
         "parent": null,
         "repository": null,
-        "unready": "waiting"
+        "unready": "blocked"
       },
       {
         "id": "space-17",
@@ -219,7 +219,7 @@
         "number": 27,
         "parent": null,
         "repository": null,
-        "unready": "asleep"
+        "unready": "waiting"
       },
       {
         "id": "space-18",
@@ -229,7 +229,7 @@
         "number": 28,
         "parent": null,
         "repository": null,
-        "unready": "inactive"
+        "unready": "asleep"
       },
       {
         "id": "space-19",
@@ -237,6 +237,16 @@
         "machine": "laptop",
         "name": "going",
         "number": 29,
+        "parent": null,
+        "repository": null,
+        "unready": "inactive"
+      },
+      {
+        "id": "space-20",
+        "kind": "chat",
+        "machine": "laptop",
+        "name": "going",
+        "number": 30,
         "parent": null,
         "repository": null,
         "unready": "finished"

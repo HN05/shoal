@@ -8292,6 +8292,44 @@
       "status": "finished"
     }
   },
+  {
+    "machine": {
+      "connected": false,
+      "hub": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb5",
+      "joined_at": 1795901860,
+      "kind": "device",
+      "last_seen": null,
+      "name": "laptop",
+      "number": 120,
+      "version": "0.22.31"
+    },
+    "space": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fb5",
+      "kind": "chat",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 134,
+      "reported_at": 1795901860,
+      "space_state": {
+        "agent": {
+          "state": "running"
+        },
+        "presence": {
+          "state": "removing"
+        },
+        "retention": [
+          {
+            "claim": "agent_running"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "moving"
+    }
+  },
   [
     {
       "attached_files": 4,

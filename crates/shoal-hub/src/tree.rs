@@ -545,6 +545,7 @@ pub(super) fn takes_children(status: ListStatus) -> bool {
         ListStatus::Preparing
             | ListStatus::Stopping
             | ListStatus::Removing
+            | ListStatus::Moving
             | ListStatus::Reconciling
             | ListStatus::Restoring
             | ListStatus::Updating
