@@ -50,6 +50,13 @@ class RenumberTests(unittest.TestCase):
                          f'(\n        1000,\n        include_str!("migrations/1000_{name}.sql"),'
                          "\n        None,\n    )")
 
+    def test_rebuilds_wrap_once_their_numbers_pass_rustfmt_s_array_width(self):
+        short = [341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406]
+        self.assertEqual(numbers.rebuilds_line(short),
+                         f"const REBUILDS: &[i64] = &[{', '.join(map(str, short))}];")
+        wrapped = numbers.rebuilds_line(short + [409])
+        self.assertTrue(wrapped.startswith("const REBUILDS: &[i64] = &[\n    341,"), wrapped)
+
     def test_citations_of_renumbered_migrations_follow_them(self):
         text = ("//! Migrations 377 and 378: a column.\n"
                 "migrate_until(&mut db, 377)?;\nmigrated_to(378)?;\n"

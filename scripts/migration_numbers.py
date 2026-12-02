@@ -15,6 +15,8 @@ from typing import Callable, Dict, List, Optional
 TUPLE_WIDTH = 60
 # rustfmt's line width.
 LINE_WIDTH = 100
+# rustfmt's default `array_width`: 60% of its `max_width`.
+ARRAY_WIDTH = 60
 
 VERSION = re.compile(r"^pub const SCHEMA_VERSION: i64 = (\d+);$", re.M)
 MIGRATIONS = re.compile(r"^pub\(super\) const MIGRATIONS: &\[Migration\] = &\[\n(.*?)^\];$",
@@ -156,7 +158,9 @@ def rebuilds_line(numbers: List[int]) -> str:
     """`REBUILDS` as rustfmt lays it out."""
     items = [str(number) for number in numbers]
     line = f"const REBUILDS: &[i64] = &[{', '.join(items)}];"
-    if len(line) <= LINE_WIDTH:
+    # rustfmt keeps an array on one line only while its elements fit its
+    # `array_width`, as well as the line its width.
+    if len(", ".join(items)) <= ARRAY_WIDTH and len(line) <= LINE_WIDTH:
         return line
     lines, current = [], ""
     for item in items:
