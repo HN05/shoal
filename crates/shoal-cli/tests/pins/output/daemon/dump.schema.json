@@ -25,7 +25,7 @@
     "at": {
       "$ref": "#/$defs/UnixTime"
     },
-    "body": true,
+    "body": {},
     "class": {
       "$ref": "#/$defs/EntryClass"
     },

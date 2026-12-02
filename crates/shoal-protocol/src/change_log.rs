@@ -110,6 +110,22 @@ pub struct Entry {
     pub dictionary: Option<i64>,
     /// Whether the store keeps the body compressed.
     pub compressed: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// None for a remove; a put of `null` keeps its body as `null`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub body: Option<serde_json::Value>,
 }
+
+/// A field that is present, `null` included, which only its absence leaves
+/// `None`.
+fn present<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(deserializer).map(Some)
+}
+
+#[cfg(test)]
+mod tests;
