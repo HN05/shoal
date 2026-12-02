@@ -2428,6 +2428,16 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
     );
     let child = fixture.ok(&["create", "--no-branch", "--parent", &fixture.id("parent")]);
     assert_eq!(child["parent"]["name"], "parent");
+    // Space 0 takes it top-level, in the current checkout's repository.
+    let below_root = fixture
+        .command()
+        .current_dir(&fixture.repo)
+        .args(["--json", "create", "--no-branch", "--parent", "0"])
+        .output()
+        .unwrap();
+    assert!(below_root.status.success(), "{}", printed(&below_root));
+    let below_root: Value = serde_json::from_slice(&below_root.stdout).unwrap();
+    assert_eq!(below_root["parent"], Value::Null);
     assert_eq!(child["name"], format!("main at {short}"));
     assert!(
         child["path"]

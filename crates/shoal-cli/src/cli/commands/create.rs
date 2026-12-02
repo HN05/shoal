@@ -198,8 +198,12 @@ async fn commit_repository(
 }
 
 /// Another joined machine's space takes this machine's registration of the
-/// repository the hub lists it in, by its origin.
+/// repository the hub lists it in, by its origin. Space 0, which no request
+/// locates, belongs to no repository.
 async fn space_repository(ctx: &Context, selector: &SpaceSelector) -> Result<SpaceRepository> {
+    if selector.selects_root() {
+        return Ok(SpaceRepository::Without);
+    }
     let space = match crate::client::spaces::locate(&ctx.paths, selector.clone()).await? {
         Located::Here(space) => {
             return Ok(match &space.repository_id {
