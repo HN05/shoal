@@ -100,12 +100,17 @@ directly, since `systemd-run`'s exit status cannot be told from the worker's.
 
 ### Work commands
 
-A wrapper starts the command it runs for work in a scope of its own in
-`shoal-work.slice`, through `systemd-run --scope`, wherever the wrapper runs.
-An agent in a terminal host's place thus keeps that terminal but leaves the
-host's control group for one Shoal controls. The slice holds Shoal's work, and
-only that, for the [memory limit](protection.md#memory-limit) and the
-kernel's accounting.
+A wrapper starts the command it runs for work in a scope of its own in its
+[tier](protection.md#tiers)'s slice of `shoal-work.slice`, through
+`systemd-run --scope`, wherever the wrapper runs: an agent in
+`shoal-work-agent.slice`, and other work in `shoal-work-task.slice`. An agent
+in a terminal host's place thus keeps that terminal but leaves the host's
+control group for one Shoal controls. The slice holds Shoal's work, and only
+that, for the [memory limit](protection.md#memory-limit) and the kernel's
+accounting.
+
+The wrapper also starts the command at its tier's nice value and I/O priority,
+on every platform.
 
 `systemd-run --scope` runs the command in its own place. The command's PID,
 process group, terminal and environment stay as a direct start leaves them.

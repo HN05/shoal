@@ -1,7 +1,8 @@
 # Overload protection
 
 This file covers how the daemon protects the machine's memory, CPU and disk:
-the signals it reads, the warnings it sends and the order it stops work in.
+the signals it reads, the warnings it sends, the order it stops work in and the
+share each of its tiers gets.
 [Overload protection and stops](../reference/load.md) says what each threshold
 and stop does, and the
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload)
@@ -194,6 +195,78 @@ of its running step's process group.
 
 The kernel kills a CI job's scope whole. A job that loses a process fails
 anyway, so killing all of it frees all its memory.
+
+## Tiers
+
+Under load, Shoal must stay responsive. CPU and disk time go to three tiers,
+in this order:
+
+1. The daemon, with the workers, places and wrappers it starts. Every command
+   and hook waits on it. Shoal's merges and pushes also run in this tier, where
+   they were started.
+2. The agents, local reviewers and the gate. An agent waits on the gate.
+3. The agents' work: `shoal run` commands, CI jobs, demos, setup and any other
+   command a wrapper starts.
+
+The daemon decides each execution's tier, and the execution's plan carries it
+to the wrapper.
+
+### Slices and weights
+
+On Linux, the tiers run in nested slices. A weight orders a control group only
+against its siblings, so each level of the tree gets a pair:
+
+```
+shoal.slice
+├── shoal.service              CPUWeight=1000 IOWeight=1000  (daemon)
+└── shoal-work.slice           memory cap
+    ├── shoal-work-agent.slice CPUWeight=1000 IOWeight=1000  (agents)
+    └── shoal-work-task.slice  CPUWeight=100  IOWeight=100   (work)
+```
+
+The unit sets the service's slice and weights. The scopes the daemon starts in
+its own slice, for places and workers, sit beside it. The daemon sets the
+sub-slices' weights at runtime, as it sets the [memory limit](#memory-limit),
+and corrects them each minute. The memory cap stays on `shoal-work.slice`, so
+it covers agents and their work alike.
+
+The tiers take weights, never `CPUWeight=idle`. Idle scheduling can starve a
+build that holds a lock an agent waits on.
+
+`IOWeight` takes effect only where the user's service manager has the `io`
+controller. systemd does not delegate it by default, and only root can.
+
+### Nice values and I/O priority
+
+On every platform, the wrapper starts each command at its tier's priority,
+which the command's children inherit:
+
+| Tier | Nice | I/O |
+|---|---|---|
+| daemon | 0 | default |
+| agent | 5 | default |
+| work | 10 | Linux: best-effort level 7; macOS: `IOPOL_THROTTLE` |
+
+The daemon cannot go below nice 0 without privileges. It ranks first because
+the other tiers go lower. A command never starts below the nice value
+its wrapper already has.
+
+On Linux with scopes, the weights order the tiers against each other, and nice
+orders processes only inside one control group. On macOS, and on Linux where no
+scope starts, nice and the I/O policy alone give the order.
+
+Linux's I/O priority holds only under the BFQ scheduler. On `none`, the default
+for most NVMe drives, disk order holds only where `io` is delegated.
+
+### What stays in the agent tier
+
+Hooks run as the agent's children and stay in its tier. Raising them would
+take a `systemd-run` per hook, a D-Bus round trip on every tool call. What a
+hook asks of the daemon already runs in the daemon's tier.
+
+A build an agent runs directly in a tool call, without `shoal run`, is a child
+of the agent and stays in the agent's tier. Shoal cannot tell it from the
+agent's own processes, so agents are told to run builds through `shoal run`.
 
 ## Memory limit
 

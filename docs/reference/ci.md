@@ -346,7 +346,8 @@ a daemon restart.
 
 ### Run a job
 
-An admitted job runs the forge's runner at nice 10, as a tracked execution. It
+An admitted job runs the forge's runner as a tracked execution, at the
+[work's priority](load.md#priorities). It
 runs in a disposable workspace at the job's commit, fetched from its PR's or
 branch's ref, or else by commit. The workspace's directory takes its queue
 entry's name. It skips setup and starts from the

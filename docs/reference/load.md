@@ -201,21 +201,28 @@ the stop.
 
 ## Work slice
 
-On Linux, the work Shoal starts runs in `shoal-work.slice`, each command in a
-transient systemd scope of its own with `OOMPolicy=continue`. That work is:
+On Linux, the agents and the work Shoal starts run in `shoal-work.slice`, each
+command in a transient systemd scope of its own with `OOMPolicy=continue`. The
+slice holds one slice for each tier below the daemon's:
 
-- every command an execution wrapper starts for work: an agent, a CI job's
-  runner, a demo, a setup or a `shoal run` command;
-- every one-shot agent the daemon runs: a [reviewer](reviews.md#local-reviews)
-  or the gate.
+- `shoal-work-agent.slice` holds every agent a wrapper starts, and every
+  one-shot agent the daemon runs: a [reviewer](reviews.md#local-reviews) or
+  the gate.
+- `shoal-work-task.slice` holds every other command a wrapper starts: a CI
+  job's runner, a demo, a setup or a `shoal run` command.
+
+The daemon runs in `shoal.slice`, beside `shoal-work.slice`, with the places
+and workers it starts. Its service, and the agents' slice, get ten times the
+CPU and I/O weight of their siblings, so the daemon goes first under load,
+then the agents, then their work.
+[Tiers](../design/protection.md#tiers) gives the reasons.
 
 A command runs in its scope wherever its wrapper runs, such as in a terminal
 host's place. It keeps the wrapper's terminal and its own environment,
 including the runtime directory and bus its configuration sets. A wrapper names
 the scope `shoal-<space ID>-<run>.scope`, for the space whose work it does.
 
-The daemon, places, workers and wrappers stay out of the slice, and so do the
-pushes and merges Shoal runs.
+Wrappers, and the pushes and merges Shoal runs, stay out of the slice.
 
 A CI job's scope ends whole when the kernel's OOM killer takes any process of
 it.
@@ -229,6 +236,28 @@ start:
 - in a development build.
 
 [Execution](../design/execution.md) gives the reasons.
+
+### Priorities
+
+On every platform, a wrapper starts an agent at nice 5 and other work at nice
+10, which their children inherit. Work also starts at the disk's lowest
+priority: best-effort level 7 on Linux, `IOPOL_THROTTLE` on macOS. The daemon
+and wrappers run at nice 0. A command never starts below the nice value its
+wrapper already has.
+
+These limits apply:
+
+- A build an agent runs directly in a tool call, rather than through
+  `shoal run`, runs in the agent's tier. So do the agent's hooks.
+- On macOS, nice and the I/O policy alone order the tiers.
+- `IOWeight` orders the slices' disk time only where the user's service
+  manager has the `io` controller, which systemd does not delegate by default.
+  Root delegates it with a drop-in such as
+  `/etc/systemd/system/user@.service.d/delegate-io.conf`, holding
+  `[Service]` and `Delegate=io`, from the user's next login.
+- Linux orders disk access by I/O priority only under the BFQ scheduler. On
+  `none`, the default for most NVMe drives, disk order holds only where `io` is
+  delegated.
 
 ### Memory limit
 
