@@ -25,7 +25,8 @@ shoal_store::lifecycle! {
 
 /// Move the workspace `id` to `to` with `error` while it holds one of
 /// `from`. The error goes in the move's own statement, since the triggers
-/// that journal a move read it there.
+/// that journal a move read it there. A conversion into the workspace
+/// learns in the same transaction that it went back to preparing.
 pub fn move_to(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -33,7 +34,12 @@ pub fn move_to(
     to: WorkspaceState,
     error: Option<&str>,
 ) -> Result<Transition<WorkspaceState>> {
-    WorkspaceLifecycle::transition_with(tx, id, from, to, &[("error", &error)])
+    let moved = WorkspaceLifecycle::transition_with(tx, id, from, to, &[("error", &error)])?;
+    if moved == Transition::Moved && to == WorkspaceState::Preparing {
+        let retried = crate::conversions::decide::Event::PreparationRetried;
+        crate::conversions::pending::change(tx, id, &retried)?;
+    }
+    Ok(moved)
 }
 
 /// What [`hold`] found.

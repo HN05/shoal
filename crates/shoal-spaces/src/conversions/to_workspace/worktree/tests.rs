@@ -482,3 +482,40 @@ async fn a_failed_worktree_git_disowned_is_taken_down() {
     assert_eq!(step(&manager, &id).await, None);
     assert!(!path.exists(), "{} kept", path.display());
 }
+
+#[tokio::test]
+async fn a_retried_setup_takes_over_from_an_undo_a_restart_left() {
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    // The undo was recorded, and the daemon restarted before it ran.
+    let id = failed_conversion(&manager).await;
+    let space = id.clone();
+
+    // A retried setup takes the workspace, then fails.
+    let moves = (manager.store)
+        .write(move |tx| {
+            use crate::workspace::lifecycle::move_to;
+            let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
+            let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
+            let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;
+            Ok([retried, ended])
+        })
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    use shoal_store::transitions::Transition;
+    assert_eq!(moves, [Transition::Moved, Transition::Moved]);
+    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
+    assert_eq!(step(&manager, &id).await, creating);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
+}

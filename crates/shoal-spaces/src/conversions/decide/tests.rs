@@ -168,3 +168,14 @@ fn a_chat_that_could_not_be_given_back_waits_for_its_workspace_s_repair() {
     assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Creating)));
     assert_eq!(decision.effect, None);
 }
+
+#[test]
+fn a_retried_preparation_takes_over_from_an_undo() {
+    let decision = decide(
+        &Step::ToWorkspace(Undoing),
+        &workspace(None),
+        &Event::PreparationRetried,
+    );
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Creating)));
+    assert_eq!(decision.effect, None);
+}

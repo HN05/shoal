@@ -27,6 +27,9 @@ pub enum Event<'a> {
     Cancel,
     /// Giving the chat back failed, which is not tried again.
     UndoFailed,
+    /// The workspace went back to preparing, as a retried creation or
+    /// setup takes it.
+    PreparationRetried,
 }
 
 /// What a decision changes, and the step the shell carries out after the
@@ -139,7 +142,11 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
         // The workspace stays, failed, and the conversion waits for its
         // repair, as for any workspace whose setup failed. A retried
         // creation or setup is then never undone.
-        (Undoing, Event::UndoFailed) => Decision::to(moved(Creating), None),
+        // A retry, as after a restart, takes over from the undo, which then
+        // never removes what the retry makes.
+        (Undoing, Event::UndoFailed | Event::PreparationRetried) => {
+            Decision::to(moved(Creating), None)
+        }
         (Creating | Preparing | Prepared | HandingOver, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }
