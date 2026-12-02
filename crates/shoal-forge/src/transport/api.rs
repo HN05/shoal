@@ -376,22 +376,63 @@ impl ForgeRepo {
         endpoint: &str,
         mut visit: impl FnMut(&[Value]) -> Result<bool>,
     ) -> Result<()> {
-        let separator = if endpoint.contains('?') { '&' } else { '?' };
-        let (size, page_size) = self.kind().page_size();
         for page in 1.. {
-            let request = Request::get(format!(
-                "{endpoint}{separator}{size}={page_size}&page={page}"
-            ));
+            let (request, size) = self.page_request(endpoint, page);
             let response = self.send(account, &request).await?;
-            let (batch, more) = self
-                .kind()
-                .page(&response, page_size)
-                .with_context(|| format!("{endpoint} is not a list"))?;
+            let (batch, more) = self.listed_page(endpoint, &response, size)?;
             if !visit(batch)? || !more {
                 break;
             }
         }
         Ok(())
+    }
+
+    /// Every item of a paginated list endpoint, read as `account`, or the
+    /// forge's refusal when its status is among `refusals`, for a caller
+    /// that tells from it why the list is not there. It is not remembered
+    /// for a conditional read.
+    pub(crate) async fn refusable_pages(
+        &self,
+        account: &Account,
+        endpoint: &str,
+        refusals: &[u16],
+    ) -> Result<Result<Vec<Value>, Refusal>> {
+        let mut items = Vec::new();
+        for page in 1.. {
+            let (request, size) = self.page_request(endpoint, page);
+            let response = match self.send_refusable(account, &request, refusals).await? {
+                Ok(response) => response,
+                Err(refusal) => return Ok(Err(refusal)),
+            };
+            let (batch, more) = self.listed_page(endpoint, &response, size)?;
+            items.extend(batch.iter().cloned());
+            if !more {
+                break;
+            }
+        }
+        Ok(Ok(items))
+    }
+
+    /// The read of page `page` of the list at `endpoint`, and the size of
+    /// its pages.
+    fn page_request(&self, endpoint: &str, page: usize) -> (Request, usize) {
+        let separator = if endpoint.contains('?') { '&' } else { '?' };
+        let (size, page_size) = self.kind().page_size();
+        let request = Request::get(format!(
+            "{endpoint}{separator}{size}={page_size}&page={page}"
+        ));
+        (request, page_size)
+    }
+
+    /// The items of `response`, a page of `size` of the list at `endpoint`,
+    /// and whether another page follows.
+    fn listed_page<'a>(
+        &self,
+        endpoint: &str,
+        response: &'a Value,
+        size: usize,
+    ) -> Result<(&'a [Value], bool)> {
+        (self.kind().page(response, size)).with_context(|| format!("{endpoint} is not a list"))
     }
 }
 

@@ -39,14 +39,10 @@ impl Dependencies for Forgejo {
         number: IssueNumber,
     ) -> Result<Vec<Listed>> {
         let endpoint = repo.repo_endpoint(&format!("issues/{number}/dependencies"));
-        let issues = match repo.pages(account, &endpoint).await {
+        let issues = match repo.refusable_pages(account, &endpoint, &[404]).await? {
             Ok(issues) => issues,
-            Err(error) => {
-                return match records_dependencies(repo, account).await? {
-                    true => Err(error).hint_login(self),
-                    false => Ok(Vec::new()),
-                };
-            }
+            Err(_) if !records_dependencies(repo, account).await? => return Ok(Vec::new()),
+            Err(refusal) => return Err(refusal.failure(&Request::get(endpoint))).hint_login(self),
         };
         (issues.iter())
             .filter_map(|issue| listed(issue).transpose())
