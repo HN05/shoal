@@ -368,20 +368,20 @@ fn failed_startup_recovery_never_serves() {
         // Bindings drop in reverse: the daemon, then its home.
         let Daemon { root, mut guard } = daemon;
         assert!(guard.child.wait().unwrap().success());
-        shoal_store::test_support::open_database(root.path().join("state/state.db"))
-            .unwrap()
-            .execute_batch(&format!(
-                "INSERT INTO repositories(id,path,record)
-                    VALUES ('repo','/repo','{{\"source\":\"/repo\",\"last_used\":1,
-                        \"workspaces_dir\":\"/shoal/repo\",\"shared_url\":null}}');
-                INSERT INTO spaces(id,repository_id,record)
+        let db =
+            shoal_store::test_support::open_database(root.path().join("state/state.db")).unwrap();
+        let mut repository = shoal_protocol::test_support::repository("repo", Path::new("/repo"));
+        repository.workspaces_dir = "/shoal/repo".into();
+        shoal_store::test_support::seeds::repository(&db, &repository).unwrap();
+        db.execute_batch(&format!(
+            "INSERT INTO spaces(id,repository_id,record)
                     VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}');
                 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
                     VALUES ('workspace','/missing/worker','worker','{state}','abc','/admin');
                 CREATE TRIGGER block_recovery BEFORE UPDATE OF state ON workspaces
                     BEGIN SELECT RAISE(ABORT, 'recovery blocked'); END;"
-            ))
-            .unwrap();
+        ))
+        .unwrap();
         let stderr = tempfile::NamedTempFile::new().unwrap();
         guard.child = command(root.path())
             .args(["daemon", "run"])

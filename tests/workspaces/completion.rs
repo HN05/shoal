@@ -560,18 +560,10 @@ fn multiple_prs_clean_up_only_after_every_merge_and_honor_done_policy(cleanup: b
             false
         );
     }
-    let db = shoal_store::test_support::open_database(root.join("state/state.db")).unwrap();
-    let records: Vec<serde_json::Value> = db
-        .prepare("SELECT record FROM alerts")
-        .unwrap()
-        .query_map([], |row| row.get::<_, String>(0))
-        .unwrap()
-        .map(|record| serde_json::from_str(&record.unwrap()).unwrap())
-        .collect();
-    let done = records
-        .iter()
-        .filter(|record| record["kind"] == "workspace_done" && record["space"] == "multi");
-    assert_eq!(done.count(), 1, "{records:?}");
+    let alerts = fixture.ok(&["alert", "list"]);
+    let done = (alerts.as_array().unwrap().iter())
+        .filter(|alert| alert["kind"] == "workspace_done" && alert["space"] == "multi");
+    assert_eq!(done.count(), 1, "{alerts}");
     assert_eq!(
         fs::read_to_string(root.join("done-events"))
             .unwrap()
