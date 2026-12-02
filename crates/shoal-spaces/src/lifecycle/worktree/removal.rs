@@ -34,7 +34,7 @@ use std::{
 };
 
 /// Resolved while the workspace record still exists.
-struct PostRemoveHook {
+pub(crate) struct PostRemoveHook {
     command: PathBuf,
     checkout: PathBuf,
     env: BTreeMap<String, OsString>,
@@ -454,19 +454,31 @@ impl Spaces {
             );
         }
         if let Some(hook) = worktree.post_remove {
-            outcome.hook_error = self.run_post_remove_hook(daemon, workspace, &hook).await;
-            let space = Space::from(workspace.clone());
-            if let Err(error) = self
-                .stop_removed_processes(daemon, &space, WorktreeTies::None, None)
-                .await
-            {
-                crate::log!(
-                    "processes left by the post-remove hook of {} not stopped: {error:#}",
-                    workspace.name
-                );
-            }
+            outcome.hook_error = self.post_remove(daemon, workspace, &hook).await;
         }
         outcome
+    }
+
+    /// Runs the post-remove `hook` of the removed `workspace`, then stops
+    /// what it left running. Returns its failure, which it notifies.
+    pub(crate) async fn post_remove(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        hook: &PostRemoveHook,
+    ) -> Option<String> {
+        let failure = self.run_post_remove_hook(daemon, workspace, hook).await;
+        let space = Space::from(workspace.clone());
+        if let Err(error) = self
+            .stop_removed_processes(daemon, &space, WorktreeTies::None, None)
+            .await
+        {
+            crate::log!(
+                "processes left by the post-remove hook of {} not stopped: {error:#}",
+                workspace.name
+            );
+        }
+        failure
     }
 
     /// None for a workspace whose setup was skipped, since the hooks tear
@@ -483,7 +495,7 @@ impl Spaces {
         self.workspace_hook(daemon, workspace, kind).await
     }
 
-    async fn prepare_post_remove_hook(
+    pub(crate) async fn prepare_post_remove_hook(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
@@ -539,7 +551,11 @@ impl Spaces {
 
     /// The hook sees the worktree intact. A failing hook retains the
     /// workspace.
-    async fn run_pre_remove_hook(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
+    pub(crate) async fn run_pre_remove_hook(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<()> {
         let Some(command) = self
             .removal_hook(daemon, workspace, HookKind::PreRemove)
             .await?

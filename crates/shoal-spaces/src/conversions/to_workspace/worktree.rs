@@ -247,12 +247,31 @@ impl Spaces {
             .await
     }
 
-    /// Releases its resource permits through their hooks, then its
-    /// containers, its simulators and its worktree through the removal's
-    /// own step, since giving the chat back deletes the records of what the
-    /// workspace owns. Only its setup ran there, which has ended.
+    /// Takes the workspace down as a removal does, since giving the chat
+    /// back deletes the records of what it owns: its pre-remove hook, whose
+    /// failure keeps it, and its resource permits' release hooks, then its
+    /// containers, simulators and worktree through the removal's own step,
+    /// then its post-remove hook. Only its setup ran there, which has ended.
     async fn take_down_converted(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
+        let post_remove = self.prepare_post_remove_hook(daemon, workspace).await?;
+        if workspace.path.exists() {
+            self.run_pre_remove_hook(daemon, workspace).await?;
+        }
         self.run_resource_release_hooks(daemon, workspace).await?;
+        self.remove_converted_worktree(daemon, workspace).await?;
+        if let Some(hook) = post_remove {
+            self.post_remove(daemon, workspace, &hook).await;
+        }
+        Ok(())
+    }
+
+    /// Its containers, simulators and worktree, through the removal's own
+    /// step.
+    async fn remove_converted_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<()> {
         let selector = crate::repository::Selector::from(workspace.repository().clone());
         let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
         let registration = self.converted_registration(daemon, &repo, workspace);

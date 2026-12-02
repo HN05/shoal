@@ -359,8 +359,18 @@ async fn a_disposable_chat_takes_no_existing_branch() {
 /// cancel then reached.
 async fn cancelled_in(manager: &Fixture, state: WorkspaceState) -> SpaceId {
     let repo = manager.repository("repo").await;
+    cancelled_with(manager, repo, state, "").await
+}
+
+/// As [`cancelled_in`], in `repo`, whose local config adds `config`.
+async fn cancelled_with(
+    manager: &Fixture,
+    repo: crate::model::Repository,
+    state: WorkspaceState,
+    config: &str,
+) -> SpaceId {
     // A setup to run keeps the new workspace preparing.
-    let setup = "[setup]\ncommand = \"setup.sh\"\n".to_owned();
+    let setup = format!("[setup]\ncommand = \"setup.sh\"\n{config}");
     manager
         .write_local_config(&repo.id, Some(setup))
         .await
@@ -560,4 +570,36 @@ async fn a_cancelled_conversion_takes_down_a_worktree_git_disowned() {
 
     assert_eq!(step(&manager, &id).await, None);
     assert!(!path.exists(), "{} kept", path.display());
+}
+
+#[tokio::test]
+async fn a_failing_pre_remove_hook_keeps_the_workspace_of_a_cancelled_conversion() {
+    use std::os::unix::fs::PermissionsExt;
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let repo = manager.repository("repo").await;
+    let checkout = repo.path.clone();
+    let hook = checkout.join("fail.sh");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    git(&checkout, &["add", "fail.sh"]);
+    git(&checkout, &["commit", "-qm", "Add a failing hook"]);
+    let hooks = "[hooks]\npre_remove = \"fail.sh\"\n";
+    let id = cancelled_with(&manager, repo, WorkspaceState::Failed, hooks).await;
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
+    assert_eq!(step(&manager, &id).await, undoing);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
+    assert_eq!(workspace.state, WorkspaceState::Failed);
 }
