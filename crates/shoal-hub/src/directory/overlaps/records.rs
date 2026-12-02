@@ -64,25 +64,31 @@ pub(super) fn reserve_new(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> R
     Ok(added > 0)
 }
 
+/// An overlap's issue URL and the IDs of its pair of spaces.
+type Pair = (String, SpaceId, SpaceId);
+
 /// The pending pairs whose delivery began before `before`.
-pub(super) fn stale_pending(
-    db: &Connection,
-    before: UnixTime,
-) -> Result<Vec<(String, SpaceId, SpaceId)>> {
+pub(super) fn stale_pending(db: &Connection, before: UnixTime) -> Result<Vec<Pair>> {
+    Ok(begun_before(pending_pairs(db)?, before))
+}
+
+/// Each pair not told yet, with its attempt.
+fn pending_pairs(db: &Connection) -> Result<Vec<(Pair, Attempt)>> {
     let mut statement =
         db.prepare("SELECT url,first_id,second_id,record FROM hub_issue_overlaps WHERE told=0")?;
     let rows = statement.query_map([], |row| {
         let attempt = row.get::<_, Json<AttemptRecord>>(3)?.into_inner();
         Ok(((row.get(0)?, row.get(1)?, row.get(2)?), attempt))
     })?;
-    let mut stale = Vec::new();
-    for row in rows {
-        let (pair, attempt) = row?;
-        if attempt.attempted_at < before {
-            stale.push(pair);
-        }
-    }
-    Ok(stale)
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The pairs of `pending` whose attempt began before `before`.
+fn begun_before<T>(pending: Vec<(T, Attempt)>, before: UnixTime) -> Vec<T> {
+    (pending.into_iter())
+        .filter(|(_, attempt)| attempt.attempted_at < before)
+        .map(|(pair, _)| pair)
+        .collect()
 }
 
 /// Claim `overlap`'s pending pair for a delivery that begins `begun`,

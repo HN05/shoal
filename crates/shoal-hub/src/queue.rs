@@ -422,22 +422,29 @@ fn readable(rows: Vec<Row>) -> Vec<Lapsed> {
 /// The calls the hub holds for `member` that it took since `since`, but
 /// those this release no longer reads.
 pub(super) fn held_since(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Vec<Call>> {
+    let calls = taken_since(held_calls(tx, member)?, since);
+    Ok(calls
+        .into_iter()
+        .filter_map(|call| kept_messages::read(call).ok())
+        .collect())
+}
+
+/// Each call the hub holds for `member`, with when it took it.
+fn held_calls(tx: &Connection, member: &MemberId) -> Result<Vec<(Json<KeptMessage>, UnixTime)>> {
     let mut statement = tx.prepare("SELECT call, record FROM hub_queue WHERE member_id=?1")?;
     let rows = statement.query_map([member], |row| {
         let stored = row.get::<_, Json<HeldRecord>>(1)?.into_inner();
         Ok((row.get(0)?, stored.queued_at))
     })?;
-    let mut calls: Vec<Json<KeptMessage>> = Vec::new();
-    for row in rows {
-        let (call, queued_at) = row?;
-        if queued_at >= since {
-            calls.push(call);
-        }
-    }
-    Ok(calls
-        .into_iter()
-        .filter_map(|call| kept_messages::read(call).ok())
-        .collect())
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The calls of `held` the hub took since `since`, in their order.
+fn taken_since<T>(held: Vec<(T, UnixTime)>, since: UnixTime) -> Vec<T> {
+    (held.into_iter())
+        .filter(|(_, queued_at)| *queued_at >= since)
+        .map(|(call, _)| call)
+        .collect()
 }
 
 fn remove(tx: &Write<'_>, seq: i64) -> Result<()> {

@@ -12,7 +12,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 use shoal_store::records::Json;
 
-use crate::members;
+use crate::members::{self, record::StoredMember};
 
 /// A machine's fetch of a setting's value from the machine `machine`.
 pub struct Fetch {
@@ -71,37 +71,64 @@ pub fn record(tx: &Write<'_>, fetch: &Fetch) -> Result<()> {
 /// command, by setting.
 pub fn of(tx: &Connection, requester: &MemberId) -> Result<Vec<Fetched>> {
     let rows = fetches(tx, "requester", requester)?;
-    let mut fetched = Vec::new();
-    for (setting, (_, machine), stored) in rows {
-        if let Some(machine) = members::record::stored(tx, &machine)? {
-            fetched.push(Fetched {
-                setting,
-                machine: machine.name,
-                last_at: stored.last_at,
-            });
-        }
-    }
-    fetched.sort_by(|a, b| (&a.setting, &a.machine).cmp(&(&b.setting, &b.machine)));
-    Ok(fetched)
+    Ok(fetched(named(tx, rows, |(_, machine)| machine)?))
 }
 
 /// The settings the machines the hub has not revoked fetched from
 /// `machine`'s commands, each with the machine that asked, by setting.
 pub fn from(tx: &Connection, machine: &MemberId) -> Result<Vec<FetchedFrom>> {
     let rows = fetches(tx, "machine", machine)?;
-    let mut fetched = Vec::new();
-    for (setting, (requester, _), stored) in rows {
-        let requester = members::record::stored(tx, &requester)?;
-        if let Some(requester) = requester.filter(|requester| requester.revoked_at.is_none()) {
-            fetched.push(FetchedFrom {
+    Ok(fetched_from(named(tx, rows, |(requester, _)| requester)?))
+}
+
+/// Each fetch's setting, what the hub keeps of the machine `other` picks
+/// of its requester and machine, none for no member, and when it happened.
+fn named(
+    tx: &Connection,
+    rows: Vec<Row>,
+    other: impl Fn(&(MemberId, MemberId)) -> &MemberId,
+) -> Result<Vec<Named>> {
+    let named = rows.into_iter().map(|(setting, members, stored)| {
+        let member = members::record::stored(tx, other(&members))?;
+        Ok((setting, member, stored))
+    });
+    named.collect()
+}
+
+/// A fetch's setting, what the hub keeps of the other machine, and when it
+/// happened.
+type Named = (String, Option<StoredMember>, StoredFetch);
+
+/// The fetches of `rows` from the machines the hub knows, by setting.
+fn fetched(rows: Vec<Named>) -> Vec<Fetched> {
+    let mut fetched: Vec<_> = (rows.into_iter())
+        .filter_map(|(setting, machine, stored)| {
+            Some(Fetched {
+                setting,
+                machine: machine?.name,
+                last_at: stored.last_at,
+            })
+        })
+        .collect();
+    fetched.sort_by(|a, b| (&a.setting, &a.machine).cmp(&(&b.setting, &b.machine)));
+    fetched
+}
+
+/// The fetches of `rows` by the machines the hub has not revoked, by
+/// setting.
+fn fetched_from(rows: Vec<Named>) -> Vec<FetchedFrom> {
+    let mut fetched: Vec<_> = (rows.into_iter())
+        .filter_map(|(setting, requester, stored)| {
+            let requester = requester.filter(|requester| requester.revoked_at.is_none())?;
+            Some(FetchedFrom {
                 setting,
                 requester: requester.name,
                 last_at: stored.last_at,
-            });
-        }
-    }
+            })
+        })
+        .collect();
     fetched.sort_by(|a, b| (&a.setting, &a.requester).cmp(&(&b.setting, &b.requester)));
-    Ok(fetched)
+    fetched
 }
 
 /// A fetch's setting, its requester and machine, and when it happened.
@@ -118,3 +145,6 @@ fn fetches(tx: &Connection, column: &str, member: &MemberId) -> Result<Vec<Row>>
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
+
+#[cfg(test)]
+mod tests;

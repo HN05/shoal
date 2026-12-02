@@ -258,3 +258,13 @@ async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
         .unwrap();
     assert_eq!(sent(&hub, &laptop).await, Vec::<bool>::new());
 }
+
+#[test]
+fn the_calls_taken_since_a_time_include_those_taken_then() {
+    let held = |call: &'static str, at: i64| (call, UnixTime::from_seconds(at));
+    let calls = vec![held("before", 4), held("then", 5), held("after", 6)];
+    assert_eq!(
+        taken_since(calls, UnixTime::from_seconds(5)),
+        ["then", "after"]
+    );
+}
