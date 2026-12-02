@@ -168,7 +168,8 @@ impl ForgeRepo {
     /// The response body, or null for an empty one.
     pub(crate) async fn send(&self, account: &Account, request: &Request) -> Result<Value> {
         async {
-            let body = resending(request.resend, || self.exchange(account, request)).await?;
+            let exchange = || async { Ok(self.exchange(account, request, &[]).await??) };
+            let body = resending(request.resend, exchange).await?;
             if let Some(failure) = self.kind().reported_failure(&body) {
                 bail!("{failure}");
             }
@@ -187,11 +188,17 @@ impl ForgeRepo {
         .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))
     }
 
-    /// The body of the response to `request`, refused without sending it
-    /// while the forge limits the account's requests. A read the account
-    /// made before is conditional on the body it got, which stands for the
-    /// response when the forge reports it unchanged.
-    async fn exchange(&self, account: &Account, request: &Request) -> Result<Value> {
+    /// The body of the response to `request`, or the forge's refusal when
+    /// its status is among `refusals`, refused without sending it while the
+    /// forge limits the account's requests. A read the account made before
+    /// is conditional on the body it got, which stands for the response when
+    /// the forge reports it unchanged.
+    async fn exchange(
+        &self,
+        account: &Account,
+        request: &Request,
+        refusals: &[u16],
+    ) -> Result<Result<Value, Refusal>> {
         let read = request.method == HttpMethod::Get;
         let url = format!("{}/{}", self.host, request.endpoint);
         let memory = account.memory();
@@ -204,19 +211,21 @@ impl ForgeRepo {
             None => self.within_limit(account, request).await?,
         };
         if let (304, Some((_, body))) = (response.status, recalled) {
-            return Ok(body);
+            return Ok(Ok(body));
+        }
+        if refusals.contains(&response.status) {
+            return Ok(Err(Refusal::of(&response)));
         }
         let body = json_body(response.success_body()?)?;
         if read {
             memory.remember(&url, &response, &body);
         }
-        Ok(body)
+        Ok(Ok(body))
     }
 
     /// The body of the read `request`, or the status of a refusal among
     /// `refusals`, which tells the caller something about the repository,
-    /// such as an endpoint that does not apply to it. It is not remembered
-    /// for a conditional read.
+    /// such as an endpoint that does not apply to it.
     pub(crate) async fn read_refusable(
         &self,
         account: &Account,
@@ -229,23 +238,16 @@ impl ForgeRepo {
 
     /// The body of the response to `request`, or the forge's refusal when
     /// its status is among `refusals`, for a caller that tells from the
-    /// refusal why the forge would not act. It is not remembered for a
-    /// conditional read.
+    /// refusal why the forge would not act.
     pub(crate) async fn send_refusable(
         &self,
         account: &Account,
         request: &Request,
         refusals: &[u16],
     ) -> Result<Result<Value, Refusal>> {
-        resending(request.resend, || async {
-            let response = self.within_limit(account, request).await?;
-            if refusals.contains(&response.status) {
-                return Ok(Err(Refusal::of(&response)));
-            }
-            json_body(response.success_body()?).map(Ok)
-        })
-        .await
-        .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))
+        resending(request.resend, || self.exchange(account, request, refusals))
+            .await
+            .with_context(|| format!("{} {}", request.method.as_str(), request.endpoint))
     }
 
     /// The text of the response to `request`, which need not be JSON, such
@@ -389,8 +391,7 @@ impl ForgeRepo {
 
     /// Every item of a paginated list endpoint, read as `account`, or the
     /// forge's refusal when its status is among `refusals`, for a caller
-    /// that tells from it why the list is not there. It is not remembered
-    /// for a conditional read.
+    /// that tells from it why the list is not there.
     pub(crate) async fn refusable_pages(
         &self,
         account: &Account,
@@ -467,7 +468,7 @@ impl Refusal {
     /// The failure of `request` that this refusal stands for, when it tells
     /// the caller nothing.
     pub fn failure(self, request: &Request) -> anyhow::Error {
-        anyhow::anyhow!("HTTP {}: {}", self.status, self.message).context(format!(
+        anyhow::Error::new(self).context(format!(
             "{} {}",
             request.method.as_str(),
             request.endpoint
@@ -485,6 +486,14 @@ impl Refusal {
         }
     }
 }
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "HTTP {}: {}", self.status, self.message)
+    }
+}
+
+impl std::error::Error for Refusal {}
 
 /// A JSON body, or null for an empty one.
 pub(crate) fn json_body(text: &str) -> Result<Value> {

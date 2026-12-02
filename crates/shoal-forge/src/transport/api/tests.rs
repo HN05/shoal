@@ -124,3 +124,25 @@ fn a_refusal_carries_the_message_of_its_body() {
     );
     assert_eq!(refusal(" plain text\n"), "plain text");
 }
+
+#[tokio::test]
+async fn repeated_refusable_pages_are_conditional_reads() {
+    let server = Server::start(|request| match request.header("If-None-Match") {
+        Some("\"v1\"") => (304, Vec::new(), Vec::new()),
+        _ => (200, vec!["ETag: \"v1\"".into()], r#"[{"number":7}]"#.into()),
+    });
+    let memory = crate::transport::memory::Memory::default();
+    let account = agent_on(&server, "agent").remembering(memory);
+    let repo = repo_on(&server, ForgeKind::GitHub, "team/project");
+    for _ in 0..2 {
+        let read = repo.refusable_pages(&account, "repos/team/project/issues", &[410]);
+        let items = read.await.unwrap().unwrap();
+        assert_eq!(items, [serde_json::json!({"number": 7})]);
+    }
+    let received = server.received();
+    assert_eq!(
+        received[1].header("If-None-Match"),
+        Some("\"v1\""),
+        "{received:?}"
+    );
+}
