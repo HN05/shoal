@@ -67,13 +67,7 @@ fn append(db: &Connection, kind: &str, space: Option<&SpaceId>, source: &str) ->
     let Some(triggered) = super::sources::event(db, kind, space, source)? else {
         return Ok(());
     };
-    super::record_caused(
-        db,
-        space,
-        triggered.event,
-        triggered.cause,
-        triggered.error.as_deref(),
-    )
+    super::record_caused(db, space, triggered.event, None, triggered.error.as_deref())
 }
 
 /// The kind `text` names, as the journal stores it.

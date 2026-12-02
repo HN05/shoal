@@ -166,6 +166,23 @@ pub fn replace_base(
     Ok(changed > 0)
 }
 
+/// The workspaces that build on the workspace `id`, which is going, build
+/// on its own base instead, or on none.
+pub fn pass_on_base(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    let stacked = tx
+        .prepare(
+            "UPDATE workspaces SET base_workspace_id=(
+                SELECT base_workspace_id FROM workspaces WHERE id=?1
+            ) WHERE base_workspace_id=?1 RETURNING id",
+        )?
+        .query_map([id], |row| row.get::<_, SpaceId>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for stacked in &stacked {
+        record_base_changed(tx, stacked, EventCause::Removed)?;
+    }
+    Ok(())
+}
+
 fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {
     let base_workspace = store::journal::base_of(db, id)?;
     let event = SpaceEvent::BaseChanged { base_workspace };

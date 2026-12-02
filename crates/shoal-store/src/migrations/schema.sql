@@ -494,13 +494,6 @@ WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
     SELECT journal_amend_created_base(NEW.id, NEW.base_ref);
 END;
 
-CREATE TRIGGER workspace_base_removed BEFORE DELETE ON workspaces BEGIN
-    SELECT journal_append('base_changed', id,
-        json_object('base_workspace_id', OLD.base_workspace_id))
-        FROM workspaces WHERE base_workspace_id=OLD.id;
-    UPDATE workspaces SET base_workspace_id=OLD.base_workspace_id WHERE base_workspace_id=OLD.id;
-END;
-
 CREATE TRIGGER workspace_branch_renamed AFTER UPDATE OF branch ON workspaces
 WHEN NEW.branch IS NOT OLD.branch BEGIN
     SELECT journal_append('renamed', NEW.id, json_object());

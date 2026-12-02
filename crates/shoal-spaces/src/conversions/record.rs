@@ -126,7 +126,7 @@ pub fn restore_chat(
 ) -> Result<FollowUps> {
     // The chat's agent, which has yet to move, runs on as the chat's.
     records.executions().forget_command_executions(tx, id)?;
-    tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
+    forget_worktree(tx, id)?;
     give_back_chat_row(tx, id, row)?;
     forget_completion(tx, id)?;
     if let Some(kept) = &row.space_completion {
@@ -157,10 +157,17 @@ pub fn replace_workspace(
     // too: the record a conversion keeps does not take them with it.
     records.executions().forget_executions(tx, id)?;
     forget_completion(tx, id)?;
-    tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
+    forget_worktree(tx, id)?;
     spaces::convert(tx, id, (None, None), &chat.mode, &chat.narrowing)?;
     forget(tx, id)?;
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)))
+}
+
+/// The space keeps no worktree, and what built on it builds on its base.
+fn forget_worktree(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    crate::workspace::stack::pass_on_base(tx, id)?;
+    tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
+    Ok(())
 }
 
 /// The completion ends with the kind the space had.

@@ -201,8 +201,10 @@ pub fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
 }
 
 /// Deletes the row of the space `id`, which its rows in other tables
-/// follow. Returns whether it had one.
+/// follow, and has the workspaces built on it build on its base. Returns
+/// whether it had one.
 fn delete(tx: &Write<'_>, id: &SpaceId) -> Result<bool> {
+    crate::workspace::stack::pass_on_base(tx, id)?;
     Ok(tx.execute("DELETE FROM spaces WHERE id=?1", [id])? == 1)
 }
 

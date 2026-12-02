@@ -88,24 +88,6 @@ pub fn base_of(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
         .optional()?)
 }
 
-/// The workspace `id` as an event names it, while it has its record.
-fn workspace_ref(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
-    Ok(db
-        .query_row(
-            "SELECT workspaces.id,spaces.record AS space_record,workspaces.branch
-                FROM workspaces JOIN spaces USING(id) WHERE id=?1",
-            [id],
-            |row| {
-                Ok(WorkspaceRef {
-                    id: row.get(0)?,
-                    name: crate::space_records::name(row, "space_record")?,
-                    branch: row.get(2)?,
-                })
-            },
-        )
-        .optional()?)
-}
-
 /// Give the journaled creation of the workspace `id` the ref it started
 /// from, `base_ref`, which its setup records after the creation.
 pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Result<()> {

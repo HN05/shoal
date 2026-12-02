@@ -328,15 +328,6 @@ fn cases() -> Vec<Case> {
             vec![],
         ),
         case(
-            "workspace_base_removed",
-            "",
-            "DELETE FROM workspaces WHERE id='base'",
-            vec![
-                json!({"space_id": "work", "kind": "base_changed", "cause": "removed",
-                "base_workspace": null}),
-            ],
-        ),
-        case(
             "workspace_branch_renamed",
             "",
             "UPDATE workspaces SET branch='fix-2' WHERE id='work'",
