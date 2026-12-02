@@ -5,6 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Member,
     protocol::{self, Body, FileMethod, Operation, Response},
@@ -25,11 +26,22 @@ pub struct FilesOf<'a> {
     pub ids: &'a [i64],
 }
 
+/// Where this machine keeps a file another sends until it is attached: in
+/// a directory of its source's space and record, so that its path, which
+/// decides whether adding it again keeps one copy, is the same each time.
+const RECEIVED: &str = "received";
+
+/// Received files come one at a time, since one file that comes twice at
+/// once would come to one path.
+static RECEIVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// A file `ReceiveFile` attaches, as the machine that sends it names it.
 pub struct Received {
     pub space: SpaceSelector,
     pub name: String,
     pub bytes: u64,
+    pub source: SpaceId,
+    pub record: i64,
     pub title: Option<String>,
     pub attached_by: Attacher,
 }
@@ -82,21 +94,34 @@ impl Spaces {
         Ok(())
     }
 
+    /// Waits until no other file is being received.
     async fn take_file(
         &self,
         daemon: &dyn Daemon,
         stream: &mut UnixStream,
         received: Received,
     ) -> Result<Vec<AttachedFile>> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join(file_name(&received.name)?);
-        receive_whole(stream, &path, received.bytes).await?;
+        let _receiving = RECEIVING.lock().await;
+        let directory = (self.paths.state.join(RECEIVED))
+            .join(received.source.as_str())
+            .join(received.record.to_string());
+        std::fs::create_dir_all(&directory)
+            .with_context(|| format!("create {}", directory.display()))?;
+        let path = directory.join(file_name(&received.name)?);
         let file = NewFile {
-            path,
+            path: path.clone(),
             title: received.title,
         };
         let space = &received.space;
-        (self.add_attached_files(daemon, space, vec![file], &received.attached_by)).await
+        let attached = async {
+            receive_whole(stream, &path, received.bytes).await?;
+            (self.add_attached_files(daemon, space, vec![file], &received.attached_by)).await
+        };
+        let attached = attached.await;
+        if let Err(error) = std::fs::remove_dir_all(&directory) {
+            crate::log!("received file not deleted: {error:#}");
+        }
+        attached
     }
 }
 
@@ -127,6 +152,8 @@ async fn send_files(
             space: space.clone(),
             name: file.name.clone(),
             bytes: file.bytes,
+            source: file.space.id.clone(),
+            record: file.id,
             title: copy.title,
             attached_by: attacher.clone(),
         };

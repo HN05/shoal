@@ -215,7 +215,7 @@ fn adding_files_to_another_machines_space_sends_them_there() {
     let report = hub.root.path().join("report.md");
     fs::write(&report, "findings").unwrap();
     hub.ok(&["files", "add", report.to_str().unwrap(), "--space", &own]);
-    let added = hub.ok(&[
+    let adding = [
         "files",
         "add",
         "--from",
@@ -223,13 +223,18 @@ fn adding_files_to_another_machines_space_sends_them_there() {
         "report.md",
         "--space",
         &space,
-    ]);
+    ];
+    let added = hub.ok(&adding);
     assert_eq!(added[0]["machine"], "laptop", "{added}");
+    // Adding it again keeps its one copy, as adding one path again does.
+    hub.ok(&adding);
     let listed = laptop.ok(&["files", &space]);
-    let mut files = listed.as_array().unwrap().iter();
-    let report = files
-        .find(|file| file["name"] == "report.md")
-        .expect("the sent file");
+    let reports: Vec<_> = (listed.as_array().unwrap().iter())
+        .filter(|file| file["name"] == "report.md")
+        .collect();
+    let [report] = reports.as_slice() else {
+        panic!("one copy of report.md: {listed}");
+    };
     assert_eq!(report["source"], "added", "{listed}");
     let copy = report["path"].as_str().expect("a copy on the laptop");
     assert_eq!(fs::read_to_string(copy).unwrap(), "findings");

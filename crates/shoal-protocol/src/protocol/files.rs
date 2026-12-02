@@ -47,6 +47,10 @@ pub enum FileMethod {
         space: SpaceSelector,
         name: String,
         bytes: u64,
+        /// The space and record of the file it copies, which keep one copy
+        /// when it comes again, as adding one path again does.
+        source: shoal_ids::space_ids::SpaceId,
+        record: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
         attached_by: crate::files::Attacher,

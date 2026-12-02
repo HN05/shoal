@@ -76,6 +76,8 @@ pub(super) async fn handle(
             space,
             name,
             bytes,
+            source,
+            record,
             title,
             attached_by,
         } => {
@@ -83,6 +85,8 @@ pub(super) async fn handle(
                 space,
                 name,
                 bytes,
+                source,
+                record,
                 title,
                 attached_by,
             };
