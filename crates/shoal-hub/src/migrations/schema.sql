@@ -207,16 +207,6 @@ CREATE TABLE hub_dark_busy (
     member_id TEXT NOT NULL REFERENCES hub_members(id)
 );
 
-CREATE TABLE hub_issue_overlaps (
-    url TEXT NOT NULL,
-    first_id TEXT NOT NULL,
-    second_id TEXT NOT NULL,
-    told INTEGER NOT NULL DEFAULT 0 CHECK(told IN (0,1)),
-    attempted_at INTEGER NOT NULL,
-    attempt INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(url, first_id, second_id)
-);
-
 CREATE TABLE hub_issue_overlap_deliveries (
     url TEXT NOT NULL,
     first_id TEXT NOT NULL,
@@ -268,6 +258,15 @@ CREATE TABLE "hub_ci_job_reruns" (
     member_id TEXT NOT NULL REFERENCES hub_members(id),
     record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(run_url, job_id)
+);
+
+CREATE TABLE "hub_issue_overlaps" (
+    url TEXT NOT NULL,
+    first_id TEXT NOT NULL,
+    second_id TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0 CHECK(told IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(url, first_id, second_id)
 );
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);

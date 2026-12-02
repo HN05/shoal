@@ -4,7 +4,6 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use shoal_daemon_base::notifications::About;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -19,6 +18,9 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+use records::{
+    claim, delivered, forget, record_delivered, record_told, reserve_new, retry, stale_pending,
+};
 
 /// How long a pair's delivery may take before a later report tries it
 /// again, as after a failed one or a hub that stopped meanwhile: past the
@@ -346,111 +348,10 @@ impl<'a> Tree<'a> {
     }
 }
 
-/// Reserve the pair of `overlap` for its delivery beginning `now`,
-/// returning whether the hub had not known it.
-fn reserve_new(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<bool> {
-    let (first, second) = pair(overlap);
-    let added = tx.execute(
-        "INSERT OR IGNORE INTO hub_issue_overlaps(url,first_id,second_id,attempted_at)
-            VALUES (?1,?2,?3,?4)",
-        params![overlap.url, first, second, now],
-    )?;
-    Ok(added > 0)
-}
-
-/// The pending pairs whose delivery began before `before`.
-fn stale_pending(db: &Connection, before: UnixTime) -> Result<Vec<(String, SpaceId, SpaceId)>> {
-    Ok(db
-        .prepare(
-            "SELECT url,first_id,second_id FROM hub_issue_overlaps
-                WHERE told=0 AND attempted_at<?1",
-        )?
-        .query_map([before], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Claim `overlap`'s pending pair for a delivery that begins `begun`,
-/// returning whether it is still the attempt its report reserved: another
-/// delivery claimed it since, or it was told, otherwise.
-fn claim(tx: &Write<'_>, overlap: &Overlap, begun: UnixTime) -> Result<bool> {
-    let (first, second) = pair(overlap);
-    let claimed = tx.execute(
-        "UPDATE hub_issue_overlaps SET attempted_at=?5, attempt=attempt+1
-            WHERE url=?1 AND first_id=?2 AND second_id=?3 AND told=0 AND attempt=?4",
-        params![overlap.url, first, second, overlap.attempt, begun],
-    )?;
-    Ok(claimed > 0)
-}
-
-/// Reserve `overlap`'s pending pair `now` for another attempt, returning
-/// the attempt it is.
-fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<i64> {
-    let (first, second) = pair(overlap);
-    Ok(tx.query_row(
-        "UPDATE hub_issue_overlaps SET attempted_at=?4, attempt=attempt+1
-            WHERE url=?1 AND first_id=?2 AND second_id=?3 RETURNING attempt",
-        params![overlap.url, first, second, now],
-        |row| row.get(0),
-    )?)
-}
-
-fn forget(tx: &Write<'_>, url: &str, first: &SpaceId, second: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_issue_overlaps WHERE url=?1 AND first_id=?2 AND second_id=?3",
-        params![url, first, second],
-    )?;
-    tx.execute(
-        "DELETE FROM hub_issue_overlap_deliveries WHERE url=?1 AND first_id=?2 AND second_id=?3",
-        params![url, first, second],
-    )?;
-    Ok(())
-}
-
-/// The recipients the pair of `overlap` reached.
-fn delivered(db: &Connection, overlap: &Overlap) -> Result<HashSet<String>> {
-    let (first, second) = pair(overlap);
-    Ok(db
-        .prepare(
-            "SELECT recipient FROM hub_issue_overlap_deliveries
-                WHERE url=?1 AND first_id=?2 AND second_id=?3",
-        )?
-        .query_map(params![overlap.url, first, second], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Record that `recipient` received its alert of `overlap`.
-fn record_delivered(tx: &Write<'_>, overlap: &Overlap, recipient: &str) -> Result<()> {
-    let (first, second) = pair(overlap);
-    tx.execute(
-        "INSERT OR IGNORE INTO hub_issue_overlap_deliveries(url,first_id,second_id,recipient)
-            VALUES (?1,?2,?3,?4)",
-        params![overlap.url, first, second, recipient],
-    )?;
-    Ok(())
-}
-
-/// Record that the pair of `overlap` heard of it.
-fn record_told(tx: &Write<'_>, overlap: &Overlap) -> Result<()> {
-    let (first, second) = pair(overlap);
-    tx.execute(
-        "UPDATE hub_issue_overlaps SET told=1 WHERE url=?1 AND first_id=?2 AND second_id=?3",
-        params![overlap.url, first, second],
-    )?;
-    Ok(())
-}
-
-/// The space IDs of `overlap`'s pair, in order.
-fn pair(overlap: &Overlap) -> (&SpaceId, &SpaceId) {
-    let (a, b) = (
-        &overlap.reported.listed.space.id,
-        &overlap.other.listed.space.id,
-    );
-    ordered(a, b)
-}
-
 fn ordered<'a>(a: &'a SpaceId, b: &'a SpaceId) -> (&'a SpaceId, &'a SpaceId) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
+mod records;
 #[cfg(test)]
 mod tests;

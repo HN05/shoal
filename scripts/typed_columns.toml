@@ -71,7 +71,6 @@ gate_verdicts = ["created_at", "reason"]
 hub_alert_numbering = ["seen", "taken"]
 hub_dark_lags = ["since"]
 hub_identity = ["private_key"]
-hub_issue_overlaps = ["attempt", "attempted_at"]
 hub_kept_numbers = ["number"]
 hub_members = [
     "dark_at",

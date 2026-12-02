@@ -1,0 +1,24 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "attempt": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "attempted_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "attempt",
+    "attempted_at"
+  ],
+  "title": "Attempt",
+  "type": "object"
+}
