@@ -65,7 +65,12 @@ pub(crate) fn record_caused(
 /// Store `details`, an event built whole, as [`append_caused`] stores the
 /// one it builds.
 pub(crate) fn store_space_event(db: &Connection, details: &EventDetails) -> Result<()> {
-    insert(db, &Row::space_event(details))
+    let row = Row::space_event(details);
+    insert(db, &row)?;
+    if row.bulk {
+        pruning::cap_bulk(db, &details.space_id)?;
+    }
+    Ok(())
 }
 
 /// The workspace the workspace `id` builds on, as an event names it.

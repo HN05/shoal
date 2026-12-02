@@ -477,18 +477,6 @@ WHEN OLD.state='leased' BEGIN
         json_object('record', json(OLD.record)));
 END;
 
-CREATE TRIGGER space_events_retention AFTER INSERT ON space_events
-WHEN NEW.bulk BEGIN
-    UPDATE journal_pruned SET id=MAX(id, COALESCE((
-        SELECT id FROM space_events WHERE space_id=NEW.space_id AND bulk
-            ORDER BY id DESC LIMIT 1 OFFSET 500
-    ), 0));
-    DELETE FROM space_events WHERE space_id=NEW.space_id AND bulk AND id <= (
-        SELECT id FROM space_events WHERE space_id=NEW.space_id AND bulk
-            ORDER BY id DESC LIMIT 1 OFFSET 500
-    );
-END;
-
 CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
 WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
     SELECT journal_amend_created_base(NEW.id, NEW.base_ref);

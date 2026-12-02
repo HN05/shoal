@@ -63,52 +63,6 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn each_space_keeps_its_newest_bulk_events_and_every_other() -> Result<()> {
-    let mut db = Connection::open_in_memory()?;
-    migrate(&mut db)?;
-    let insert = |db: &Connection, space: &str, kind: &str, bulk: bool| {
-        db.execute(
-            "INSERT INTO space_events(space_id,kind,bulk,record)
-                VALUES (?1,?2,?3,json_object('kind',?2,'space_id',?1))",
-            rusqlite::params![space, kind, bulk],
-        )
-    };
-    let tx = db.transaction()?;
-    insert(&tx, "busy", "created", false)?;
-    insert(&tx, "quiet", "created", false)?;
-    insert(&tx, "quiet", "agent_state", true)?;
-    insert(&tx, "busy", "item_activity", false)?;
-    for turn in 0..600 {
-        let kind = match turn % 2 {
-            0 => "agent_state",
-            _ => "item_activity",
-        };
-        insert(&tx, "busy", kind, true)?;
-    }
-    tx.commit()?;
-    let count = |space: &str, bulk: bool| -> Result<i64> {
-        Ok(db.query_row(
-            "SELECT COUNT(*) FROM space_events WHERE space_id=?1 AND bulk=?2",
-            rusqlite::params![space, bulk],
-            |r| r.get(0),
-        )?)
-    };
-    assert_eq!(count("busy", true)?, 500);
-    assert_eq!(count("busy", false)?, 2);
-    assert_eq!((count("quiet", true)?, count("quiet", false)?), (1, 1));
-    let oldest_bulk: i64 = db.query_row(
-        "SELECT MIN(id) FROM space_events WHERE space_id='busy' AND bulk",
-        [],
-        |r| r.get(0),
-    )?;
-    assert_eq!(oldest_bulk, 105);
-    db.execute("DELETE FROM space_events", [])?;
-    insert(&db, "busy", "created", false)?;
-    assert_eq!(db.last_insert_rowid(), 605);
-    Ok(())
-}
-
 /// The journal's records, oldest first.
 fn journal(db: &Connection) -> Result<Vec<shoal_protocol::events::EventDetails>> {
     db.prepare("SELECT record FROM space_events ORDER BY id")?

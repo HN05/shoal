@@ -81,3 +81,39 @@ fn forgetting_shoal_s_events_keeps_newer_ones_and_every_space_s() -> Result<()> 
     assert_eq!(left(db)?, (vec![Some("space".to_owned()), None], oldest));
     Ok(())
 }
+
+#[test]
+fn a_space_keeps_only_its_newest_high_volume_events() -> Result<()> {
+    let mut db = migrated()?;
+    let db = &write(&mut db)?;
+    db.execute("DELETE FROM space_events", [])?;
+    let bulk = |id: &str| {
+        let details = shoal_protocol::test_support::workspace_event(
+            id,
+            id,
+            Path::new("/work"),
+            SpaceEvent::AgentState {
+                agent_state: shoal_protocol::events::AgentStateEvent { state: None },
+            },
+        );
+        seeds::space_event(db, &details)
+    };
+    journal(db, "busy", 0)?;
+    let oldest_bulk = bulk("busy")?;
+    let second_bulk = bulk("busy")?;
+    bulk("other")?;
+    for _ in 1..BULK_KEPT {
+        bulk("busy")?;
+    }
+    let kept: i64 = db.query_row(
+        "SELECT COUNT(*) FROM space_events WHERE space_id='busy' AND bulk AND id>=?1",
+        [second_bulk],
+        |row| row.get(0),
+    )?;
+    let (spaces, pruned) = left(db)?;
+    assert_eq!(
+        (spaces.len() as i64, kept, pruned),
+        (BULK_KEPT + 2, BULK_KEPT, oldest_bulk)
+    );
+    Ok(())
+}
