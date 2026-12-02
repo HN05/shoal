@@ -227,6 +227,16 @@ impl SpaceTask {
             Self::SeedBuild => "seed build",
         }
     }
+
+    /// Why a request for a workspace or a chat refuses the space `number`,
+    /// which the task holds.
+    pub fn refusal(self, number: SpaceNumber) -> anyhow::Error {
+        anyhow::anyhow!(
+            "space {number} is a {}'s task space, which only shoal status, shoal log and shoal \
+             queue act on",
+            self.label()
+        )
+    }
 }
 
 /// The mode an agent of a space started in, which resolves for the space

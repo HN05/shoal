@@ -58,7 +58,7 @@ impl Spaces {
     /// request for a workspace or a chat cannot act on.
     async fn refuse_task(&self, selector: &SpaceSelector) -> Result<()> {
         match self.task_of(selector).await? {
-            Some((number, task)) => Err(crate::tasks::refusal(number, task)),
+            Some((number, task)) => Err(task.refusal(number)),
             None => Ok(()),
         }
     }

@@ -14,8 +14,6 @@ use crate::{Spaces, log, model::SpaceTask, spaces::records, store};
 
 mod decide;
 
-pub use decide::refusal;
-
 impl Spaces {
     /// Record a space for `task` in `repository`, numbered as any space is.
     /// The space lasts until the returned value drops.

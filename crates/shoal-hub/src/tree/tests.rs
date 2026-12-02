@@ -125,3 +125,12 @@ fn awaited_activity_below_elsewhere_counts_while_no_agent_takes_it_first() {
         "root"
     ));
 }
+
+#[test]
+fn another_machine_s_task_space_takes_no_children() {
+    let chat = listed("notes", None);
+    assert!(parent_takes_children(&chat.space).is_ok());
+    let task = on("laptop", "seed", None, json!({"task": "seed_build"}));
+    let refusal = format!("{:#}", parent_takes_children(&task.space).unwrap_err());
+    assert!(refusal.contains("seed build"), "{refusal}");
+}

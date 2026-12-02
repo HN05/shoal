@@ -123,7 +123,7 @@ impl TargetCheck {
 
     pub fn judge(self, space: &Space, facts: &Facts) -> Verdict {
         if let Some(task) = space.task().filter(|_| !Self::takes_task(Some(self))) {
-            return Verdict::Lacking(Some(crate::tasks::refusal(space.number, task)));
+            return Verdict::Lacking(Some(task.refusal(space.number)));
         }
         match self {
             Self::AnySpace | Self::Space => Verdict::Accepted,

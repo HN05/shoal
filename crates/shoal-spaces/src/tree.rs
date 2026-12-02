@@ -187,7 +187,7 @@ pub fn parent_in_repository(
         task,
     } = recorded;
     if let Some(task) = task {
-        return Err(crate::tasks::refusal(number, task));
+        return Err(task.refusal(number));
     }
     ensure!(
         repository.is_none() || repository.as_ref() == repository_id,

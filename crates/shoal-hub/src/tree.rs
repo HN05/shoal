@@ -8,7 +8,7 @@ use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId, space_ids::S
 use shoal_protocol::{
     config::permissions::Permissions,
     hub::{
-        directory::{Directory, Listed, RepositoryOrigin},
+        directory::{Directory, Listed, RepositoryOrigin, SpaceSummary},
         routing::ChainedMode,
     },
     list_status::ListStatus,
@@ -234,12 +234,7 @@ impl Hub {
             bail!("parent space {parent} no longer exists");
         };
         let summary = &listed.space;
-        ensure!(
-            takes_children(summary.status),
-            "parent {} is {}; open a child below a ready workspace",
-            summary.name,
-            summary.status.label()
-        );
+        parent_takes_children(summary)?;
         let origin = match repository {
             Some(id) => self.repository_origin(daemon, id).await?,
             None => None,
@@ -529,6 +524,21 @@ fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
 
 /// Whether a space in `status` takes children: a workspace only once it is
 /// ready, while it is not being changed or removed.
+/// Refuses a parent whose state takes no children, or a task's space,
+/// which takes none.
+fn parent_takes_children(summary: &SpaceSummary) -> Result<()> {
+    if let Some(task) = summary.task {
+        return Err(task.refusal(summary.number));
+    }
+    ensure!(
+        takes_children(summary.status),
+        "parent {} is {}; open a child below a ready workspace",
+        summary.name,
+        summary.status.label()
+    );
+    Ok(())
+}
+
 pub(super) fn takes_children(status: ListStatus) -> bool {
     !matches!(
         status,
