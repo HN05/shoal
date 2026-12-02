@@ -67,6 +67,10 @@ fn run_with_replies(
         master
     });
     let mut child = command.spawn().unwrap();
+    // Read the piped streams while the child runs, so output larger than a
+    // pipe's buffer, such as the skill's, never blocks it.
+    let stdout = child.stdout.take().map(read_all);
+    let stderr = child.stderr.take().map(read_all);
     let mut transcript = String::new();
     if support::wait::try_wait_for(|| {
         if let Some(master) = &mut master {
@@ -83,7 +87,11 @@ fn run_with_replies(
         let _ = child.wait();
         panic!("output command stalled:\n{transcript}");
     }
-    let output = child.wait_with_output().unwrap();
+    let output = Output {
+        status: child.wait().unwrap(),
+        stdout: stdout.map_or_else(Vec::new, |reader| reader.join().unwrap()),
+        stderr: stderr.map_or_else(Vec::new, |reader| reader.join().unwrap()),
+    };
     if let Some(server) = server {
         server.join().unwrap();
     }
@@ -92,6 +100,14 @@ fn run_with_replies(
         drain(master, &mut transcript);
     }
     (output, transcript)
+}
+
+fn read_all(mut stream: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut read = Vec::new();
+        stream.read_to_end(&mut read).unwrap();
+        read
+    })
 }
 
 fn drain(master: &mut std::fs::File, transcript: &mut String) {
