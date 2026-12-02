@@ -254,6 +254,35 @@ fn adding_from_a_space_outside_the_scope_is_refused() {
     assert_eq!(hub.ok(&["files", &own]), serde_json::json!([]));
 }
 
+/// What `shoal files add --from` with `args` prints on a terminal of
+/// `machine`, outside any space, with a picker that records that it opened
+/// in `opened`; the command must fail.
+fn refused_adding(machine: &Base, args: &[&str], opened: &std::path::Path) -> String {
+    let picker = format!("#!/bin/sh\ntouch '{}'\ncat >/dev/null\n", opened.display());
+    install_test_script(machine.root.path().join("bin/fzf"), picker);
+    let mut adding = machine.command();
+    adding.args(["files", "add", "--from"]).args(args);
+    let options = AnswerOptions {
+        terminal_stdout: true,
+        ..AnswerOptions::default()
+    };
+    let (output, transcript) = prompt::answer(&mut adding, "", options);
+    assert!(!output.status.success(), "{transcript}");
+    transcript
+}
+
+#[test]
+fn adding_from_a_source_it_cannot_read_opens_no_picker() {
+    let hub = machine(true, "app");
+    let (_laptop, space) = laptop_with_notes(&hub);
+    let opened = hub.root.path().join("picker-opened");
+    let unknown = "00000000-0000-0000-0000-00000000beef";
+    refused_adding(&hub, &[unknown], &opened);
+    let shown = refused_adding(&hub, &[&space, "missing.md"], &opened);
+    assert!(shown.contains("missing.md"), "{shown}");
+    assert!(!opened.exists(), "the picker opened");
+}
+
 /// A picker that takes its first row, the first file, with the key
 /// `SHOAL_TEST_PICK_KEY`, as fzf's `--expect` reports it.
 const PICKER: &str = "#!/bin/sh\nrows=$(cat)\nprintf '%s\\n' \"$SHOAL_TEST_PICK_KEY\"\nprintf '%s\\n' \"$rows\" | head -n 1\n";

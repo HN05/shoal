@@ -115,7 +115,8 @@ pub(super) async fn add<C: Prints<Vec<AttachedFile>>>(
     show_added(ctx, added)
 }
 
-/// The daemon copies the files, from whichever machine keeps them.
+/// The daemon copies the files, from whichever machine keeps them. The
+/// source and the files it names are checked before a space is picked.
 pub(super) async fn add_from(
     ctx: &CommandContext<FilesAddArgs>,
     from: SpaceSelector,
@@ -123,6 +124,7 @@ pub(super) async fn add_from(
     names: Vec<String>,
     ids: Vec<i64>,
 ) -> Result<i32> {
+    check_selected(ctx, &from, &names, &ids).await?;
     let adding = adding_from();
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
     let added = crate::client::files::add_from(from, space, names, ids)
@@ -163,7 +165,9 @@ pub(super) async fn remove<C: Prints<Vec<AttachedFile>>>(
         let fallback = Fallback::CurrentDirectory(&removing);
         Some(ui::select_space(ctx, filter.space, fallback).await?)
     };
-    if let Some(space) = &space {
+    if let Some(space) = &space
+        && !(names.is_empty() && ids.is_empty())
+    {
         check_selected(ctx, space, &names, &ids).await?;
     }
     if !yes && let Some(action) = confirmation(ctx, space.as_ref()).await? {
@@ -181,17 +185,15 @@ pub(super) async fn remove<C: Prints<Vec<AttachedFile>>>(
     Ok(0)
 }
 
-/// Refuse names and records the owner's files do not have before asking
-/// anything; the daemon checks again as it deletes.
+/// Refuse a space whose files the caller cannot list, and names and
+/// records its files do not have, before asking anything; the daemon checks
+/// again as it acts.
 async fn check_selected(
     ctx: &Context,
     space: &SpaceSelector,
     names: &[String],
     ids: &[i64],
 ) -> Result<()> {
-    if names.is_empty() && ids.is_empty() {
-        return Ok(());
-    }
     let files = crate::client::files::list(space.clone())
         .send(&ctx.paths)
         .await?;
