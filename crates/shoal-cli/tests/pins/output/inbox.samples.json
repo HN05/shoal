@@ -606,10 +606,9 @@
               "name": "fix-login",
               "reason": "reason 3",
               "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": "forge"
-                  }
+                "section": {
+                  "issue": "https://forge.example/team/app/issues/42",
+                  "state": "listing"
                 }
               },
               "target": "target 3"
@@ -619,94 +618,9 @@
               "name": "fix-login",
               "reason": "reason 3",
               "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": "other_forge"
-                  }
-                }
-              },
-              "target": "target 3"
-            },
-            {
-              "kind": "issue",
-              "name": "fix-login",
-              "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": {
-                      "kind": "issue"
-                    }
-                  }
-                }
-              },
-              "target": "target 3"
-            },
-            {
-              "kind": "issue",
-              "name": "fix-login",
-              "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": {
-                      "kind": "pr"
-                    }
-                  }
-                }
-              },
-              "target": "target 3"
-            },
-            {
-              "kind": "issue",
-              "name": "fix-login",
-              "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": {
-                      "kind": "ci"
-                    }
-                  }
-                }
-              },
-              "target": "target 3"
-            },
-            {
-              "kind": "issue",
-              "name": "fix-login",
-              "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": "disabled"
-                  }
-                }
-              },
-              "target": "target 3"
-            },
-            {
-              "kind": "issue",
-              "name": "fix-login",
-              "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": "plan"
-                  }
-                }
-              },
-              "target": "target 3"
-            },
-            {
-              "kind": "issue",
-              "name": "fix-login",
-              "reason": "reason 3",
-              "recorded": {
-                "shoal_only": {
-                  "reason": {
-                    "refused": "cross_repository"
-                  }
+                "section": {
+                  "issue": "https://forge.example/team/app/issues/42",
+                  "state": "listed"
                 }
               },
               "target": "target 3"

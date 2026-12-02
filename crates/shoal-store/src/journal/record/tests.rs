@@ -180,8 +180,14 @@ fn space_events() -> Vec<Value> {
                 "state": "written"}}}}),
         ),
         workspace(json!({"kind": "progress_changed", "progress": {
-            "status": null, "current": null, "updated_at": 1795912802, "steps": [],
+            "status": null, "current": null, "updated_at": 1795912803, "steps": [],
             "blockers": recorded_blockers()}})),
+        // A blocker the forge refused, which migration 417 left without
+        // where it was recorded.
+        workspace(json!({"kind": "progress_changed", "progress": {
+            "status": null, "current": null, "updated_at": 1795912802, "steps": [],
+            "blockers": [{"kind": "issue", "name": "#3", "reason": "needs a fix",
+                "target": "https://forge.example/team/repo/issues/9"}]}})),
     ];
     let bare = [
         "ready",
@@ -400,21 +406,12 @@ fn recorded_blockers() -> Value {
     let issue = "https://forge.example/team/repo/issues/3";
     let dependencies = ["writing", "written", "existing"]
         .map(|state| json!({"dependency": {"issue": issue, "state": state}}));
-    let refusals = [
-        json!("forge"),
-        json!("other_forge"),
-        json!({"kind": "issue"}),
-        json!({"kind": "pr"}),
-        json!({"kind": "ci"}),
-        json!("disabled"),
-        json!("plan"),
-        json!("cross_repository"),
-    ]
-    .map(|refusal| json!({"refused": refusal}));
-    let shoal_only = (["setting", "unassigned"].map(Value::from).into_iter())
-        .chain(refusals)
-        .map(|reason| json!({"shoal_only": {"reason": reason}}));
-    let blockers: Vec<Value> = (dependencies.into_iter().chain(shoal_only))
+    let sections =
+        ["listing", "listed"].map(|state| json!({"section": {"issue": issue, "state": state}}));
+    let shoal_only =
+        ["setting", "unassigned"].map(|reason| json!({"shoal_only": {"reason": reason}}));
+    let recorded = dependencies.into_iter().chain(sections).chain(shoal_only);
+    let blockers: Vec<Value> = recorded
         .map(|recorded| {
             json!({"kind": "issue", "name": "#3", "reason": "needs a fix",
                 "target": "https://forge.example/team/repo/issues/9", "recorded": recorded})

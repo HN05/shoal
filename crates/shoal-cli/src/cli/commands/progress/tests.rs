@@ -83,8 +83,7 @@ fn blocked_steps_list_their_blockers_below_them() {
 
 #[test]
 fn an_issue_blocker_says_where_it_is_recorded() {
-    use shoal_protocol::forge::items::dependency::Unrecordable;
-    use shoal_protocol::progress::{DependencyState, Recording, ShoalOnly};
+    use shoal_protocol::progress::{DependencyState, Recording, SectionState, ShoalOnly};
     let issue = "https://forge.example/o/r/issues/12";
     let blocker = |recorded| shoal_protocol::progress::RecordedBlocker {
         kind: crate::state::BlockerKind::Issue,
@@ -94,15 +93,23 @@ fn an_issue_blocker_says_where_it_is_recorded() {
         lookup_failed: None,
         recorded: Some(recorded),
     };
+    let assigned = || "https://forge.example/o/r/issues/42".parse().unwrap();
     let on = |state| Recording::Dependency {
-        issue: "https://forge.example/o/r/issues/42".parse().unwrap(),
+        issue: assigned(),
         state,
     };
-    let refused = ShoalOnly::Refused(Unrecordable::OtherForge);
+    let listed = |state| Recording::Section {
+        issue: assigned(),
+        state,
+    };
     let lines = blocker_lines(&[
         blocker(on(DependencyState::Written)),
         blocker(on(DependencyState::Writing)),
-        blocker(Recording::ShoalOnly { reason: refused }),
+        blocker(listed(SectionState::Listed)),
+        blocker(listed(SectionState::Listing)),
+        blocker(Recording::ShoalOnly {
+            reason: ShoalOnly::Unassigned,
+        }),
     ]);
     let ends: Vec<_> = (lines.iter())
         .map(|line| line.split_once("Needs the API").unwrap().1)
@@ -112,7 +119,9 @@ fn an_issue_blocker_says_where_it_is_recorded() {
         [
             " (a dependency of #42)",
             " (being recorded on #42)",
-            " (in Shoal only: the blocker is on another forge)",
+            " (listed in the body of #42)",
+            " (being listed in the body of #42)",
+            " (in Shoal only: the space has no assigned issue)",
         ]
     );
 }

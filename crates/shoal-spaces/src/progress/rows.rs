@@ -173,7 +173,7 @@ fn dependencies(db: &Connection) -> Result<Vec<(Pair, DependencyState)>> {
             let item = Stored::item_of(&blocker)?;
             match blocker.recorded? {
                 Recording::Dependency { issue, state } => Some((Pair::of(&issue, &item), state)),
-                Recording::ShoalOnly { .. } => None,
+                Recording::Section { .. } | Recording::ShoalOnly { .. } => None,
             }
         })
         .collect())

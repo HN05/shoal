@@ -356,21 +356,11 @@ fn progress(log: &mut Log) {
     ];
     let dependencies = ["writing", "written", "existing"]
         .map(|state| json!({"dependency": {"issue": ISSUE, "state": state}}));
-    let refusals = [
-        json!("forge"),
-        json!("other_forge"),
-        json!({"kind": "issue"}),
-        json!({"kind": "pr"}),
-        json!({"kind": "ci"}),
-        json!("disabled"),
-        json!("plan"),
-        json!("cross_repository"),
-    ]
-    .map(|refusal| json!({"refused": refusal}));
-    let shoal_only = (["setting", "unassigned"].map(Value::from).into_iter())
-        .chain(refusals)
-        .map(|reason| json!({"shoal_only": {"reason": reason}}));
-    for recorded in dependencies.into_iter().chain(shoal_only) {
+    let sections =
+        ["listing", "listed"].map(|state| json!({"section": {"issue": ISSUE, "state": state}}));
+    let shoal_only =
+        ["setting", "unassigned"].map(|reason| json!({"shoal_only": {"reason": reason}}));
+    for recorded in dependencies.into_iter().chain(sections).chain(shoal_only) {
         blockers.push(blocked(json!({"kind": "issue", "recorded": recorded})));
     }
     log.event(json!({"kind": "progress_changed", "progress": {

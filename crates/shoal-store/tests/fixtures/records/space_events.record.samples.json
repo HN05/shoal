@@ -783,6 +783,30 @@
           "name": "#3",
           "reason": "needs a fix",
           "recorded": {
+            "section": {
+              "issue": "https://forge.example/team/repo/issues/3",
+              "state": "listing"
+            }
+          },
+          "target": "https://forge.example/team/repo/issues/9"
+        },
+        {
+          "kind": "issue",
+          "name": "#3",
+          "reason": "needs a fix",
+          "recorded": {
+            "section": {
+              "issue": "https://forge.example/team/repo/issues/3",
+              "state": "listed"
+            }
+          },
+          "target": "https://forge.example/team/repo/issues/9"
+        },
+        {
+          "kind": "issue",
+          "name": "#3",
+          "reason": "needs a fix",
+          "recorded": {
             "shoal_only": {
               "reason": "setting"
             }
@@ -799,115 +823,30 @@
             }
           },
           "target": "https://forge.example/team/repo/issues/9"
-        },
+        }
+      ],
+      "current": null,
+      "status": null,
+      "steps": [],
+      "updated_at": 1795912803
+    },
+    "repository_id": "repo",
+    "space_id": "work",
+    "space_kind": "workspace"
+  },
+  {
+    "branch": "fix",
+    "cause": "manual",
+    "error": null,
+    "kind": "progress_changed",
+    "name": "fix",
+    "path": "/work/fix",
+    "progress": {
+      "blockers": [
         {
           "kind": "issue",
           "name": "#3",
           "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "forge"
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "other_forge"
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": {
-                  "kind": "issue"
-                }
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": {
-                  "kind": "pr"
-                }
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": {
-                  "kind": "ci"
-                }
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "disabled"
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "plan"
-              }
-            }
-          },
-          "target": "https://forge.example/team/repo/issues/9"
-        },
-        {
-          "kind": "issue",
-          "name": "#3",
-          "reason": "needs a fix",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "cross_repository"
-              }
-            }
-          },
           "target": "https://forge.example/team/repo/issues/9"
         }
       ],

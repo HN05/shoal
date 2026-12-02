@@ -2054,6 +2054,30 @@
           "name": "#1468",
           "reason": "CI runner is down",
           "recorded": {
+            "section": {
+              "issue": "https://git.example.com/owner/repo/issues/12",
+              "state": "listing"
+            }
+          },
+          "target": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "kind": "issue",
+          "name": "#1468",
+          "reason": "CI runner is down",
+          "recorded": {
+            "section": {
+              "issue": "https://git.example.com/owner/repo/issues/12",
+              "state": "listed"
+            }
+          },
+          "target": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "kind": "issue",
+          "name": "#1468",
+          "reason": "CI runner is down",
+          "recorded": {
             "shoal_only": {
               "reason": "setting"
             }
@@ -2067,116 +2091,6 @@
           "recorded": {
             "shoal_only": {
               "reason": "unassigned"
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "forge"
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "other_forge"
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": {
-                  "kind": "issue"
-                }
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": {
-                  "kind": "pr"
-                }
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": {
-                  "kind": "ci"
-                }
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "disabled"
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "plan"
-              }
-            }
-          },
-          "target": "https://git.example.com/owner/repo/issues/12"
-        },
-        {
-          "kind": "issue",
-          "name": "#1468",
-          "reason": "CI runner is down",
-          "recorded": {
-            "shoal_only": {
-              "reason": {
-                "refused": "cross_repository"
-              }
             }
           },
           "target": "https://git.example.com/owner/repo/issues/12"

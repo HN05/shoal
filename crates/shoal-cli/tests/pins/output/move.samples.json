@@ -555,10 +555,9 @@
                   "name": "laptop",
                   "reason": "reason 1",
                   "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": "forge"
-                      }
+                    "section": {
+                      "issue": "https://forge.example/team/app/issues/42",
+                      "state": "listing"
                     }
                   },
                   "target": "target 1"
@@ -568,94 +567,9 @@
                   "name": "laptop",
                   "reason": "reason 1",
                   "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": "other_forge"
-                      }
-                    }
-                  },
-                  "target": "target 1"
-                },
-                {
-                  "kind": "issue",
-                  "name": "laptop",
-                  "reason": "reason 1",
-                  "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": {
-                          "kind": "issue"
-                        }
-                      }
-                    }
-                  },
-                  "target": "target 1"
-                },
-                {
-                  "kind": "issue",
-                  "name": "laptop",
-                  "reason": "reason 1",
-                  "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": {
-                          "kind": "pr"
-                        }
-                      }
-                    }
-                  },
-                  "target": "target 1"
-                },
-                {
-                  "kind": "issue",
-                  "name": "laptop",
-                  "reason": "reason 1",
-                  "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": {
-                          "kind": "ci"
-                        }
-                      }
-                    }
-                  },
-                  "target": "target 1"
-                },
-                {
-                  "kind": "issue",
-                  "name": "laptop",
-                  "reason": "reason 1",
-                  "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": "disabled"
-                      }
-                    }
-                  },
-                  "target": "target 1"
-                },
-                {
-                  "kind": "issue",
-                  "name": "laptop",
-                  "reason": "reason 1",
-                  "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": "plan"
-                      }
-                    }
-                  },
-                  "target": "target 1"
-                },
-                {
-                  "kind": "issue",
-                  "name": "laptop",
-                  "reason": "reason 1",
-                  "recorded": {
-                    "shoal_only": {
-                      "reason": {
-                        "refused": "cross_repository"
-                      }
+                    "section": {
+                      "issue": "https://forge.example/team/app/issues/42",
+                      "state": "listed"
                     }
                   },
                   "target": "target 1"

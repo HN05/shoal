@@ -4,14 +4,15 @@ use shoal_daemon_base::blockers::Lookups;
 use shoal_forge_types::items::{
     dependency::{Dependency, Recorded, Unrecordable},
     link::LinkKind,
-    reference::{ItemInput, ItemRef},
+    reference::ItemRef,
 };
 use shoal_protocol::progress::{
-    DependencyState, PlanStep, ProgressChange, RecordedBlocker, Recording, ShoalOnly, StepState,
+    DependencyState, PlanStep, ProgressChange, RecordedBlocker, Recording, SectionState, StepState,
 };
 
 use super::*;
 use crate::progress::blockers::{Named, Stored};
+use crate::state::BlockerKind;
 
 const ISSUES: &str = "https://forge.example/team/app/issues";
 
@@ -67,50 +68,6 @@ fn states(plan: &Plan) -> Vec<Option<Recording>> {
     (plan.blockers.iter())
         .map(|stored| stored.blocker.recorded.clone())
         .collect()
-}
-
-#[test]
-fn an_issue_or_pr_blocker_goes_on_the_one_assigned_issue() {
-    let writing = written_on(42, DependencyState::Writing);
-    for kind in [BlockerKind::Issue, BlockerKind::Pr] {
-        assert_eq!(
-            recording(kind, true, &[assigned(42)], None).unwrap(),
-            writing
-        );
-    }
-    for kind in [BlockerKind::Space, BlockerKind::CiRun] {
-        assert_eq!(recording(kind, true, &[assigned(42)], None).unwrap(), None);
-    }
-}
-
-#[test]
-fn a_blocker_stays_in_shoal_without_the_setting_or_an_assigned_issue() {
-    let shoal_only = |reason| Some(Recording::ShoalOnly { reason });
-    assert_eq!(
-        recording(BlockerKind::Issue, false, &[assigned(42)], None).unwrap(),
-        shoal_only(ShoalOnly::Setting)
-    );
-    assert_eq!(
-        recording(BlockerKind::Pr, true, &[], None).unwrap(),
-        shoal_only(ShoalOnly::Unassigned)
-    );
-}
-
-#[test]
-fn several_assigned_issues_need_the_one_the_blocker_holds_back() {
-    let issues = [assigned(42), assigned(43)];
-    let refused = recording(BlockerKind::Issue, true, &issues, None).unwrap_err();
-    let refused = format!("{refused:#}");
-    assert!(
-        refused.contains("--issue") && refused.contains("#42, #43"),
-        "{refused}"
-    );
-    let chosen = |input: ItemInput| recording(BlockerKind::Issue, true, &issues, Some(&input));
-    let writing = written_on(43, DependencyState::Writing);
-    assert_eq!(chosen(ItemInput::Number(43)).unwrap(), writing);
-    assert_eq!(chosen(ItemInput::Url(assigned(43))).unwrap(), writing);
-    let other = format!("{:#}", chosen(ItemInput::Number(7)).unwrap_err());
-    assert!(other.contains("--issue 7"), "{other}");
 }
 
 #[test]
@@ -217,8 +174,9 @@ fn what_the_forge_said_settles_the_blockers_that_wait() {
             written_on(42, DependencyState::Written),
             written_on(42, DependencyState::Existing),
             written_on(42, DependencyState::Existing),
-            Some(Recording::ShoalOnly {
-                reason: ShoalOnly::Refused(Unrecordable::Kind(LinkKind::Pr))
+            Some(Recording::Section {
+                issue: assigned(42),
+                state: SectionState::Listing,
             }),
         ]
     );

@@ -1945,6 +1945,30 @@
         {
           "additionalProperties": false,
           "properties": {
+            "section": {
+              "properties": {
+                "issue": {
+                  "$ref": "#/$defs/ItemRef"
+                },
+                "state": {
+                  "$ref": "#/$defs/SectionState"
+                }
+              },
+              "required": [
+                "issue",
+                "state"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "section"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "shoal_only": {
               "properties": {
                 "reason": {
@@ -2205,6 +2229,13 @@
     "Scope": {
       "type": "string"
     },
+    "SectionState": {
+      "enum": [
+        "listing",
+        "listed"
+      ],
+      "type": "string"
+    },
     "ServiceLimit": {
       "enum": [
         "rate_limited",
@@ -2221,18 +2252,6 @@
         {
           "const": "unassigned",
           "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "refused": {
-              "$ref": "#/$defs/Unrecordable"
-            }
-          },
-          "required": [
-            "refused"
-          ],
-          "type": "object"
         }
       ]
     },
@@ -3053,42 +3072,6 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
-    },
-    "Unrecordable": {
-      "oneOf": [
-        {
-          "const": "forge",
-          "type": "string"
-        },
-        {
-          "const": "other_forge",
-          "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "kind": {
-              "$ref": "#/$defs/LinkKind"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        },
-        {
-          "const": "disabled",
-          "type": "string"
-        },
-        {
-          "const": "plan",
-          "type": "string"
-        },
-        {
-          "const": "cross_repository",
-          "type": "string"
-        }
-      ]
     },
     "WaitingJob": {
       "properties": {

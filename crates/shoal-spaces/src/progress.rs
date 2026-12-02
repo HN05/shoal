@@ -25,6 +25,7 @@ mod clearing;
 pub mod dependencies;
 mod naming;
 pub mod publish;
+mod recording;
 mod rows;
 pub mod section;
 

@@ -7,7 +7,6 @@ use shoal_states::states;
 
 use crate::{
     forge::items::{
-        dependency::Unrecordable,
         link::LinkKind,
         reference::{ItemInput, ItemRef},
     },
@@ -87,12 +86,13 @@ pub struct RecordedBlocker {
     /// Why the last lookup of it failed, which keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup_failed: Option<String>,
-    /// Where an issue or PR blocker is recorded; none for another kind.
+    /// Where an issue, PR, space or CI run blocker is recorded; none for
+    /// another kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recorded: Option<Recording>,
 }
 
-/// Where an issue or PR blocker is recorded besides Shoal.
+/// Where a blocker is recorded besides Shoal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Recording {
@@ -101,6 +101,9 @@ pub enum Recording {
         issue: ItemRef,
         state: DependencyState,
     },
+    /// A line of the "Blocked by" section Shoal keeps in the body of the
+    /// space's assigned issue `issue`, for a blocker no dependency records.
+    Section { issue: ItemRef, state: SectionState },
     /// In Shoal only, for `reason`.
     ShoalOnly { reason: ShoalOnly },
 }
@@ -117,7 +120,18 @@ states!(
     }
 );
 
-/// Why an issue or PR blocker stays in Shoal only.
+states!(
+    /// Where Shoal's part in a blocker's line of a "Blocked by" section
+    /// stands.
+    SectionState {
+        /// Shoal is yet to write it.
+        Listing => "listing",
+        /// The section showed it, so deleting it there lifts the blocker.
+        Listed => "listed",
+    }
+);
+
+/// Why a blocker stays in Shoal only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ShoalOnly {
@@ -125,8 +139,6 @@ pub enum ShoalOnly {
     Setting,
     /// The space has no assigned issue.
     Unassigned,
-    /// The forge cannot record it.
-    Refused(Unrecordable),
 }
 
 impl std::fmt::Display for Recording {
@@ -139,6 +151,13 @@ impl std::fmt::Display for Recording {
             Self::Dependency { issue, .. } => {
                 write!(f, "a dependency of #{}", issue.number().get())
             }
+            Self::Section {
+                issue,
+                state: SectionState::Listing,
+            } => write!(f, "being listed in the body of #{}", issue.number().get()),
+            Self::Section { issue, .. } => {
+                write!(f, "listed in the body of #{}", issue.number().get())
+            }
             Self::ShoalOnly { reason } => write!(f, "in Shoal only: {reason}"),
         }
     }
@@ -149,7 +168,6 @@ impl std::fmt::Display for ShoalOnly {
         match self {
             Self::Setting => f.write_str("[issue] record_blockers is off"),
             Self::Unassigned => f.write_str("the space has no assigned issue"),
-            Self::Refused(why) => why.fmt(f),
         }
     }
 }

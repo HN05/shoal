@@ -30,21 +30,11 @@ pub(super) fn blockers() -> Vec<Blocker> {
     let assigned = "https://example.com/o/r/issues/42";
     let dependencies = ["writing", "written", "existing"]
         .map(|state| serde_json::json!({"dependency": {"issue": assigned, "state": state}}));
-    let refusals = [
-        serde_json::json!("forge"),
-        serde_json::json!("other_forge"),
-        serde_json::json!({"kind": "issue"}),
-        serde_json::json!({"kind": "pr"}),
-        serde_json::json!({"kind": "ci"}),
-        serde_json::json!("disabled"),
-        serde_json::json!("plan"),
-        serde_json::json!("cross_repository"),
-    ];
-    let shoal_only = (["setting", "unassigned"].map(|reason| serde_json::json!(reason)))
-        .into_iter()
-        .chain(refusals.map(|refusal| serde_json::json!({"refused": refusal})))
+    let sections = ["listing", "listed"]
+        .map(|state| serde_json::json!({"section": {"issue": assigned, "state": state}}));
+    let shoal_only = ["setting", "unassigned"]
         .map(|reason| serde_json::json!({"shoal_only": {"reason": reason}}));
-    for recorded in dependencies.into_iter().chain(shoal_only) {
+    for recorded in dependencies.into_iter().chain(sections).chain(shoal_only) {
         samples.push(
             serde_json::json!({"kind": "issue", "target": issue, "name": issue,
             "reason": "waits", "recorded": recorded}),

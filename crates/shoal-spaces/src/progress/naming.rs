@@ -9,7 +9,7 @@ use shoal_protocol::progress::Blocker;
 use super::{
     Change,
     blockers::{self, Named},
-    dependencies,
+    recording,
 };
 use crate::{
     forge::{
@@ -100,15 +100,12 @@ impl Spaces {
         kind: BlockerKind,
         chosen: Option<&ItemInput>,
     ) -> Result<Option<Recording>> {
-        if !matches!(kind, BlockerKind::Issue | BlockerKind::Pr) {
-            return Ok(None);
-        }
         let settings = daemon.settings().acting_settings(space).await?;
         let assigned: Vec<ItemRef> = (daemon.links().issue_registrations(&space.id).await?)
             .into_iter()
             .map(|registration| registration.url)
             .collect();
-        dependencies::recording(kind, settings.issue.record_blockers, &assigned, chosen)
+        recording::recording(kind, settings.issue.record_blockers, &assigned, chosen)
     }
 
     /// Matches by what `blocker` says, and by what that looks up to while it

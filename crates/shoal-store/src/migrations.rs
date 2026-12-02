@@ -10,6 +10,7 @@ mod alert_marks;
 mod alert_places;
 mod approval_columns;
 mod approval_record_fields;
+mod blocker_refusals;
 mod checkpoint_columns;
 mod clean_request_columns;
 mod completion_error;
@@ -52,7 +53,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 416;
+pub const SCHEMA_VERSION: i64 = 417;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -589,6 +590,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         416,
         include_str!("migrations/0416_queue_narrowing.sql"),
         None,
+    ),
+    (
+        417,
+        include_str!("migrations/0417_blocker_refusals.sql"),
+        Some(Step::Before(blocker_refusals::drop_refusals)),
     ),
 ];
 

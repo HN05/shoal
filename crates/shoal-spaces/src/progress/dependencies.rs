@@ -1,19 +1,16 @@
 //! The "blocked by" dependencies that record a space's issue and PR
-//! blockers on its assigned issue: which issue each goes on, which blocker
-//! owns a dependency Shoal wrote, and which dependencies go when their
-//! blockers do. `docs/design/progress.md` says why.
+//! blockers on its assigned issue: which blocker owns a dependency Shoal
+//! wrote, and which dependencies go when their blockers do.
+//! `docs/design/progress.md` says why.
 use std::collections::{BTreeSet, HashMap};
-
-use anyhow::{Result, bail};
 
 use super::Plan;
 use super::blockers::Stored;
-use crate::state::BlockerKind;
 use shoal_forge_types::items::{
     dependency::{Recorded, Unrecordable},
-    reference::{ItemInput, ItemRef},
+    reference::ItemRef,
 };
-use shoal_protocol::progress::{DependencyState, Recording, ShoalOnly};
+use shoal_protocol::progress::{DependencyState, Recording, SectionState};
 
 mod forge;
 mod removals;
@@ -88,67 +85,6 @@ impl std::hash::Hash for Pair {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.key.hash(state);
     }
-}
-
-/// Where a new blocker of `kind` is recorded, in a space whose
-/// `[issue] record_blockers` is `record` and that links `assigned` as
-/// assigned, for the assigned issue `chosen` names. None for a kind that
-/// no dependency records. Refuses a choice among several issues that is
-/// missing or names none of them.
-pub fn recording(
-    kind: BlockerKind,
-    record: bool,
-    assigned: &[ItemRef],
-    chosen: Option<&ItemInput>,
-) -> Result<Option<Recording>> {
-    if !matches!(kind, BlockerKind::Issue | BlockerKind::Pr) {
-        return Ok(None);
-    }
-    if !record {
-        return Ok(Some(shoal_only(ShoalOnly::Setting)));
-    }
-    let issue = match (chosen, assigned) {
-        (None, []) => return Ok(Some(shoal_only(ShoalOnly::Unassigned))),
-        (None, [issue]) => issue,
-        (None, _) => bail!(
-            "the space has several assigned issues; --issue names the one the blocker holds \
-             back: {}",
-            numbers(assigned)
-        ),
-        (Some(chosen), _) => match assigned.iter().find(|issue| names(chosen, issue)) {
-            Some(issue) => issue,
-            None if assigned.is_empty() => {
-                bail!("--issue {chosen}: the space has no assigned issue")
-            }
-            None => bail!(
-                "--issue {chosen} names none of the space's assigned issues: {}",
-                numbers(assigned)
-            ),
-        },
-    };
-    Ok(Some(Recording::Dependency {
-        issue: issue.clone(),
-        state: DependencyState::Writing,
-    }))
-}
-
-fn shoal_only(reason: ShoalOnly) -> Recording {
-    Recording::ShoalOnly { reason }
-}
-
-/// Whether `input` names the assigned `issue`: by its number, or by URL.
-fn names(input: &ItemInput, issue: &ItemRef) -> bool {
-    match input {
-        ItemInput::Number(number) => issue.number().get() == *number,
-        ItemInput::Url(url) => url.url().eq_ignore_ascii_case(issue.url()),
-    }
-}
-
-fn numbers(issues: &[ItemRef]) -> String {
-    (issues.iter())
-        .map(|issue| format!("#{}", issue.number().get()))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// What the forge said of a dependency Shoal wrote for the blockers that
@@ -284,8 +220,15 @@ impl Plan {
                 // A second blocker of the same dependency leaves it to the
                 // first.
                 Ok(_) => stored.set_state(DependencyState::Existing),
-                Err(refusal) => {
-                    stored.blocker.recorded = Some(shoal_only(ShoalOnly::Refused(*refusal)));
+                // The issue's body lists what no dependency can record.
+                Err(_) => {
+                    if let Some(Recording::Dependency { issue, .. }) = &stored.blocker.recorded {
+                        let issue = issue.clone();
+                        stored.blocker.recorded = Some(Recording::Section {
+                            issue,
+                            state: SectionState::Listing,
+                        });
+                    }
                 }
             }
         }
