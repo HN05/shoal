@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 # Fixtures for the tests of crates that use this one.
-test-support = ["dep:gix-index", "dep:jsonschema", "dep:schemars"]
+test-support = ["dep:gix-index", "dep:itf", "dep:jsonschema", "dep:schemars"]
 
 [dependencies]
 aes-gcm = "0.11"
@@ -28,6 +28,8 @@ gix = { version = "0.90", default-features = false, features = ["sha1", "sha256"
 gix-index = { version = "0.58", optional = true }
 hmac = "0.13"
 ignore = "0.4"
+# The replays read the traces of Quint specs.
+itf = { version = "0.4", optional = true }
 jiff = "1"
 # The pins read a type's schema and check samples against it.
 jsonschema = { workspace = true, optional = true }
@@ -55,6 +57,7 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
 gix-index = "0.58"
+itf = "0.4"
 jsonschema.workspace = true
 schemars.workspace = true
 shoal-forge = { workspace = true, features = ["test-support"] }
