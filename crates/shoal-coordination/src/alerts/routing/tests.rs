@@ -63,3 +63,53 @@ async fn space_0_takes_only_what_is_for_the_user() {
     let kinds: Vec<_> = listed.iter().map(|alert| alert.kind).collect();
     assert_eq!(kinds, [AlertKind::SpaceDone]);
 }
+
+/// The agents' messages of a machine whose store refuses every alert, as
+/// when its disk is full.
+struct Refusing;
+
+impl crate::daemon::Messages for Refusing {
+    fn queue_alert<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: NewAlert,
+        _: bool,
+    ) -> futures_util::future::BoxFuture<'a, Result<i64>> {
+        Box::pin(async { anyhow::bail!("the disk is full") })
+    }
+
+    fn alert_party<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: NewAlert,
+        _: bool,
+    ) -> futures_util::future::BoxFuture<'a, Result<Option<i64>>> {
+        Box::pin(async { anyhow::bail!("the disk is full") })
+    }
+
+    fn mark_messages_delivered<'a>(
+        &'a self,
+        selector: &'a shoal_protocol::space_names::SpaceSelector,
+        alerts: Vec<shoal_protocol::alerts::MarkedAlert>,
+    ) -> futures_util::future::BoxFuture<'a, Result<()>> {
+        shoal_daemon_base::Absent.mark_messages_delivered(selector, alerts)
+    }
+}
+
+#[tokio::test]
+async fn an_alert_sent_up_that_no_party_can_take_fails() {
+    use shoal_protocol::protocol::AlertTarget;
+    let fixture = Fixture::supplying(|daemon| daemon.messages = Box::new(Refusing)).await;
+    let space = fixture.workspace("space", None).await;
+    fixture.run_agent(&space.id);
+    let caller = crate::scope::Caller::of_space(space.id.clone());
+    let sent = (fixture.coordination).send_alert(
+        &*fixture.daemon,
+        &caller,
+        AlertTarget::Up,
+        "Done".into(),
+        Vec::new(),
+    );
+    let error = format!("{:#}", sent.await.unwrap_err());
+    assert!(error.contains("the disk is full"), "{error}");
+}

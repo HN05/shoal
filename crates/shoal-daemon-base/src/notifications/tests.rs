@@ -10,7 +10,7 @@ impl Coordinators for Nobody {
         _alert: NewAlert,
         _for_user: bool,
         _source: Source,
-    ) -> BoxFuture<'a, Sent> {
+    ) -> BoxFuture<'a, Result<Sent>> {
         panic!("an alert that names no space goes up")
     }
 }

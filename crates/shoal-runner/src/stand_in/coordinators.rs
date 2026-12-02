@@ -11,17 +11,22 @@ use shoal_daemon_base::notifications::{Coordinators, Notifications, Source};
 pub(super) struct Uncoordinated(pub(super) Arc<Notifications>);
 
 impl Coordinators for Uncoordinated {
-    fn tell<'a>(&'a self, alert: NewAlert, for_user: bool, _: Source) -> BoxFuture<'a, Sent> {
+    fn tell<'a>(
+        &'a self,
+        alert: NewAlert,
+        for_user: bool,
+        _: Source,
+    ) -> BoxFuture<'a, anyhow::Result<Sent>> {
         Box::pin(async move {
             if !for_user {
-                return Sent::default();
+                return Ok(Sent::default());
             }
-            let id = self.0.record_for_user(alert).await.unwrap();
-            Sent {
+            let id = self.0.record_for_user(alert).await?;
+            Ok(Sent {
                 alerts: vec![id],
                 user: true,
                 ..Sent::default()
-            }
+            })
         })
     }
 }

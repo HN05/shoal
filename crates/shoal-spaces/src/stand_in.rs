@@ -295,10 +295,10 @@ impl shoal_daemon_base::notifications::Coordinators for StandIn {
         alert: NewAlert,
         for_user: bool,
         source: shoal_daemon_base::notifications::Source,
-    ) -> BoxFuture<'a, shoal_daemon_base::alerts::Sent> {
+    ) -> BoxFuture<'a, Result<shoal_daemon_base::alerts::Sent>> {
         Box::pin(
             self.coordination
-                .tell_coordinator(self, alert, for_user, source),
+                .send_up_alert(self, alert, for_user, source),
         )
     }
 }

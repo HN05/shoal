@@ -147,8 +147,14 @@ pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<b
 pub trait Coordinators: Send + Sync {
     /// Queue `alert` for the coordinator of the space it names; `for_user`
     /// says space 0 takes it, which it then also does if the coordinator's
-    /// space goes before its agent reads it. Returns where it went.
-    fn tell<'a>(&'a self, alert: NewAlert, for_user: bool, source: Source) -> BoxFuture<'a, Sent>;
+    /// space goes before its agent reads it. Returns where it went; fails
+    /// only when space 0 could not take it either.
+    fn tell<'a>(
+        &'a self,
+        alert: NewAlert,
+        for_user: bool,
+        source: Source,
+    ) -> BoxFuture<'a, Result<Sent>>;
 }
 
 /// What caused an event a coordinator may receive.
@@ -286,7 +292,7 @@ impl Notifications {
         if let Some(source) = alert.kind.coordination()
             && alert.about.name.is_some()
         {
-            return Ok(coordinators.tell(alert, true, source).await);
+            return coordinators.tell(alert, true, source).await;
         }
         let id = self.record_for_user(alert).await?;
         Ok(Sent {

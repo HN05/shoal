@@ -61,7 +61,30 @@ impl Coordination {
     /// space goes to space 0. `for_user` says space 0 takes it, which it then
     /// also does if the coordinator's space goes before its agent reads it.
     /// Space 0 takes what its coordinator could not, as when that
-    /// coordinator's alerts are full. Returns where it went.
+    /// coordinator's alerts are full. Returns where it went; fails only
+    /// when space 0 could not take it either.
+    pub async fn send_up_alert(
+        &self,
+        daemon: &dyn Daemon,
+        alert: NewAlert,
+        for_user: bool,
+        source: Source,
+    ) -> Result<Sent> {
+        let told = match alert.about.id.clone() {
+            Some(id) => (self.tell_above(daemon, &id, alert.clone(), for_user, source)).await,
+            None => (self.alert_party(daemon, &SpaceId::root(), alert.clone(), for_user)).await,
+        };
+        match told {
+            Ok(sent) => Ok(sent),
+            Err(error) => {
+                crate::log!("alert not sent up, so space 0 takes it: {error:#}");
+                (self.alert_party(daemon, &SpaceId::root(), alert, for_user)).await
+            }
+        }
+    }
+
+    /// Queue Shoal's `alert` as [`Self::send_up_alert`] does, for an
+    /// operation it must not fail: a failure is logged.
     pub async fn tell_coordinator(
         &self,
         daemon: &dyn Daemon,
@@ -69,22 +92,11 @@ impl Coordination {
         for_user: bool,
         source: Source,
     ) -> Sent {
-        let told = match alert.about.id.clone() {
-            Some(id) => (self.tell_above(daemon, &id, alert.clone(), for_user, source)).await,
-            None => (self.alert_party(daemon, &SpaceId::root(), alert.clone(), for_user)).await,
-        };
-        match told {
+        match self.send_up_alert(daemon, alert, for_user, source).await {
             Ok(sent) => sent,
             Err(error) => {
-                crate::log!("alert not sent up, so space 0 takes it: {error:#}");
-                let root = SpaceId::root();
-                match self.alert_party(daemon, &root, alert, for_user).await {
-                    Ok(sent) => sent,
-                    Err(error) => {
-                        crate::log!("notification not recorded: {error:#}");
-                        Sent::default()
-                    }
-                }
+                crate::log!("notification not recorded: {error:#}");
+                Sent::default()
             }
         }
     }
