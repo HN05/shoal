@@ -274,6 +274,8 @@ limit as well. A build writes much of what it uses to disk.
 
 A waiting command is a queue entry ranked with its workspace. A seed build
 ranks at the lowest priority, since new workspaces only start faster for it.
+Its entry names its [task space](spaces.md#task-spaces), whose priority it
+never takes.
 
 The wrapper holds the admission over a connection of its own, separate from
 its execution's, so a long wait holds back no daemon update. After a daemon

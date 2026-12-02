@@ -116,7 +116,8 @@ pub struct Measured {
 pub enum MeasuredKind {
     /// A `shoal run` command, as `shoal queue` names it.
     Command(String),
-    SeedBuild,
+    /// A seed build, whose entry names the task space recorded for it.
+    SeedBuild(SpaceId),
 }
 
 /// Where a command's or seed build's processes run, which take its place

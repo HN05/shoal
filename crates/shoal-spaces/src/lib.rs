@@ -63,6 +63,7 @@ pub mod spaces;
 pub mod starts;
 pub mod startup_audit;
 pub mod target_checks;
+pub mod tasks;
 pub mod tmp_dirs;
 pub mod tree;
 pub mod untracked;

@@ -10,7 +10,9 @@ use shoal_agents::queue::{
 };
 use shoal_daemon_base::run_usage::{RunKey, RunUsage, expected_memory, record_run};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::model::SpaceTask;
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
+use shoal_spaces::tasks::TaskSpace;
 use tokio::sync::watch;
 
 use crate::daemon::{
@@ -44,8 +46,12 @@ impl Queue for Manager {
             let expected = (self.store)
                 .read(move |tx| expected_memory(tx, &estimated, &RunKey::SeedBuild))
                 .await?;
+            // Recorded before the entry, which names it.
+            let space = (self.spaces)
+                .record_task(repository, SpaceTask::SeedBuild)
+                .await?;
             let measured = Measured {
-                kind: MeasuredKind::SeedBuild,
+                kind: MeasuredKind::SeedBuild(space.id().clone()),
                 expected: expected.unwrap_or(0),
             };
             let (stop, stopped) = watch::channel(false);
@@ -63,6 +69,7 @@ impl Queue for Manager {
                 repository,
                 admission,
                 stopped,
+                _space: space,
             };
             Ok(Box::new(admission) as Box<dyn SeedAdmission>)
         })
@@ -75,6 +82,8 @@ struct QueuedSeedBuild<'a> {
     repository: &'a RepositoryId,
     admission: OneShotAdmission<'a>,
     stopped: watch::Receiver<bool>,
+    /// The build's space, which goes once the build ends, after its entry.
+    _space: TaskSpace,
 }
 
 impl SeedAdmission for QueuedSeedBuild<'_> {

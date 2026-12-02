@@ -620,8 +620,8 @@ fn all_entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
 }
 
 /// The entries of the `shoal run` commands and seed builds among
-/// `oneshots`: a command named after the space it runs in, a seed build
-/// `seed`.
+/// `oneshots`, each named after its space: a command's the space it runs
+/// in, a seed build's its task space.
 fn waiting_commands(
     db: &rusqlite::Connection,
     oneshots: Vec<WaitingOneShot>,
@@ -631,20 +631,16 @@ fn waiting_commands(
         let OneShotWork::Measured(measured) = oneshot.work else {
             continue;
         };
-        let space = oneshot.serving.map(|serving| serving.space);
-        let (kind, name, command) = match (measured.kind, &space) {
+        let serving = oneshot.serving.map(|serving| serving.space);
+        let (kind, space, command) = match (measured.kind, serving) {
             (MeasuredKind::Command(command), Some(space)) => {
-                let Some(name) = shoal_store::space_records::name_of(db, space)? else {
-                    continue;
-                };
-                (QueueKind::Command, name, Some(command))
+                (QueueKind::Command, space, Some(command))
             }
-            (MeasuredKind::SeedBuild, _) => (
-                QueueKind::SeedBuild,
-                SpaceName::derive("seed", "seed"),
-                None,
-            ),
+            (MeasuredKind::SeedBuild(space), _) => (QueueKind::SeedBuild, space, None),
             (MeasuredKind::Command(_), None) => continue,
+        };
+        let Some(name) = shoal_store::space_records::name_of(db, &space)? else {
+            continue;
         };
         entries.push(QueueEntry {
             id: oneshot.id,
@@ -658,7 +654,7 @@ fn waiting_commands(
             state: QueueState::Queued,
             position: None,
             created_at: oneshot.requested_at,
-            space_id: space,
+            space_id: Some(space),
             execution: None,
             queued_by: None,
             blockers: Vec::new(),
@@ -692,3 +688,6 @@ fn in_rank_order(mut entries: Vec<QueueEntry>, ranked: Vec<Ranked>) -> Vec<Queue
     }
     entries
 }
+
+#[cfg(test)]
+mod tests;

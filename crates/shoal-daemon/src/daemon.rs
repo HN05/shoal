@@ -453,6 +453,11 @@ async fn start(startup: &startup::Startup, paths: &Paths) -> Result<Arc<Manager>
     }
     let hosts = manager.forges.learn_recorded_forge_hosts();
     startup.step("learning forge hosts", hosts).await?;
+    // Before requests, so a leftover number selects no space.
+    let tasks = manager.spaces.remove_leftover_tasks();
+    startup
+        .step("removing earlier tasks' spaces", tasks)
+        .await?;
     let audit = manager.spaces.audit_worktrees(&*manager);
     startup.step("auditing worktrees", audit).await?;
     // Before requests and the agent queue, which admit nothing while paused.

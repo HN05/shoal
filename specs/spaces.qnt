@@ -177,6 +177,12 @@ module spaces {
     // Whether the space's start waits in the hub's pool, or was claimed
     // from it, until its agent starts.
     pooled: str -> bool,
+    // Per machine: whether its seed build waits or runs, and how many task
+    // spaces it holds for seed builds (`shoal_spaces::tasks`). A task space
+    // has no worktree, agent, work or children, so the model counts them
+    // apart from the tree's spaces.
+    seedBuild: str -> bool,
+    taskSpaces: str -> int,
   }
 
   // ---- The world the model explores
@@ -342,6 +348,8 @@ module spaces {
     wrapperWaits: SPACES.mapBy(s => false),
     resumeOnReady: SPACES.mapBy(s => false),
     pooled: SPACES.mapBy(s => false),
+    seedBuild: MACHINES.mapBy(m => false),
+    taskSpaces: MACHINES.mapBy(m => 0),
   }
 
   // ---- Presence
@@ -1055,6 +1063,10 @@ module spaces {
       presence: st.presence.setBy(m, here => here.keys().mapBy(s => quarantined(isChat(s), here.get(s)))),
       removal: st.removal.setBy(m, here => here.keys().mapBy(s =>
         if (isRemoving(at(m, s))) NotRemoving else here.get(s))),
+      // The build ended with the daemon, and the next start removes every
+      // task space (`remove_leftover_tasks`).
+      seedBuild: st.seedBuild.set(m, false),
+      taskSpaces: st.taskSpaces.set(m, 0),
       agent: st.agent.keys().mapBy(s =>
         if (st.agentAt.get(s) != m) agentOf(s)
         else if (runs(agentOf(s))) Unknown
@@ -1203,6 +1215,35 @@ module spaces {
     st' = { ...st, waitingThread: st.waitingThread.set(s, true) },
   }
 
+  // ---- Task spaces
+
+  // The daemon records a seed build's task space before it queues the
+  // build, whose entry names it (`admit_seed_build`).
+  action seedBuildQueues(m: str): bool = all {
+    not(st.seedBuild.get(m)),
+    st' = { ...st,
+      seedBuild: st.seedBuild.set(m, true),
+      taskSpaces: st.taskSpaces.set(m, st.taskSpaces.get(m) + 1),
+    },
+  }
+
+  // The build ends, fails, is stopped by protection or is cancelled.
+  action seedBuildEnds(m: str): bool = all {
+    st.seedBuild.get(m),
+    st' = { ...st, seedBuild: st.seedBuild.set(m, false) },
+  }
+
+  // The ended build's admission drops its task space, which a removal
+  // takes after the build's end (`TaskSpace`'s drop); it never takes the
+  // space of the build that waits or runs.
+  def mayRemoveTaskSpace(m: str): bool =
+    st.taskSpaces.get(m) > (if (st.seedBuild.get(m)) 1 else 0)
+
+  action taskSpaceGoes(m: str): bool = all {
+    mayRemoveTaskSpace(m),
+    st' = { ...st, taskSpaces: st.taskSpaces.set(m, st.taskSpaces.get(m) - 1) },
+  }
+
   action threadAnswered(s: str): bool = all {
     st.waitingThread.get(s),
     st' = { ...st, waitingThread: st.waitingThread.set(s, false) },
@@ -1275,6 +1316,9 @@ module spaces {
       release(s),
       threadOpens(s),
       threadAnswered(s),
+      seedBuildQueues(m),
+      seedBuildEnds(m),
+      taskSpaceGoes(m),
     }
   }
 
@@ -1310,12 +1354,18 @@ module spaces {
   val chatHasNoWorktreeStates = CHATS.forall(s => MACHINES.forall(m =>
     not(isPreparing(at(m, s)) or at(m, s) == Failed or isBusy(at(m, s)))))
 
+  // A seed build that waits or runs has the task space whose number
+  // selects it.
+  val seedBuildHasATaskSpace = MACHINES.forall(m =>
+    st.seedBuild.get(m) implies st.taskSpaces.get(m) >= 1)
+
   val invariants = and {
     agentRunsWhereItsSpaceIs,
     noStartOutsideItsSpace,
     goneSpaceKeepsNothing,
     childNeverOutlivesParent,
     chatHasNoWorktreeStates,
+    seedBuildHasATaskSpace,
   }
 
   // ---- Scenarios
@@ -1360,6 +1410,23 @@ module spaces {
       .expect(not(mayAdmit("solo")) and at("m2", "solo") == Preparing(AwaitingBlockers))
       .then(poolClaimed("solo", "m2", "m1"))
       .expect(isHome("m1", "solo"))
+  // A cancelled seed build frees its task space's number, and the next
+  // build takes a space of its own.
+  run aSeedBuildsEndFreesItsTaskSpaceTest =
+    init
+      .then(seedBuildQueues("m1"))
+      .then(seedBuildEnds("m1"))
+      .then(seedBuildQueues("m1"))
+      .expect(st.taskSpaces.get("m1") == 2)
+      .then(taskSpaceGoes("m1"))
+      .expect(st.taskSpaces.get("m1") == 1 and not(mayRemoveTaskSpace("m1")))
+  // A restart forgets a queued seed build and frees its task space.
+  run aRestartFreesTaskSpacesTest =
+    init
+      .then(seedBuildQueues("m1"))
+      .then(soloRuns)
+      .then(daemonCrashes("m1"))
+      .expect(st.taskSpaces.get("m1") == 0 and not(st.seedBuild.get("m1")))
   run startRunsAnAgentTest =
     init
       .then(create("m1", "solo", true, false))

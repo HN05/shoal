@@ -113,7 +113,7 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
     let serving = oneshot.serving.as_ref();
     let after = serving.map_or(i64::MAX, |serving| serving.queued_after);
     let seed = matches!(&oneshot.work, OneShotWork::Measured(measured)
-        if measured.kind == MeasuredKind::SeedBuild);
+        if matches!(measured.kind, MeasuredKind::SeedBuild(_)));
     let entry = Entry {
         id: oneshot.id.clone(),
         name: oneshot_name(&oneshot.work),
@@ -136,7 +136,7 @@ pub fn oneshot_name(work: &OneShotWork) -> String {
         OneShotWork::Review => "review".into(),
         OneShotWork::Measured(measured) => match &measured.kind {
             MeasuredKind::Command(command) => format!("shoal run {command}"),
-            MeasuredKind::SeedBuild => "seed build".into(),
+            MeasuredKind::SeedBuild(_) => "seed build".into(),
         },
     }
 }

@@ -1,0 +1,139 @@
+//! The spaces the daemon records for its own tasks, such as a waiting seed
+//! build, so each task has a number while it waits or runs, as
+//! [Task spaces](../../../docs/design/spaces.md#task-spaces) says.
+use anyhow::Result;
+use rusqlite::{Connection, OptionalExtension, params};
+use shoal_ids::{
+    repository_ids::RepositoryId,
+    space_ids::{SpaceId, SpaceNumber},
+};
+use shoal_store::{Store, Write};
+
+use crate::{Spaces, log, model::SpaceTask, spaces::records, store};
+
+mod decide;
+
+impl Spaces {
+    /// Record a space for `task` in `repository`, numbered as any space is.
+    /// The space lasts until the returned value drops.
+    pub async fn record_task(
+        &self,
+        repository: &RepositoryId,
+        task: SpaceTask,
+    ) -> Result<TaskSpace> {
+        let (repository, records) = (repository.clone(), self.records.clone());
+        let id = self
+            .store
+            .write(move |tx| {
+                let removing = store::repository_removing(tx, &repository)?;
+                let name = decide::recording(task, removing)?;
+                let id = SpaceId::generate();
+                records::record(
+                    tx,
+                    &*records,
+                    &records::NewSpace {
+                        id: &id,
+                        repository_id: Some(&repository),
+                        name: &name,
+                        number: SpaceNumber::default(),
+                        mode: None,
+                        narrowing: &Default::default(),
+                        created_at: crate::time::UnixTime::now(),
+                        within: None,
+                        root_dir: None,
+                        disposable: true,
+                    },
+                )?;
+                set_task(tx, &id, task)?;
+                Ok(id)
+            })
+            .await?;
+        Ok(TaskSpace {
+            id,
+            store: self.store.clone(),
+        })
+    }
+
+    /// Remove the spaces the tasks of an earlier daemon left, which ended
+    /// with it.
+    pub async fn remove_leftover_tasks(&self) -> Result<()> {
+        self.store
+            .write(|tx| {
+                for id in decide::leftovers(tasks(tx)?) {
+                    remove(tx, &id)?;
+                }
+                Ok(())
+            })
+            .await
+    }
+}
+
+/// The space recorded for a task, which goes when this drops: when the
+/// task ends, fails, is stopped or is cancelled.
+pub struct TaskSpace {
+    id: SpaceId,
+    store: Store,
+}
+
+impl TaskSpace {
+    pub fn id(&self) -> &SpaceId {
+        &self.id
+    }
+}
+
+impl Drop for TaskSpace {
+    /// Outside a runtime the space stays for the next start's sweep.
+    fn drop(&mut self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let (id, store) = (self.id.clone(), self.store.clone());
+        runtime.spawn(async move {
+            if let Err(error) = remove_task(&store, &id).await {
+                log!("task space {id} not removed: {error:#}");
+            }
+        });
+    }
+}
+
+/// Remove the space `id` recorded for a task, which frees its number. A
+/// space that is gone already is left alone.
+async fn remove_task(store: &Store, id: &SpaceId) -> Result<()> {
+    let id = id.clone();
+    store
+        .write(move |tx| match decide::removal(task(tx, &id)?, &id)? {
+            decide::Removal::Remove => remove(tx, &id),
+            decide::Removal::Gone => Ok(()),
+        })
+        .await
+}
+
+fn set_task(tx: &Write<'_>, id: &SpaceId, task: SpaceTask) -> Result<()> {
+    tx.execute("UPDATE spaces SET task=?2 WHERE id=?1", params![id, task])?;
+    Ok(())
+}
+
+/// The task of the space `id`: none for a space that is gone, and an
+/// empty one for a space of no task.
+fn task(db: &Connection, id: &SpaceId) -> Result<Option<Option<SpaceTask>>> {
+    Ok(db
+        .query_row("SELECT task FROM spaces WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+/// Every space with the task it has, if any.
+fn tasks(db: &Connection) -> Result<Vec<(SpaceId, Option<SpaceTask>)>> {
+    Ok(db
+        .prepare("SELECT id,task FROM spaces")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Deletes the space with what the tables of spaces hold for it. It has no
+/// worktree, agent or children, and its removal keeps nothing to restore.
+fn remove(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+    records::remove(tx, id)?;
+    Ok(())
+}

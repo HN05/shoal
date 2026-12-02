@@ -45,6 +45,30 @@ number the hub lists for the owner's.
 `--add-blocker` is the exception, since it names blockers: a bare number there
 is an issue, as `shoal start` takes one.
 
+### Task spaces
+
+A task the daemon runs for a repository, such as a
+[seed build](repositories.md#seed-builds), gets a space of its own while it
+waits or runs. `shoal queue` then shows the task with a number, which
+`queue start` and `queue cancel` take as they take any space's.
+
+A task space has a repository, a name and a number, and no worktree, agent,
+work or children. It records its task, a closed type, as what it has instead
+of a worktree. A workspace cannot record one. Code asks a space whether it has
+a task, as it asks whether it has a worktree, so no new kind branches the code.
+
+The daemon records the space before it queues the task, and the queue entry
+names it. The space goes when the task ends, fails, is stopped or is
+cancelled, which frees its number. A task that queues again gets a new space.
+A restart forgets queued tasks, so startup removes every task space before it
+serves a request.
+
+A task space owns nothing the task works in. A seed build's space never owns
+the seed worktree or its snapshot, so removing it leaves both.
+
+A task space stays on its machine and never enters the hub's pool. The hub
+numbers it as any space and lists it with its task.
+
 ## The tree of spaces
 
 ### One parent link

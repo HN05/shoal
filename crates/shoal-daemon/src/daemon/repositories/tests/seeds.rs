@@ -39,6 +39,20 @@ impl Drop for AbortOnDrop {
 const NO_PRESSURE: &str =
     "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false\n";
 
+/// Wait until no task space remains, as once a seed build's admission
+/// dropped its space, whose removal runs on its own task.
+async fn task_spaces_gone(manager: &Manager) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        let spaces = manager.spaces.chats().await.unwrap();
+        if spaces.iter().all(|space| space.task().is_none()) {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "{spaces:?}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 /// Without native cloning a seed build fails at its clone and is reported,
 /// never copied.
 async fn assert_clone_refused(manager: &Manager, layout: &Layout) {
@@ -89,6 +103,9 @@ async fn new_workspaces_start_from_the_default_branch_build() {
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     let built = git(&checkout, &["rev-parse", "main"]);
     assert_eq!(snapshot.commit, built.trim());
+    // The build's task space goes once it ends, leaving the snapshot.
+    task_spaces_gone(&manager).await;
+    assert!(Snapshot::open(&layout).unwrap().is_some());
 
     fs::write(checkout.join("other"), "second\n").unwrap();
     commit(&checkout, "other");
