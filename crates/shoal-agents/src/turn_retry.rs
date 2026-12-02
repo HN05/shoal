@@ -16,8 +16,8 @@ use shoal_daemon_base::slow_record;
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_store::records::Json;
 pub use shoal_protocol::executions::{FailedTurn, TurnRetry};
+use shoal_store::records::Json;
 
 use self::unretried::Unretried;
 use crate::{
@@ -172,14 +172,20 @@ fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>
     tx.execute(
         "INSERT INTO execution_upstream_resets(execution_id,record) VALUES (?1,?2)
          ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![execution, Json::<ResetRecord>::new(StoredReset { resets_at: reset })],
+        params![
+            execution,
+            Json::<ResetRecord>::new(StoredReset { resets_at: reset })
+        ],
     )?;
     let pending: Vec<(SpaceId, StoredRetry)> = tx
         .prepare(
             "SELECT space_id,record FROM space_turn_retries WHERE execution_id=?1 AND delivered=0",
         )?
         .query_map([execution], |row| {
-            Ok((row.get(0)?, row.get::<_, Json<RetryRecord>>(1)?.into_inner()))
+            Ok((
+                row.get(0)?,
+                row.get::<_, Json<RetryRecord>>(1)?.into_inner(),
+            ))
         })?
         .collect::<rusqlite::Result<_>>()?;
     for (space_id, retry) in &pending {
@@ -391,7 +397,10 @@ fn due(db: &Write<'_>, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>>
 
 /// When the next retry not yet delivered is due.
 fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
-    Ok(pending(db)?.into_iter().map(|(_, retry)| retry.due_at).min())
+    Ok(pending(db)?
+        .into_iter()
+        .map(|(_, retry)| retry.due_at)
+        .min())
 }
 
 /// Ask the agent to continue when the space's retry is still due at
@@ -439,7 +448,10 @@ fn pending_of(db: &Connection, space_id: &SpaceId) -> Result<Option<(TurnFailure
             "SELECT failure,record FROM space_turn_retries WHERE space_id=?1 AND delivered=0",
         )?
         .query_row([space_id], |row| {
-            Ok((row.get(0)?, row.get::<_, Json<RetryRecord>>(1)?.into_inner()))
+            Ok((
+                row.get(0)?,
+                row.get::<_, Json<RetryRecord>>(1)?.into_inner(),
+            ))
         })
         .optional()?)
 }
@@ -449,7 +461,10 @@ fn pending(db: &Connection) -> Result<Vec<(SpaceId, StoredRetry)>> {
     let mut statement =
         db.prepare_cached("SELECT space_id,record FROM space_turn_retries WHERE delivered=0")?;
     let rows = statement.query_map([], |row| {
-        Ok((row.get(0)?, row.get::<_, Json<RetryRecord>>(1)?.into_inner()))
+        Ok((
+            row.get(0)?,
+            row.get::<_, Json<RetryRecord>>(1)?.into_inner(),
+        ))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

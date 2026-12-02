@@ -550,7 +550,7 @@ impl StandIn {
         run.mode = Some("worker".parse().unwrap());
         (self
             .store
-            .write(move |tx| shoal_store::test_support::seeds::execution(tx, &run, None)))
+            .write(move |tx| shoal_store::test_support::seeds::execution(tx, &run)))
         .await
         .unwrap();
         self.agents.start(&execution, id, agent.into());

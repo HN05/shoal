@@ -172,11 +172,8 @@ async fn an_agents_files_name_its_kind_and_session() {
     let recorded: Option<ExecutionId> = manager
         .store
         .read(move |db| {
-            Ok(db.query_row(
-                "SELECT agent_execution FROM executions WHERE id=?1",
-                [id],
-                |row| row.get(0),
-            )?)
+            let registration = shoal_agents::executions::registrations::get(db, &id)?;
+            Ok(registration.agent_execution)
         })
         .await
         .unwrap();

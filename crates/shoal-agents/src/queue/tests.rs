@@ -1167,7 +1167,7 @@ async fn limit_claude(fixture: &Fixture) -> (SpaceSelector, crate::time::UnixTim
     let mut running = shoal_protocol::test_support::execution("running", workspace.id.as_str());
     running.agent = Some("claude".into());
     (fixture.agents.store)
-        .write(move |db| seeds::execution(db, &running, None))
+        .write(move |db| seeds::execution(db, &running))
         .await
         .unwrap();
     let until = crate::time::UnixTime::now() + Duration::from_secs(3600);
@@ -1232,7 +1232,7 @@ async fn any_agent_of_the_tool_that_gets_an_answer_lifts_its_upstream_limit() {
             for (id, agent) in [("codex-agent", "codex"), ("other-claude", "claude")] {
                 let mut other = shoal_protocol::test_support::execution(id, space.as_str());
                 other.agent = Some(agent.into());
-                seeds::execution(db, &other, None)?;
+                seeds::execution(db, &other)?;
             }
             Ok(())
         })

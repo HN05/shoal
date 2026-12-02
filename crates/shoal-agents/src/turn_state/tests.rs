@@ -2,6 +2,7 @@ use super::*;
 use crate::execution::recovery::RecordExt;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
+use crate::state::ExecutionState;
 use crate::state::TurnFailure;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent::Agent;

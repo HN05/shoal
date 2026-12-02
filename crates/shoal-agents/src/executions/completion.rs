@@ -195,13 +195,10 @@ fn record_agent_end(
 
 /// The space whose agent execution `id` runs; none for another execution.
 pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option<SpaceId>> {
-    Ok(tx
-        .query_row(
-            "SELECT space_id FROM executions WHERE id=?1 AND agent IS NOT NULL",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
+    let execution = shoal_store::find_execution(tx, id)?;
+    Ok(execution
+        .filter(|execution| execution.agent.is_some())
+        .map(|execution| execution.space_id))
 }
 
 /// Retain unverified executions for recovery; only verified completion deletes

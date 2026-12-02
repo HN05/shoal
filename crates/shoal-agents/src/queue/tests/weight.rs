@@ -21,7 +21,7 @@ async fn a_light_agent_holds_no_slot_and_starts_beside_full_limits() {
                 agent.state = ExecutionState::Unknown;
                 agent.agent = Some("claude".into());
                 agent.mode = Some(mode.parse()?);
-                seeds::execution(db, &agent, None)?;
+                seeds::execution(db, &agent)?;
             }
             Ok(())
         })

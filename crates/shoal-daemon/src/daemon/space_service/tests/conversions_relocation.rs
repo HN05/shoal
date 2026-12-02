@@ -1001,7 +1001,7 @@ async fn a_chat_is_not_given_back_while_another_execution_of_its_workspace_runs(
     given_back(&manager, &workspace).await;
     let setup = shoal_protocol::test_support::execution("setup", workspace.id.as_str());
     (manager.store)
-        .write(move |tx| shoal_store::test_support::seeds::execution(tx, &setup, None))
+        .write(move |tx| shoal_store::test_support::seeds::execution(tx, &setup))
         .await
         .unwrap();
 

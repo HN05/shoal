@@ -27,8 +27,9 @@ pub mod tree;
 mod write;
 
 pub use executions::{
-    AgentExecution, EXECUTION_COLUMNS, ProcessRecord, agent_executions, agent_wrappers,
-    all_executions, execution, execution_spaces, executions, find_execution, scope_token,
+    AgentExecution, EXECUTION_COLUMNS, ExecutionRecord, StoredExecution, agent_executions,
+    agent_wrappers, all_executions, execution, execution_spaces, executions, find_execution,
+    record as execution_record,
 };
 pub use guards::{
     ensure_no_pending_move, ensure_no_pending_rename, ensure_path_unrecorded,

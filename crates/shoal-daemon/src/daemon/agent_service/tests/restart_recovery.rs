@@ -51,7 +51,7 @@ async fn interrupted(
             let mut recorded = test_support::execution(id.as_str(), workspace_id.as_str());
             recorded.state = ExecutionState::Unknown;
             (recorded.wrapper, recorded.child, recorded.group_id) = (Some(wrapper), child, group);
-            seeds::execution(db, &recorded, None)
+            seeds::execution(db, &recorded)
         })
         .await
         .unwrap();

@@ -230,6 +230,7 @@ mod checkpoint_columns;
 mod clean_request_columns;
 mod completion_error;
 mod conversion_columns;
+mod execution_records;
 mod file_parents;
 mod github_activity;
 mod hub_member_numbers;

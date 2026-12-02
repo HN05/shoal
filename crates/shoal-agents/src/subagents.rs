@@ -97,7 +97,11 @@ fn record(
                     db.execute(
                         "UPDATE execution_subagents SET record=?3
                          WHERE execution_id=?1 AND agent_id=?2",
-                        params![execution, agent_id, Json::<SubagentRecord>::new(subagent.stopped())],
+                        params![
+                            execution,
+                            agent_id,
+                            Json::<SubagentRecord>::new(subagent.stopped())
+                        ],
                     )?;
                 }
             }
@@ -112,7 +116,11 @@ fn record(
 
 /// What the subagent counts after `change` at `now`: a start counts one
 /// more and keeps the latest start, and a stop counts one more.
-fn counted(previous: Option<StoredSubagent>, change: &SubagentChange, now: UnixTime) -> StoredSubagent {
+fn counted(
+    previous: Option<StoredSubagent>,
+    change: &SubagentChange,
+    now: UnixTime,
+) -> StoredSubagent {
     let previous = previous.unwrap_or(StoredSubagent {
         started_at: now,
         starts: 0,
@@ -146,7 +154,11 @@ fn record_request(
         "INSERT INTO execution_subagent_requests(execution_id,record)
          SELECT id,?2 FROM executions WHERE id=?1 AND space_id=?3
          ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        params![execution, Json::<RequestRecord>::new(StoredRequest { at }), space],
+        params![
+            execution,
+            Json::<RequestRecord>::new(StoredRequest { at }),
+            space
+        ],
     )?;
     Ok(())
 }
@@ -171,7 +183,9 @@ fn running_of(
     let requests = requests(db, execution)?;
     let since = now - LOST_AFTER;
     Ok((subagents(db, execution)?.into_iter())
-        .filter(|((execution, _), subagent)| subagent.counts(requests.get(execution).copied(), since))
+        .filter(|((execution, _), subagent)| {
+            subagent.counts(requests.get(execution).copied(), since)
+        })
         .map(|((execution, _), _)| execution)
         .collect())
 }

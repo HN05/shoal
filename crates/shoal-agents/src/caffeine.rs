@@ -249,7 +249,10 @@ fn record(tx: &Write, caffeine: Caffeine) -> Result<()> {
     } = caffeine;
     tx.execute(
         "INSERT OR REPLACE INTO machine_caffeine(id,level,record) VALUES (1,?1,?2)",
-        params![level, Json::<CaffeineRecord>::new(StoredCaffeine { since, until })],
+        params![
+            level,
+            Json::<CaffeineRecord>::new(StoredCaffeine { since, until })
+        ],
     )?;
     Ok(())
 }

@@ -35,6 +35,11 @@ CREATE TABLE "agent_restarts" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE execution_registrations (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE TABLE saved_agents (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     execution_id TEXT NOT NULL,

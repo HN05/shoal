@@ -9,6 +9,7 @@ shoal-agents = [
     "agent_queue_blockers",
     "agent_restarts",
     "agent_stops",
+    "execution_registrations",
     "execution_subagent_requests",
     "execution_subagents",
     "execution_unretried_turns",

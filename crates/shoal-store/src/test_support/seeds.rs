@@ -15,16 +15,15 @@ use shoal_protocol::{
     events::EventDetails,
     item_numbers::ItemNumber,
     model::{Checkout, Execution, Head, QueuedJob, Repository, Space, Workspace},
-    scope_tokens::ScopeToken,
     state::{ExecutionState, QueueKind, QueueState},
     test_support,
     time::UnixTime,
 };
 
+use crate::executions::{ExecutionRecord, StoredExecution};
 use crate::jobs::JobColumns;
-use crate::origins::OriginColumns;
 use crate::records::Json;
-use crate::{ProcessRecord, made_for_column, narrowing_column};
+use crate::{made_for_column, narrowing_column};
 
 /// Record `repository`, unless a repository of its ID is recorded.
 pub fn repository(db: &Connection, repository: &Repository) -> Result<()> {
@@ -174,35 +173,15 @@ fn space<P>(
     )?)
 }
 
-/// Record `execution`, with the scope token its agent acts with when it
-/// gives one.
-pub fn execution(
-    db: &Connection,
-    execution: &Execution,
-    scope_token: Option<&ScopeToken>,
-) -> Result<()> {
-    let origin = (execution.origin.as_ref()).map(OriginColumns::of);
+/// Record `execution`.
+pub fn execution(db: &Connection, execution: &Execution) -> Result<()> {
     db.execute(
-        "INSERT INTO executions(id,space_id,state,wrapper,child,group_id,origin_host,origin_place,
-            origin_instance,origin,agent,model,effort,mode,narrowing,scope_token)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+        "INSERT INTO executions(id,space_id,state,record) VALUES (?1,?2,?3,?4)",
         params![
             execution.id,
             execution.space_id,
             execution.state,
-            execution.wrapper.clone().map(Json::<ProcessRecord>::new),
-            execution.child.clone().map(Json::<ProcessRecord>::new),
-            execution.group_id,
-            origin.as_ref().map(|origin| origin.host),
-            origin.as_ref().map(|origin| &origin.place),
-            origin.as_ref().map(|origin| &origin.instance),
-            origin.as_ref().map(|origin| &origin.origin),
-            execution.agent,
-            execution.model.model,
-            execution.model.effort,
-            execution.mode,
-            narrowing_column(&execution.narrowing),
-            scope_token,
+            Json::<ExecutionRecord>::new(StoredExecution::of(execution)),
         ],
     )?;
     Ok(())
@@ -224,7 +203,7 @@ pub fn bare_execution(
 ) -> Result<()> {
     let mut recorded = test_support::execution(id, space.as_str());
     recorded.state = state;
-    execution(db, &recorded, None)
+    execution(db, &recorded)
 }
 
 /// An entry of the agent queue a test records.

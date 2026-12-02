@@ -302,7 +302,7 @@ async fn command_execution(fixture: &Fixture, workspace: &Workspace, id: &str, p
     let wrapper = serde_json::json!({"pid": pid, "birth": "b"});
     execution.wrapper = Some(serde_json::from_value(wrapper).unwrap());
     (fixture.agents.store)
-        .write(move |tx| seeds::execution(tx, &execution, None))
+        .write(move |tx| seeds::execution(tx, &execution))
         .await
         .unwrap();
 }

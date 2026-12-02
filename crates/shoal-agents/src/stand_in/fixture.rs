@@ -241,7 +241,7 @@ impl Fixture {
         run.agent = Some(Agent::from("claude"));
         run.mode = Some(mode.parse().unwrap());
         (self.agents.store)
-            .write(move |tx| seeds::execution(tx, &run, None))
+            .write(move |tx| seeds::execution(tx, &run))
             .await
             .unwrap();
         (self.agents)
@@ -326,7 +326,7 @@ impl Fixture {
         let (space, execution) = (workspace.id.clone(), ExecutionId::from(id));
         let run = shoal_protocol::test_support::execution(id, space.as_str());
         (self.agents.store)
-            .write(move |tx| seeds::execution(tx, &run, None))
+            .write(move |tx| seeds::execution(tx, &run))
             .await
             .unwrap();
         if let Some(agent) = agent {

@@ -52,7 +52,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 400;
+pub const SCHEMA_VERSION: i64 = 402;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -530,10 +530,20 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0400_agent_state_records.sql"),
         None,
     ),
+    (
+        401,
+        include_str!("migrations/0401_execution_records.sql"),
+        None,
+    ),
+    (
+        402,
+        include_str!("migrations/0402_owned_place_records.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference.
-const REBUILDS: &[i64] = &[341, 344, 352, 353, 372, 383, 384, 386, 387];
+const REBUILDS: &[i64] = &[341, 344, 352, 353, 372, 383, 384, 386, 387, 401];
 
 /// The tables and views of other schemas that core's migrations make.
 const HANDED_OVER: &[HandedOver] = &[
@@ -603,7 +613,8 @@ const HANDED_OVER: &[HandedOver] = &[
             "waiting_preparations",
         ],
     },
-    // Made by core's migrations up to 388, and space_turns up to 392.
+    // Made by core's migrations up to 388, space_turns up to 392 and
+    // execution_registrations up to 393.
     HandedOver {
         to: "agents",
         tables: &[
@@ -611,6 +622,7 @@ const HANDED_OVER: &[HandedOver] = &[
             "agent_queue_blockers",
             "agent_restarts",
             "agent_stops",
+            "execution_registrations",
             "execution_subagent_requests",
             "execution_subagents",
             "execution_unretried_turns",

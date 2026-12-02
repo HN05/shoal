@@ -223,10 +223,9 @@ async fn the_sweep_retries_failed_closes_once_the_workspace_is_gone() {
     let id = workspace.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            db.execute(
-                "UPDATE owned_places SET space_id='gone' WHERE space_id=?1",
-                [id],
-            )?;
+            for (_, place) in crate::places::owned(db, Some(&id))? {
+                crate::places::put_owned(db, &"gone".into(), &place)?;
+            }
             Ok(())
         })
         .await

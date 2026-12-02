@@ -100,13 +100,11 @@ impl Agents {
     async fn unreachable_agent_spaces(&self) -> HashSet<SpaceId> {
         let recorded = (self.store)
             .read(|db| {
-                Ok(db
-                    .prepare(
-                        "SELECT id,space_id FROM executions WHERE agent IS NOT NULL
-                         AND id NOT IN (SELECT execution_id FROM agent_stops)",
-                    )?
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                    .collect::<rusqlite::Result<Vec<(ExecutionId, SpaceId)>>>()?)
+                let stopped = crate::control::stops::all(db)?;
+                Ok((crate::executions::agent_executions(db)?.into_iter())
+                    .filter(|execution| !stopped.contains_key(&execution.id))
+                    .map(|execution| (execution.id, execution.space_id))
+                    .collect::<Vec<(ExecutionId, SpaceId)>>())
             })
             .await
             .unwrap_or_else(|error| {

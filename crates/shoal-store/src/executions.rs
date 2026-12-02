@@ -1,50 +1,107 @@
 //! The executions spaces record, and the reads of them that the subsystems
 //! tracking agents share.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
+use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::process::identity::Identity;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::agent::{Agent, ModelChoice};
+use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::model::Execution;
-use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::state::ExecutionState;
 
+use crate::origins::StoredOrigin;
 use crate::records::Json;
 
 crate::stored_record! {
-    /// A process of an execution, as its wrapper and its child are kept.
-    pub ProcessRecord(Identity) in executions.wrapper, executions.child;
-    samples = tests::processes();
+    /// What an execution keeps beside its space and state: its processes,
+    /// where it runs, and the agent it runs.
+    pub ExecutionRecord(StoredExecution) in executions.record;
+    samples = tests::executions();
 }
 
-pub const EXECUTION_COLUMNS: &str = "id,space_id,state,wrapper,child,group_id,origin_host,
-    origin_place,origin_instance,origin,agent,model,effort,mode,narrowing";
+/// What an execution's row keeps in its record.
+#[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct StoredExecution {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrapper: Option<Identity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child: Option<Identity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<StoredOrigin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<Agent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ModeName>,
+    /// Each key its `--permission` narrowing sets, with its value.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub narrowing: BTreeMap<String, String>,
+}
+
+impl StoredExecution {
+    /// The record that keeps what `execution` holds beside its space and
+    /// state.
+    pub fn of(execution: &Execution) -> Self {
+        Self {
+            wrapper: execution.wrapper.clone(),
+            child: execution.child.clone(),
+            group_id: execution.group_id,
+            origin: execution.origin.as_ref().map(StoredOrigin::of),
+            agent: execution.agent.clone(),
+            model: execution.model.model.clone(),
+            effort: execution.model.effort.clone(),
+            mode: execution.mode.clone(),
+            narrowing: crate::narrowings::narrowing_keys(&execution.narrowing),
+        }
+    }
+}
+
+pub const EXECUTION_COLUMNS: &str = "id,space_id,state,record";
 
 pub fn execution(row: &Row<'_>) -> rusqlite::Result<Execution> {
+    let StoredExecution {
+        wrapper,
+        child,
+        group_id,
+        origin,
+        agent,
+        model,
+        effort,
+        mode,
+        narrowing,
+    } = record(row)?;
     Ok(Execution {
         id: row.get("id")?,
         space_id: row.get("space_id")?,
         state: row.get("state")?,
-        wrapper: process(row, "wrapper")?,
-        child: process(row, "child")?,
-        group_id: row.get("group_id")?,
-        origin: crate::origins::origin(row)?,
-        agent: row.get("agent")?,
-        model: ModelChoice {
-            model: row.get("model")?,
-            effort: row.get("effort")?,
-        },
-        mode: row.get("mode")?,
-        narrowing: crate::narrowing(row, "narrowing")?,
+        wrapper,
+        child,
+        group_id,
+        origin: origin.map(StoredOrigin::origin),
+        agent,
+        model: ModelChoice { model, effort },
+        mode,
+        narrowing: crate::narrowings::assigned(narrowing).map_err(|error| {
+            let index = row.as_ref().column_index("record").unwrap_or_default();
+            rusqlite::Error::FromSqlConversionFailure(index, Type::Text, error.into())
+        })?,
         stopped: None,
     })
 }
 
-/// The process `row` keeps in `column`, if it keeps one.
-fn process(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<Identity>> {
-    Ok((row.get::<_, Option<Json<ProcessRecord>>>(column)?).map(Json::into_inner))
+/// The record `row` keeps.
+pub fn record(row: &Row<'_>) -> rusqlite::Result<StoredExecution> {
+    Ok(row.get::<_, Json<ExecutionRecord>>("record")?.into_inner())
 }
 
 fn executions_query() -> String {
@@ -61,19 +118,6 @@ pub fn find_execution(db: &Connection, id: &ExecutionId) -> Result<Option<Execut
         .optional()?)
 }
 
-/// The scope token the commands of the execution `id` act under, while it
-/// exists and keeps one.
-pub fn scope_token(db: &Connection, id: &ExecutionId) -> Result<Option<ScopeToken>> {
-    let token = db
-        .query_row(
-            "SELECT scope_token FROM executions WHERE id=?1",
-            [id],
-            |row| row.get::<_, Option<ScopeToken>>(0),
-        )
-        .optional()?;
-    Ok(token.flatten())
-}
-
 /// The executions of the space `space_id`.
 pub fn executions(db: &Connection, space_id: &SpaceId) -> Result<Vec<Execution>> {
     Ok(db
@@ -84,15 +128,17 @@ pub fn executions(db: &Connection, space_id: &SpaceId) -> Result<Vec<Execution>>
 
 /// The wrappers of the recorded executions that run an agent.
 pub fn agent_wrappers(db: &Connection) -> Result<Vec<Identity>> {
-    let mut statement = db.prepare(
-        "SELECT wrapper FROM executions WHERE agent IS NOT NULL AND wrapper IS NOT NULL",
-    )?;
-    let wrappers = statement.query_map([], |row| process(row, "wrapper"))?;
-    Ok(wrappers
-        .collect::<rusqlite::Result<Vec<_>>>()?
-        .into_iter()
-        .flatten()
+    Ok((records(db)?.into_iter())
+        .filter(|(_, _, record)| record.agent.is_some())
+        .filter_map(|(_, _, record)| record.wrapper)
         .collect())
+}
+
+/// Each execution's space and state, with its record.
+fn records(db: &Connection) -> Result<Vec<(SpaceId, ExecutionState, StoredExecution)>> {
+    let mut statement = db.prepare_cached("SELECT space_id,state,record FROM executions")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, record(row)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// A recorded execution that runs an agent.
@@ -119,19 +165,15 @@ impl AgentExecution {
 /// The agent execution saying most about each space's agent, by space ID.
 pub fn agent_executions(db: &Connection) -> Result<HashMap<SpaceId, AgentExecution>> {
     let mut agents: HashMap<SpaceId, AgentExecution> = HashMap::new();
-    let mut statement = db.prepare(
-        "SELECT space_id,agent,state,child IS NOT NULL FROM executions WHERE agent IS NOT NULL",
-    )?;
-    let rows = statement.query_map([], |row| {
-        let execution = AgentExecution {
-            agent: row.get(1)?,
-            state: row.get(2)?,
-            started: row.get(3)?,
+    for (space, state, record) in records(db)? {
+        let Some(agent) = record.agent else {
+            continue;
         };
-        Ok((row.get::<_, SpaceId>(0)?, execution))
-    })?;
-    for row in rows {
-        let (space, execution) = row?;
+        let execution = AgentExecution {
+            agent,
+            state,
+            started: record.child.is_some(),
+        };
         match agents.get(&space) {
             Some(known) if known.weight() >= execution.weight() => {}
             _ => {

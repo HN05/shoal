@@ -3,10 +3,10 @@
 //! notification rather than one each.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _};
-use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::records::Json;
 
@@ -87,7 +87,10 @@ fn record(
     tx.execute(
         "INSERT INTO execution_unretried_turns(execution_id,record) VALUES (?1,?2)
          ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
-        rusqlite::params![execution, Json::<UnretriedRecord>::new(StoredUnretried { failure })],
+        rusqlite::params![
+            execution,
+            Json::<UnretriedRecord>::new(StoredUnretried { failure })
+        ],
     )?;
     Ok(!noted)
 }

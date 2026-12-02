@@ -24,10 +24,8 @@ impl Executions for Recorded {
     }
 
     fn scope_token<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Result<ScopeToken>> {
-        let id = id.to_owned();
-        Box::pin((self.0.store).read(move |db| {
-            shoal_store::scope_token(db, &id)?.context("the execution has no scope token")
-        }))
+        let token = (self.0.scope_tokens.lock().unwrap()).get(id).cloned();
+        Box::pin(async { token.context("the execution has no scope token") })
     }
 
     fn joining<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Joining>> {

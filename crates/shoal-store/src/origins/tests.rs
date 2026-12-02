@@ -1,26 +1,7 @@
-use rusqlite::params;
-use serde_json::{Value, json};
+use serde_json::json;
 use shoal_protocol::sessions::{HostName, Origin};
 
-use super::{OriginColumns, StoredOrigin, origin};
-
-/// Places as rows keep them, which take every part of their shape.
-pub(super) fn samples() -> Vec<StoredOrigin> {
-    let samples = json!([
-        {
-            "group": "session:01a1", "data": {"bin_dir": "/usr/bin"}, "owned": true,
-            "nested": {"host": "zmx", "group": "shoal", "place": "chat-b559",
-                "data": {"socket": "/run/zmx"}, "owned": true, "instance": "16435:1795721037",
-                "nested": {"host": "herdr"}},
-        },
-        {},
-        {"nested": {"host": "rex"}},
-        {"nested": {"host": "tmux"}},
-        {"nested": {"host": "zellij"}},
-        {"nested": {"host": "terminal"}},
-    ]);
-    serde_json::from_value(samples).unwrap()
-}
+use super::StoredOrigin;
 
 /// A Rex block Shoal created, with a zmx session nested in it.
 fn nested_block() -> Origin {
@@ -37,34 +18,18 @@ fn nested_block() -> Origin {
 }
 
 #[test]
-fn an_owned_place_gives_back_the_place_it_keeps_in_its_columns_and_json() -> anyhow::Result<()> {
-    let db = crate::test_support::migrated()?;
-    let columns = OriginColumns::of(&nested_block());
-    db.execute(
-        "INSERT INTO owned_places(origin_host,server,origin_place,origin_instance,space_id,origin)
-         VALUES (?1,'',?2,?3,'space',?4)",
-        params![
-            columns.host,
-            columns.place,
-            columns.instance,
-            columns.origin
-        ],
-    )?;
+fn a_kept_place_reads_back_as_it_was() -> anyhow::Result<()> {
+    let kept = serde_json::to_value(StoredOrigin::of(&nested_block()))?;
 
-    let (read, kept): (Option<Origin>, String) = db.query_row(
-        "SELECT origin_host,origin_place,origin_instance,origin FROM owned_places",
-        [],
-        |row| Ok((origin(row)?, row.get("origin")?)),
-    )?;
-
-    assert_eq!(read, Some(nested_block()));
-    let kept: Value = serde_json::from_str(&kept)?;
     assert_eq!(
         kept,
         json!({
-            "group": "session:01a1", "data": {"bin_dir": "/usr/bin"}, "owned": true,
+            "host": "rex", "group": "session:01a1", "place": "block:01a2",
+            "data": {"bin_dir": "/usr/bin"}, "owned": true, "instance": "2",
             "nested": {"host": "zmx", "place": "chat-b559", "instance": "16435:1795721037"},
         })
     );
+    let read: StoredOrigin = serde_json::from_value(kept)?;
+    assert_eq!(read.origin(), nested_block());
     Ok(())
 }

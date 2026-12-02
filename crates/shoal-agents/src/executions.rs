@@ -3,6 +3,7 @@
 pub mod completion;
 pub mod homes;
 pub mod lifecycle;
+pub mod records;
 pub mod reregistration;
 pub mod stopping;
 pub(crate) mod tier;
@@ -31,7 +32,7 @@ use crate::protocol::timing;
 use crate::refusal::{Reason, Refusal};
 use crate::state::ExecutionState;
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{OptionalExtension as _, params};
+use rusqlite::params;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::gates::Gate;
@@ -41,7 +42,7 @@ use shoal_protocol::demos::Launch;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
-use shoal_store::ProcessRecord;
+use shoal_store::StoredExecution;
 use shoal_store::Write;
 use shoal_store::lifecycle::Generation;
 use shoal_store::records::Json;
@@ -52,6 +53,7 @@ use std::{
 };
 use tokio::sync::watch;
 
+pub mod registrations;
 pub mod reservation;
 pub mod state;
 
@@ -592,18 +594,24 @@ impl Agents {
                 // Only commands may reattach: setup and merge hold daemon
                 // gates that a restart releases.
                 let reattach_token = (kind == ExecutionKind::Command).then_some(&scope_token);
+                let record = StoredExecution {
+                    wrapper: wrapper.clone(),
+                    ..StoredExecution::default()
+                };
                 tx.execute(
-                    "INSERT INTO executions(id,space_id,state,wrapper,scope_token,agent_execution)
-                        VALUES (?1,?2,?3,?4,?5,?6)",
+                    "INSERT INTO executions(id,space_id,state,record) VALUES (?1,?2,?3,?4)",
                     params![
                         id,
                         space_id,
                         ExecutionState::Running,
-                        wrapper.clone().map(Json::<ProcessRecord>::new),
-                        reattach_token,
-                        agent_execution
+                        Json::<shoal_store::ExecutionRecord>::new(record)
                     ],
                 )?;
+                let registration = registrations::Registration {
+                    scope_token: reattach_token.cloned(),
+                    agent_execution: agent_execution.clone(),
+                };
+                registrations::record(tx, &id, registration)?;
                 if let Some(demo) = &demo {
                     records.demos().record_demo(tx, &id, space_id, demo)?;
                 }
@@ -808,14 +816,16 @@ impl Agents {
         let records = self.records.clone();
         self.store
             .write(move |tx| {
-                let updated = tx.execute(
-                    "UPDATE executions SET child=?2,group_id=?3 WHERE id=?1 AND group_id IS NULL",
-                    params![id, child.clone().map(Json::<ProcessRecord>::new), group_id],
-                )?;
+                let unregistered =
+                    records::get(tx, &id)?.is_some_and(|record| record.group_id.is_none());
                 ensure!(
-                    updated == 1,
+                    unregistered,
                     "execution already registered or no longer exists"
                 );
+                records::update(tx, &id, |record| {
+                    record.child = child.clone();
+                    record.group_id = Some(group_id);
+                })?;
                 records.demos().mark_demo_run(tx, &id)?;
                 // A restored agent takes over the slot its restore kept.
                 tx.execute("DELETE FROM agent_queue WHERE execution_id=?1", [&id])?;
@@ -1047,12 +1057,10 @@ impl Agents {
             .write(move |tx| {
                 let execution = shoal_store::find_execution(tx, &request.execution)?
                     .context("execution record is missing")?;
-                let (token, agent_execution): (Option<ScopeToken>, Option<ExecutionId>) = tx
-                    .query_row(
-                        "SELECT scope_token,agent_execution FROM executions WHERE id=?1",
-                        [&request.execution],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )?;
+                let registrations::Registration {
+                    scope_token: token,
+                    agent_execution,
+                } = registrations::get(tx, &request.execution)?;
                 ensure!(
                     token.as_ref() == Some(&request.scope_token),
                     "execution scope token does not match"
@@ -1135,8 +1143,8 @@ impl Agents {
     /// The scope token the commands of the execution `id` act under.
     pub async fn execution_scope_token(&self, id: &ExecutionId) -> Result<ScopeToken> {
         let id = id.to_owned();
-        let token = (self.store).read(move |db| shoal_store::scope_token(db, &id));
-        token.await?.context("the execution has no scope token")
+        let registration = (self.store).read(move |db| registrations::get(db, &id));
+        (registration.await?.scope_token).context("the execution has no scope token")
     }
 
     /// Combine the process evidence of `execution` from `scan`.
@@ -1210,27 +1218,38 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// Delete the executions of the space `id` that run no agent.
 pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM executions WHERE space_id=?1 AND agent IS NULL",
-        [id],
-    )?;
+    let commands = shoal_store::executions(tx, id)?.into_iter();
+    for command in commands.filter(|execution| execution.agent.is_none()) {
+        tx.execute("DELETE FROM executions WHERE id=?1", [&command.id])?;
+    }
     Ok(())
+}
+
+/// The recorded executions that run an agent.
+pub fn agent_executions(db: &rusqlite::Connection) -> Result<Vec<Execution>> {
+    let executions = shoal_store::all_executions(db)?.into_iter();
+    Ok(executions
+        .filter(|execution| execution.agent.is_some())
+        .collect())
 }
 
 /// The executions of the space `id` that run an agent, other than those
 /// whose restore waits in the queue, which run none yet.
 pub fn running_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
     use crate::state::{QueueKind, QueueState};
-    Ok(db
+    let restoring: HashSet<ExecutionId> = db
         .prepare(
-            "SELECT id FROM executions e WHERE space_id=?1 AND agent IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM agent_queue
-                    WHERE kind=?2 AND state=?3 AND execution_id=e.id)",
+            "SELECT execution_id FROM agent_queue
+             WHERE kind=?1 AND state=?2 AND execution_id IS NOT NULL",
         )?
-        .query_map(params![id, QueueKind::Restore, QueueState::Queued], |row| {
+        .query_map(params![QueueKind::Restore, QueueState::Queued], |row| {
             row.get(0)
         })?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok((shoal_store::executions(db, id)?.into_iter())
+        .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
+        .map(|execution| execution.id)
+        .collect())
 }
 
 /// The agent execution `id` runs, when it runs one.
@@ -1238,12 +1257,7 @@ pub fn execution_agent(
     db: &rusqlite::Connection,
     id: &ExecutionId,
 ) -> Result<Option<crate::agent::Agent>> {
-    Ok(db
-        .query_row("SELECT agent FROM executions WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?
-        .flatten())
+    Ok(records::get(db, id)?.and_then(|record| record.agent))
 }
 
 /// Whether a reattaching wrapper is the one the record names. One awaiting a

@@ -68,8 +68,8 @@ fn register_again(
     caches: &std::collections::BTreeMap<String, crate::config::repo::Cache>,
 ) -> Result<(ScopeToken, Provisions)> {
     // Only commands, which may reattach, keep their token.
-    let scope_token =
-        shoal_store::scope_token(tx, id)?.context("the execution cannot register again")?;
+    let scope_token = (super::registrations::get(tx, id)?.scope_token)
+        .context("the execution cannot register again")?;
     if let Some(place) = &place {
         crate::places::record_execution_place(tx, id, home.id(), place)?;
     }

@@ -167,20 +167,10 @@ fn execution_modes(
     spaces: &[(SpaceId, Option<RepositoryId>)],
 ) -> Result<Vec<ExecutionMode>> {
     let repositories: HashMap<_, _> = spaces.iter().cloned().collect();
-    let executions = db
-        .prepare("SELECT id,space_id,mode FROM executions WHERE agent IS NOT NULL")?
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, ExecutionId>(0)?,
-                row.get::<_, SpaceId>(1)?,
-                row.get(2)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok((executions.into_iter())
-        .filter_map(|(execution, space, mode)| {
-            let repository = repositories.get(&space)?.clone();
-            Some((execution, repository, mode))
+    Ok((crate::executions::agent_executions(db)?.into_iter())
+        .filter_map(|execution| {
+            let repository = repositories.get(&execution.space_id)?.clone();
+            Some((execution.id, repository, execution.mode))
         })
         .collect())
 }

@@ -1,7 +1,7 @@
-use super::StoredPlace;
+use super::StoredOrigin;
 
 /// Places as queued closes keep them, which take every part of their shape.
-pub(super) fn places() -> Vec<StoredPlace> {
+pub(super) fn places() -> Vec<StoredOrigin> {
     let places = serde_json::json!([
         {
             "host": "zmx", "group": "shoal", "place": "demo", "data": {"socket": "/run/zmx"},

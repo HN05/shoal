@@ -308,7 +308,7 @@ async fn record_launch(fixture: &Fixture, workspace: &Workspace, demo: Unplaced)
         .write(move |tx| {
             let execution = ExecutionId::generate();
             let run = shoal_protocol::test_support::execution(execution.as_str(), space.as_str());
-            seeds::execution(tx, &run, None)?;
+            seeds::execution(tx, &run)?;
             crate::records::record(tx, &execution, &space, &launch)
         })
         .await

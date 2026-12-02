@@ -181,7 +181,9 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Engagement> {
             |row| row.get::<_, Json<EngagementRecord>>(0),
         )
         .optional()?;
-    Ok(record.map_or_else(Engagement::default, |record| record.into_inner().engagement()))
+    Ok(record.map_or_else(Engagement::default, |record| {
+        record.into_inner().engagement()
+    }))
 }
 
 /// Record `engagement` for the space `id`.
@@ -247,7 +249,10 @@ fn reply_time(db: &Connection, id: &SpaceId, cap: Duration) -> Result<Option<Dur
             let record: Json<ReplyRecord> = row.get(0)?;
             Ok(Duration::from_secs(record.into_inner().seconds))
         })?;
-        Ok(average_reply(&replies.collect::<rusqlite::Result<Vec<_>>>()?, cap))
+        Ok(average_reply(
+            &replies.collect::<rusqlite::Result<Vec<_>>>()?,
+            cap,
+        ))
     };
     match average(Some(id), SPACE_REPLIES)? {
         Some(average) => Ok(Some(average)),
@@ -257,7 +262,9 @@ fn reply_time(db: &Connection, id: &SpaceId, cap: Duration) -> Result<Option<Dur
 
 /// The average of `replies`, each counted at most `cap`; none without any.
 fn average_reply(replies: &[Duration], cap: Duration) -> Option<Duration> {
-    let count = u32::try_from(replies.len()).ok().filter(|count| *count > 0)?;
+    let count = u32::try_from(replies.len())
+        .ok()
+        .filter(|count| *count > 0)?;
     let total: Duration = replies.iter().map(|reply| (*reply).min(cap)).sum();
     Some(total / count)
 }

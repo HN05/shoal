@@ -5,14 +5,36 @@ use crate::test_support::queries::{check_query_growth, populated_database};
 use crate::test_support::rows::{check_columns, mapped_rows};
 use crate::test_support::{migrated, seeds};
 
-/// Processes as an execution keeps them, which take every part of their
-/// shape.
-pub(super) fn processes() -> Vec<Identity> {
-    let processes = serde_json::json!([
-        {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"},
-        {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026", "unique": {"boot": "b1", "id": 9}},
+/// Executions' records as their rows keep them, which take every part of
+/// their shape.
+pub(super) fn executions() -> Vec<StoredExecution> {
+    let executions = serde_json::json!([
+        {
+            "wrapper": {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"},
+            "child": {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026",
+                "unique": {"boot": "b1", "id": 9}},
+            "group_id": 456,
+            "origin": {"host": "herdr", "place": "place-0", "instance": "0:1",
+                "data": {"bin_dir": "/usr/bin"}, "group": "session:01a1", "owned": true,
+                "nested": {"host": "zmx", "group": "shoal", "place": "chat-b559",
+                    "data": {"socket": "/run/zmx"}, "owned": true,
+                    "instance": "16435:1795721037", "nested": {"host": "herdr"}}},
+            "agent": "claude", "model": "opus", "effort": "high", "mode": "worker",
+            "narrowing": {"merge": "gate", "push": "propose"},
+        },
+        {},
+        {
+            "wrapper": {"pid": 456, "birth": "Sat Nov 28 10:00:01 2026",
+                "unique": {"boot": "b1", "id": 9}},
+            "child": {"pid": 123, "birth": "Sat Nov 28 10:00:00 2026"},
+            "origin": {"host": "rex", "place": "place-1"},
+        },
+        {"origin": {"host": "zmx", "place": "place-2", "instance": "2:1", "nested": {"host": "rex"}}},
+        {"origin": {"host": "tmux", "place": "place-3", "nested": {"host": "tmux"}}},
+        {"origin": {"host": "zellij", "place": "place-4", "nested": {"host": "zellij"}}},
+        {"origin": {"host": "terminal", "nested": {"host": "terminal"}}},
     ]);
-    serde_json::from_value(processes).unwrap()
+    serde_json::from_value(executions).unwrap()
 }
 
 #[test]

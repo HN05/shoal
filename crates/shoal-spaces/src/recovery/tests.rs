@@ -37,7 +37,7 @@ async fn recovery_reads_only_its_executions_without_inspection_details() -> Resu
                 seeds::bare_execution(db, "other", &other.id, ExecutionState::Running)?;
                 // A wrapper the daemon cannot read.
                 db.execute(
-                    "UPDATE executions SET wrapper='\"invalid\"' WHERE id='other'",
+                    "UPDATE executions SET record='{\"wrapper\":\"invalid\"}' WHERE id='other'",
                     [],
                 )?;
                 Ok(())

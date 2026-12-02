@@ -8,8 +8,8 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_store::records::Json;
 use shoal_daemon_base::slow_record;
+use shoal_store::records::Json;
 
 use crate::time::UnixTime;
 use crate::{Agents, daemon::Records, log, messages};
@@ -126,7 +126,14 @@ fn fire(tx: &Write<'_>, records: &dyn Records, id: &SpaceId, now: UnixTime) -> R
 /// until `later`. A timer set since, which is not yet due, is left alone.
 fn postpone(db: &Write<'_>, id: &SpaceId, now: UnixTime, later: UnixTime) -> Result<()> {
     if let Some(timer) = timer(db, id)?.filter(|timer| timer.due_at <= now) {
-        put(db, id, StoredTimer { due_at: later, ..timer })?;
+        put(
+            db,
+            id,
+            StoredTimer {
+                due_at: later,
+                ..timer
+            },
+        )?;
     }
     Ok(())
 }

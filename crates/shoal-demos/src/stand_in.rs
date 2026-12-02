@@ -1,7 +1,7 @@
 //! The service over stand-ins for the rest of the daemon, which the tests
 //! of demos build. It does not stop or inspect executions, so tests of
 //! those live in `shoal-daemon`.
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result};
@@ -54,6 +54,7 @@ impl Fixture {
             spaces: Mutex::default(),
             completing: Mutex::default(),
             asked_to_stop: Mutex::default(),
+            scope_tokens: Mutex::default(),
             ports: Mutex::default(),
             configured: Mutex::default(),
             placements: Mutex::default(),
@@ -97,12 +98,14 @@ impl Fixture {
     /// own, as listings show it.
     pub(crate) async fn demo(&self, workspace: &SpaceId, launch: Launch) -> Running {
         let execution = ExecutionId::generate();
+        (self.recorded.0.scope_tokens.lock().unwrap())
+            .insert(execution.clone(), ScopeToken::generate());
         let (space, recorded) = (workspace.clone(), execution.clone());
         (self.demos.store)
             .write(move |tx| {
                 let run =
                     shoal_protocol::test_support::execution(recorded.as_str(), space.as_str());
-                seeds::execution(tx, &run, Some(&ScopeToken::generate()))?;
+                seeds::execution(tx, &run)?;
                 records::record(tx, &recorded, &space, &launch)
             })
             .await
@@ -211,6 +214,8 @@ struct State {
     completing: Mutex<HashSet<ExecutionId>>,
     /// The executions asked to stop.
     asked_to_stop: Mutex<Vec<ExecutionId>>,
+    /// The scope token each demo's execution acts with.
+    scope_tokens: Mutex<HashMap<ExecutionId, ScopeToken>>,
     /// The ports reserved, by name.
     ports: Mutex<BTreeMap<String, u16>>,
     /// The demos configured, by name.

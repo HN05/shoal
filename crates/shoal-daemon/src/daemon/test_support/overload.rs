@@ -332,10 +332,11 @@ pub async fn record_group(
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE executions SET group_id=?2 WHERE space_id=?1",
-                rusqlite::params![id, group],
-            )?;
+            for execution in shoal_store::executions(db, &id)? {
+                shoal_agents::executions::records::update(db, &execution.id, |record| {
+                    record.group_id = group
+                })?;
+            }
             Ok(())
         })
         .await

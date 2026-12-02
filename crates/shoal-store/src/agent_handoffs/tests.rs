@@ -27,7 +27,8 @@ fn chat() -> Result<Connection> {
     let db = crate::test_support::migrated()?;
     db.execute_batch(
         "INSERT INTO spaces(id,name,mode) VALUES ('chat','chat','chat');
-         INSERT INTO executions(id,space_id,state,agent) VALUES ('codex-run','chat','running','codex');",
+         INSERT INTO executions(id,space_id,state,record)
+             VALUES ('codex-run','chat','running','{\"agent\":\"codex\"}');",
     )?;
     Ok(db)
 }
@@ -91,7 +92,8 @@ fn a_session_of_another_agent_leaves_the_handoff_waiting() -> Result<()> {
     let mut db = chat()?;
     let db = &crate::test_support::write(&mut db).unwrap();
     db.execute(
-        "INSERT INTO executions(id,space_id,state,agent) VALUES ('claude-run','chat','running','claude')",
+        "INSERT INTO executions(id,space_id,state,record)
+         VALUES ('claude-run','chat','running','{\"agent\":\"claude\"}')",
         [],
     )?;
     let from = side("claude", Some("before"), IntegrationKind::Claude);

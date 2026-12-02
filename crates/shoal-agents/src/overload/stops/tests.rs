@@ -223,7 +223,9 @@ async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
     let id = unreached.plan.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            db.execute("UPDATE executions SET agent='claude' WHERE id=?1", [id])?;
+            crate::executions::records::update(db, &id, |record| {
+                record.agent = Some("claude".into())
+            })?;
             Ok(())
         })
         .await

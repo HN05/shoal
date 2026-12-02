@@ -1,0 +1,35 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "ScopeToken": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent_execution": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "scope_token": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScopeToken"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "Registration",
+  "type": "object"
+}

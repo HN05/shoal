@@ -32,18 +32,6 @@ container_projects = ["acquirer_id", "compose", "error", "reason"]
 contribution_grace = ["cleanup_at"]
 demo_viewers = ["port"]
 demos = ["started_at"]
-executions = [
-    "agent",
-    "agent_execution",
-    "effort",
-    "group_id",
-    "mode",
-    "model",
-    "origin_host",
-    "origin_instance",
-    "origin_place",
-    "scope_token",
-]
 failed_launches = [
     "agent",
     "created_at",
@@ -61,7 +49,6 @@ hub_alert_numbering = ["seen", "taken"]
 journal_pruned = ["id"]
 merge_runs = ["branch", "merged_at"]
 moved_parents = ["parent_id"]
-owned_places = ["origin_instance", "space_id"]
 pending_moves = ["created_at", "operation_id"]
 ports = ["reason"]
 removal_directories = ["identity"]

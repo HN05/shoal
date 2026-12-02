@@ -29,6 +29,8 @@ impl Agents {
 fn waits_for_reset(db: &Connection, id: &SpaceId, now: UnixTime) -> Result<bool> {
     Ok(super::pending_of(db, id)?.is_some_and(|(failure, retry)| {
         failure == TurnFailure::RateLimited
-            && retry.resets_at.is_some_and(|reset| reset > now - RESET_MARGIN)
+            && retry
+                .resets_at
+                .is_some_and(|reset| reset > now - RESET_MARGIN)
     }))
 }

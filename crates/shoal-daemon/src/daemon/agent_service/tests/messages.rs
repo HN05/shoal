@@ -521,7 +521,9 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     manager
         .store
         .write(move |db| {
-            db.execute("UPDATE executions SET agent='claude' WHERE id=?1", [id])?;
+            shoal_agents::executions::records::update(db, &id, |record| {
+                record.agent = Some("claude".into())
+            })?;
             Ok(())
         })
         .await

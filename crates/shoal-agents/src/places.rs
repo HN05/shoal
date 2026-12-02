@@ -3,12 +3,15 @@
 //! closes with them.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::sessions::OriginExt;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
-use shoal_store::origins::{OriginColumns, origin};
+use shoal_store::origins::StoredOrigin;
+use shoal_store::records::Json;
 
 use crate::Agents;
 use crate::daemon::Daemon;
@@ -43,18 +46,9 @@ pub fn record_execution_place(
     workspace: &SpaceId,
     place: &ExecutionPlace,
 ) -> Result<()> {
-    let origin = OriginColumns::of(&place.origin);
-    tx.execute(
-        "UPDATE executions SET origin_host=?2,origin_place=?3,origin_instance=?4,origin=?5
-         WHERE id=?1",
-        params![
-            execution,
-            origin.host,
-            origin.place,
-            origin.instance,
-            origin.origin
-        ],
-    )?;
+    crate::executions::records::update(tx, execution, |record| {
+        record.origin = Some(StoredOrigin::of(&place.origin));
+    })?;
     if place.agent {
         take_over(tx, workspace, &place.origin)?;
     }
@@ -77,46 +71,38 @@ pub fn record_chat_place(db: &Write<'_>, chat: &SpaceId, place: &Origin) -> Resu
 /// which it took over even before a record or label of the place says so;
 /// a nested command takes nothing.
 pub fn runs_elsewhere(db: &Connection, place: &Origin, space: &SpaceId) -> Result<bool> {
-    let mut statement = db.prepare(
-        "SELECT origin_host,origin_place,origin_instance,origin FROM executions
-         WHERE space_id IS NOT ?1 AND agent IS NOT NULL AND origin_host=?2 AND origin_place=?3",
-    )?;
-    let origins = statement.query_map(params![space, place.host, place.id()], origin)?;
-    on_server_of(origins, place)
+    Ok((shoal_store::all_executions(db)?.iter())
+        .filter(|execution| execution.space_id != *space && execution.agent.is_some())
+        .any(|execution| {
+            execution
+                .origin
+                .as_ref()
+                .is_some_and(|at| same_place(at, place))
+        }))
 }
 
 /// Whether an execution of any space, an agent or a command, is recorded at
 /// `place`.
 pub fn occupied(db: &Connection, place: &Origin) -> Result<bool> {
-    let mut statement = db.prepare(
-        "SELECT origin_host,origin_place,origin_instance,origin FROM executions
-         WHERE origin_host=?1 AND origin_place=?2",
-    )?;
-    let origins = statement.query_map(params![place.host, place.id()], origin)?;
-    on_server_of(origins, place)
+    Ok((shoal_store::all_executions(db)?.iter()).any(|execution| {
+        execution
+            .origin
+            .as_ref()
+            .is_some_and(|at| same_place(at, place))
+    }))
 }
 
-/// Whether any of `origins`, places of `place`'s host under its ID as
-/// executions record them, is on `place`'s server.
-fn on_server_of(
-    origins: impl Iterator<Item = rusqlite::Result<Option<Origin>>>,
-    place: &Origin,
-) -> Result<bool> {
-    for origin in origins {
-        if origin?.is_some_and(|origin| origin.server() == place.server()) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+/// Whether `origin` is `place`: of its host, under its ID, on its server,
+/// as the daemon keys its records of places.
+fn same_place(origin: &Origin, place: &Origin) -> bool {
+    origin.host == place.host && origin.id() == place.id() && origin.server() == place.server()
 }
 
 /// Make `space` the owner of `place` when the daemon records it.
 fn take_over(db: &Write<'_>, space: &SpaceId, place: &Origin) -> Result<()> {
-    db.execute(
-        "UPDATE owned_places SET space_id=?1
-         WHERE origin_host=?2 AND server=?3 AND origin_place=?4",
-        params![space, place.host, place.server(), place.id()],
-    )?;
+    if let Some((_, origin)) = owner(db, place)? {
+        put_owned(db, space, &origin)?;
+    }
     Ok(())
 }
 
@@ -237,21 +223,8 @@ impl Agents {
 
     /// The record of `place`, with the space it names its owner.
     pub async fn place_owner(&self, place: &Origin) -> Result<Option<(SpaceId, Origin)>> {
-        let (host, server, place) = (place.host, place.server(), place.id().to_owned());
-        self.store
-            .read(move |db| {
-                Ok(db
-                    .query_row(
-                        &format!(
-                            "SELECT {OWNED_COLUMNS} FROM owned_places
-                             WHERE origin_host=?1 AND server=?2 AND origin_place=?3"
-                        ),
-                        params![host, server, place],
-                        owned_place,
-                    )
-                    .optional()?)
-            })
-            .await
+        let place = place.clone();
+        self.store.read(move |db| owner(db, &place)).await
     }
 
     /// Forget `place` once it is closed.
@@ -263,11 +236,12 @@ impl Agents {
 /// Forget the record of `place`, the instance it names: a later instance
 /// under its ID keeps its own record.
 fn forget_owned(db: &Write<'_>, place: &Origin) -> Result<()> {
-    db.execute(
-        "DELETE FROM owned_places WHERE origin_host=?1 AND server=?2 AND origin_place=?3
-         AND origin_instance IS ?4",
-        params![place.host, place.server(), place.id(), place.instance],
-    )?;
+    if owner(db, place)?.is_some_and(|(_, recorded)| recorded.instance == place.instance) {
+        db.execute(
+            "DELETE FROM owned_places WHERE origin_host=?1 AND server=?2 AND origin_place=?3",
+            params![place.host, place.server(), place.id()],
+        )?;
+    }
     Ok(())
 }
 
@@ -275,45 +249,76 @@ fn forget_owned(db: &Write<'_>, place: &Origin) -> Result<()> {
 /// already. A record of an earlier instance under the same ID, which a host
 /// that reuses IDs left, gives way to it.
 fn insert_owned(db: &Write<'_>, space: &SpaceId, origin: &Origin) -> Result<()> {
-    let server = origin.server();
-    let columns = OriginColumns::of(origin);
+    let replaces = |(_, recorded): (SpaceId, Origin)| {
+        origin.instance.is_some() && recorded.instance != origin.instance
+    };
+    if owner(db, origin)?.is_none_or(replaces) {
+        put_owned(db, space, origin)?;
+    }
+    Ok(())
+}
+
+/// Record `origin` as owned by `space`, in place of the record of its place.
+pub(crate) fn put_owned(db: &Write<'_>, space: &SpaceId, origin: &Origin) -> Result<()> {
+    let owned = StoredOwned {
+        space: space.clone(),
+        origin: StoredOrigin::of(origin),
+    };
     db.execute(
-        "INSERT INTO owned_places(origin_host,server,origin_place,origin_instance,space_id,origin)
-         VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(origin_host,server,origin_place) DO UPDATE
-         SET space_id=excluded.space_id, origin_instance=excluded.origin_instance,
-             origin=excluded.origin
-         WHERE excluded.origin_instance IS NOT NULL
-           AND excluded.origin_instance IS NOT owned_places.origin_instance",
+        "INSERT INTO owned_places(origin_host,server,origin_place,record) VALUES (?1,?2,?3,?4)
+         ON CONFLICT(origin_host,server,origin_place) DO UPDATE SET record=excluded.record",
         params![
-            columns.host,
-            server,
+            origin.host,
+            origin.server(),
             origin.id(),
-            columns.instance,
-            space,
-            columns.origin
+            Json::<OwnedRecord>::new(owned)
         ],
     )?;
     Ok(())
 }
 
-pub fn owned(db: &Connection, space: Option<&SpaceId>) -> Result<Vec<(SpaceId, Origin)>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {OWNED_COLUMNS} FROM owned_places WHERE ?1 IS NULL OR space_id=?1 ORDER BY rowid"
-    ))?;
-    let rows = statement.query_map([space], owned_place)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+/// The record of `place`, with the space it names its owner.
+fn owner(db: &Connection, place: &Origin) -> Result<Option<(SpaceId, Origin)>> {
+    let record = db
+        .query_row(
+            "SELECT record FROM owned_places
+             WHERE origin_host=?1 AND server=?2 AND origin_place=?3",
+            params![place.host, place.server(), place.id()],
+            |row| row.get::<_, Json<OwnedRecord>>(0),
+        )
+        .optional()?;
+    Ok(record.map(|record| record.into_inner().owned()))
 }
 
-/// The columns [`owned_place`] reads.
-const OWNED_COLUMNS: &str = "space_id,origin_host,origin_place,origin_instance,origin";
+/// The places Shoal created for `space`, or for every space, with the space
+/// each belongs to, in the order they were recorded.
+pub fn owned(db: &Connection, space: Option<&SpaceId>) -> Result<Vec<(SpaceId, Origin)>> {
+    let mut statement = db.prepare("SELECT record FROM owned_places ORDER BY rowid")?;
+    let rows = statement.query_map([], |row| row.get::<_, Json<OwnedRecord>>(0))?;
+    let owned = rows.map(|row| row.map(|record| record.into_inner().owned()));
+    let owned = owned.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((owned.into_iter())
+        .filter(|(owner, _)| space.is_none_or(|space| owner == space))
+        .collect())
+}
 
-/// The place an owned place's `row` records, with its owner.
-fn owned_place(row: &rusqlite::Row<'_>) -> rusqlite::Result<(SpaceId, Origin)> {
-    let origin = origin(row)?.ok_or_else(|| {
-        let index = row.as_ref().column_index("origin").unwrap_or_default();
-        rusqlite::Error::InvalidColumnType(index, "origin".into(), rusqlite::types::Type::Null)
-    })?;
-    Ok((row.get("space_id")?, origin))
+shoal_store::stored_record! {
+    /// A place Shoal created, with the space it belongs to.
+    pub OwnedRecord(StoredOwned) in owned_places.record;
+    samples = tests::owned();
+}
+
+/// What an owned place's row keeps beside its host, server and ID.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredOwned {
+    space: SpaceId,
+    origin: StoredOrigin,
+}
+
+impl StoredOwned {
+    fn owned(self) -> (SpaceId, Origin) {
+        (self.space, self.origin.origin())
+    }
 }
 
 #[cfg(test)]

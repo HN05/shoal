@@ -106,6 +106,6 @@
   "required": [
     "host"
   ],
-  "title": "StoredPlace",
+  "title": "StoredOrigin",
   "type": "object"
 }

@@ -192,7 +192,7 @@ fn a_wrapper_registers_only_while_its_start_places_its_demo() {
     assert!(began(&tx, &failed));
     let register = |id: &str, launch_id: &str, name: &str| {
         let execution = shoal_protocol::test_support::execution(id, workspace.as_str());
-        seeds::execution(&tx, &execution, None).unwrap();
+        seeds::execution(&tx, &execution).unwrap();
         let mut launch = crate::test_support::launch(None);
         launch.id = launch_id.into();
         launch.name = name.into();

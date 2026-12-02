@@ -183,7 +183,9 @@ fn replace_watcher(
     started: &Identity,
 ) -> Result<()> {
     let place = Place::of(watch);
-    if !recorded_watcher(db, workspace, &place)?.is_some_and(|recorded| same(&recorded, &watch.watcher)) {
+    if !recorded_watcher(db, workspace, &place)?
+        .is_some_and(|recorded| same(&recorded, &watch.watcher))
+    {
         return Ok(());
     }
     let replaced = PlaceWatch {
@@ -211,7 +213,11 @@ fn same(recorded: &Identity, watcher: &Identity) -> bool {
 }
 
 /// The watcher recorded for `place` of `workspace`.
-fn recorded_watcher(db: &Connection, workspace: &SpaceId, place: &Place) -> Result<Option<Identity>> {
+fn recorded_watcher(
+    db: &Connection,
+    workspace: &SpaceId,
+    place: &Place,
+) -> Result<Option<Identity>> {
     let record = db
         .query_row(
             "SELECT record FROM place_watchers
@@ -321,7 +327,10 @@ fn watches(db: &Connection) -> Result<Vec<(SpaceId, PlaceWatch)>> {
             place: row.get("place")?,
         };
         let record: Json<WatchRecord> = row.get("record")?;
-        Ok((row.get::<_, SpaceId>("space_id")?, record.into_inner().watch(place)))
+        Ok((
+            row.get::<_, SpaceId>("space_id")?,
+            record.into_inner().watch(place),
+        ))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

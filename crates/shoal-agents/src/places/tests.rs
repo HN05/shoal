@@ -9,6 +9,31 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
+/// Owned places as their rows keep them, which take every part of their
+/// shape.
+pub(super) fn owned() -> Vec<StoredOwned> {
+    let places = serde_json::json!([
+        {"space": "work", "origin": {
+            "host": "herdr", "place": "place-0", "instance": "0:1", "data": {"bin_dir": "/usr/bin"},
+            "group": "session:01a1", "owned": true,
+            "nested": {"host": "zmx", "group": "shoal", "place": "chat-b559",
+                "data": {"socket": "/run/zmx"}, "owned": true, "instance": "16435:1795721037",
+                "nested": {"host": "herdr"}},
+        }},
+        {"space": "work", "origin": {"host": "rex", "place": "place-1"}},
+        {"space": "work", "origin": {"host": "zmx", "place": "place-2", "instance": "2:1",
+            "nested": {"host": "rex"}}},
+        {"space": "work", "origin": {"host": "tmux", "place": "place-3",
+            "nested": {"host": "tmux"}}},
+        {"space": "work", "origin": {"host": "zellij", "place": "place-4", "instance": "4:1",
+            "nested": {"host": "zellij"}}},
+        {"space": "work", "origin": {"host": "terminal", "place": "place-5",
+            "nested": {"host": "terminal"}}},
+        {"space": "work", "origin": {"host": "herdr"}},
+    ]);
+    serde_json::from_value(places).unwrap()
+}
+
 #[tokio::test]
 async fn a_later_instance_under_a_reused_id_takes_its_record() -> Result<()> {
     let fixture = Arc::new(Fixture::new().await);

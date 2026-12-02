@@ -20,9 +20,9 @@ pub fn mapped_rows() -> Result<Connection> {
                     'abc','refs/heads/main','/git/worktrees/worker',1);
             INSERT INTO ports(workspace_id,name,port,env_var,reason)
                 VALUES ('workspace','web',12345,'WEB_PORT',NULL);
-            INSERT INTO executions(id,space_id,state,wrapper,child,group_id,agent)
-                VALUES ('execution','workspace','unknown','{"pid":123,"birth":"wrapper"}',
-                    '{"pid":456,"birth":"child"}',456,'claude');"#,
+            INSERT INTO executions(id,space_id,state,record)
+                VALUES ('execution','workspace','unknown','{"wrapper":{"pid":123,"birth":"wrapper"},
+                    "child":{"pid":456,"birth":"child"},"group_id":456,"agent":"claude"}');"#,
     )?;
     Ok(db)
 }

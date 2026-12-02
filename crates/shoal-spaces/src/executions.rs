@@ -46,14 +46,15 @@ pub fn newest_execution(db: &Connection, space_id: &SpaceId) -> Result<Option<Ex
 
 /// The agent of the newest execution of the space that runs one.
 pub fn newest_agent(db: &Connection, space_id: &SpaceId) -> Result<Option<Agent>> {
-    Ok(db
-        .query_row(
-            "SELECT agent FROM executions WHERE space_id=?1 AND agent IS NOT NULL
-             ORDER BY rowid DESC LIMIT 1",
-            [space_id],
-            |row| row.get(0),
-        )
-        .optional()?)
+    let mut statement =
+        db.prepare("SELECT record FROM executions WHERE space_id=?1 ORDER BY rowid DESC")?;
+    let records = statement.query_map([space_id], shoal_store::execution_record)?;
+    for record in records {
+        if let Some(agent) = record?.agent {
+            return Ok(Some(agent));
+        }
+    }
+    Ok(None)
 }
 
 pub fn spaces_with_executions(db: &Connection) -> Result<HashSet<SpaceId>> {

@@ -66,11 +66,13 @@ pub fn started(
     execution: &ExecutionId,
     session: &AgentSessionId,
 ) -> Result<()> {
+    let Some(agent) = crate::find_execution(tx, execution)?.and_then(|run| run.agent) else {
+        return Ok(());
+    };
     tx.execute(
         "UPDATE agent_handoffs SET session=?3
-         WHERE space_id=?1 AND session IS NULL
-            AND agent=(SELECT agent FROM executions WHERE id=?2)",
-        params![space_id, execution, session],
+         WHERE space_id=?1 AND session IS NULL AND agent=?2",
+        params![space_id, agent, session],
     )?;
     Ok(())
 }

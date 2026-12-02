@@ -153,15 +153,6 @@ CREATE TABLE "failed_launches" (
     failed_at INTEGER NOT NULL
 );
 
-CREATE TABLE "owned_places" (
-            origin_host TEXT NOT NULL,
-            server TEXT NOT NULL,
-            origin_place TEXT NOT NULL,
-            space_id TEXT NOT NULL,
-            origin TEXT NOT NULL CHECK (json_valid(origin)), origin_instance TEXT,
-            PRIMARY KEY (origin_host, server, origin_place)
-        );
-
 CREATE TABLE "removed_spaces" (
     space_id TEXT PRIMARY KEY,
     repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
@@ -360,13 +351,6 @@ CREATE TABLE "gate_verdicts" (
     verdict TEXT NOT NULL CHECK(verdict IN ('allow','deny','escalate','failed')),
     reason TEXT NOT NULL,
     created_at INTEGER NOT NULL,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "executions" (
-            id TEXT PRIMARY KEY, space_id TEXT NOT NULL, state TEXT NOT NULL
-        , wrapper TEXT CHECK (json_valid(wrapper)), child TEXT CHECK (json_valid(child)), group_id INTEGER, scope_token TEXT, origin TEXT CHECK (json_valid(origin)), agent TEXT, agent_execution TEXT, model TEXT, effort TEXT, mode TEXT, narrowing TEXT CHECK (json_valid(narrowing)), origin_host TEXT, origin_place TEXT, origin_instance TEXT,
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
@@ -661,6 +645,23 @@ CREATE TABLE "space_agent_state" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "executions" (
+    id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    record TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "owned_places" (
+    origin_host TEXT NOT NULL,
+    server TEXT NOT NULL,
+    origin_place TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY (origin_host, server, origin_place)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -701,8 +702,6 @@ CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
-
-CREATE INDEX executions_space ON executions(space_id);
 
 CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
     WHERE kind = 'job';
@@ -777,6 +776,8 @@ CREATE INDEX log_by_age ON log(class, at);
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
+
+CREATE INDEX executions_space ON executions(space_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -939,11 +940,6 @@ CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
     SELECT journal_append('undone', OLD.space_id, json_object());
 END;
 
-CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.id
-        AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
-END;
-
 CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
 WHEN OLD.execution_id IS NOT NULL BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
@@ -1044,4 +1040,9 @@ END;
 
 CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
     SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
+END;
+
+CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.id
+        AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
 END;

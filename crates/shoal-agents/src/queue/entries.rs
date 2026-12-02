@@ -613,9 +613,7 @@ impl Agents {
     pub async fn started_launch(&self, entry: &QueueEntryId) -> Result<Option<SpaceId>> {
         let entry = entry.to_owned();
         self.store
-            .read(move |db| {
-                super::started::workspace(db, &entry, crate::time::UnixTime::now())
-            })
+            .read(move |db| super::started::workspace(db, &entry, crate::time::UnixTime::now()))
             .await
     }
 }

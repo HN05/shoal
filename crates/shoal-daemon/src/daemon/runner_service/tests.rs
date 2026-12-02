@@ -2093,18 +2093,14 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
     LAUNCHED.lock().unwrap().remove(&claimed[0].workspace_id);
     let execution = claimed[0].execution_id.clone().unwrap();
     let mark = |wrapper: &Identity, child: &Identity| {
-        let group = i64::from(child.pid);
-        let (execution, wrapper, child) = (
-            execution.clone(),
-            serde_json::to_string(wrapper).unwrap(),
-            serde_json::to_string(child).unwrap(),
-        );
+        let (execution, wrapper, child) = (execution.clone(), wrapper.clone(), child.clone());
         manager.store.write(move |db| {
             shoal_agents::executions::lifecycle::mark_unknown(db, &execution)?;
-            db.execute(
-                "UPDATE executions SET wrapper=?2,child=?3,group_id=?4 WHERE id=?1",
-                rusqlite::params![execution, wrapper, child, group],
-            )?;
+            shoal_agents::executions::records::update(db, &execution, |record| {
+                record.group_id = Some(child.pid);
+                record.wrapper = Some(wrapper);
+                record.child = Some(child);
+            })?;
             Ok(())
         })
     };

@@ -533,19 +533,13 @@ impl Agents {
         let recorded = self
             .store
             .write(move |tx| {
-                let narrowing = shoal_store::narrowing_column(&agent.narrowing);
-                tx.execute(
-                    "UPDATE executions SET agent=?2,model=?3,effort=?4,mode=?5,narrowing=?6
-                     WHERE id=?1",
-                    rusqlite::params![
-                        execution,
-                        agent.name,
-                        agent.model.model,
-                        agent.model.effort,
-                        agent.mode,
-                        narrowing
-                    ],
-                )?;
+                crate::executions::records::update(tx, &execution, |record| {
+                    record.agent = Some(agent.name.clone());
+                    record.model = agent.model.model.clone();
+                    record.effort = agent.model.effort.clone();
+                    record.mode = Some(agent.mode.clone());
+                    record.narrowing = shoal_store::narrowings::narrowing_keys(&agent.narrowing);
+                })?;
                 let space: Option<SpaceId> = tx
                     .query_row(
                         "SELECT space_id FROM executions WHERE id=?1",
@@ -595,10 +589,10 @@ impl Agents {
         let record_id = id.to_owned();
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE executions SET child=NULL,group_id=NULL WHERE id=?1",
-                    [record_id],
-                )?;
+                crate::executions::records::update(db, &record_id, |record| {
+                    record.child = None;
+                    record.group_id = None;
+                })?;
                 Ok(())
             })
             .await?;
@@ -957,13 +951,8 @@ impl Agents {
         let recorded = self
             .store
             .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT agent,space_id FROM executions WHERE id=?1 AND agent IS NOT NULL",
-                        [execution],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )
-                    .optional()?)
+                let execution = shoal_store::find_execution(db, &execution)?;
+                Ok(execution.and_then(|execution| Some((execution.agent?, execution.space_id))))
             })
             .await;
         recorded.unwrap_or_else(|error| {

@@ -82,7 +82,9 @@ pub(super) fn workspace(
         )
         .optional()?;
     let start = record.map(Json::into_inner);
-    Ok(start.filter(|start| start.kept(now)).map(|start| start.workspace))
+    Ok(start
+        .filter(|start| start.kept(now))
+        .map(|start| start.workspace))
 }
 
 /// Every started launch, by its entry.

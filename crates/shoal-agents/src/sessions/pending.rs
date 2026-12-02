@@ -1,5 +1,4 @@
 //! Durable terminal cleanup requests, committed before a demo record disappears.
-use std::collections::BTreeMap;
 
 use anyhow::Result;
 use rusqlite::{Connection, params};
@@ -7,10 +6,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::origins::StoredOrigin;
 use shoal_store::records::Json;
 
 use crate::daemon::Records;
-use shoal_core::sessions::{HostName, Origin, Owner};
+use shoal_core::sessions::{Origin, Owner};
 
 shoal_store::stored_record! {
     /// What a queued close's session must still be owned by.
@@ -21,7 +21,7 @@ shoal_store::stored_record! {
 
 shoal_store::stored_record! {
     /// The place a queued close closes.
-    pub PlaceRecord(StoredPlace) in session_cleanup.origin;
+    pub PlaceRecord(StoredOrigin) in session_cleanup.origin;
     schema = crate::SCHEMA;
     samples = tests::places();
 }
@@ -46,68 +46,6 @@ impl StoredOwner {
         match self {
             Self::Space(space) => Owner::Space(space),
             Self::Demo(launch) => Owner::Demo(launch),
-        }
-    }
-}
-
-/// What a close's row keeps of the [`Origin`] it closes.
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredPlace {
-    host: HostName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    group: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    place: Option<String>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    data: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    owned: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    instance: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    nested: Option<Box<Origin>>,
-}
-
-impl StoredPlace {
-    fn of(origin: &Origin) -> Self {
-        let Origin {
-            host,
-            group,
-            place,
-            data,
-            owned,
-            instance,
-            nested,
-        } = origin.clone();
-        Self {
-            host,
-            group,
-            place,
-            data,
-            owned,
-            instance,
-            nested,
-        }
-    }
-
-    fn origin(self) -> Origin {
-        let Self {
-            host,
-            group,
-            place,
-            data,
-            owned,
-            instance,
-            nested,
-        } = self;
-        Origin {
-            host,
-            group,
-            place,
-            data,
-            owned,
-            instance,
-            nested,
         }
     }
 }
@@ -137,7 +75,7 @@ pub fn record_demo(
         params![
             launch.id,
             Json::<OwnerRecord>::new(StoredOwner::of(&Owner::Demo(launch.id.clone()))),
-            Json::<PlaceRecord>::new(StoredPlace::of(&launch.origin))
+            Json::<PlaceRecord>::new(StoredOrigin::of(&launch.origin))
         ],
     )?;
     Ok(Some(launch.id))

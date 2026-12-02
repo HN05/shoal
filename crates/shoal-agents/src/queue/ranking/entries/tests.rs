@@ -66,7 +66,7 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
             let mut agent = test_support::execution("agent", id.as_str());
             agent.state = ExecutionState::Unknown;
             agent.agent = Some("claude".into());
-            seeds::execution(tx, &agent, None)?;
+            seeds::execution(tx, &agent)?;
             crate::turn_state::store::put(
                 tx,
                 &id,

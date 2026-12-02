@@ -108,7 +108,9 @@ fn paused_at(tx: &Connection) -> Result<Option<UnixTime>> {
     let since = tx.query_row("SELECT record FROM machine_pause", [], |row| {
         row.get::<_, Json<PauseRecord>>(0)
     });
-    Ok(since.optional()?.map(|record| record.into_inner().paused_at))
+    Ok(since
+        .optional()?
+        .map(|record| record.into_inner().paused_at))
 }
 
 /// Record this machine paused from `now`, unless it already is; since when

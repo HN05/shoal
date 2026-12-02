@@ -222,7 +222,9 @@ async fn a_lost_report_waits_for_its_agent_to_register() {
         .agents
         .store
         .write(|db| {
-            db.execute("UPDATE executions SET agent='claude' WHERE id='agent'", [])?;
+            crate::executions::records::update(db, &"agent".into(), |record| {
+                record.agent = Some("claude".into())
+            })?;
             Ok(())
         })
         .await

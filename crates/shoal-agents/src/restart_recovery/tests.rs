@@ -84,7 +84,7 @@ async fn interrupted(
             recorded.state = ExecutionState::Unknown;
             (recorded.wrapper, recorded.child, recorded.group_id) = (Some(wrapper), child, group);
             recorded.agent = Some("fixture".into());
-            seeds::execution(db, &recorded, None)
+            seeds::execution(db, &recorded)
         })
         .await
         .unwrap();
@@ -291,7 +291,7 @@ async fn ended_in_place(locked: &Locked, id: &str, wrapper: &Identity, origin: &
             recorded.state = ExecutionState::Unknown;
             recorded.wrapper = Some(wrapper);
             (recorded.origin, recorded.agent) = (Some(origin), Some("fixture".into()));
-            seeds::execution(db, &recorded, None)
+            seeds::execution(db, &recorded)
         })
         .await
         .unwrap();
@@ -364,7 +364,9 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
     unstarted(&locked, "started", &wrapper).await;
     (locked.fixture.agents.store)
         .write(|db| {
-            db.execute("UPDATE executions SET group_id=1 WHERE id='started'", [])?;
+            crate::executions::records::update(db, &"started".into(), |record| {
+                record.group_id = Some(1)
+            })?;
             Ok(())
         })
         .await

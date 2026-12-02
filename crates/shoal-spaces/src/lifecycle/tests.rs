@@ -362,11 +362,6 @@ async fn removal_check_counts_only_its_executions_without_inspection_details() {
             .write(move |db| {
                 seeds::bare_execution(db, "running", &id, ExecutionState::Running)?;
                 seeds::bare_execution(db, "unknown", &id, ExecutionState::Unknown)?;
-                // A wrapper the daemon cannot read counts as running.
-                db.execute(
-                    "UPDATE executions SET wrapper='\"invalid\"' WHERE id='running'",
-                    [],
-                )?;
                 Ok(())
             })
             .await

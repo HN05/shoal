@@ -128,10 +128,9 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
     let agent_id = agent.plan.id.clone();
     (manager.store)
         .write(move |db| {
-            db.execute(
-                "UPDATE executions SET agent='claude' WHERE id=?1",
-                [agent_id],
-            )?;
+            shoal_agents::executions::records::update(db, &agent_id, |record| {
+                record.agent = Some("claude".into())
+            })?;
             Ok(())
         })
         .await?;
