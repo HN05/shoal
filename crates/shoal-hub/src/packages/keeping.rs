@@ -453,6 +453,16 @@ fn forget_sent(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     )?)
 }
 
+/// Forget `member`'s package of the space `id`, which the directory no
+/// longer lists under it.
+pub(crate) fn forget_unlisted(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_packages WHERE space_id=?1 AND member_id=?2",
+        params![id, member],
+    )?;
+    Ok(())
+}
+
 /// Forget every package `member` sent, as once the hub revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_packages WHERE member_id=?1", [member])?;

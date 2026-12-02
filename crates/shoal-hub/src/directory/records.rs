@@ -270,13 +270,17 @@ fn own(
 }
 
 /// List `member`'s space `id` with `summary` and `listing`, in place of
-/// whichever machine the directory listed it under.
+/// whichever machine the directory listed it under, whose package of it
+/// goes.
 fn write_listing(
     tx: &Write<'_>,
     (id, member): (&SpaceId, &MemberId),
     summary: &Json<KeptMessage>,
     listing: StoredListing,
 ) -> Result<()> {
+    if let Some(listed) = owner(tx, id)?.filter(|listed| listed != member) {
+        crate::packages::forget_unlisted(tx, id, &listed)?;
+    }
     tx.execute(
         "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
@@ -399,14 +403,17 @@ fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Drop the space `id` from the directory if `member` owns it, and whether
-/// it did.
+/// Drop the space `id`, with `member`'s package of it, from the directory
+/// if `member` owns it, and whether it did.
 fn disown(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<bool> {
     let owned = tx.execute(
         "DELETE FROM hub_spaces WHERE space_id=?1 AND member_id=?2",
         params![id, member],
-    )?;
-    Ok(owned > 0)
+    )? > 0;
+    if owned {
+        crate::packages::forget_unlisted(tx, id, member)?;
+    }
+    Ok(owned)
 }
 
 /// Drop `member`'s copy of the space `id`, if it kept one.

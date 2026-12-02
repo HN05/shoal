@@ -289,14 +289,3 @@ CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 CREATE INDEX hub_queue_expiry ON hub_queue(expires_at);
 
 CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
-
-CREATE TRIGGER hub_packages_ended AFTER DELETE ON hub_spaces BEGIN
-    DELETE FROM hub_packages
-        WHERE space_id=OLD.space_id AND member_id=OLD.member_id;
-END;
-
-CREATE TRIGGER hub_packages_handed_over AFTER UPDATE OF member_id ON hub_spaces
-    WHEN OLD.member_id <> NEW.member_id BEGIN
-    DELETE FROM hub_packages
-        WHERE space_id=OLD.space_id AND member_id=OLD.member_id;
-END;
