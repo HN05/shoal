@@ -57,3 +57,24 @@ fn a_definition_starts_what_it_was_rendered_for() {
         assert_eq!(super::launch(&rendered.content, platform).unwrap(), launch);
     }
 }
+
+#[test]
+fn the_unit_runs_the_daemon_in_shoals_slice_at_the_daemons_weight() {
+    let definition = definition(&paths(), Path::new("/tmp/shoal"), Platform::Linux).unwrap();
+    let service: Vec<&str> = (definition.content.lines())
+        .skip_while(|line| *line != "[Service]")
+        .take_while(|line| !line.is_empty())
+        .collect();
+    let weight = crate::process::tier::weight(Tier::Daemon);
+    for expected in [
+        "Slice=shoal.slice".to_owned(),
+        format!("CPUWeight={weight}"),
+        format!("IOWeight={weight}"),
+    ] {
+        assert!(
+            service.contains(&expected.as_str()),
+            "{}",
+            definition.content
+        );
+    }
+}

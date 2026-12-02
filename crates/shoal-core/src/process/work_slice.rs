@@ -8,8 +8,12 @@ use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::Tier;
 
+/// The slice of the user's service manager the daemon runs in, with
+/// [`SLICE`] beside it.
+pub(crate) const SHOAL_SLICE: &str = "shoal.slice";
+
 /// The slice of the user's service manager the agents and their work run
-/// in, which systemd nests in `shoal.slice`.
+/// in, which systemd nests in [`SHOAL_SLICE`] by its name.
 pub(crate) const SLICE: &str = "shoal-work.slice";
 
 /// The slices of [`SLICE`] each tier but the daemon's runs in, which
@@ -33,7 +37,7 @@ pub(crate) const SCOPE_PREFIX: &str = "shoal-";
 /// control groups `groups` place it; `None` outside such a scope.
 #[cfg(any(target_os = "linux", test))]
 pub(crate) fn scope_space(groups: &str) -> Option<&str> {
-    let slice = format!("/shoal.slice/{SLICE}/");
+    let slice = format!("/{SHOAL_SLICE}/{SLICE}/");
     let path = (groups.lines()).find_map(|line| line.strip_prefix("0::"))?;
     let mut units = path.split_once(&slice)?.1.split('/');
     let unit = units.find(|unit| !unit.ends_with(".slice"))?;
@@ -107,7 +111,7 @@ pub fn control_group() -> Option<PathBuf> {
     Some(
         PathBuf::from("/sys/fs/cgroup")
             .join(manager)
-            .join("shoal.slice")
+            .join(SHOAL_SLICE)
             .join(SLICE),
     )
 }
@@ -119,7 +123,7 @@ pub fn holds(pid: u32) -> bool {
 
 /// Whether the control groups `groups` of a process place it in the slice.
 fn in_slice(groups: &str) -> bool {
-    let slice = format!("/shoal.slice/{SLICE}/");
+    let slice = format!("/{SHOAL_SLICE}/{SLICE}/");
     (groups.lines())
         .filter_map(|line| line.strip_prefix("0::"))
         .any(|path| path.contains(&slice))

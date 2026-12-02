@@ -3,6 +3,7 @@
 //! the properties the daemon keeps on it.
 pub mod launch;
 pub mod memory;
+pub mod weights;
 
 use crate::tools::Tool;
 

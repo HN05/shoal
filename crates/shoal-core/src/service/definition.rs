@@ -1,6 +1,7 @@
 //! Service definition paths, rendering and ownership checks.
 use super::{LABEL, Platform, UNIT, control::SERVICE_STOP_TIMEOUT};
 use crate::paths::StateFiles;
+use crate::process::work_slice::SHOAL_SLICE;
 use crate::{
     fsutil::{
         self,
@@ -9,6 +10,7 @@ use crate::{
     paths::Paths,
 };
 use anyhow::{Context, Result, bail, ensure};
+use shoal_protocol::executions::Tier;
 use shoal_protocol::service::Definition;
 use std::{
     fs,
@@ -135,8 +137,9 @@ pub(super) fn render(paths: &Paths, launch: &Launch, platform: Platform) -> Resu
                 .map(|a| systemd_quote(a, true))
                 .collect::<Result<Vec<_>>>()?
                 .join(" ");
+            let weight = crate::process::tier::weight(Tier::Daemon);
             format!(
-                "[Unit]\nDescription=Shoal local agent resource manager\n\n[Service]\nType=exec\nExecStart={args}\nEnvironment={}\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec={stop_seconds}\nOOMPolicy=continue\nUMask=0077\n\n[Install]\nWantedBy=default.target\n",
+                "[Unit]\nDescription=Shoal local agent resource manager\n\n[Service]\nType=exec\nExecStart={args}\nEnvironment={}\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec={stop_seconds}\nOOMPolicy=continue\nUMask=0077\nSlice={SHOAL_SLICE}\nCPUWeight={weight}\nIOWeight={weight}\n\n[Install]\nWantedBy=default.target\n",
                 systemd_quote(&format!("PATH={search_path}"), false)?
             )
         }

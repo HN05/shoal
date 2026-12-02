@@ -90,6 +90,8 @@ pub(crate) mod test_daemon;
 )]
 pub(crate) mod test_support;
 
+#[cfg(target_os = "linux")]
+mod tier_weights;
 mod turn_ends;
 mod viewer_terminals;
 mod walked_away;
@@ -249,6 +251,8 @@ pub async fn run(
     });
     #[cfg(target_os = "linux")]
     spawn_supervised(&mut background, &manager, "work memory", work_memory::run);
+    #[cfg(target_os = "linux")]
+    spawn_supervised(&mut background, &manager, "tier weights", tier_weights::run);
     spawn_supervised(
         &mut background,
         &manager,
