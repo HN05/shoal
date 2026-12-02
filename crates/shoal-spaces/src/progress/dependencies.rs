@@ -23,10 +23,10 @@ pub use removals::{forget as forget_removals, queue as queue_removals, queued as
 pub use writes::abandon as abandon_writes;
 
 /// A dependency by the URLs of the issue it blocks, as the space links it
-/// and its watches and claims name it, and of its blocker, as its target
-/// holds it for the forge's requests. Pairs compare by the item the
-/// blocker names, as the forge matches a listed dependency, so every way
-/// of naming one item ties the same dependency.
+/// and its watches name it, and of its blocker, as its target holds it for
+/// the forge's requests. Pairs compare by the items they name, as
+/// [`ItemRef::identity`] tells them apart, so every way of naming one item
+/// ties the same dependency.
 #[derive(Debug, Clone)]
 pub struct Pair {
     pub issue: String,
@@ -42,8 +42,14 @@ impl Pair {
         }
     }
 
-    fn key(&self) -> (&str, String) {
-        (&self.issue, item_key(&self.blocker))
+    /// What claims the changes of the issue's dependencies, the same for
+    /// every URL of the issue.
+    pub fn claim_subject(&self) -> String {
+        identity(&self.issue)
+    }
+
+    fn key(&self) -> (String, String) {
+        (identity(&self.issue), identity(&self.blocker))
     }
 }
 
@@ -73,19 +79,11 @@ impl std::hash::Hash for Pair {
     }
 }
 
-/// The item `url` names, as forges match a dependency's blocker: its host
-/// and repository path in any letter case, and its number, whichever kind
-/// of item the URL routes to, since a forge that takes PRs as blockers
-/// numbers them with its issues. A URL that names no item is its own key.
-fn item_key(url: &str) -> String {
-    match url.parse::<ItemRef>() {
-        Ok(item) => {
-            let repository = item.repository();
-            let (host, path) = (&repository.host, &repository.path);
-            format!("{host}/{path}#{}", item.number().get()).to_ascii_lowercase()
-        }
-        Err(_) => url.to_owned(),
-    }
+/// The identity of the item `url` names; a URL that names no item is its
+/// own.
+fn identity(url: &str) -> String {
+    url.parse::<ItemRef>()
+        .map_or_else(|_| url.to_owned(), |item| item.identity())
 }
 
 /// Where a new blocker of `kind` is recorded, in a space whose

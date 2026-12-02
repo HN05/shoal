@@ -71,10 +71,10 @@ impl Spaces {
         };
         // A blocker added while the claim waited, for an issue it does not
         // cover, is its own write's to follow up.
-        let claimed: BTreeSet<&str> = waiting.iter().map(|pair| pair.issue.as_str()).collect();
+        let claimed: BTreeSet<String> = waiting.iter().map(Pair::claim_subject).collect();
         let waiting: BTreeSet<Pair> = (self.waiting_dependencies(id).await?)
             .into_iter()
-            .filter(|pair| claimed.contains(pair.issue.as_str()))
+            .filter(|pair| claimed.contains(&pair.claim_subject()))
             .collect();
         let mut outcomes = HashMap::new();
         let mut failure = None;
@@ -119,7 +119,7 @@ impl Spaces {
         if pairs.is_empty() {
             return Ok(None);
         }
-        let issues: BTreeSet<&str> = pairs.iter().map(|pair| pair.issue.as_str()).collect();
+        let issues: BTreeSet<String> = pairs.iter().map(Pair::claim_subject).collect();
         let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, issues);
         Ok(Some(self.claims.take(wanted).await?))
     }
@@ -202,7 +202,7 @@ impl Spaces {
     /// forget its removal, unless a blocker ties it again; one the forge no
     /// longer lists needs nothing.
     async fn remove_dependency(&self, daemon: &dyn Daemon, pair: &Pair) -> Result<()> {
-        let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [&pair.issue]);
+        let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [pair.claim_subject()]);
         let _claim = self.claims.take(wanted).await?;
         let starting = pair.clone();
         let start = (self.store)
@@ -283,15 +283,10 @@ impl Spaces {
 }
 
 /// Whether the forge's `dependency` records `blocker`. A blocker's stored
-/// URL may take another route than the one the forge's listing builds,
-/// so they compare by repository and number; forges match repository
-/// paths in any letter case, and number issues and PRs alike where a
-/// dependency takes both.
+/// URL may take another route than the one the forge's listing builds, so
+/// they compare by the items they name.
 pub(super) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
-    let (listed, stored) = (dependency.blocker.repository(), blocker.repository());
-    listed.host.eq_ignore_ascii_case(&stored.host)
-        && listed.path.eq_ignore_ascii_case(&stored.path)
-        && dependency.blocker.number().get() == blocker.number().get()
+    dependency.blocker.identity() == blocker.identity()
 }
 
 /// Record `outcomes` on the blockers of the space `id` that wait for them,

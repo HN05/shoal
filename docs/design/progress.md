@@ -127,11 +127,12 @@ issue of its own: its blocker names one the same way.
 Each blocker records where it is recorded: the dependency's issue and whether
 Shoal wrote it, or why it stays in Shoal only. Shoal removes only what it
 wrote, since a dependency that existed before the blocker belongs to whoever
-made it. Blockers that name one item tie the same dependency, whatever letter
-case or kind of URL names it, since forges match repository paths in any case
-and number PRs with issues where a PR may block. The dependency
-keeps its issue's URL as the space links it, which its watches and claims
-name. When several blockers tie a dependency, one owns it, and the ownership
+made it. Blockers that name one item tie the same dependency, and so do
+spaces that link one issue, whatever URL names them: forges match repository
+paths in any letter case, and GitHub and Forgejo number PRs with issues, so an
+issue's and a PR's route to one number reach one item there, unlike on GitLab.
+The dependency keeps its issue's URL as the space links it, which its
+watches name, and its claim names the issue as every URL of it does. When several blockers tie a dependency, one owns it, and the ownership
 passes to another when its blocker goes, so a dependency stays while any
 blocker needs it. A blocker that clears, or goes with its space's removal,
 takes its dependency along as one removed in Shoal does, so an issue never

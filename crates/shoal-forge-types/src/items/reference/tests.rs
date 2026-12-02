@@ -96,3 +96,27 @@ fn an_item_of_another_repository_does_not_belong_to_this_one() -> Result<()> {
     assert!(item.belongs_to(&moved).is_err());
     Ok(())
 }
+
+#[test]
+fn an_items_identity_tells_items_apart_as_its_forge_numbers_them() -> Result<()> {
+    let identity = |url: &str| -> Result<String> { Ok(url.parse::<ItemRef>()?.identity()) };
+    // GitHub and Forgejo number PRs with issues, and match paths in any case.
+    assert_eq!(
+        identity("https://github.com/Team/App/issues/12")?,
+        identity("https://github.com/team/app/pull/12")?
+    );
+    assert_eq!(
+        identity("https://codeberg.org/team/app/issues/12")?,
+        identity("https://codeberg.org/team/app/pulls/12")?
+    );
+    // GitLab numbers merge requests apart.
+    assert_ne!(
+        identity("https://gitlab.com/team/app/-/issues/12")?,
+        identity("https://gitlab.com/team/app/-/merge_requests/12")?
+    );
+    assert_ne!(
+        identity("https://github.com/team/app/issues/12")?,
+        identity("https://github.com/team/app/issues/13")?
+    );
+    Ok(())
+}

@@ -371,3 +371,22 @@ fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()>
     assert!(!writes::attempted(db, &pair(42, 13))?);
     Ok(())
 }
+
+#[test]
+fn a_pair_ties_one_dependency_however_its_issue_is_linked() {
+    let linked = |url: &str| url.parse::<ItemRef>().unwrap();
+    let blocker = "https://github.com/team/app/issues/12";
+    let lower = Pair::of(&linked("https://github.com/team/app/issues/42"), blocker);
+    let upper = Pair::of(&linked("https://GitHub.com/Team/App/issues/42"), blocker);
+    assert_eq!(lower, upper);
+    assert_eq!(lower.claim_subject(), upper.claim_subject());
+}
+
+#[test]
+fn a_gitlab_issue_and_merge_request_of_one_number_are_different_blockers() {
+    let issue: ItemRef = "https://gitlab.com/team/app/-/issues/42".parse().unwrap();
+    assert_ne!(
+        Pair::of(&issue, "https://gitlab.com/team/app/-/issues/12"),
+        Pair::of(&issue, "https://gitlab.com/team/app/-/merge_requests/12"),
+    );
+}

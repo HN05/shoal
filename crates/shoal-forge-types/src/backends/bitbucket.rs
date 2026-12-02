@@ -31,4 +31,9 @@ impl Routes for Bitbucket {
     fn locate_run(&self, _repo: &ForgeRepo, _target: &str) -> Option<RunNumber> {
         None
     }
+
+    /// Pull requests and issues each count from 1.
+    fn numbers_pulls_with_issues(&self) -> bool {
+        false
+    }
 }

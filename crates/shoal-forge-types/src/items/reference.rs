@@ -149,6 +149,21 @@ impl ItemRef {
         &self.0.url
     }
 
+    /// The item as its forge tells it apart: its host and repository path
+    /// in any letter case and its number, and its kind only where the
+    /// forge numbers PRs apart from issues. Two URLs that reach one item by
+    /// different routes or letter case have the same identity.
+    pub fn identity(&self) -> String {
+        use crate::backends::Routes as _;
+        let repository = self.repository();
+        let kind = match repository.kind().numbers_pulls_with_issues() {
+            true => "",
+            false => self.kind().as_str(),
+        };
+        let (host, path, number) = (&repository.host, &repository.path, self.number().get());
+        format!("{host}/{path}#{kind}{number}").to_ascii_lowercase()
+    }
+
     /// Refuse it unless it is an item of `kind`.
     pub fn of_kind(&self, kind: LinkKind) -> Result<()> {
         ensure!(self.kind() == kind, "{self} is not {}", article(kind));

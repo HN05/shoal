@@ -92,4 +92,10 @@ pub trait Routes {
     /// The number a workflow run's web URL in the repository names, if
     /// `target` links one.
     fn locate_run(&self, repo: &ForgeRepo, target: &str) -> Option<RunNumber>;
+
+    /// Whether the forge numbers a repository's PRs and issues in one
+    /// sequence, so a number names one item whichever route reaches it.
+    fn numbers_pulls_with_issues(&self) -> bool {
+        true
+    }
 }

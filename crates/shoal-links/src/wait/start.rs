@@ -185,8 +185,11 @@ fn start_followed(
 /// that claims it later comes after the read, and one that released it was
 /// recorded first.
 pub(super) fn shoal_changing(db: &Connection, url: &str) -> Result<bool> {
+    // Dependency changes claim the issue by its identity, which every URL
+    // of it shares.
+    let identity = (url.parse::<ItemRef>()).map_or_else(|_| url.to_owned(), |item| item.identity());
     Ok(claims::records::held(db, ClaimKind::IssueAssignees, url)?
-        || claims::records::held(db, ClaimKind::IssueDependencies, url)?)
+        || claims::records::held(db, ClaimKind::IssueDependencies, &identity)?)
 }
 
 #[cfg(test)]
