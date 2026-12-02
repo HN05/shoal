@@ -182,8 +182,8 @@ async fn forward(
 
 /// Give `request`, which may have come over HTTP/2, the shape of an
 /// HTTP/1.1 request: HTTP/2 carries its host in the target, which an
-/// HTTP/1.1 server reads in the `Host` header.
-fn as_http1<B>(request: &mut Request<B>) -> Result<()> {
+/// HTTP/1.1 server reads in the `Host` header, and frames its body itself.
+fn as_http1<B: hyper::body::Body>(request: &mut Request<B>) -> Result<()> {
     if request.version() != Version::HTTP_2 {
         return Ok(());
     }
@@ -195,6 +195,7 @@ fn as_http1<B>(request: &mut Request<B>) -> Result<()> {
         request.headers_mut().insert(header::HOST, host);
     }
     join_cookies(request.headers_mut())?;
+    chunk_unknown_body(request);
     let target = request.uri().path_and_query().cloned();
     *request.uri_mut() = target.map_or_else(|| Uri::from_static("/"), Uri::from);
     Ok(())
@@ -213,6 +214,20 @@ fn join_cookies(headers: &mut HeaderMap) -> Result<()> {
         .join(&b"; "[..]);
     headers.insert(header::COOKIE, HeaderValue::from_bytes(&joined)?);
     Ok(())
+}
+
+/// Send `request`'s body chunked when its length is unknown and it may
+/// hold data: hyper's HTTP/1.1 client would send a GET's such body as
+/// empty.
+fn chunk_unknown_body<B: hyper::body::Body>(request: &mut Request<B>) {
+    let body = request.body();
+    if body.is_end_stream() || body.size_hint().exact().is_some() {
+        return;
+    }
+    let chunked = HeaderValue::from_static("chunked");
+    request
+        .headers_mut()
+        .insert(header::TRANSFER_ENCODING, chunked);
 }
 
 /// Carry bytes both ways between the client's and the server's upgraded

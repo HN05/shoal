@@ -48,7 +48,13 @@ async fn connect(hub: &Arc<Hub>) -> TcpStream {
 }
 
 /// The listener's response to `request`, sent over HTTP/2 without TLS.
-pub(crate) async fn over_h2(hub: &Arc<Hub>, request: Request<Empty<Bytes>>) -> Response<Incoming> {
+pub(crate) async fn over_h2<B>(hub: &Arc<Hub>, request: Request<B>) -> Response<Incoming>
+where
+    B: hyper::body::Body<Data = Bytes, Error: std::error::Error + Send + Sync>
+        + Send
+        + Unpin
+        + 'static,
+{
     let stream = connect(hub).await;
     let (mut sender, connection) =
         hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(stream))

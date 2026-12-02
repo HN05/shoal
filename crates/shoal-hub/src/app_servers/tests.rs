@@ -1,6 +1,10 @@
 use std::{net::SocketAddr, sync::Arc};
 
-use http_body_util::Empty;
+use std::convert::Infallible;
+
+use futures_util::stream;
+use http_body_util::{Empty, Full, StreamBody};
+use hyper::body::{Bytes, Frame};
 use hyper::{Request, StatusCode, Version, header};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{MemberKind, app_servers};
@@ -260,7 +264,7 @@ async fn a_signed_request_over_h2c_reaches_the_server_as_http_1_1() {
 fn an_http_2_request_names_its_host_in_a_header_and_its_target_by_path() {
     let mut request = Request::get("http://hub:8080/quay/a?b=c")
         .version(Version::HTTP_2)
-        .body(())
+        .body(Empty::<Bytes>::new())
         .unwrap();
     as_http1(&mut request).unwrap();
     assert_eq!(request.version(), Version::HTTP_11);
@@ -273,7 +277,7 @@ fn an_http_2_request_keeps_a_host_header_it_sent() {
     let mut request = Request::get("http://proxy/quay/")
         .version(Version::HTTP_2)
         .header(header::HOST, "hub")
-        .body(())
+        .body(Empty::<Bytes>::new())
         .unwrap();
     as_http1(&mut request).unwrap();
     assert_eq!(request.uri(), "/quay/");
@@ -282,7 +286,9 @@ fn an_http_2_request_keeps_a_host_header_it_sent() {
 
 #[test]
 fn an_http_1_1_request_goes_as_it_came() {
-    let mut request = Request::get("http://hub/quay/").body(()).unwrap();
+    let mut request = Request::get("http://hub/quay/")
+        .body(Empty::<Bytes>::new())
+        .unwrap();
     as_http1(&mut request).unwrap();
     assert_eq!(request.uri(), "http://hub/quay/");
     assert!(!request.headers().contains_key(header::HOST));
@@ -294,9 +300,56 @@ fn an_http_2_request_s_cookies_reach_the_server_in_one_field() {
         .version(Version::HTTP_2)
         .header(header::COOKIE, "session=a")
         .header(header::COOKIE, "csrf=b")
-        .body(())
+        .body(Empty::<Bytes>::new())
         .unwrap();
     as_http1(&mut request).unwrap();
     let cookies = request.headers().get_all(header::COOKIE);
     assert_eq!(cookies.iter().collect::<Vec<_>>(), ["session=a; csrf=b"]);
+}
+
+/// A body of `data` whose length nobody tells in advance.
+fn streamed(
+    data: &'static str,
+) -> impl hyper::body::Body<Data = Bytes, Error = Infallible> + Send + Unpin + 'static {
+    StreamBody::new(stream::iter([Ok(Frame::data(Bytes::from(data)))]))
+}
+
+#[tokio::test]
+async fn an_h2c_get_s_body_of_unknown_length_reaches_the_server_chunked() {
+    let (address, mut heads) = server().await;
+    let (_root, hub, member, device) = hub(address).await;
+    let target = "/quay/search";
+    let mut request = Request::get(format!("http://hub{target}"));
+    for (name, value) in signature(&member, &device, target, &nonce().to_string()) {
+        request = request.header(name, value);
+    }
+    listener::tests::over_h2(&hub, request.body(streamed("query")).unwrap()).await;
+    let head = heads.recv().await.unwrap().to_lowercase();
+    assert!(head.contains("transfer-encoding: chunked\r\n"), "{head}");
+}
+
+#[test]
+fn an_http_2_body_of_unknown_length_goes_chunked() {
+    let mut request = Request::get("http://hub/quay/")
+        .version(Version::HTTP_2)
+        .body(streamed("query"))
+        .unwrap();
+    as_http1(&mut request).unwrap();
+    assert_eq!(request.headers()[header::TRANSFER_ENCODING], "chunked");
+}
+
+#[test]
+fn an_http_2_body_that_is_empty_or_of_known_length_keeps_its_framing() {
+    let mut empty = Request::get("http://hub/quay/")
+        .version(Version::HTTP_2)
+        .body(Empty::<Bytes>::new())
+        .unwrap();
+    let mut known = Request::post("http://hub/quay/")
+        .version(Version::HTTP_2)
+        .body(Full::new(Bytes::from("query")))
+        .unwrap();
+    as_http1(&mut empty).unwrap();
+    as_http1(&mut known).unwrap();
+    assert!(!empty.headers().contains_key(header::TRANSFER_ENCODING));
+    assert!(!known.headers().contains_key(header::TRANSFER_ENCODING));
 }
