@@ -10,7 +10,7 @@ use crate::config::modes::ModeName;
 use crate::config::modes::Weight;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
-use crate::execution::recovery::RecordExt;
+use crate::execution::recovery::{RecordExt, SavedFile, SavedKind};
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::executions::Record;
 
@@ -73,7 +73,7 @@ impl Agents {
         daemon: &dyn Daemon,
         mut repositories: HashSet<Option<RepositoryId>>,
     ) -> Result<Light> {
-        let (mut executions, spaces, queued) = (self.store)
+        let (mut executions, spaces, queued, saved) = (self.store)
             .read(move |tx| {
                 let spaces: Vec<_> = (shoal_store::spaces::all_facts(tx)?.into_iter())
                     .map(|space| (space.id, space.repository))
@@ -82,10 +82,11 @@ impl Agents {
                     execution_modes(tx, &spaces)?,
                     spaces,
                     queue_repositories(tx)?,
+                    crate::saved_agents::rows::by_space(tx)?,
                 ))
             })
             .await?;
-        executions.extend(self.stopped_modes(&spaces, &executions)?);
+        executions.extend(self.stopped_modes(&spaces, &saved, &executions));
         repositories.extend(queued);
         repositories.extend(
             executions
@@ -104,17 +105,20 @@ impl Agents {
         Ok(light)
     }
 
-    /// The stopped agents of `spaces` that `executions` leaves out, each
-    /// with its repository and the mode its saved record keeps.
+    /// The stopped agents `saved` lists of `spaces` that `executions` leaves
+    /// out, each with its repository and the mode its saved record keeps.
     fn stopped_modes(
         &self,
         spaces: &[(SpaceId, Option<RepositoryId>)],
+        saved: &HashMap<SpaceId, Vec<SavedFile>>,
         executions: &[ExecutionMode],
-    ) -> Result<Vec<ExecutionMode>> {
+    ) -> Vec<ExecutionMode> {
         let known: HashSet<&ExecutionId> = executions.iter().map(|(id, ..)| id).collect();
         let mut stopped = Vec::new();
         for (space, repository) in spaces {
-            for execution in recovery::agent_records(&self.paths, space)? {
+            let files = saved.get(space).map_or(&[][..], Vec::as_slice);
+            for file in files.iter().filter(|file| file.kind == SavedKind::Stopped) {
+                let execution = file.execution.clone();
                 if known.contains(&execution) {
                     continue;
                 }
@@ -126,7 +130,7 @@ impl Agents {
                 }
             }
         }
-        Ok(stopped)
+        stopped
     }
 
     /// The light modes of each of `repositories`, `None` standing for the

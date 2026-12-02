@@ -476,6 +476,7 @@ impl Spaces {
             (None, Some(leaving)) => {
                 let forked = forked(leaving, mode, carrying.model, chat.narrowing());
                 forked.write(&self.paths, id)?;
+                daemon.agents().record_saved(id).await;
             }
             (None, None) => {}
         }
@@ -517,7 +518,7 @@ impl Spaces {
         execution: &ExecutionId,
     ) -> Result<Option<Leaving>> {
         let Some((agent, origin)) = self.converting_agent(id, execution).await? else {
-            return crate::spaces::sessions::newest_saved(&self.paths, id);
+            return crate::spaces::sessions::newest_saved(&self.saved(id).await?);
         };
         Ok(Some(Leaving {
             agent,
@@ -576,6 +577,7 @@ impl Spaces {
             (None, Some(leaving)) => {
                 let forked = forked(leaving, chat.mode.clone(), carrying.model, chat.narrowing);
                 forked.write(&self.paths, id)?;
+                daemon.agents().record_saved(id).await;
             }
             (None, None) => {}
         }

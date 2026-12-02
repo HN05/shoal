@@ -13,6 +13,7 @@ pub mod changes;
 pub(crate) mod claim;
 mod ending;
 mod last_session;
+mod listing;
 mod permissions;
 mod record;
 mod restore_requests;
@@ -25,6 +26,7 @@ use ending::idle;
 pub(crate) use ending::saved_at;
 pub use ending::{Ending, OOM_REASON, StopExt, resumed_prompt};
 pub use last_session::{LastSessionExt, StagedLastSession};
+pub use listing::{SavedFile, SavedKind, saved_files};
 pub use permissions::{ClaimedChange, change_permission};
 use record::write_record;
 pub use record::{
@@ -32,10 +34,7 @@ pub use record::{
     record_path, save_load_record, save_record, save_stopped, save_stopping, save_turn, saved_path,
 };
 pub use restore_requests::{forget_restore_request, request_restore, restore_requests};
-pub use saved::{
-    SavedExt, agent_records, any_pending, pending, pending_except, save_command, saves_agent,
-    spaces_with_state,
-};
+pub use saved::{SavedExt, any_pending, pending, pending_except, save_command};
 use sessions::reported_session;
 pub use sessions::{forget_session, held_sessions, save_session, valid_session};
 pub use shoal_protocol::{

@@ -1,4 +1,4 @@
-use crate::execution::recovery;
+use crate::execution::recovery::{self, SavedExt as _};
 use crate::executions::ExecutionKind;
 use crate::model::Space;
 use crate::paths::StateFiles;
@@ -9,6 +9,12 @@ use shoal_ids::execution_ids::ExecutionId;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// Whether the space's saved files hold work only `shoal resume` continues.
+fn waits(paths: &crate::paths::Paths, space: &Space, queued: &HashSet<ExecutionId>) -> bool {
+    let saved = recovery::Saved::from_files(paths, &space.id).unwrap();
+    waits_for_resume(paths, space, &saved, queued).unwrap()
+}
 
 fn workspace(root: &std::path::Path, name: &str, done: bool) -> Space {
     let mut workspace = crate::model::Workspace::new_record(
@@ -29,7 +35,7 @@ fn only_requested_or_queued_restores_continue_without_the_user() {
     let paths = crate::paths::Paths::for_test(root.path());
     let open = workspace(root.path(), "open", false);
     let none = HashSet::new();
-    assert!(!waits_for_resume(&paths, &open, &none).unwrap());
+    assert!(!waits(&paths, &open, &none));
     recovery::save_record(
         &paths,
         &open.id,
@@ -43,11 +49,11 @@ fn only_requested_or_queued_restores_continue_without_the_user() {
         .space_state(&open.id)
         .join("requested.restore-request.json");
     std::fs::write(&request, "{}").unwrap();
-    assert!(!waits_for_resume(&paths, &open, &none).unwrap());
+    assert!(!waits(&paths, &open, &none));
     // A done workspace's request waits for `shoal resume` to name it.
     let mut done = open.clone();
     done.completion = Some(shoal_protocol::test_support::completion());
-    assert!(waits_for_resume(&paths, &done, &none).unwrap());
+    assert!(waits(&paths, &done, &none));
     recovery::save_record(
         &paths,
         &open.id,
@@ -57,9 +63,9 @@ fn only_requested_or_queued_restores_continue_without_the_user() {
         None,
     )
     .unwrap();
-    assert!(waits_for_resume(&paths, &open, &none).unwrap());
+    assert!(waits(&paths, &open, &none));
     let queued = HashSet::from([ExecutionId::from("unattended")]);
-    assert!(!waits_for_resume(&paths, &open, &queued).unwrap());
+    assert!(!waits(&paths, &open, &queued));
     // A last session, as `shoal daemon stop` keeps a stopped agent, waits.
     let kept = workspace(root.path(), "kept", false);
     let state = paths.space_state(&kept.id);
@@ -69,7 +75,7 @@ fn only_requested_or_queued_restores_continue_without_the_user() {
         r#"{"agent":"claude","mode":"worker"}"#,
     )
     .unwrap();
-    assert!(waits_for_resume(&paths, &kept, &none).unwrap());
+    assert!(waits(&paths, &kept, &none));
 }
 
 #[test]

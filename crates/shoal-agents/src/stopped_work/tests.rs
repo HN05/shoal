@@ -28,6 +28,8 @@ async fn only_stopped_agents_or_commands_are_unfinished_work() {
     )
     .unwrap();
     LastSession::save(&fixture.agents.paths, exited, &agent, &execution, None).unwrap();
+    fixture.agents.record_saved(stopped).await;
+    fixture.agents.record_saved(exited).await;
 
     let summaries = fixture
         .agents

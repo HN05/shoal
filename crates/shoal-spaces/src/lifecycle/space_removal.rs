@@ -136,12 +136,16 @@ impl Spaces {
         cancelled: &[IdleRestore],
     ) -> Result<bool> {
         let idle = daemon.agents().idle_restores(id).await?;
-        crate::execution::recovery::pending_except(&self.paths, id, |execution| {
-            idle.contains(execution)
-                || cancelled
-                    .iter()
-                    .any(|stopped| stopped.execution == *execution)
-        })
+        let saved = self.saved(id).await?;
+        Ok(crate::execution::recovery::pending_except(
+            &saved,
+            |execution| {
+                idle.contains(execution)
+                    || cancelled
+                        .iter()
+                        .any(|stopped| stopped.execution == *execution)
+            },
+        ))
     }
 
     async fn agent_stopped_at(&self, id: &SpaceId) -> Result<Option<UnixTime>> {
@@ -351,6 +355,8 @@ impl Spaces {
             self.forget_workspace(daemon, &space.id).await;
         }
         self.delete_session_logs(&space.id);
+        // A converted workspace keeps its row.
+        daemon.agents().record_saved(&space.id).await;
     }
 
     /// Discards what a chat the space converts into would keep: its places,

@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use crate::execution::recovery::SavedExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -85,12 +86,15 @@ async fn stopped_workspace(root: &Path, manager: &Arc<Manager>) -> Workspace {
         narrowing: Default::default(),
     };
     exited.write(&manager.paths, &workspace.id).unwrap();
+    manager.agents.record_saved(&workspace.id).await;
     workspace
 }
 
 /// The space's last session, which a handoff leaves as its only one.
 fn only_last_session(manager: &Manager, id: &SpaceId) -> LastSession {
-    let sessions = LastSession::all(&manager.paths, id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, id).unwrap(),
+    );
     let [last] = sessions.as_slice() else {
         panic!("one last session: {sessions:?}");
     };

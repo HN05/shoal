@@ -57,7 +57,7 @@ impl Spaces {
                 Ok(recorded)
             })
             .await?;
-        Ok(self.with_agents(recorded))
+        Ok(crate::spaces::sessions::with_agents(recorded))
     }
 
     /// With what each workspace's processes use, the turn state of the

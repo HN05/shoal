@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{self, Saved, SavedCommand, SavedExt as _};
+use crate::execution::recovery::{self, Saved, SavedCommand};
 use crate::model::{AgentResume, QueueEntry, ResumeOutcome, Space};
 use crate::protocol::SavedAgent;
 use crate::state::ExecutionState;
@@ -23,7 +23,7 @@ impl Agents {
         space: &Space,
         resume: AgentResume,
     ) -> Result<ResumeOutcome> {
-        let mut saved = Saved::load(&self.paths, &space.id)?;
+        let mut saved = self.saved(&space.id).await?;
         if !resume.executions.is_empty() {
             saved.retain_restoring(&resume.executions);
         }

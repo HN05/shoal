@@ -6,8 +6,8 @@ use shoal_ids::space_ids::SpaceId;
 use anyhow::{Context as _, Result};
 
 use super::{
-    Record, RecordExt as _, Saved, SavedExt as _, SavedSession, StoppedAgent, claim, record_path,
-    rewrite, saved_at, write_record,
+    Record, RecordExt as _, Saved, SavedSession, StoppedAgent, claim, record_path, rewrite,
+    write_record,
 };
 use crate::paths::Paths;
 
@@ -34,20 +34,22 @@ pub fn clear_load_mark(paths: &Paths, space_id: &SpaceId, id: &ExecutionId) -> R
     }
 }
 
-/// The workspace's stopped agents, for its removal record. Their wrappers have
+/// The stopped agents `saved` lists, for a removal record. Their wrappers have
 /// exited, so none waits to restore them, and the restored workspace waits
 /// for `shoal resume` to restore them.
-pub fn stopped_agents(paths: &Paths, space_id: &SpaceId) -> Result<Vec<StoppedAgent>> {
+pub fn stopped_agents(saved: &Saved) -> Result<Vec<StoppedAgent>> {
     let mut agents = Vec::new();
     for SavedSession {
         id: execution,
         path,
+        stopped_at,
         ..
-    } in Saved::load(paths, space_id)?.agents
+    } in &saved.agents
     {
-        if let Some(mut record) = Record::load(&path)? {
+        if let Some(mut record) = Record::load(path)? {
             record.waiting = None;
-            let stopped_at = saved_at(&path).context("read when the agent stopped")?;
+            let stopped_at = stopped_at.context("read when the agent stopped")?;
+            let execution = execution.clone();
             agents.push(StoppedAgent {
                 execution,
                 record,

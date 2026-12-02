@@ -68,14 +68,14 @@ impl<'a> ClaimedChange<'a> {
 }
 
 /// Make `change` to the permissions given to the saved agent or last
-/// session of execution `id` of the space `space_id`.
+/// session of execution `id` of the space `space_id`, whose files name it.
 pub fn change_permission(
     paths: &Paths,
     space_id: &SpaceId,
     id: &ExecutionId,
     change: &PermissionChange,
 ) -> Result<()> {
-    let mut saved = Saved::load(paths, space_id)?;
+    let mut saved = Saved::from_files(paths, space_id)?;
     saved.retain_execution(id);
     change_permissions(&[saved], change)
 }

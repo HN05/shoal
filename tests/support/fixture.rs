@@ -249,6 +249,19 @@ impl Base {
     pub fn id(&self, name: &str) -> String {
         support::daemon_client::space_id(self.root.path(), name)
     }
+
+    /// Have the daemon record what the space `id` saved, once a test wrote
+    /// its recovery records or last sessions as a wrapper does.
+    pub fn record_saved(&self, id: &str) {
+        let root = self.root.path();
+        let request = json!({
+            "protocol": support::daemon_client::protocol(root),
+            "id": 1,
+            "method": {"record_saved": {"space": id}},
+        });
+        let response = support::daemon_client::exchange(root, &request);
+        assert_eq!(response["type"], "ok", "{response}");
+    }
 }
 
 /// The sessions of the commands [`Base::run_chat`] started, which leave the

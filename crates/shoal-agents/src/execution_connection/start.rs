@@ -121,6 +121,9 @@ async fn record(
         }
         None => Vec::new(),
     };
+    agents
+        .record_saved_without(&space.id, &child.restored_from)
+        .await;
     Ok(Recorded { update_hold, left })
 }
 
@@ -136,7 +139,7 @@ async fn record_agent_start(
     child: &StartedChild,
 ) {
     if !child.restored {
-        agents.forget_last_sessions(&space.id);
+        agents.forget_last_sessions(&space.id).await;
     } else {
         agents.carry_restored_session(&space.id, execution_id, &child.restored_from);
         if !agent.resumed_here && agent.unqueued {

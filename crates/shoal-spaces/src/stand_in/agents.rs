@@ -65,9 +65,15 @@ impl Agents for Unsaved {
         Agents::discard_replaced_agent(&Absent, space)
     }
 
-    fn forget_last_sessions(&self, _: &SpaceId) {}
+    fn forget_last_sessions<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 
     fn forget_reports(&self, _: &SpaceId) {}
+
+    fn record_saved<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 
     fn idle_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<HashSet<ExecutionId>>> {
         Box::pin(async { Ok(Default::default()) })

@@ -31,6 +31,7 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
             records.push(saved.unwrap());
         }
     }
+    agents.record_saved(&workspace.id).await;
     let at = |block: &str, agent: bool| ExecutionRequest {
         place: Some(ExecutionPlace {
             origin: Origin::created(HostName::Rex, block.into()),

@@ -144,7 +144,7 @@ async fn repositories(manager: &Manager, caller: &Caller) -> Result<Vec<Record>>
 }
 
 async fn space_records(manager: &Manager, spaces: &[Space]) -> Result<Vec<Record>> {
-    let agents = agents::load(manager, spaces).await?;
+    let agents = agents::load(manager).await?;
     Ok(spaces
         .iter()
         .map(|space| {

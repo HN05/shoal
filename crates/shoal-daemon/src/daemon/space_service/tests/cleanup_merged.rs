@@ -201,6 +201,7 @@ async fn saved_work_keeps_idle_and_unmerged_workspaces_only(name: &str, record: 
     let directory = f.manager.paths.space_state(&f.workspace.id);
     fs::create_dir_all(&directory).unwrap();
     fs::write(directory.join(name), record).unwrap();
+    f.manager.agents.record_saved(&f.workspace.id).await;
     assert_eq!(
         f.manager
             .spaces
@@ -255,6 +256,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
     fs::create_dir_all(f.manager.paths.space_state(&f.workspace.id)).unwrap();
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"kept-session","stop_reason":"memory pressure"}"#;
     fs::write(&path, record).unwrap();
+    f.manager.agents.record_saved(&f.workspace.id).await;
     let saved = recovery::Record::load(&path).unwrap().unwrap();
     let queued = f
         .manager

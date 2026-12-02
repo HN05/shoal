@@ -92,6 +92,7 @@ async fn an_exit_answers_again_with_the_spaces_of_the_work_it_stopped() {
             None,
         )
         .unwrap();
+        manager.agents.record_saved(&chat.id).await;
         chats.push(chat);
     }
     let number = chats[0].number;
@@ -139,6 +140,7 @@ async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
             None,
         )
         .unwrap();
+        manager.agents.record_saved(&chat.id).await;
         chats.push(chat);
     }
     let mut restart = async || {

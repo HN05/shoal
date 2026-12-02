@@ -33,6 +33,7 @@ impl Agents {
             .await?;
         for execution in ended {
             self.save_ended_agent(&execution).await?;
+            self.record_saved(&execution.space_id).await;
             self.forget_execution(daemon, &execution.id).await?;
             log!("forgot execution {} of an earlier boot", execution.id);
         }

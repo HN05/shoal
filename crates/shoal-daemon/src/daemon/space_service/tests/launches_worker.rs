@@ -43,6 +43,7 @@ async fn stopped_workspace(
         None,
     )
     .unwrap();
+    manager.agents.record_saved(&workspace.id).await;
     (workspace, record)
 }
 

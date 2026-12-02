@@ -137,7 +137,7 @@ impl Spaces {
         } = handoff;
         self.retire_leaving(daemon, &space).await?;
         taking.commit()?;
-        self.signals.agent_changed();
+        daemon.agents().record_saved(&space.id).await;
         if let Some((from, to)) = sides {
             let space = space.id;
             (self.store)

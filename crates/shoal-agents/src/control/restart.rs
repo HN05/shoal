@@ -107,7 +107,8 @@ impl Agents {
             .await;
         let stopped = self.agent_stop(&current).await;
         let turn = self.reported_turn(&current).await;
-        self.executions
+        let requested = self
+            .executions
             .with_restarts(|agents, renewals| {
                 let id = renewal::current(renewals, id);
                 if let Some(Renewal::Starting(_)) = renewals.get(&id) {
@@ -122,7 +123,9 @@ impl Agents {
                 let agent = agents.get_mut(&id).map(|agent| (agent, stopped, turn));
                 self.stop_for_restart(&id, agent, in_place, change)
             })
-            .await
+            .await;
+        self.record_saved_of(&current).await;
+        requested
     }
 
     /// Save the handoff of `agent`, the agent of `id` with the protection

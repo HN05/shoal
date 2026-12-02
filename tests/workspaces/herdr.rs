@@ -291,6 +291,7 @@ fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
             format!(r#"{{"agent":"claude","mode":"worker","origin":{{"host":"herdr","place":"{pane}"}}}}"#),
         )
         .unwrap();
+        fixture.record_saved(id);
         expected.push((
             workspace["path"].as_str().unwrap().to_owned(),
             id.to_owned(),
@@ -370,6 +371,7 @@ fn herdr_stopped_agents(fixture: &Fixture) {
             format!(r#"{{"agent":"claude","mode":"worker","origin":{{"host":"herdr","place":"{pane}"}}}}"#),
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
     }
 }
 

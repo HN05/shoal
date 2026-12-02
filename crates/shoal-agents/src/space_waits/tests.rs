@@ -83,6 +83,7 @@ async fn a_space_below_whose_agent_exited_is_nothing_to_wait_on() {
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
     let execution = shoal_ids::execution_ids::ExecutionId::from("exited-agent");
     LastSession::save(&fixture.agents.paths, &exited, &agent, &execution, None).unwrap();
+    fixture.agents.record_saved(&exited).await;
     assert!(fixture.agents.own_agents().await.unwrap().has(&exited));
     assert!(!waits(&fixture, &id).await);
 }

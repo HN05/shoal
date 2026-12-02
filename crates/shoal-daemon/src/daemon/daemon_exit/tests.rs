@@ -103,6 +103,7 @@ impl Running {
             None,
         )
         .unwrap();
+        manager.agents.record_saved(&workspace.id).await;
         manager
             .agents
             .queue_stopped_restore(
@@ -214,7 +215,7 @@ async fn daemon_stop_stops_work_as_stop_all_does() {
     );
     // Agents stay down until `shoal resume`.
     assert!(!running.queued_restore().await);
-    let saved = recovery::Saved::load(&running.manager.paths, &running.workspace.id).unwrap();
+    let saved = recovery::Saved::from_files(&running.manager.paths, &running.workspace.id).unwrap();
     assert!(saved.agents.is_empty(), "{:?}", saved.agents);
     assert!(
         running

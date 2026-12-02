@@ -179,8 +179,9 @@ async fn replacing_an_asleep_agent_stops_the_wrapper_waiting_for_it() {
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0].id, admission.entry.unwrap().id);
     let paths = &fixture.agents.paths;
-    let records = crate::execution::recovery::agent_records(paths, &workspace.id);
-    assert!(records.unwrap().is_empty());
+    use crate::execution::recovery::{Saved, SavedExt as _};
+    let saved = Saved::from_files(paths, &workspace.id).unwrap();
+    assert!(saved.agents.is_empty());
 }
 
 /// The wrapper of `execution`, which waits to restore its agent after the
@@ -204,9 +205,9 @@ fn wrapper_ending_when_stopped(
 
 /// Record a stopped agent of `workspace` awaiting `shoal resume`,
 /// returning its record's path.
-fn stopped_agent(fixture: &Fixture, workspace: &Workspace) -> std::path::PathBuf {
+async fn stopped_agent(fixture: &Fixture, workspace: &Workspace) -> std::path::PathBuf {
     let execution = ExecutionId::from("stopped-agent".to_owned());
-    crate::execution::recovery::save_record(
+    let record = crate::execution::recovery::save_record(
         &fixture.agents.paths,
         &workspace.id,
         &execution,
@@ -214,17 +215,20 @@ fn stopped_agent(fixture: &Fixture, workspace: &Workspace) -> std::path::PathBuf
         None,
         None,
     )
-    .unwrap()
+    .unwrap();
+    fixture.agents.record_saved(&workspace.id).await;
+    record
 }
 
 #[tokio::test]
 async fn a_stopped_agent_refuses_another_worker_until_it_is_resumed_or_forgotten() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("stopped").await;
-    let record = stopped_agent(&fixture, &workspace);
+    let record = stopped_agent(&fixture, &workspace).await;
     let refused = queue_worker(&fixture, &workspace).await;
     assert!(refused_for_stopped_agent(&refused), "{refused:?}");
     std::fs::remove_file(record).unwrap();
+    fixture.agents.record_saved(&workspace.id).await;
     queue_worker(&fixture, &workspace).await.unwrap();
 }
 
@@ -232,7 +236,7 @@ async fn a_stopped_agent_refuses_another_worker_until_it_is_resumed_or_forgotten
 async fn replacing_a_stopped_agent_discards_it_and_takes_a_worker() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("stopped").await;
-    let record = stopped_agent(&fixture, &workspace);
+    let record = stopped_agent(&fixture, &workspace).await;
     let space = fixture.space(&workspace.id);
     replace(&fixture, &space).await.unwrap();
     assert!(!record.exists(), "the stopped agent's record stayed");
@@ -245,7 +249,7 @@ async fn replacing_a_stopped_agent_discards_it_and_takes_a_worker() {
 async fn a_start_s_agent_that_replaces_discards_the_stopped_agent() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("reopened").await;
-    let record = stopped_agent(&fixture, &workspace);
+    let record = stopped_agent(&fixture, &workspace).await;
     let launch = QueuedLaunch {
         replace: true,
         ..QueuedLaunch::new("claude".parse().unwrap())
@@ -272,7 +276,7 @@ async fn a_start_s_agent_that_replaces_discards_the_stopped_agent() {
 async fn a_replacing_launch_the_queue_refuses_keeps_the_stopped_agent() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("failed").await;
-    let record = stopped_agent(&fixture, &workspace);
+    let record = stopped_agent(&fixture, &workspace).await;
     let failed = WorkspaceState::Failed;
     fixture.set_state(&workspace.id, failed, None).await;
 

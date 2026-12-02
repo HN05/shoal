@@ -4,7 +4,7 @@ use shoal_store::test_support::seeds;
 use std::fs;
 
 use super::*;
-use crate::execution::recovery::LastSessionExt;
+use crate::execution::recovery::{LastSessionExt, Saved, SavedExt as _};
 use crate::model::Workspace;
 use crate::process::identity::{Identity, IdentityExt};
 use crate::stand_in::Fixture;
@@ -238,7 +238,8 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
         .collect();
     assert_eq!(requested, ["rebooted", "unrecorded"]);
     assert!(record(&locked, "sessionless").is_some());
-    let last = LastSession::all(paths_of(&locked), &locked.workspace.id).unwrap();
+    let saved = Saved::from_files(paths_of(&locked), &locked.workspace.id).unwrap();
+    let last = LastSession::all(&saved);
     assert_eq!(last, [kept_session]);
     assert!(blocked(&locked.fixture).is_empty());
 }

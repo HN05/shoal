@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::LastSessionExt;
-use crate::execution::recovery::{Copied, LastSession, StoppedAgent};
+use crate::execution::recovery::{Copied, LastSession, Saved, SavedExt as _, StoppedAgent};
 use crate::opened_elsewhere::Followed;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::space_ids::SpaceId;
@@ -340,6 +340,7 @@ impl Spaces {
                 ));
             }
         }
+        daemon.agents().record_saved(id).await;
         session_files
     }
 
@@ -383,9 +384,16 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<HashMap<AgentSessionId, SpaceName>> {
         let spaces = self.present_spaces(daemon).await?;
+        let records = self.records.clone();
+        let listed = (self.store)
+            .read(move |db| records.saved().by_space(db))
+            .await?;
         let mut held = HashMap::new();
         for space in spaces.iter().filter(|space| space.id != *id) {
-            for session in crate::execution::recovery::held_sessions(&self.paths, &space.id) {
+            let files = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
+            let saved = Saved::agents_listed(&self.paths, &space.id, files);
+            for session in crate::execution::recovery::held_sessions(&self.paths, &space.id, &saved)
+            {
                 held.entry(session).or_insert_with(|| space.name.clone());
             }
         }

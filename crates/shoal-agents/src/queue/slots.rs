@@ -13,6 +13,7 @@ use crate::capacity::Activity;
 use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::Records;
+use crate::execution::recovery::SavedKind;
 use crate::state::ExecutionState;
 use crate::state::QueueKind;
 use crate::state::QueueState;
@@ -37,6 +38,8 @@ struct PersistedSlots {
     unknown: Vec<UnknownExecution>,
     /// Queue entries that are starting.
     starting: Vec<StartingEntry>,
+    /// The executions of the stopped agents each space saved.
+    stopped: Vec<(SpaceId, ExecutionId)>,
 }
 
 /// An execution in the unknown state.
@@ -92,10 +95,18 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
+    let stopped = (crate::saved_agents::rows::by_space(db)?.into_iter())
+        .flat_map(|(space, files)| {
+            (files.into_iter())
+                .filter(|file| file.kind == SavedKind::Stopped)
+                .map(move |file| (space.clone(), file.execution))
+        })
+        .collect();
     Ok(PersistedSlots {
         open,
         unknown,
         starting,
+        stopped,
     })
 }
 
@@ -117,6 +128,7 @@ impl Agents {
             open,
             unknown,
             starting,
+            stopped: saved,
         } = {
             let records = self.records.clone();
             (self.store)
@@ -131,11 +143,9 @@ impl Agents {
         for UnknownExecution { id, space } in unknown {
             agents.entry(id).or_insert_with(|| stopped(space));
         }
-        for space in open.keys() {
-            for execution in crate::execution::recovery::agent_records(&self.paths, space)? {
-                agents
-                    .entry(execution)
-                    .or_insert_with(|| stopped(space.clone()));
+        for (space, execution) in saved {
+            if open.contains_key(&space) {
+                agents.entry(execution).or_insert_with(|| stopped(space));
             }
         }
         agents.retain(|execution, _| !dormant.contains(execution) && !light.execution(execution));

@@ -162,7 +162,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         .collect();
     assert_eq!(stopped.len(), 1, "{stopped:?}");
     // The stopped agent stays stopped work with its request, not a last session.
-    let saved = Saved::load(&manager.paths, &workspace.id).unwrap();
+    let saved = Saved::from_files(&manager.paths, &workspace.id).unwrap();
     assert_eq!(saved.agents.len(), 2);
     assert!(saved.sessions.is_empty());
     assert!(request.exists());

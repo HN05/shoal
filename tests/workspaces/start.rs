@@ -2394,6 +2394,7 @@ fn stop_narrowed_agent(fixture: &Fixture, workspace: &Value) -> PathBuf {
         r#"{"agent":"waiter","mode":"worker","narrowing":{"push":"propose"}}"#,
     )
     .unwrap();
+    fixture.record_saved(workspace["id"].as_str().unwrap());
     record
 }
 
@@ -3800,6 +3801,7 @@ fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
             format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     // A last session never waits for a slot, so it needs no --now.
@@ -3835,6 +3837,7 @@ fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
     fs::create_dir_all(&state).unwrap();
     let record = state.join("stopped-agent.recovery.json");
     fs::write(&record, r#"{"agent":"waiter","mode":"worker"}"#).unwrap();
+    fixture.record_saved(workspace["id"].as_str().unwrap());
     let output = fixture
         .command()
         .args(["resume", &fixture.id("stopped"), "--now"])
@@ -3888,6 +3891,7 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
             format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     fixture.ok(&["done", &fixture.id("finished")]);

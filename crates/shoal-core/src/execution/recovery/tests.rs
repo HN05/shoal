@@ -11,6 +11,11 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sessions::Origin;
 use std::{collections::BTreeMap, ffi::OsString};
 
+/// What the space's files save, as a process without the store lists it.
+fn on_disk(paths: &crate::paths::Paths, space: &SpaceId) -> Saved {
+    Saved::from_files(paths, space).unwrap()
+}
+
 #[test]
 fn pressure_handoffs_are_private() {
     use std::os::unix::fs::PermissionsExt;
@@ -200,13 +205,13 @@ fn a_restored_workspace_saves_the_removed_ones_stopped_agents() {
     )
     .unwrap();
 
-    let agents = stopped_agents(&paths, &SpaceId::from("removed")).unwrap();
+    let agents = stopped_agents(&on_disk(&paths, &SpaceId::from("removed"))).unwrap();
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].execution, "execution");
     // The wrapper has exited, so the restored workspace waits for `shoal resume`.
     assert_eq!(agents[0].record.waiting, None);
     save_stopped_agents(&paths, &SpaceId::from("restored"), &agents).unwrap();
-    let mut saved = Saved::load(&paths, &SpaceId::from("restored")).unwrap();
+    let mut saved = Saved::from_files(&paths, &SpaceId::from("restored")).unwrap();
     saved.retain_unattended();
     assert!(saved.commands.is_empty());
     assert_eq!(saved.agents.len(), 1);
@@ -233,7 +238,7 @@ fn saved_agents_carry_their_agent_stop_reason_and_turn() {
         r#"{"agent":"claude","stop_reason":"memory pressure","mode":"worker"}"#,
     );
     save("idle", r#"{"agent":"codex","turn":"idle","mode":"worker"}"#);
-    let saved = Saved::load(&paths, &workspace).unwrap();
+    let saved = Saved::from_files(&paths, &workspace).unwrap();
     let agents = (saved.agents.iter())
         .map(|agent| {
             let name = agent.agent.as_ref().map(ToString::to_string);
@@ -291,12 +296,12 @@ fn only_agents_outside_a_waiting_wrapper_receive_the_stopped_commands() {
             .unwrap()
     };
     save(&ExecutionId::from("waiting"), Restorer::Wrapper(wrapper));
-    let saved = Saved::load(&paths, &SpaceId::from("workspace")).unwrap();
+    let saved = Saved::from_files(&paths, &SpaceId::from("workspace")).unwrap();
     assert!(saved.agents[0].waits_in_wrapper);
     assert!(!saved.restores_outside_wrappers());
 
     save(&ExecutionId::from("stopped"), Restorer::User);
-    let mut saved = Saved::load(&paths, &SpaceId::from("workspace")).unwrap();
+    let mut saved = Saved::from_files(&paths, &SpaceId::from("workspace")).unwrap();
     assert!(saved.restores_outside_wrappers());
     saved.retain_unattended();
     let kept: Vec<_> = saved.agents.iter().map(|agent| agent.id.as_str()).collect();
@@ -442,7 +447,10 @@ fn a_restore_request_sits_beside_the_record_until_forgotten() {
     );
     // The request is no stopped work of its own.
     assert_eq!(
-        agent_records(&paths, &SpaceId::from("workspace")).unwrap(),
+        on_disk(&paths, &SpaceId::from("workspace"))
+            .agent_ids()
+            .cloned()
+            .collect::<Vec<_>>(),
         ["execution"]
     );
 
@@ -487,12 +495,11 @@ fn each_agent_keeps_a_last_session() {
         None,
     )
     .unwrap();
-    let mut saved = Saved::load(&paths, &SpaceId::from("workspace")).unwrap();
+    let mut saved = Saved::from_files(&paths, &SpaceId::from("workspace")).unwrap();
     assert_eq!(saved.sessions.len(), 2);
     assert!(!saved.is_empty() && !saved.is_unfinished());
     assert!(!pending(&paths, &SpaceId::from("workspace")).unwrap());
-    let mut agents = LastSession::all(&paths, &SpaceId::from("workspace"))
-        .unwrap()
+    let mut agents = LastSession::all(&on_disk(&paths, &SpaceId::from("workspace")))
         .into_iter()
         .map(|last| (last.agent, last.session))
         .collect::<Vec<_>>();
@@ -517,9 +524,9 @@ fn each_agent_keeps_a_last_session() {
             )
         )]
     );
-    LastSession::forget_all(&paths, &SpaceId::from("workspace")).unwrap();
+    LastSession::forget_all(&on_disk(&paths, &SpaceId::from("workspace"))).unwrap();
     assert!(
-        Saved::load(&paths, &SpaceId::from("workspace"))
+        Saved::from_files(&paths, &SpaceId::from("workspace"))
             .unwrap()
             .is_empty()
     );
@@ -538,13 +545,13 @@ fn a_staged_last_session_counts_only_once_committed() {
     LastSession::save(&paths, &space, &agent, &execution, None).unwrap();
     let taking = LastSession {
         agent: "codex".into(),
-        ..LastSession::all(&paths, &space).unwrap().remove(0)
+        ..LastSession::all(&on_disk(&paths, &space)).remove(0)
     };
 
     let staged = taking.stage(&paths, &space).unwrap();
-    let agents = |paths| LastSession::all(paths, &space).unwrap();
+    let agents = |paths| LastSession::all(&on_disk(paths, &space));
     assert_eq!(agents(&paths)[0].agent.name(), "claude");
-    LastSession::forget_all(&paths, &space).unwrap();
+    LastSession::forget_all(&on_disk(&paths, &space)).unwrap();
     assert!(agents(&paths).is_empty());
     staged.commit().unwrap();
     assert_eq!(agents(&paths)[0].agent.name(), "codex");
@@ -588,7 +595,7 @@ fn a_stopped_agent_kept_as_a_last_session_keeps_its_session_and_stop() {
     assert!(!record.exists());
     assert!(!pending(&paths, &SpaceId::from("workspace")).unwrap());
     assert_eq!(
-        LastSession::all(&paths, &SpaceId::from("workspace")).unwrap(),
+        LastSession::all(&on_disk(&paths, &SpaceId::from("workspace"))),
         [LastSession {
             narrowing: Default::default(),
             mode: "worker".into(),
@@ -613,7 +620,7 @@ fn a_stopped_agent_kept_as_a_last_session_keeps_its_session_and_stop() {
         &SpaceId::from("workspace"),
         &ExecutionId::from("execution"),
     );
-    let saved = Saved::load(&paths, &SpaceId::from("workspace")).unwrap();
+    let saved = Saved::from_files(&paths, &SpaceId::from("workspace")).unwrap();
     assert_eq!(saved.sessions[0].origin, Some(herdr_pane("w1:p2")));
     assert_eq!(
         saved_path(
@@ -765,7 +772,7 @@ fn a_permission_change_reaches_each_saved_agent_and_keeps_the_rest() {
         "api_writes=deny".into(),
     ])
     .unwrap();
-    change_permissions(&[Saved::load(&paths, &workspace).unwrap()], &change).unwrap();
+    change_permissions(&[Saved::from_files(&paths, &workspace).unwrap()], &change).unwrap();
     let record = Record::load(&record_path(
         &paths,
         &workspace,
@@ -777,7 +784,7 @@ fn a_permission_change_reaches_each_saved_agent_and_keeps_the_rest() {
         (record.narrowing, record.stop_reason.as_deref()),
         (replacement, Some("asked"))
     );
-    let last = LastSession::all(&paths, &workspace).unwrap();
+    let last = LastSession::all(&on_disk(&paths, &workspace));
     assert_eq!(
         last.iter()
             .map(|last| (last.execution.as_str(), last.narrowing))
@@ -798,11 +805,11 @@ fn a_permission_change_reaches_each_saved_agent_and_keeps_the_rest() {
     .unwrap();
     let record = record_path(&paths, &workspace, &ExecutionId::from("stopped"));
     let _restoring = claim(&record).unwrap();
-    let saved = [&other, &workspace].map(|id| Saved::load(&paths, id).unwrap());
+    let saved = [&other, &workspace].map(|id| Saved::from_files(&paths, id).unwrap());
     assert!(change_permissions(&saved, &change).is_err());
-    let last = LastSession::all(&paths, &workspace).unwrap();
+    let last = LastSession::all(&on_disk(&paths, &workspace));
     assert_eq!(last[0].narrowing, replacement);
-    let other_last = LastSession::all(&paths, &other).unwrap();
+    let other_last = LastSession::all(&on_disk(&paths, &other));
     assert_eq!(other_last[0].narrowing, agent.narrowing);
 }
 
@@ -825,4 +832,32 @@ fn a_session_the_oom_killer_ended_is_told_of_it() {
         assert!(prompt.ends_with("\n\nhandoff"), "{prompt}");
         assert_eq!(prompt.contains("Continue"), turn == AgentState::Working);
     }
+}
+
+/// A stopped command that cannot be read, such as one consumed meanwhile,
+/// hides none of the space's agents from a read that needs only them.
+#[test]
+fn an_unreadable_command_hides_no_saved_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(dir.path());
+    let space = SpaceId::from("workspace");
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    save_record(
+        &paths,
+        &space,
+        &ExecutionId::from("stopped"),
+        &agent,
+        None,
+        None,
+    )
+    .unwrap();
+    let command = record_path(&paths, &space, &ExecutionId::from("make"))
+        .with_file_name(format!("make{COMMAND_SUFFIX}"));
+    std::fs::write(command, "{").unwrap();
+    let listed = saved_files(&paths, &space).unwrap();
+
+    assert!(Saved::listed(&paths, &space, &listed).is_err());
+    let saved = Saved::agents_listed(&paths, &space, &listed);
+    let ids: Vec<_> = saved.agent_ids().map(ExecutionId::as_str).collect();
+    assert_eq!(ids, ["stopped"]);
 }

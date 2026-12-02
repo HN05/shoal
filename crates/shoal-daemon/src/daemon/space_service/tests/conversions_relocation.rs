@@ -1,6 +1,7 @@
 use crate::daemon::conversions::relocation::fake::resumed;
 use crate::daemon::conversions::relocation::*;
 use crate::daemon::scope::Caller;
+use crate::execution::recovery::SavedExt as _;
 
 /// Notified once a relocation pass has listed the pending conversions.
 use crate::{
@@ -123,7 +124,9 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
 
     process.wait().unwrap();
     assert_eq!(resumed(&manager.paths), std::slice::from_ref(&workspace.id));
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -196,7 +199,9 @@ async fn a_working_agent_finishes_its_turn_where_it_runs() {
             .unwrap()
             .is_some()
     );
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     assert!(sessions.is_empty(), "{sessions:?}");
 }
 
@@ -260,7 +265,9 @@ async fn a_stop_of_the_workspace_keeps_the_converting_agents_session() {
 
     process.wait().unwrap();
     assert!(resumed(&manager.paths).is_empty());
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -395,7 +402,9 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
         .unwrap()
         .unwrap();
     assert!(chat.worktree().is_none());
-    let last = LastSession::all(&manager.paths, &chat.id).unwrap();
+    let last = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &chat.id).unwrap(),
+    );
     assert!(last.iter().all(|last| last.converted), "{last:?}");
     let sessions = manager.spaces.reported_sessions(&chat.id).await.unwrap();
     let sessions: Vec<_> = (sessions.iter())
@@ -475,7 +484,9 @@ async fn a_stop_keeps_the_chat_a_workspace_becomes_down() {
         .unwrap();
     assert!(chat.worktree().is_none() && !chat.running);
     assert!(!restore_queued(&manager, &workspace.id).await);
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     assert_eq!(sessions.len(), 1, "{sessions:?}");
 }
 
@@ -561,7 +572,9 @@ async fn the_hand_over_continues_the_session_reported_after_the_conversion() {
         .unwrap();
 
     process.wait().unwrap();
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     let reported: Vec<_> = (sessions.iter())
         .map(|last| last.session.as_ref().map(ToString::to_string))
         .collect();
@@ -585,7 +598,9 @@ async fn a_restart_that_exits_before_reporting_a_session_keeps_the_converted_one
         .await
         .unwrap();
     process.wait().unwrap();
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     let [handed] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -593,7 +608,9 @@ async fn a_restart_that_exits_before_reporting_a_session_keeps_the_converted_one
 
     exit_before_reporting(&manager, &workspace.id, record).await;
 
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -872,7 +889,9 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
             .is_none()
     );
     assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
-    let sessions = LastSession::all(&manager.paths, &workspace.id).unwrap();
+    let sessions = LastSession::all(
+        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
+    );
     assert_eq!(sessions.len(), 1, "{sessions:?}");
 }
 

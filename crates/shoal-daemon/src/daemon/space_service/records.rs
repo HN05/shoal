@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use rusqlite::Connection;
+use shoal_core::execution::recovery::SavedFile;
 use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::execution_ids::ExecutionId;
@@ -16,8 +17,9 @@ use shoal_protocol::model::{LinkedItem, Relation, Repository, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_spaces::daemon::{
     AgentRecord, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords, NumberRecords,
-    QueueRecords, RepositoryRecords, ReviewRecords, TurnRecords, WakeRecords,
+    QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
 };
+use std::collections::HashMap;
 
 use crate::daemon::{
     coordination_service::CoordinationRecords, executions, idle_wakes, messages, restarts,
@@ -57,6 +59,10 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     }
 
     fn queue(&self) -> &dyn QueueRecords {
+        self
+    }
+
+    fn saved(&self) -> &dyn SavedRecords {
         self
     }
 
@@ -189,6 +195,16 @@ impl QueueRecords for SpaceRecords {
 
     fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
         shoal_agents::queue::store::launch_waits_to_open(db, id)
+    }
+}
+
+impl SavedRecords for SpaceRecords {
+    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedFile>> {
+        shoal_agents::saved_agents::rows::of_space(db, id)
+    }
+
+    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
+        shoal_agents::saved_agents::rows::by_space(db)
     }
 }
 

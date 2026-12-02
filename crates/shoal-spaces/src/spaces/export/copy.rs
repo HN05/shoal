@@ -106,7 +106,7 @@ impl Spaces {
 
     /// Those stopped first, then those its executions run.
     pub(super) async fn agents_now(&self, id: &SpaceId) -> Result<Vec<StoppedAgent>> {
-        let mut agents = recovery::stopped_agents(&self.paths, id)?;
+        let mut agents = recovery::stopped_agents(&self.saved(id).await?)?;
         let now = UnixTime::now();
         for execution in self.workspace_executions(id).await? {
             if agents.iter().any(|agent| agent.execution == execution.id) {

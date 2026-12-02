@@ -34,6 +34,9 @@ pub enum RecoveryMethod {
     },
     /// What an existing space saved for `shoal resume`.
     Saved { space: SpaceSelector },
+    /// Record anew what an existing space saved, after the caller consumed
+    /// some of it, as a launch that replaces a stopped agent does.
+    RecordSaved { space: SpaceSelector },
     /// What each visible space that saved anything saved, in brief.
     SavedSummaries,
     /// Inspect one workspace, or all, and with `options` repair what verifies.
@@ -47,15 +50,19 @@ impl RecoveryMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::Checkpoints { .. } | Self::Saved { .. } | Self::SavedSummaries => true,
-            Self::Checkpoint { .. } | Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => {
-                false
-            }
+            Self::Checkpoint { .. }
+            | Self::RestoreCheckpoint { .. }
+            | Self::RecordSaved { .. }
+            | Self::Reconcile { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::Checkpoints { .. } | Self::Saved { .. } | Self::SavedSummaries => true,
+            Self::Checkpoints { .. }
+            | Self::Saved { .. }
+            | Self::RecordSaved { .. }
+            | Self::SavedSummaries => true,
             Self::Checkpoint { .. } | Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => {
                 false
             }
@@ -72,6 +79,7 @@ impl RecoveryMethod {
             | Self::Checkpoints { .. }
             | Self::RestoreCheckpoint { .. }
             | Self::Saved { .. }
+            | Self::RecordSaved { .. }
             | Self::Reconcile { .. } => Forwarding::Online,
             Self::SavedSummaries => Forwarding::Never,
         }
@@ -82,7 +90,8 @@ impl RecoveryMethod {
             Self::Checkpoint { workspace, .. }
             | Self::Checkpoints { workspace, .. }
             | Self::RestoreCheckpoint { workspace, .. }
-            | Self::Saved { space: workspace } => Some(Target::Space(workspace)),
+            | Self::Saved { space: workspace }
+            | Self::RecordSaved { space: workspace } => Some(Target::Space(workspace)),
             Self::Reconcile { workspace, .. } => workspace.as_ref().map(Target::Space),
             Self::SavedSummaries => None,
         }

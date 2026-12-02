@@ -575,6 +575,8 @@ async fn relay(
                 ended,
             } => {
                 *handoff_claimed = true;
+                // The wrapper saved its agent before it reported the pause.
+                agents.record_saved(&space.id).await;
                 // Named again by the stop's alert once the wrapper finishes
                 // without a restore; a restored run reports its own.
                 memory.paused(reported);
@@ -893,6 +895,7 @@ async fn finish(
     }
     if (overload_reason.is_some() || restarting) && !handoff_claimed && complete {
         execution_recovery::discard_handoff(agents, &space.id, &execution_id);
+        agents.record_saved(&space.id).await;
         overload_reason = None;
     }
     let requeued = if let Some(agent) = &agent

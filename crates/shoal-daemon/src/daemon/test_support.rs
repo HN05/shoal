@@ -108,7 +108,7 @@ pub async fn chat(
 
 /// Save a last session of the space `id`, as an agent that `shoal resume`
 /// restores leaves when it stops.
-pub(crate) fn save_last_session(manager: &Manager, id: &SpaceId) {
+pub(crate) async fn save_last_session(manager: &Manager, id: &SpaceId) {
     use crate::execution::recovery::LastSessionExt as _;
     crate::execution::recovery::LastSession {
         narrowing: Default::default(),
@@ -127,6 +127,7 @@ pub(crate) fn save_last_session(manager: &Manager, id: &SpaceId) {
     }
     .write(&manager.paths, id)
     .unwrap();
+    manager.agents.record_saved(id).await;
 }
 
 /// Discard the stopped agent of the space `id`, as

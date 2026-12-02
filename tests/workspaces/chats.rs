@@ -198,6 +198,7 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
             r#"{"agent":"claude","mode":"worker"}"#,
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
     };
     // The chat stays, its stopped agent discarded, so the next round
     // removes it before it starts another.

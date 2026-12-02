@@ -90,12 +90,16 @@ impl shoal_spaces::daemon::Agents for Manager {
         Box::pin(self.agents.discard_replaced_worker(self, space))
     }
 
-    fn forget_last_sessions(&self, workspace_id: &SpaceId) {
-        self.agents.forget_last_sessions(workspace_id)
+    fn forget_last_sessions<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(self.agents.forget_last_sessions(workspace_id))
     }
 
     fn forget_reports(&self, id: &SpaceId) {
         self.agents.forget_reports(id)
+    }
+
+    fn record_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(self.agents.record_saved(id))
     }
 
     fn idle_restores<'a>(

@@ -281,7 +281,7 @@ impl Spaces {
             .store
             .read(move |tx| recorded_within(tx, &*records, &owner, None))
             .await?;
-        Ok(self.with_agents(recorded))
+        Ok(crate::spaces::sessions::with_agents(recorded))
     }
 
     pub async fn chats_in(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {

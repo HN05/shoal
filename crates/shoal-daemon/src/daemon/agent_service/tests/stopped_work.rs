@@ -1,3 +1,4 @@
+use crate::execution::recovery::SavedExt as _;
 use crate::paths::StateFiles;
 use crate::{
     config::permissions::{PermissionChange, PermissionsConfig},
@@ -52,6 +53,7 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         if name != "running" {
             let agent = TrackedAgent::named("claude");
             LastSession::save(&manager.paths, space, &agent, &execution, None).unwrap();
+            manager.agents.record_saved(space).await;
         }
         agents.push(SavedAgent {
             workspace: SpaceSelector::id(space),
@@ -59,7 +61,10 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         });
     }
     let stopped = |manager: &crate::daemon::Manager, space| {
-        LastSession::all(&manager.paths, space).unwrap()[0].narrowing
+        LastSession::all(
+            &crate::execution::recovery::Saved::from_files(&manager.paths, space).unwrap(),
+        )[0]
+        .narrowing
     };
     let change = PermissionChange::assigned("merge=direct").unwrap();
 
@@ -149,6 +154,7 @@ async fn a_chats_stopped_agent_is_its_saved_work() {
         None,
     )
     .unwrap();
+    manager.agents.record_saved(&talk.id).await;
 
     let saved = manager
         .agents
@@ -193,6 +199,9 @@ async fn a_chat_whose_stopped_agent_cannot_be_read_costs_only_its_own_summary() 
         chats.push((stopped, record));
     }
     std::fs::write(&chats[0].1, "{").unwrap();
+    for (chat, _) in &chats {
+        manager.agents.record_saved(&chat.id).await;
+    }
 
     let summaries = manager
         .agents

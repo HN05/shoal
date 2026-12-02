@@ -145,6 +145,14 @@ CREATE TABLE "agent_restarts" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE saved_agents (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    execution_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('stopped','last_session')),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, execution_id, kind)
+);
+
 CREATE INDEX reply_times_space ON reply_times(space_id, id);
 
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);

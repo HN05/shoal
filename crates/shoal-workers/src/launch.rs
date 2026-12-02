@@ -225,7 +225,8 @@ pub async fn launch_agent(
     options: LaunchOptions,
 ) -> Result<i32> {
     let home = space.home()?;
-    let target = ConfigTarget::Space(SpaceSelector::id(home.id()));
+    let selector = SpaceSelector::id(home.id());
+    let target = ConfigTarget::Space(selector.clone());
     let settings = crate::settings::of(caller.paths, target).await?;
     let integration = agent_integration(&settings, &agent);
     let fork = match &options.fork {
@@ -271,6 +272,11 @@ pub async fn launch_agent(
     // A launch of its own returns once its agent has started.
     for record in &replaces {
         shoal_core::execution::recovery::consume(record)?;
+    }
+    if !replaces.is_empty() {
+        crate::client::saved::record(selector)
+            .send(caller.paths)
+            .await?;
     }
     Ok(code)
 }

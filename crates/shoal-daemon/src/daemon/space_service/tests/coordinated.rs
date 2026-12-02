@@ -129,7 +129,7 @@ async fn a_child_lists_as_its_coordinators_work_once_its_agent_is_discarded() {
     let (parent, child) = split_child(&manager, root.path()).await;
     report(&manager, &parent, AgentState::Working).await;
     finish(&manager, start_agent(&manager, &child).await).await;
-    save_last_session(&manager, &child.id);
+    save_last_session(&manager, &child.id).await;
     assert!(!parent_working(&manager, &child).await);
     // The daemon keeps the child's stopped agent across restarts.
     let reopened: Arc<Manager> = Manager::open(manager.paths.clone()).await.unwrap();
@@ -160,7 +160,7 @@ async fn idle_cleanup_keeps_a_child_whose_agent_was_discarded_while_its_coordina
     let (parent, child) = split_child(&manager, root.path()).await;
     let _parent_agent = start_agent(&manager, &parent).await;
     finish(&manager, start_agent(&manager, &child).await).await;
-    save_last_session(&manager, &child.id);
+    save_last_session(&manager, &child.id).await;
     assert_eq!(kept(&manager, &child).await, None);
     discard_agent(&manager, &child.id).await;
     assert_eq!(
@@ -293,7 +293,7 @@ async fn idle_cleanup_keeps_a_chat_whose_agent_was_discarded_while_its_coordinat
     // coordinator's once it was discarded.
     assert_eq!(chat_kept().await, Some(CleanupReason::AgentRunning));
     manager.agents.end_executions(&*manager, &chat.id).await;
-    save_last_session(&manager, &chat.id);
+    save_last_session(&manager, &chat.id).await;
     assert_eq!(chat_kept().await, None);
     discard_agent(&manager, &chat.id).await;
     assert_eq!(chat_kept().await, Some(CleanupReason::ParentAgentRunning));

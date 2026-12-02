@@ -261,7 +261,8 @@ impl Agents {
     /// stop of the agent takes, so no other stop overwrites or removes the
     /// handoff meanwhile. Whether the handoff was saved.
     pub async fn deliver_stop(&self, id: &ExecutionId, handoff: Handoff<'_>) -> Result<bool> {
-        self.executions
+        let delivered = self
+            .executions
             .with_agent(id, |agent| {
                 anyhow::ensure!(
                     agent.running() && agent.restarts.current.is_none(),
@@ -278,7 +279,9 @@ impl Agents {
                 Ok(saved.is_some())
             })
             .await
-            .context("the agent disconnected")?
+            .context("the agent disconnected")?;
+        self.record_saved_of(id).await;
+        delivered
     }
 
     /// The restart the daemon recorded and began for the agent of `id`,

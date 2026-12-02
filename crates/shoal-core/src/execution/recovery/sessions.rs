@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use super::{LastSession, LastSessionExt as _, SESSION_SUFFIX, carried, consume, stopped_agents};
+use super::{
+    LastSession, LastSessionExt as _, SESSION_SUFFIX, Saved, carried, consume, stopped_agents,
+};
 use crate::{
     fsutil::atomic::{Permissions, ReplaceOptions},
     paths::Paths,
@@ -66,9 +68,9 @@ pub(super) fn reported_session(
 
 /// The agent sessions the space keeps: those its running agents reported
 /// or, until they report one, carry from the agents they restored, and
-/// those of its stopped agents and last sessions. A record that cannot be
-/// read holds none.
-pub fn held_sessions(paths: &Paths, space_id: &SpaceId) -> Vec<AgentSessionId> {
+/// those of the stopped agents and last sessions `saved` lists. A record
+/// that cannot be read holds none.
+pub fn held_sessions(paths: &Paths, space_id: &SpaceId, saved: &Saved) -> Vec<AgentSessionId> {
     let mut held = Vec::new();
     if let Ok(entries) = std::fs::read_dir(paths.space_state(space_id)) {
         for entry in entries.flatten() {
@@ -79,10 +81,10 @@ pub fn held_sessions(paths: &Paths, space_id: &SpaceId) -> Vec<AgentSessionId> {
             }
         }
     }
-    let stopped = stopped_agents(paths, space_id).unwrap_or_default();
+    let stopped = stopped_agents(saved).unwrap_or_default();
     held.extend(stopped.into_iter().filter_map(|agent| agent.record.session));
     held.extend(carried::sessions(paths, space_id));
-    let last = LastSession::all(paths, space_id).unwrap_or_default();
+    let last = LastSession::all(saved);
     held.extend(last.into_iter().filter_map(|last| last.session));
     held
 }

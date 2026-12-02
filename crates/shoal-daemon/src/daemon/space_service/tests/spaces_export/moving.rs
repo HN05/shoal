@@ -81,6 +81,7 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
         None,
     )
     .unwrap();
+    manager.agents.record_saved(&workspace.id).await;
     workspace
 }
 

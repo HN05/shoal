@@ -26,17 +26,18 @@ fn herdr() -> BTreeMap<String, String> {
 }
 
 /// Save the record of an agent stopped as `execution` in the space `id`.
-fn stop(manager: &Manager, id: &SpaceId, execution: &str, record: &str) {
+async fn stop(manager: &Manager, id: &SpaceId, execution: &str, record: &str) {
     let path = record_path(&manager.paths, id, &execution.into());
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, record).unwrap();
+    manager.agents.record_saved(id).await;
 }
 
 const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
 
 /// Save the record and restore request a signal stop leaves.
-fn signal_stop(manager: &Manager, id: &SpaceId, execution: &str) {
-    stop(manager, id, execution, STOPPED);
+async fn signal_stop(manager: &Manager, id: &SpaceId, execution: &str) {
+    stop(manager, id, execution, STOPPED).await;
     let request = record_path(&manager.paths, id, &execution.into())
         .with_file_name(format!("{execution}.restore-request.json"));
     std::fs::write(request, r#"{"HERDR_ENV":"1"}"#).unwrap();
@@ -64,9 +65,9 @@ async fn signal_stops_queue_their_restore_once_the_execution_has_ended() {
     let open = create(&manager, &repo, "open").await;
     let done = create(&manager, &repo, "done").await;
     let (running, _connection) = connected_agent(&manager, &open).await;
-    signal_stop(&manager, &open.id, running.as_str());
-    signal_stop(&manager, &open.id, "ended");
-    stop(&manager, &open.id, "manual", STOPPED);
+    signal_stop(&manager, &open.id, running.as_str()).await;
+    signal_stop(&manager, &open.id, "ended").await;
+    stop(&manager, &open.id, "manual", STOPPED).await;
     manager
         .spaces
         .mark_space_done(
@@ -77,7 +78,7 @@ async fn signal_stops_queue_their_restore_once_the_execution_has_ended() {
         )
         .await
         .unwrap();
-    signal_stop(&manager, &done.id, "finished");
+    signal_stop(&manager, &done.id, "finished").await;
 
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
@@ -128,7 +129,7 @@ async fn queueing_a_done_chats_restore_withdraws_its_completion() {
         .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User))
     .await
     .unwrap();
-    stop(&manager, &chat.id, "stopped-agent", STOPPED);
+    stop(&manager, &chat.id, "stopped-agent", STOPPED).await;
 
     (manager
         .agents
@@ -148,8 +149,8 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
     for (name, record) in [("idle", IDLE), ("resumed", IDLE), ("working", STOPPED)] {
         let workspace = create(&manager, &repo, name).await;
         let execution = ExecutionId::from(format!("{name}-agent"));
-        signal_stop(&manager, &workspace.id, execution.as_str());
-        stop(&manager, &workspace.id, execution.as_str(), record);
+        signal_stop(&manager, &workspace.id, execution.as_str()).await;
+        stop(&manager, &workspace.id, execution.as_str(), record).await;
         workspaces.push(workspace);
     }
     // The idle agents hold no slot, so the one stopped mid-turn takes it.
@@ -192,6 +193,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         &ExecutionId::from("working-agent"),
     ))
     .unwrap();
+    manager.agents.record_saved(&workspaces[2].id).await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let resumed = entry(&manager, "resumed-agent").await;
     assert!(started(&resumed.id));
@@ -208,6 +210,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         &ExecutionId::from("resumed-agent"),
     ))
     .unwrap();
+    manager.agents.record_saved(&workspaces[1].id).await;
     manager
         .coordination
         .send_space_message(
@@ -228,10 +231,10 @@ async fn a_queued_restore_of_an_idle_agent_keeps_its_workspace_from_no_cleanup()
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     let idle = create(&manager, &repo, "idle").await;
-    signal_stop(&manager, &idle.id, "idle-agent");
-    stop(&manager, &idle.id, "idle-agent", IDLE);
+    signal_stop(&manager, &idle.id, "idle-agent").await;
+    stop(&manager, &idle.id, "idle-agent", IDLE).await;
     let working = create(&manager, &repo, "working").await;
-    signal_stop(&manager, &working.id, "working-agent");
+    signal_stop(&manager, &working.id, "working-agent").await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(entry(&manager, "idle-agent").await.waits_for_update);
     assert!(
@@ -286,7 +289,7 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
     let (_running, _connection) = connected_agent(&manager, &busy).await;
     // A signal stop's request that dispatch has not queued yet.
     let signalled = create(&manager, &repo, "signalled").await;
-    signal_stop(&manager, &signalled.id, "requested");
+    signal_stop(&manager, &signalled.id, "requested").await;
     manager
         .agents
         .stop_space(
@@ -310,7 +313,7 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
 
     // A restore waiting when its assignment is done is cancelled.
     let finished = create(&manager, &repo, "finished").await;
-    stop(&manager, &finished.id, "waiting", STOPPED);
+    stop(&manager, &finished.id, "waiting", STOPPED).await;
     manager
         .agents
         .queue_stopped_restore(

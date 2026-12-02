@@ -15,7 +15,6 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
 use crate::execution::recovery::Saved;
-use crate::execution::recovery::SavedExt as _;
 use crate::executions::{Save, StopRequest};
 use crate::log;
 use crate::model::Space;
@@ -440,29 +439,36 @@ impl Agents {
                 log!("shutdown stop: agent queue unavailable: {error:#}");
                 HashSet::new()
             });
-        (stopped.iter())
-            .filter(|space| {
-                waits_for_resume(&self.paths, space, &queued).unwrap_or_else(|error| {
-                    log!(
-                        "shutdown stop: stopped work of {} unreadable: {error:#}",
-                        &space.name
-                    );
-                    true
-                })
-            })
-            .collect()
+        let mut awaiting = Vec::new();
+        for space in stopped {
+            let saved = self.saved(&space.id).await;
+            let waits =
+                saved.and_then(|saved| waits_for_resume(&self.paths, space, &saved, &queued));
+            let waits = waits.unwrap_or_else(|error| {
+                log!(
+                    "shutdown stop: stopped work of {} unreadable: {error:#}",
+                    &space.name
+                );
+                true
+            });
+            if waits {
+                awaiting.push(space);
+            }
+        }
+        awaiting
     }
 }
 
-/// Whether the space saved work only `shoal resume` continues: a command,
-/// or an agent or last session whose restore is neither `queued` nor
-/// requested. A done space's requests wait for `shoal resume` to name it.
+/// Whether `saved`, what the space saved, holds work only `shoal resume`
+/// continues: a command, or an agent or last session whose restore is
+/// neither `queued` nor requested. A done space's requests wait for `shoal
+/// resume` to name it.
 pub fn waits_for_resume(
     paths: &crate::paths::Paths,
     space: &Space,
+    saved: &Saved,
     queued: &HashSet<ExecutionId>,
 ) -> Result<bool> {
-    let saved = Saved::load(paths, &space.id)?;
     let requested: HashSet<ExecutionId> = if space.done() {
         HashSet::new()
     } else {

@@ -64,6 +64,7 @@ async fn a_stopped_light_agent_waiting_for_its_restore_holds_no_slot() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, record).unwrap();
     }
+    fixture.agents.record_saved(&workspace.id).await;
     let light = fixture.agents.light(daemon).await.unwrap();
     let heavy = ["heavy", "unreadable"].map(|id| !light.execution(&id.into()));
     assert!(light.execution(&"light".into()) && heavy == [true, true]);

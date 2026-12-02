@@ -434,6 +434,7 @@ fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow:
         state.join("resumed-agent.recovery.json"),
         r#"{"agent":"pi","mode":"worker"}"#,
     )?;
+    fixture.record_saved(id);
     fixture.ok(&["resume", &fixture.id("resumed")]);
     // The watcher has the daemon close the session Shoal recorded creating.
     let watched = || fs::read_to_string(home.join("zmx-calls")).unwrap_or_default();

@@ -3,6 +3,7 @@
 //! `shoal resume`.
 use super::*;
 use crate::{model::CleanupReason, state::AgentState};
+use shoal_core::execution::recovery::Saved;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -47,11 +48,8 @@ async fn cleanup_removes_a_workspace_whose_idle_agent_waits_for_an_update() {
         .restore_workspace(&SpaceSelector::id(&workspace.id))
         .await
         .unwrap();
-    let stopped = shoal_core::execution::recovery::stopped_agents(
-        &manager.paths,
-        &restored.opened.workspace.id,
-    )
-    .unwrap();
+    let saved = Saved::from_files(&manager.paths, &restored.opened.workspace.id).unwrap();
+    let stopped = shoal_core::execution::recovery::stopped_agents(&saved).unwrap();
     assert_eq!(stopped.len(), 1);
     assert_eq!(stopped[0].execution, id);
     serving.abort();

@@ -5,7 +5,7 @@ use anyhow::{Result, bail};
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery;
+use crate::execution::recovery::SavedKind;
 use crate::model::Space;
 use crate::refusal::{Reason, Refusal};
 use shoal_daemon_base::callers::Caller;
@@ -26,7 +26,8 @@ impl Agents {
         if !asleep {
             self.ensure_no_live_worker(space).await?;
         }
-        if asleep || !recovery::agent_records(&self.paths, &space.id)?.is_empty() {
+        let saved = self.saved_files(&space.id).await?;
+        if asleep || saved.iter().any(|file| file.kind == SavedKind::Stopped) {
             bail!(stopped_agent(space));
         }
         Ok(())

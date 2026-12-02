@@ -885,7 +885,7 @@ async fn a_stopped_chat_keeps_its_activity_until_its_agent_is_discarded() {
     let (repo, parent) = parent_with_agent(&manager, temp.path()).await;
     let notes = chat(&manager, "notes", "chat", Some(&repo), Some(&parent.id)).await;
     manager.agents.end_executions(&*manager, &notes.id).await;
-    save_last_session(&manager, &notes.id);
+    save_last_session(&manager, &notes.id).await;
     assert!(delegated_names(&manager, &parent).await.is_empty());
     discard_agent(&manager, &notes.id).await;
     assert_eq!(delegated_names(&manager, &parent).await, ["notes"]);
@@ -907,7 +907,7 @@ async fn a_workspaces_activity_reaches_its_coordinator_once_its_agent_is_discard
         )
         .await
         .unwrap();
-    save_last_session(&manager, &child.id);
+    save_last_session(&manager, &child.id).await;
     assert!(delegated_names(&manager, &parent).await.is_empty());
     discard_agent(&manager, &child.id).await;
     assert_eq!(delegated_names(&manager, &parent).await, ["child"]);

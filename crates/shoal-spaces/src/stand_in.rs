@@ -86,6 +86,7 @@ pub(crate) mod repository_records;
 pub(crate) mod review_records;
 pub(crate) mod reviews;
 pub(crate) mod runner;
+pub(crate) mod saved_records;
 pub(crate) mod seeds;
 mod service;
 pub(crate) mod settings;

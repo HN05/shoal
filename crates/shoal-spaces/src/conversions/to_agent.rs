@@ -152,7 +152,7 @@ impl Spaces {
         }
         // Not one that waits in the agent queue.
         daemon.agents().ensure_replaceable(space).await?;
-        let saved = crate::spaces::sessions::newest_saved(&self.paths, &id)?;
+        let saved = crate::spaces::sessions::newest_saved(&self.saved(&id).await?)?;
         let execution = (saved.map(|saved| saved.execution)).unwrap_or_else(ExecutionId::generate);
         let (space, recorded, switching) = (id.clone(), execution.clone(), taking.clone());
         (self.store)

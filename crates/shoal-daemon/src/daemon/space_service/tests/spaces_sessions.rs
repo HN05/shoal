@@ -87,6 +87,7 @@ async fn a_restored_agent_lists_the_session_it_carries_until_it_reports_one() ->
         "session": "s1",
     }))?;
     last.write(&manager.paths, &workspace.id)?;
+    manager.agents.record_saved(&workspace.id).await;
     let restored = LastSession::path(&manager.paths, &workspace.id, &last.execution);
     let restoring = tracked(&manager, &workspace, "claude").await?;
     let from = std::slice::from_ref(&restored);
@@ -152,6 +153,7 @@ async fn a_workspace_lists_each_reported_session_once_the_running_ones_first() -
         }
         .write(&manager.paths, &workspace.id)?;
     }
+    manager.agents.record_saved(&workspace.id).await;
 
     let sessions = manager
         .spaces

@@ -116,18 +116,20 @@ impl Stopped {
     /// Keep the agent `shoal stop` left as the last session of `execution`
     /// as stopped work, as a stop for `reason` other than `shoal stop`
     /// saves it.
-    fn keep_as_stopped_work(&self, execution: &str, reason: &str) {
+    fn keep_as_stopped_work(&self, fixture: &Fixture, execution: &str, reason: &str) {
         fs::remove_file(self.state.join(format!("{execution}.last-session.json"))).unwrap();
-        self.save_record(execution, reason);
+        self.save_record(fixture, execution, reason);
     }
 
-    /// Save the record of the agent of `execution`, stopped for `reason`.
-    fn save_record(&self, execution: &str, reason: &str) {
+    /// Save the record of the agent of `execution`, stopped for `reason`,
+    /// and have the daemon record it, as the stop's wrapper does.
+    fn save_record(&self, fixture: &Fixture, execution: &str, reason: &str) {
         let record = serde_json::json!({
             "agent": "claude", "stop_reason": reason, "stage": "stopped", "mode": "worker",
         });
         fs::create_dir_all(&self.state).unwrap();
         fs::write(self.record(execution), record.to_string()).unwrap();
+        fixture.record_saved(&fixture.id(self.name));
     }
 
     fn record(&self, execution: &str) -> PathBuf {
@@ -249,7 +251,7 @@ fn a_restored_stopped_agent_is_told_the_commands_stopped_with_it() {
     workspace.stop(&fixture, vec![agent, command]);
     // A stop other than `shoal stop`, such as a daemon shutdown's, keeps the
     // agent as stopped work.
-    workspace.keep_as_stopped_work(&execution, "the Shoal daemon is stopping");
+    workspace.keep_as_stopped_work(&fixture, &execution, "the Shoal daemon is stopping");
     assert_eq!(
         (
             workspace.saved(".recovery.json").len(),
@@ -365,12 +367,12 @@ fn discarding_clears_pending_recovery_without_launching_an_agent() {
     let execution = workspace.agent_execution(&fixture);
     // Protection keeps the record of an agent it stopped while the wrapper
     // still runs; discarding leaves an agent whose execution is active.
-    workspace.save_record(&execution, "test memory pressure");
+    workspace.save_record(&fixture, &execution, "test memory pressure");
     assert!(!workspace.discard(&fixture).status.success());
     assert!(workspace.record(&execution).exists());
     fs::remove_file(workspace.record(&execution)).unwrap();
     workspace.stop(&fixture, vec![agent]);
-    workspace.keep_as_stopped_work(&execution, "test memory pressure");
+    workspace.keep_as_stopped_work(&fixture, &execution, "test memory pressure");
     // Discarding does not depend on valid current restore configuration.
     fs::write(
         workspace.path.join(".shoal.toml"),
@@ -392,7 +394,7 @@ fn manual_resume_consumes_the_record_on_start_even_if_other_commands_run_or_rest
     let agent = workspace.start_agent(&fixture);
     let execution = workspace.agent_execution(&fixture);
     workspace.stop(&fixture, vec![agent]);
-    workspace.keep_as_stopped_work(&execution, "test memory pressure");
+    workspace.keep_as_stopped_work(&fixture, &execution, "test memory pressure");
     fs::write(
         workspace.path.join("resume.sh"),
         "printf changed > restored\nexit 7\n",

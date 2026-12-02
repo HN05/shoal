@@ -180,6 +180,12 @@ impl Agents {
             unstarted,
             unreadable,
         } = self.unknown_executions(daemon).await?;
+        // Their wrappers saved those records with no daemon to tell.
+        let saving = (interrupted.iter().map(|interrupted| &interrupted.space.id))
+            .chain(unreadable.iter().map(|unreadable| &unreadable.space.id));
+        for space in saving.collect::<HashSet<_>>() {
+            self.record_saved(space).await;
+        }
         for unreadable in &unreadable {
             self.notify_unreadable(daemon, unreadable).await;
         }

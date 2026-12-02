@@ -1,7 +1,8 @@
 //! What the spaces need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
+use shoal_core::execution::recovery::SavedFile;
 use shoal_store::Write;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -429,9 +430,13 @@ pub trait Agents: Send + Sync {
     fn discard_replaced_agent<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
 
     /// A new agent or a finished assignment replaces them.
-    fn forget_last_sessions(&self, workspace_id: &SpaceId);
+    fn forget_last_sessions<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()>;
 
     fn forget_reports(&self, id: &SpaceId);
+
+    /// Records anew which stopped agents and last sessions the space's
+    /// files save, once they changed.
+    fn record_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
 
     /// The executions whose agent stopped between turns and waits idle to
     /// be restored.
@@ -1141,6 +1146,7 @@ pub trait Records: Send + Sync {
     fn wakes(&self) -> &dyn WakeRecords;
     fn executions(&self) -> &dyn ExecutionRecords;
     fn queue(&self) -> &dyn QueueRecords;
+    fn saved(&self) -> &dyn SavedRecords;
     fn alerts(&self) -> &dyn AlertRecords;
     fn reviews(&self) -> &dyn ReviewRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
@@ -1229,6 +1235,18 @@ pub trait QueueRecords: Send + Sync {
     fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>>;
 
     fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+}
+
+/// The stopped agents and last sessions each space saved for `shoal resume`,
+/// as the agents record them.
+#[interface]
+pub trait SavedRecords: Send + Sync {
+    /// The stopped agents and then the last sessions the space saved.
+    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedFile>>;
+
+    /// What each space that saved anything saved, as [`Self::of_space`]
+    /// lists it.
+    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>>;
 }
 
 /// The alerts queued for spaces' agents and the files they hold.

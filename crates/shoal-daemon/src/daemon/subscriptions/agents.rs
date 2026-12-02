@@ -1,6 +1,5 @@
 //! What the daemon knows of spaces' agents: running, queued, or stopped
 //! with a session to restore.
-use crate::execution::recovery::LastSessionExt;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::HashMap;
 
@@ -11,10 +10,10 @@ use crate::{
         Manager,
         store::{self, AgentExecution},
     },
-    execution::recovery,
     model::{QueueEntry, Space},
     state::{AgentState, ExecutionState, QueueState},
 };
+use shoal_agents::saved_agents::rows as saved_agents;
 use shoal_protocol::subscriptions::records::{ActivityState, AgentActivity};
 
 /// What the daemon knows of the agents of every space.
@@ -93,11 +92,11 @@ fn turn(state: AgentState) -> ActivityState {
 }
 
 /// The running, queued and stopped agents of `spaces`.
-pub(super) async fn load(manager: &Manager, spaces: &[Space]) -> Result<Agents> {
+pub(super) async fn load(manager: &Manager) -> Result<Agents> {
     Ok(Agents {
         executions: manager.store.read(store::agent_executions).await?,
         queued: queued(manager).await?,
-        stopped: stopped(manager, spaces)?,
+        stopped: stopped(manager).await?,
     })
 }
 
@@ -112,26 +111,12 @@ async fn queued(manager: &Manager) -> Result<HashMap<SpaceId, QueueEntry>> {
     Ok(queued)
 }
 
-/// The agent each of `spaces` can resume: its first stopped agent,
-/// which protection or a restart stopped, or else its first last session,
-/// which a normal stop or exit keeps.
-fn stopped(manager: &Manager, spaces: &[Space]) -> Result<HashMap<SpaceId, crate::agent::Agent>> {
-    let mut stopped = HashMap::new();
-    for space in spaces {
-        let paths = &manager.paths;
-        let agent = match recovery::stopped_agents(paths, &space.id)?
-            .into_iter()
-            .next()
-        {
-            Some(agent) => Some(agent.record.agent),
-            None => recovery::LastSession::all(paths, &space.id)?
-                .into_iter()
-                .next()
-                .map(|last| last.agent),
-        };
-        if let Some(agent) = agent {
-            stopped.insert(space.id.clone(), agent);
-        }
-    }
-    Ok(stopped)
+/// The agent each space can resume: its first stopped agent, which
+/// protection or a restart stopped, or else its first last session, which a
+/// normal stop or exit keeps. One whose file cannot be read names none.
+async fn stopped(manager: &Manager) -> Result<HashMap<SpaceId, crate::agent::Agent>> {
+    let saved = manager.store.read(saved_agents::by_space).await?;
+    Ok((saved.into_iter())
+        .filter_map(|(space, files)| Some((space, files.into_iter().find_map(|file| file.agent)?)))
+        .collect())
 }

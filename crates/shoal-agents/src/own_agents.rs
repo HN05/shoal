@@ -6,7 +6,6 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::tree::OwnAgents;
 
-use crate::execution::recovery;
 use crate::{Agents, turn_state};
 
 impl Agents {
@@ -18,7 +17,7 @@ impl Agents {
         running.extend(self.running_agent_workspaces().await);
         let mut waiting = self.recorded_agent_spaces().await?;
         waiting.extend(self.queued_agent_workspaces().await?);
-        waiting.extend(self.saved_agent_spaces()?);
+        waiting.extend(self.saved_agent_spaces().await?);
         Ok(OwnAgents::new(running, waiting))
     }
 
@@ -35,13 +34,10 @@ impl Agents {
         Ok(working)
     }
 
-    /// The spaces a stop saved an agent of, as [`Self::has_saved_agent`]
-    /// reads each.
-    fn saved_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
-        let spaces = recovery::spaces_with_state(&self.paths)?;
-        Ok(spaces
-            .into_iter()
-            .filter(|id| self.has_saved_agent(id))
-            .collect())
+    /// The spaces a stop saved an agent of: one a wrapper waits to restore,
+    /// stopped work or a last session, which `shoal resume` restores.
+    async fn saved_agent_spaces(&self) -> Result<HashSet<SpaceId>> {
+        let saved = self.store.read(crate::saved_agents::rows::by_space).await?;
+        Ok(saved.into_keys().collect())
     }
 }

@@ -256,6 +256,7 @@ async fn a_stopped_agent_is_resumed_or_replaced() {
         None,
     )
     .unwrap();
+    manager.agents.record_saved(&workspace.id).await;
     let mut start = Start {
         manager: &manager,
         launch: Launch {

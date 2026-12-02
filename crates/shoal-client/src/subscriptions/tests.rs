@@ -705,6 +705,7 @@ async fn discarding_a_stopped_session_reaches_a_subscription() {
         None,
     )
     .unwrap();
+    daemon.manager.agents.record_saved(&workspace.id).await;
     let mut subscription = subscribe(daemon.connector(), &[Topic::Spaces]).await;
     snapshot(&mut subscription).await;
     daemon

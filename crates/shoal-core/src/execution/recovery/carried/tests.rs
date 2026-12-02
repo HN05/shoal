@@ -1,6 +1,11 @@
 use super::*;
-use crate::execution::recovery::{save_record, save_session};
+use crate::execution::recovery::{Saved, SavedExt as _, save_record, save_session};
 use shoal_protocol::executions::TrackedAgent;
+
+/// What the space's files save, as a process without the store lists it.
+fn on_disk(paths: &crate::paths::Paths, space: &SpaceId) -> Saved {
+    Saved::from_files(paths, space).unwrap()
+}
 
 /// A space whose converted last session `old` continues session `s1`, and
 /// the execution `new` restoring it, which carries it.
@@ -55,7 +60,7 @@ fn a_reported_session_replaces_the_carried_one() {
     let agent = TrackedAgent::named("claude");
     LastSession::save(&paths, &space, &agent, &new, None).unwrap();
 
-    let sessions = LastSession::all(&paths, &space).unwrap();
+    let sessions = LastSession::all(&on_disk(&paths, &space));
     let [last] = sessions.as_slice() else {
         panic!("one last session: {sessions:?}");
     };

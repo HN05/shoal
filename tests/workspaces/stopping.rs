@@ -341,6 +341,7 @@ fn resume_all_skips_the_agents_of_done_workspaces() {
             r#"{"agent":"claude","mode":"worker"}"#,
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
     }
     fixture.ok(&["done", &fixture.id("finished")]);
     // Without a terminal the daemon starts the restore at once.
@@ -374,6 +375,7 @@ fn resuming_several_goes_on_after_one_fails() {
             r#"{"agent":"claude","mode":"worker"}"#,
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
         if name == "broken" {
             // Its config file cannot be read, so its agent cannot start.
             let path = Path::new(workspace["path"].as_str().unwrap());
@@ -413,10 +415,11 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
             .as_str()
             .unwrap()
             .to_owned();
-        let state = fixture.root.path().join("state/workspaces").join(id);
+        let state = fixture.root.path().join("state/workspaces").join(&id);
         fs::create_dir_all(&state).unwrap();
         let record = state.join(format!("{name}-agent.recovery.json"));
         fs::write(&record, r#"{"agent":"claude","mode":"worker"}"#).unwrap();
+        fixture.record_saved(&id);
         record
     };
     let records = ["parent", "other", "child"].map(save_agent);
@@ -513,6 +516,7 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
             format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
         )
         .unwrap();
+        fixture.record_saved(workspace["id"].as_str().unwrap());
         PathBuf::from(workspace["path"].as_str().unwrap())
     });
     let restored = || paths.iter().all(|path| path.join("restored").exists());
@@ -582,6 +586,7 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
         r#"{"agent":"waiter","mode":"worker"}"#,
     )
     .unwrap();
+    fixture.record_saved(child["id"].as_str().unwrap());
     let path = PathBuf::from(child["path"].as_str().unwrap());
     fixture.ok(&["resume", &fixture.id("child")]);
     wait_until("the restore", || path.join("restored").exists());

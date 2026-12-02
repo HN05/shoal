@@ -43,11 +43,12 @@ fn queued(outcome: ResumeOutcome) -> Vec<QueueEntry> {
 }
 
 /// Save the record of a claude agent stopped as `execution` in `workspace`.
-fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
+async fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
     let path = recovery::record_path(&manager.paths, &workspace.id, &execution.into());
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
     std::fs::write(path, record).unwrap();
+    manager.agents.record_saved(&workspace.id).await;
 }
 
 /// Save a stopped command of `workspace` that runs `argv`.
@@ -181,8 +182,8 @@ async fn a_stopped_agent_queues_its_restore() {
     let (root, manager) = manager().await;
     let later = workspace(&manager, &root, "later").await;
     let now = workspace(&manager, &root, "now").await;
-    stop(&manager, &later, "later-agent");
-    stop(&manager, &now, "now-agent");
+    stop(&manager, &later, "later-agent").await;
+    stop(&manager, &now, "now-agent").await;
     let change = PermissionChange::assigned("push=direct").unwrap();
 
     let resumed = AgentResume {
@@ -222,7 +223,7 @@ async fn a_resume_of_named_executions_restores_only_theirs() {
     let (root, manager) = manager().await;
     let workspace = workspace(&manager, &root, "fix").await;
     for execution in ["moved", "also-moved", "earlier"] {
-        stop(&manager, &workspace, execution);
+        stop(&manager, &workspace, execution).await;
     }
 
     let named = AgentResume {
@@ -249,6 +250,7 @@ async fn a_last_session_resumed_alone_continues_at_once() {
     for (workspace, execution) in [(&alone, "alone-last"), (&together, "together-last")] {
         let execution = ExecutionId::from(execution);
         LastSession::save(&manager.paths, &workspace.id, &agent, &execution, None).unwrap();
+        manager.agents.record_saved(&workspace.id).await;
     }
 
     let resumed_alone = AgentResume {
@@ -288,7 +290,7 @@ async fn stopped_commands_alone_are_reported_once() {
 async fn a_workspace_whose_setup_failed_is_refused() {
     let (root, manager) = manager().await;
     let workspace = workspace(&manager, &root, "fix").await;
-    stop(&manager, &workspace, "agent");
+    stop(&manager, &workspace, "agent").await;
     (manager.spaces)
         .set_state(&workspace.id, WorkspaceState::Failed, None)
         .await
@@ -371,7 +373,7 @@ async fn a_discard_takes_the_failed_launch_with_the_stopped_agent() {
     let workspace = (workspaces.iter())
         .find(|space| Some(&space.id) == entry.space())
         .unwrap();
-    stop(&manager, workspace, "agent");
+    stop(&manager, workspace, "agent").await;
 
     let selector = SpaceSelector::id(&workspace.id);
     let discarded = (manager.agents)
@@ -403,6 +405,7 @@ async fn a_discard_leaves_an_agent_its_wrapper_waits_to_restore() {
         "agent": "claude", "mode": "worker", "stage": "stopped", "waiting": wrapper,
     });
     std::fs::write(&path, record.to_string()).unwrap();
+    manager.agents.record_saved(&workspace.id).await;
 
     let selector = SpaceSelector::id(&workspace.id);
     let discarded = (manager.agents)

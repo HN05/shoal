@@ -69,7 +69,7 @@ impl Spaces {
             .store
             .read(move |tx| recorded_space(tx, &*records, &owner, &id))
             .await?;
-        Ok(recorded.map(|(space, stored)| self.with_agent(space, stored)))
+        Ok(recorded.map(|(space, stored)| crate::spaces::sessions::with_agent(space, stored)))
     }
 
     pub async fn space_id(&self, selector: Option<&SpaceSelector>) -> Result<Option<SpaceId>> {

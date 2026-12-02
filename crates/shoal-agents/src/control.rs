@@ -374,17 +374,20 @@ impl Agents {
         use crate::execution::recovery::{self, LastSession};
         if daemon.completions().completion(space_id).await?.is_none() {
             LastSession::save(&self.paths, space_id, agent, execution, turn)?;
+            self.record_saved(space_id).await;
         }
         recovery::forget_session(&self.paths, space_id, execution)
     }
 
     /// A new agent or a finished assignment replaces the last sessions.
-    pub fn forget_last_sessions(&self, workspace_id: &SpaceId) {
-        let forgotten =
-            crate::execution::recovery::LastSession::forget_all(&self.paths, workspace_id);
+    pub async fn forget_last_sessions(&self, workspace_id: &SpaceId) {
+        use crate::execution::recovery::{LastSession, LastSessionExt as _};
+        let saved = self.saved(workspace_id).await;
+        let forgotten = saved.and_then(|saved| LastSession::forget_all(&saved));
         if let Err(error) = forgotten {
             log!("last agent sessions of {workspace_id} not forgotten: {error:#}");
         }
+        self.record_saved(workspace_id).await;
     }
 
     /// What follows the exit of the agent of `space`: a workspace keeps a

@@ -22,6 +22,7 @@ shoal-agents = [
     "place_watchers",
     "reply_times",
     "repository_agent_environments",
+    "saved_agents",
     "session_cleanup",
     "space_agent_state",
     "space_engagement",

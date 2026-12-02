@@ -201,6 +201,7 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
         None,
     )
     .unwrap();
+    exporting.agents.record_saved(&workspace.id).await;
 
     let file = export_removed(&exporting, &workspace.id).await;
     let read = Import::read(&mut &file[..]).unwrap();
@@ -239,7 +240,8 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     assert_eq!(checkpoints.len(), 1);
     assert_eq!(checkpoints[0].repository_id, target_repo.id);
     // The stopped agent starts a new session on another machine.
-    let saved = recovery::Saved::load(&importing.paths, &restored.opened.workspace.id).unwrap();
+    let saved =
+        recovery::Saved::from_files(&importing.paths, &restored.opened.workspace.id).unwrap();
     assert_eq!(saved.agents.len(), 1);
     let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
     assert_eq!(record.agent, "claude");
@@ -527,6 +529,7 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
         None,
     )
     .unwrap();
+    manager.agents.record_saved(&workspace.id).await;
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("topic.shoal");
 
@@ -545,7 +548,7 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
     let kept = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(kept.path, workspace.path);
     assert_eq!(
-        recovery::Saved::load(&manager.paths, &workspace.id)
+        recovery::Saved::from_files(&manager.paths, &workspace.id)
             .unwrap()
             .agents
             .len(),
@@ -573,7 +576,7 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
     // Its agent starts from a fork of the session it reported here, which
     // only a machine with an ID knows it exported; without one, nor any of
     // the session's files, it starts anew.
-    let saved = recovery::Saved::load(&manager.paths, &copy.id).unwrap();
+    let saved = recovery::Saved::from_files(&manager.paths, &copy.id).unwrap();
     let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
     let forked = crate::process::machine::id().map(|_| "s1");
     assert_eq!(record.session.as_ref().map(AgentSessionId::as_str), forked);

@@ -561,6 +561,7 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
         r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"s1"}"#,
     )
     .unwrap();
+    manager.agents.record_saved(&workspace.id).await;
     let selector = SpaceSelector::id(&workspace.id);
     (manager.spaces.remove_selected(
         &*manager,
@@ -582,7 +583,10 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
         "{}",
         restored.warnings[0]
     );
-    let agents = crate::execution::recovery::stopped_agents(&manager.paths, &workspace.id).unwrap();
+    let agents = {
+        use crate::execution::recovery::{Saved, SavedExt as _, stopped_agents};
+        stopped_agents(&Saved::from_files(&manager.paths, &workspace.id).unwrap()).unwrap()
+    };
     let [agent] = agents.as_slice() else {
         panic!("{agents:?}");
     };

@@ -753,8 +753,9 @@ async fn an_agent_that_exits_keeps_the_turn_it_ended_in_with_its_last_session() 
     report_session(&manager, &workspace, "idle-session").await;
     fs::write(workspace.path.join("exit"), "").unwrap();
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 0);
-    let last = shoal_core::execution::recovery::LastSession::all(&manager.paths, &workspace.id);
-    let last = last.unwrap();
+    let saved =
+        shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap();
+    let last = shoal_core::execution::recovery::LastSession::all(&saved);
     let [last] = &last[..] else {
         panic!("{last:?}");
     };
@@ -781,8 +782,14 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
         .unwrap();
     crate::process::identity::signal(&wrapper, libc::SIGHUP).unwrap();
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 129);
-    assert_eq!(LastSession::all(&manager.paths, &workspace.id).unwrap(), []);
-    let saved = Saved::load(&manager.paths, &workspace.id).unwrap();
+    assert_eq!(
+        LastSession::all(
+            &shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id)
+                .unwrap()
+        ),
+        []
+    );
+    let saved = Saved::from_files(&manager.paths, &workspace.id).unwrap();
     let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
     assert_eq!(record.stop_reason.as_deref(), Some("its terminal closed"));
     assert_eq!(record.session, Some("closed-session".into()));
@@ -811,7 +818,13 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
         libc::kill(-(execution.group_id.unwrap() as i32), libc::SIGKILL);
     }
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 128 + libc::SIGKILL);
-    assert_eq!(LastSession::all(&manager.paths, &workspace.id).unwrap(), []);
+    assert_eq!(
+        LastSession::all(
+            &shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id)
+                .unwrap()
+        ),
+        []
+    );
     let path = record_path(&manager.paths, &workspace.id, &execution.id);
     let record = Record::load(&path).unwrap().unwrap();
     assert_eq!(record.session, Some("killed-session".into()));
@@ -1057,7 +1070,13 @@ async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
         Some(crate::state::QueueKind::Restore)
     );
     assert!(record_path(&manager.paths, &workspace.id, &execution).is_file());
-    assert_eq!(LastSession::all(&manager.paths, &workspace.id).unwrap(), []);
+    assert_eq!(
+        LastSession::all(
+            &shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id)
+                .unwrap()
+        ),
+        []
+    );
     let messages: Vec<_> = manager
         .notifications
         .list(false, 10)

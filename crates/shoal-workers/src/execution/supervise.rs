@@ -162,7 +162,7 @@ pub(super) async fn supervise(
     let (mut child, group, _terminal, _scope) =
         spawn_registered_child(paths, plan, command, mode, auth, launcher, link.status())?;
     let watch = MemoryWatch::start(baseline, mode, group.pid());
-    register_child(link, plan, mode, &group, saving.restored_from).await?;
+    register_child(link, paths, plan, mode, &group, saving.restored_from).await?;
     let report = SignalReport { paths, plan };
     let outcome = wait_for_child(link, &mut child, &group, signals, saving.ending, report).await?;
     if let Outcome::Exited(code) | Outcome::Interrupted(code) = outcome {
@@ -217,6 +217,7 @@ async fn launcher(mode: &Mode) -> &'static [OsString] {
 /// Register the process group of the child `mode` started with the daemon.
 async fn register_child(
     link: &mut Link,
+    paths: &Paths,
     plan: &ExecutionPlan,
     mode: &Mode,
     group: &ProcessGroup,
@@ -226,6 +227,9 @@ async fn register_child(
     let records = restored_records(mode, recovery_record);
     register_process(link, group, restored, &records).await?;
     consume_recovery_records(&records)?;
+    if !records.is_empty() {
+        record_consumed(paths, plan).await;
+    }
     report_detached_launch(plan, mode, group)
 }
 
@@ -345,6 +349,17 @@ fn restored_records<'a>(mode: &'a Mode, recovery_record: Option<&'a Path>) -> Ve
     (records.iter().map(PathBuf::as_path))
         .chain(recovery_record)
         .collect()
+}
+
+/// Have the daemon record what the space saved once this restore consumed
+/// its records: a refresh meanwhile, such as another restore's start in the
+/// space, may have recorded them again. The agent runs either way.
+async fn record_consumed(paths: &Paths, plan: &ExecutionPlan) {
+    let space = shoal_protocol::space_names::SpaceSelector::id(&plan.space.id);
+    let daemon = crate::client::connection::CommandPaths::from(paths.clone());
+    if let Err(error) = crate::client::saved::record(space).send(&daemon).await {
+        eprintln!("warning: the daemon did not hear the restore consumed its records: {error:#}");
+    }
 }
 
 fn consume_recovery_records(records: &[&Path]) -> Result<()> {

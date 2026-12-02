@@ -9,8 +9,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::Saved;
-use crate::execution::recovery::SavedExt as _;
 use crate::log;
 use crate::places;
 use shoal_core::sessions::Origin;
@@ -31,7 +29,7 @@ impl Agents {
         if restored_from.is_empty() {
             return Vec::new();
         }
-        let saved = match Saved::load(&self.paths, space) {
+        let saved = match self.saved(space).await {
             Ok(saved) => saved,
             Err(error) => {
                 log!("saved agents of space {space} unreadable: {error:#}");

@@ -5,7 +5,8 @@ use shoal_daemon_base::Absent;
 use super::{
     Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
     hub, leases, link_records, links, machines, merges, number_records, queue, queue_records,
-    relay, repository_records, review_records, reviews, runner, seeds, stops, syncs, wake_records,
+    relay, repository_records, review_records, reviews, runner, saved_records, seeds, stops, syncs,
+    wake_records,
 };
 use crate::daemon::*;
 
@@ -45,6 +46,7 @@ pub(crate) struct Supplied {
     pub(crate) wake_records: Box<dyn WakeRecords>,
     pub(crate) execution_records: Box<dyn ExecutionRecords>,
     pub(crate) queue_records: Box<dyn QueueRecords>,
+    pub(crate) saved_records: Box<dyn SavedRecords>,
     pub(crate) alert_records: Box<dyn AlertRecords>,
     pub(crate) review_records: Box<dyn ReviewRecords>,
     pub(crate) repository_records: Box<dyn RepositoryRecords>,
@@ -113,6 +115,7 @@ impl Supplied {
             wake_records: Box::new(Absent),
             execution_records: Box::new(recorded.clone()),
             queue_records: Box::new(Absent),
+            saved_records: Box::new(Absent),
             alert_records: Box::new(Absent),
             review_records: Box::new(Absent),
             repository_records: Box::new(recorded.clone()),
@@ -162,6 +165,7 @@ impl Supplied {
         self.link_records = Box::new(link_records::NothingLinked);
         self.wake_records = Box::new(wake_records::Unscheduled);
         self.queue_records = Box::new(queue_records::Unqueued);
+        self.saved_records = Box::new(saved_records::Unsaved);
         self.alert_records = Box::new(alert_records::Unread);
         self.review_records = Box::new(review_records::Unreviewed);
         self.repository_records = Box::new(repository_records::Untouched(self.recorded.clone()));
@@ -189,6 +193,10 @@ impl Records for Supplied {
 
     fn queue(&self) -> &dyn QueueRecords {
         &*self.queue_records
+    }
+
+    fn saved(&self) -> &dyn SavedRecords {
+        &*self.saved_records
     }
 
     fn alerts(&self) -> &dyn AlertRecords {

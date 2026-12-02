@@ -1,0 +1,33 @@
+//! What follows a committed change of the agents' records, as values the
+//! change's writer returns and [`Agents::follow_up`] runs after the commit.
+//! See `docs/design/daemon.md#transactions`.
+use shoal_daemon_base::signals::{Wake, Wakes};
+
+use crate::Agents;
+
+/// The follow-ups of one or more changes.
+#[must_use]
+#[derive(Debug, Default, PartialEq)]
+pub struct FollowUps {
+    wakes: Wakes,
+}
+
+impl FollowUps {
+    pub fn wake(wake: Wake) -> Self {
+        Self { wakes: wake.into() }
+    }
+
+    /// `self`'s follow-ups and `later`'s.
+    pub fn and(self, later: Self) -> Self {
+        Self {
+            wakes: self.wakes | later.wakes,
+        }
+    }
+}
+
+impl Agents {
+    /// Runs `follow_ups` after the commit of the change that returned them.
+    pub fn follow_up(&self, follow_ups: FollowUps) {
+        self.signals.wake(follow_ups.wakes);
+    }
+}

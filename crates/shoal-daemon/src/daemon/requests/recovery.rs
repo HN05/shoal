@@ -42,6 +42,13 @@ pub(super) async fn handle(
             let saved = manager.agents.saved_work(&**manager, &space).await;
             return Ok(Answer::pages(pieces(saved), Body::SavedPieces));
         }
+        RecoveryMethod::RecordSaved { space } => {
+            manager
+                .agents
+                .record_saved_of_space(&**manager, &space)
+                .await?;
+            Body::Ok
+        }
         RecoveryMethod::SavedSummaries => {
             let summaries = manager.agents.saved_summaries(&**manager, caller).await;
             return Ok(Answer::pages(summaries, Body::SavedSummaries));
@@ -67,7 +74,9 @@ fn pieces(saved: Result<Saved>) -> Result<Vec<SavedPiece>> {
 impl Checked for RecoveryMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::Checkpoints { .. } | Self::Saved { .. } => Some(TargetCheck::Space),
+            Self::Checkpoints { .. } | Self::Saved { .. } | Self::RecordSaved { .. } => {
+                Some(TargetCheck::Space)
+            }
             Self::Checkpoint { .. } => Some(TargetCheck::CheckpointedWorkspace),
             Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => Some(TargetCheck::Workspace),
             Self::SavedSummaries => None,
@@ -105,7 +114,8 @@ impl Scoped for RecoveryMethod {
             RecoveryMethod::Checkpoint { workspace, .. }
             | RecoveryMethod::Checkpoints { workspace, .. }
             | RecoveryMethod::RestoreCheckpoint { workspace, .. }
-            | RecoveryMethod::Saved { space: workspace } => Some(workspace),
+            | RecoveryMethod::Saved { space: workspace }
+            | RecoveryMethod::RecordSaved { space: workspace } => Some(workspace),
             RecoveryMethod::Reconcile { workspace, .. } => workspace.as_mut(),
             RecoveryMethod::SavedSummaries => None,
         })

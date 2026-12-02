@@ -32,8 +32,11 @@ impl Agents {
         let record_id = id.to_owned();
         let hosts: Vec<_> = self.session_hosts.iter().map(|host| host.name()).collect();
         let records = self.records.clone();
-        self.store
+        let (completed, saving) = self
+            .store
             .write(move |tx| {
+                // Its wrapper may have saved its agent whether or not the end is verified.
+                let saving = agent_execution_space(tx, &record_id)?;
                 if kind == ExecutionKind::Setup {
                     record_setup_result(tx, &*records, &record_id, exit_code, issue.as_deref())?;
                 }
@@ -46,13 +49,18 @@ impl Agents {
                     (None, None, None)
                 };
                 record_execution_end(tx, &record_id, complete)?;
-                Ok(Completed {
+                let completed = Completed {
                     demo,
                     released,
                     agent_space,
-                })
+                };
+                Ok((completed, saving))
             })
-            .await
+            .await?;
+        if let Some(space) = &saving {
+            self.record_saved(space).await;
+        }
+        Ok(completed)
     }
 
     /// Forget execution `id` of `kind`, whose wrapper never received its
@@ -93,6 +101,7 @@ impl Agents {
             })
             .await?;
         if let Some(space) = &agent_space {
+            self.record_saved(space).await;
             daemon.links().settle_agent(space);
         }
         // A demo's viewer goes with it.

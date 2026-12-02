@@ -3,7 +3,6 @@
 //! it can confine coordinating agents to the workspaces below theirs.
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
 pub use shoal_protocol::executions::DiscardedAgent;
 
 use crate::Agents;
@@ -24,21 +23,10 @@ pub struct PermissionTargets<'a> {
 }
 
 impl Agents {
-    /// Whether a stop saved an agent of workspace `id`: one a wrapper waits
-    /// to restore, stopped work or a last session, which `shoal resume`
-    /// restores. A state directory that cannot be read counts as none, so
-    /// it costs only its own workspace.
-    pub fn has_saved_agent(&self, id: &SpaceId) -> bool {
-        recovery::saves_agent(&self.paths, id).unwrap_or_else(|error| {
-            crate::log!("saved agents of workspace {id} unreadable: {error:#}");
-            false
-        })
-    }
-
     /// What the existing space `selector` names saved for `shoal resume`.
     pub async fn saved_work(&self, daemon: &dyn Daemon, selector: &SpaceSelector) -> Result<Saved> {
         let space = daemon.spaces().space(selector).await?;
-        Saved::load(&self.paths, &space.id)
+        self.saved(&space.id).await
     }
 
     /// What each space `caller` sees saved, in brief, for those that saved
@@ -50,8 +38,10 @@ impl Agents {
         caller: &Caller,
     ) -> Result<Vec<SavedSummary>> {
         let spaces = daemon.scope().visible_spaces(caller).await?;
+        let listed = self.store.read(crate::saved_agents::rows::by_space).await?;
         let summary = |space: Space| {
-            let saved = Saved::load(&self.paths, &space.id).ok()?;
+            let files = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
+            let saved = Saved::listed(&self.paths, &space.id, files).ok()?;
             (!saved.is_empty()).then(|| saved.summary(space.id))
         };
         Ok(spaces.into_iter().filter_map(summary).collect())
@@ -68,7 +58,7 @@ impl Agents {
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?;
         let executions = self.space_executions(&space.id).await?;
-        let mut saved = Saved::load(&self.paths, &space.id)?;
+        let mut saved = self.saved(&space.id).await?;
         saved.retain_unattended();
         for recovery::SavedSession { id, path, .. } in saved.agents {
             if executions.iter().any(|execution| execution.id == id) {
@@ -78,6 +68,7 @@ impl Agents {
                 crate::log!("stopped agent {id} not kept as a last session: {error:#}");
             }
         }
+        self.record_saved(&space.id).await;
         Ok(())
     }
 
@@ -90,7 +81,7 @@ impl Agents {
         execution: Option<ExecutionId>,
     ) -> Result<DiscardedAgent> {
         let space = daemon.spaces().space(selector).await?;
-        let mut saved = Saved::load(&self.paths, &space.id)?;
+        let mut saved = self.saved(&space.id).await?;
         if let Some(execution) = &execution {
             saved.retain_execution(execution);
         }
@@ -119,7 +110,7 @@ impl Agents {
         execution: Option<ExecutionId>,
     ) -> Result<DiscardedAgent> {
         let space = daemon.spaces().space(selector).await?;
-        let mut saved = Saved::load(&self.paths, &space.id)?;
+        let mut saved = self.saved(&space.id).await?;
         saved.retain_unattended();
         let launch = match &execution {
             Some(execution) => {
@@ -147,10 +138,9 @@ impl Agents {
     async fn forget_saved(&self, space: &Space, saved: &Saved) -> Result<Vec<ExecutionId>> {
         let executions = self.space_executions(&space.id).await?;
         let active = |id: &ExecutionId| executions.iter().any(|e| e.id == *id);
-        let forgotten = recovery::forget_saved(saved, active)?;
-        // The saved sessions are files, so no stored change announces it.
-        self.signals.agent_changed();
-        Ok(forgotten)
+        let forgotten = recovery::forget_saved(saved, active);
+        self.record_saved(&space.id).await;
+        forgotten
     }
 
     /// Make `change` to the permissions each of the stopped agents and
@@ -235,7 +225,7 @@ impl Agents {
             .permissions()
             .ensure_change_held(giver, &space, change, repository.as_ref()))
         .await?;
-        let mut saved = Saved::load(&self.paths, &space.id)?;
+        let mut saved = self.saved(&space.id).await?;
         saved.retain_execution(execution);
         ensure!(
             !(saved.agents.is_empty() && saved.sessions.is_empty()),

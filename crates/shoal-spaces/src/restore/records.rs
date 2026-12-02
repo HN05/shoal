@@ -77,7 +77,7 @@ impl Spaces {
             Some(parent) => Some(parent),
             None => daemon.hub().parent_elsewhere(&workspace.id).await?,
         };
-        let (agents, last_sessions) = self.saved_agents(&workspace.id, carried_on)?;
+        let (agents, last_sessions) = self.saved_agents(&workspace.id, carried_on).await?;
         // The agents carrying on in the chat keep the session files.
         let session_files = match carried_on {
             Some(_) => Vec::new(),
@@ -134,7 +134,7 @@ impl Spaces {
         cause: EventCause,
     ) -> Result<RemovedSpace> {
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
-        let (agents, last_sessions) = self.saved_agents(&space.id, None)?;
+        let (agents, last_sessions) = self.saved_agents(&space.id, None).await?;
         let session_files = self.unplaced_sessions(daemon, &space).await;
         let (kind, expires_at) = match (space.worktree(), checkpoint) {
             (Some(worktree), Some(checkpoint)) => {
@@ -170,15 +170,16 @@ impl Spaces {
 
     /// The removal deletes them with its state. Leaves out the agent
     /// `carried_on` ran as, which carries on elsewhere.
-    fn saved_agents(
+    async fn saved_agents(
         &self,
         id: &SpaceId,
         carried_on: Option<&ExecutionId>,
     ) -> Result<(Vec<StoppedAgent>, Vec<LastSession>)> {
-        let mut agents = crate::execution::recovery::stopped_agents(&self.paths, id)?;
+        let saved = self.saved(id).await?;
+        let mut agents = crate::execution::recovery::stopped_agents(&saved)?;
         agents.retain(|agent| Some(&agent.execution) != carried_on);
         // An unreadable last session is not worth keeping the space for.
-        let mut last_sessions = LastSession::all(&self.paths, id).unwrap_or_default();
+        let mut last_sessions = LastSession::all(&saved);
         last_sessions.retain(|last| Some(&last.execution) != carried_on);
         Ok((agents, last_sessions))
     }

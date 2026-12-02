@@ -527,7 +527,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         .await
         .unwrap();
     // The user stopped its agent, which `shoal resume` restores.
-    crate::daemon::test_support::save_last_session(&manager, &stopped.id);
+    crate::daemon::test_support::save_last_session(&manager, &stopped.id).await;
     // A record that does not parse leaves the broadcast to the others.
     std::fs::write(
         manager
@@ -572,7 +572,7 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     let chat = |name: &str| chats.iter().find(|chat| chat.name == name).unwrap();
     for stopped in [chat("paused"), chat("discarded")] {
         manager.agents.end_executions(&*manager, &stopped.id).await;
-        crate::daemon::test_support::save_last_session(&manager, &stopped.id);
+        crate::daemon::test_support::save_last_session(&manager, &stopped.id).await;
     }
     // Its agent reaches nobody once discarded, as a workspace's does.
     crate::daemon::test_support::discard_agent(&manager, &chat("discarded").id).await;

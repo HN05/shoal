@@ -58,6 +58,27 @@ too.
 Stop and exit alerts carry the pressure reason and the way back. They tell an
 automatic restore from manual recovery, and both from a missing record.
 
+### Where saved agents are recorded
+
+A space's recovery records and [last sessions](#last-sessions) are files
+under its state directory, which keep what a restore reads. The store's
+`saved_agents` table has a row for each of them, with its execution, its
+kind, its agent and when it stopped. Listings, subscriptions and
+`shoal resume` find a space's saved agents in the table, so one read of the
+store tells a stopped agent from none. They read a file only for what it
+keeps, such as a session.
+
+The execution wrapper and `shoal resume` change the files in their own
+processes, and the wrapper saves its agent even when no daemon runs. The
+daemon therefore records a space's rows anew from its files after it changes
+them itself, after a wrapper reports a pause or ends, verified or not, and
+when a process that consumed a record, such as a restore's wrapper, tells it
+so. A restore's records also leave the table as its agent starts, since its
+wrapper consumes them only once the daemon acknowledges that start.
+Reconciliation records the spaces whose unknown executions saved records, and
+startup records every space's rows, which covers what a wrapper saved while
+no daemon ran. A space's rows go with it.
+
 ## Automatic restore
 
 An agent restores on its own once load and disk space have recovered. This

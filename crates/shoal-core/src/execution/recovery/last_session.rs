@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 
-use super::{Ending, LAST_SESSION_SUFFIX, LastSession, Saved, SavedExt as _, carried, consume};
+use super::{Ending, LAST_SESSION_SUFFIX, LastSession, Saved, carried, consume};
 use crate::{
     fsutil::atomic::{Permissions, ReplaceOptions},
     paths::Paths,
@@ -47,10 +47,11 @@ pub trait LastSessionExt: Sized {
     /// Read the last session saved at `path`, `None` once it is consumed.
     fn load(path: &Path) -> Result<Option<Self>>;
 
-    /// The space's last sessions; an unreadable one is left out.
-    fn all(paths: &Paths, space_id: &SpaceId) -> Result<Vec<Self>>;
+    /// The last sessions `saved` lists; an unreadable one is left out.
+    fn all(saved: &Saved) -> Vec<Self>;
 
-    fn forget_all(paths: &Paths, space_id: &SpaceId) -> Result<()>;
+    /// Forget the last sessions `saved` lists.
+    fn forget_all(saved: &Saved) -> Result<()>;
 }
 
 impl LastSessionExt for LastSession {
@@ -156,16 +157,14 @@ impl LastSessionExt for LastSession {
         }
     }
 
-    fn all(paths: &Paths, space_id: &SpaceId) -> Result<Vec<Self>> {
-        Ok(Saved::load(paths, space_id)?
-            .sessions
-            .iter()
+    fn all(saved: &Saved) -> Vec<Self> {
+        (saved.sessions.iter())
             .filter_map(|last| Self::load(&last.path).ok().flatten())
-            .collect())
+            .collect()
     }
 
-    fn forget_all(paths: &Paths, space_id: &SpaceId) -> Result<()> {
-        for last in Saved::load(paths, space_id)?.sessions {
+    fn forget_all(saved: &Saved) -> Result<()> {
+        for last in &saved.sessions {
             consume(&last.path)?;
         }
         Ok(())

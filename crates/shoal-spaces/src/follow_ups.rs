@@ -116,7 +116,7 @@ impl Spaces {
                 }
             }
             FollowUp::SettleAgents(id) => daemon.assignees().settle_agents(&id),
-            FollowUp::ForgetLastSessions(id) => daemon.agents().forget_last_sessions(&id),
+            FollowUp::ForgetLastSessions(id) => daemon.agents().forget_last_sessions(&id).await,
             FollowUp::CancelStoppedRestores(id) => {
                 if let Err(error) = daemon.queue().cancel_stopped_restores(&id).await {
                     crate::log!("agent queue: {error:#}");

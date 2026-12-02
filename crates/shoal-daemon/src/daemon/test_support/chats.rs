@@ -116,6 +116,7 @@ impl Manager {
                     let stage = shoal_protocol::executions::Stage::Stopped;
                     let record = recovery::Record::new(&agent, Some(&request.reason), stage, None);
                     recovery::save_stopped(&manager.paths, &space, &id, record, None).unwrap();
+                    manager.agents.record_saved(&space).await;
                 }
                 manager.agents.end_test_execution(&*manager, id).await;
             }

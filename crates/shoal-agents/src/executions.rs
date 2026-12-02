@@ -964,7 +964,8 @@ impl Agents {
         // Before protection can know the agent again and save a new stop.
         // A wrapper awaiting a restore has received its stop.
         if request.awaiting_restore.is_none() {
-            self.discard_undelivered_stop(&space, &request.execution);
+            self.discard_undelivered_stop(&space, &request.execution)
+                .await;
         }
         // A stopped agent stays stopped until its restore.
         let stop = connections
@@ -1057,12 +1058,15 @@ impl Agents {
 
     /// A reattaching wrapper still runs its command, so a stop the previous
     /// daemon saved but never delivered no longer describes the agent.
-    fn discard_undelivered_stop(&self, space: &Space, execution: &ExecutionId) {
+    async fn discard_undelivered_stop(&self, space: &Space, execution: &ExecutionId) {
         match crate::execution::recovery::discard_undelivered(&self.paths, &space.id, execution) {
-            Ok(true) => log!(
-                "discarded an undelivered stop for execution {execution} in {}",
-                &space.name
-            ),
+            Ok(true) => {
+                log!(
+                    "discarded an undelivered stop for execution {execution} in {}",
+                    &space.name
+                );
+                self.record_saved(&space.id).await;
+            }
             Ok(false) => {}
             Err(error) => {
                 log!("undelivered stop for execution {execution} not discarded: {error:#}")

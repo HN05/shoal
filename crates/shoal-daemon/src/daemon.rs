@@ -471,6 +471,10 @@ async fn start(startup: &startup::Startup, paths: &Paths) -> Result<Arc<Manager>
     {
         log!("{error:#}");
     }
+    // After interrupted removals have their files back, and before requests,
+    // which read the rows.
+    let saved = manager.agents.record_all_saved();
+    startup.step("recording saved agents", saved).await?;
     let reviews = manager.reviews.recover(&*manager);
     if let Err(error) = startup
         .step("removing interrupted reviews' checkouts", reviews)

@@ -34,6 +34,7 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
         r#"{"agent":"claude","mode":"worker"}"#,
     )
     .unwrap();
+    fixture.record_saved(workspace["id"].as_str().unwrap());
 
     let output = fixture.run(&[
         "resume",

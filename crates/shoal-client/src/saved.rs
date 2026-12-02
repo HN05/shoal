@@ -4,7 +4,7 @@ use shoal_protocol::saved::{Saved, SavedSummary};
 
 use anyhow::{Context as _, Result};
 
-use crate::connection::{Daemon, pages};
+use crate::connection::{Daemon, Prepared, pages};
 use shoal_protocol::{
     protocol::{RecoveryMethod, SavedPiece},
     space_names::SpaceSelector,
@@ -23,3 +23,12 @@ pub async fn read(daemon: &impl Daemon, space: SpaceSelector) -> Result<Saved> {
 pub async fn summaries(daemon: &impl Daemon) -> Result<Vec<SavedSummary>> {
     pages(daemon, RecoveryMethod::SavedSummaries).await
 }
+
+/// Have the daemon record anew what the existing space `space` saved, once
+/// this process consumed some of it.
+pub fn record(space: SpaceSelector) -> Prepared<()> {
+    Prepared::new(RecoveryMethod::RecordSaved { space })
+}
+
+#[cfg(test)]
+mod tests;

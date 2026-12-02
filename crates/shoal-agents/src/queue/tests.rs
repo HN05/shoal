@@ -272,6 +272,7 @@ async fn forget(fixture: &Fixture, workspace: &Workspace, execution: &ExecutionI
         execution,
     ))
     .unwrap();
+    fixture.agents.record_saved(&workspace.id).await;
 }
 
 use QueueKind::{Launch, Restore};
@@ -666,6 +667,7 @@ async fn lowered_limits_hold_restores_until_a_stopped_agent_is_forgotten() {
         &agents[1].0,
     ))
     .unwrap();
+    fixture.agents.record_saved(&second.id).await;
     dispatch(&fixture).await;
     bounded(restoring).await.unwrap().unwrap();
     assert_eq!(queue(&fixture).await, [("first".into(), Restore, Starting)]);
@@ -1089,6 +1091,7 @@ pub(crate) async fn queue_saved_restore(fixture: &Fixture, id: &SpaceId, mode: &
     let paths = &fixture.agents.paths;
     let saved = crate::execution::recovery::save_record(paths, id, &execution, &agent, None, None);
     saved.unwrap();
+    fixture.agents.record_saved(id).await;
     let env = BTreeMap::from([("HERDR_ENV".into(), "1".into())]);
     (fixture.agents)
         .queue_stopped_restore(&*fixture.daemon, &SpaceSelector::id(id), &execution, env)

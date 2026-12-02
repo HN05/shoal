@@ -2,7 +2,7 @@
 //! clients find. The daemon never reads them.
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
-use crate::execution::recovery::LastSessionExt;
+use crate::execution::recovery::{LastSessionExt, Saved, SavedExt as _, SavedFile, SavedKind};
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };
@@ -16,7 +16,6 @@ use crate::{
     agent::Agent,
     execution::recovery::{self, LastSession},
     model::Space,
-    paths::Paths,
     sessions::Origin,
     state::ExecutionState,
 };
@@ -74,35 +73,17 @@ impl Spaces {
         let stored = (self.store)
             .read(move |tx| stored_agents(tx, &*records, &space))
             .await?;
-        self.agent_from(id, stored)
+        Ok(stored.agent())
     }
 
-    /// A space whose saved agent cannot be read is listed without it, so the
-    /// failure costs only that space.
-    pub fn with_agents(&self, recorded: Vec<(Space, StoredAgents)>) -> Vec<Space> {
-        (recorded.into_iter())
-            .map(|(space, stored)| self.with_agent(space, stored))
-            .collect()
-    }
-
-    /// With the agent its records name, or without one whose saved agent
-    /// cannot be read.
-    pub(crate) fn with_agent(&self, mut space: Space, stored: StoredAgents) -> Space {
-        space.agent = self.agent_from(&space.id, stored).unwrap_or_else(|error| {
-            crate::log!("saved agent of space {} unreadable: {error:#}", space.id);
-            None
-        });
-        space
-    }
-
-    /// [`Self::agent_of`] from what the store records. Only a space whose
-    /// execution runs no agent reads what it saved.
-    pub fn agent_from(&self, id: &SpaceId, stored: StoredAgents) -> Result<Option<Agent>> {
-        let agent = match stored.running {
-            Some(running) => Some(running),
-            None => saved_agent(&self.paths, id)?.or(stored.queued),
-        };
-        Ok(agent.map(|agent| agent.normalized()))
+    /// What the space saved: the agents the store records, as their files
+    /// keep them, and its stopped commands.
+    pub async fn saved(&self, id: &SpaceId) -> Result<Saved> {
+        let (space, records) = (id.to_owned(), self.records.clone());
+        let listed = (self.store)
+            .read(move |db| records.saved().of_space(db, &space))
+            .await?;
+        Saved::listed(&self.paths, id, &listed)
     }
 
     /// Each once, those running now first: the session each agent execution
@@ -110,8 +91,9 @@ impl Spaces {
     /// each with the session a handoff made it continue from.
     pub async fn reported_sessions(&self, id: &SpaceId) -> Result<Vec<ReportedSession>> {
         let mut sessions = self.execution_sessions(id).await?;
-        sessions.extend(stopped_sessions(&self.paths, id)?);
-        sessions.extend(last_sessions(&self.paths, id)?);
+        let saved = self.saved(id).await?;
+        sessions.extend(stopped_sessions(&saved)?);
+        sessions.extend(last_sessions(&saved));
         let space = id.to_owned();
         let mut handed_over = (self.store)
             .read(move |db| crate::store::agent_handoffs::continued_from(db, &space))
@@ -146,27 +128,59 @@ impl Spaces {
     }
 }
 
-/// The one its execution runs and the one its queued launch starts.
+/// The one its execution runs, the one it saved last and the one its queued
+/// launch starts.
 pub struct StoredAgents {
     running: Option<Agent>,
+    saved: Option<Agent>,
     queued: Option<Agent>,
+}
+
+impl StoredAgents {
+    /// [`Spaces::agent_of`] from what the store records.
+    pub fn agent(self) -> Option<Agent> {
+        let agent = (self.running).or(self.saved).or(self.queued);
+        agent.map(|agent| agent.normalized())
+    }
 }
 
 pub fn stored_agents(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
     Ok(StoredAgents {
         running: crate::executions::newest_agent(db, id)?,
+        saved: newest_saved_agent(&records.saved().of_space(db, id)?),
         queued: records.queue().queued_agent(db, id)?,
     })
 }
 
-fn saved_agent(paths: &Paths, space_id: &SpaceId) -> Result<Option<Agent>> {
-    Ok(newest_saved(paths, space_id)?.map(|saved| saved.agent))
+/// The agent of the newest stopped agent `listed` names, else of its newest
+/// last session; none when that one's file cannot be read.
+fn newest_saved_agent(listed: &[SavedFile]) -> Option<Agent> {
+    let newest = |kind| {
+        (listed.iter())
+            .filter(|file| file.kind == kind)
+            .max_by_key(|file| file.stopped_at)
+    };
+    let newest = newest(SavedKind::Stopped).or_else(|| newest(SavedKind::LastSession));
+    newest.and_then(|file| file.agent.clone())
+}
+
+/// With the agent its records name.
+pub fn with_agents(recorded: Vec<(Space, StoredAgents)>) -> Vec<Space> {
+    (recorded.into_iter())
+        .map(|(space, stored)| with_agent(space, stored))
+        .collect()
+}
+
+/// With the agent its records name.
+pub(crate) fn with_agent(mut space: Space, stored: StoredAgents) -> Space {
+    space.agent = stored.agent();
+    space
 }
 
 /// With its session, the execution it ran as and where it ran: the newest
-/// stopped agent, else the newest last session.
-pub fn newest_saved(paths: &Paths, space_id: &SpaceId) -> Result<Option<Leaving>> {
-    let stopped = recovery::stopped_agents(paths, space_id)?;
+/// stopped agent `saved` lists, else its newest last session.
+pub fn newest_saved(saved: &Saved) -> Result<Option<Leaving>> {
+    let stopped = recovery::stopped_agents(saved)?;
     let newest = (stopped.into_iter()).max_by_key(|stopped| stopped.stopped_at);
     if let Some(stopped) = newest {
         return Ok(Some(Leaving {
@@ -176,7 +190,7 @@ pub fn newest_saved(paths: &Paths, space_id: &SpaceId) -> Result<Option<Leaving>
             origin: stopped.record.origin,
         }));
     }
-    let last = LastSession::all(paths, space_id)?;
+    let last = LastSession::all(saved);
     let newest = (last.into_iter()).max_by_key(|last| last.stop.as_ref().and_then(|stop| stop.at));
     Ok(newest.map(|last| Leaving {
         agent: last.agent,
@@ -186,8 +200,8 @@ pub fn newest_saved(paths: &Paths, space_id: &SpaceId) -> Result<Option<Leaving>
     }))
 }
 
-fn stopped_sessions(paths: &Paths, space_id: &SpaceId) -> Result<Vec<ReportedSession>> {
-    Ok(recovery::stopped_agents(paths, space_id)?
+fn stopped_sessions(saved: &Saved) -> Result<Vec<ReportedSession>> {
+    Ok(recovery::stopped_agents(saved)?
         .into_iter()
         .filter_map(|stopped| {
             Some(ReportedSession {
@@ -202,8 +216,8 @@ fn stopped_sessions(paths: &Paths, space_id: &SpaceId) -> Result<Vec<ReportedSes
 }
 
 /// The agents that exited are the space's last sessions.
-fn last_sessions(paths: &Paths, space_id: &SpaceId) -> Result<Vec<ReportedSession>> {
-    Ok(LastSession::all(paths, space_id)?
+fn last_sessions(saved: &Saved) -> Vec<ReportedSession> {
+    LastSession::all(saved)
         .into_iter()
         .filter_map(|last| {
             Some(ReportedSession {
@@ -214,9 +228,12 @@ fn last_sessions(paths: &Paths, space_id: &SpaceId) -> Result<Vec<ReportedSessio
                 continued_from: None,
             })
         })
-        .collect())
+        .collect()
 }
 
 fn runs_agent(execution: &crate::model::Execution) -> bool {
     execution.state == ExecutionState::Running && execution.child.is_some()
 }
+
+#[cfg(test)]
+mod tests;

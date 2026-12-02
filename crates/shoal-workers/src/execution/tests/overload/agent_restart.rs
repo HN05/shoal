@@ -75,7 +75,7 @@ async fn a_restart_in_place_that_cannot_start_the_agent_leaves_it_for_shoal_resu
     bounded(launched).await.unwrap().unwrap();
     assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
     let mut saved =
-        shoal_core::execution::recovery::Saved::load(&manager.paths, &workspace.id).unwrap();
+        shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap();
     saved.retain_unattended();
     assert_eq!(saved.agents.len(), 1, "{saved:?}");
     serving.abort();
