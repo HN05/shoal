@@ -200,6 +200,11 @@ queue before it releases daemon ownership.
 The connection keeps foreign keys on and a five-second busy timeout. A panic or
 an unfinished transaction discards the connection before the next operation.
 
+The store keeps incremental auto-vacuum, so the file shrinks once history
+goes. A new database takes it before its first table, and an older one with
+one `VACUUM` as it migrates. After each cleanup sweep, which deletes what has
+expired, the store gives the freed pages back with `PRAGMA incremental_vacuum`.
+
 ### Spaces
 
 Every space has one row in `spaces`. A space has a worktree exactly when it

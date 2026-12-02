@@ -126,6 +126,19 @@ impl Store {
         })
     }
 
+    /// Give the pages that deletions freed back to the file system, as the
+    /// store's incremental auto-vacuum keeps them for.
+    #[track_caller]
+    pub fn release_free_pages(&self) -> impl Future<Output = Result<()>> + Send + '_ {
+        self.write(|tx| {
+            // The pragma frees one page each step.
+            let mut freeing = tx.prepare("PRAGMA incremental_vacuum")?;
+            let mut steps = freeing.query([])?;
+            while steps.next()?.is_some() {}
+            Ok(())
+        })
+    }
+
     /// Run `operation` on the worker, counting its wait there and its run
     /// as steps of the unit of work this task does, named by `caller`.
     async fn timed<T: Send + 'static>(

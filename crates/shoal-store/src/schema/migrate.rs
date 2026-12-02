@@ -15,9 +15,20 @@ pub(crate) fn migrate(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
 }
 
 /// [`migrate`] with the functions the triggers call registered already,
-/// which tests replace.
+/// which tests replace. The store then keeps the pages its deletions free
+/// for giving back.
 pub(crate) fn migrate_registered(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
+    migrate_schemas(db, schemas)?;
+    vacuum_incrementally(db)
+}
+
+/// Bring `db` to every schema of `schemas`: a new database takes their
+/// generated schemas, and another their migrations.
+fn migrate_schemas(db: &mut Connection, schemas: &[&Schema]) -> Result<()> {
     if is_new(db)? {
+        // A new database takes this before its first table; another takes
+        // it with the `VACUUM` of `vacuum_incrementally`.
+        db.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
         return create_current(db, schemas);
     }
     let recorded = migratable(db, schemas)?;
@@ -26,6 +37,20 @@ pub(crate) fn migrate_registered(db: &mut Connection, schemas: &[&Schema]) -> Re
         migrate_between(db, schema, version, schema.version)?;
     }
     Ok(())
+}
+
+/// Have `db` keep the pages its deletions free for `PRAGMA
+/// incremental_vacuum` to give back, rewriting it once with `VACUUM` when
+/// it does not yet.
+fn vacuum_incrementally(db: &Connection) -> Result<()> {
+    const INCREMENTAL: i64 = 2;
+    let mode: i64 = db.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
+    if mode == INCREMENTAL {
+        return Ok(());
+    }
+    db.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
+    db.execute_batch("VACUUM")
+        .context("vacuum the state database")
 }
 
 /// Apply the migrations of `schema` in `db` up to the version `target`, the

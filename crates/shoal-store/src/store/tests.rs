@@ -161,3 +161,31 @@ async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
         .unwrap();
     assert_eq!(store.read(repositories).await.unwrap(), ["committed"]);
 }
+
+#[tokio::test]
+async fn freeing_pages_gives_the_space_of_deleted_rows_back() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path().join("state.db"), &[])
+        .await
+        .unwrap();
+    let free = || {
+        store.read(|db| Ok(db.query_row("PRAGMA freelist_count", [], |row| row.get::<_, i64>(0))?))
+    };
+    store
+        .write(|tx| {
+            tx.execute_batch(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100)
+                    INSERT INTO log(at,class,compressed,body)
+                    SELECT 1,'journal',0,randomblob(4000) FROM n;
+                DELETE FROM log;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(free().await.unwrap() > 0);
+
+    store.release_free_pages().await.unwrap();
+
+    assert_eq!(free().await.unwrap(), 0);
+}

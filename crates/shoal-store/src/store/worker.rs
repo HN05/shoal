@@ -171,7 +171,11 @@ fn connect(path: &Path, syncs: Syncs) -> Result<Connection> {
     db.busy_timeout(Duration::from_secs(5))?;
     db.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
     crate::journal::register(&db)?;
-    db.execute_batch("PRAGMA foreign_keys=ON;")?;
+    // A new database takes incremental auto-vacuum before its first table.
+    db.execute_batch(
+        "PRAGMA foreign_keys=ON;
+        PRAGMA auto_vacuum=INCREMENTAL;",
+    )?;
     if let Syncs::Skipped = syncs {
         db.pragma_update(None, "synchronous", "OFF")?;
     }

@@ -41,6 +41,20 @@ fn everything(db: &Connection) -> Result<(Contents, i64)> {
     Ok((contents(db, |_| true)?, version))
 }
 
+/// How `db` keeps the pages its deletions free: 2 is incremental.
+fn auto_vacuum(db: &Connection) -> Result<i64> {
+    Ok(db.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?)
+}
+
+#[test]
+fn migrated_and_new_databases_keep_freed_pages_for_incremental_vacuum() -> Result<()> {
+    let older = at_floor()?;
+    assert_eq!(auto_vacuum(&older)?, 0);
+    assert_eq!(auto_vacuum(&migrated()?)?, 2);
+    assert_eq!(auto_vacuum(&crate::test_support::migrated()?)?, 2);
+    Ok(())
+}
+
 #[test]
 fn a_database_older_than_the_floor_is_refused_without_changes() -> Result<()> {
     let mut older = at_floor()?;

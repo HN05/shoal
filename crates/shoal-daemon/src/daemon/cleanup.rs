@@ -82,6 +82,7 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
     );
     step("release copies", manager.sweep_releases().await);
     step("leftovers", spaces.find_leftovers(manager).await);
+    step("free pages", manager.store.release_free_pages().await);
     step("grace periods", spaces.end_unclaimed_grace().await);
     failed.into_result()
 }
