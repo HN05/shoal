@@ -1,5 +1,7 @@
 //! The background poll of spaces' linked items, which queues what changed
 //! on each space's watch cursor.
+mod seen;
+
 use shoal_store::records::Json;
 use shoal_store::{Write, spaces};
 use std::sync::Arc;
@@ -28,12 +30,8 @@ use super::{
     reads::Lookup,
     starts::PollStart,
 };
-use crate::{
-    Links,
-    daemon::Daemon,
-    follow_ups::{FollowUp, FollowUps},
-    space::LinkSpace,
-};
+use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
+use seen::{PolledSpace, Seen};
 
 /// How many spaces the background poll reads at once: a slow forge must not
 /// hold back every other space's poll.
@@ -203,7 +201,18 @@ fn record_baseline(
         };
         record_baseline_item(tx, id, observed, merges, &mut seen)?;
     }
-    seen.follow_ups(tx, id)
+    Ok(seen.follow_ups(&polled_space(tx, id)?))
+}
+
+/// What the space `id` records of itself that its follow-ups depend on.
+fn polled_space(db: &Connection, id: &SpaceId) -> Result<PolledSpace> {
+    let repository = (spaces::facts(db, id)?).and_then(|facts| facts.repository);
+    let workspace = spaces::find_workspace(db, id)?;
+    Ok(PolledSpace {
+        id: id.clone(),
+        repository,
+        branch: workspace.is_some_and(|workspace| workspace.branch().is_some()),
+    })
 }
 
 /// The kind of the polled item at `url`, among the `linked` items the space
@@ -293,46 +302,6 @@ fn owned_conflict(
 /// a space without one has no setup to wait for.
 fn is_ready(space: &Space) -> bool {
     (space.worktree()).is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
-}
-
-/// What a background poll saw change that Shoal acts on.
-#[derive(Default)]
-struct Seen {
-    merged: bool,
-    /// A PR moved into or out of draft.
-    changed_draft: bool,
-    lost_assignee: bool,
-    /// The PR heads the space owns that the poll newly saw conflict with
-    /// their base.
-    conflicts: Vec<Conflict>,
-}
-
-impl Seen {
-    /// What the space `id` does about what the poll saw: sync its
-    /// repository once one of its items merged, publish its progress once
-    /// a PR moved into or out of draft, settle the agent account on its
-    /// issues again once one lost an assignee, since another Shoal acting
-    /// as the same account may have taken it off one an agent here works,
-    /// and cancel the CI of the PR heads of its branch that newly conflict.
-    fn follow_ups(self, db: &Connection, id: &SpaceId) -> Result<FollowUps> {
-        let mut follow_ups = FollowUps::default();
-        let repository = (spaces::facts(db, id)?).and_then(|facts| facts.repository);
-        if let Some(repository) = repository.filter(|_| self.merged) {
-            follow_ups = follow_ups.then(FollowUp::SyncRepository(repository));
-        }
-        if self.changed_draft {
-            follow_ups = follow_ups.then(FollowUp::PublishProgress(id.clone()));
-        }
-        if self.lost_assignee {
-            follow_ups = follow_ups.then(FollowUp::SettleAgents(id.clone()));
-        }
-        let workspace = spaces::find_workspace(db, id)?;
-        if !self.conflicts.is_empty() && workspace.is_some_and(|w| w.branch().is_some()) {
-            let cancel = FollowUp::CancelConflictingRuns(id.clone(), self.conflicts);
-            follow_ups = follow_ups.then(cancel);
-        }
-        Ok(follow_ups)
-    }
 }
 
 /// Store `snapshot` as the background poll's observation of the item at

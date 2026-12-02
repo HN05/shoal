@@ -5,7 +5,7 @@ use shoal_protocol::model::Relation;
 use shoal_store::test_support::seeds;
 
 use super::*;
-use crate::stand_in::service;
+use crate::{follow_ups::FollowUp, stand_in::service};
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 
