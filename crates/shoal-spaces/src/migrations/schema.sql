@@ -29,15 +29,6 @@ CREATE TABLE merges (
 , method TEXT NOT NULL DEFAULT 'merge'
     CHECK(method IN ('merge','rebase','squash')));
 
-CREATE TABLE space_holds (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    reason TEXT,
-    created_at INTEGER NOT NULL,
-    placed_by TEXT NOT NULL CHECK(placed_by IN ('user','agent')),
-    PRIMARY KEY(space_id,name)
-);
-
 CREATE TABLE removal_directories (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     identity TEXT NOT NULL
@@ -142,6 +133,14 @@ CREATE TABLE blocker_dependency_writes (
     issue TEXT NOT NULL,
     blocker TEXT NOT NULL,
     PRIMARY KEY(issue, blocker)
+);
+
+CREATE TABLE "space_holds" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    placed_by TEXT NOT NULL CHECK(placed_by IN ('user','agent')),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id,name)
 );
 
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);

@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "created_at"
+  ],
+  "title": "StoredHold",
+  "type": "object"
+}

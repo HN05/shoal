@@ -5,7 +5,7 @@ use crate::approvals::ApprovalRequestExt;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
 use anyhow::{Result, anyhow, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
@@ -26,6 +26,8 @@ use crate::{
 };
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_protocol::space_names::SpaceSelector;
+
+mod records;
 
 impl Spaces {
     /// Repeating a held name keeps the hold as it was placed.
@@ -246,11 +248,7 @@ impl Authority {
         if let Authority::Caller = self {
             return Ok(());
         }
-        let held = store::exists(
-            tx,
-            "SELECT 1 FROM space_holds WHERE space_id=?1 AND name=?2",
-            params![id, name],
-        )?;
+        let held = records::placed_by(tx, id, name)?.is_some();
         let approved = approvals::current(tx, id, &Target::Hold(name.to_owned()), name)?
             .is_some_and(|request| request.status == approvals::DecisionStatus::Approved);
         ensure!(
@@ -272,33 +270,19 @@ fn place(
     authority: Authority,
 ) -> Result<SpaceHold> {
     authority.ensure(tx, id, name)?;
-    insert(tx, id, name, reason, placed_by)?;
-    let hold = tx.query_row(
-        &format!("{COLUMNS} WHERE space_id=?1 AND name=?2"),
-        params![id, name],
-        row,
-    )?;
-    Ok(hold)
+    records::insert(tx, id, name, reason, placed_by)?;
+    records::hold(tx, id, name)?.ok_or_else(|| anyhow!("hold {name} was not placed"))
 }
 
 /// An agent releases only the holds agents placed. Releasing ends the
 /// hold's approval, so holding it again needs another.
 fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) -> Result<()> {
-    let placed_by: Option<HoldPlacer> = tx
-        .query_row(
-            "SELECT placed_by FROM space_holds WHERE space_id=?1 AND name=?2",
-            params![id, name],
-            |row| row.get(0),
-        )
-        .optional()?;
+    let placed_by = records::placed_by(tx, id, name)?;
     ensure!(
         released_by == HoldPlacer::User || placed_by != Some(HoldPlacer::User),
         "hold {name} is the user's; scoped processes release only the holds agents placed"
     );
-    tx.execute(
-        "DELETE FROM space_holds WHERE space_id=?1 AND name=?2",
-        params![id, name],
-    )?;
+    records::delete(tx, id, name)?;
     approvals::release(tx, id, &Target::Hold(name.to_owned()), name)?;
     Ok(())
 }
@@ -315,42 +299,12 @@ pub fn place_approved(
     };
     removing.require_taking_work(tx, &request.space_id)?;
     let reason = Some(request.reason.as_str()).filter(|reason| !reason.is_empty());
-    insert(tx, &request.space_id, name, reason, HoldPlacer::Agent)
+    records::insert(tx, &request.space_id, name, reason, HoldPlacer::Agent)
 }
-
-fn insert(
-    db: &Write<'_>,
-    id: &SpaceId,
-    name: &str,
-    reason: Option<&str>,
-    placed_by: HoldPlacer,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO space_holds(space_id,name,reason,created_at,placed_by) VALUES (?1,?2,?3,?4,?5)
-         ON CONFLICT(space_id,name) DO NOTHING",
-        params![id, name, reason, crate::time::UnixTime::now(), placed_by],
-    )?;
-    Ok(())
-}
-
-const COLUMNS: &str = "SELECT space_id,name,reason,created_at,placed_by FROM space_holds";
 
 /// By name.
 pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceHold>> {
-    Ok(db
-        .prepare_cached(&format!("{COLUMNS} WHERE space_id=?1 ORDER BY name"))?
-        .query_map([id], row)?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SpaceHold> {
-    Ok(SpaceHold {
-        space_id: row.get(0)?,
-        name: row.get(1)?,
-        reason: row.get(2)?,
-        created_at: row.get(3)?,
-        placed_by: row.get(4)?,
-    })
+    records::list(db, id)
 }
 
 #[cfg(test)]
