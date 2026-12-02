@@ -1,10 +1,10 @@
 use crate::daemon::scope::Caller;
 use std::time::Duration;
 
+use shoal_agents::queue::store::seeds;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::routing::{Forwarded, Vouched, VouchedSpace};
 use shoal_schedule::priority::Priority;
-use shoal_store::test_support::seeds;
 
 use crate::protocol::{Body, Response};
 use crate::state::{QueueKind, QueueState};

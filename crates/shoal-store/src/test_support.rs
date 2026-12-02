@@ -8,7 +8,6 @@ use crate::{Schema, Schemas, Store, Write};
 
 pub mod lifecycles;
 pub mod queries;
-pub mod queue;
 pub mod records;
 pub mod rows;
 pub mod schemas;

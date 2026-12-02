@@ -7,22 +7,18 @@ use anyhow::{Result, bail};
 use rusqlite::{Connection, params};
 use shoal_ids::{
     execution_ids::ExecutionId,
-    queue_entry_ids::QueueEntryId,
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::{
     events::EventDetails,
     item_numbers::ItemNumber,
-    model::{Checkout, Execution, Head, QueuedJob, Repository, Space, Workspace},
-    state::{ExecutionState, QueueKind, QueueState},
+    model::{Checkout, Execution, Head, Repository, Space, Workspace},
+    state::ExecutionState,
     test_support,
-    time::UnixTime,
 };
 
 use crate::executions::{ExecutionRecord, StoredExecution};
-use crate::jobs::JobColumns;
-use crate::queue_entries::StoredEntry;
 use crate::records::Json;
 use crate::{made_for_column, narrowing_column};
 
@@ -225,75 +221,6 @@ pub fn bare_execution(
     let mut recorded = test_support::execution(id, space.as_str());
     recorded.state = state;
     execution(db, &recorded)
-}
-
-/// An entry of the agent queue a test records.
-pub struct QueueEntry {
-    pub id: QueueEntryId,
-    pub kind: QueueKind,
-    pub state: QueueState,
-    pub repository: Option<RepositoryId>,
-    pub space: Option<SpaceId>,
-    /// The execution a restore brings back.
-    pub execution: Option<ExecutionId>,
-    pub name: String,
-    pub job: Option<QueuedJob>,
-    /// Whether Shoal queued the restore on its own.
-    pub automatic: bool,
-    pub created_at: UnixTime,
-}
-
-impl QueueEntry {
-    /// The entry `id` of `kind` in `state`, named after its ID, of no
-    /// repository, space, execution or job, queued by the user at the
-    /// epoch.
-    pub fn new(id: &str, kind: QueueKind, state: QueueState) -> Self {
-        Self {
-            id: id.into(),
-            kind,
-            state,
-            repository: None,
-            space: None,
-            execution: None,
-            name: id.to_owned(),
-            job: None,
-            automatic: false,
-            created_at: UnixTime::EPOCH,
-        }
-    }
-}
-
-/// Record `entry`, whose launch plans nothing and whose launch or restore
-/// starts Claude Code, as a job's starts no agent.
-pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
-    let job = (entry.job.as_ref()).map(JobColumns::of);
-    let (agent, plan) = match entry.kind {
-        QueueKind::Launch => ("claude", Some(r#"{"launch":{}}"#)),
-        QueueKind::Restore => ("claude", None),
-        QueueKind::Job => ("", None),
-        QueueKind::Command | QueueKind::SeedBuild => bail!("the queue keeps these in memory"),
-    };
-    let record = StoredEntry::new(entry.name.as_str().into(), agent.into(), entry.created_at);
-    db.execute(
-        "INSERT INTO agent_queue(id,kind,state,repository_id,space_id,execution_id,job,
-            handle,automatic,plan,env,record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-        params![
-            entry.id,
-            entry.kind,
-            entry.state,
-            entry.repository,
-            entry.space,
-            entry.execution,
-            job.as_ref().map(|job| &job.job),
-            job.as_ref().map(|job| &job.handle),
-            entry.automatic,
-            plan,
-            plan.map(|_| "{}"),
-            record.json(),
-        ],
-    )?;
-    Ok(())
 }
 
 /// Record the space `child` below `parent`.

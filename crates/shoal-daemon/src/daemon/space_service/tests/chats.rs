@@ -19,9 +19,9 @@ use crate::{
     },
     model::{RefWorktree, SpaceKind, SpaceRef},
 };
+use shoal_agents::queue::store::seeds;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
-use shoal_store::test_support::seeds;
 
 /// Chat creations and renames, and workspace parent changes, in journal
 /// order.
@@ -545,7 +545,7 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
         .store
         .write(|db| {
             let executions = shoal_store::all_executions(db)?.len();
-            Ok(executions + shoal_store::test_support::queue::entry_count(db)?)
+            Ok(executions + seeds::entry_count(db)?)
         })
         .await
         .unwrap();

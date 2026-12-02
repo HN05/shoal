@@ -17,10 +17,10 @@ use crate::{
     state::{QueueKind, QueueState},
     time::UnixTime,
 };
+use shoal_agents::queue::store::seeds;
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::{resources::ResourceRequest, space_names::SpaceSelector};
-use shoal_store::test_support::seeds;
 
 /// A ready workspace in a daemon whose global config is `config`.
 pub(super) struct Fixture {

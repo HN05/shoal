@@ -1,16 +1,16 @@
-use shoal_store::test_support::{migrated_with, queue, seeds};
+use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
 
 /// Record a launch `id` in `state`, whose start carries an environment.
 fn launch(db: &Write<'_>, id: &str, state: QueueState) {
-    let entry = seeds::QueueEntry::new(id, QueueKind::Launch, state);
-    seeds::queue_entry(db, &entry).unwrap();
+    let entry = crate::queue::store::seeds::QueueEntry::new(id, QueueKind::Launch, state);
+    crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
 }
 
 /// What marking `id` starting left of its row: when it was seen, and its base.
 fn marks(db: &Write<'_>, id: &str) -> (Option<UnixTime>, Option<String>) {
-    queue::entry(db, id, |row| {
+    crate::queue::store::seeds::entry(db, id, |row| {
         let record = crate::queue::store::record::of(row)?;
         Ok((record.seen_at, record.base_branch))
     })
@@ -51,17 +51,17 @@ fn a_launch_that_left_the_queue_gives_no_start() {
 fn launch_in_moving_chat(db: &Write<'_>) -> SpaceId {
     let chat = shoal_protocol::test_support::chat("talk", None, "talk", "/root".as_ref());
     seeds::chat(db, &chat).unwrap();
-    let entry = seeds::QueueEntry {
+    let entry = crate::queue::store::seeds::QueueEntry {
         space: Some(chat.id.clone()),
-        ..seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
+        ..crate::queue::store::seeds::QueueEntry::new("a", QueueKind::Launch, QueueState::Queued)
     };
-    seeds::queue_entry(db, &entry).unwrap();
+    crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
     seeds::moving(db, &chat.id).unwrap();
     chat.id
 }
 
 fn state(db: &Write<'_>, id: &str) -> QueueState {
-    queue::entry(db, id, |row| row.get("state")).unwrap()
+    crate::queue::store::seeds::entry(db, id, |row| row.get("state")).unwrap()
 }
 
 #[test]

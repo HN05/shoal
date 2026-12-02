@@ -9,8 +9,8 @@ use crate::daemon::{
 };
 use crate::model::{QueueRequest, Repository, Workspace};
 use crate::state::{QueueKind, QueueState};
+use shoal_agents::queue::store::seeds;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
-use shoal_store::test_support::seeds;
 
 fn caller(space: &SpaceId) -> Caller {
     Caller {

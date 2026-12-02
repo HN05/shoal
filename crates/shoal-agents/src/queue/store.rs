@@ -12,6 +12,8 @@ use shoal_store::transitions::Transition;
 
 mod plans;
 pub mod record;
+#[cfg(any(test, feature = "test-support"))]
+pub mod seeds;
 
 use plans::PlannedColumns;
 pub use plans::{LaunchEnv, read_source};

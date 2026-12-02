@@ -12,11 +12,11 @@ use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::state::{QueueKind, QueueState, WorkspaceState};
 use crate::time::UnixTime;
 use crate::{fsutil, git};
+use shoal_agents::queue::store::seeds;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_repositories::spotlight::Layout;
-use shoal_store::test_support::seeds;
 use std::fs;
 use std::sync::Arc;
 

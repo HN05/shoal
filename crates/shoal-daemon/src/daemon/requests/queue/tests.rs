@@ -1,6 +1,7 @@
 use crate::daemon::scope::Caller;
 use std::sync::{Arc, Mutex};
 
+use shoal_agents::queue::store::seeds;
 use shoal_hub::test_support::{Linked, join_stand_in};
 use shoal_protocol::hub::{
     Member,
@@ -8,7 +9,6 @@ use shoal_protocol::hub::{
     link::{Call, Reply},
     routing::Answered,
 };
-use shoal_store::test_support::seeds;
 
 use crate::{
     daemon::{
