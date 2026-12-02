@@ -157,6 +157,7 @@ impl TurnRecords for SpaceRecords {
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
             restart: restarts::record::current(db, id)?,
             restarting: restarts::record::find(db, id)?.is_some_and(|recorded| recorded.begun),
+            untracked: turn_state::untracked(db, id)?,
         })
     }
 }

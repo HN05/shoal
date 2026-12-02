@@ -40,6 +40,7 @@ fn agent_records(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result
         executions: records.executions().agent_states(db, id)?,
         turn: agent.state.map(|status| status.state),
         restarting: agent.restarting,
+        untracked: agent.untracked,
         queued: records.queue().pending_start(db, id)?,
         asleep: agent.asleep,
         recovery: saved.contains(&SavedKind::Stopped),

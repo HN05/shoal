@@ -24,6 +24,7 @@ impl TurnRecords for Recorded {
             asleep: None,
             restart: None,
             restarting: false,
+            untracked: false,
         })
     }
 }

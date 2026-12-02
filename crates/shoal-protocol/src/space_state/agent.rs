@@ -53,7 +53,15 @@ impl AgentStage {
         if records.restarting {
             return Self::Restarting;
         }
-        if !records.executions.is_empty() {
+        // An admitted restore starts the agent again, even while the asleep
+        // record and the wrapper that waited for it remain.
+        if let Some(queued) = records
+            .queued
+            .filter(|queued| queued.state == QueueState::Starting)
+        {
+            return Self::Starting { start: queued.kind };
+        }
+        if !records.executions.is_empty() || records.untracked {
             return Self::running(records);
         }
         if let Some(asleep) = &records.asleep {
@@ -73,10 +81,10 @@ impl AgentStage {
         }
     }
 
-    /// An agent with an execution: unknown while none has reattached since
-    /// the daemon restarted.
+    /// An agent with an execution, or one Shoal did not launch: unknown while
+    /// no execution has reattached since the daemon restarted.
     fn running(records: &AgentRecords) -> Self {
-        match records.executions.contains(&ExecutionState::Running) {
+        match records.untracked || records.executions.contains(&ExecutionState::Running) {
             true => Self::Running { turn: records.turn },
             false => Self::Unknown,
         }

@@ -1330,6 +1330,8 @@ pub struct AgentRecord {
     pub restart: Option<AgentRestart>,
     /// Whether a restart the daemon began replaces its agent.
     pub restarting: bool,
+    /// Whether an agent Shoal did not launch reports its turn there.
+    pub untracked: bool,
 }
 
 /// The agent a request comes from, and the space it runs in.

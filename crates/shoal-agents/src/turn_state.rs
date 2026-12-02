@@ -44,6 +44,15 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
     Ok(store::recorded(db, id)?.map(|recorded| status(&recorded)))
 }
 
+/// Whether an agent Shoal did not launch reports its turn in the space `id`.
+pub fn untracked(db: &Connection, id: &SpaceId) -> Result<bool> {
+    shoal_store::exists(
+        db,
+        "SELECT 1 FROM space_agent_state WHERE space_id=?1 AND execution_id IS NULL",
+        [id],
+    )
+}
+
 /// The last reported state while an agent can still be in it: one reported
 /// from outside a tracked execution, or from one that runs. An `unknown`
 /// execution may have died with its wrapper or may reattach after a daemon

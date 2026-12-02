@@ -26,7 +26,7 @@ pub enum Claim {
     MergeRuns,
     /// An agent launch in it waits in the queue or starts.
     QueuedAgent,
-    /// Its agent runs, restarts or has yet to reattach.
+    /// An execution of its agent runs or has yet to reattach.
     AgentRunning,
     /// A stopped agent's record, its own or a chat's in its worktree,
     /// waits to restore.
@@ -70,7 +70,7 @@ impl Claim {
             (claims.converting).then_some(Self::Converting),
             (claims.merge_runs).then_some(Self::MergeRuns),
             (claims.queued_launch).then_some(Self::QueuedAgent),
-            (agent.runs()).then_some(Self::AgentRunning),
+            (!snapshot.agent.executions.is_empty()).then_some(Self::AgentRunning),
             (snapshot.agent.recovery || claims.chat_recovery).then_some(Self::AgentSaved),
             ancestor,
             (claims.pr_watch).then_some(Self::PrWatch),

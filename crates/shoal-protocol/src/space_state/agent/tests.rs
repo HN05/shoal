@@ -119,3 +119,34 @@ fn a_saved_agent_without_a_start_is_stopped() {
     };
     assert_eq!(AgentStage::of(&last_session), AgentStage::Stopped);
 }
+
+#[test]
+fn an_agent_shoal_did_not_launch_runs_while_it_reports_its_turn() {
+    let records = AgentRecords {
+        turn: Some(AgentState::Idle),
+        untracked: true,
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&records),
+        AgentStage::Running {
+            turn: Some(AgentState::Idle)
+        }
+    );
+}
+
+#[test]
+fn an_admitted_restore_starts_while_its_sleep_and_waiting_wrapper_remain() {
+    let records = AgentRecords {
+        executions: vec![ExecutionState::Running],
+        asleep: Some(asleep()),
+        queued: queued(StartKind::Restore, QueueState::Starting),
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&records),
+        AgentStage::Starting {
+            start: StartKind::Restore
+        }
+    );
+}

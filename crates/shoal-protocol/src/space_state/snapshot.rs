@@ -53,6 +53,8 @@ pub struct AgentRecords {
     pub executions: Vec<ExecutionState>,
     /// The turn state its agent last reported.
     pub turn: Option<AgentState>,
+    /// Whether an agent Shoal did not launch reports its turn there.
+    pub untracked: bool,
     /// Whether a restart the daemon began replaces its agent.
     pub restarting: bool,
     /// Its agent's first entry in the agent queue, or its failed launch.
