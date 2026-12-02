@@ -371,8 +371,9 @@ fn failed_startup_recovery_never_serves() {
         shoal_store::test_support::open_database(root.path().join("state/state.db"))
             .unwrap()
             .execute_batch(&format!(
-                "INSERT INTO repositories(id,path,source,last_used,workspaces_dir)
-                    VALUES ('repo','/repo','/repo',1,'/shoal/repo');
+                "INSERT INTO repositories(id,path,record)
+                    VALUES ('repo','/repo','{{\"source\":\"/repo\",\"last_used\":1,
+                        \"workspaces_dir\":\"/shoal/repo\",\"shared_url\":null}}');
                 INSERT INTO spaces(id,repository_id,record)
                     VALUES ('workspace','repo','{{\"name\":\"worker\",\"created_at\":0}}');
                 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
