@@ -9,7 +9,7 @@ impl Approvals for Manager {
         Box::pin(self.coordination.notify_approval(self, request))
     }
 
-    fn ask_user_about<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()> {
-        Box::pin(self.coordination.ask_user_about(self, requests))
+    fn pass_on_released<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()> {
+        Box::pin(self.coordination.pass_on_released(self, requests))
     }
 }

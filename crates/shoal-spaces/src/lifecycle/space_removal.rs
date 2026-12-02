@@ -287,7 +287,7 @@ impl Spaces {
             .await?;
         daemon
             .coordination()
-            .ask_user_about(daemon.coordination_daemon(), &deleted.released)
+            .pass_on_released(daemon.coordination_daemon(), &deleted.released)
             .await;
         daemon
             .coordination()

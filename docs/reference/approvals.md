@@ -74,7 +74,7 @@ governs only where it holds that permission at `"direct"`.
 
 The request records the deciding space as its `decider`. You may still decide
 it yourself. When a chat's agent stops, or a deciding space is removed, the
-requests it had not decided come to you.
+requests it had not decided pass on to the next party above.
 
 ### List and decide
 

@@ -208,7 +208,8 @@ workspace does, since [Approvals](spaces.md#approvals) routes a request to
 the nearest party of either kind that may decide it.
 
 Once the chat's agent stops, or the chat is removed, the requests it has not
-decided go to the user, since no one attends them in the chat.
+decided pass on to the parties above it, since no one attends them in the
+chat.
 
 ## Chat in a workspace's worktree
 

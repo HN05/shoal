@@ -175,7 +175,8 @@ The chat runs while its agent runs. It stops when the agent exits or
 signal comes back on its own once the daemon runs again. It comes back where
 it ran, or in a background place.
 
-Once a chat's agent stops, the approval requests the chat decided come to you.
+Once a chat's agent stops, the approval requests the chat decided pass on to
+the next party above, as [Who decides](approvals.md#who-decides) says.
 
 A stopped chat keeps its links, files, alerts, threads, workspaces and
 `TMPDIR`. Its agent receives the alerts and the activity of its links once it

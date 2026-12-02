@@ -191,8 +191,9 @@ A parent whose `decide` permission is `direct` decides any request below as
 the user would. It still approves a request that a permission governs only
 where it holds that permission at `direct`.
 
-A chat whose agent stops hands the user the requests it had not decided, since
-it can decide no more. So does a deciding space that is removed.
+A chat whose agent stops passes the requests it had not decided on to the
+parties above, since it can decide no more. So does a deciding space that is
+removed. Space 0 holds such a request until it passes on.
 
 A space lists the requests it decides beside its own, whatever its kind, since
 it must find them to decide them.

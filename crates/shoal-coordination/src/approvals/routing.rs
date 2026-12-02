@@ -127,7 +127,7 @@ impl Walk {
         let (above, leaving) = match from {
             PassedFrom::Nobody => (None, None),
             PassedFrom::Decider(decider) => (Some(decider.clone()), None),
-            PassedFrom::Leaving(decider) => (None, Some(decider.clone())),
+            PassedFrom::Leaving { decider, .. } => (None, Some(decider.clone())),
         };
         Self {
             requester: request.space_id.clone(),
@@ -159,8 +159,9 @@ pub(super) enum PassedFrom<'a> {
     /// Its decider, which passes it up, past itself.
     Decider(&'a SpaceId),
     /// Its decider, which leaves the tree above the space that made it, so
-    /// the walk goes from that space up, past the decider.
-    Leaving(&'a SpaceId),
+    /// the walk goes from that space up, past the decider. `held` says
+    /// space 0 holds it meanwhile, as it does once its decider ended.
+    Leaving { decider: &'a SpaceId, held: bool },
 }
 
 impl<'a> PassedFrom<'a> {
@@ -169,7 +170,12 @@ impl<'a> PassedFrom<'a> {
     fn holder(self) -> Option<SpaceId> {
         match self {
             Self::Nobody => None,
-            Self::Decider(decider) | Self::Leaving(decider) => Some(decider.clone()),
+            Self::Decider(decider)
+            | Self::Leaving {
+                decider,
+                held: false,
+            } => Some(decider.clone()),
+            Self::Leaving { held: true, .. } => Some(SpaceId::root()),
         }
     }
 
@@ -177,7 +183,7 @@ impl<'a> PassedFrom<'a> {
     fn start(self, request: &'a ApprovalRequest) -> &'a SpaceId {
         match self {
             Self::Decider(decider) => decider,
-            Self::Nobody | Self::Leaving(_) => &request.space_id,
+            Self::Nobody | Self::Leaving { .. } => &request.space_id,
         }
     }
 }
@@ -619,7 +625,10 @@ impl Coordination {
                 continue;
             };
             let _claim = self.claim_announcement(&request.key).await?;
-            let from = PassedFrom::Leaving(decider);
+            let from = PassedFrom::Leaving {
+                decider,
+                held: false,
+            };
             let routed = self.route_among(daemon, &request, from, false).await?;
             self.announce_approval(daemon, &routed).await;
         }

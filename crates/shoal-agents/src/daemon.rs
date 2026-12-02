@@ -455,8 +455,9 @@ pub trait Approvals: Send + Sync {
     /// Announce `request` to whoever decides it.
     fn notify_approval<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
 
-    /// Ask the user about `requests`, which no space decides any longer.
-    fn ask_user_about<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()>;
+    /// Pass `requests`, which space 0 holds since their decider ended, on
+    /// to the parties above that may decide them.
+    fn pass_on_released<'a>(&'a self, requests: &'a [ApprovalRequest]) -> BoxFuture<'a, ()>;
 }
 
 /// The spaces and queue entries a caller's scope reaches.

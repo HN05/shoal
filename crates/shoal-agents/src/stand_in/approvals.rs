@@ -7,7 +7,7 @@ use super::Recorded;
 use crate::daemon::Approvals;
 
 impl Approvals for Recorded {
-    fn ask_user_about<'a>(&'a self, _: &'a [ApprovalRequest]) -> BoxFuture<'a, ()> {
+    fn pass_on_released<'a>(&'a self, _: &'a [ApprovalRequest]) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
 

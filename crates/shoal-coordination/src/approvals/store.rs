@@ -65,15 +65,19 @@ pub fn waits_for_decision(db: &Connection, id: &SpaceId) -> Result<bool> {
     Ok(list(db, Some(id))?.iter().any(waiting))
 }
 
-/// Give the pending requests the space `id` decides back to the user, as
-/// it ends, is saved or is removed, in the caller's transaction; the
-/// requests given back.
+/// Give the pending requests the space `id` decides to space 0, which
+/// holds them until they pass on, as it ends, is saved or is removed, in
+/// the caller's transaction; the requests as they were, which name it as
+/// their decider.
 pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Vec<ApprovalRequest>> {
     let mut released = list_decided(tx, id)?;
     released.retain(|request| request.status == DecisionStatus::Pending);
-    for request in &mut released {
-        request.decider = None;
-        row::write(tx, request)?;
+    for request in &released {
+        let held = ApprovalRequest {
+            decider: None,
+            ..request.clone()
+        };
+        row::write(tx, &held)?;
     }
     Ok(released)
 }

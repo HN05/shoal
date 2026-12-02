@@ -5,7 +5,9 @@ use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 
-use super::{ApprovalRequest, DecisionStatus, store::give_back, text::RequestText};
+use super::{
+    ApprovalRequest, DecisionStatus, routing::PassedFrom, store::give_back, text::RequestText,
+};
 use crate::{
     alerts::NewAlert,
     log,
@@ -109,15 +111,38 @@ impl Coordination {
         }
     }
 
-    /// Tell the user about requests handed to them, such as those of a chat
-    /// that ended, which [`super::release_decided_by`] gave back in the same
-    /// transaction that ended it.
-    pub async fn ask_user_about(&self, daemon: &dyn Daemon, requests: &[ApprovalRequest]) {
-        for request in requests {
-            let Some((stored, _claim)) = self.claim_routed(request).await else {
+    /// Pass the `released` requests, which space 0 holds since their
+    /// decider ended, was saved or was removed, such as a chat whose agent
+    /// stopped, on to the nearest party above that may decide each, and
+    /// tell it. [`super::release_decided_by`] released them in the same
+    /// transaction that ended their decider. Space 0 keeps one it could not
+    /// pass on, and the user hears of it.
+    pub async fn pass_on_released(&self, daemon: &dyn Daemon, released: &[ApprovalRequest]) {
+        for request in released {
+            let Some(decider) = &request.decider else {
                 continue;
             };
-            self.ask_user(daemon, &stored).await;
+            let passed = async {
+                let _claim = self.claim_announcement(&request.key).await?;
+                let from = PassedFrom::Leaving {
+                    decider,
+                    held: true,
+                };
+                let routed = self.route_among(daemon, request, from, false).await?;
+                self.announce_approval(daemon, &routed).await;
+                anyhow::Ok(())
+            };
+            let Err(error) = passed.await else {
+                continue;
+            };
+            log!("approval {} not passed on: {error:#}", request.number);
+            let held = ApprovalRequest {
+                decider: None,
+                ..request.clone()
+            };
+            if let Some((stored, _claim)) = self.claim_routed(&held).await {
+                self.ask_user(daemon, &stored).await;
+            }
         }
     }
 

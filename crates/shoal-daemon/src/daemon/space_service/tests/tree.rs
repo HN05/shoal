@@ -1381,31 +1381,19 @@ async fn a_request_withdrawn_once_given_back_notifies_nobody() {
         daemon::{
             approvals::{ApprovalRequest, Specification, Target},
             notifications::AlertKind,
+            test_support::{chat, working_below},
         },
-        state::AgentState,
+        model::Repository,
     };
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
-    let repo = manager
+    let repo: Repository = manager
         .repositories
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let worker = manager
-        .create_workspace(&repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    manager
-        .agents
-        .set_agent_state(
-            &*manager,
-            &SpaceSelector::id(&worker.id),
-            AgentState::Working,
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+    let chat = chat(&manager, "planning", "chat", Some(&repo), None).await;
+    let worker = working_below(&manager, &repo, "worker", &chat.id, "worker").await;
     let requested = manager
         .coordination
         .request_approval(ApprovalRequest::new(
@@ -1425,8 +1413,19 @@ async fn a_request_withdrawn_once_given_back_notifies_nobody() {
         .await
         .unwrap()
         .unwrap();
-    // Given back as an ending chat gives it, then withdrawn before the user
-    // is told.
+    manager
+        .coordination
+        .notify_approval(&*manager, &requested)
+        .await;
+    // Released as an ending chat releases it, then withdrawn before it
+    // passes on.
+    let id = chat.id.clone();
+    let released = manager
+        .store
+        .write(move |tx| crate::daemon::approvals::release_decided_by(tx, &id))
+        .await
+        .unwrap();
+    assert_eq!(released.len(), 1);
     manager
         .coordination
         .withdraw_approval(&*manager, &SpaceSelector::id(&worker.id), requested.number)
@@ -1434,7 +1433,7 @@ async fn a_request_withdrawn_once_given_back_notifies_nobody() {
         .unwrap();
     manager
         .coordination
-        .ask_user_about(&*manager, std::slice::from_ref(&requested))
+        .pass_on_released(&*manager, &released)
         .await;
     let asked = manager
         .notifications
