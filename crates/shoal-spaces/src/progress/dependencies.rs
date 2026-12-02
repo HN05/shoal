@@ -20,9 +20,11 @@ mod removals;
 mod writes;
 
 pub use removals::{forget as forget_removals, queue as queue_removals, queued as queued_removals};
+pub use writes::abandon as abandon_writes;
 
-/// A dependency by the URLs of the issue it blocks and of its blocker,
-/// each in one form for every way a space may have named it.
+/// A dependency by the URLs of the issue it blocks, as the space links it
+/// and its watches and claims name it, and of its blocker, in one form for
+/// every way a space may have named it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Pair {
     pub issue: String,
@@ -33,7 +35,7 @@ impl Pair {
     /// The dependency of `issue` on the blocker whose target is `blocker`.
     pub fn of(issue: &ItemRef, blocker: &str) -> Self {
         Self {
-            issue: identity(issue.url()),
+            issue: issue.url().to_owned(),
             blocker: identity(blocker),
         }
     }
@@ -162,6 +164,10 @@ pub struct Settled {
     /// Whether a queued removal that the plan tied no longer is, which
     /// may leave it to remove now.
     pub released: bool,
+    /// The dependencies blockers waited to be written that no blocker of
+    /// the plan ties any longer: a write Shoal asked the forge for may have
+    /// left them behind.
+    pub abandoned: BTreeSet<Pair>,
     /// Whether a dependency newly waits to be written; the blocker check
     /// writes those that waited already.
     pub writes: bool,
@@ -211,6 +217,7 @@ impl Plan {
                 .collect()
         };
         settled.writes = !(&waiting(&self) - &waiting(before)).is_empty();
+        settled.abandoned = &waiting(before) - &tied;
         (self, settled)
     }
 

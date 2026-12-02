@@ -184,12 +184,14 @@ fn settle(tx: &Write<'_>, id: &SpaceId, before: &Plan, after: Plan) -> Result<(P
     let queued = dependencies::queued_removals(tx)?;
     let (after, settled) = after.settled(before, &queued);
     dependencies::forget_removals(tx, &settled.kept)?;
-    dependencies::queue_removals(tx, &settled.removals)?;
+    let abandoned = dependencies::abandon_writes(tx, &settled.abandoned)?;
+    let removals = &settled.removals | &abandoned;
+    dependencies::queue_removals(tx, &removals)?;
     let mut follow_ups = FollowUps::default();
     if settled.writes {
         follow_ups = follow_ups.then(FollowUp::WriteDependencies(id.clone()));
     }
-    if !settled.removals.is_empty() || settled.released {
+    if !removals.is_empty() || settled.released {
         follow_ups = follow_ups.then(FollowUp::RemoveDependencies);
     }
     Ok((after, follow_ups))

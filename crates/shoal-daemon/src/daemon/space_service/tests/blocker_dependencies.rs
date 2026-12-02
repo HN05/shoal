@@ -354,3 +354,29 @@ async fn a_blocker_that_clears_takes_the_dependency_shoal_wrote_with_it() {
     assert!(forge.blockers().await.is_empty());
     assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
 }
+
+#[tokio::test]
+async fn a_write_whose_blocker_went_before_its_answer_is_removed() {
+    let forge = Forge::new(&[42]).await;
+    forge.answers_lost.store(true, Ordering::SeqCst);
+    forge.block(12, None).await.unwrap();
+    forge.answers_lost.store(false, Ordering::SeqCst);
+    forge.unblock(12).await;
+    assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
+}
+
+#[tokio::test]
+async fn removing_the_space_removes_the_dependency_shoal_wrote() {
+    let forge = Forge::new(&[42]).await;
+    forge.block(12, None).await.unwrap();
+    (forge.manager.spaces)
+        .remove_selected(
+            &*forge.manager,
+            &forge.selector(),
+            crate::removal::UnsavedWork::default(),
+            crate::removal::InspectionPolicy::IncludeDirectoryProcesses,
+        )
+        .await
+        .unwrap();
+    assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
+}

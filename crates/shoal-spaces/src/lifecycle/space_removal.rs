@@ -5,6 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Dropped;
 use crate::daemon::Records;
+use crate::follow_ups::FollowUps;
 use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
@@ -282,9 +283,13 @@ impl Spaces {
     ) -> Result<()> {
         let expires_at = self.removed_files_expiry(daemon, space).await;
         let (id, records) = (space.id.to_owned(), self.records.clone());
+        let times = (expires_at, UnixTime::now());
         let deleted = (self.store)
-            .write(move |tx| delete_record(tx, &*records, &id, cause, expires_at))
+            .write(move |tx| delete_record(tx, &*records, &id, cause, times))
             .await?;
+        if let Err(error) = self.follow_up(daemon, deleted.dependencies).await {
+            crate::log!("blocker dependencies of removed {}: {error:#}", space.id);
+        }
         daemon
             .coordination()
             .pass_on_released(daemon.coordination_daemon(), &deleted.released)
@@ -386,25 +391,29 @@ struct Deleted {
     /// The assigned issues whose agent account the removal settles.
     issues: Vec<ItemRef>,
     threads: threads::ThreadsDelivered,
+    /// The forge work the dependencies of its blockers take.
+    dependencies: FollowUps,
 }
 
 /// Runs once the spaces below are gone, in one transaction with what the
 /// space recorded: the user gets its unread messages and the requests it
 /// decides, such as an issue proposal that outlives it. Its attached files
 /// stay until `expires_at`, the pending reviews it writes or of it go, and
-/// its open threads close.
+/// its open threads close, and the dependencies Shoal wrote for its
+/// blockers go with them.
 fn delete_record(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     cause: crate::model::EventCause,
-    expires_at: UnixTime,
+    (expires_at, now): (UnixTime, UnixTime),
 ) -> Result<Deleted> {
     // No child may outlive its parent.
     ensure!(
         crate::tree::children(tx, id)?.is_empty(),
         "spaces were opened below it during removal; retaining it"
     );
+    let (_, dependencies) = crate::progress::remove_blockers(tx, id, now)?;
     events::record(tx, id, events::SpaceEvent::Removed, cause, None)?;
     let notification = records.alerts().hand_alerts_to_user(tx, id)?;
     workspace_files::keep_removed(tx, id, expires_at)?;
@@ -423,5 +432,6 @@ fn delete_record(
         assignees,
         issues,
         threads,
+        dependencies,
     })
 }

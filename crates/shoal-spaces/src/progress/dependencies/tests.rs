@@ -298,21 +298,15 @@ fn a_listed_dependency_matches_its_blocker_by_repository_and_number() {
 }
 
 #[test]
-fn a_pair_names_its_items_whatever_their_letter_case() {
+fn a_pair_names_its_blocker_whatever_its_letter_case_and_its_issue_as_linked() {
     let issue: ItemRef = "https://github.com/Team/App/issues/42".parse().unwrap();
+    let pair = Pair::of(&issue, "https://GitHub.com/TEAM/app/issues/12");
     assert_eq!(
-        Pair::of(&issue, "https://GitHub.com/TEAM/app/issues/12"),
-        Pair::of(
-            &assigned_on_github(42),
-            "https://github.com/team/app/issues/12"
-        ),
+        pair,
+        Pair::of(&issue, "https://github.com/team/app/issues/12")
     );
-}
-
-fn assigned_on_github(number: u64) -> ItemRef {
-    format!("https://github.com/team/app/issues/{number}")
-        .parse()
-        .unwrap()
+    // Watches and claims name the issue as the space links it.
+    assert_eq!(pair.issue, issue.url());
 }
 
 #[test]
@@ -338,4 +332,17 @@ fn a_started_removal_is_no_blockers_to_take_over() -> anyhow::Result<()> {
     removals::forget(db, &queued)?;
     assert_eq!(removals::start(db, &pair(42, 12))?, Start::Gone);
     Ok(())
+}
+
+#[test]
+fn a_blocker_that_goes_while_its_dependency_is_written_abandons_it() {
+    let before = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Writing)),
+        None,
+    )]);
+    let (gone, _) = before.clone().unblocked();
+    let (_, settled) = gone.settled(&before, &BTreeSet::new());
+    assert_eq!(settled.abandoned, BTreeSet::from([pair(42, 12)]));
+    let (_, settled) = before.clone().settled(&before, &BTreeSet::new());
+    assert!(settled.abandoned.is_empty(), "{settled:?}");
 }

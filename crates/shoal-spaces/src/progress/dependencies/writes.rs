@@ -2,6 +2,8 @@
 //! so a write the forge took before a crash counts as Shoal's when the
 //! retry finds it there.
 
+use std::collections::BTreeSet;
+
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use shoal_store::Write;
@@ -34,4 +36,18 @@ pub(super) fn forget<'a>(db: &Write<'_>, pairs: impl IntoIterator<Item = &'a Pai
         deleting.execute(params![pair.issue, pair.blocker])?;
     }
     Ok(())
+}
+
+/// Of `pairs`, whose blockers went before their writes were answered,
+/// those Shoal asked the forge for, which may have written them; their
+/// attempts are forgotten, for the caller to queue their removal.
+pub fn abandon(db: &Write<'_>, pairs: &BTreeSet<Pair>) -> Result<BTreeSet<Pair>> {
+    let mut asked = BTreeSet::new();
+    for pair in pairs {
+        if attempted(db, pair)? {
+            asked.insert(pair.clone());
+        }
+    }
+    forget(db, &asked)?;
+    Ok(asked)
 }

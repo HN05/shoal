@@ -68,7 +68,13 @@ impl Spaces {
         let Some(_claim) = self.claim_issues(&waiting).await? else {
             return Ok(());
         };
-        let waiting = self.waiting_dependencies(id).await?;
+        // A blocker added while the claim waited, for an issue it does not
+        // cover, is its own write's to follow up.
+        let claimed: BTreeSet<&str> = waiting.iter().map(|pair| pair.issue.as_str()).collect();
+        let waiting: BTreeSet<Pair> = (self.waiting_dependencies(id).await?)
+            .into_iter()
+            .filter(|pair| claimed.contains(pair.issue.as_str()))
+            .collect();
         let mut outcomes = HashMap::new();
         let mut failure = None;
         for pair in waiting {

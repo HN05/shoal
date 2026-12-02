@@ -78,9 +78,10 @@ assigned issues names the one the blocker holds back with `--issue`, and
 `--add-blocker` without it is refused with the choices.
 
 - A blocker that goes takes the dependency Shoal wrote for it along:
-  `--remove-blocker`, `shoal done`, a step the plan drops, and a blocker that
-  clears. A dependency that existed before the blocker stays on the forge, and
-  so does one another space's blocker still ties.
+  `--remove-blocker`, `shoal done`, a step the plan drops, a blocker that
+  clears, and removing the space. A dependency that existed before the
+  blocker stays on the forge, and so does one another space's blocker still
+  ties.
 - Removing the dependency on the forge, whoever wrote it, clears its blocker
   within a check, as [When a blocker clears](#when-a-blocker-clears) says.
 - A dependency added by hand on the forge never becomes a blocker.
