@@ -1,8 +1,12 @@
 //! What a space's watch cursors record besides what they saw: changes they
 //! need not report and updates they hold.
 use anyhow::Result;
+use shoal_daemon_base::log;
 use shoal_forge::updates::Edited;
-use shoal_forge_types::{items::item::ItemState, updates::Update};
+use shoal_forge_types::{
+    items::{item::ItemState, reference::ItemRef},
+    updates::Update,
+};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
@@ -32,6 +36,26 @@ pub fn record_own_change(
     let mut record = cursor_record(db, workspace_id, change.url)?.unwrap_or_default();
     record.adopt_own_change(change.authored, change.state, &change.edited);
     save_cursor_record(db, workspace_id, change.url, &record)
+}
+
+impl crate::Links {
+    /// Record `edited`, the change Shoal just made on its own to the
+    /// assignees or dependencies of the issue `url`, as every space's own
+    /// change, so no watch reports it. The caller claims the issue's
+    /// assignees or dependencies. A failure only lets watches report it,
+    /// so it is logged.
+    pub async fn record_shoal_edit(&self, url: &ItemRef, edited: Edited) {
+        if edited.is_empty() {
+            return;
+        }
+        let issue = url.clone();
+        let recorded = (self.store)
+            .write(move |tx| record_shoal_change(tx, issue.url(), &edited))
+            .await;
+        if let Err(error) = recorded {
+            log!("Shoal's change of {url} not recorded: {error:#}");
+        }
+    }
 }
 
 /// Record `edited`, a change Shoal made to the item at `url` on its own,

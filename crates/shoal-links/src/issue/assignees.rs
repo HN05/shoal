@@ -5,19 +5,15 @@ use rusqlite::{Connection, OptionalExtension};
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     claims::{Claim, ClaimKind, Wanted},
-    log,
 };
-use shoal_forge::{
-    items::assignment::{Assignment, AssignmentRequests},
-    updates::Edited,
-};
+use shoal_forge::items::assignment::{Assignment, AssignmentRequests};
 use shoal_forge_types::{ForgeRepo, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::model::{Actor, IssueAssignee};
 use shoal_store::Write;
 
-use crate::{Links, wait::changes::record_shoal_change};
+use crate::Links;
 
 /// The login a space stood for among an issue's assignees, until it
 /// dropped the issue's link.
@@ -62,7 +58,7 @@ impl Links {
         let Some(assignment) = assigned else {
             return Ok(None);
         };
-        (self.record_assignee_change(url, assignment.edited.clone())).await;
+        (self.record_shoal_edit(url, assignment.edited.clone())).await;
         let (id, issue, login) = (id.to_owned(), url.clone(), assignment.login.clone());
         let added = assignment.added;
         let dropped = (self.store)
@@ -127,7 +123,7 @@ impl Links {
         let removal = forge
             .unassign(&self.forges.user_account(), &url, login)
             .await?;
-        self.record_assignee_change(&url, removal.edited).await;
+        self.record_shoal_edit(&url, removal.edited).await;
         Ok(())
     }
 
@@ -136,23 +132,6 @@ impl Links {
     pub async fn claim_assignee_change(&self, url: &str) -> Result<Claim> {
         let wanted = Wanted::exclusive(ClaimKind::IssueAssignees, [url]);
         self.claims.take(wanted).await
-    }
-
-    /// Record `edited`, the change Shoal just made on its own to the
-    /// assignees of the issue `url`, as every space's own change, so no
-    /// watch reports it. The caller claims the issue's assignees. A
-    /// failure only lets watches report it, so it is logged.
-    pub async fn record_assignee_change(&self, url: &ItemRef, edited: Edited) {
-        if edited.is_empty() {
-            return;
-        }
-        let issue = url.clone();
-        let recorded = (self.store)
-            .write(move |tx| record_shoal_change(tx, issue.url(), &edited))
-            .await;
-        if let Err(error) = recorded {
-            log!("Shoal's assignee change of {url} not recorded: {error:#}");
-        }
     }
 }
 

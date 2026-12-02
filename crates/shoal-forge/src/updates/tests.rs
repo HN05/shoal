@@ -977,3 +977,12 @@ fn own_dependency_changes_are_taken_as_seen_leaving_others_reported() {
         "Now blocked by https://forge.example/o/r/issues/3"
     );
 }
+
+#[test]
+fn a_dependency_shoal_adds_or_removes_is_taken_as_seen() {
+    let url = |number: u64| dependency(number).blocker.url().to_owned();
+    let mut seen = blocked_issue(Some(&[1]));
+    seen.adopt_edited(&Edited::dependency(&url(2), true));
+    seen.adopt_edited(&Edited::dependency(&url(1), false));
+    assert!(seen.changes(&blocked_issue(Some(&[2])), "issue").is_empty());
+}

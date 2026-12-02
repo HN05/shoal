@@ -144,6 +144,19 @@ impl Edited {
         }
     }
 
+    /// An issue's change of "blocked by" dependencies: `blocker`, its URL
+    /// as the forge lists it, joined them when `added`, and else left.
+    pub fn dependency(blocker: &str, added: bool) -> Self {
+        let blocked_by = |blocking: bool| ItemDetails {
+            blocked_by: Some(blocking.then(|| blocker.to_owned()).into_iter().collect()),
+            ..ItemDetails::default()
+        };
+        Self {
+            before: blocked_by(!added),
+            after: blocked_by(added),
+        }
+    }
+
     /// Whether the action changed none of the item's details.
     pub fn is_empty(&self) -> bool {
         self.before == self.after

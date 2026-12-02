@@ -165,7 +165,7 @@ impl Links {
         let Some(assigned) = forge.assign_own(&self.forges.agent_account(), url).await? else {
             return Ok(None);
         };
-        self.record_assignee_change(url, assigned.edited).await;
+        self.record_shoal_edit(url, assigned.edited).await;
         let issue = url.url().to_owned();
         (self
             .store
@@ -186,7 +186,7 @@ impl Links {
         }
         let removed = forge.unassign_own(&account, url).await?;
         if let Some(removed) = &removed {
-            (self.record_assignee_change(url, removed.edited.clone())).await;
+            (self.record_shoal_edit(url, removed.edited.clone())).await;
         }
         let issue = url.url().to_owned();
         (self

@@ -452,4 +452,12 @@ impl shoal_spaces::daemon::Watches for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.links.queue_branch_conflict(id, branch, message))
     }
+
+    fn record_shoal_edit<'a>(
+        &'a self,
+        url: &'a ItemRef,
+        edited: shoal_forge::updates::Edited,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(self.links.record_shoal_edit(url, edited))
+    }
 }

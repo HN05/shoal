@@ -14,6 +14,7 @@ use shoal_daemon_base::blockers::Readiness;
 use shoal_daemon_base::gates;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
 use shoal_forge::transport::account::Account;
+use shoal_forge::updates::Edited;
 use shoal_forge_types::activity::status::PrStatus;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::action::Action;
@@ -284,6 +285,11 @@ pub trait Watches: Send + Sync {
         branch: &'a BranchName,
         message: String,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// Record `edited`, a change Shoal made on its own to the issue `url`
+    /// while it held the claim on the change, as every space's own, so no
+    /// watch reports it back.
+    fn record_shoal_edit<'a>(&'a self, url: &'a ItemRef, edited: Edited) -> BoxFuture<'a, ()>;
 }
 
 /// The assignees Shoal adds on the forge for the agents of spaces.

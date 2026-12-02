@@ -150,7 +150,7 @@ fn record_observations(
         }
         let mut record = cursor_record(tx, id, &url)?.unwrap_or_default();
         // Recorded as the spaces' own once changed.
-        if super::start::assignees_changing(tx, &url)? {
+        if super::start::shoal_changing(tx, &url)? {
             record.own_change_running(observed_at);
         }
         // Updates still pending are observed again, not anew.

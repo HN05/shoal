@@ -166,7 +166,7 @@ fn start_followed(
         if matches!(starting.start, Start::Unread) && record.has_read() {
             continue;
         }
-        if assignees_changing(tx, &url)? {
+        if shoal_changing(tx, &url)? {
             record.own_change_running(starting.read_at);
         }
         let replayed = (record.pending.iter()).any(|update| update.kind == UpdateKind::Merged);
@@ -180,11 +180,13 @@ fn start_followed(
     Ok(started)
 }
 
-/// Whether Shoal is changing the assignees of the item `url` on its own,
-/// as the poll or read recording it commits: a change that claims it later
-/// comes after the read, and one that released it was recorded first.
-pub(super) fn assignees_changing(db: &Connection, url: &str) -> Result<bool> {
-    claims::records::held(db, ClaimKind::IssueAssignees, url)
+/// Whether Shoal is changing the assignees or dependencies of the item
+/// `url` on its own, as the poll or read recording it commits: a change
+/// that claims it later comes after the read, and one that released it was
+/// recorded first.
+pub(super) fn shoal_changing(db: &Connection, url: &str) -> Result<bool> {
+    Ok(claims::records::held(db, ClaimKind::IssueAssignees, url)?
+        || claims::records::held(db, ClaimKind::IssueDependencies, url)?)
 }
 
 #[cfg(test)]

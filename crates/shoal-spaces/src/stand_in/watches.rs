@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_forge::updates::Edited;
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 
@@ -22,5 +24,9 @@ impl Watches for Queued {
     ) -> BoxFuture<'a, Result<()>> {
         self.0.lock().unwrap().push((id.clone(), message));
         Box::pin(async { Ok(()) })
+    }
+
+    fn record_shoal_edit<'a>(&'a self, _: &'a ItemRef, _: Edited) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
     }
 }
