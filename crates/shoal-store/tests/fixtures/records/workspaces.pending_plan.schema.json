@@ -21,10 +21,26 @@
     "BranchName": {
       "type": "string"
     },
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
     "CommitId": {
       "type": "string"
     },
     "ModeName": {
+      "type": "string"
+    },
+    "SourceKind": {
+      "enum": [
+        "new",
+        "existing",
+        "commit",
+        "copy",
+        "restore",
+        "outside"
+      ],
       "type": "string"
     },
     "SpaceId": {
@@ -42,6 +58,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Branch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointNumber"
             },
             {
               "type": "null"
@@ -68,6 +94,9 @@
             }
           ]
         },
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
         "path": {
           "type": [
             "string",
@@ -85,6 +114,9 @@
           ]
         }
       },
+      "required": [
+        "kind"
+      ],
       "type": "object"
     }
   },

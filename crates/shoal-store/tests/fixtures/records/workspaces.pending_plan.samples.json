@@ -4,7 +4,8 @@
     "mode": "worker",
     "source": {
       "base": "main",
-      "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "new"
     }
   },
   {
@@ -13,7 +14,8 @@
       "branch": {
         "name": "topic",
         "remote": "origin"
-      }
+      },
+      "kind": "existing"
     }
   },
   {
@@ -21,26 +23,34 @@
       "branch": {
         "name": "topic",
         "remote": null
-      }
+      },
+      "kind": "existing"
     }
   },
   {
     "source": {
-      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "commit"
     }
   },
   {
     "git_profile": "work",
     "source": {
+      "checkpoint": 3,
+      "kind": "copy",
       "workspace": "source"
     }
   },
   {
     "mode": "chat",
-    "source": {}
+    "source": {
+      "checkpoint": 2,
+      "kind": "restore"
+    }
   },
   {
     "source": {
+      "kind": "outside",
       "path": "/elsewhere/topic"
     }
   }

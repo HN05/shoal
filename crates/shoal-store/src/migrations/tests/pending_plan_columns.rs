@@ -44,7 +44,7 @@ fn a_plan_s_source_kind_and_checkpoint_move_into_columns() -> Result<()> {
             VALUES ('created','workspace','repo','created');
         COMMIT;",
     )?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 330)?;
     let mut statement = db.prepare(
         "SELECT id,pending_plan,pending_source,pending_checkpoint FROM workspaces ORDER BY id",
     )?;

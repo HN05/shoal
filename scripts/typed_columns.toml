@@ -59,8 +59,6 @@ workspaces = [
     "error",
     "lifecycle_generation",
     "observed_branch",
-    "pending_checkpoint",
-    "pending_source",
     "starting_checkpoint",
     "starting_index",
 ]

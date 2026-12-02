@@ -1,5 +1,5 @@
--- Rows as v0.21.0, the floor, wrote them: each plan's source also holds its kind and the
--- checkpoint it names, which columns hold.
+-- Rows as v0.21.0, the floor, wrote them: each plan's source holds its kind and the
+-- checkpoint it names, which columns held until they moved back.
 INSERT INTO repositories(id,path,source,last_used)
     VALUES ('repo','/repo','/repo',1);
 INSERT INTO spaces(id,kind,repository_id,name,number)

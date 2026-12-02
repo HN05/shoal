@@ -1,6 +1,5 @@
-//! The columns of `workspaces` that keep a pending worktree's plan: the
-//! kind of its source and the checkpoint the source names, which queries
-//! read, and the record of the rest.
+//! The column of `workspaces` that keeps a pending worktree's plan as its
+//! record.
 use anyhow::{Context as _, Result};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
@@ -35,39 +34,23 @@ shoal_states::states!(
 );
 
 /// What a query selects to read a plan.
-pub(super) const COLUMNS: &str = "pending_plan,pending_source,pending_checkpoint";
+pub(super) const COLUMNS: &str = "pending_plan";
 
-/// The columns [`COLUMNS`] names; none for a workspace whose worktree
+/// The column value that keeps `plan`; none for a workspace whose worktree
 /// exists.
-#[derive(Default)]
-pub(in crate::workspace) struct PlanColumns {
-    pub plan: Option<Json<PendingPlanRecord>>,
-    pub source: Option<SourceKind>,
-    pub checkpoint: Option<CheckpointNumber>,
-}
-
-impl PlanColumns {
-    pub(in crate::workspace) fn of(plan: Option<&PendingWorktree>) -> Self {
-        let Some(PendingWorktree {
-            source,
-            git_profile,
-            mode,
-        }) = plan
-        else {
-            return Self::default();
-        };
-        let (source, kind, checkpoint) = StoredSource::split(source);
-        let plan = StoredPendingPlan {
-            source,
-            git_profile: git_profile.clone(),
-            mode: mode.clone(),
-        };
-        Self {
-            plan: Some(Json::new(plan)),
-            source: Some(kind),
-            checkpoint,
-        }
-    }
+pub(in crate::workspace) fn plan_column(
+    plan: Option<&PendingWorktree>,
+) -> Option<Json<PendingPlanRecord>> {
+    let PendingWorktree {
+        source,
+        git_profile,
+        mode,
+    } = plan?;
+    Some(Json::new(StoredPendingPlan {
+        source: StoredSource::of(source),
+        git_profile: git_profile.clone(),
+        mode: mode.clone(),
+    }))
 }
 
 /// None for a workspace whose worktree exists.
@@ -80,12 +63,9 @@ pub(super) fn plan(row: &Row<'_>) -> rusqlite::Result<Option<PendingWorktree>> {
         git_profile,
         mode,
     } = plan.into_inner();
-    let kind: Option<SourceKind> = row.get("pending_source")?;
-    let source = (kind.context("a pending plan names the kind of its source"))
-        .and_then(|kind| source.source(kind, row.get("pending_checkpoint")?))
-        .map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error.into())
-        })?;
+    let source = source.source().map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error.into())
+    })?;
     Ok(Some(PendingWorktree {
         source,
         git_profile,
@@ -115,16 +95,14 @@ pub(super) fn read_if_any(db: &Connection, id: &SpaceId) -> Result<Option<Pendin
 }
 
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
-    let columns = PlanColumns::of(Some(plan));
     db.execute(
-        "UPDATE workspaces SET pending_plan=?2,pending_source=?3,pending_checkpoint=?4
-            WHERE id=?1",
-        params![id, columns.plan, columns.source, columns.checkpoint],
+        "UPDATE workspaces SET pending_plan=?2 WHERE id=?1",
+        params![id, plan_column(Some(plan))],
     )?;
     Ok(())
 }
 
-/// What a plan's record holds: each field no column holds.
+/// What a plan's record holds.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub(in crate::workspace) struct StoredPendingPlan {
     source: StoredSource,
@@ -134,10 +112,12 @@ pub(in crate::workspace) struct StoredPendingPlan {
     mode: Option<ModeName>,
 }
 
-/// The fields of a plan's source that sources of its kind take, besides
-/// the checkpoint a column holds.
-#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
+/// A plan's source: its kind, and the fields sources of that kind take.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 struct StoredSource {
+    kind: SourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    checkpoint: Option<CheckpointNumber>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,68 +133,58 @@ struct StoredSource {
 }
 
 impl StoredSource {
-    /// The record of `source`, its kind and the checkpoint it names.
-    fn split(source: &PendingSource) -> (Self, SourceKind, Option<CheckpointNumber>) {
-        let none = Self::default();
+    /// The record of `source`.
+    fn of(source: &PendingSource) -> Self {
+        let none = |kind| Self {
+            kind,
+            checkpoint: None,
+            base: None,
+            files: None,
+            branch: None,
+            head: None,
+            workspace: None,
+            path: None,
+        };
         match source.clone() {
-            PendingSource::New { base, files } => (
-                Self {
-                    base,
-                    files,
-                    ..none
-                },
-                SourceKind::New,
-                None,
-            ),
-            PendingSource::Existing { branch, base } => (
-                Self {
-                    branch: Some(branch),
-                    base,
-                    ..none
-                },
-                SourceKind::Existing,
-                None,
-            ),
-            PendingSource::Commit { head } => (
-                Self {
-                    head: Some(head),
-                    ..none
-                },
-                SourceKind::Commit,
-                None,
-            ),
+            PendingSource::New { base, files } => Self {
+                base,
+                files,
+                ..none(SourceKind::New)
+            },
+            PendingSource::Existing { branch, base } => Self {
+                branch: Some(branch),
+                base,
+                ..none(SourceKind::Existing)
+            },
+            PendingSource::Commit { head } => Self {
+                head: Some(head),
+                ..none(SourceKind::Commit)
+            },
             PendingSource::Copy {
                 workspace,
                 checkpoint,
-            } => (
-                Self {
-                    workspace: Some(workspace),
-                    ..none
-                },
-                SourceKind::Copy,
+            } => Self {
+                workspace: Some(workspace),
                 checkpoint,
-            ),
-            PendingSource::Restore { checkpoint, base } => {
-                (Self { base, ..none }, SourceKind::Restore, Some(checkpoint))
-            }
-            PendingSource::Outside { path } => (
-                Self {
-                    path: Some(path),
-                    ..none
-                },
-                SourceKind::Outside,
-                None,
-            ),
+                ..none(SourceKind::Copy)
+            },
+            PendingSource::Restore { checkpoint, base } => Self {
+                checkpoint: Some(checkpoint),
+                base,
+                ..none(SourceKind::Restore)
+            },
+            PendingSource::Outside { path } => Self {
+                path: Some(path),
+                ..none(SourceKind::Outside)
+            },
         }
     }
 
-    /// The source of `kind` this record keeps, naming `checkpoint`.
-    fn source(
-        self,
-        kind: SourceKind,
-        checkpoint: Option<CheckpointNumber>,
-    ) -> Result<PendingSource> {
+    /// The source this record keeps.
+    fn source(self) -> Result<PendingSource> {
         let Self {
+            kind,
+            checkpoint,
             base,
             files,
             branch,

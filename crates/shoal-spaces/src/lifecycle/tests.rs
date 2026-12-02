@@ -290,7 +290,7 @@ async fn failed_checkout() -> (Fixture, Workspace) {
             shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
             db.execute(
                 r#"UPDATE workspaces SET git_dir=NULL,
-                    pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
+                    pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
                 [id],
             )?;
             Ok(())
@@ -545,7 +545,7 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
             )?;
             db.execute(
                 r#"UPDATE workspaces SET base_ref=NULL,base_commit=NULL,
-                    pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
+                    pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
                 [id],
             )?;
             Ok(())

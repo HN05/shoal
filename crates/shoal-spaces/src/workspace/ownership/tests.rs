@@ -56,7 +56,7 @@ async fn cut_short(name: &str) -> Result<(Fixture, Workspace)> {
             shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
             db.execute(
                 r#"UPDATE workspaces SET git_dir=NULL,
-                    pending_plan='{"source":{}}',pending_source='new' WHERE id=?1"#,
+                    pending_plan='{"source":{"kind":"new"}}' WHERE id=?1"#,
                 [id],
             )?;
             Ok(())
