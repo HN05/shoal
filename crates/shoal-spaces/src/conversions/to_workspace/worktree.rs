@@ -195,10 +195,12 @@ impl Spaces {
         Ok(())
     }
 
-    /// Releases its containers and simulators, then removes its worktree,
-    /// as a removal does, since giving the chat back deletes the records
-    /// of what the workspace owns.
+    /// Releases its resource permits through their hooks, its containers
+    /// and its simulators, then removes its worktree, as a removal does,
+    /// since giving the chat back deletes the records of what the
+    /// workspace owns. Only its setup ran there, which has ended.
     async fn take_down_converted(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
+        self.run_resource_release_hooks(daemon, workspace).await?;
         daemon.leases().remove_containers(workspace).await?;
         daemon.leases().remove_simulators(&workspace.id).await?;
         if !workspace.path.exists() {

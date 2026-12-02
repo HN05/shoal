@@ -563,7 +563,7 @@ impl Spaces {
     /// Committing the removal releases the leases. The hook is resolved only
     /// for leases to release, since resolving fails while the worktree's
     /// config file is rejected.
-    async fn run_resource_release_hooks(
+    pub(crate) async fn run_resource_release_hooks(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
