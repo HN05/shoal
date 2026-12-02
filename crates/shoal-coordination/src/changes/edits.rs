@@ -12,6 +12,7 @@ use shoal_protocol::{
     code::MAX_VERSIONED_LEN,
 };
 
+use super::baselines;
 use super::records::{self, NewChange};
 use crate::{code, git, model::Workspace};
 
@@ -57,7 +58,7 @@ impl Coordination {
             .write(move |tx| {
                 let recorded = records::insert(tx, &*outside, &made, &changes)?;
                 if let Some(base) = base {
-                    records::set_base(tx, &id, &base)?;
+                    baselines::set_base(tx, &id, &base)?;
                 }
                 Ok(recorded)
             })

@@ -16,7 +16,7 @@ use crate::{
     model::Workspace,
     protocol::ChangeFilter,
 };
-use shoal_coordination::changes::records;
+use shoal_coordination::changes::{baselines, records};
 
 /// A workspace whose agent's changes Shoal records.
 pub(crate) struct Fixture {
@@ -146,7 +146,7 @@ async fn a_command_after_its_base_was_pruned_takes_a_new_one() {
     let id = fixture.workspace.id.clone();
     let gone = "5b825dc652cb6eb9a060e55bf8d69288fbee5905";
     (fixture.manager.store)
-        .write(move |tx| records::set_base(tx, &id, gone))
+        .write(move |tx| baselines::set_base(tx, &id, gone))
         .await
         .unwrap();
     fixture.edit("lib.rs", "a\nb\n", "a\nb\nc\n").await;

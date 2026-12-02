@@ -5,9 +5,12 @@ use super::Caller;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 impl Coordination {
     /// Whether the scope token a long-lived request came with, if any,
@@ -77,40 +80,73 @@ pub fn record_agent(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<
     insert(db, id, token, true)
 }
 
+shoal_store::stored_record! {
+    /// Whether a scope token is the one its chat's agent carries.
+    ScopeRecord(StoredScope) in space_scopes.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredScope { agent: false }, StoredScope { agent: true }];
+}
+
+/// What a scope token's row keeps beside its token and space.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredScope {
+    agent: bool,
+}
+
 fn insert(db: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) -> Result<()> {
     db.execute(
-        "INSERT INTO space_scopes(token,space_id,agent) VALUES (?1,?2,?3)",
-        params![token, id, agent],
+        "INSERT INTO space_scopes(token,space_id,record) VALUES (?1,?2,?3)",
+        params![token, id, Json::<ScopeRecord>::new(StoredScope { agent })],
     )?;
     Ok(())
+}
+
+/// The tokens of the space `id`, each with whether its chat's agent
+/// carries it.
+fn tokens(db: &Connection, id: &SpaceId) -> Result<Vec<(ScopeToken, bool)>> {
+    Ok(db
+        .prepare("SELECT token,record FROM space_scopes WHERE space_id=?1")?
+        .query_map([id], |row| {
+            let StoredScope { agent } = row.get::<_, Json<ScopeRecord>>(1)?.into_inner();
+            Ok((row.get(0)?, agent))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The tokens of `tokens` that `agent` says whose they are: the agent's
+/// own when true, else those the space issued.
+fn carried_by(tokens: Vec<(ScopeToken, bool)>, agent: bool) -> impl Iterator<Item = ScopeToken> {
+    (tokens.into_iter()).filter_map(move |(token, by_agent)| (by_agent == agent).then_some(token))
+}
+
+/// Revoke `token`, among those `agent` names of the space `id`; whether it
+/// was one of them.
+fn revoke_carried(db: &Write<'_>, id: &SpaceId, token: &ScopeToken, agent: bool) -> Result<bool> {
+    let held = carried_by(tokens(db, id)?, agent).any(|held| &held == token);
+    if held {
+        db.execute("DELETE FROM space_scopes WHERE token=?1", [token])?;
+    }
+    Ok(held)
 }
 
 /// Revoke the token `token` the space `id` issued, returning whether it
 /// issued it; its chat's agent keeps its own.
 pub fn revoke(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<bool> {
-    let deleted = db.execute(
-        "DELETE FROM space_scopes WHERE space_id=?1 AND token=?2 AND NOT agent",
-        params![id, token],
-    )?;
-    Ok(deleted == 1)
+    revoke_carried(db, id, token, false)
 }
 
 /// Revoke `token`, which the agent of the chat that became the space `id`
 /// carried.
 pub fn revoke_agent(db: &Write<'_>, id: &SpaceId, token: &ScopeToken) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_scopes WHERE space_id=?1 AND token=?2 AND agent",
-        params![id, token],
-    )?;
+    revoke_carried(db, id, token, true)?;
     Ok(())
 }
 
 /// Revoke the tokens the space `id` issued, keeping its agent's.
 pub fn revoke_issued(db: &Write<'_>, id: &SpaceId) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_scopes WHERE space_id=?1 AND NOT agent",
-        [id],
-    )?;
+    for token in carried_by(tokens(db, id)?, false) {
+        db.execute("DELETE FROM space_scopes WHERE token=?1", [token])?;
+    }
     Ok(())
 }
 
@@ -122,11 +158,5 @@ pub fn clear(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 
 /// The token the agent of the chat `id` carries.
 pub fn agent_token(db: &Connection, id: &SpaceId) -> Result<Option<ScopeToken>> {
-    Ok(db
-        .query_row(
-            "SELECT token FROM space_scopes WHERE space_id=?1 AND agent",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
+    Ok(carried_by(tokens(db, id)?, true).next())
 }

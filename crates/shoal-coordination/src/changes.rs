@@ -8,6 +8,7 @@ use crate::{git, model::Workspace, scope::Caller, state::WorkspaceState, time::U
 use records::{Made, NewChange};
 
 mod attribution;
+pub mod baselines;
 mod commands;
 mod edit_reports;
 mod edits;
@@ -68,7 +69,10 @@ impl Coordination {
     /// new one.
     async fn change_base(&self, workspace: &Workspace) -> Result<Option<String>> {
         let id = workspace.id.clone();
-        let Some(base) = (self.store).read(move |tx| records::base(tx, &id)).await? else {
+        let Some(base) = (self.store)
+            .read(move |tx| baselines::base(tx, &id))
+            .await?
+        else {
             return Ok(None);
         };
         let kept = git::changes::exists(&workspace.path, &base).await?;

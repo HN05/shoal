@@ -2,11 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-coordination -E 'test(a_new_database_takes)'
 
-CREATE TABLE space_scopes (
-    token TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE
-, agent INTEGER NOT NULL DEFAULT 0);
-
 CREATE TABLE thread_holders (
     thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     space_id TEXT NOT NULL,
@@ -39,30 +34,6 @@ CREATE TABLE thread_code (
     CHECK((start IS NULL) = (end IS NULL)
         AND (latest_start IS NULL) = (latest_end IS NULL)
         AND (start IS NULL) = (latest_start IS NULL))
-);
-
-CREATE TABLE space_change_numbers (
-    space_id TEXT PRIMARY KEY,
-    last INTEGER NOT NULL
-);
-
-CREATE TABLE space_change_bases (
-    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
-    tree TEXT NOT NULL
-);
-
-CREATE TABLE space_change_commands (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    call TEXT NOT NULL,
-    started_at INTEGER NOT NULL,
-    PRIMARY KEY(space_id, call)
-);
-
-CREATE TABLE space_edit_reports (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    path TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    PRIMARY KEY(space_id, path)
 );
 
 CREATE TABLE thread_post_changes (
@@ -112,7 +83,35 @@ CREATE TABLE "space_changes" (
         AND (start IS NULL) = (latest_start IS NULL))
 );
 
-CREATE INDEX space_scopes_space ON space_scopes(space_id);
+CREATE TABLE "space_scopes" (
+    token TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_change_numbers" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_change_bases" (
+    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "space_change_commands" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    call TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, call)
+);
+
+CREATE TABLE "space_edit_reports" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, path)
+);
 
 CREATE INDEX thread_code_post ON thread_code(post_id);
 
@@ -127,3 +126,5 @@ CREATE INDEX thread_post_files_file ON thread_post_files(file_id);
 CREATE INDEX space_changes_thread ON space_changes(thread_id);
 
 CREATE INDEX space_changes_repository ON space_changes(repository_id);
+
+CREATE INDEX space_scopes_space ON space_scopes(space_id);

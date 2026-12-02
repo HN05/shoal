@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use shoal_protocol::changes::{Change, ChangeAuthor};
 
-use super::{new_changes, records};
+use super::{baselines, new_changes, records};
 use crate::{git, model::Workspace, time::UnixTime};
 
 impl Coordination {
@@ -22,14 +22,14 @@ impl Coordination {
     ) -> Result<Vec<Change>> {
         let id = workspace.id.clone();
         let running = (self.store)
-            .read(move |tx| records::commands(tx, &id))
+            .read(move |tx| baselines::commands(tx, &id))
             .await?;
         let id = workspace.id.clone();
         let at = UnixTime::now();
         if !running.is_empty() {
             // Another command's base already covers this one.
             (self.store)
-                .write(move |tx| records::start_command(tx, &id, &call, at))
+                .write(move |tx| baselines::start_command(tx, &id, &call, at))
                 .await?;
             return Ok(Vec::new());
         }
@@ -43,8 +43,8 @@ impl Coordination {
         (self.store)
             .write(move |tx| {
                 let recorded = records::insert(tx, &*outside, &made, &others)?;
-                records::set_base(tx, &id, &tree)?;
-                records::start_command(tx, &id, &call, at)?;
+                baselines::set_base(tx, &id, &tree)?;
+                baselines::start_command(tx, &id, &call, at)?;
                 Ok(recorded)
             })
             .await
@@ -60,7 +60,7 @@ impl Coordination {
     ) -> Result<Vec<Change>> {
         let id = workspace.id.clone();
         let commands = (self.store)
-            .read(move |tx| records::commands(tx, &id))
+            .read(move |tx| baselines::commands(tx, &id))
             .await?;
         let base = self.change_base(workspace).await?;
         let tree = git::changes::snapshot(&workspace.path).await?;
@@ -78,8 +78,8 @@ impl Coordination {
         (self.store)
             .write(move |tx| {
                 let recorded = records::insert(tx, &*outside, &made, &changes)?;
-                records::set_base(tx, &id, &tree)?;
-                records::end_command(tx, &id, &call)?;
+                baselines::set_base(tx, &id, &tree)?;
+                baselines::end_command(tx, &id, &call)?;
                 Ok(recorded)
             })
             .await
@@ -90,7 +90,7 @@ impl Coordination {
     pub(super) async fn author_between_calls(&self, workspace: &Workspace) -> Result<ChangeAuthor> {
         let id = workspace.id.clone();
         let running = (self.store)
-            .read(move |tx| records::commands(tx, &id))
+            .read(move |tx| baselines::commands(tx, &id))
             .await?;
         Ok(match running.is_empty() {
             true => ChangeAuthor::Others,
@@ -110,7 +110,7 @@ impl Coordination {
             .find(|(running, _)| running == call)
             .map_or_else(UnixTime::now, |(_, at)| *at);
         let id = workspace.id.clone();
-        let edited = (self.store).read(move |tx| records::edited_since(tx, &id, started));
+        let edited = (self.store).read(move |tx| baselines::edited_since(tx, &id, started));
         Ok(edited.await?.into_iter().collect())
     }
 }

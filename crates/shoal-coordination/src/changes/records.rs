@@ -1,11 +1,12 @@
-//! The rows of changes, and the snapshot base and running commands their
-//! recording diffs against.
+//! The rows of changes and their numbering.
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::collections::HashMap;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     changes::{Change, ChangeAuthor, ChangeDiff, ChangeEntry, ChangeKind, Counted, Hunk},
@@ -190,14 +191,37 @@ pub(super) fn insert(
     )
 }
 
+shoal_store::stored_record! {
+    /// The last number a space's changes took.
+    NumberingRecord(StoredNumbering) in space_change_numbers.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredNumbering { last: 12 }];
+}
+
+/// What a space's change numbering keeps.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredNumbering {
+    last: u32,
+}
+
 /// The next number of the space `space`'s changes, which no change took.
 fn next_number(tx: &Write<'_>, space: &SpaceId) -> Result<u32> {
-    Ok(tx.query_row(
-        "INSERT INTO space_change_numbers(space_id,last) VALUES (?1,1)
-            ON CONFLICT(space_id) DO UPDATE SET last=last+1 RETURNING last",
-        [space],
-        |row| row.get(0),
-    )?)
+    let last = tx
+        .query_row(
+            "SELECT record FROM space_change_numbers WHERE space_id=?1",
+            [space],
+            |row| row.get::<_, Json<NumberingRecord>>(0),
+        )
+        .optional()?;
+    let next = last.map_or(1, |last| last.into_inner().last + 1);
+    tx.execute(
+        "INSERT OR REPLACE INTO space_change_numbers(space_id,record) VALUES (?1,?2)",
+        params![
+            space,
+            Json::<NumberingRecord>::new(StoredNumbering { last: next })
+        ],
+    )?;
+    Ok(next)
 }
 
 /// The thread the space `space`'s agent works for now.
@@ -209,78 +233,6 @@ pub fn current_thread(db: &Connection, space: &SpaceId) -> Result<Option<i64>> {
             |row| row.get(0),
         )
         .optional()?)
-}
-
-/// The snapshot the space `space`'s next change is diffed against.
-pub(super) fn base(db: &Connection, space: &SpaceId) -> Result<Option<String>> {
-    Ok(db
-        .query_row(
-            "SELECT tree FROM space_change_bases WHERE space_id=?1",
-            [space],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-pub fn set_base(tx: &Write<'_>, space: &SpaceId, tree: &str) -> Result<()> {
-    tx.execute(
-        "INSERT INTO space_change_bases(space_id,tree) VALUES (?1,?2)
-            ON CONFLICT(space_id) DO UPDATE SET tree=excluded.tree",
-        params![space, tree],
-    )?;
-    Ok(())
-}
-
-/// When each command of the space `space`'s agent that runs now started.
-pub(super) fn commands(db: &Connection, space: &SpaceId) -> Result<Vec<(String, UnixTime)>> {
-    Ok(db
-        .prepare("SELECT call,started_at FROM space_change_commands WHERE space_id=?1")?
-        .query_map([space], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-pub(super) fn start_command(
-    tx: &Write<'_>,
-    space: &SpaceId,
-    call: &str,
-    at: UnixTime,
-) -> Result<()> {
-    tx.execute(
-        "INSERT OR REPLACE INTO space_change_commands(space_id,call,started_at) VALUES (?1,?2,?3)",
-        params![space, call, at],
-    )?;
-    Ok(())
-}
-
-pub(super) fn end_command(tx: &Write<'_>, space: &SpaceId, call: &str) -> Result<()> {
-    tx.execute(
-        "DELETE FROM space_change_commands WHERE space_id=?1 AND call=?2",
-        params![space, call],
-    )?;
-    Ok(())
-}
-
-/// Forget the commands of the space `space` that still run once its
-/// agent's turn ended, which no hook will report the end of.
-pub fn end_commands(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM space_change_commands WHERE space_id=?1",
-        [space],
-    )?;
-    Ok(())
-}
-
-/// The paths of the space `space` an editor reported the user edited at
-/// `since` or later.
-pub(super) fn edited_since(
-    db: &Connection,
-    space: &SpaceId,
-    since: UnixTime,
-) -> Result<Vec<String>> {
-    Ok(db
-        .prepare("SELECT path FROM space_edit_reports WHERE space_id=?1 AND at>=?2")?
-        .query_map(params![space, since], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// How many of a space's latest changes a listing of it returns.
@@ -486,17 +438,6 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         "DELETE FROM space_change_numbers WHERE space_id=?1
             AND NOT EXISTS (SELECT 1 FROM space_changes WHERE space_id=?1)",
         [id],
-    )?;
-    Ok(())
-}
-
-/// Record that an editor reported the user edited the file `path` of the
-/// space `space`'s worktree at `at`.
-pub(super) fn report_edit(tx: &Write<'_>, space: &SpaceId, path: &str, at: UnixTime) -> Result<()> {
-    tx.execute(
-        "INSERT INTO space_edit_reports(space_id,path,at) VALUES (?1,?2,?3)
-            ON CONFLICT(space_id,path) DO UPDATE SET at=excluded.at",
-        params![space, path, at],
     )?;
     Ok(())
 }

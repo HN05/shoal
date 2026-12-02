@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use anyhow::{Result, ensure};
 
-use super::records;
+use super::baselines;
 use crate::{code, model::Workspace, scope::Caller, time::UnixTime};
 
 impl Coordination {
@@ -39,7 +39,7 @@ impl Coordination {
         (self.store)
             .write(move |tx| {
                 for (space, path) in &edited {
-                    records::report_edit(tx, space, path, at)?;
+                    baselines::report_edit(tx, space, path, at)?;
                 }
                 Ok(())
             })

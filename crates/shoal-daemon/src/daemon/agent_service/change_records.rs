@@ -9,6 +9,6 @@ use shoal_store::Write;
 
 impl ChangeRecords for AgentRecords {
     fn end_commands(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-        changes::records::end_commands(tx, id)
+        changes::baselines::end_commands(tx, id)
     }
 }

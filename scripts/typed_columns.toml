@@ -53,9 +53,6 @@ reviews = [
 run_usage = ["duration", "peak_memory"]
 runners = ["forge_repository"]
 schema_versions = ["version"]
-space_change_bases = ["tree"]
-space_change_commands = ["started_at"]
-space_change_numbers = ["last"]
 space_changes = [
     "added_count",
     "before_start",
@@ -71,13 +68,11 @@ space_changes = [
     "space_name",
     "turn",
 ]
-space_edit_reports = ["at"]
 space_events = ["repository_id"]
 space_issue = ["assignee", "error", "linked_by", "title"]
 space_items = ["created_at", "title"]
 space_moves = ["created_at", "destination_kind", "held_until", "ticket"]
 space_pr_titles = ["title"]
-space_scopes = ["agent"]
 spaces = ["created_at", "mode", "name"]
 thread_code = ["blob", "commit_id", "latest_blob", "latest_path", "path", "snippet", "space_name"]
 thread_posts = [
