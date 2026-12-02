@@ -482,3 +482,29 @@ async fn a_failed_worktree_git_disowned_is_taken_down() {
     assert_eq!(step(&manager, &id).await, None);
     assert!(!path.exists(), "{} kept", path.display());
 }
+
+#[tokio::test]
+async fn a_workspace_a_retried_setup_readied_carries_its_conversion_on() {
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::StuckContainers)).await;
+    let id = failed_conversion(&manager).await;
+    // The chat could not be given back.
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+    let space = id.clone();
+
+    let readied = (manager.store)
+        .write(move |tx| {
+            let failed = [WorkspaceState::Failed];
+            crate::workspace::lifecycle::move_to(tx, &space, &failed, WorkspaceState::Ready, None)
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(readied, shoal_store::transitions::Transition::Moved);
+    let prepared = Some(Step::ToWorkspace(ToWorkspaceState::Prepared));
+    assert_eq!(step(&manager, &id).await, prepared);
+}

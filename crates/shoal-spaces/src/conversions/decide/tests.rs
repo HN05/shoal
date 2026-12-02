@@ -157,3 +157,14 @@ fn a_due_conversion_into_a_chat_hands_off() {
     assert_eq!(decision.next, Next::Move(Step::ToChat(HandingOff)));
     assert_eq!(decision.effect, Some(Effect::HandOver));
 }
+
+#[test]
+fn a_chat_that_could_not_be_given_back_goes_on_once_its_workspace_is_ready() {
+    let decision = decide(
+        &Step::ToWorkspace(Undoing),
+        &workspace(None),
+        &Event::WorkspaceReady,
+    );
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Prepared)));
+    assert_eq!(decision.effect, None);
+}
