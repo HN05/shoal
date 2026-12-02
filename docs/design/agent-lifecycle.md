@@ -276,8 +276,8 @@ timer each turn, so Shoal parses no recurring schedule.
 A space's reported turn state counts the turns its agent starts. The count
 continues for a restored agent or another execution.
 
-A protection stop is recorded by execution, with the count it was decided at.
-The record lasts until the agent runs again or its restore is cancelled.
+A protection stop is recorded by execution. The record lasts until the agent
+runs again or its restore is cancelled.
 
 A stop chosen between turns and a report that starts a turn can race. Each
 decides in one transaction, so whichever commits first wins:

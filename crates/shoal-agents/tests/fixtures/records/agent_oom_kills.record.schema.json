@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "execution": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "killed_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "killed_at",
+    "execution"
+  ],
+  "title": "StoredKill",
+  "type": "object"
+}

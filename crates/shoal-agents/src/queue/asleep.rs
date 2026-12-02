@@ -16,19 +16,25 @@ use shoal_ids::space_ids::SpaceId;
 /// restore Shoal queued on its own waits for it, with recovery's healthy
 /// `readings` on or off.
 pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<Asleep>> {
-    let found: Option<(Option<String>, Option<String>)> = db
+    type Found = (Option<String>, Option<String>, Option<ExecutionId>);
+    let found: Option<Found> = db
         .prepare_cached(
-            "SELECT COALESCE(q.stop_reason,s.reason),COALESCE(q.wakes_when,s.resumes_when)
-             FROM agent_queue q LEFT JOIN agent_stops s ON s.execution_id=q.execution_id
-             WHERE q.space_id=?1 AND q.kind=?2 AND q.automatic ORDER BY q.seq LIMIT 1",
+            "SELECT stop_reason,wakes_when,execution_id FROM agent_queue
+             WHERE space_id=?1 AND kind=?2 AND automatic ORDER BY seq LIMIT 1",
         )?
         .query_row(params![id, QueueKind::Restore], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .optional()?;
-    let Some((reason, wakes_when)) = found else {
+    let Some((reason, wakes_when, execution)) = found else {
         return Ok(None);
     };
+    let stop = match &execution {
+        Some(execution) => crate::control::stops::get(db, execution)?,
+        None => None,
+    };
+    let reason = reason.or_else(|| Some(stop.as_ref()?.reason.clone()));
+    let wakes_when = wakes_when.or_else(|| Some(stop?.resumes_when));
     let asleep = Asleep {
         reason: reason.unwrap_or_else(|| UNKNOWN_STOP.to_owned()),
         wakes_when: wakes_when.unwrap_or_else(|| WAKES_IN_QUEUE.to_owned()),

@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_store::records::Json;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::execution::recovery::{self, OOM_REASON, RecordExt};
@@ -76,34 +79,71 @@ fn backoff(kills: u32) -> Duration {
     }
 }
 
+shoal_store::stored_record! {
+    /// The last OOM kill counted of a space's agent.
+    pub KillRecord(StoredKill) in agent_oom_kills.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredKill {
+        killed_at: UnixTime::from_seconds(1_795_721_037),
+        execution: "agent".into(),
+    }];
+}
+
+/// What the row of a space's OOM kills keeps of the last one.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredKill {
+    killed_at: UnixTime,
+    /// The execution it ended.
+    execution: ExecutionId,
+}
+
 /// Count the OOM kill that ended `execution`, the agent of the space `id`, at
 /// `at`, unless it was the last kill counted. Returns whether it counted it.
 pub fn record(db: &Write<'_>, id: &SpaceId, execution: &ExecutionId, at: UnixTime) -> Result<bool> {
-    let counted = db.execute(
-        "INSERT INTO agent_oom_kills(space_id,kills,killed_at,execution_id) VALUES (?1,1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET
-             kills=kills+1,killed_at=excluded.killed_at,execution_id=excluded.execution_id
-         WHERE execution_id IS NOT excluded.execution_id",
-        params![id, at, execution],
+    let Some(kills) = counted(last(db, id)?, execution) else {
+        return Ok(false);
+    };
+    let kill = StoredKill {
+        killed_at: at,
+        execution: execution.clone(),
+    };
+    db.execute(
+        "INSERT INTO agent_oom_kills(space_id,kills,record) VALUES (?1,?2,?3)
+         ON CONFLICT(space_id) DO UPDATE SET kills=excluded.kills,record=excluded.record",
+        params![id, kills, Json::<KillRecord>::new(kill)],
     )?;
-    Ok(counted > 0)
+    Ok(true)
+}
+
+/// The kills counted once the kill that ended `execution` counts, after the
+/// `last` counted; none when it ended the same execution, which a kill
+/// counts once.
+fn counted(last: Option<(u32, StoredKill)>, execution: &ExecutionId) -> Option<u32> {
+    match last {
+        Some((_, kill)) if kill.execution == *execution => None,
+        Some((kills, _)) => Some(kills + 1),
+        None => Some(1),
+    }
+}
+
+/// The kills counted of the agent of the space `id`, with the last.
+fn last(db: &Connection, id: &SpaceId) -> Result<Option<(u32, StoredKill)>> {
+    Ok(db
+        .query_row(
+            "SELECT kills,record FROM agent_oom_kills WHERE space_id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get::<_, Json<KillRecord>>(1)?.into_inner())),
+        )
+        .optional()?)
 }
 
 /// The OOM kills of the agent of the space `id` since it last finished a
 /// turn, if any.
 pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<OomKills>> {
-    Ok(db
-        .query_row(
-            "SELECT kills,killed_at FROM agent_oom_kills WHERE space_id=?1",
-            [id],
-            |row| {
-                Ok(OomKills {
-                    kills: row.get(0)?,
-                    killed_at: row.get(1)?,
-                })
-            },
-        )
-        .optional()?)
+    Ok(last(db, id)?.map(|(kills, kill)| OomKills {
+        kills,
+        killed_at: kill.killed_at,
+    }))
 }
 
 /// Forget the kills of the agent of the space `id` once it finished a turn,

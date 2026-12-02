@@ -1,0 +1,6 @@
+[
+  {
+    "reason": "memory is low",
+    "resumes_when": "memory is free"
+  }
+]

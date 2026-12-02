@@ -1,0 +1,14 @@
+[
+  {
+    "failure": "rate_limited"
+  },
+  {
+    "failure": "overloaded"
+  },
+  {
+    "failure": "server_error"
+  },
+  {
+    "failure": "other"
+  }
+]

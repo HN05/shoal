@@ -2,39 +2,10 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-agents -E 'test(a_new_database_takes)'
 
-CREATE TABLE execution_upstream_resets (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    resets_at INTEGER NOT NULL
-);
-
-CREATE TABLE execution_unretried_turns (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE
-, failure TEXT NOT NULL DEFAULT 'other');
-
 CREATE TABLE started_launches (
     entry_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL,
     started_at INTEGER NOT NULL
-);
-
-CREATE TABLE agent_stops (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    reason TEXT NOT NULL,
-    resumes_when TEXT NOT NULL,
-    turn INTEGER);
-
-CREATE TABLE execution_subagents (
-    execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
-    agent_id TEXT NOT NULL,
-    started_at INTEGER NOT NULL,
-    starts INTEGER NOT NULL DEFAULT 0,
-    stops INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (execution_id, agent_id)
-);
-
-CREATE TABLE execution_subagent_requests (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    at INTEGER NOT NULL
 );
 
 CREATE TABLE reply_times (
@@ -116,15 +87,6 @@ CREATE TABLE "space_engagement" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "agent_oom_kills" (
-    space_id TEXT PRIMARY KEY,
-    kills INTEGER NOT NULL CHECK(kills > 0),
-    killed_at INTEGER NOT NULL,
-    execution_id TEXT NOT NULL,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-) WITHOUT ROWID;
-
 CREATE TABLE "agent_queue_blockers" (
     entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
     kind TEXT NOT NULL
@@ -151,6 +113,41 @@ CREATE TABLE saved_agents (
     kind TEXT NOT NULL CHECK(kind IN ('stopped','last_session')),
     record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(space_id, execution_id, kind)
+);
+
+CREATE TABLE "agent_stops" (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "agent_oom_kills" (
+    space_id TEXT PRIMARY KEY,
+    kills INTEGER NOT NULL CHECK(kills > 0),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+) WITHOUT ROWID;
+
+CREATE TABLE "execution_subagents" (
+    execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
+    agent_id TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY (execution_id, agent_id)
+);
+
+CREATE TABLE "execution_subagent_requests" (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "execution_upstream_resets" (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "execution_unretried_turns" (
+    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);

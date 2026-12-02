@@ -7,7 +7,6 @@
 [columns]
 access_requests = ["gate", "operation"]
 agent_handoffs = ["agent"]
-agent_oom_kills = ["execution_id", "killed_at"]
 agent_queue = [
     "agent",
     "base_branch",
@@ -21,7 +20,6 @@ agent_queue = [
     "wakes_when",
 ]
 agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
-agent_stops = ["reason", "resumes_when", "turn"]
 alert_sequence = ["last"]
 alerts = ["created_at", "kind", "message", "space", "subject"]
 app_entries = ["bytes", "content_type", "revision", "updated_at"]
@@ -34,10 +32,6 @@ container_projects = ["acquirer_id", "compose", "error", "reason"]
 contribution_grace = ["cleanup_at"]
 demo_viewers = ["port"]
 demos = ["started_at"]
-execution_subagent_requests = ["at"]
-execution_subagents = ["started_at", "starts", "stops"]
-execution_unretried_turns = ["failure"]
-execution_upstream_resets = ["resets_at"]
 executions = [
     "agent",
     "agent_execution",

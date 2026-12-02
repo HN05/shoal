@@ -3,8 +3,11 @@
 //! the tracked agent only carries a stop to its wrapper.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::collections::HashMap;
 
 use super::{Agent, Protection, ProtectionExt, restart};
@@ -14,32 +17,66 @@ use crate::state::AgentState;
 use crate::time::UnixTime;
 use std::path::{Path, PathBuf};
 
+shoal_store::stored_record! {
+    /// Why protection stopped an agent, and what its restore waits for.
+    pub StopRecord(StoredStop) in agent_stops.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredStop {
+        reason: "memory is low".into(),
+        resumes_when: "memory is free".into(),
+    }];
+}
+
+/// What a stop's row keeps of its [`Protection`].
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredStop {
+    reason: String,
+    resumes_when: String,
+}
+
+impl StoredStop {
+    fn of(protection: &Protection) -> Json<StopRecord> {
+        let Protection {
+            reason,
+            resumes_when,
+        } = protection.clone();
+        Json::new(Self {
+            reason,
+            resumes_when,
+        })
+    }
+
+    fn protection(self) -> Protection {
+        let Self {
+            reason,
+            resumes_when,
+        } = self;
+        Protection {
+            reason,
+            resumes_when,
+        }
+    }
+}
+
 /// The stop recorded for execution `id`.
 pub fn get(db: &Connection, id: &ExecutionId) -> Result<Option<Protection>> {
-    Ok(db
+    let record = db
         .query_row(
-            "SELECT reason,resumes_when FROM agent_stops WHERE execution_id=?1",
+            "SELECT record FROM agent_stops WHERE execution_id=?1",
             [id],
-            |row| {
-                Ok(Protection {
-                    reason: row.get(0)?,
-                    resumes_when: row.get(1)?,
-                })
-            },
+            |row| row.get::<_, Json<StopRecord>>(0),
         )
-        .optional()?)
+        .optional()?;
+    Ok(record.map(|record| record.into_inner().protection()))
 }
 
 /// Every recorded stop, by execution.
 pub fn all(db: &Connection) -> Result<HashMap<ExecutionId, Protection>> {
     Ok(db
-        .prepare("SELECT execution_id,reason,resumes_when FROM agent_stops")?
+        .prepare("SELECT execution_id,record FROM agent_stops")?
         .query_map([], |row| {
-            let protection = Protection {
-                reason: row.get(1)?,
-                resumes_when: row.get(2)?,
-            };
-            Ok((row.get(0)?, protection))
+            let record: Json<StopRecord> = row.get(1)?;
+            Ok((row.get(0)?, record.into_inner().protection()))
         })?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -141,10 +178,9 @@ pub fn insert(
         return Ok(false);
     }
     let inserted = db.execute(
-        "INSERT INTO agent_stops(execution_id,reason,resumes_when,turn)
-         VALUES (?1,?2,?3,(SELECT turn FROM space_agent_state WHERE execution_id=?1))
+        "INSERT INTO agent_stops(execution_id,record) VALUES (?1,?2)
          ON CONFLICT(execution_id) DO NOTHING",
-        params![id, protection.reason, protection.resumes_when],
+        params![id, StoredStop::of(protection)],
     )?;
     Ok(inserted > 0)
 }
@@ -153,11 +189,9 @@ pub fn insert(
 /// reattaching wrapper reports it, in place of the stop recorded before.
 fn set(db: &Write<'_>, id: &ExecutionId, protection: &Protection) -> Result<()> {
     db.execute(
-        "INSERT INTO agent_stops(execution_id,reason,resumes_when,turn)
-         VALUES (?1,?2,?3,(SELECT turn FROM space_agent_state WHERE execution_id=?1))
-         ON CONFLICT(execution_id) DO UPDATE SET
-             reason=excluded.reason,resumes_when=excluded.resumes_when",
-        params![id, protection.reason, protection.resumes_when],
+        "INSERT INTO agent_stops(execution_id,record) VALUES (?1,?2)
+         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
+        params![id, StoredStop::of(protection)],
     )?;
     Ok(())
 }

@@ -5,7 +5,10 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use super::cancel;
 use crate::{
@@ -14,6 +17,26 @@ use crate::{
     model::Space,
     state::{AgentState, TurnFailure},
 };
+
+shoal_store::stored_record! {
+    /// The failure that ended an execution's turn Shoal did not retry.
+    pub UnretriedRecord(StoredUnretried) in execution_unretried_turns.record;
+    schema = crate::SCHEMA;
+    samples = [
+        TurnFailure::RateLimited,
+        TurnFailure::Overloaded,
+        TurnFailure::ServerError,
+        TurnFailure::Other,
+    ]
+    .map(|failure| StoredUnretried { failure })
+    .into();
+}
+
+/// What the row of an unretried turn keeps.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredUnretried {
+    failure: TurnFailure,
+}
 
 /// Why Shoal does not retry a failed turn.
 pub(crate) enum Unretried {
@@ -62,9 +85,9 @@ fn record(
     cancel(tx, space_id)?;
     let noted = self::failure(tx, execution)?.is_some();
     tx.execute(
-        "INSERT INTO execution_unretried_turns(execution_id,failure) VALUES (?1,?2)
-         ON CONFLICT(execution_id) DO UPDATE SET failure=excluded.failure",
-        rusqlite::params![execution, failure],
+        "INSERT INTO execution_unretried_turns(execution_id,record) VALUES (?1,?2)
+         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
+        rusqlite::params![execution, Json::<UnretriedRecord>::new(StoredUnretried { failure })],
     )?;
     Ok(!noted)
 }
@@ -72,13 +95,14 @@ fn record(
 /// The failure that ended the unretried turn of `execution`, until its agent
 /// ends a turn normally.
 pub fn failure(db: &Connection, execution: &ExecutionId) -> Result<Option<TurnFailure>> {
-    Ok(db
+    let record = db
         .query_row(
-            "SELECT failure FROM execution_unretried_turns WHERE execution_id=?1",
+            "SELECT record FROM execution_unretried_turns WHERE execution_id=?1",
             [execution],
-            |row| row.get(0),
+            |row| row.get::<_, Json<UnretriedRecord>>(0),
         )
-        .optional()?)
+        .optional()?;
+    Ok(record.map(|record| record.into_inner().failure))
 }
 
 /// Follow a report of `state` after `previous` from `execution`, for a turn

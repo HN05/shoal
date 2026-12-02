@@ -14,6 +14,9 @@ use anyhow::Result;
 use shoal_daemon_base::slow_record;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_store::records::Json;
 pub use shoal_protocol::executions::{FailedTurn, TurnRetry};
 
 use self::unretried::Unretried;
@@ -29,6 +32,19 @@ use shoal_protocol::space_names::SpaceSelector;
 
 pub mod held_wakes;
 pub mod unretried;
+
+shoal_store::stored_record! {
+    /// When the upstream of an execution's proxy accepts requests again.
+    pub ResetRecord(StoredReset) in execution_upstream_resets.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredReset { resets_at: UnixTime::from_seconds(1_795_721_037) }];
+}
+
+/// What the row of an upstream reset keeps.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredReset {
+    resets_at: UnixTime,
+}
 
 /// The wait before the first attempt, doubling for each later one.
 const FIRST_DELAY_SECS: u64 = 30;
@@ -154,9 +170,9 @@ fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>
         return Ok(false);
     };
     tx.execute(
-        "INSERT INTO execution_upstream_resets(execution_id,resets_at) VALUES (?1,?2)
-         ON CONFLICT(execution_id) DO UPDATE SET resets_at=excluded.resets_at",
-        params![execution, reset],
+        "INSERT INTO execution_upstream_resets(execution_id,record) VALUES (?1,?2)
+         ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
+        params![execution, Json::<ResetRecord>::new(StoredReset { resets_at: reset })],
     )?;
     let held = tx.execute(
         "UPDATE space_turn_retries SET due_at=MAX(due_at,?2),
@@ -170,13 +186,14 @@ fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>
 /// When the upstream of `execution`'s proxy last said it refuses requests
 /// until.
 pub fn upstream_reset(db: &Connection, execution: &ExecutionId) -> Result<Option<UnixTime>> {
-    Ok(db
+    let record = db
         .query_row(
-            "SELECT resets_at FROM execution_upstream_resets WHERE execution_id=?1",
+            "SELECT record FROM execution_upstream_resets WHERE execution_id=?1",
             [execution],
-            |row| row.get(0),
+            |row| row.get::<_, Json<ResetRecord>>(0),
         )
-        .optional()?)
+        .optional()?;
+    Ok(record.map(|record| record.into_inner().resets_at))
 }
 
 /// Forget the reset `execution`'s proxy reported.
