@@ -120,15 +120,20 @@ fn pending(tx: &Connection, overlap: &Overlap) -> Result<Option<Attempt>> {
 /// Reserve `overlap`'s pending pair `now` for another attempt, returning
 /// the attempt it is.
 pub(super) fn retry(tx: &Write<'_>, overlap: &Overlap, now: UnixTime) -> Result<i64> {
+    let next = attempt(tx, overlap)?.next(now);
+    record_attempt(tx, overlap, next)?;
+    Ok(next.attempt)
+}
+
+/// The attempt of `overlap`'s pair, told or not.
+fn attempt(tx: &Connection, overlap: &Overlap) -> Result<Attempt> {
     let (first, second) = pair(overlap);
     let attempt: Json<AttemptRecord> = tx.query_row(
         "SELECT record FROM hub_issue_overlaps WHERE url=?1 AND first_id=?2 AND second_id=?3",
         params![overlap.url, first, second],
         |row| row.get(0),
     )?;
-    let next = attempt.into_inner().next(now);
-    record_attempt(tx, overlap, next)?;
-    Ok(next.attempt)
+    Ok(attempt.into_inner())
 }
 
 fn record_attempt(tx: &Write<'_>, overlap: &Overlap, attempt: Attempt) -> Result<()> {

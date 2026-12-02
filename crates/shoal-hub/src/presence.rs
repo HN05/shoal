@@ -38,6 +38,16 @@ pub struct History {
 /// `now` when it ended less than [`SHORT_GAP`] before, and a new one
 /// starts otherwise.
 pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
+    extend_span(tx, member, now)?;
+    record::update(tx, member, |stored| {
+        stored.present_since.get_or_insert(now);
+    })?;
+    Ok(())
+}
+
+/// Extend `member`'s last span to `now` when it ended a short gap ago, or
+/// else start a new one.
+fn extend_span(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     let extended = tx.execute(
         "UPDATE hub_presence SET ended_at=MAX(ended_at, ?2)
             WHERE member_id=?1 AND ended_at > ?3
@@ -50,9 +60,6 @@ pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
             params![member, now],
         )?;
     }
-    record::update(tx, member, |stored| {
-        stored.present_since.get_or_insert(now);
-    })?;
     Ok(())
 }
 

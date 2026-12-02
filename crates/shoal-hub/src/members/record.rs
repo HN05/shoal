@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
-use shoal_protocol::hub::{MemberKind, PublicKey};
+use shoal_protocol::hub::{MemberKind, PublicKey, availability::AvailabilitySetting};
 use shoal_store::Write;
 use shoal_store::records::Json;
 
@@ -140,11 +140,31 @@ pub(crate) fn update(
     if after == before {
         return Ok(false);
     }
+    write(tx, id, after)?;
+    Ok(true)
+}
+
+/// Keep `stored` as what the hub keeps of the member `id`.
+fn write(tx: &Write<'_>, id: &MemberId, stored: StoredMember) -> Result<()> {
     tx.execute(
         "UPDATE hub_members SET record=?2 WHERE id=?1",
-        params![id, Json::<MemberRecord>::new(after)],
+        params![id, Json::<MemberRecord>::new(stored)],
     )?;
-    Ok(true)
+    Ok(())
+}
+
+/// Record what the machine `id` said of its battery and availability.
+pub(crate) fn describe(
+    tx: &Write<'_>,
+    id: &MemberId,
+    battery: bool,
+    availability: AvailabilitySetting,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_members SET battery=?2, availability=?3 WHERE id=?1",
+        params![id, battery, availability],
+    )?;
+    Ok(())
 }
 
 /// Have the member `id` give its number up.

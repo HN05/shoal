@@ -217,12 +217,23 @@ fn keep_copy(
         number: summary.number,
         since: copy_since(tx, id, member)?.unwrap_or(now),
     };
+    write_copy(tx, (id, member), &summary.summary, copy)
+}
+
+/// Write `member`'s copy of the space `id` with `summary` and `copy`,
+/// keeping whether it was handed over.
+fn write_copy(
+    tx: &Write<'_>,
+    (id, member): (&SpaceId, &MemberId),
+    summary: &Json<KeptMessage>,
+    copy: StoredCopy,
+) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_space_copies(space_id, member_id, summary, record)
          VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id, member_id) DO UPDATE
             SET summary=excluded.summary, record=excluded.record",
-        params![id, member, summary.summary, Json::<CopyRecord>::new(copy)],
+        params![id, member, summary, Json::<CopyRecord>::new(copy)],
     )?;
     Ok(())
 }
@@ -254,18 +265,25 @@ fn own(
         number: summary.number,
         reported_at: now,
     };
+    write_listing(tx, (id, member), &summary.summary, listing)?;
+    numbers::settle(tx, member, id)
+}
+
+/// List `member`'s space `id` with `summary` and `listing`, in place of
+/// whichever machine the directory listed it under.
+fn write_listing(
+    tx: &Write<'_>,
+    (id, member): (&SpaceId, &MemberId),
+    summary: &Json<KeptMessage>,
+    listing: StoredListing,
+) -> Result<()> {
     tx.execute(
         "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
             summary=excluded.summary, record=excluded.record",
-        params![
-            id,
-            member,
-            summary.summary,
-            Json::<ListingRecord>::new(listing)
-        ],
+        params![id, member, summary, Json::<ListingRecord>::new(listing)],
     )?;
-    numbers::settle(tx, member, id)
+    Ok(())
 }
 
 /// Record that `member` claims the space `id`, which it imports, unless the
@@ -315,6 +333,23 @@ fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
 /// machine that claimed it takes the ID over; the copy goes once its space
 /// ends there, and never takes the ID back.
 fn hand_over(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
+    let Some((owner, summary, listing)) = listing(tx, id)? else {
+        return Ok(());
+    };
+    let copy = StoredCopy {
+        number: listing.number,
+        since: copy_since(tx, id, &owner)?.unwrap_or(now),
+    };
+    write_copy(tx, (id, &owner), &summary, copy)?;
+    mark_handed_over(tx, id, &owner)
+}
+
+/// The machine the directory lists the space `id` under, with its summary
+/// and listing, none for a space it does not list.
+fn listing(
+    tx: &Connection,
+    id: &SpaceId,
+) -> Result<Option<(MemberId, Json<KeptMessage>, StoredListing)>> {
     let listed: Option<(MemberId, Json<KeptMessage>, Json<ListingRecord>)> = tx
         .query_row(
             "SELECT member_id, summary, record FROM hub_spaces WHERE space_id=?1",
@@ -322,19 +357,14 @@ fn hand_over(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<()> {
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
-    let Some((owner, summary, listing)) = listed else {
-        return Ok(());
-    };
-    let copy = StoredCopy {
-        number: listing.into_inner().number,
-        since: copy_since(tx, id, &owner)?.unwrap_or(now),
-    };
+    Ok(listed.map(|(owner, summary, listing)| (owner, summary, listing.into_inner())))
+}
+
+/// Record that `member` handed its copy of the space `id` over.
+fn mark_handed_over(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<()> {
     tx.execute(
-        "INSERT INTO hub_space_copies(space_id, member_id, summary, handed_over, record)
-         VALUES (?1,?2,?3,1,?4)
-         ON CONFLICT(space_id, member_id) DO UPDATE
-            SET summary=excluded.summary, record=excluded.record, handed_over=1",
-        params![id, owner, summary, Json::<CopyRecord>::new(copy)],
+        "UPDATE hub_space_copies SET handed_over=1 WHERE space_id=?1 AND member_id=?2",
+        params![id, member],
     )?;
     Ok(())
 }

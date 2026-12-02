@@ -137,6 +137,16 @@ fn record(
     (lagging, busy): (&[Lagging], &[SpaceId]),
 ) -> Result<()> {
     record::update(tx, member, |stored| stored.dark_at = Some(at))?;
+    write_lags(tx, member, (lagging, busy))
+}
+
+/// Keep `lagging` and `busy` as what `member` reported going dark, in
+/// place of what it reported before.
+fn write_lags(
+    tx: &Write<'_>,
+    member: &MemberId,
+    (lagging, busy): (&[Lagging], &[SpaceId]),
+) -> Result<()> {
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
     let mut insert = tx.prepare(
@@ -216,6 +226,12 @@ pub(crate) fn dark_at(tx: &Connection, member: &MemberId) -> Result<Option<UnixT
 /// revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     record::update(tx, member, |stored| stored.dark_at = None)?;
+    forget_lags(tx, member)
+}
+
+/// Forget what `member` reported going dark and what the hub tried of its
+/// spaces.
+fn forget_lags(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_tried WHERE member_id=?1", [member])?;

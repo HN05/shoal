@@ -181,19 +181,29 @@ pub(super) fn withdraw(tx: &Write<'_>, space: &SpaceId, holder: &MemberId) -> Re
 /// of them meanwhile. A takeover leaves their spaces to the pool, whose
 /// claims record them again.
 pub(crate) fn return_claims(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
+    forget_busy_claims(tx, member)?;
+    for space in claimed_by(tx, member)? {
+        repool(tx, &space, member, now)?;
+    }
+    Ok(())
+}
+
+/// Forget that the dark machine `member` is busy with the tasks it claimed.
+fn forget_busy_claims(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     tx.execute(
         "DELETE FROM hub_dark_busy WHERE member_id=?1
             AND space_id IN (SELECT space_id FROM hub_pool WHERE claimed_by=?1 AND ended=0)",
         [member],
     )?;
+    Ok(())
+}
+
+/// The spaces of the tasks `member` claimed that have not ended.
+fn claimed_by(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
     let mut statement =
         tx.prepare("SELECT space_id FROM hub_pool WHERE claimed_by=?1 AND ended=0")?;
     let rows = statement.query_map([member], |row| row.get(0))?;
-    let claimed: Vec<SpaceId> = rows.collect::<rusqlite::Result<_>>()?;
-    for space in claimed {
-        repool(tx, &space, member, now)?;
-    }
-    Ok(())
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Return the task of `space` to the pool from `now`, unclaimed, with

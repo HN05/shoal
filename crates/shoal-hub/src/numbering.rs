@@ -184,6 +184,14 @@ fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()
 /// The number the hub keeps for the imported space `id`, which this
 /// spends, unless a space here holds it.
 fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
+    match remove_kept(tx, id)? {
+        Some(number) if !held(tx, number)? => Ok(Some(number)),
+        _ => Ok(None),
+    }
+}
+
+/// Remove the number kept for the space `id`, returning it.
+fn remove_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
     let kept: Option<Json<KeptNumberRecord>> = tx
         .query_row(
             "DELETE FROM hub_kept_numbers WHERE space_id=?1 RETURNING record",
@@ -191,10 +199,7 @@ fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
             |row| row.get(0),
         )
         .optional()?;
-    match kept.map(|kept| kept.into_inner().number) {
-        Some(number) if !held(tx, number)? => Ok(Some(number)),
-        _ => Ok(None),
-    }
+    Ok(kept.map(|kept| kept.into_inner().number))
 }
 
 /// Keep the spares `numbering` brings as those new spaces here take.

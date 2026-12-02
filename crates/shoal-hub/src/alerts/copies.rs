@@ -146,26 +146,35 @@ pub(crate) fn mark(
             continue;
         }
         alert.read = true;
-        tx.execute(
-            "UPDATE hub_user_alerts SET alert=?3, read_marked=1 WHERE member_id=?1 AND id=?2",
-            params![member, marked.id, kept_messages::column(&alert)?],
-        )?;
+        mark_read(tx, member, &alert)?;
         changed.push(alert);
     }
     let mut removed = Vec::new();
     for marked in &marks.deleted {
-        if copy_seq(tx, member, marked.id)? != Some(marked.seq) {
-            continue;
-        }
-        let deleted = tx.execute(
-            "UPDATE hub_user_alerts SET deleted=1 WHERE member_id=?1 AND id=?2 AND deleted=0",
-            params![member, marked.id],
-        )?;
-        if deleted > 0 {
+        if current(tx, member, *marked)? && mark_deleted(tx, member, marked.id)? {
             removed.push(marked.id);
         }
     }
     Ok(changes(member, changed, removed))
+}
+
+/// Record that another machine read the hub's copy of `member`'s `alert`.
+fn mark_read(tx: &Write<'_>, member: &MemberId, alert: &Alert) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_user_alerts SET alert=?3, read_marked=1 WHERE member_id=?1 AND id=?2",
+        params![member, alert.id, kept_messages::column(alert)?],
+    )?;
+    Ok(())
+}
+
+/// Record that another machine deleted the hub's copy of `member`'s alert
+/// `id`, returning whether it was not deleted already.
+fn mark_deleted(tx: &Write<'_>, member: &MemberId, id: i64) -> Result<bool> {
+    let deleted = tx.execute(
+        "UPDATE hub_user_alerts SET deleted=1 WHERE member_id=?1 AND id=?2 AND deleted=0",
+        params![member, id],
+    )?;
+    Ok(deleted > 0)
 }
 
 /// What other machines did to `member`'s alerts to the user that it has
@@ -235,13 +244,18 @@ fn changes(member: &MemberId, changed: Vec<Alert>, mut removed: Vec<i64>) -> Opt
 /// What another machine did to `member`'s alert `marked` that it has not
 /// reported doing, none without a copy of it.
 fn marks_of(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Marks>> {
-    if copy_seq(db, member, marked.id)? != Some(marked.seq) {
+    if !current(db, member, marked)? {
         return Ok(None);
     }
+    marks(db, member, marked.id)
+}
+
+/// What other machines did to the hub's copy of `member`'s alert `id`.
+fn marks(db: &Connection, member: &MemberId, id: i64) -> Result<Option<Marks>> {
     Ok(db
         .query_row(
             "SELECT read_marked, deleted FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
-            params![member, marked.id],
+            params![member, id],
             |row| {
                 Ok(Marks {
                     read: row.get(0)?,
@@ -250,6 +264,12 @@ fn marks_of(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<O
             },
         )
         .optional()?)
+}
+
+/// Whether the hub's copy of `member`'s alert holds the revision `marked`
+/// names.
+fn current(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<bool> {
+    Ok(copy_seq(db, member, marked.id)? == Some(marked.seq))
 }
 
 /// The revision of `member`'s alert `id` that the hub's copy holds, none
@@ -278,13 +298,19 @@ fn cleared(db: &Connection, member: &MemberId, id: i64) -> Result<bool> {
 /// The hub's copy of `member`'s alert `marked`, unless another machine
 /// cleared it.
 fn shown(db: &Connection, member: &MemberId, marked: MarkedAlert) -> Result<Option<Alert>> {
-    if copy_seq(db, member, marked.id)? != Some(marked.seq) {
+    if !current(db, member, marked)? {
         return Ok(None);
     }
+    shown_alert(db, member, marked.id)
+}
+
+/// The hub's copy of `member`'s alert `id`, unless another machine cleared
+/// it.
+fn shown_alert(db: &Connection, member: &MemberId, id: i64) -> Result<Option<Alert>> {
     let alert = db
         .query_row(
             "SELECT alert FROM hub_user_alerts WHERE member_id=?1 AND id=?2 AND deleted=0",
-            params![member, marked.id],
+            params![member, id],
             |row| row.get(0),
         )
         .optional()?;

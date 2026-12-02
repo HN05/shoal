@@ -173,11 +173,17 @@ fn change(
         return Ok(());
     };
     if changed(&mut stored) {
-        tx.execute(
-            "UPDATE hub_membership SET record=?1 WHERE id=1",
-            [Json::<MembershipRecord>::new(stored)],
-        )?;
+        write(tx, stored)?;
     }
+    Ok(())
+}
+
+/// Keep `stored` as this machine's membership.
+fn write(tx: &Write<'_>, stored: StoredMembership) -> Result<()> {
+    tx.execute(
+        "UPDATE hub_membership SET record=?1 WHERE id=1",
+        [Json::<MembershipRecord>::new(stored)],
+    )?;
     Ok(())
 }
 
@@ -202,8 +208,14 @@ pub struct LinkNumber(pub i64);
 /// join may have replaced.
 pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     if stored(tx, member)?.is_some() {
-        tx.execute("UPDATE hub_membership SET revoked=1 WHERE id=1", [])?;
+        mark_revoked(tx)?;
     }
+    Ok(())
+}
+
+/// Record that the hub revoked this machine's membership.
+fn mark_revoked(tx: &Write<'_>) -> Result<()> {
+    tx.execute("UPDATE hub_membership SET revoked=1 WHERE id=1", [])?;
     Ok(())
 }
 

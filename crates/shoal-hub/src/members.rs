@@ -1,6 +1,6 @@
 //! The hub's record of its members.
 use anyhow::{Result, bail};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{
     Member, MemberKind, PublicKey, RevokedMember,
@@ -278,10 +278,7 @@ pub fn admitted(tx: &Connection, id: &MemberId) -> Result<bool> {
 }
 
 pub fn describe(tx: &Write<'_>, id: &MemberId, description: Description) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_members SET battery=?2, availability=?3 WHERE id=?1",
-        params![id, description.battery, description.availability],
-    )?;
+    record::describe(tx, id, description.battery, description.availability)?;
     let takeover_after = description.takeover_after_minutes.minutes();
     record::update(tx, id, |stored| {
         stored.takeover_after_minutes = Some(takeover_after);
