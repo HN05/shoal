@@ -20,7 +20,7 @@ anyhow.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
+hyper-util = { version = "0.1", features = ["server-auto", "tokio"] }
 ring = "0.17"
 rusqlite = { workspace = true, features = ["bundled"] }
 schemars.workspace = true

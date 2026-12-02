@@ -21,9 +21,13 @@ an address the others reach.
 
 ## The link
 
-The hub's listener serves HTTP, and the link over a WebSocket. It listens on
-loopback by default and handles no TLS. A tunnel or proxy in front of it
-provides TLS.
+The hub's listener serves HTTP/1.1 and HTTP/2 on one port, so a proxy in
+front of it may speak either. It listens on loopback by default and handles no
+TLS. A tunnel or proxy in front of it provides TLS. A connection sends its
+first request within 30 seconds or ends, whichever protocol it speaks.
+
+The link is a WebSocket upgrade over HTTP/1.1. It is one long connection, so
+HTTP/2's streams gain it nothing.
 
 Shoal secures the link itself, so whoever ends TLS learns nothing and changes
 nothing:
@@ -447,6 +451,11 @@ both. That server is a device-paired client and never part of Shoal.
 
 The hub forwards a request only once a paired member signed it, with a fresh
 time and an unused nonce.
+
+The hub speaks HTTP/1.1 to that server, on a connection of its own for each
+request, whichever protocol the request came in. An HTTP/2 request reaches it
+with its host in the `Host` header. An upgrade, such as a WebSocket's, passes
+through only over HTTP/1.1.
 
 ## Starting on another machine
 

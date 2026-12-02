@@ -15,15 +15,17 @@ use hyper::{
     Method, Request, Response, StatusCode,
     body::Incoming,
     header::{self, HeaderValue},
-    server::conn::http1,
     service::service_fn,
 };
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::{
+    rt::{TokioExecutor, TokioIo, TokioTimer},
+    server::conn::auto,
+};
 use serde_json::Value;
 use shoal_protocol::hub::{Listener, link::PATH, pairing::INSTALL_PATH};
 use tokio::{
     net::{TcpListener, TcpStream},
-    sync::{OwnedSemaphorePermit, Semaphore},
+    sync::{Notify, OwnedSemaphorePermit, Semaphore},
 };
 use tokio_tungstenite::{
     WebSocketStream,
@@ -38,7 +40,8 @@ use super::{
 use crate::{Hub, daemon::Daemon, log};
 
 /// How long a client may take to send a request's headers, and then the
-/// request that opens its link.
+/// request that opens its link; and how long an HTTP/2 client has to answer
+/// a ping.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The most connections the listener serves at once; more wait.
@@ -198,24 +201,60 @@ async fn accept(
     }
 }
 
-/// Answer the requests on `stream` until it closes or upgrades, holding
-/// `permit` until then and through the link an upgrade carries.
+/// Answer the requests on `stream`, in HTTP/1.1 or HTTP/2, until it closes
+/// or upgrades, holding `permit` until then and through the link an upgrade
+/// carries.
 pub async fn serve(
     hub: Arc<Hub>,
     daemon: Arc<dyn Daemon>,
     stream: TcpStream,
     permit: Arc<OwnedSemaphorePermit>,
 ) {
-    let service = service_fn(move |request| {
-        let (hub, daemon, permit) = (hub.clone(), daemon.clone(), permit.clone());
-        async move { Ok::<_, Infallible>(respond(hub, daemon, request, permit).await) }
+    let requested = Arc::new(Notify::new());
+    let service = service_fn({
+        let requested = requested.clone();
+        move |request| {
+            requested.notify_one();
+            let (hub, daemon, permit) = (hub.clone(), daemon.clone(), permit.clone());
+            async move { Ok::<_, Infallible>(respond(hub, daemon, request, permit).await) }
+        }
     });
-    let _ = http1::Builder::new()
+    let builder = builder();
+    let connection = builder.serve_connection_with_upgrades(TokioIo::new(stream), service);
+    tokio::select! {
+        _ = connection => {}
+        () = unrequested(&requested) => {}
+    }
+}
+
+/// The listener's protocols: HTTP/1.1, whose upgrades carry links, and
+/// HTTP/2 without TLS, which a proxy may speak to it.
+fn builder() -> auto::Builder<TokioExecutor> {
+    let mut builder = auto::Builder::new(TokioExecutor::new());
+    builder
+        .http1()
         .timer(TokioTimer::new())
-        .header_read_timeout(READ_TIMEOUT)
-        .serve_connection(TokioIo::new(stream), service)
-        .with_upgrades()
-        .await;
+        .header_read_timeout(READ_TIMEOUT);
+    // The pings end a connection whose client went away, which no read
+    // timeout of HTTP/2's would.
+    builder
+        .http2()
+        .timer(TokioTimer::new())
+        .keep_alive_interval(READ_TIMEOUT)
+        .keep_alive_timeout(READ_TIMEOUT);
+    builder
+}
+
+/// Wait until `READ_TIMEOUT` passes before `requested` names a request, and
+/// forever once one does. Neither telling the protocols apart nor HTTP/2
+/// times out a client that sends nothing, so this ends its connection.
+async fn unrequested(requested: &Notify) {
+    if tokio::time::timeout(READ_TIMEOUT, requested.notified())
+        .await
+        .is_ok()
+    {
+        std::future::pending().await
+    }
 }
 
 /// The response to `request`: a WebSocket upgrade at the link's path, whose
@@ -295,4 +334,4 @@ fn status(status: StatusCode) -> Response<Body> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

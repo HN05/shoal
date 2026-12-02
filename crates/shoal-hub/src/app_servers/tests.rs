@@ -1,6 +1,7 @@
 use std::{net::SocketAddr, sync::Arc};
 
-use hyper::{Request, Version, header};
+use http_body_util::Empty;
+use hyper::{Request, StatusCode, Version, header};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{MemberKind, app_servers};
 use tokio::{
@@ -81,20 +82,32 @@ async fn respond(hub: &Arc<Hub>, request: String) -> String {
     response
 }
 
-/// A request for `target` that `member` signed with `key` now, with
-/// `nonce`.
-fn signed(member: &MemberId, key: &Identity, target: &str, nonce: &str) -> String {
+/// The headers that say `member` signed a request for `target` with
+/// `key` now, with `nonce`.
+fn signature(
+    member: &MemberId,
+    key: &Identity,
+    target: &str,
+    nonce: &str,
+) -> [(String, String); 4] {
     let time = UnixTime::now().seconds() as u64;
     let nonce = nonce.parse().unwrap();
     let signed = app_servers::signed(member, time, &nonce, "GET", target);
-    let signature = key.sign(&signed);
-    format!(
-        "GET {target} HTTP/1.1\r\nhost: hub\r\nconnection: close\r\n{}: {member}\r\n{}: {time}\r\n{}: {nonce}\r\n{}: {signature}\r\n\r\n",
-        app_servers::MEMBER,
-        app_servers::TIME,
-        app_servers::NONCE,
-        app_servers::SIGNATURE,
-    )
+    [
+        (app_servers::MEMBER.into(), member.to_string()),
+        (app_servers::TIME.into(), time.to_string()),
+        (app_servers::NONCE.into(), nonce.to_string()),
+        (app_servers::SIGNATURE.into(), key.sign(&signed).to_string()),
+    ]
+}
+
+/// A request for `target` that `member` signed with `key` now, with
+/// `nonce`.
+fn signed(member: &MemberId, key: &Identity, target: &str, nonce: &str) -> String {
+    let headers = signature(member, key, target, nonce)
+        .map(|(name, value)| format!("{name}: {value}\r\n"))
+        .concat();
+    format!("GET {target} HTTP/1.1\r\nhost: hub\r\nconnection: close\r\n{headers}\r\n")
 }
 
 #[tokio::test]
@@ -222,6 +235,25 @@ async fn an_upgrade_carries_bytes_both_ways_and_holds_its_connection_s_permit() 
     drop(client);
     let released = connections.acquire();
     let _released = tokio::time::timeout(HANG, released).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_signed_request_over_h2c_reaches_the_server_as_http_1_1() {
+    let (address, mut heads) = server().await;
+    let (_root, hub, member, device) = hub(address).await;
+    let target = "/quay/board?view=all";
+    let mut request = Request::get(format!("http://hub:8080{target}"));
+    for (name, value) in signature(&member, &device, target, &nonce().to_string()) {
+        request = request.header(name, value);
+    }
+    let response = listener::tests::over_h2(&hub, request.body(Empty::new()).unwrap()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let head = heads.recv().await.unwrap().to_lowercase();
+    assert!(
+        head.starts_with("get /quay/board?view=all http/1.1\r\n"),
+        "{head}"
+    );
+    assert!(head.contains("host: hub:8080\r\n"), "{head}");
 }
 
 #[test]
