@@ -9,6 +9,8 @@ use shoal_store::Write;
 use super::ExecutionKind;
 use crate::Agents;
 use crate::daemon::{Daemon, Records};
+use crate::follow_ups::FollowUps;
+use shoal_daemon_base::signals::Wake;
 use shoal_protocol::approvals::Released;
 
 /// What a verified completion recorded: the demo the execution ran, the
@@ -27,12 +29,12 @@ impl Agents {
         kind: ExecutionKind,
         exit_code: Option<i32>,
         issue: Option<String>,
-    ) -> Result<Completed> {
+    ) -> Result<(Completed, FollowUps)> {
         let complete = issue.is_none();
         let record_id = id.to_owned();
         let hosts: Vec<_> = self.session_hosts.iter().map(|host| host.name()).collect();
         let records = self.records.clone();
-        let (completed, saving) = self
+        let (completed, saving, follow_ups) = self
             .store
             .write(move |tx| {
                 // Its wrapper may have saved its agent whether or not the end is verified.
@@ -48,19 +50,19 @@ impl Agents {
                 } else {
                     (None, None, None)
                 };
-                record_execution_end(tx, &record_id, complete)?;
+                let follow_ups = record_execution_end(tx, &record_id, complete)?;
                 let completed = Completed {
                     demo,
                     released,
                     agent_space,
                 };
-                Ok((completed, saving))
+                Ok((completed, saving, follow_ups))
             })
             .await?;
         if let Some(space) = &saving {
             self.record_saved(space).await;
         }
-        Ok(completed)
+        Ok((completed, follow_ups))
     }
 
     /// Forget execution `id` of `kind`, whose wrapper never received its
@@ -69,7 +71,7 @@ impl Agents {
     pub async fn cancel_execution(&self, id: &ExecutionId, kind: ExecutionKind) -> Result<()> {
         let connections = self.executions.connections().await;
         let (record_id, records) = (id.to_owned(), self.records.clone());
-        self.store
+        let follow_ups = (self.store)
             .write(move |tx| {
                 if kind == ExecutionKind::Setup {
                     record_setup_not_started(tx, &*records, &record_id)?;
@@ -77,6 +79,7 @@ impl Agents {
                 record_execution_end(tx, &record_id, true)
             })
             .await?;
+        self.follow_up(follow_ups);
         if connections.disconnect(id).await {
             self.agent_queue.wake();
         }
@@ -91,15 +94,16 @@ impl Agents {
         let ended = id.to_owned();
         let hosts: Vec<_> = self.session_hosts.iter().map(|host| host.name()).collect();
         let records = self.records.clone();
-        let (demo, agent_space) = self
+        let (demo, agent_space, follow_ups) = self
             .store
             .write(move |tx| {
                 let demo = crate::sessions::pending::record_demo(tx, &*records, &ended, &hosts)?;
                 let agent_space = record_agent_end(tx, &*records, &ended)?;
-                record_execution_end(tx, &ended, true)?;
-                Ok((demo, agent_space))
+                let follow_ups = record_execution_end(tx, &ended, true)?;
+                Ok((demo, agent_space, follow_ups))
             })
             .await?;
+        self.follow_up(follow_ups);
         if let Some(space) = &agent_space {
             self.record_saved(space).await;
             daemon.links().settle_agent(space);
@@ -202,12 +206,13 @@ pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option
 }
 
 /// Retain unverified executions for recovery; only verified completion deletes
-/// the record, together with any demo it owns.
-fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<()> {
+/// the record, together with any demo it owns. An unverified end wakes the
+/// reconciliation of stopped agents.
+fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
     if complete {
         tx.execute("DELETE FROM executions WHERE id=?1", [id])?;
     } else {
         super::lifecycle::mark_unknown(tx, id)?;
     }
-    Ok(())
+    Ok(FollowUps::wake_if(!complete, Wake::ExecutionUnknown))
 }

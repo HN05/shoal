@@ -9,7 +9,10 @@ use shoal_store::{
     spaces::{self, Work},
 };
 
-use crate::{Agents, daemon::Daemon, log, messages, model::Space, time::UnixTime, turn_state};
+use crate::{
+    Agents, daemon::Daemon, follow_ups::FollowUps, log, messages, model::Space, time::UnixTime,
+    turn_state,
+};
 use shoal_ids::space_ids::SpaceId;
 
 pub mod sleep;
@@ -88,18 +91,16 @@ impl Agents {
         }
         let (space, turn, message) = (id.to_owned(), idle.turn, wake_message(minutes));
         let records = self.records.clone();
-        let queued = (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| match still_idle(tx, &space, turn)? {
                 true => {
                     let kind = shoal_daemon_base::alerts::AlertKind::IdleWake;
                     messages::queue_shoal_message(tx, &*records, &space, kind, &message)
                 }
-                false => Ok(None),
+                false => Ok(FollowUps::default()),
             })
             .await?;
-        if queued.is_some() {
-            self.signals.message_queued();
-        }
+        self.follow_up(follow_ups);
         woken.0.insert(id.to_owned(), now);
         Ok(())
     }

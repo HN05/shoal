@@ -11,6 +11,7 @@ pub(crate) mod tier;
 use crate::Agents;
 use crate::config::repo::Cache;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::hooks::HookKind;
 use crate::log;
 use crate::model::CopiedFrom;
@@ -36,6 +37,7 @@ use rusqlite::params;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::gates::Gate;
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::Launch;
@@ -937,7 +939,7 @@ impl Agents {
             daemon.leases().release_execution_leases(&id).await;
         }
         let connections = self.executions.connections().await;
-        let completed = self
+        let (completed, follow_ups) = self
             .record_execution_completion(&id, kind, exit_code, issue)
             .await?;
         if let Some(released) = &completed.released {
@@ -954,9 +956,7 @@ impl Agents {
         if connections.disconnect(&id).await {
             self.agent_queue.wake();
         }
-        if !complete {
-            self.signals.execution_became_unknown();
-        }
+        self.follow_up(follow_ups);
         self.close_demo_session(daemon, demo).await;
         daemon.job_stops().wake_runner_for_ended_job(&id).await;
         Ok(complete)
@@ -1035,7 +1035,7 @@ impl Agents {
         }
         daemon.spaces().touch(&space.id).await;
         // The reports its hooks left while the daemon was away wait for it.
-        self.signals.wake_lost_reports();
+        self.follow_up(FollowUps::wake(Wake::LostReports));
         Ok(ReattachedExecution { space, stop })
     }
 

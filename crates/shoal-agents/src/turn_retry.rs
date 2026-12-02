@@ -11,7 +11,7 @@ use shoal_store::{
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
+use shoal_daemon_base::{signals::Wake, slow_record};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
@@ -23,6 +23,7 @@ use self::unretried::Unretried;
 use crate::{
     Agents,
     daemon::{Daemon, Records},
+    follow_ups::FollowUps,
     log, messages,
     model::Space,
     state::{AgentState, TurnFailure},
@@ -119,7 +120,7 @@ fn record_failure(
     failed: FailedTurn,
     now: UnixTime,
     spread: f64,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let reset = known_reset(tx, execution, failed, now)?;
     let previous = previous_attempt(tx, space_id)?;
     let (attempt, due_at) = next_attempt(previous, execution, failed.failure, now, spread);
@@ -130,7 +131,8 @@ fn record_failure(
         due_at,
         resets_at: reset,
     };
-    store::put(tx, space_id, execution, retry)
+    store::put(tx, space_id, execution, retry)?;
+    Ok(FollowUps::wake(Wake::TurnRetry))
 }
 
 /// When the upstream refuses requests of `execution` until, as far as
@@ -152,11 +154,15 @@ fn known_reset(
 /// Keep `reset`, when the upstream of `execution`'s proxy refuses requests
 /// until, and hold its pending turn retry until past it, together, so a
 /// failure recorded at the same time sees one or the other; `None` forgets
-/// it. Whether a pending retry was held.
-fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>) -> Result<bool> {
+/// it. A held retry wakes their delivery to read its new time.
+fn record_reset(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    reset: Option<UnixTime>,
+) -> Result<FollowUps> {
     let Some(reset) = reset else {
         forget_upstream_reset(tx, execution)?;
-        return Ok(false);
+        return Ok(FollowUps::default());
     };
     tx.execute(
         "INSERT INTO execution_upstream_resets(execution_id,record) VALUES (?1,?2)
@@ -170,7 +176,7 @@ fn record_reset(tx: &Write<'_>, execution: &ExecutionId, reset: Option<UnixTime>
     for recorded in &pending {
         store::set(tx, &recorded.space, recorded.retry.held_past(reset))?;
     }
-    Ok(!pending.is_empty())
+    Ok(FollowUps::wake_if(!pending.is_empty(), Wake::TurnRetry))
 }
 
 /// When the upstream of `execution`'s proxy last said it refuses requests
@@ -318,25 +324,25 @@ fn next_due(db: &Connection) -> Result<Option<UnixTime>> {
 /// `now` and may be delivered, queueing the message and marking the retry
 /// delivered together, or drop a retry that may not be. One transaction
 /// checks and delivers, so a turn that starts meanwhile never receives a
-/// cancelled retry. Whether a message was queued.
+/// cancelled retry.
 fn deliver(
     tx: &Write<'_>,
     records: &dyn Records,
     space_id: &SpaceId,
     now: UnixTime,
-) -> Result<bool> {
+) -> Result<FollowUps> {
     let Some(due) = due(tx, space_id, now)? else {
-        return Ok(false);
+        return Ok(FollowUps::default());
     };
-    if due.deliverable {
-        let message = continuation(due.failure, due.attempt);
-        let kind = shoal_daemon_base::alerts::AlertKind::TurnRetried;
-        messages::queue_shoal_message(tx, records, space_id, kind, &message)?;
-        store::mark_delivered(tx, space_id)?;
-    } else {
+    if !due.deliverable {
         cancel(tx, space_id)?;
+        return Ok(FollowUps::default());
     }
-    Ok(due.deliverable)
+    let message = continuation(due.failure, due.attempt);
+    let kind = shoal_daemon_base::alerts::AlertKind::TurnRetried;
+    let follow_ups = messages::queue_shoal_message(tx, records, space_id, kind, &message)?;
+    store::mark_delivered(tx, space_id)?;
+    Ok(follow_ups)
 }
 
 /// Hold the space's retry until at least `due_at`, keeping a later
@@ -404,10 +410,10 @@ impl Agents {
         }
         let (id, execution) = (space.id.clone(), execution.to_owned());
         let (now, spread) = (UnixTime::now(), spread());
-        self.store
+        let follow_ups = (self.store)
             .write(move |tx| record_failure(tx, &id, &execution, failed, now, spread))
             .await?;
-        self.signals.wake_turn_retry();
+        self.follow_up(follow_ups);
         Ok(())
     }
 
@@ -419,13 +425,10 @@ impl Agents {
         execution: ExecutionId,
         reset: Option<UnixTime>,
     ) -> Result<()> {
-        if self
-            .store
+        let follow_ups = (self.store)
             .write(move |tx| record_reset(tx, &execution, reset))
-            .await?
-        {
-            self.signals.wake_turn_retry();
-        }
+            .await?;
+        self.follow_up(follow_ups);
         Ok(())
     }
 
@@ -478,8 +481,7 @@ impl Agents {
             .write(move |tx| deliver(tx, &*records, &id, now))
             .await
         {
-            Ok(true) => self.signals.message_queued(),
-            Ok(false) => {}
+            Ok(follow_ups) => self.follow_up(follow_ups),
             Err(error) => {
                 log!("turn retry for {space_id} not delivered: {error:#}");
                 let due_at = now + Duration::from_secs(FIRST_DELAY_SECS);

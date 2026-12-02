@@ -120,10 +120,11 @@ async fn an_unverified_end_records_what_its_wrapper_saved() {
 
     let unverified = Some("its processes were not proven ended".to_owned());
     let kind = crate::executions::ExecutionKind::Command;
-    (fixture.agents)
+    let (_, follow_ups) = (fixture.agents)
         .record_execution_completion(&execution, kind, None, unverified)
         .await
         .unwrap();
+    assert_eq!(follow_ups, FollowUps::wake(Wake::ExecutionUnknown));
 
     let kinds: Vec<_> = (recorded(&fixture, &workspace.id).await.into_iter())
         .map(|(id, kind, _)| (id, kind))

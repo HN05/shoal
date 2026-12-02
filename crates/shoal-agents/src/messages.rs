@@ -8,8 +8,10 @@ use anyhow::Result;
 use crate::{
     Agents,
     daemon::{Daemon, Records},
+    follow_ups::FollowUps,
 };
 use shoal_daemon_base::alerts::{self, About, AlertKind, NewAlert, Unread};
+use shoal_daemon_base::signals::Wake;
 use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
 mod settle;
@@ -35,6 +37,14 @@ pub struct Queued {
     pub new: bool,
 }
 
+impl Queued {
+    /// What queueing it leaves to do: wake the waits for alerts when it
+    /// changed what the agent receives.
+    fn follow_ups(self) -> FollowUps {
+        FollowUps::wake_if(self.new, Wake::Messages)
+    }
+}
+
 /// Records the copies of the files an alert attaches among the attached
 /// files of the space it goes to, by its ID, in the transaction that
 /// queues it.
@@ -43,24 +53,23 @@ pub type RecordCopies = dyn Fn(&Write<'_>, &SpaceId) -> Result<()> + Send;
 /// Queue Shoal's alert of `kind`, about no other space, for the agent of
 /// the space `id` in the caller's transaction, as
 /// [`Agents::queue_alert`] queues one, for a caller that decides in the
-/// same transaction whether to send it: its ID, or `None` when an identical
-/// alert is unread. The caller wakes the waits for alerts after committing.
+/// same transaction whether to send it. An identical unread alert leaves
+/// nothing to follow.
 pub fn queue_shoal_message(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     kind: AlertKind,
     message: &str,
-) -> Result<Option<i64>> {
+) -> Result<FollowUps> {
     let alert = NewAlert::shoal(kind, About::default(), message.to_owned());
-    let queued = queue_in(tx, records, id, &alert)?;
-    Ok(queued.new.then_some(queued.id))
+    Ok(queue_in(tx, records, id, &alert)?.follow_ups())
 }
 
 /// Queue `alert`, whose files another space's files already keep, for the
 /// agent of the space `id` in the caller's transaction, waking an idle
-/// agent, as [`Agents::queue_alert`] queues one. The caller wakes the
-/// waits for alerts after committing.
+/// agent, as [`Agents::queue_alert`] queues one. The caller's subsystem
+/// wakes the waits for alerts after committing, when it is `new`.
 pub fn queue_in(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -145,17 +154,16 @@ impl Agents {
         copied: Option<Box<RecordCopies>>,
     ) -> Result<i64> {
         let (id, records) = (id.to_owned(), self.records.clone());
-        let queued = self
+        let (alert_id, follow_ups) = self
             .store
             .write(move |tx| {
                 let copied = copied.as_deref();
-                store::insert(tx, &*records, &id, &alert, delivery, for_user, copied)
+                let queued = store::insert(tx, &*records, &id, &alert, delivery, for_user, copied)?;
+                Ok((queued.id, queued.follow_ups()))
             })
             .await?;
-        if queued.new {
-            self.signals.message_queued();
-        }
-        Ok(queued.id)
+        self.follow_up(follow_ups);
+        Ok(alert_id)
     }
 
     /// The unread messages of the space `selector` names, oldest first.
@@ -210,17 +218,21 @@ impl Agents {
         alerts: Vec<MarkedAlert>,
     ) -> Result<()> {
         let space = daemon.spaces().space(selector).await?.id.clone();
-        self.store
-            .write(move |tx| {
-                for alert in alerts {
-                    alerts::mark_read(tx, &space, alert)?;
-                }
-                Ok(())
-            })
+        let follow_ups = (self.store)
+            .write(move |tx| mark_delivered(tx, &space, alerts))
             .await?;
-        self.signals.agent_changed();
+        self.follow_up(follow_ups);
         Ok(())
     }
+}
+
+/// Mark `alerts` read once the agent of the space `space` has received
+/// them; the idle agent's waits then read what it has left.
+fn mark_delivered(tx: &Write<'_>, space: &SpaceId, alerts: Vec<MarkedAlert>) -> Result<FollowUps> {
+    for alert in alerts {
+        alerts::mark_read(tx, space, alert)?;
+    }
+    Ok(FollowUps::wake(Wake::Agents))
 }
 
 #[cfg(test)]
