@@ -1,16 +1,17 @@
 //! Clearing the blockers of each space's progress: those the forge says
 //! cleared, spaces done at their current HEAD or removed, and issues done in
 //! a workspace of the space's repository that links them, as admission
-//! decides for a launch. A failed lookup keeps its blocker and records why.
+//! decides for a launch, and blockers whose dependency was removed on the
+//! forge. A failed lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use rusqlite::Connection;
 use shoal_store::Write;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
 
-use super::{Plan, stored, write};
+use super::{Plan, dependencies::Pair, stored, write};
 use crate::{
     blockers::{Lookup, Lookups, Target},
     state::BlockerKind,
@@ -84,10 +85,12 @@ impl Spaces {
         lookups: &Lookups,
     ) -> Result<Vec<Cleared>> {
         let blocked = self.store.read(blocked_plans).await?;
+        let removed =
+            (self.removed_dependencies(blocked.iter().map(|blocked| &blocked.plan))).await;
         let mut changed = Vec::new();
         let mut failure = None;
         for space in blocked {
-            match self.clear_space_blockers(daemon, space, lookups).await {
+            match (self.clear_space_blockers(daemon, space, lookups, &removed)).await {
                 Ok(Some(cleared)) => changed.push(cleared),
                 Ok(None) => {}
                 Err(error) => {
@@ -104,6 +107,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         blocked: Blocked,
         lookups: &Lookups,
+        removed: &BTreeSet<Pair>,
     ) -> Result<Option<Cleared>> {
         let mut found = Lookups::new();
         for (kind, target) in blocked.plan.targets() {
@@ -123,8 +127,9 @@ impl Spaces {
         }
         let id = blocked.space.clone();
         let now = UnixTime::now();
+        let removed = removed.clone();
         let cleared = (self.store)
-            .write(move |tx| clear(tx, &id, &found, now))
+            .write(move |tx| clear(tx, &id, &found, &removed, now))
             .await?;
         if cleared.is_some() {
             self.publications.request(&blocked.space);
@@ -156,11 +161,17 @@ pub(super) fn blocked_plans(db: &Connection) -> Result<Vec<Blocked>> {
 }
 
 /// Journals each. None unless any cleared.
-fn clear(tx: &Write<'_>, id: &SpaceId, found: &Lookups, now: UnixTime) -> Result<Option<Cleared>> {
+fn clear(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    found: &Lookups,
+    removed: &BTreeSet<Pair>,
+    now: UnixTime,
+) -> Result<Option<Cleared>> {
     let Some((before, _)) = stored(tx, id)? else {
         return Ok(None);
     };
-    let (after, cleared) = before.clone().cleared(found);
+    let (after, cleared) = before.clone().cleared(found, removed);
     if write(tx, id, &before, after, &[], now)?.is_none() {
         return Ok(None);
     }

@@ -3,7 +3,10 @@
 //! with the step.
 use anyhow::{Context as _, Result, bail, ensure};
 
+use std::collections::BTreeSet;
+
 use super::Plan;
+use super::dependencies::Pair;
 use crate::blockers::{Lookup, Lookups, Target};
 use crate::state::BlockerKind;
 use shoal_protocol::{
@@ -98,12 +101,22 @@ impl Plan {
         });
     }
 
-    /// Records each failed lookup on its blocker. Also returns the journal
-    /// records of the blockers it removed.
-    pub(super) fn cleared(mut self, found: &Lookups) -> (Self, Vec<BlockerEvent>) {
+    /// Clears the blockers `found` says cleared, and those whose
+    /// dependency Shoal tied is among `removed` from the forge. Records
+    /// each failed lookup on its blocker. Also returns the journal records
+    /// of the blockers it removed.
+    pub(super) fn cleared(
+        mut self,
+        found: &Lookups,
+        removed: &BTreeSet<Pair>,
+    ) -> (Self, Vec<BlockerEvent>) {
         let mut cleared = Vec::new();
         let mut kept = Vec::new();
         for mut stored in std::mem::take(&mut self.blockers) {
+            if let Some(how) = stored.lifted(removed) {
+                cleared.push((stored, how));
+                continue;
+            }
             let target = (stored.blocker.kind, stored.blocker.target.clone());
             match found.get(&target) {
                 Some(Lookup::Cleared(how)) => {

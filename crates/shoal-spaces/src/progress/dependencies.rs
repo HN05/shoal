@@ -109,6 +109,17 @@ impl Stored {
         }
     }
 
+    /// How the blocker cleared when the forge no longer records the
+    /// dependency Shoal tied it to, which `removed` names.
+    pub(super) fn lifted(&self, removed: &BTreeSet<Pair>) -> Option<String> {
+        let (pair, state) = self.dependency()?;
+        let Some(Recording::Dependency { issue, .. }) = &self.blocker.recorded else {
+            return None;
+        };
+        (state != DependencyState::Writing && removed.contains(&pair))
+            .then(|| removed_on_forge(issue))
+    }
+
     fn set_state(&mut self, new: DependencyState) {
         if let Some(Recording::Dependency { state, .. }) = &mut self.blocker.recorded {
             *state = new;
@@ -211,6 +222,15 @@ impl Plan {
         }
         (self, orphans)
     }
+}
+
+/// How a blocker whose dependency of `issue` was removed on the forge
+/// cleared, as its `blocker_cleared` event says.
+pub fn removed_on_forge(issue: &ItemRef) -> String {
+    format!(
+        "lifted on the forge: its dependency of #{} was removed",
+        issue.number().get()
+    )
 }
 
 #[cfg(test)]

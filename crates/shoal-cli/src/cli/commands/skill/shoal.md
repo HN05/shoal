@@ -346,7 +346,8 @@ later run of its workflow passes on the default branch.
 An issue or PR blocker of a space with an assigned issue also shows on the
 forge, as a "blocked by" dependency of that issue; with several assigned
 issues, `--issue N` names the one it holds back. Removing the blocker removes
-the dependency Shoal wrote.
+the dependency Shoal wrote, and removing the dependency on the forge clears
+the blocker.
 
 A coordinator removes a blocker of a space below with `--space`.
 `shoal resume` restores a blocked agent at once. `shoal done` removes the

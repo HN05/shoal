@@ -131,20 +131,24 @@ made it. When several blockers tie the same dependency, one owns it, and the
 ownership passes to another when its blocker goes, so a dependency stays while
 any blocker needs it.
 
-A dependency added by hand never becomes a blocker, since Shoal cannot tell what its agent should wait
+A dependency removed on the forge lifts its blocker, whoever wrote it: the
+person who removed it decided the work may go on. A dependency added by hand
+never becomes a blocker, since Shoal cannot tell what its agent should wait
 for; the agent hears of it and adds the blocker itself.
 
 The forge's answer arrives after the blocker is recorded. So a new blocker
 records its dependency as being written, and the write follows the commit. A
 removal is queued in the transaction that removes its blocker, and the forge
 request follows. The blocker check retries both, so a crash or a failed
-request between the two steps leaves nothing behind.
+request between the two steps leaves nothing behind. A blocker whose
+dependency is being written never clears as removed on the forge.
 
 ### When a blocker clears
 
 One resolver serves [queued launches](queue.md) and spaces. Each poll looks
-up each forge blocker once, and each blocking run's workflow on the default
-branch once. A space blocker clears as admission decides it for a launch.
+up each forge blocker once, each blocking run's workflow on the default
+branch once, and the dependencies of each issue that carries one Shoal tied
+to a blocker once. A space blocker clears as admission decides it for a launch.
 [When a blocker clears](../reference/progress.md#when-a-blocker-clears) says
 what clears each kind.
 

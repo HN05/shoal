@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
+use shoal_daemon_base::blockers::Lookups;
 use shoal_forge_types::items::{
     dependency::{Recorded, Unrecordable},
     link::LinkKind,
@@ -220,4 +221,32 @@ fn a_dependency_written_for_a_blocker_that_went_is_left_to_remove() {
     let outcomes = HashMap::from([(pair(42, 12), Ok(Recorded::Added))]);
     let (_, orphans) = plan(Vec::new()).written(&outcomes);
     assert_eq!(orphans, BTreeSet::from([pair(42, 12)]));
+}
+
+#[test]
+fn a_dependency_removed_on_the_forge_lifts_its_blocker() {
+    let blocked = plan(vec![
+        (blocker(12, written_on(42, DependencyState::Written)), None),
+        (
+            blocker(13, written_on(42, DependencyState::Existing)),
+            Some(1),
+        ),
+        (blocker(14, written_on(42, DependencyState::Writing)), None),
+    ]);
+    let removed = BTreeSet::from([pair(42, 12), pair(42, 13), pair(42, 14)]);
+    let (after, events) = blocked.cleared(&Lookups::new(), &removed);
+    // A dependency yet to be written was never there to remove.
+    assert_eq!(states(&after), [written_on(42, DependencyState::Writing)]);
+    let cleared: Vec<_> = (events.iter())
+        .map(|event| (event.blocker.target.as_str(), event.cleared.as_deref()))
+        .collect();
+    let how = removed_on_forge(&assigned(42));
+    assert!(how.contains("on the forge") && how.contains("#42"), "{how}");
+    assert_eq!(
+        cleared,
+        [
+            (pair(42, 12).blocker.as_str(), Some(how.as_str())),
+            (pair(42, 13).blocker.as_str(), Some(how.as_str())),
+        ]
+    );
 }

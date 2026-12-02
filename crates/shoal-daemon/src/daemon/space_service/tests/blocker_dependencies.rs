@@ -1,10 +1,12 @@
 //! A workspace's issue and PR blockers recorded as "blocked by"
 //! dependencies of its assigned issue on Forgejo: written as they are
-//! added, and removed as they go.
+//! added, removed as they go, and lifted when someone removes them on the
+//! forge.
 use crate::daemon::scope::Caller;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+use shoal_daemon_base::blockers::{Lookup, Lookups};
 use shoal_protocol::assignments::Done;
 use shoal_protocol::progress::{Blocker, DependencyState, ProgressChange, Recording};
 use shoal_protocol::space_names::SpaceSelector;
@@ -16,6 +18,7 @@ use crate::daemon::{
 };
 use crate::forge::items::{link::LinkKind, reference::ItemInput};
 use crate::model::{Relation, Workspace};
+use crate::state::BlockerKind;
 
 /// The numbers of the issues Forgejo records as blocking issue 42.
 type Recorded = Arc<Mutex<BTreeSet<u64>>>;
@@ -228,6 +231,28 @@ async fn done_removes_the_dependency_shoal_wrote() {
         .await
         .unwrap();
     assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
+}
+
+#[tokio::test]
+async fn removing_the_dependency_on_the_forge_lifts_the_blocker() {
+    let forge = Forge::new(&[42]).await;
+    forge.block(12, None).await.unwrap();
+    forge.block(13, None).await.unwrap();
+    forge.recorded.lock().unwrap().remove(&12);
+    let open = |number| ((BlockerKind::Issue, forge.issue(number)), Lookup::Open);
+    let lookups: Lookups = [open(12), open(13)].into_iter().collect();
+    let cleared = (forge.manager.spaces)
+        .clear_progress_blockers(&*forge.manager, &lookups)
+        .await
+        .unwrap();
+    let how: Vec<_> = (cleared.iter())
+        .flat_map(|cleared| &cleared.cleared)
+        .map(|event| (event.blocker.target.clone(), event.cleared.clone().unwrap()))
+        .collect();
+    assert_eq!(how.len(), 1, "{how:?}");
+    assert_eq!(how[0].0, forge.issue(12));
+    assert!(how[0].1.contains("on the forge"), "{}", how[0].1);
+    assert_eq!(forge.blockers().await, [forge.issue(13)]);
 }
 
 #[tokio::test]

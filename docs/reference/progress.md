@@ -80,6 +80,8 @@ assigned issues names the one the blocker holds back with `--issue`, and
 - Removing a blocker in Shoal removes the dependency Shoal wrote for it:
   `--remove-blocker`, `shoal done`, and a step the plan drops. A dependency
   that existed before the blocker stays on the forge.
+- Removing the dependency on the forge, whoever wrote it, clears its blocker
+  within a check, as [When a blocker clears](#when-a-blocker-clears) says.
 - A dependency added by hand on the forge never becomes a blocker.
 - A space or CI run blocker, and every blocker of a space without an assigned
   issue, stays in Shoal only.
@@ -108,6 +110,9 @@ Shoal checks blockers every 30 seconds. A blocker clears once:
 - a CI run passes, as after a rerun. It also clears once the newest finished
   run of its workflow on the default branch passes and started after it,
   whatever branch the blocking run was on.
+- its dependency on the forge is removed. Each check reads the dependencies
+  of each assigned issue that has one Shoal tied to a blocker, once per
+  issue.
 
 Shoal removes each cleared blocker as a `blocker_cleared` event that names what
 cleared it. It tells the space's agent what cleared and what still blocks the
