@@ -1,6 +1,8 @@
 //! The OOM kills of each space's agent since it last finished a turn, which
 //! make its restores wait for memory to recover and back off as they repeat.
 use shoal_store::Write;
+use shoal_store::among::Among;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -144,6 +146,25 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<OomKills>> {
         kills,
         killed_at: kill.killed_at,
     }))
+}
+
+/// What [`get`] gives of each space `among` covers whose agent has kills.
+pub fn among(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, OomKills>> {
+    let sql = format!(
+        "SELECT space_id,kills,record FROM agent_oom_kills WHERE {}",
+        Among::condition("space_id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| {
+            let kill = row.get::<_, Json<KillRecord>>(2)?.into_inner();
+            let kills = OomKills {
+                kills: row.get(1)?,
+                killed_at: kill.killed_at,
+            };
+            Ok((row.get(0)?, kills))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Forget the kills of the agent of the space `id` once it finished a turn,

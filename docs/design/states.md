@@ -45,6 +45,9 @@ record is queried once for all of them, and their ancestors and the chats in
 their worktrees, which their snapshots read too. Background passes, such as
 the hub report and the agent queue, list every space often, and a read per
 space would make each pass's store work grow with the number of spaces.
+Only items that few spaces hold at once read on their own: the runs of each
+merge whose CI runs a space still looks for, and the space each forward in a
+waiting thread passed the thread to.
 
 The state covers what the store records. Presence follows the worktree's
 state and the move that carries the space. The agent region has the spec's

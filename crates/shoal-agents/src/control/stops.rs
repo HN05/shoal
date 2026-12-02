@@ -61,14 +61,28 @@ impl StoredStop {
 
 /// The stop recorded for execution `id`.
 pub fn get(db: &Connection, id: &ExecutionId) -> Result<Option<Protection>> {
-    let record = db
-        .query_row(
-            "SELECT record FROM agent_stops WHERE execution_id=?1",
-            [id],
-            |row| row.get::<_, Json<StopRecord>>(0),
-        )
-        .optional()?;
-    Ok(record.map(|record| record.into_inner().protection()))
+    Ok(of_executions(db, std::slice::from_ref(id))?.remove(id))
+}
+
+/// The stop recorded for each of `executions` that has one.
+pub fn of_executions(
+    db: &Connection,
+    executions: &[ExecutionId],
+) -> Result<HashMap<ExecutionId, Protection>> {
+    let ids = executions
+        .iter()
+        .map(ExecutionId::as_str)
+        .collect::<Vec<_>>();
+    Ok(db
+        .prepare_cached(
+            "SELECT execution_id,record FROM agent_stops
+                WHERE execution_id IN (SELECT value FROM json_each(?1))",
+        )?
+        .query_map([serde_json::to_string(&ids)?], |row| {
+            let record: Json<StopRecord> = row.get(1)?;
+            Ok((row.get(0)?, record.into_inner().protection()))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Every recorded stop, by execution.

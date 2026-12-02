@@ -11,6 +11,8 @@ use super::stopped::{UNKNOWN_STOP, WAKES_IN_QUEUE};
 use super::store::QueuedRestore;
 use super::store::record::StoredQueued;
 use crate::model::Asleep;
+use crate::model::Protection;
+use crate::oom_kills::OomKills;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
@@ -24,20 +26,35 @@ pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<A
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
 pub fn among(db: &Connection, among: &Among, readings: bool) -> Result<HashMap<SpaceId, Asleep>> {
-    let mut asleep = HashMap::new();
-    for queued in automatic_restores(db, among)? {
-        let space = queued.space.clone();
-        asleep.insert(space, described(db, queued, readings)?);
-    }
-    Ok(asleep)
+    let restores = automatic_restores(db, among)?;
+    let executions: Vec<ExecutionId> = (restores.iter())
+        .map(|queued| queued.execution.clone())
+        .collect();
+    let mut stops = crate::control::stops::of_executions(db, &executions)?;
+    let kills = crate::oom_kills::among(db, among)?;
+    let now = crate::time::UnixTime::now();
+    Ok((restores.into_iter())
+        .map(|queued| {
+            let stop = stops.remove(&queued.execution);
+            let kills = kills.get(&queued.space).copied();
+            let space = queued.space.clone();
+            (space, described(queued, stop, kills, now, readings))
+        })
+        .collect())
 }
 
-/// Why the agent `queued` restores is asleep and what wakes it, from the
-/// agent's recorded stop where the entry lacks them.
-fn described(db: &Connection, queued: QueuedRestore, readings: bool) -> Result<Asleep> {
+/// Why the agent `queued` restores is asleep and what wakes it at `now`:
+/// from the agent's recorded `stop` where the entry lacks them, and named
+/// by the `kills` counted of it.
+fn described(
+    queued: QueuedRestore,
+    stop: Option<Protection>,
+    kills: Option<OomKills>,
+    now: crate::time::UnixTime,
+    readings: bool,
+) -> Asleep {
     let entry = queued.restore.entry;
     let (reason, wakes_when) = (entry.stop_reason, entry.wakes_when);
-    let stop = crate::control::stops::get(db, &queued.execution)?;
     let reason = reason.or_else(|| Some(stop.as_ref()?.reason.clone()));
     let wakes_when = wakes_when.or_else(|| Some(stop?.resumes_when));
     let asleep = Asleep {
@@ -47,14 +64,12 @@ fn described(db: &Connection, queued: QueuedRestore, readings: bool) -> Result<A
         held_by: None,
     };
     // A kill the store did not count still names the OOM killer as the reason.
-    let uncounted = (asleep.reason == crate::execution::recovery::OOM_REASON)
-        .then(crate::oom_kills::OomKills::uncounted);
-    Ok(
-        match crate::oom_kills::get(db, &queued.space)?.or(uncounted) {
-            Some(kills) => kills.asleep(asleep, crate::time::UnixTime::now(), readings),
-            None => asleep,
-        },
-    )
+    let uncounted =
+        (asleep.reason == crate::execution::recovery::OOM_REASON).then(OomKills::uncounted);
+    match kills.or(uncounted) {
+        Some(kills) => kills.asleep(asleep, now, readings),
+        None => asleep,
+    }
 }
 
 /// The first restore of the space `id` that Shoal queued on its own.
@@ -93,3 +108,6 @@ pub fn wake(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
