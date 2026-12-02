@@ -1,0 +1,8 @@
+[
+  {
+    "branch": "topic",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "other_head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "sensitive": "digest"
+  }
+]

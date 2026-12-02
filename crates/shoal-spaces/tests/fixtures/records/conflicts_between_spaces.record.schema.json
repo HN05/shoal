@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "other_head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "sensitive": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "head",
+    "other_head",
+    "branch",
+    "sensitive"
+  ],
+  "title": "StoredCheck",
+  "type": "object"
+}

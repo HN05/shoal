@@ -26,18 +26,7 @@ async fn fixture() -> (Fixture, Workspace) {
 }
 
 async fn end_grace(manager: &Fixture, workspace: &Workspace) {
-    let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE cleanup_grace SET cleanup_at=0 WHERE space_id=?1",
-                [id],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    manager.spaces.end_grace(&workspace.id).await.unwrap();
 }
 
 #[tokio::test]
@@ -201,4 +190,10 @@ async fn idle_removal_waits_and_requests_and_disk_space_do_not() {
         .await
         .unwrap();
     assert!(!other.path.exists());
+}
+
+pub(super) fn graces() -> Vec<super::Grace> {
+    vec![super::Grace {
+        cleanup_at: UnixTime::from_seconds(1),
+    }]
 }

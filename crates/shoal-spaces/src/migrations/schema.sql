@@ -79,24 +79,6 @@ CREATE TABLE "waiting_preparations" (
     waits TEXT NOT NULL CHECK (json_valid(waits))
 );
 
-CREATE TABLE conflicts_between_spaces (
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    other_id TEXT NOT NULL,
-    head TEXT NOT NULL,
-    other_head TEXT NOT NULL,
-    branch TEXT NOT NULL,
-    sensitive TEXT NOT NULL,
-    PRIMARY KEY(workspace_id, other_id)
-);
-
-CREATE TABLE "cleanup_grace" (
-    space_id TEXT PRIMARY KEY,
-    cleanup_at INTEGER NOT NULL,
-    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_progress" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
@@ -141,6 +123,21 @@ CREATE TABLE "space_holds" (
     placed_by TEXT NOT NULL CHECK(placed_by IN ('user','agent')),
     record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(space_id,name)
+);
+
+CREATE TABLE "conflicts_between_spaces" (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    other_id TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(workspace_id, other_id)
+);
+
+CREATE TABLE "cleanup_grace" (
+    space_id TEXT PRIMARY KEY,
+    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);

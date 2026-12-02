@@ -287,18 +287,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
             .iter()
             .any(|entry| entry.id == queued.id)
     );
-    let id = f.workspace.id.clone();
-    f.manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE cleanup_grace SET cleanup_at=0 WHERE space_id=?1",
-                [id],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    f.manager.spaces.end_grace(&f.workspace.id).await.unwrap();
     assert!(!f.kept_after(5).await);
     assert!(!path.exists());
     assert!(

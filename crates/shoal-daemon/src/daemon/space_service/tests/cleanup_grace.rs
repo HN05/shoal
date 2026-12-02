@@ -33,18 +33,7 @@ async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
 }
 
 async fn end_grace(manager: &Manager, workspace: &Workspace) {
-    let id = workspace.id.clone();
-    manager
-        .store
-        .write(move |db| {
-            db.execute(
-                "UPDATE cleanup_grace SET cleanup_at=0 WHERE space_id=?1",
-                [id],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    manager.spaces.end_grace(&workspace.id).await.unwrap();
 }
 
 #[tokio::test]
