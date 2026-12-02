@@ -4,6 +4,8 @@ use std::{path::Path, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::params;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::git;
 use shoal_daemon_base::{
     alerts::NewAlert,
@@ -17,6 +19,19 @@ use shoal_store::records::Json;
 use crate::{Repositories, daemon::Daemon, removal::WorkspacePaths};
 
 pub mod holds;
+
+shoal_store::stored_record! {
+    /// When a contribution's grace period ends, beside whether a pass
+    /// claimed it.
+    GraceRecord(StoredGrace) in contribution_grace.record;
+    schema = crate::SCHEMA;
+    samples = tests::graces();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredGrace {
+    cleanup_at: UnixTime,
+}
 
 impl Repositories {
     /// Remove every contribution repository nothing has been left of for a
@@ -118,16 +133,19 @@ impl Repositories {
     /// none runs, and recording that this pass still wants to remove it.
     async fn claim_grace(&self, id: &RepositoryId, grace: Duration) -> Result<UnixTime> {
         let id = id.to_owned();
-        let cleanup_at = UnixTime::now() + grace;
+        let grace = Json::<GraceRecord>::new(StoredGrace {
+            cleanup_at: UnixTime::now() + grace,
+        });
         self.store
             .write(move |db| {
-                Ok(db.query_row(
-                    "INSERT INTO contribution_grace(repository_id, cleanup_at, claimed) VALUES (?1, ?2, 1)
+                let stored = db.query_row(
+                    "INSERT INTO contribution_grace(repository_id, claimed, record) VALUES (?1, 1, ?2)
                      ON CONFLICT(repository_id) DO UPDATE SET claimed=1
-                     RETURNING cleanup_at",
-                    params![id, cleanup_at],
-                    |row| row.get(0),
-                )?)
+                     RETURNING record",
+                    params![id, grace],
+                    |row| row.get::<_, Json<GraceRecord>>(0),
+                )?;
+                Ok(stored.into_inner().cleanup_at)
             })
             .await
     }

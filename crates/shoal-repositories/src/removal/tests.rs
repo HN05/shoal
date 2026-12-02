@@ -72,11 +72,9 @@ async fn removal_refuses_a_checkout_holding_another_repositorys_directory() {
     repositories
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE repositories SET workspaces_dir=?2 WHERE id=?1",
-                rusqlite::params![id, directory.to_str()],
-            )?;
-            Ok(())
+            let mut repository = crate::records::one(db, &id)?;
+            repository.workspaces_dir = directory;
+            crate::records::write(db, &repository)
         })
         .await
         .unwrap();

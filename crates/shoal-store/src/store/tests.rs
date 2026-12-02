@@ -10,7 +10,7 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
     let path = root.path().join("state.db");
     let store = Store::open(path.clone(), &[]).await.unwrap();
     store.run(|db| {
-            db.execute_batch("INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+            db.execute_batch("INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
                 BEGIN;
                 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir) VALUES ('workspace','/work','worker','ready','abc','/admin');
                 INSERT INTO spaces(id,repository_id,record) VALUES ('workspace','repo','{\"name\":\"worker\",\"created_at\":0}');
@@ -52,7 +52,7 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
 /// stopped mid-operation leaves them.
 fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
     db.execute_batch(
-        "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);",
+        "INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');",
     )?;
     for state in WorkspaceState::ALL {
         db.execute(
@@ -106,7 +106,7 @@ fn repositories(db: &Connection) -> Result<Vec<String>> {
 
 fn insert_repository(db: &Connection, id: &str) -> rusqlite::Result<usize> {
     db.execute(
-        "INSERT INTO repositories(id,path,source,last_used) VALUES (?1,?1,?1,1)",
+        "INSERT INTO repositories(id,path,record) VALUES (?1,?1,'{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
         [id],
     )
 }

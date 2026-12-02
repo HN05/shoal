@@ -121,23 +121,13 @@ impl Repositories {
     ) -> Result<()> {
         let (id, records) = (id.to_owned(), self.records.clone());
         let (source, destination) = (source.to_owned(), destination.to_owned());
-        let (from, to) = (utf8(&source)?, utf8(&destination)?);
+        // The records keep paths as text.
+        utf8(&source)?;
+        utf8(&destination)?;
         self.store
             .write(move |tx| {
-                // A local registration's source names its checkout, perhaps
-                // spelled differently; a URL source stays.
-                tx.execute(
-                    &format!(
-                        "UPDATE repositories SET path={}, workspaces_dir={},
-                            source=CASE WHEN substr(source,1,1)='/' AND {} THEN {} ELSE source END
-                            WHERE id=?1",
-                        super::paths::path_rebased("path"),
-                        super::paths::path_rebased("workspaces_dir"),
-                        super::paths::path_inside("path"),
-                        super::paths::path_rebased("path")
-                    ),
-                    params![id, from, to],
-                )?;
+                let repository = crate::records::one(tx, &id)?;
+                crate::records::write(tx, &super::paths::moved(repository, &source, &destination))?;
                 rebase_recorded_paths(tx, &*records, &id, &source, &destination)?;
                 tx.execute(
                     "UPDATE repository_moves SET switched=1 WHERE repository_id=?1",

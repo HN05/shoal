@@ -159,7 +159,7 @@ fn fixture() -> Result<Connection> {
     let db = migrated()?;
     db.execute_batch(
         "BEGIN;
-         INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+         INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO spaces(id,repository_id,record) VALUES ('chat',NULL,'{\"name\":\"planner\",\"created_at\":0}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('base','/base','api','ready','abc','/admin');

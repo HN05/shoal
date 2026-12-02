@@ -25,18 +25,14 @@ use crate::{made_for_column, narrowing_column};
 /// Record `repository`, unless a repository of its ID is recorded.
 pub fn repository(db: &Connection, repository: &Repository) -> Result<()> {
     db.execute(
-        "INSERT INTO repositories(id,path,source,last_used,name,workspaces_dir,
-            contribution,shared_url) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+        "INSERT INTO repositories(id,path,name,contribution,record) VALUES (?1,?2,?3,?4,?5)
             ON CONFLICT(id) DO NOTHING",
         params![
             repository.id,
             repository.path.to_str(),
-            repository.source,
-            repository.last_used,
             repository.name,
-            repository.workspaces_dir.to_str(),
             repository.contribution,
-            repository.shared_url,
+            crate::repository_record(repository),
         ],
     )?;
     Ok(())

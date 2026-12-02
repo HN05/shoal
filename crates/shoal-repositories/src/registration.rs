@@ -9,6 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::params;
 use shoal_core::{config, git, repository};
 use shoal_forge::repo::fork::ForkRequests;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{model::Repository, validate};
 use shoal_store as store;
 use uuid::Uuid;
@@ -170,19 +171,37 @@ impl Repositories {
             .to_str()
             .context("repository path is not UTF-8")?
             .to_owned();
-        let workspaces_dir = workspaces_dir
+        workspaces_dir
             .to_str()
-            .context("repository directory is not UTF-8")?
-            .to_owned();
-        let id = Uuid::new_v4().to_string();
+            .context("repository directory is not UTF-8")?;
+        let id = RepositoryId::from(Uuid::new_v4().to_string());
         self.store
             .write(move |db| {
+                let repository = Repository {
+                    id,
+                    path: PathBuf::from(&path),
+                    source,
+                    last_used: crate::records::next_use(&crate::records::all(db)?),
+                    name: None,
+                    workspaces_dir,
+                    contribution,
+                    shared_url: None,
+                };
                 db.execute(
-                    "INSERT INTO repositories (id,path,source,last_used,workspaces_dir,contribution) VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(last_used), 0)+1 FROM repositories), ?4, ?5) ON CONFLICT(path) DO NOTHING",
-                    params![id, path, source, workspaces_dir, contribution],
+                    "INSERT INTO repositories (id,path,contribution,record) VALUES (?1,?2,?3,?4)
+                        ON CONFLICT(path) DO NOTHING",
+                    params![
+                        repository.id,
+                        path,
+                        repository.contribution,
+                        store::repository_record(&repository)
+                    ],
                 )?;
                 Ok(db.query_row(
-                    &format!("SELECT {} FROM repositories WHERE path=?1", store::REPOSITORY_COLUMNS),
+                    &format!(
+                        "SELECT {} FROM repositories WHERE path=?1",
+                        store::REPOSITORY_COLUMNS
+                    ),
                     [path],
                     store::repository,
                 )?)

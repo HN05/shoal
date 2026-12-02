@@ -140,13 +140,7 @@ impl Recorded {
 }
 
 pub(super) fn registered(db: &Connection) -> Result<Vec<Repository>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT {} FROM repositories ORDER BY last_used DESC",
-            shoal_store::REPOSITORY_COLUMNS
-        ))?
-        .query_map([], shoal_store::repository)?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok(shoal_store::repositories(db)?)
 }
 
 /// The agents a test runs, by the execution each runs as. The stand-in

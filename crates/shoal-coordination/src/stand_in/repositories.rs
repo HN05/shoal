@@ -17,14 +17,6 @@ impl Repositories for Recorded {
     }
 
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
-        Box::pin(self.0.store.read(|db| {
-            Ok(db
-                .prepare(&format!(
-                    "SELECT {} FROM repositories",
-                    shoal_store::REPOSITORY_COLUMNS
-                ))?
-                .query_map([], shoal_store::repository)?
-                .collect::<rusqlite::Result<_>>()?)
-        }))
+        Box::pin((self.0.store).read(|db| Ok(shoal_store::repositories(db)?)))
     }
 }

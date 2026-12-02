@@ -26,7 +26,7 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
     for n in start..end {
         let owner = format!("owner-{n}");
         db.execute(
-            "INSERT INTO repositories(id,path,source,last_used) VALUES (?1,?1,?1,0)",
+            "INSERT INTO repositories(id,path,record) VALUES (?1,?1,'{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
             [&owner],
         )?;
         db.execute(

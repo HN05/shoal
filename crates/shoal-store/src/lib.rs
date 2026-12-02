@@ -42,7 +42,8 @@ pub use migrations::CORE;
 pub use narrowings::{narrowing, narrowing_column};
 pub use ports::{PortRecord, port_record, ports};
 pub use rows::{
-    MadeForRecord, REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, made_for_column, repository, workspace,
+    MadeForRecord, REPOSITORY_COLUMNS, RepositoryRecord, WORKSPACE_COLUMNS, made_for_column,
+    repositories, repository, repository_record, workspace,
 };
 pub use schema::{Schema, Schemas, state_version};
 pub use sql::{exists, json_column};

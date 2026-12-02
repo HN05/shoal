@@ -2,8 +2,8 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-repositories -E 'test(a_new_database_takes)'
 
-CREATE TABLE contribution_grace (
+CREATE TABLE "contribution_grace" (
     repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
-    cleanup_at INTEGER NOT NULL,
-    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1))
+    claimed INTEGER NOT NULL CHECK(claimed IN (0, 1)),
+    record TEXT NOT NULL CHECK (json_valid(record))
 );

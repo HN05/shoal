@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "last_used": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "shared_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "workspaces_dir": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "last_used",
+    "workspaces_dir",
+    "shared_url"
+  ],
+  "title": "StoredRepository",
+  "type": "object"
+}

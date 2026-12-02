@@ -10,8 +10,9 @@ use serde::Serialize;
 pub fn mapped_rows() -> Result<Connection> {
     let db = super::migrated()?;
     db.execute_batch(
-        r#"INSERT INTO repositories(id,path,source,last_used,name,workspaces_dir)
-                VALUES ('repo','/checkout','origin',42,'project','/workspaces');
+        r#"INSERT INTO repositories(id,path,name,record)
+                VALUES ('repo','/checkout','project','{"source":"origin","last_used":42,
+                    "workspaces_dir":"/workspaces","shared_url":null}');
             INSERT INTO spaces(id,repository_id,record)
                 VALUES ('workspace','repo','{"name":"worker","created_at":0}');
             INSERT INTO workspaces(id,path,branch,state,record,

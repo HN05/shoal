@@ -9,7 +9,7 @@ fn seeded() -> Result<Connection> {
     let db = crate::test_support::migrated()?;
     db.execute_batch(
         "PRAGMA foreign_keys=ON;
-        INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+        INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
         BEGIN;
         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
             VALUES ('workspace','/work','worker','ready','abc','/admin');
@@ -68,7 +68,7 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     migrate(&mut db)?;
     db.execute(
-        "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1)",
+        "INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}')",
         [],
     )?;
     let tx = db.transaction()?;
@@ -185,7 +185,7 @@ fn renames_and_children_reach_their_spaces_logs() -> Result<()> {
     migrate(&mut db)?;
     db.execute_batch(
         "BEGIN;
-         INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+         INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
              VALUES ('parent','/plan','plan','ready','abc','/admin');
          INSERT INTO spaces(id,repository_id,record)
@@ -248,7 +248,7 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
     migrate(&mut db)?;
     db.execute_batch(
         "BEGIN;
-         INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);
+         INSERT INTO repositories(id,path,record) VALUES ('repo','/repo','{\"source\":\"/repo\",\"last_used\":1,\"workspaces_dir\":\"/repo\",\"shared_url\":null}');
          INSERT INTO workspaces(id,path,branch,state,pending_plan)
              VALUES ('w','/fix','fix','preparing','{}');
          INSERT INTO spaces(id,repository_id,record)

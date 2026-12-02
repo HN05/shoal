@@ -2,10 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-store -E 'test(a_new_database_takes)'
 
-CREATE TABLE repositories (
-            id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, last_used INTEGER NOT NULL
-        , name TEXT, workspaces_dir TEXT, contribution INTEGER NOT NULL DEFAULT 0 CHECK(contribution IN (0,1)), shared_url TEXT);
-
 CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
 CREATE TABLE removed_space_files (
@@ -337,7 +333,13 @@ CREATE TABLE "resource_leases" (
     FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
 );
 
-CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
+CREATE TABLE "repositories" (
+    id TEXT PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    name TEXT,
+    contribution INTEGER NOT NULL DEFAULT 0 CHECK(contribution IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
@@ -412,6 +414,8 @@ CREATE INDEX agent_queue_space ON agent_queue(space_id);
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 
 CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
+
+CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

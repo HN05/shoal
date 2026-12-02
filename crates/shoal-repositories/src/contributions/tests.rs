@@ -1,7 +1,15 @@
 use shoal_core::test_support::{git, repository};
 use shoal_protocol::{alerts::AlertKind, model::Repository};
 
+use super::StoredGrace;
 use crate::stand_in::{self, Fixture};
+
+/// Grace periods as their rows keep them.
+pub(super) fn graces() -> Vec<StoredGrace> {
+    vec![StoredGrace {
+        cleanup_at: shoal_protocol::time::UnixTime::from_seconds(60),
+    }]
+}
 
 /// A fixture whose contributions go as soon as nothing keeps them.
 async fn fixture() -> Fixture {
@@ -54,7 +62,7 @@ async fn a_contribution_waits_out_the_grace_period() {
     let id = repo.id.clone();
     let over = fixture.repositories.store.write(move |db| {
         db.execute(
-            "UPDATE contribution_grace SET cleanup_at=0 WHERE repository_id=?1",
+            r#"UPDATE contribution_grace SET record='{"cleanup_at":0}' WHERE repository_id=?1"#,
             [id],
         )?;
         Ok(())

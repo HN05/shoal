@@ -9,6 +9,24 @@ pub(super) fn made_for() -> Vec<StoredMadeFor> {
     serde_json::from_value(serde_json::json!([{"ref": "v1.0"}, {"pr": 7}])).unwrap()
 }
 
+/// Repositories as their rows keep them.
+pub(super) fn repositories() -> Vec<StoredRepository> {
+    vec![
+        StoredRepository {
+            source: "https://forge.example/team/app".into(),
+            last_used: 3,
+            workspaces_dir: "/root/app".into(),
+            shared_url: Some("https://forge.example/team/app".into()),
+        },
+        StoredRepository {
+            source: "/checkouts/tool".into(),
+            last_used: 1,
+            workspaces_dir: "/root/tool".into(),
+            shared_url: None,
+        },
+    ]
+}
+
 #[test]
 fn repository_and_workspace_mappers_use_named_columns() -> Result<()> {
     let db = mapped_rows()?;

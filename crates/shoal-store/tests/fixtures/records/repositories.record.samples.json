@@ -1,0 +1,14 @@
+[
+  {
+    "last_used": 3,
+    "shared_url": "https://forge.example/team/app",
+    "source": "https://forge.example/team/app",
+    "workspaces_dir": "/root/app"
+  },
+  {
+    "last_used": 1,
+    "shared_url": null,
+    "source": "/checkouts/tool",
+    "workspaces_dir": "/root/tool"
+  }
+]

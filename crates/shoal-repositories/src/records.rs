@@ -45,14 +45,7 @@ impl Repositories {
                     "UPDATE repositories SET name=?2 WHERE id=?1",
                     params![repo.id, name],
                 )?;
-                Ok(db.query_row(
-                    &format!(
-                        "SELECT {} FROM repositories WHERE id=?1",
-                        store::REPOSITORY_COLUMNS
-                    ),
-                    [repo.id],
-                    store::repository,
-                )?)
+                one(db, &repo.id)
             })
             .await
     }
@@ -86,19 +79,11 @@ impl Repositories {
         let id = id.clone();
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE repositories SET shared_url=?2,
-                        contribution=contribution AND ?2 IS NULL WHERE id=?1",
-                    params![id, url],
-                )?;
-                Ok(db.query_row(
-                    &format!(
-                        "SELECT {} FROM repositories WHERE id=?1",
-                        store::REPOSITORY_COLUMNS
-                    ),
-                    [id],
-                    store::repository,
-                )?)
+                let mut repository = one(db, &id)?;
+                repository.contribution &= url.is_none();
+                repository.shared_url = url;
+                write(db, &repository)?;
+                Ok(repository)
             })
             .await
     }
@@ -161,21 +146,59 @@ mod tests;
 
 /// Every registered repository, the most recently used first.
 pub fn all(db: &rusqlite::Connection) -> Result<Vec<Repository>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT {} FROM repositories ORDER BY last_used DESC",
+    Ok(store::repositories(db)?)
+}
+
+/// The registered repository `id`.
+pub(crate) fn one(db: &rusqlite::Connection, id: &RepositoryId) -> Result<Repository> {
+    Ok(db.query_row(
+        &format!(
+            "SELECT {} FROM repositories WHERE id=?1",
             store::REPOSITORY_COLUMNS
-        ))?
-        .query_map([], store::repository)?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+        ),
+        [id],
+        store::repository,
+    )?)
+}
+
+/// Write the registered `repository` as it stands, under its ID.
+pub(crate) fn write(tx: &Write<'_>, repository: &Repository) -> Result<()> {
+    tx.execute(
+        "UPDATE repositories SET path=?2,contribution=?3,record=?4 WHERE id=?1",
+        params![
+            repository.id,
+            repository
+                .path
+                .to_str()
+                .context("repository path is not UTF-8")?,
+            repository.contribution,
+            store::repository_record(repository)
+        ],
+    )?;
+    Ok(())
+}
+
+/// The use count above every registered repository's, which the
+/// repository used next takes.
+pub(crate) fn next_use(repositories: &[Repository]) -> i64 {
+    (repositories.iter())
+        .map(|repository| repository.last_used)
+        .max()
+        .unwrap_or(0)
+        + 1
 }
 
 /// Record that the repository `id` was used last, as a space created there
 /// makes it.
 pub fn touch(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-    tx.execute(
-        "UPDATE repositories SET last_used=(SELECT COALESCE(MAX(last_used),0)+1 FROM repositories) WHERE id=?1",
-        [id],
-    )?;
-    Ok(())
+    let repositories = all(tx)?;
+    let used = next_use(&repositories);
+    let Some(mut repository) = repositories
+        .into_iter()
+        .find(|repository| repository.id == *id)
+    else {
+        return Ok(());
+    };
+    repository.last_used = used;
+    write(tx, &repository)
 }
