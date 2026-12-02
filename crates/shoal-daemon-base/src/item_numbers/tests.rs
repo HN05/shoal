@@ -11,12 +11,10 @@ fn spaces(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn thread(db: &Connection, space: &str, number: ItemNumber) -> Result<()> {
+fn thread(db: &Connection, number: ItemNumber) -> Result<()> {
     db.execute(
-        "INSERT INTO threads(space_number,number,space_id,kind,name,created_at,opener,opener_id,
-                holder_id)
-            VALUES (?1,?2,?3,'question','Which?',1,'space',?3,'00000000-0000-0000-0000-000000000000')",
-        params![number.space, number.item, space],
+        "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
+        params![number.space, number.item],
     )?;
     Ok(())
 }
@@ -40,7 +38,7 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
                     item: 1
                 }
             );
-            thread(db, "first", first)?;
+            thread(db, first)?;
             let second = next(db, &SpaceId::from("first"))?;
             assert_eq!(
                 second,
@@ -82,7 +80,7 @@ async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
                 space: 1.into(),
                 item: 2,
             };
-            thread(db, "first", asked)?;
+            thread(db, asked)?;
             request(db, "web", requested)?;
             let refusal =
                 |kind, number| -> Result<String> { Ok(unknown(db, kind, number)?.to_string()) };

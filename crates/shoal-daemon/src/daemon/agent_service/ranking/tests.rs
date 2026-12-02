@@ -115,9 +115,13 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
             )?;
             seeds::parent(db, asking, stacked)?;
             db.execute(
-                "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,
-                        opener_id,holder_id)
-                    VALUES (1,?1,9,1,'question','Which?',1,'space',?1,?2)",
+                "INSERT INTO threads(id,space_number,number) VALUES (1,9,1)",
+                [],
+            )?;
+            db.execute(
+                "INSERT INTO thread_states(id,space_id,kind,name,created_at,opener,opener_id,
+                        holder_id)
+                    VALUES (1,?1,'question','Which?',1,'space',?1,?2)",
                 params![asking, stacked],
             )?;
             db.execute(

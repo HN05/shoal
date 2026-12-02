@@ -144,7 +144,10 @@ pub fn is_finding(thread: &Thread) -> bool {
 /// Delete the threads of review `review`, which its writer cancelled while
 /// it was pending.
 pub fn drop_of_review(tx: &Write<'_>, review: ReviewId) -> Result<()> {
-    tx.execute("DELETE FROM threads WHERE review_id=?1", [review.0])?;
+    tx.execute(
+        "DELETE FROM threads WHERE id IN (SELECT id FROM thread_states WHERE review_id=?1)",
+        [review.0],
+    )?;
     Ok(())
 }
 
@@ -166,11 +169,12 @@ pub fn of_review(db: &Connection, review: ReviewId) -> Result<Vec<Thread>> {
 pub fn awaiting_answers(db: &Connection) -> Result<Vec<AwaitedPost>> {
     Ok(db
         .prepare(
-            "SELECT t.id,p.id FROM threads t JOIN thread_posts p ON p.id=(SELECT id
+            "SELECT t.id,p.id FROM thread_states t JOIN threads n ON n.id=t.id
+                JOIN thread_posts p ON p.id=(SELECT id
                     FROM thread_posts WHERE thread_id=t.id AND forwards=0 AND side IS NOT NULL
                         ORDER BY id DESC LIMIT 1)
                 WHERE t.review_id IS NOT NULL AND t.kind='review' AND t.opener='shoal'
-                AND t.outcome IS NULL AND t.space_number IS NOT NULL AND p.side='holder'
+                AND t.outcome IS NULL AND n.space_number IS NOT NULL AND p.side='holder'
                 ORDER BY t.id",
         )?
         .query_map([], |row| {

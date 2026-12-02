@@ -267,6 +267,7 @@ mod space_disposable;
 mod space_operations;
 mod thread_outcomes;
 mod thread_parties;
+mod thread_states;
 
 /// A thread at the floor where the holder offered choices twice, the user
 /// picked the second of the first offer, a post on the holder's own side
@@ -506,7 +507,8 @@ fn a_resolution_s_pick_becomes_the_opener_s_answer_before_it() -> Result<()> {
         interaction(&db, id)?.1,
         Some(serde_json::json!({"post": 4, "action": "1"}))
     );
-    let outcome: String = db.query_row("SELECT outcome FROM threads", [], |row| row.get(0))?;
+    let outcome: String =
+        db.query_row("SELECT outcome FROM thread_states", [], |row| row.get(0))?;
     assert_eq!(outcome, "answered");
     assert_eq!(journaled(&db)?, before);
     Ok(())

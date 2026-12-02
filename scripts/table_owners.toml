@@ -51,6 +51,7 @@ shoal-coordination = [
     "thread_post_changes",
     "thread_post_files",
     "thread_posts",
+    "thread_states",
     "threads",
 ]
 shoal-daemon-base = [

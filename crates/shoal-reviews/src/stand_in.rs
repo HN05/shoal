@@ -569,9 +569,8 @@ impl ThreadRecords for StandInRecords {
         let thread = finding_thread(item, self.name, finding);
         // Its row, which what refers to a thread names.
         tx.execute(
-            "INSERT INTO threads(id,space_id,number,kind,name,created_at,opener,holder_id)
-                VALUES (?1,?2,?3,'review',?4,0,'shoal','00000000-0000-0000-0000-000000000000')",
-            rusqlite::params![thread.id, thread.space_id, item, thread.name],
+            "INSERT INTO threads(id,number) VALUES (?1,?2)",
+            rusqlite::params![thread.id, item],
         )?;
         let id = thread.id;
         threads.push(thread);

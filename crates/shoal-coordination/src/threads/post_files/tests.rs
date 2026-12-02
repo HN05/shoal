@@ -14,9 +14,12 @@ async fn a_post_s_files_come_back_in_order_without_those_whose_record_is_gone() 
         .write(|tx| {
             seeds::ready_workspace(tx, "repo", "work", "worker")?;
             tx.execute(
-                "INSERT INTO threads(id,space_id,space_number,number,kind,name,created_at,opener,
-                        holder_id)
-                    VALUES (1,'work',1,1,'question','Which?',1,'space','00000000-0000-0000-0000-000000000000')",
+                "INSERT INTO threads(id,space_number,number) VALUES (1,1,1)",
+                [],
+            )?;
+            tx.execute(
+                "INSERT INTO thread_states(id,space_id,kind,name,created_at,opener,holder_id)
+                    VALUES (1,'work','question','Which?',1,'space','00000000-0000-0000-0000-000000000000')",
                 [],
             )?;
             tx.execute(

@@ -374,34 +374,6 @@ CREATE TABLE "alerts" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "threads" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    space_number INTEGER,
-    number INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    name TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    opener TEXT NOT NULL CHECK(opener IN ('user','space','shoal')),
-    holder_id TEXT NOT NULL,
-    outcome TEXT,
-    resolved_by TEXT CHECK(resolved_by IN ('user','space','shoal')),
-    resolver_id TEXT,
-    resolved_at INTEGER,
-    severity TEXT CHECK(severity IN ('blocker','should-fix','nit')),
-    review_id INTEGER,
-    holder_name TEXT,
-    holder_number INTEGER,
-    held INTEGER NOT NULL DEFAULT 0 CHECK(held IN (0,1)),
-    opener_id TEXT,
-    opener_name TEXT,
-    opener_number INTEGER,
-    cause TEXT,
-    outcome_details TEXT CHECK (json_valid(outcome_details)),
-    CHECK((outcome IS NULL) = (resolved_by IS NULL)
-        AND (outcome IS NULL) = (resolved_at IS NULL))
-);
-
 CREATE TABLE "access_requests" (
     id TEXT PRIMARY KEY,
     space_id TEXT REFERENCES spaces(id) ON DELETE CASCADE,
@@ -623,6 +595,12 @@ CREATE TABLE "agent_queue" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE threads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_number INTEGER,
+    number INTEGER NOT NULL
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -669,16 +647,6 @@ CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
 CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 
 CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
-
-CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
-
-CREATE INDEX threads_space ON threads(space_id, id);
-
-CREATE INDEX threads_holder ON threads(holder_id);
-
-CREATE INDEX threads_review ON threads(review_id) WHERE review_id IS NOT NULL;
-
-CREATE INDEX threads_opener ON threads(opener_id) WHERE opener_id IS NOT NULL;
 
 CREATE UNIQUE INDEX access_request_name
     ON access_requests(space_id,target_key,name) WHERE active=1;
@@ -739,6 +707,8 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
+CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -899,17 +869,6 @@ END;
 CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
     UPDATE alert_sequence SET last=last+1;
     UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
-END;
-
-CREATE TRIGGER space_changes_resolved AFTER UPDATE OF outcome ON threads
-WHEN NEW.outcome IS NOT NULL BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id;
-END;
-
-CREATE TRIGGER space_changes_parties_changed AFTER UPDATE OF holder_id,space_id ON threads
-BEGIN
-    DELETE FROM space_current_thread WHERE thread_id=NEW.id
-        AND space_id IS NOT NEW.holder_id AND space_id IS NOT NEW.space_id;
 END;
 
 CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN

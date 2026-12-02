@@ -43,7 +43,7 @@ fn each_outcome_keeps_its_kind_and_cause_in_columns() -> Result<()> {
     ])?;
     migrate(&mut db)?;
     let mut reading =
-        db.prepare("SELECT outcome,cause,outcome_details FROM threads ORDER BY id")?;
+        db.prepare("SELECT outcome,cause,outcome_details FROM thread_states ORDER BY id")?;
     let rows = reading
         .query_map([], |row| {
             Ok((

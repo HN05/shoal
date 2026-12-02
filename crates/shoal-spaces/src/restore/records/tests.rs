@@ -182,7 +182,10 @@ async fn thread_numbers(manager: &Fixture, id: &SpaceId) -> Vec<Option<u32>> {
     (manager.store)
         .read(move |db| {
             Ok(db
-                .prepare("SELECT space_number FROM threads WHERE space_id=?1 ORDER BY id")?
+                .prepare(
+                    "SELECT n.space_number FROM threads n JOIN thread_states t ON t.id=n.id
+                        WHERE t.space_id=?1 ORDER BY n.id",
+                )?
                 .query_map([&id], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?)
         })

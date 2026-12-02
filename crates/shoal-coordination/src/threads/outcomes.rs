@@ -10,7 +10,8 @@ use crate::item_numbers::ItemNumber;
 
 shoal_store::stored_record! {
     /// What a thread's outcome says beside its kind and cause.
-    pub DetailsRecord(Details) in threads.outcome_details;
+    pub DetailsRecord(Details) in thread_states.outcome_details;
+    schema = crate::SCHEMA;
     samples = tests::details();
 }
 

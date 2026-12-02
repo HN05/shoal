@@ -70,7 +70,7 @@ thread_posts = [
     "sender_number",
     "text",
 ]
-threads = [
+thread_states = [
     "cause",
     "created_at",
     "holder_name",

@@ -30,7 +30,7 @@ pub fn close(
         tx,
         &format!(
             "WHERE {} AND (t.space_id=?1 OR t.opener_id=?1 OR t.holder_id=?1)
-                AND t.space_number IS NOT NULL",
+                AND n.space_number IS NOT NULL",
             records::OPEN
         ),
         [space_id],
@@ -121,7 +121,7 @@ pub fn reopen(
     let closed = records::query(
         tx,
         &format!(
-            "WHERE t.outcome=?3 AND t.cause=?2 AND t.space_number IS NOT NULL
+            "WHERE t.outcome=?3 AND t.cause=?2 AND n.space_number IS NOT NULL
                 AND (t.resolver_id=?1 OR (?2='removal' AND (t.space_id=?1 OR t.holder_id=?1)))
                 AND NOT {} AND NOT {}",
             removed("t.resolver_id"),

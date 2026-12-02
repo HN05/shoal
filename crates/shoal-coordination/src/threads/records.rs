@@ -22,14 +22,14 @@ use crate::time::UnixTime;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::files::SentFile;
 
-/// The filter on a `threads` row aliased `t` that keeps open threads.
+/// The filter on a `thread_states` row aliased `t` that keeps open threads.
 pub(super) const OPEN: &str = "t.outcome IS NULL";
 
 /// The filter that keeps the threads a number names: those of a space
 /// that has a number.
-const NUMBERED: &str = "t.space_number IS NOT NULL";
+const NUMBERED: &str = "n.space_number IS NOT NULL";
 
-const THREADS: &str = "SELECT t.id,t.space_number,t.number,t.space_id,
+const THREADS: &str = "SELECT t.id,n.space_number,n.number,t.space_id,
         COALESCE(s.name,t.space_id) AS space,t.kind,t.name,t.created_at,t.opener,t.holder_id,
         COALESCE(h.name,t.holder_name) AS holder_name,
         COALESCE(h.number,t.holder_number) AS holder_number,t.opener_id,
@@ -38,7 +38,8 @@ const THREADS: &str = "SELECT t.id,t.space_number,t.number,t.space_id,
         t.resolved_by,t.resolver_id,
         t.resolved_at,t.severity,t.review_id,t.held,EXISTS (SELECT 1 FROM space_current_thread c
             WHERE c.thread_id=t.id AND c.space_id=t.holder_id) AS working
-    FROM threads t LEFT JOIN spaces s ON s.id=t.space_id LEFT JOIN spaces h ON h.id=t.holder_id
+    FROM thread_states t JOIN threads n ON n.id=t.id LEFT JOIN spaces s ON s.id=t.space_id
+        LEFT JOIN spaces h ON h.id=t.holder_id
         LEFT JOIN spaces o ON o.id=t.opener_id";
 
 fn thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
@@ -238,7 +239,7 @@ fn post_rows(db: &Connection, threads: &[i64]) -> Result<Vec<(i64, Post)>> {
 pub(super) fn by_number(db: &Connection, number: ItemNumber) -> Result<Option<Thread>> {
     Ok(query(
         db,
-        "WHERE t.space_number=?1 AND t.number=?2",
+        "WHERE n.space_number=?1 AND n.number=?2",
         params![number.space, number.item],
     )?
     .pop())
@@ -270,7 +271,7 @@ pub(super) fn posting_file(db: &Connection, file: i64) -> Result<Vec<Thread>> {
 pub(super) fn by_item(db: &Connection, space_id: &SpaceId, item: u32) -> Result<Option<Thread>> {
     Ok(query(
         db,
-        &format!("WHERE t.space_id=?1 AND t.number=?2 AND {NUMBERED}"),
+        &format!("WHERE t.space_id=?1 AND n.number=?2 AND {NUMBERED}"),
         params![space_id, item],
     )?
     .pop())
@@ -428,14 +429,18 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
     let number = item_numbers::next(tx, new.space_id)?;
     let opener = new.opener.space();
     tx.execute(
-        "INSERT INTO threads(space_id,space_number,number,kind,name,created_at,opener,holder_id,
+        "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
+        params![number.space, number.item],
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO thread_states(id,space_id,kind,name,created_at,opener,holder_id,
                 holder_name,holder_number,severity,review_id,held,opener_id,opener_name,
                 opener_number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
         params![
+            id,
             new.space_id,
-            number.space,
-            number.item,
             new.kind,
             new.name,
             crate::time::UnixTime::now(),
@@ -451,7 +456,6 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
             opener.and_then(|opener| opener.number)
         ],
     )?;
-    let id = tx.last_insert_rowid();
     if let Some(holder) = new.holder {
         add_holder(tx, id, &holder.id)?;
     }
@@ -471,7 +475,8 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
 fn subject(db: &Connection, id: i64) -> Result<Option<(Subject, bool)>> {
     Ok(db
         .query_row(
-            "SELECT space_id,space_number,number,name,held FROM threads WHERE id=?1",
+            "SELECT t.space_id,n.space_number,n.number,t.name,t.held
+                FROM thread_states t JOIN threads n ON n.id=t.id WHERE t.id=?1",
             [id],
             |row| {
                 let number = (row.get::<_, Option<SpaceNumber>>(1)?)
@@ -609,7 +614,7 @@ pub fn renumber_alert(tx: &Write<'_>, from: i64, to: i64) -> Result<()> {
 /// Give the thread `id` to `holder`, none for the user.
 pub(super) fn set_holder(tx: &Write<'_>, id: i64, holder: Option<&ThreadSpace>) -> Result<()> {
     tx.execute(
-        "UPDATE threads SET holder_id=?2,holder_name=?3,holder_number=?4 WHERE id=?1",
+        "UPDATE thread_states SET holder_id=?2,holder_name=?3,holder_number=?4 WHERE id=?1",
         params![
             id,
             SpaceId::or_root(holder.map(|holder| &holder.id)),
@@ -631,7 +636,7 @@ pub(super) fn set_opener(tx: &Write<'_>, id: i64, opener: Option<&ThreadSpace>) 
         None => Sender::User,
     };
     tx.execute(
-        "UPDATE threads SET opener=?2,opener_id=?3,opener_name=?4,opener_number=?5 WHERE id=?1",
+        "UPDATE thread_states SET opener=?2,opener_id=?3,opener_name=?4,opener_number=?5 WHERE id=?1",
         params![
             id,
             sender,
@@ -675,7 +680,7 @@ pub(super) fn set_resolution(
     };
     let before = outcome_of(tx, id)?;
     tx.execute(
-        "UPDATE threads SET outcome=?2,cause=?3,outcome_details=?4,resolved_by=?5,resolver_id=?6,
+        "UPDATE thread_states SET outcome=?2,cause=?3,outcome_details=?4,resolved_by=?5,resolver_id=?6,
                 resolved_at=?7
             WHERE id=?1",
         params![
@@ -701,7 +706,7 @@ pub(super) fn set_resolution(
 fn outcome_of(db: &Connection, id: i64) -> Result<Option<Outcome>> {
     Ok(db
         .query_row(
-            "SELECT outcome,cause,outcome_details FROM threads WHERE id=?1",
+            "SELECT outcome,cause,outcome_details FROM thread_states WHERE id=?1",
             [id],
             outcomes::read,
         )
@@ -713,7 +718,7 @@ fn outcome_of(db: &Connection, id: i64) -> Result<Option<Outcome>> {
 /// does, recording that each opened with the posts it held.
 pub(super) fn release(tx: &Write<'_>, held: &[Thread]) -> Result<()> {
     for thread in held {
-        tx.execute("UPDATE threads SET held=0 WHERE id=?1", [thread.id])?;
+        tx.execute("UPDATE thread_states SET held=0 WHERE id=?1", [thread.id])?;
         let subject = Subject::of(thread);
         for event in journal::released(&subject, thread) {
             journal::record(tx, &subject, Some(event))?;
@@ -811,9 +816,13 @@ pub(super) fn reread(db: &Connection, id: i64) -> Result<Thread> {
 pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumber> {
     let number = item_numbers::next(tx, to)?;
     tx.execute(
-        "UPDATE threads SET space_id=?2,space_number=?3,number=?4,
-                opener_id=iif(opener_id=space_id,?2,opener_id) WHERE id=?1",
-        params![id, to, number.space, number.item],
+        "UPDATE threads SET space_number=?2,number=?3 WHERE id=?1",
+        params![id, number.space, number.item],
+    )?;
+    tx.execute(
+        "UPDATE thread_states SET space_id=?2,opener_id=iif(opener_id=space_id,?2,opener_id)
+            WHERE id=?1",
+        params![id, to],
     )?;
     Ok(number)
 }
@@ -822,7 +831,8 @@ pub(super) fn renumber(tx: &Write<'_>, id: i64, to: &SpaceId) -> Result<ItemNumb
 /// from now on; 0, a space without one, leaves them unnumbered.
 pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
     tx.execute(
-        "UPDATE threads SET space_number=NULLIF(?2,0) WHERE space_id=?1",
+        "UPDATE threads SET space_number=NULLIF(?2,0)
+            WHERE id IN (SELECT id FROM thread_states WHERE space_id=?1)",
         params![id, number],
     )?;
     Ok(())
@@ -831,7 +841,10 @@ pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result
 /// Delete the threads of the space `id`, with their posts and the changes
 /// made for them, once this machine keeps no record of the space.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM threads WHERE space_id=?1", [id])?;
+    tx.execute(
+        "DELETE FROM threads WHERE id IN (SELECT id FROM thread_states WHERE space_id=?1)",
+        [id],
+    )?;
     Ok(())
 }
 

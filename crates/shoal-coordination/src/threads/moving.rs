@@ -29,7 +29,7 @@ fn move_open(
     let open = records::query(
         tx,
         &format!(
-            "WHERE {} AND t.space_number IS NOT NULL AND (t.space_id=?1 OR t.holder_id=?1)
+            "WHERE {} AND n.space_number IS NOT NULL AND (t.space_id=?1 OR t.holder_id=?1)
                 AND t.space_id<>?2 AND t.holder_id<>?2",
             records::OPEN
         ),
