@@ -72,9 +72,12 @@ impl Fixture {
         supply: impl FnOnce(&mut Supplied),
     ) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-            .await
-            .unwrap();
+        let store = shoal_store::test_support::unsynced_store_with(
+            root.path().join("state.db"),
+            crate::migrations::TESTED,
+        )
+        .await
+        .unwrap();
         let workspace = workspace(root.path().join("worktree"));
         record(&store, &workspace).await;
         let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(

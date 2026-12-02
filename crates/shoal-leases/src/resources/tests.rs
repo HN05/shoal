@@ -11,7 +11,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::acquirers::Acquirer;
-use shoal_store::test_support::queries::{check_owner_query, populated_database};
+use shoal_store::test_support::queries::{check_query_growth, populated_database_with};
 use shoal_store::test_support::seeds;
 use std::collections::BTreeSet;
 use uuid::Uuid;
@@ -20,12 +20,19 @@ mod accounting;
 
 #[test]
 fn owner_lease_reads_search_existing_index() -> Result<()> {
-    check_owner_query(&leases_query(true), "resource_leases", "workspace_id")
+    let db = populated_database_with(crate::migrations::TESTED)?;
+    check_query_growth(
+        &db,
+        &leases_query(true),
+        "resource_leases",
+        "workspace_id",
+        "owner-0",
+    )
 }
 
 #[test]
 fn lease_lists_preserve_global_order_and_owner_selection() -> Result<()> {
-    let db = populated_database()?;
+    let db = populated_database_with(crate::migrations::TESTED)?;
     let all_leases = leases(&db, None)?;
     assert_eq!(all_leases.len(), 20);
     let lease_key = |lease: &ResourceLease| {
@@ -57,7 +64,7 @@ fn lease_lists_preserve_global_order_and_owner_selection() -> Result<()> {
 
 #[test]
 fn lease_lists_propagate_decoding_and_prepare_errors() -> Result<()> {
-    let db = populated_database()?;
+    let db = populated_database_with(crate::migrations::TESTED)?;
     db.execute_batch(
         "PRAGMA ignore_check_constraints=ON;
         UPDATE resource_leases SET mode='invalid' WHERE workspace_id='owner-0';",
@@ -133,7 +140,7 @@ fn leases_use_named_columns() -> Result<()> {
 
 #[test]
 fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     for owner in ["a", "b"] {
         seeds::ready_workspace(&db, owner, owner, owner)?;
     }
@@ -373,7 +380,7 @@ async fn a_global_resource_takes_another_ones_definition() {
 
 #[test]
 fn forgetting_a_repositorys_pools_keeps_every_other_scope() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     db.execute_batch(
         "INSERT INTO resource_pools VALUES ('global','pool','{}'),('repo/a','pool','{}'),
              ('repo/a','other','{}'),('repo/b','pool','{}');",

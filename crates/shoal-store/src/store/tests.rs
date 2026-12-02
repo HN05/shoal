@@ -48,8 +48,8 @@ async fn approval_records_survive_reopen_and_follow_workspace_ownership() {
         .unwrap();
 }
 
-/// Seed a workspace in each state, an execution and a simulator clean
-/// request, as a daemon that stopped mid-operation leaves them.
+/// Seed a workspace in each state and an execution, as a daemon that
+/// stopped mid-operation leaves them.
 fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
     db.execute_batch(
         "INSERT INTO repositories(id,path,source,last_used) VALUES ('repo','/repo','/repo',1);",
@@ -66,9 +66,7 @@ fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
         )?;
     }
     db.execute_batch(
-        "INSERT INTO executions(id,space_id,state) VALUES ('execution','preparing','running');
-            INSERT INTO simulator_clean_requests(request_id,workspace_id,status,record)
-                VALUES ('clean','preparing','requested','{}');",
+        "INSERT INTO executions(id,space_id,state) VALUES ('execution','preparing','running');",
     )?;
     Ok(())
 }
@@ -79,7 +77,6 @@ fn operation_snapshot(db: &mut Connection) -> Result<Vec<String>> {
         &[
             "SELECT id,state,error FROM workspaces",
             "SELECT id,state FROM executions",
-            "SELECT request_id,status FROM simulator_clean_requests",
         ],
     )
 }

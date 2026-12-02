@@ -16,6 +16,7 @@ shoal_store::lifecycle! {
         Failed => Starting, Stopped;
         Stopped => Starting;
     }
+    schema = crate::SCHEMA;
 }
 
 /// A project as recorded, with whether setup started it for the

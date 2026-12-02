@@ -30,7 +30,7 @@ fn clean_request(workspace: &str, name: &str) -> CleanRequest {
 
 #[test]
 fn a_clean_request_round_trips_through_its_columns_and_record() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut audit = clean_request("A", "default");
     insert(db, &audit)?;
@@ -55,7 +55,7 @@ fn a_clean_request_round_trips_through_its_columns_and_record() -> Result<()> {
 
 #[test]
 fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     for (workspace, name) in [("A", "first"), ("B", "other"), ("A", "second")] {
         insert(db, &clean_request(workspace, name))?;
@@ -77,7 +77,7 @@ fn history_lists_a_workspace_s_requests_newest_first() -> Result<()> {
 
 #[test]
 fn interrupting_marks_only_requests_in_progress() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut busy = clean_request("A", "busy");
     busy.status = CleanRequestStatus::Busy;
@@ -95,7 +95,7 @@ fn interrupting_marks_only_requests_in_progress() -> Result<()> {
 
 #[test]
 fn only_a_busy_request_begins_another_attempt() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut busy = clean_request("A", "busy");
     busy.status = CleanRequestStatus::Busy;
@@ -121,7 +121,7 @@ fn only_a_busy_request_begins_another_attempt() -> Result<()> {
 
 #[test]
 fn a_request_interrupted_since_its_attempt_began_records_nothing_more() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut audit = begin(db, clean_request("A", "default"))?;
     interrupt(db)?;

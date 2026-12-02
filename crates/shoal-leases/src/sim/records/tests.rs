@@ -41,7 +41,7 @@ fn booted(error: Option<&str>, owner: &SpaceId) -> impl FnOnce(&mut Simulator) {
 async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     let root = tempfile::tempdir()?;
     let path = root.path().join("state.db");
-    let store = Store::open(path.clone(), &[]).await?;
+    let store = Store::open(path.clone(), crate::migrations::TESTED).await?;
     let mut connection = open_database(&path)?;
     let before = shoal_store::test_support::write(&mut connection)?;
     let db = &before;
@@ -65,7 +65,7 @@ async fn transitions_and_reopens_keep_ownership() -> Result<()> {
     // The reopened store migrates what the claim committed.
     before.commit()?;
     drop(store);
-    drop(Store::open(path, &[]).await?);
+    drop(Store::open(path, crate::migrations::TESTED).await?);
     let db = &shoal_store::test_support::write(&mut connection)?;
     assert_eq!(ids(db, Some(&b))?, ["b"]);
     let failed = record_boot(db, "b", lease(&b), booted(Some("boot failed"), &b))?;
@@ -107,7 +107,7 @@ fn failure<T>(result: Result<T>) -> String {
 
 #[test]
 fn a_release_leaves_a_lease_another_release_ended() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let a = SpaceId::from("A");
     recorded_in(db, SimulatorState::Leased)?;
@@ -125,7 +125,7 @@ fn a_release_leaves_a_lease_another_release_ended() -> Result<()> {
 
 #[test]
 fn a_release_for_a_holder_keeps_a_lease_another_holder_took() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let a = SpaceId::from("A");
     recorded_in(db, SimulatorState::Leased)?;
@@ -141,7 +141,7 @@ fn a_release_for_a_holder_keeps_a_lease_another_holder_took() -> Result<()> {
 
 #[test]
 fn a_release_refuses_a_lease_claimed_again_since_it_was_read() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let a = SpaceId::from("A");
     recorded_in(db, SimulatorState::Leased)?;
@@ -155,7 +155,7 @@ fn a_release_refuses_a_lease_claimed_again_since_it_was_read() -> Result<()> {
 
 #[test]
 fn a_claim_refuses_a_device_another_claim_took() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let mut sim = record("sim", None, Some("A"));
     sim.state = SimulatorState::Idle;
@@ -179,7 +179,7 @@ fn a_claim_refuses_a_device_another_claim_took() -> Result<()> {
 
 #[test]
 fn a_boot_records_its_outcome_over_the_simulator_as_the_store_holds_it() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let a = SpaceId::from("A");
     recorded_in(db, SimulatorState::Booting)?;
@@ -193,7 +193,7 @@ fn a_boot_records_its_outcome_over_the_simulator_as_the_store_holds_it() -> Resu
 
 #[test]
 fn a_boot_refuses_a_device_that_moved_or_went_while_it_booted() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let a = SpaceId::from("A");
     recorded_in(db, SimulatorState::Booting)?;
@@ -216,7 +216,7 @@ fn a_boot_refuses_a_device_that_moved_or_went_while_it_booted() -> Result<()> {
 
 #[test]
 fn a_found_device_is_recorded_only_on_a_simulator_without_one() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     recorded_in(db, SimulatorState::Booting)?;
     changed(db, "sim", |sim| sim.udid = Some("V".into()));
@@ -232,7 +232,7 @@ fn a_found_device_is_recorded_only_on_a_simulator_without_one() -> Result<()> {
 
 #[test]
 fn a_holder_is_recorded_only_while_the_lease_stays() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let a = SpaceId::from("A");
     recorded_in(db, SimulatorState::Leased)?;
@@ -261,7 +261,7 @@ fn a_holder_is_recorded_only_while_the_lease_stays() -> Result<()> {
 
 #[test]
 fn a_simulator_round_trips_through_its_columns_and_record() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let mut sim = record("sim", Some("A"), Some("B"));
     (sim.udid, sim.reason, sim.error) = (Some("U".into()), Some("why".into()), Some("e".into()));
@@ -287,7 +287,7 @@ fn a_simulator_round_trips_through_its_columns_and_record() -> Result<()> {
 
 #[test]
 fn a_row_that_does_not_decode_names_its_simulator() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     insert(db, &record("owned", Some("A"), None))?;
     let fields = json!({"udid": null, "device": "phone", "runtime": "ios", "lease_name": null,

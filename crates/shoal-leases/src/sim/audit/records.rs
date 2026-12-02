@@ -25,12 +25,14 @@ shoal_store::lifecycle! {
         Requested => Acquired, Busy, Failed, Interrupted;
         Busy => Requested;
     }
+    schema = crate::SCHEMA;
 }
 
 shoal_store::stored_record! {
     /// A clean request, as its row keeps it beside its ID, workspace and
     /// status.
     CleanRequestRecord(Record) in simulator_clean_requests.record;
+    schema = crate::SCHEMA;
     samples = tests::records();
 }
 

@@ -741,6 +741,15 @@ const HANDED_OVER: &[HandedOver] = &[
         to: "repositories",
         tables: &["contribution_grace"],
     },
+    // Made by core's migrations up to 408.
+    HandedOver {
+        to: "leases",
+        tables: &[
+            "container_projects",
+            "repository_resource_leases",
+            "simulator_clean_requests",
+        ],
+    },
 ];
 
 #[cfg(test)]

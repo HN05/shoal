@@ -12,11 +12,6 @@ CREATE TABLE ports (
             env_var TEXT NOT NULL, reason TEXT, PRIMARY KEY(workspace_id, name), UNIQUE(workspace_id, env_var)
         );
 
-CREATE TABLE repository_resource_leases (
-            lease_id TEXT PRIMARY KEY REFERENCES resource_leases(id) ON DELETE CASCADE,
-            repository_id TEXT NOT NULL REFERENCES repositories(id), path TEXT NOT NULL
-        );
-
 CREATE TABLE forge_hosts (
     host TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -144,11 +139,6 @@ CREATE TABLE "run_usage" (
     whole INTEGER NOT NULL CHECK(whole IN (0,1)),
     oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1))
 , family TEXT CHECK (json_valid(family)));
-
-CREATE TABLE "simulator_clean_requests" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL UNIQUE,
-    workspace_id TEXT NOT NULL, status TEXT NOT NULL, record TEXT NOT NULL CHECK (json_valid(record))
-);
 
 CREATE TABLE "simulators"(
     id TEXT PRIMARY KEY, state TEXT NOT NULL, workspace_id TEXT, last_workspace_id TEXT,
@@ -384,19 +374,6 @@ CREATE TABLE "resource_leases" (
     FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
 );
 
-CREATE TABLE "container_projects" (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    project TEXT NOT NULL UNIQUE,
-    runtime TEXT NOT NULL CHECK(runtime IN ('docker','podman')),
-    compose TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('starting','running','stopped','failed')),
-    acquirer TEXT NOT NULL CHECK(acquirer IN ('user','agent','demo')),
-    acquirer_id TEXT NOT NULL,
-    for_agent INTEGER NOT NULL DEFAULT 0 CHECK(for_agent IN (0,1)),
-    reason TEXT,
-    error TEXT
-);
-
 CREATE TABLE demo_starts (
     launch_id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -559,8 +536,6 @@ CREATE TABLE "space_agent_state" (
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
-CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
-
 CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
@@ -568,8 +543,6 @@ CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 CREATE INDEX run_usage_runs ON run_usage(repository_id, kind, key, ended_at);
 
 CREATE INDEX run_usage_families ON run_usage(repository_id, family, ended_at);
-
-CREATE INDEX clean_requests_workspace ON simulator_clean_requests(workspace_id,id);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
 

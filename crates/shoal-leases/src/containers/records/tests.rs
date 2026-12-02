@@ -46,7 +46,7 @@ fn found(db: &Write<'_>) -> Result<Recorded> {
 
 #[test]
 fn a_start_takes_the_place_of_a_project_that_does_not_run() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     recorded_in(db, ContainerState::Failed)?;
     let mut starting = project(ContainerState::Starting);
@@ -58,7 +58,7 @@ fn a_start_takes_the_place_of_a_project_that_does_not_run() -> Result<()> {
 
 #[test]
 fn a_start_refuses_a_project_that_runs_since_it_was_read() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     recorded_in(db, ContainerState::Running)?;
     let mut starting = project(ContainerState::Starting);
@@ -71,7 +71,7 @@ fn a_start_refuses_a_project_that_runs_since_it_was_read() -> Result<()> {
 
 #[test]
 fn the_end_of_an_up_is_refused_once_a_release_stopped_the_project() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     recorded_in(db, ContainerState::Starting)?;
     record_released(db, &project(ContainerState::Stopped))?;
@@ -85,7 +85,7 @@ fn the_end_of_an_up_is_refused_once_a_release_stopped_the_project() -> Result<()
 
 #[test]
 fn a_renewal_refuses_a_project_stopped_since_it_was_read() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let mut renewed = recorded_in(db, ContainerState::Running)?;
     record_released(db, &project(ContainerState::Stopped))?;
@@ -98,7 +98,7 @@ fn a_renewal_refuses_a_project_stopped_since_it_was_read() -> Result<()> {
 
 #[test]
 fn a_release_leaves_a_project_another_path_stopped_as_that_path_left_it() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     let mut failed = recorded_in(db, ContainerState::Failed)?;
     let holder = agent();
@@ -116,7 +116,7 @@ fn a_release_leaves_a_project_another_path_stopped_as_that_path_left_it() -> Res
 
 #[test]
 fn stopping_failed_containers_refuses_a_project_started_again() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     recorded_in(db, ContainerState::Failed)?;
     record_starting(db, &project(ContainerState::Starting))?;
@@ -130,7 +130,7 @@ fn stopping_failed_containers_refuses_a_project_started_again() -> Result<()> {
 
 #[test]
 fn stopping_failed_containers_leaves_a_project_a_release_stopped() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db)?;
     recorded_in(db, ContainerState::Failed)?;
     record_released(db, &project(ContainerState::Stopped))?;
