@@ -75,27 +75,6 @@ CREATE TABLE "hub_outbox" (
     seq INTEGER PRIMARY KEY,
     call TEXT NOT NULL CHECK (json_valid(call)));
 
-CREATE TABLE "hub_packages" (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    built_at INTEGER NOT NULL,
-    size INTEGER NOT NULL,
-    kept_at INTEGER NOT NULL
-, start TEXT CHECK (json_valid(start)), within TEXT, handed_over INTEGER NOT NULL DEFAULT 0
-    CHECK(handed_over IN (0,1)));
-
-CREATE TABLE "hub_queue" (
-    seq INTEGER PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    sender_id TEXT NOT NULL,
-    sender_space TEXT,
-    call TEXT NOT NULL CHECK (json_valid(call)),
-    summary TEXT NOT NULL,
-    queued_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL,
-    delivering INTEGER NOT NULL DEFAULT 0 CHECK(delivering IN (0, 1))
-);
-
 CREATE TABLE "hub_repositories" (
     member_id TEXT NOT NULL REFERENCES hub_members(id),
     repository_id TEXT NOT NULL,
@@ -261,15 +240,28 @@ CREATE TABLE "hub_package_states" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "hub_packages" (
+    space_id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    start TEXT CHECK (json_valid(start)),
+    handed_over INTEGER NOT NULL DEFAULT 0 CHECK(handed_over IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "hub_queue" (
+    seq INTEGER PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    call TEXT NOT NULL CHECK (json_valid(call)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    expires_at INTEGER NOT NULL,
+    delivering INTEGER NOT NULL DEFAULT 0 CHECK(delivering IN (0, 1))
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
 
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);
-
-CREATE INDEX hub_packages_member ON hub_packages(member_id);
-
-CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 
 CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
 
@@ -293,6 +285,12 @@ CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 CREATE UNIQUE INDEX hub_shared_items_revision ON hub_shared_items(revision);
 
 CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
+
+CREATE INDEX hub_packages_member ON hub_packages(member_id);
+
+CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
+
+CREATE INDEX hub_queue_expiry ON hub_queue(expires_at);
 
 CREATE VIEW hub_held_numbers AS
     SELECT member_id, number, NULL AS space_id FROM hub_reserved_numbers

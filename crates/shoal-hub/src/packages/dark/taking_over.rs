@@ -21,7 +21,7 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::snapshot::Request;
 
-use super::super::{Continuation, drops};
+use super::super::{Continuation, PackageRecord, drops};
 use super::LagRecord;
 use crate::{
     Hub,
@@ -402,10 +402,11 @@ fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
 /// The start and workspace the hub keeps with each package `member` sent.
 fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
     let mut statement =
-        tx.prepare("SELECT space_id, start, within FROM hub_packages WHERE member_id=?1")?;
+        tx.prepare("SELECT space_id, start, record FROM hub_packages WHERE member_id=?1")?;
     let rows = statement.query_map(params![member], |row| {
         let start: Option<Json<KeptMessage>> = row.get(1)?;
-        Ok((row.get(0)?, start, row.get(2)?))
+        let stored = row.get::<_, Json<PackageRecord>>(2)?.into_inner();
+        Ok((row.get(0)?, start, stored.within))
     })?;
     let mut kept = HashMap::new();
     for row in rows {

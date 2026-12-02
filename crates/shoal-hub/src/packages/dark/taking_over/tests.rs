@@ -193,17 +193,17 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
     let call = Call::Tell {
         told: serde_json::from_value(told).unwrap(),
     };
-    let call = crate::test_support::kept(&call);
+    let held = crate::queue::Held {
+        sender: MemberId::from("laptop".to_owned()),
+        sender_space: None,
+        call,
+        summary: "a message".to_owned(),
+    };
     let now = UnixTime::now();
     (hub.store)
         .write(move |tx| {
-            tx.execute(
-                "INSERT INTO hub_queue
-                    (member_id, sender_id, call, summary, queued_at, expires_at)
-                    VALUES ('laptop', 'laptop', ?1, 'a message', ?2, ?3)",
-                params![call, now, now + Duration::from_secs(60)],
-            )?;
-            Ok(())
+            let laptop = MemberId::from("laptop".to_owned());
+            crate::queue::push(tx, &laptop, &held, now, now + Duration::from_secs(60))
         })
         .await
         .unwrap();

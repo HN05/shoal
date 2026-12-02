@@ -13,8 +13,11 @@ use std::{
 
 use anyhow::{Context as _, Result, bail, ensure};
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::Request;
+use shoal_store::records::Json;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use shoal_core::fsutil::off_runtime;
@@ -53,6 +56,39 @@ pub(crate) struct Sent {
     pub arrived_at: UnixTime,
     pub continuation: Continuation,
     pub handed_over: bool,
+}
+
+shoal_store::stored_record! {
+    /// What the hub keeps of a package beside its space, its machine, the
+    /// start that continues it and whether a hand-over sent it.
+    pub(crate) PackageRecord(StoredPackage) in hub_packages.record;
+    schema = crate::SCHEMA;
+    samples = vec![
+        StoredPackage {
+            built_at: UnixTime::from_seconds(1_700_000_000),
+            size: 4096,
+            kept_at: UnixTime::from_seconds(1_700_000_060),
+            within: None,
+        },
+        StoredPackage {
+            built_at: UnixTime::from_seconds(1_700_000_000),
+            size: 4096,
+            kept_at: UnixTime::from_seconds(1_700_000_060),
+            within: Some(SpaceId::from("space-0".to_owned())),
+        },
+    ];
+}
+
+/// What the hub keeps of a package in its record.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredPackage {
+    pub built_at: UnixTime,
+    /// Its size in bytes.
+    pub size: u64,
+    pub kept_at: UnixTime,
+    /// The workspace whose worktree the space, a chat, runs in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<SpaceId>,
 }
 
 /// What continues a space from its package elsewhere: the start its agent
@@ -323,24 +359,25 @@ fn record(
     let start = (continuation.start.as_ref())
         .map(crate::kept_messages::column)
         .transpose()?;
+    let stored = StoredPackage {
+        built_at,
+        size,
+        kept_at: UnixTime::now(),
+        within: continuation.within.clone(),
+    };
     tx.execute(
-        "INSERT INTO hub_packages
-            (space_id, member_id, built_at, size, kept_at, start, within, handed_over)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+        "INSERT INTO hub_packages(space_id, member_id, start, handed_over, record)
+         VALUES (?1,?2,?3,?4,?5)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
-            built_at=excluded.built_at, size=excluded.size, kept_at=excluded.kept_at,
-            start=excluded.start, within=excluded.within,
+            start=excluded.start, record=excluded.record,
             handed_over=excluded.handed_over
                 OR (hub_packages.handed_over AND hub_packages.member_id=excluded.member_id)",
         params![
             id,
             member,
-            built_at,
-            size as i64,
-            UnixTime::now(),
             start,
-            continuation.within,
             handed_over,
+            Json::<PackageRecord>::new(stored),
         ],
     )?;
     Ok(())
@@ -357,14 +394,19 @@ fn lacking_of(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
 
 /// When `member` built the package the hub keeps of the space `id`, none
 /// while it keeps none of `member`'s.
-fn built_at_of(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<Option<UnixTime>> {
-    Ok(tx
+pub(crate) fn built_at_of(
+    tx: &Connection,
+    id: &SpaceId,
+    member: &MemberId,
+) -> Result<Option<UnixTime>> {
+    let stored: Option<Json<PackageRecord>> = tx
         .query_row(
-            "SELECT built_at FROM hub_packages WHERE space_id=?1 AND member_id=?2",
+            "SELECT record FROM hub_packages WHERE space_id=?1 AND member_id=?2",
             params![id, member],
             |row| row.get(0),
         )
-        .optional()?)
+        .optional()?;
+    Ok(stored.map(|stored| stored.into_inner().built_at))
 }
 
 /// Whether the hub keeps any package `member` sent but with a hand-over.

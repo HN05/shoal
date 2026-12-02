@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "queued_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "sender": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "sender_space": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "summary": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "sender",
+    "summary",
+    "queued_at"
+  ],
+  "title": "StoredHeld",
+  "type": "object"
+}

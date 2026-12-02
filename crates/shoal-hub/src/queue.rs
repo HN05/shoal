@@ -8,6 +8,8 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     Member,
@@ -39,6 +41,36 @@ pub(super) struct Held {
     pub sender_space: Option<SpaceId>,
     pub call: Call,
     pub summary: String,
+}
+
+shoal_store::stored_record! {
+    /// Who sent a call the hub holds, what it is, and when the hub took it.
+    HeldRecord(StoredHeld) in hub_queue.record;
+    schema = crate::SCHEMA;
+    samples = vec![
+        StoredHeld {
+            sender: MemberId::from("desk".to_owned()),
+            sender_space: Some(SpaceId::from("space-0".to_owned())),
+            summary: "a call".to_owned(),
+            queued_at: UnixTime::from_seconds(1),
+        },
+        StoredHeld {
+            sender: MemberId::from("desk".to_owned()),
+            sender_space: None,
+            summary: "a call".to_owned(),
+            queued_at: UnixTime::from_seconds(2),
+        },
+    ];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredHeld {
+    sender: MemberId,
+    /// The space that sent it, none for its machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sender_space: Option<SpaceId>,
+    summary: String,
+    queued_at: UnixTime,
 }
 
 /// A held call that expired, or that the hub delivered, with the machine
@@ -274,24 +306,25 @@ fn reported(call: &Call) -> bool {
     }
 }
 
-fn push(
+pub(super) fn push(
     tx: &Write<'_>,
     to: &MemberId,
     held: &Held,
     now: UnixTime,
     expires_at: UnixTime,
 ) -> Result<()> {
+    let stored = StoredHeld {
+        sender: held.sender.clone(),
+        sender_space: held.sender_space.clone(),
+        summary: held.summary.clone(),
+        queued_at: now,
+    };
     tx.execute(
-        "INSERT INTO hub_queue
-            (member_id, sender_id, sender_space, call, summary, queued_at, expires_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO hub_queue (member_id, call, record, expires_at) VALUES (?1, ?2, ?3, ?4)",
         params![
             to,
-            held.sender,
-            held.sender_space,
             kept_messages::column(&held.call)?,
-            held.summary,
-            now,
+            Json::<HeldRecord>::new(stored),
             expires_at,
         ],
     )?;
@@ -348,43 +381,28 @@ fn release(tx: &Write<'_>, seq: i64) -> Result<()> {
 }
 
 /// The columns [`row`] reads.
-const COLUMNS: &str = "seq, member_id, sender_id, sender_space, call, summary, queued_at";
+const COLUMNS: &str = "seq, member_id, call, record";
 
-type Row = (
-    i64,
-    MemberId,
-    MemberId,
-    Option<SpaceId>,
-    Json<KeptMessage>,
-    String,
-    UnixTime,
-);
+type Row = (i64, MemberId, Json<KeptMessage>, StoredHeld);
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
-    Ok((
-        row.get(0)?,
-        row.get(1)?,
-        row.get(2)?,
-        row.get(3)?,
-        row.get(4)?,
-        row.get(5)?,
-        row.get(6)?,
-    ))
+    let stored = row.get::<_, Json<HeldRecord>>(3)?.into_inner();
+    Ok((row.get(0)?, row.get(1)?, row.get(2)?, stored))
 }
 
 /// The held call `row` holds, with its place in the queue.
 fn decode(row: Row) -> Result<(i64, Lapsed)> {
-    let (seq, machine, sender, sender_space, call, summary, queued_at) = row;
+    let (seq, machine, call, stored) = row;
     let held = Held {
-        sender,
-        sender_space,
+        sender: stored.sender,
+        sender_space: stored.sender_space,
         call: kept_messages::read(call).with_context(|| format!("the call held as {seq}"))?,
-        summary,
+        summary: stored.summary,
     };
     let lapsed = Lapsed {
         machine,
         held,
-        queued_at,
+        queued_at: stored.queued_at,
     };
     Ok((seq, lapsed))
 }
@@ -404,10 +422,18 @@ fn readable(rows: Vec<Row>) -> Vec<Lapsed> {
 /// The calls the hub holds for `member` that it took since `since`, but
 /// those this release no longer reads.
 pub(super) fn held_since(tx: &Connection, member: &MemberId, since: UnixTime) -> Result<Vec<Call>> {
-    let mut statement =
-        tx.prepare("SELECT call FROM hub_queue WHERE member_id=?1 AND queued_at>=?2")?;
-    let calls = statement.query_map(params![member, since], |row| row.get(0))?;
-    let calls = calls.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut statement = tx.prepare("SELECT call, record FROM hub_queue WHERE member_id=?1")?;
+    let rows = statement.query_map([member], |row| {
+        let stored = row.get::<_, Json<HeldRecord>>(1)?.into_inner();
+        Ok((row.get(0)?, stored.queued_at))
+    })?;
+    let mut calls: Vec<Json<KeptMessage>> = Vec::new();
+    for row in rows {
+        let (call, queued_at) = row?;
+        if queued_at >= since {
+            calls.push(call);
+        }
+    }
     Ok(calls
         .into_iter()
         .filter_map(|call| kept_messages::read(call).ok())

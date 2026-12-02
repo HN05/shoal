@@ -177,15 +177,17 @@ fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
     push(&tx, &laptop, &held("current"), now, expires).unwrap();
     let stale = crate::kept_messages::of_release(Some("0.0.1"), &held("stale").call);
     (tx.execute(
-        "UPDATE hub_queue SET call=?1 WHERE summary='stale'",
+        "UPDATE hub_queue SET call=?1 WHERE seq=(SELECT MIN(seq) FROM hub_queue)",
         [stale],
     ))
     .unwrap();
 
     let (_, call) = claim_first(&tx, &laptop, now).unwrap().unwrap();
     assert_eq!(message(&call.held.call), "current");
-    let left: Vec<String> = (tx.prepare("SELECT summary FROM hub_queue").unwrap())
-        .query_map([], |row| row.get(0))
+    let left: Vec<String> = (tx.prepare("SELECT record FROM hub_queue").unwrap())
+        .query_map([], |row| {
+            Ok(row.get::<_, Json<HeldRecord>>(0)?.into_inner().summary)
+        })
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap();

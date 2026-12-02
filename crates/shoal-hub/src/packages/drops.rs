@@ -21,7 +21,9 @@ use shoal_protocol::{
     state::AgentState,
 };
 
+use super::PackageRecord;
 use crate::{Hub, daemon::Daemon, log, queue, time::UnixTime};
+use shoal_store::records::Json;
 
 /// How long a machine stays unreachable before the hub alerts the user.
 const UNREACHABLE_FOR: Duration = Duration::from_secs(30 * 60);
@@ -139,8 +141,11 @@ pub(super) fn held(tx: &Connection, member: &MemberId, since: UnixTime) -> Resul
 /// When `member` built the package the hub keeps of each of its spaces.
 fn packaged(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, UnixTime>> {
     let mut statement =
-        tx.prepare("SELECT space_id, built_at FROM hub_packages WHERE member_id=?1")?;
-    let rows = statement.query_map([member], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        tx.prepare("SELECT space_id, record FROM hub_packages WHERE member_id=?1")?;
+    let rows = statement.query_map([member], |row| {
+        let stored = row.get::<_, Json<PackageRecord>>(1)?.into_inner();
+        Ok((row.get(0)?, stored.built_at))
+    })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

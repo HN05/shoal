@@ -14,7 +14,7 @@ pub(crate) mod takeovers;
 pub(crate) use dark::{DarkMachines, forget as forget_dark};
 pub(crate) use handing_over::OwnReleases;
 pub(crate) use handovers::Handovers;
-pub(crate) use keeping::{Continuation, Kept, Sent, forget};
+pub(crate) use keeping::{Continuation, Kept, PackageRecord, Sent, built_at_of, forget};
 
 #[cfg(test)]
 pub(crate) mod tests;

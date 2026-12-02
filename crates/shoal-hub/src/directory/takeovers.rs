@@ -19,14 +19,8 @@ pub(crate) fn owners_package(
     let Some(owner) = owner(tx, id)? else {
         return Ok(None);
     };
-    Ok(tx
-        .query_row(
-            "SELECT built_at FROM hub_packages WHERE space_id=?1 AND member_id=?2",
-            params![id, owner],
-            |row| row.get(0),
-        )
-        .optional()?
-        .map(|built_at| (owner, built_at)))
+    let built_at = crate::packages::built_at_of(tx, id, &owner)?;
+    Ok(built_at.map(|built_at| (owner, built_at)))
 }
 
 /// Record that `claimer`'s claim of the space `id` takes it over from the
