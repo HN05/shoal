@@ -56,7 +56,7 @@ pub fn mode_kind(modes: &ModeShapes, mode: &ModeName) -> Result<(SpaceKind, bool
 /// The kind of space `setup` starts in, and whether it has a repository: a
 /// repository's setup works in a workspace on its setup branch, and the
 /// global config's in a chat without a repository.
-fn setup_kind(setup: Setup) -> (SpaceKind, bool) {
+pub fn setup_kind(setup: Setup) -> (SpaceKind, bool) {
     match setup {
         Setup::Repository => (SpaceKind::Workspace, true),
         Setup::Config => (SpaceKind::Chat, false),

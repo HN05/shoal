@@ -58,7 +58,11 @@ impl Spaces {
             .map(|workspace| shoal_protocol::space_names::SpaceSelector::id(&workspace.id))
             .or_else(|| launches::shape::workspace_target(launch).and_then(space_of));
         let hosted = decide::hosts_chat(launch, settling.modes);
-        let without_repository = settling.mode.is_some_and(|mode| !mode.repository);
+        let setup = launch.setup.map(launches::shape::setup_kind);
+        let without_repository = match setup {
+            Some((_, repository)) => !repository,
+            None => settling.mode.is_some_and(|mode| !mode.repository),
+        };
         let decided = decide::start_target(without_repository, hosted, workspace, settling.found);
         if let StartTarget::Settled(target) = decided {
             return Ok(target);

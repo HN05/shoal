@@ -731,3 +731,27 @@ async fn a_scoped_bare_copy_takes_the_callers_own_workspace() {
         .unwrap();
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
+
+/// A config setup runs under the global settings wherever it starts, so
+/// a checkout that turns its agent off leaves it on.
+#[tokio::test]
+async fn a_config_setup_reads_the_global_settings_from_a_checkout() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    std::fs::write(
+        repo.path.join(".shoal.toml"),
+        "[agents.claude]\nenabled = false\n",
+    )
+    .unwrap();
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            setup: Some(Setup::Config),
+            agent: Some(Agent::from("claude")),
+            directory: Some(repo.path.clone()),
+            ..Launch::default()
+        },
+        dialogue: Dialogue::default(),
+    };
+    assert_eq!(start.settled().await.mode, ModeName::SETUP);
+}
