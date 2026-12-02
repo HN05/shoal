@@ -74,7 +74,7 @@ impl ItemRoute {
         let (number, url) = if IssueInput::parse(input) == IssueInput::Url {
             let item = self.url(input)?;
             ensure!(
-                ForgeRepo::parse_linked(item.repository, Some(repo.kind))? == *repo,
+                ForgeRepo::parse_linked(item.repository, &[repo.kind])? == *repo,
                 self.diagnostic(
                     "issue URL belongs to a different repository",
                     "PR belongs to a different repository",

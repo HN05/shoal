@@ -44,9 +44,9 @@ fn resolving_a_pinned_host_keeps_its_answer_for_after_the_pin() {
 
 #[test]
 fn learned_hosts_override_names_and_guesses() {
-    assert_eq!(detect("ghe.learned.example", None), ForgeKind::Forgejo);
+    assert_eq!(detect("ghe.learned.example", &[]), ForgeKind::Forgejo);
     learn("GHE.learned.example", ForgeKind::GitHub);
-    assert_eq!(detect("ghe.learned.example", None), ForgeKind::GitHub);
+    assert_eq!(detect("ghe.learned.example", &[]), ForgeKind::GitHub);
     let repo = ForgeRepo::parse("git@ghe.learned.example:team/repo.git").unwrap();
     assert_eq!(
         repo.pull("3").unwrap().1,
@@ -62,6 +62,6 @@ fn well_known_and_gitlab_named_hosts_are_recognized() {
         ("git.corp.example", ForgeKind::Forgejo),
         ("mygitlab.example", ForgeKind::Forgejo),
     ] {
-        assert_eq!(detect(host, None), kind, "{host}");
+        assert_eq!(detect(host, &[]), kind, "{host}");
     }
 }

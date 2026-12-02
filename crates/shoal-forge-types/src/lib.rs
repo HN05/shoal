@@ -63,15 +63,15 @@ impl PartialEq for ForgeRepo {
 
 impl ForgeRepo {
     pub fn parse(remote: &str) -> Result<Self> {
-        Self::parse_linked(remote, None)
+        Self::parse_linked(remote, &[])
     }
 
-    /// The repository `remote` names, where a link that names it uses the
-    /// routes of the forge `linked`.
-    pub fn parse_linked(remote: &str, linked: Option<ForgeKind>) -> Result<Self> {
+    /// The repository `remote` names, where a link that names it uses a
+    /// route of each forge in `routed`.
+    pub fn parse_linked(remote: &str, routed: &[ForgeKind]) -> Result<Self> {
         let remote = RemoteUrl::parse(remote).context("issue lookup needs a forge remote")?;
         let (host, path, web_scheme) = Self::location(&remote)?;
-        let kind = hosts::detect(&host, linked);
+        let kind = hosts::detect(&host, routed);
         Self::on(kind, host, path, web_scheme)
     }
 
@@ -125,7 +125,7 @@ impl ForgeRepo {
     /// Whether `remote` names this repository, read as a remote of the same
     /// forge, so a nested GitLab project matches before its host resolves.
     pub fn is_remote(&self, remote: &str) -> bool {
-        Self::parse_linked(remote, Some(self.kind)).is_ok_and(|remote| remote == *self)
+        Self::parse_linked(remote, &[self.kind]).is_ok_and(|remote| remote == *self)
     }
 
     /// Whether `input`, naming a repository, names it by a remote or web

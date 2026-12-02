@@ -42,6 +42,25 @@ fn links_of_unresolved_hosts_use_the_forge_their_routes_name() {
 }
 
 #[test]
+fn a_guess_from_the_host_name_keeps_to_the_forges_of_the_route() {
+    for (url, kind) in [
+        (
+            "https://gitlab.corp.example/team/repo/issues/4",
+            LinkKind::Issue,
+        ),
+        (
+            "https://gitlab.corp.example/team/repo/actions/runs/5",
+            LinkKind::Ci,
+        ),
+    ] {
+        let item = ItemRef::parse_kind(kind, url).unwrap();
+        assert_eq!(item.repository().kind, ForgeKind::Forgejo, "{url}");
+    }
+    let repository = ForgeRepo::parse("https://gitlab.corp.example/group/sub/project").unwrap();
+    assert_eq!(repository.kind, ForgeKind::GitLab);
+}
+
+#[test]
 fn links_preserve_branch_names_and_validate_item_routes() {
     for (url, expected) in [
         (

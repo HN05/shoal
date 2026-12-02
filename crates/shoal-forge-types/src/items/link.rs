@@ -137,14 +137,14 @@ impl ForgeRepo {
 
     /// The repository a `kind` item URL belongs to.
     pub fn from_item_url(kind: LinkKind, url: &str) -> Result<Self> {
-        let (repository, forge) = item_repository(kind, url)?;
-        Self::parse_linked(repository, forge)
+        let (repository, routed) = item_repository(kind, url)?;
+        Self::parse_linked(repository, &routed)
     }
 }
 
-/// The repository URL of a `kind` item URL, and the forge whose items alone
-/// use its route.
-fn item_repository(kind: LinkKind, url: &str) -> Result<(&str, Option<ForgeKind>)> {
+/// The repository URL of a `kind` item URL, and the forges whose items use
+/// its route.
+fn item_repository(kind: LinkKind, url: &str) -> Result<(&str, Vec<ForgeKind>)> {
     match kind {
         LinkKind::Issue => {
             locate(item_path(url), |forge| Some(forge.issue_route().marker())).context(ISSUE_URL)
@@ -157,13 +157,13 @@ fn item_repository(kind: LinkKind, url: &str) -> Result<(&str, Option<ForgeKind>
 }
 
 /// The repository URL that `url` gives before one of the routes `route_of`
-/// gives each forge, and the forge that alone uses that route. Of the
-/// routes `url` has, the one that ends last is taken, and of those that end
-/// there the longest, as GitLab's `/-/issues/` over `/issues/`.
+/// gives each forge, and the forges that use that route. Of the routes
+/// `url` has, the one that ends last is taken, and of those that end there
+/// the longest, as GitLab's `/-/issues/` over `/issues/`.
 fn locate(
     url: &str,
     route_of: impl Fn(ForgeKind) -> Option<&'static str>,
-) -> Option<(&str, Option<ForgeKind>)> {
+) -> Option<(&str, Vec<ForgeKind>)> {
     let routes: Vec<_> = ForgeKind::ALL
         .iter()
         .filter_map(|&forge| Some((forge, route_of(forge)?)))
@@ -172,16 +172,12 @@ fn locate(
         .iter()
         .filter_map(|&(_, route)| Some((url.rsplit_once(route)?.0, route)))
         .max_by_key(|(repository, route)| (repository.len() + route.len(), route.len()))?;
-    let users: Vec<_> = routes
+    let users = routes
         .iter()
         .filter(|(_, other)| *other == route)
         .map(|&(forge, _)| forge)
         .collect();
-    let forge = match users[..] {
-        [forge] => Some(forge),
-        _ => None,
-    };
-    Some((repository, forge))
+    Some((repository, users))
 }
 
 pub struct Link {
@@ -228,7 +224,7 @@ fn branch_link(url: &str) -> Option<(ForgeRepo, &str)> {
     forges.sort_by_key(|forge| std::cmp::Reverse(contained_routes(*forge)));
     forges.into_iter().find_map(|forge| {
         let (repository, branch) = url.split_once(forge.branch_route())?;
-        let repository = ForgeRepo::parse_linked(repository, Some(forge)).ok()?;
+        let repository = ForgeRepo::parse_linked(repository, &[forge]).ok()?;
         Some((repository, branch))
     })
 }

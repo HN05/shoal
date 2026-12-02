@@ -130,6 +130,8 @@ host not yet resolved is classified without a request, by the forge its route
 names, such as `/pull/` for GitHub and `/-/merge_requests/` for GitLab. Several
 forges share the form of an issue or repository URL, so such a URL falls back
 to the host's name: GitLab for a `gitlab` name label, and otherwise Forgejo.
+The guess stays among the forges whose route the URL uses, so an `/issues/`
+link of a `gitlab` host reads as Forgejo.
 
 ## Item references
 
