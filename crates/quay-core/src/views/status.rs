@@ -3,8 +3,9 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     approvals::ApprovalRequest,
-    state::WorkspaceState,
-    subscriptions::records::{ActivityState, SpaceRecord},
+    space_state::{AgentStage, Presence},
+    state::AgentState,
+    subscriptions::records::SpaceRecord,
     threads::Thread,
     time::UnixTime,
 };
@@ -65,40 +66,46 @@ impl Status {
     }
 }
 
-/// The status of `record`, among the records of `replica`.
+/// The status of `record`, from its space's state and, for what needs the
+/// user, the approvals and threads of `replica`.
 pub(crate) fn status(record: &SpaceRecord, replica: &Replica) -> Status {
     let space = &record.space;
-    let activity = record.agent.as_ref().map(|agent| agent.state);
-    let failed = activity == Some(ActivityState::Failed)
-        || (space.worktree.as_ref()).is_some_and(|tree| tree.state == WorkspaceState::Failed);
+    let state = &space.space_state;
     let decides = replica
         .approvals()
         .any(|request| user_decides(request, &space.id));
     let asked = replica.threads().any(|thread| asks_user(thread, &space.id));
     if decides {
         Status::PendingApproval
-    } else if asked || activity == Some(ActivityState::Waiting) {
+    } else if asked || state.agent.turn() == Some(AgentState::Waiting) {
         Status::AwaitingInput
-    } else if failed {
+    } else if state.presence == Presence::Failed || state.agent == AgentStage::Failed {
         Status::Failed
-    } else if (space.progress.as_ref()).is_some_and(|progress| progress.blocked()) {
+    } else if state.work.blocked {
         Status::Blocked
-    } else if matches!(
-        activity,
-        Some(ActivityState::Working | ActivityState::Starting)
-    ) {
+    } else if works(&state.agent) {
         Status::Working
-    } else if activity == Some(ActivityState::Queued) {
+    } else if matches!(state.agent, AgentStage::Queued { .. }) {
         Status::Queued
-    } else if space.done() {
+    } else if state.work.done.is_some() {
         Status::Done
     } else if !space.review.is_empty() {
         Status::ReadyForReview
-    } else if activity == Some(ActivityState::Stopped) {
+    } else if state.agent == AgentStage::Stopped {
         Status::Stopped
     } else {
         Status::Idle
     }
+}
+
+/// Whether the agent works on a turn, or starts to.
+fn works(agent: &AgentStage) -> bool {
+    matches!(
+        agent,
+        AgentStage::Running {
+            turn: Some(AgentState::Working)
+        } | AgentStage::Starting { .. }
+    )
 }
 
 /// Whether `request`, a request of `space`, waits for the user's decision:

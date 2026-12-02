@@ -1,7 +1,10 @@
 use serde_json::json;
 use shoal_protocol::{
     model::SpaceRef,
+    space_state::{SpaceSnapshot, SpaceState},
+    state::WorkspaceState,
     subscriptions::records::{ActivityState, Record, SpaceRecord},
+    test_support::states,
 };
 
 use super::{PrState, Sidebar, ThreadRow};
@@ -90,7 +93,8 @@ fn a_filter_finds_threads_by_branch_and_lists_them_flat() {
 #[test]
 fn settings_hide_done_threads_but_never_the_selected_one() {
     let mut done = named(workspace("w1", 1, "a", 0), "Done");
-    done.space.completion = Some(shoal_protocol::test_support::completion());
+    let finished = states::done(SpaceSnapshot::workspace(WorkspaceState::Ready));
+    done.space.space_state = SpaceState::of(&finished);
     let talk = named(chat("c1", 2, 10), "Talk");
     let mut model = model_with(vec![space(done.clone()), space(talk.clone())]);
     assert_eq!(titles(&model.screen().sidebar), ["Talk"]);

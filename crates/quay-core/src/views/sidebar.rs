@@ -174,7 +174,7 @@ fn project_of(record: &SpaceRecord) -> ProjectKey {
 fn listed(model: &Model, record: &SpaceRecord) -> bool {
     let space = &record.space;
     let selected = model.ui.selection == Selection::Space(space.id.clone());
-    selected || model.settings.show_done || !space.done()
+    selected || model.settings.show_done || space.space_state.work.done.is_none()
 }
 
 /// Whether `filter`, in lower case, finds `record` by its title, branch or
