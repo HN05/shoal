@@ -521,7 +521,10 @@ table. A test migrates a database to that version, inserts the rows, applies
 the remaining migrations, and requires the column to hold its golden
 samples. Rows of a shape that a later migration first allowed, such as a
 kind its `CHECK` added, follow a line `-- At <schema> migration N`, and go in
-once the database reaches that migration. A change to a record's shape
+once the database reaches that migration. Rows after a line
+`-- In another database:` go into a database of their own, so a table that
+holds one row, such as the machine's pause, still holds each sample. A
+change to a record's shape
 therefore fails its pin, and once the golden files are written anew, fails
 that test until a migration rewrites the old rows. A new sample needs its
 row in the migration sample too.

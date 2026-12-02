@@ -21,6 +21,10 @@ use crate::test_support::records::{
 /// `-- At core migration 356`.
 const LATER: &str = "-- At ";
 
+/// The line of a migration sample after which its rows go into a database
+/// of their own, as the rows of a table that holds one row must.
+const ANOTHER_DATABASE: &str = "-- In another database:";
+
 /// Check that each migration sample of a column of `schema` migrates into
 /// the column's golden samples.
 pub fn check(schema: &'static Schema) -> Result<()> {
@@ -56,20 +60,11 @@ fn migrated_sample(schemas: &[&Schema], dir: &Path, (table, column): &Column) ->
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(
         dir.join(format!("{name}{SAMPLES_FILE}")),
     )?)?;
-    let mut db = holding(schemas, table)?;
-    for (later, rows) in stages(&sample)? {
-        let at = match later {
-            Some((schema, version)) => {
-                reach(&mut db, schemas, &schema, version)?;
-                format!("{schema} migration {version}")
-            }
-            None => "the first version that has the table".to_owned(),
-        };
-        (db.execute_batch(&rows))
-            .with_context(|| format!("insert the migration sample at {at}"))?;
+    let mut migrated = Vec::new();
+    for database in sample.split(&format!("{ANOTHER_DATABASE}\n")) {
+        migrated.extend(migrated_rows(schemas, table, column, database)?);
     }
-    migrate_registered(&mut db, schemas)?;
-    let migrated = sorted(column_values(&db, table, column)?);
+    let migrated = sorted(migrated);
     let golden = sorted(golden.as_array().cloned().unwrap_or_default());
     let unmatched: Vec<_> = migrated
         .iter()
@@ -90,6 +85,25 @@ fn migrated_sample(schemas: &[&Schema], dir: &Path, (table, column): &Column) ->
         );
     }
     Ok(())
+}
+
+/// The values of `column` in `table` once the rows of the migration
+/// sample `rows`, which one database holds, are migrated through `schemas`.
+fn migrated_rows(schemas: &[&Schema], table: &str, column: &str, rows: &str) -> Result<Vec<Value>> {
+    let mut db = holding(schemas, table)?;
+    for (later, rows) in stages(rows)? {
+        let at = match later {
+            Some((schema, version)) => {
+                reach(&mut db, schemas, &schema, version)?;
+                format!("{schema} migration {version}")
+            }
+            None => "the first version that has the table".to_owned(),
+        };
+        (db.execute_batch(&rows))
+            .with_context(|| format!("insert the migration sample at {at}"))?;
+    }
+    migrate_registered(&mut db, schemas)?;
+    column_values(&db, table, column)
 }
 
 /// A migration, as its schema's name and its version.
