@@ -27,7 +27,8 @@ const WORKER_REFUSAL: &str =
 
 impl Coordination {
     /// Put a space `caller` starts below the space `parent` names, which
-    /// its scope must reach, else below its own space.
+    /// its scope must reach, else below its own space. Below space 0, which
+    /// the user's own scope reaches, it is a top-level space.
     pub async fn parent_below(
         &self,
         daemon: &dyn Daemon,
@@ -35,11 +36,22 @@ impl Coordination {
         parent: &mut Option<SpaceSelector>,
     ) -> Result<()> {
         let id = match parent.as_ref() {
+            Some(named) if named.selects_root() => self.reached_root(daemon, caller).await?,
             Some(named) => self.reached_space(daemon, caller, named).await?,
             None => caller.space_id.clone(),
         };
         *parent = Some(SpaceSelector::id(&id));
         Ok(())
+    }
+
+    /// The ID of space 0, which `caller`'s scope must reach.
+    async fn reached_root(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<SpaceId> {
+        let root = SpaceId::root();
+        ensure!(
+            self.reaches(daemon, caller, &root).await?,
+            "space 0 is outside this space's scope; a space it starts goes below a space in its scope"
+        );
+        Ok(root)
     }
 
     /// The ID of the space `named`, which `caller`'s scope must reach: one

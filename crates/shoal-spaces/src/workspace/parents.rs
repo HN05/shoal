@@ -1,5 +1,5 @@
-//! Giving a workspace the space it is opened below: the chat or workspace
-//! whose agent opened it, or the user when it was opened outside any.
+//! Giving a workspace the space it is opened below: the space of the
+//! caller that opened it, or another space it names.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail, ensure};
@@ -77,8 +77,8 @@ impl Spaces {
         Ok((parent, repository))
     }
 
-    /// Gives it to the user when it was opened outside a space or the parent
-    /// is gone. A workspace split from another stays below it.
+    /// Makes it top-level, below space 0, when `parent` is none or gone. A
+    /// workspace split from another stays below it.
     pub async fn assign_parent(
         &self,
         daemon: &dyn Daemon,
@@ -215,15 +215,30 @@ impl Spaces {
             .await
     }
 
-    /// One here, else one another joined machine runs, as the hub lists it.
+    /// The parent a new space's record names: one here, else one another
+    /// joined machine runs, as the hub lists it. Below space 0 a space is
+    /// top-level, and its record names none.
     pub async fn parent_space_id(
         &self,
         daemon: &dyn Daemon,
         selector: Option<&SpaceSelector>,
     ) -> Result<Option<SpaceId>> {
         match selector {
-            Some(selector) => Ok(Some(self.space_id_anywhere(daemon, selector).await?)),
+            Some(selector) => Ok(self.parent_id(daemon, selector).await?.unless_root()),
             None => Ok(None),
+        }
+    }
+
+    /// The ID of the space `selector` names as a parent, which may be
+    /// space 0.
+    pub(crate) async fn parent_id(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<SpaceId> {
+        match selector.selects_root() {
+            true => Ok(SpaceId::root()),
+            false => self.space_id_anywhere(daemon, selector).await,
         }
     }
 
@@ -235,9 +250,13 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SpaceRepository> {
-        let id = self.space_id_anywhere(daemon, selector).await?;
-        match self.find_space(&id).await? {
-            Some(space) => Ok(match space.repository_id {
+        let id = self.parent_id(daemon, selector).await?;
+        let held = id.clone();
+        let facts = (self.store)
+            .read(move |db| shoal_store::spaces::facts(db, &held))
+            .await?;
+        match facts {
+            Some(facts) => Ok(match facts.repository {
                 Some(repository) => SpaceRepository::Registered(repository),
                 None => SpaceRepository::Without,
             }),
@@ -257,8 +276,8 @@ impl Spaces {
     }
 }
 
-/// An unknown parent, or a chat being removed, leaves the workspace to the
-/// user. A workspace below a chat being removed stays there: the removal
+/// An unknown parent, or a chat being removed, leaves the workspace
+/// top-level. A workspace below a chat being removed stays there: the removal
 /// listed it after reserving the chat, on this one thread, and takes it. A
 /// parent the workspace already has stays, as one another joined machine
 /// runs, which its creation recorded once the hub listed it. A new `parent`

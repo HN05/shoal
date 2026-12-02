@@ -85,6 +85,14 @@ fn digits_select_a_number_and_other_text_an_id() {
 }
 
 #[test]
+fn space_zero_is_selected_by_its_number_or_its_id() {
+    assert!(SpaceSelector::Number(0.into()).selects_root());
+    assert!(SpaceSelector::id(&SpaceId::root()).selects_root());
+    assert!(!SpaceSelector::Number(3.into()).selects_root());
+    assert!(!SpaceSelector::Previous.selects_root());
+}
+
+#[test]
 fn people_read_a_live_space_by_its_number_and_a_removed_one_by_its_id() {
     let id = SpaceId::from("0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09");
     let live = SpaceSelector::shown(&id, Some(3.into()));

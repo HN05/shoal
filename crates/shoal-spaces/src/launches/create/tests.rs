@@ -86,3 +86,31 @@ async fn a_creation_goes_below_where_it_was_made_in_that_repository() {
     );
     assert_eq!(child.repository(), &repo.id);
 }
+
+/// `--parent 0` names space 0, so the user's creation made in a workspace
+/// goes top-level instead of below it.
+#[tokio::test]
+async fn a_creation_below_space_zero_is_top_level() {
+    let manager = Fixture::new().await;
+    let repo = machine(&manager, &manager.root).await;
+    let made_in = manager
+        .create_workspace(&repo.id, "made-in".into(), None, None, None)
+        .await
+        .unwrap();
+    let launch = Launch {
+        parent: Some(SpaceSelector::Number(0.into())),
+        ..on_branch(&repo, "top")
+    };
+    let below = Some(SpaceSelector::id(&made_in.id));
+
+    let started = (manager.spaces.create_placed_workspace(
+        &manager.daemon(),
+        launch,
+        (below, None),
+        Caller::root(),
+    ))
+    .await
+    .unwrap();
+
+    assert_eq!(started.workspace.parent, None);
+}

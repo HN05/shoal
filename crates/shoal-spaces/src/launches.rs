@@ -134,8 +134,8 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &mut Launch,
     ) -> Result<()> {
-        if let Some(parent) = self.parent_space_id(daemon, launch.parent.as_ref()).await? {
-            launch.parent = Some(SpaceSelector::Id(parent));
+        if let Some(parent) = &launch.parent {
+            launch.parent = Some(SpaceSelector::Id(self.parent_id(daemon, parent).await?));
         }
         Ok(())
     }

@@ -76,7 +76,7 @@ impl Spaces {
         };
         let message = match removal {
             Ok(Some(removal)) => removed(&removal),
-            Ok(None) if selects_root(selector) => {
+            Ok(None) if selector.selects_root() => {
                 format!("space {selector} stands for the user, and no command takes it as a space")
             }
             Ok(None) => format!("no space {selector}"),
@@ -245,10 +245,6 @@ fn elsewhere(machine: Member, listed: Listed) -> Result<Located> {
         space: Box::new(listed),
         machine: Box::new(machine),
     })
-}
-
-fn selects_root(selector: &SpaceSelector) -> bool {
-    selector.selects(&SpaceId::root(), SpaceNumber::default())
 }
 
 #[cfg(test)]

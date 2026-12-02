@@ -331,6 +331,11 @@ impl SpaceSelector {
             Self::Previous => false,
         }
     }
+
+    /// Whether it selects space 0, the root, by its number or its ID.
+    pub fn selects_root(&self) -> bool {
+        self.selects(&SpaceId::root(), SpaceNumber::default())
+    }
 }
 
 impl std::fmt::Display for SpaceSelector {
