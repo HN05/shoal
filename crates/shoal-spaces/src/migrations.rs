@@ -2,7 +2,9 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{Floor, Migration, Schema};
+use shoal_store::schema::{Floor, Migration, Schema, Step};
+
+mod blocking_items;
 
 /// The spaces schema, whose version 1 holds what core's migrations made of
 /// its tables.
@@ -72,7 +74,7 @@ const MIGRATIONS: &[Migration] = &[
     (
         14,
         include_str!("migrations/0014_blocker_section_items.sql"),
-        None,
+        Some(Step::After(blocking_items::queue)),
     ),
 ];
 

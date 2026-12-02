@@ -6,11 +6,8 @@ CREATE TABLE blocker_section_items (
 );
 
 -- Migration 13 moved blockers into sections that no change queued: queue
--- their assigned issues and the items they name.
+-- their assigned issues. The preparation after this queues the items they
+-- name, of those issues' repositories.
 INSERT OR IGNORE INTO blocker_section_items(item)
     SELECT json_extract(record, '$.recorded.section.issue') FROM space_blockers
-    WHERE json_extract(record, '$.recorded.section.issue') IS NOT NULL
-    UNION
-    SELECT json_extract(record, '$.target') FROM space_blockers
-    WHERE json_extract(record, '$.recorded.section.issue') IS NOT NULL
-        AND json_extract(record, '$.kind') IN ('issue', 'pr');
+    WHERE json_extract(record, '$.recorded.section.issue') IS NOT NULL;

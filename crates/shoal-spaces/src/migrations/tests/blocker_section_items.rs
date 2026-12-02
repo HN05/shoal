@@ -1,12 +1,13 @@
 //! Migration 14: the sections migration 13 moved blockers into are queued
-//! for writing, with the items their blockers name.
+//! for writing, with the items their blockers name in their issues'
+//! repositories.
 use anyhow::Result;
 use shoal_store::test_support::schemas::{migrate_to, samples::quiet_floor};
 
 use crate::SCHEMA;
 
 #[test]
-fn the_blockers_moved_into_sections_queue_their_issues_and_items() -> Result<()> {
+fn the_blockers_moved_into_sections_queue_their_issues_and_own_items() -> Result<()> {
     let mut db = quiet_floor()?;
     migrate_to(&mut db, &SCHEMA, 13)?;
     let blocker = |kind: &str, target: &str, recorded: &str| {
@@ -21,6 +22,7 @@ fn the_blockers_moved_into_sections_queue_their_issues_and_items() -> Result<()>
     let records = [
         blocker("pr", "https://forge.example/o/r/pulls/5", listed),
         blocker("space", "other", listed),
+        blocker("pr", "https://forge.example/o/other/pulls/6", listed),
         blocker("issue", "https://forge.example/o/r/issues/7", dependency),
     ];
     db.execute_batch(
