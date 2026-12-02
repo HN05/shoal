@@ -26,3 +26,34 @@ async fn a_file_cut_short_is_refused() {
     let error = format!("{:#}", received.unwrap_err());
     assert!(error.contains("4 of its 8 bytes"), "{error}");
 }
+
+fn received_from(record: i64) -> Received {
+    Received {
+        space: SpaceSelector::id(&"target".into()),
+        name: "results.md".into(),
+        bytes: 8,
+        source: "source".into(),
+        record,
+        title: None,
+        attached_by: Attacher::User,
+    }
+}
+
+#[test]
+fn staging_a_file_takes_what_a_crash_left_and_goes_when_dropped() {
+    let state = tempfile::tempdir().unwrap();
+    // What a receiving that a crash ended left.
+    let left = Staged::prepare(state.path(), &received_from(1)).unwrap();
+    std::fs::write(&left.path, b"find").unwrap();
+    std::mem::forget(left);
+    let staged = Staged::prepare(state.path(), &received_from(2)).unwrap();
+    let received = state.path().join(RECEIVED);
+    let source = received.join("source");
+    let records: Vec<_> = (std::fs::read_dir(&source).unwrap())
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(records, ["2"]);
+    assert_eq!(staged.path, source.join("2/results.md"));
+    drop(staged);
+    assert!(!source.join("2").exists());
+}

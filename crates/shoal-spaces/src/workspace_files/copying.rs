@@ -11,7 +11,7 @@ use shoal_protocol::{
     protocol::{self, Body, FileMethod, Operation, Response},
     space_names::SpaceSelector,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tokio::net::UnixStream;
 
 use super::{AttachedFile, Attacher, NewFile};
@@ -26,9 +26,8 @@ pub struct FilesOf<'a> {
     pub ids: &'a [i64],
 }
 
-/// Where this machine keeps a file another sends until it is attached: in
-/// a directory of its source's space and record, so that its path, which
-/// decides whether adding it again keeps one copy, is the same each time.
+/// The directory in the state directory where this machine keeps the files
+/// others send until they are attached.
 const RECEIVED: &str = "received";
 
 /// Received files come one at a time, since one file that comes twice at
@@ -102,26 +101,49 @@ impl Spaces {
         received: Received,
     ) -> Result<Vec<AttachedFile>> {
         let _receiving = RECEIVING.lock().await;
-        let directory = (self.paths.state.join(RECEIVED))
-            .join(received.source.as_str())
-            .join(received.record.to_string());
-        std::fs::create_dir_all(&directory)
-            .with_context(|| format!("create {}", directory.display()))?;
-        let path = directory.join(file_name(&received.name)?);
+        let staged = Staged::prepare(&self.paths.state, &received)?;
+        receive_whole(stream, &staged.path, received.bytes).await?;
         let file = NewFile {
-            path: path.clone(),
+            path: staged.path.clone(),
             title: received.title,
         };
         let space = &received.space;
-        let attached = async {
-            receive_whole(stream, &path, received.bytes).await?;
-            (self.add_attached_files(daemon, space, vec![file], &received.attached_by)).await
-        };
-        let attached = attached.await;
-        if let Err(error) = std::fs::remove_dir_all(&directory) {
+        (self.add_attached_files(daemon, space, vec![file], &received.attached_by)).await
+    }
+}
+
+/// Where a file another machine sends waits until it is attached: in a
+/// directory of its source's space and record, so that its path, which
+/// decides whether adding it again keeps one copy, is the same each time.
+/// Dropping it deletes the file.
+struct Staged {
+    directory: PathBuf,
+    path: PathBuf,
+}
+
+impl Staged {
+    /// Callers hold [`RECEIVING`], so whatever else is in `state`'s received
+    /// files was left by a receiving that a crash ended, and goes.
+    fn prepare(state: &Path, received: &Received) -> Result<Self> {
+        let root = state.join(RECEIVED);
+        if let Err(error) = std::fs::remove_dir_all(&root)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error).with_context(|| format!("delete {}", root.display()));
+        }
+        let directory = (root.join(received.source.as_str())).join(received.record.to_string());
+        std::fs::create_dir_all(&directory)
+            .with_context(|| format!("create {}", directory.display()))?;
+        let path = directory.join(file_name(&received.name)?);
+        Ok(Self { directory, path })
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.directory) {
             crate::log!("received file not deleted: {error:#}");
         }
-        attached
     }
 }
 
