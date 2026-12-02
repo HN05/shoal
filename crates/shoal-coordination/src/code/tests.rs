@@ -205,13 +205,13 @@ async fn a_reference_that_cannot_be_followed_leaves_the_others_to_follow() {
         .await
         .unwrap();
     // The version the first was last followed to is gone from Git.
-    let broken = posted.posts[0].code[0].id;
+    let broken = posted.posts[0].code[0].clone();
     fixture
         .store()
         .write(move |tx| {
-            let missing = "0123456789abcdef0123456789abcdef01234567";
-            let sql = "UPDATE thread_code SET latest_blob=?2 WHERE id=?1";
-            Ok(tx.execute(sql, rusqlite::params![broken, missing])?)
+            let mut missing = broken.latest.clone();
+            missing.blob = Some("0123456789abcdef0123456789abcdef01234567".into());
+            super::records::follow(tx, broken.id, &broken.latest, &missing, broken.state)
         })
         .await
         .unwrap();

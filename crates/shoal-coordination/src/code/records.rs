@@ -3,19 +3,52 @@ use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     code::{CodeAt, CodeRef, CodeState, Lines},
+    space_names::SpaceName,
     threads::ThreadSpace,
 };
+use shoal_refs::CommitId;
+use shoal_store::records::Json;
 
 use super::NewCode;
 
-const CODE: &str = "SELECT c.id,c.post_id,c.space_id,COALESCE(s.name,c.space_name) AS space_name,
-        s.number AS space_number,c.commit_id,c.path,c.start,c.end,c.blob,c.snippet,c.latest_path,
-        c.latest_start,c.latest_end,c.latest_blob,c.state
+shoal_store::stored_record! {
+    /// What a code reference's row keeps beside the columns its
+    /// constraints name.
+    CodeRecord(StoredCode) in thread_code.record;
+    schema = crate::SCHEMA;
+    samples = tests::records();
+}
+
+/// What a code reference's record holds: the space it was made in, the
+/// file and versions it points at, and the snippet of its lines.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(super) struct StoredCode {
+    pub(super) space_name: SpaceName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) commit: Option<CommitId>,
+    pub(super) path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) blob: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) snippet: Option<String>,
+    pub(super) latest_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) latest_blob: Option<String>,
+}
+
+const CODE: &str = "SELECT c.id,c.post_id,c.space_id,s.name AS space_name,
+        s.number AS space_number,c.start,c.end,c.latest_start,c.latest_end,c.state,c.record
     FROM thread_code c LEFT JOIN spaces s ON s.id=c.space_id";
+
+fn stored(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredCode> {
+    Ok(row.get::<_, Json<CodeRecord>>("record")?.into_inner())
+}
 
 /// The lines the columns `start` and `end` hold, none for a whole file.
 fn lines(row: &rusqlite::Row<'_>, start: &str, end: &str) -> rusqlite::Result<Option<Lines>> {
@@ -26,24 +59,26 @@ fn lines(row: &rusqlite::Row<'_>, start: &str, end: &str) -> rusqlite::Result<Op
 }
 
 fn code(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, CodeRef)> {
+    let stored = stored(row)?;
+    let name = row.get::<_, Option<SpaceName>>("space_name")?;
     let code = CodeRef {
         id: row.get("id")?,
         space: ThreadSpace {
             id: row.get("space_id")?,
-            name: row.get("space_name")?,
+            name: Some(name.unwrap_or(stored.space_name)),
             number: row.get("space_number")?,
         },
-        commit: row.get("commit_id")?,
+        commit: stored.commit,
         original: CodeAt {
-            path: row.get("path")?,
+            path: stored.path,
             lines: lines(row, "start", "end")?,
-            blob: row.get("blob")?,
+            blob: stored.blob,
         },
-        snippet: row.get("snippet")?,
+        snippet: stored.snippet,
         latest: CodeAt {
-            path: row.get("latest_path")?,
+            path: stored.latest_path,
             lines: lines(row, "latest_start", "latest_end")?,
-            blob: row.get("latest_blob")?,
+            blob: stored.latest_blob,
         },
         state: row.get("state")?,
     };
@@ -69,22 +104,27 @@ pub(crate) fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Ve
 /// made.
 pub(crate) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) -> Result<()> {
     let (start, end) = new.at.lines.map(|lines| (lines.start, lines.end)).unzip();
+    let record = StoredCode {
+        space_name: new.space_name.clone(),
+        commit: new.commit.clone(),
+        path: new.at.path.clone(),
+        blob: new.at.blob.clone(),
+        snippet: new.snippet.clone(),
+        latest_path: new.at.path.clone(),
+        latest_blob: new.at.blob.clone(),
+    };
     tx.execute(
-        "INSERT INTO thread_code(post_id,space_id,space_name,repository_id,commit_id,path,start,
-                end,blob,snippet,latest_path,latest_start,latest_end,latest_blob,state)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?6,?7,?8,?9,?11)",
+        "INSERT INTO thread_code(post_id,space_id,repository_id,start,end,latest_start,
+                latest_end,state,record)
+            VALUES (?1,?2,?3,?4,?5,?4,?5,?6,?7)",
         params![
             post,
             new.space_id,
-            new.space_name,
             new.repository_id,
-            new.commit,
-            new.at.path,
             start,
             end,
-            new.at.blob,
-            new.snippet,
-            CodeState::Unchanged
+            CodeState::Unchanged,
+            Json::<CodeRecord>::new(record)
         ],
     )?;
     Ok(())
@@ -99,38 +139,48 @@ pub(super) fn follow(
     latest: &CodeAt,
     state: CodeState,
 ) -> Result<bool> {
+    let recorded = tx
+        .query_row("SELECT record FROM thread_code WHERE id=?1", [id], |row| {
+            stored(row)
+        })
+        .optional()?;
+    let Some(mut record) = recorded else {
+        return Ok(false);
+    };
+    if !followed_from(&record.latest_path, record.latest_blob.as_ref(), from) {
+        return Ok(false);
+    }
+    record.latest_path = latest.path.clone();
+    record.latest_blob = latest.blob.clone();
     let (start, end) = latest.lines.map(|lines| (lines.start, lines.end)).unzip();
-    Ok(tx.execute(
-        "UPDATE thread_code SET latest_path=?4,latest_start=?5,latest_end=?6,latest_blob=?7,
-                state=?8
-            WHERE id=?1 AND latest_path=?2 AND latest_blob IS ?3",
-        params![
-            id,
-            from.path,
-            from.blob,
-            latest.path,
-            start,
-            end,
-            latest.blob,
-            state
-        ],
-    )? > 0)
+    tx.execute(
+        "UPDATE thread_code SET latest_start=?2,latest_end=?3,state=?4,record=?5 WHERE id=?1",
+        params![id, start, end, state, Json::<CodeRecord>::new(record)],
+    )?;
+    Ok(true)
 }
 
 /// Every file version the references and changes in the worktree of the
 /// space `space` keep.
 pub(super) fn kept(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
-    let mut kept: Vec<String> = db
-        .prepare(
-            "SELECT blob FROM thread_code WHERE space_id=?1 AND blob IS NOT NULL
-            UNION SELECT latest_blob FROM thread_code WHERE space_id=?1 AND latest_blob IS NOT NULL",
-        )?
-        .query_map([space], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    kept.extend(crate::changes::records::kept_blobs(db, space)?);
-    kept.sort();
-    kept.dedup();
-    Ok(kept)
+    let references = db
+        .prepare("SELECT record FROM thread_code WHERE space_id=?1")?
+        .query_map([space], stored)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let changes = crate::changes::records::kept_blobs(db, space)?;
+    Ok(versions(references, changes))
+}
+
+/// The file versions `references` and the versions `changes` keep, each
+/// once, in order.
+fn versions(references: Vec<StoredCode>, changes: Vec<String>) -> Vec<String> {
+    let kept = (references.into_iter())
+        .flat_map(|code| [code.blob, code.latest_blob])
+        .flatten()
+        .chain(changes);
+    kept.collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 /// The spaces whose references or changes keep file versions in the
@@ -150,3 +200,6 @@ pub(super) fn spaces_in(db: &Connection, repository: &RepositoryId) -> Result<Ve
 pub(crate) fn followed_from(path: &str, blob: Option<&String>, from: &CodeAt) -> bool {
     path == from.path && blob == from.blob.as_ref()
 }
+
+#[cfg(test)]
+mod tests;

@@ -59,7 +59,6 @@ space_items = ["created_at", "title"]
 space_moves = ["created_at", "destination_kind", "held_until", "ticket"]
 space_pr_titles = ["title"]
 spaces = ["created_at", "mode", "name"]
-thread_code = ["blob", "commit_id", "latest_blob", "latest_path", "path", "snippet", "space_name"]
 thread_posts = [
     "alert_id",
     "alert_seq",
