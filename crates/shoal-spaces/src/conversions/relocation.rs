@@ -79,8 +79,10 @@ struct Converted {
 }
 
 impl Spaces {
-    /// Each runs under an operation guard, so an update waits for it. The
-    /// hand-overs stay held until the new agent is admitted, so a stop of
+    /// A conversion whose step fails is logged and tried again by a later
+    /// pass, and the others go on. Each runs under an operation guard, so
+    /// an update waits for it. The hand-overs stay held until the new
+    /// agent is admitted, so a stop of
     /// the workspace's agents, which takes them too, comes either before,
     /// and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
@@ -91,7 +93,9 @@ impl Spaces {
         for id in converting.into_iter().map(|(id, _)| id) {
             let _operation = self.gates.operation().await;
             let handovers = &self.conversion_handovers;
-            handovers.hold(self.relocate(daemon, &id)).await?;
+            if let Err(error) = handovers.hold(self.relocate(daemon, &id)).await {
+                log!("conversion of {id} not carried on: {error:#}");
+            }
         }
         Ok(())
     }
