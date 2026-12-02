@@ -195,7 +195,7 @@ fn as_http1<B: hyper::body::Body>(request: &mut Request<B>) -> Result<()> {
         request.headers_mut().insert(header::HOST, host);
     }
     join_cookies(request.headers_mut())?;
-    chunk_unknown_body(request);
+    frame_body(request);
     let target = request.uri().path_and_query().cloned();
     *request.uri_mut() = target.map_or_else(|| Uri::from_static("/"), Uri::from);
     Ok(())
@@ -216,12 +216,15 @@ fn join_cookies(headers: &mut HeaderMap) -> Result<()> {
     Ok(())
 }
 
-/// Send `request`'s body chunked when its length is unknown and it may
-/// hold data: hyper's HTTP/1.1 client would send a GET's such body as
-/// empty.
-fn chunk_unknown_body<B: hyper::body::Body>(request: &mut Request<B>) {
+/// Send `request`'s body chunked when it may hold data and only chunks
+/// carry it whole: hyper's HTTP/1.1 client sends a GET's body of unknown
+/// length as empty, and the trailers that `Trailer` names only after the
+/// last chunk.
+fn frame_body<B: hyper::body::Body>(request: &mut Request<B>) {
     let body = request.body();
-    if body.is_end_stream() || body.size_hint().exact().is_some() {
+    let known = body.size_hint().exact().is_some();
+    let trailers = request.headers().contains_key(header::TRAILER);
+    if body.is_end_stream() || (known && !trailers) {
         return;
     }
     let chunked = HeaderValue::from_static("chunked");

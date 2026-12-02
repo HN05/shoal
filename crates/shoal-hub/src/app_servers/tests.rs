@@ -364,3 +364,15 @@ fn an_http_2_body_that_is_empty_or_of_known_length_keeps_its_framing() {
     assert!(!empty.headers().contains_key(header::TRANSFER_ENCODING));
     assert!(!known.headers().contains_key(header::TRANSFER_ENCODING));
 }
+
+#[test]
+fn an_http_2_body_of_known_length_that_names_trailers_goes_chunked() {
+    let mut request = Request::post("http://hub/quay/")
+        .version(Version::HTTP_2)
+        .header(header::CONTENT_LENGTH, "5")
+        .header(header::TRAILER, "content-digest")
+        .body(Full::new(Bytes::from("query")))
+        .unwrap();
+    as_http1(&mut request).unwrap();
+    assert_eq!(request.headers()[header::TRANSFER_ENCODING], "chunked");
+}
