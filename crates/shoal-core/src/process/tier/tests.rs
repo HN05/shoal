@@ -23,14 +23,11 @@ async fn started_nice(tier: Tier) -> libc::c_int {
 }
 
 #[tokio::test]
-async fn each_tier_starts_below_the_one_above_it() {
+async fn only_the_work_starts_niced() {
     let own = own_nice();
-    let daemon = started_nice(Tier::Daemon).await;
-    let agent = started_nice(Tier::Agent).await;
-    let work = started_nice(Tier::Work).await;
-    assert_eq!(daemon, own);
-    assert_eq!(agent, own.max(5));
-    assert_eq!(work, own.max(10));
+    assert_eq!(started_nice(Tier::Daemon).await, own);
+    assert_eq!(started_nice(Tier::Agent).await, own);
+    assert_eq!(started_nice(Tier::Work).await, own.max(10));
 }
 
 #[cfg(target_os = "linux")]

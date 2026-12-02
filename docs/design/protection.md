@@ -35,8 +35,9 @@ throughput starts to fall.
 CPU protection acts only on busy time that lasts. More work on a busy CPU only
 runs slower, so a short peak is no reason to stop anything.
 
-CPU busy time leaves out niced time. Work at low priority, such as CI jobs or
-the user's own niced work, takes only the cores nothing else wants.
+CPU busy time leaves out niced time. Work at low priority, such as the agents'
+[work](#tiers) or the user's own niced work, takes only the cores nothing else
+wants.
 
 ### Memory
 
@@ -244,16 +245,19 @@ which the command's children inherit:
 | Tier | Nice | I/O |
 |---|---|---|
 | daemon | 0 | default |
-| agent | 5 | default |
+| agent | 0 | default |
 | work | 10 | Linux: best-effort level 7; macOS: `IOPOL_THROTTLE` |
 
-The daemon cannot go below nice 0 without privileges. It ranks first because
-the other tiers go lower. A command never starts below the nice value
-its wrapper already has.
+A command never starts below the nice value its wrapper already has.
 
-On Linux with scopes, the weights order the tiers against each other, and nice
-orders processes only inside one control group. On macOS, and on Linux where no
-scope starts, nice and the I/O policy alone give the order.
+Agents keep nice 0, level with the daemon. The daemon cannot go below 0
+without privileges. [CPU](#cpu) protection leaves niced time out, so niced
+agents would drop out of the reading that stops them.
+
+On Linux with scopes, the weights order all three tiers, and nice orders
+processes only inside one control group. On macOS, and on Linux where no scope
+starts, nice and the I/O policy alone give the order: the work goes below the
+daemon and the agents, which rank level.
 
 Linux's I/O priority holds only under the BFQ scheduler. On `none`, the default
 for most NVMe drives, disk order holds only where `io` is delegated.

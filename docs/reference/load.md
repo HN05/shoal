@@ -239,17 +239,20 @@ start:
 
 ### Priorities
 
-On every platform, a wrapper starts an agent at nice 5 and other work at nice
-10, which their children inherit. Work also starts at the disk's lowest
-priority: best-effort level 7 on Linux, `IOPOL_THROTTLE` on macOS. The daemon
-and wrappers run at nice 0. A command never starts below the nice value its
-wrapper already has.
+On every platform, a wrapper starts work at nice 10, which its children
+inherit, and at the disk's lowest priority: best-effort level 7 on Linux,
+`IOPOL_THROTTLE` on macOS. That work is every command but an agent and Shoal's
+merges and pushes, such as a CI job's runner or a `shoal run` command. The
+daemon, wrappers and agents run at nice 0, so
+[CPU overload](#cpu-overload), which leaves niced time out, still counts the
+agents. A command never starts below the nice value its wrapper already has.
 
 These limits apply:
 
 - A build an agent runs directly in a tool call, rather than through
   `shoal run`, runs in the agent's tier. So do the agent's hooks.
-- On macOS, nice and the I/O policy alone order the tiers.
+- On macOS, and on Linux where no scope starts, nice and the I/O policy alone
+  order the tiers, so the daemon and the agents rank level.
 - `IOWeight` orders the slices' disk time only where the user's service
   manager has the `io` controller, which systemd does not delegate by default.
   Root delegates it with a drop-in such as
