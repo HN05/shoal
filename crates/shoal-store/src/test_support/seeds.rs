@@ -164,7 +164,7 @@ fn in_savepoint<T>(db: &Connection, record: impl FnOnce() -> Result<T>) -> Resul
 
 /// The row in `spaces`, with the workspace whose worktree a space without
 /// one runs in, or its `root_dir`.
-fn space<P>(
+fn space<P: shoal_protocol::model::WorktreePart>(
     db: &Connection,
     space: &Space<P>,
     (within, root_dir): (Option<&SpaceId>, Option<&str>),

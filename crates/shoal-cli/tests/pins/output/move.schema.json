@@ -3214,6 +3214,16 @@
         "started_at": {
           "$ref": "#/$defs/UnixTime"
         },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceTask"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tmp_dir": {
           "type": [
             "string",
@@ -3456,6 +3466,12 @@
         "retention"
       ],
       "type": "object"
+    },
+    "SpaceTask": {
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "Stage": {
       "enum": [

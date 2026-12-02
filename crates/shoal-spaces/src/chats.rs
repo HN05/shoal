@@ -157,6 +157,7 @@ impl Spaces {
             tmp_dir: None,
             completion: None,
             disposable,
+            instead: Default::default(),
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
             worktree: None,
@@ -563,7 +564,8 @@ fn recorded(
                     space_completion.record,
                     workspaces.id AS workspace_id,home.record AS home_record,
                     workspaces.branch,workspaces.path AS worktree,
-                    space.number,space.root_dir,space.narrowing,space.disposable
+                    space.number,space.root_dir,space.narrowing,space.disposable,
+                    space.task
              FROM spaces space
                 LEFT JOIN workspaces ON workspaces.id=space.within_id
                 LEFT JOIN spaces home ON home.id=workspaces.id
@@ -610,6 +612,9 @@ fn recorded(
             tmp_dir,
             completion,
             disposable: row.get("disposable")?,
+            instead: crate::model::Instead {
+                task: row.get("task")?,
+            },
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
             worktree: None,

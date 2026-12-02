@@ -2363,6 +2363,7 @@
           }
         },
         "started_at": 1795900060,
+        "task": "seed_build",
         "wake_at": 1795900060,
         "workdir": {
           "kind": "checkout",
@@ -3041,6 +3042,7 @@
         "resumable": "saved",
         "running": "running 8",
         "status": "process-running",
+        "task": "seed_build",
         "threads": [
           {
             "created_at": 1795900480,

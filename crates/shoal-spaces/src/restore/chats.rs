@@ -109,6 +109,7 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         completion: None,
         // A disposable space keeps no removal record to restore.
         disposable: false,
+        instead: Default::default(),
         coordinator_state: None,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
         worktree: None,

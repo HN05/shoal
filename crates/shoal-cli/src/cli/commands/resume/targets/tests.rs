@@ -48,6 +48,7 @@ fn spaces() -> Spaces {
         coordinator_state: None,
         disposable: false,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        instead: Default::default(),
         worktree: None,
     };
     Spaces(vec![

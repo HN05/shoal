@@ -4,7 +4,7 @@ use super::Workspace;
 
 mod record;
 use crate::space_names::{SpaceName, SpaceSelector};
-pub use record::{Space, Workdir, WorktreePart};
+pub use record::{Instead, Nothing, Space, Workdir, WorktreePart};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -208,6 +208,23 @@ impl From<SpaceKind> for shoal_schedule::placement::snapshot::Kind {
         match kind {
             SpaceKind::Workspace => Self::Workspace,
             SpaceKind::Chat => Self::Chat,
+        }
+    }
+}
+
+shoal_states::states!(
+    /// The task the daemon runs for a space it records without a worktree
+    /// or an agent, so the task has a number while it waits or runs.
+    SpaceTask {
+        SeedBuild => "seed_build",
+    }
+);
+
+impl SpaceTask {
+    /// What text for people calls a space of the task.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SeedBuild => "seed build",
         }
     }
 }

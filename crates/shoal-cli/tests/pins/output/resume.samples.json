@@ -1404,6 +1404,7 @@
             }
           },
           "started_at": 1795900060,
+          "task": "seed_build",
           "tmp_dir": "/tmp/shoal-space",
           "workdir": {
             "kind": "checkout",

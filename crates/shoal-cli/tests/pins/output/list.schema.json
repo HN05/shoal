@@ -2205,6 +2205,16 @@
         "stoppable": {
           "type": "boolean"
         },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceTask"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "threads": {
           "items": {
             "$ref": "#/$defs/Thread"
@@ -4278,6 +4288,16 @@
         "started_at": {
           "$ref": "#/$defs/UnixTime"
         },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceTask"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tmp_dir": {
           "type": [
             "string",
@@ -4463,6 +4483,12 @@
         "retention"
       ],
       "type": "object"
+    },
+    "SpaceTask": {
+      "enum": [
+        "seed_build"
+      ],
+      "type": "string"
     },
     "Specification": {
       "anyOf": [

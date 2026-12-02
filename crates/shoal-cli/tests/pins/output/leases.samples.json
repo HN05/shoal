@@ -3133,6 +3133,7 @@
         }
       },
       "started_at": 1795900420,
+      "task": "seed_build",
       "workdir": {
         "kind": "checkout",
         "path": "/home/user/src/repo-7/path"

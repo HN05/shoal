@@ -41,6 +41,9 @@ pub struct SpaceSummary {
     /// Its repository; none for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
+    /// The task its machine records it for, which lists leave out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<crate::model::SpaceTask>,
     /// The space above it, which may run on another machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<SpaceId>,
@@ -329,6 +332,7 @@ impl Listed {
                 name: space.name.clone(),
                 worktree: space.worktree.clone(),
                 repository: space.repository.clone(),
+                task: space.task,
                 parent: space.parent.clone(),
                 mode: space.mode.clone(),
                 status: space.status,

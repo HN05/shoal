@@ -379,7 +379,7 @@ CREATE TABLE "spaces" (
     within_id TEXT REFERENCES workspaces(id),
     root_dir TEXT,
     disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
+    record TEXT NOT NULL CHECK (json_valid(record)), task TEXT CHECK(task IN ('seed_build')),
     CHECK(within_id IS NULL OR root_dir IS NULL)
 );
 
@@ -491,7 +491,7 @@ INSERT INTO "journal_pruned" VALUES (0);
 
 INSERT INTO "alert_sequence" VALUES (1, 0);
 
-INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0}');
+INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0}', NULL);
 
 CREATE TRIGGER agent_handoff_started AFTER UPDATE OF session ON agent_handoffs
 WHEN OLD.session IS NULL AND NEW.session IS NOT NULL BEGIN

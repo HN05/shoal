@@ -946,6 +946,7 @@
       }
     },
     "started_at": 1795900180,
+    "task": "seed_build",
     "tmp_dir": "/tmp/shoal-space",
     "wake_at": 1795900180,
     "workdir": {

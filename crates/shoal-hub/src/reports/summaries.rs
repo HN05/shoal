@@ -210,7 +210,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let parent = around.parents.get(&space.id).cloned();
     let agent = around.agents.contains(&space.id);
     let running = around.running.get(&space.id).cloned();
-    let (mode, progress) = (space.mode.clone(), space.progress.clone());
+    let (mode, progress, task) = (space.mode.clone(), space.progress.clone(), space.task());
     let agent_state = space.agent_state.map(|status| status.state);
     let space_state = Some(space.space_state.clone());
     let stopped = around.stopped.contains(&id);
@@ -246,6 +246,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         name,
         worktree,
         repository,
+        task,
         parent,
         mode,
         status,

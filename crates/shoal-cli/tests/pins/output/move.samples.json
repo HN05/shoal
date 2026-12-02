@@ -1308,6 +1308,7 @@
               }
             },
             "started_at": 1795900120,
+            "task": "seed_build",
             "workdir": {
               "kind": "root_dir",
               "path": "/home/user/src/repo-2/path"

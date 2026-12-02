@@ -42,6 +42,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         coordinator_state: None,
         disposable: false,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        instead: Default::default(),
         worktree: None,
     };
     (chat, repository)

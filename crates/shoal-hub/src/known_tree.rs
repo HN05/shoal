@@ -80,7 +80,9 @@ impl Known {
                     name: member.name.clone(),
                 })
                 .collect(),
+            // A task's space takes no children and is gone after a restart.
             spaces: (directory.spaces.iter())
+                .filter(|listed| listed.space.task.is_none())
                 .map(|listed| KnownSpace {
                     id: listed.space.id.clone(),
                     number: listed.space.number,
@@ -136,6 +138,7 @@ fn listed(space: KnownSpace) -> Listed {
             name: space.name,
             worktree: space.worktree,
             repository: space.repository,
+            task: None,
             parent: space.parent,
             mode: None,
             status: space.unready.unwrap_or(ListStatus::Inactive),

@@ -133,6 +133,7 @@ fn chat(
         completion: None,
         coordinator_state: None,
         disposable: false,
+        instead: Default::default(),
         worktree: None,
     }
 }

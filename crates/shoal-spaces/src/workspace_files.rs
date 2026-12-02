@@ -98,7 +98,7 @@ impl FilesHome {
     }
 }
 
-impl<W> From<crate::model::Space<W>> for Space {
+impl<W: crate::model::WorktreePart> From<crate::model::Space<W>> for Space {
     fn from(space: crate::model::Space<W>) -> Self {
         Self {
             id: space.id,

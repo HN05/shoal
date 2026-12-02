@@ -4,7 +4,7 @@ use super::super::{
     AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, WorkspaceRef,
     Worktree,
 };
-use super::{ModeSpace, RefWorktree, SpaceKind, SpaceMode, SpaceRef};
+use super::{ModeSpace, RefWorktree, SpaceKind, SpaceMode, SpaceRef, SpaceTask};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(bound(serialize = "W: WorktreePart", deserialize = "W: WorktreePart"))]
 #[schemars(bound = "W: WorktreePart")]
-pub struct Space<W = Option<Worktree>> {
+pub struct Space<W: WorktreePart = Option<Worktree>> {
     pub id: SpaceId,
     /// Unique among the spaces that exist; freed when it goes.
     #[serde(default)]
@@ -109,7 +109,22 @@ pub struct Space<W = Option<Worktree>> {
     #[serde(flatten, with = "worktree_part")]
     #[schemars(with = "W::Schema")]
     pub worktree: W,
+    /// What it may have instead of a worktree, which a [`Workspace`] lacks.
+    #[serde(flatten)]
+    pub instead: W::Instead,
 }
+
+/// What a space without a worktree may have instead of one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Instead {
+    /// The task the daemon records it for, which has no agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<SpaceTask>,
+}
+
+/// What a [`Workspace`] has instead of its worktree: nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Nothing {}
 
 /// Where a space's agent works, which the daemon finds when it reads the
 /// space.
@@ -166,7 +181,7 @@ impl std::ops::DerefMut for Workspace {
     }
 }
 
-impl<W> Space<W> {
+impl<W: WorktreePart> Space<W> {
     /// Its number with its name, as text that names it does.
     pub fn label(&self) -> String {
         crate::space_names::label(self.number, &self.name)
@@ -177,8 +192,13 @@ impl<W> Space<W> {
         self.completion.is_some()
     }
 
-    /// The space with `worktree` in place of its own, and its own.
-    fn with_worktree<V>(self, worktree: V) -> (Space<V>, W) {
+    /// The space with `worktree` and `instead` in place of its own, and its
+    /// own.
+    fn with_worktree<V: WorktreePart>(
+        self,
+        worktree: V,
+        instead: V::Instead,
+    ) -> (Space<V>, W, W::Instead) {
         let Space {
             id,
             number,
@@ -207,6 +227,7 @@ impl<W> Space<W> {
             workdir,
             space_state,
             worktree: own,
+            instead: own_instead,
         } = self;
         let space = Space {
             id,
@@ -236,14 +257,15 @@ impl<W> Space<W> {
             workdir,
             space_state,
             worktree,
+            instead,
         };
-        (space, own)
+        (space, own, own_instead)
     }
 }
 
 /// How messages name a space: its number, then its name, as in
 /// `3 (fix-login)`.
-impl<W> std::fmt::Display for Space<W> {
+impl<W: WorktreePart> std::fmt::Display for Space<W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} ({})", self.number, self.name)
     }
@@ -255,6 +277,15 @@ pub trait WorktreePart: Sized {
     /// The schema of the part beside the space's other fields.
     type Schema: JsonSchema;
 
+    /// What a space with this part may have instead of a worktree.
+    type Instead: std::fmt::Debug
+        + Clone
+        + Default
+        + PartialEq
+        + Serialize
+        + serde::de::DeserializeOwned
+        + JsonSchema;
+
     /// The worktree the space owns, which only a workspace has.
     fn worktree(&self) -> Option<&Worktree>;
 
@@ -265,6 +296,7 @@ pub trait WorktreePart: Sized {
 
 impl WorktreePart for Worktree {
     type Schema = worktree_part::Owned<Worktree>;
+    type Instead = Nothing;
 
     fn worktree(&self) -> Option<&Worktree> {
         Some(self)
@@ -277,6 +309,7 @@ impl WorktreePart for Worktree {
 
 impl WorktreePart for Option<Worktree> {
     type Schema = worktree_part::Tagged<Worktree>;
+    type Instead = Instead;
 
     fn worktree(&self) -> Option<&Worktree> {
         self.as_ref()
@@ -385,17 +418,24 @@ impl Space {
         clippy::result_large_err,
         reason = "the space comes back whole for its caller to read"
     )]
-    pub fn into_workspace(self) -> Result<Workspace, Space> {
-        match self.with_worktree(()) {
-            (space, Some(worktree)) => Ok(space.with_worktree(worktree).0),
-            (space, None) => Err(space.with_worktree(None).0),
+    pub fn into_workspace(mut self) -> Result<Workspace, Space> {
+        match self.worktree.take() {
+            Some(worktree) => Ok(self.with_worktree(worktree, Nothing {}).0),
+            None => Err(self),
         }
+    }
+
+    /// The task the daemon records it for, which has neither a worktree nor
+    /// an agent.
+    pub fn task(&self) -> Option<SpaceTask> {
+        self.instead.task
     }
 }
 
 impl From<Workspace> for Space {
     fn from(workspace: Workspace) -> Self {
-        let (space, worktree) = workspace.with_worktree(());
-        space.with_worktree(Some(worktree)).0
+        let (mut space, worktree, Nothing {}) = workspace.with_worktree(None, Instead::default());
+        space.worktree = Some(worktree);
+        space
     }
 }

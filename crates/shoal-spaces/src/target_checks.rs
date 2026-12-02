@@ -7,7 +7,7 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    model::{Space, Worktree},
+    model::{Space, Worktree, WorktreePart},
     refusal::{Reason, Refusal},
     state::WorkspaceState,
 };
@@ -146,7 +146,7 @@ fn workspace(space: &Space, judged: impl FnOnce(&Worktree) -> Verdict) -> Verdic
 }
 
 /// A handler that read the state again under a lock asks this too.
-pub fn ready<P>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
+pub fn ready<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
     match state {
         WorkspaceState::Ready => Verdict::Accepted,
         state => Verdict::Refused(not_ready(workspace, state)),
@@ -155,7 +155,7 @@ pub fn ready<P>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
 
 /// Also accepts a failed workspace whose interrupted operation the request
 /// finishes. A handler that read the state again under a lock asks this too.
-pub fn settled<P>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
+pub fn settled<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
     match state {
         WorkspaceState::Ready | WorkspaceState::Failed => Verdict::Accepted,
         state => Verdict::Refused(not_ready(workspace, state)),
@@ -163,7 +163,7 @@ pub fn settled<P>(workspace: &Space<P>, state: WorkspaceState) -> Verdict {
 }
 
 /// Worded as the store's recheck in a transaction words it.
-fn not_ready<P>(workspace: &Space<P>, state: WorkspaceState) -> anyhow::Error {
+fn not_ready<P: WorktreePart>(workspace: &Space<P>, state: WorkspaceState) -> anyhow::Error {
     shoal_store::not_ready(workspace.number, &workspace.id, &workspace.name, state)
 }
 

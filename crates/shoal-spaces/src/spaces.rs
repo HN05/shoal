@@ -1,5 +1,6 @@
 //! Workspaces and chats share one namespace of IDs, so a request that names
 //! a space acts on whichever kind it names.
+use crate::model::WorktreePart;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -21,7 +22,7 @@ pub fn space_ids(db: &rusqlite::Connection) -> Result<std::collections::HashSet<
 
 /// Fills in what every space keeps beside its row: its holds, ready marks,
 /// progress, parent and children.
-pub fn load_shared<P>(db: &rusqlite::Connection, space: &mut Space<P>) -> Result<()> {
+pub fn load_shared<P: WorktreePart>(db: &rusqlite::Connection, space: &mut Space<P>) -> Result<()> {
     space.holds = crate::holds::list(db, &space.id)?;
     space.review = crate::ready_marks::list(db, &space.id)?;
     space.progress = crate::progress::current(db, &space.id)?;
@@ -33,7 +34,7 @@ pub fn load_shared<P>(db: &rusqlite::Connection, space: &mut Space<P>) -> Result
 /// Fills in what other subsystems keep of every space, through `records`:
 /// its agent's state, sleep, wake, restart and place in the queue, and its
 /// links.
-pub fn load_recorded<P>(
+pub fn load_recorded<P: WorktreePart>(
     db: &rusqlite::Connection,
     records: &dyn Records,
     space: &mut Space<P>,
@@ -50,7 +51,7 @@ pub fn load_recorded<P>(
 
 /// Derives its state from a snapshot of its records, read through
 /// `records`.
-pub fn load_state<P>(
+pub fn load_state<P: WorktreePart>(
     db: &rusqlite::Connection,
     records: &dyn Records,
     space: &mut Space<P>,

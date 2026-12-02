@@ -136,7 +136,7 @@ impl Creation {
 /// chat, which the agent queue starts detached, beside the caller's
 /// terminal when the launch names it or else in the default host, or
 /// leaves to a caller that runs it `here`, linking `pr` as it starts.
-pub fn queued_agent_request<P>(
+pub fn queued_agent_request<P: crate::model::WorktreePart>(
     space: &crate::model::Space<P>,
     mut launch: QueuedLaunch,
     pr: Option<crate::forge::items::reference::ItemInput>,

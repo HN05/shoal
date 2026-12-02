@@ -375,6 +375,7 @@ impl Workspace {
             agent: None,
             completion: None,
             disposable: false,
+            instead: Default::default(),
             started_at: crate::time::UnixTime::now(),
             tmp_dir: None,
             parent: None,

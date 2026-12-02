@@ -1547,6 +1547,7 @@
             }
           },
           "started_at": 1795900180,
+          "task": "seed_build",
           "workdir": {
             "kind": "worktree",
             "path": "/home/user/src/repo-3/path",

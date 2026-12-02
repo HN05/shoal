@@ -610,6 +610,7 @@
       "resumable": "saved",
       "running": "running 0",
       "status": "working",
+      "task": "seed_build",
       "threads": [
         {
           "changes": [
@@ -1194,6 +1195,7 @@
         }
       },
       "started_at": 1795900060,
+      "task": "seed_build",
       "tmp_dir": "/tmp/shoal-space",
       "wake_at": 1795900060,
       "workdir": {
