@@ -4355,11 +4355,15 @@ fn forgejo_ci_cancels_runs_and_reruns_jobs_from_release_17_as_the_scoped_agent()
     let more = json!({
         "GET version": {"body": {"version": "17.0.1+gitea-1.22.0"}},
         "GET repos/team/project/actions/runs?run_number=2764": {"body": {"workflow_runs": [
-            {"id": 9330, "index_in_repo": 2764, "commit_sha": "head"}
+            {"id": 9330, "index_in_repo": 2764, "commit_sha": "head", "status": "failure"}
         ]}},
-        "GET repos/team/project/actions/runs/9330/jobs": {"body": [
-            {"id": 18340, "name": "lint", "run_id": 9330, "status": "failure"}
-        ]},
+        // Shoal reads the job again after its rerun, to see it restarted.
+        "GET repos/team/project/actions/runs/9330/jobs": [
+            {"body": [{"id": 18340, "name": "lint", "run_id": 9330, "status": "failure",
+                "attempt": 1}]},
+            {"body": [{"id": 18340, "name": "lint", "run_id": 9330, "status": "waiting",
+                "attempt": 2}]}
+        ],
         "POST repos/team/project/actions/jobs/18340/rerun": {"status": 204},
     });
     responses
@@ -5384,7 +5388,24 @@ fn forgejo_ci_run_actions_cancel_by_run_number_and_rerun_from_release_17() {
             null
         ])]
     );
-    fixture.ok(&[
+    // `--failed` reruns a finished run's failed jobs one by one, reading
+    // them again after each rerun.
+    let job = |id: u64, name: &str, status: &str, attempt: u64| json!({"id": id, "name": name, "run_id": 9331, "status": status, "attempt": attempt});
+    let build = job(18344, "build", "success", 1);
+    fixture.respond(json!({
+        "GET version": {"body": {"version": "17.0.1+gitea-1.22.0"}},
+        "GET repos/team/project/actions/runs?run_number=2765": {"body": {"workflow_runs": [
+            {"id": 9331, "index_in_repo": 2765, "prettyref": "topic", "status": "failure"}
+        ]}},
+        "GET repos/team/project/actions/runs/9331/jobs": [
+            {"body": [build, job(18345, "audit", "failure", 1), job(18346, "lint", "cancelled", 1)]},
+            {"body": [build, job(18345, "audit", "waiting", 2), job(18346, "lint", "cancelled", 1)]},
+            {"body": [build, job(18345, "audit", "waiting", 2), job(18346, "lint", "waiting", 2)]}
+        ],
+        "POST repos/team/project/actions/jobs/18345/rerun": {"status": 204},
+        "POST repos/team/project/actions/jobs/18346/rerun": {"status": 204},
+    }));
+    let rerun = fixture.ok(&[
         "ci",
         "rerun",
         "2765",
@@ -5392,6 +5413,7 @@ fn forgejo_ci_run_actions_cancel_by_run_number_and_rerun_from_release_17() {
         "--space",
         &fixture.id("topic"),
     ]);
+    assert_eq!(rerun["jobs"], json!(["audit", "lint"]), "{rerun}");
     assert_eq!(
         writes(&fixture),
         [

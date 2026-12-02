@@ -409,13 +409,16 @@ fn failed_job_at(jobs: &Value, index: usize, run: RunId) -> Result<Rerun> {
         matches!(job["status"].as_str(), Some("failure" | "cancelled")),
         "Actions job has not failed"
     );
+    let id = (job["id"].as_u64().filter(|id| *id > 0))
+        .map(JobId::new)
+        .context("Actions job has no ID")?;
+    let name = match job["name"].as_str() {
+        Some(name) => name.into(),
+        None => format!("job {id}"),
+    };
     Ok(Rerun {
-        id: (job["id"].as_u64().filter(|id| *id > 0))
-            .map(JobId::new)
-            .context("Actions job has no ID")?,
-        name: (job["name"].as_str())
-            .context("Actions job has no name")?
-            .into(),
+        id,
+        name,
         attempt: job["attempt"].as_u64(),
     })
 }
