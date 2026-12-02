@@ -160,9 +160,9 @@ Each forge reruns and cancels its own way:
   several of a run's jobs are selected, they rerun the run, which waits until
   none of its jobs runs. Forgejo cancels each check's run.
 
-After a job's rerun alone, Shoal reads its run's jobs again, as `--failed` does
-for [one run](#one-run). It fails when the forge accepted the rerun but left
-the job failed or cancelled at the same attempt.
+After Forgejo reruns a job alone, Shoal reads its run's jobs again, as
+`--failed` does for [one run](#one-run). It fails when Forgejo accepted the
+rerun but left the job failed or cancelled at the same attempt.
 
 A check whose run ran on an older commit than the head is cancelled with it,
 but never rerun: only a new run on the head checks the head.
