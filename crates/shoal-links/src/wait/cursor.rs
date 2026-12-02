@@ -3,6 +3,7 @@
 //! item's history.
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::records::Json;
@@ -37,13 +38,31 @@ pub fn cursor_record(
 }
 
 /// The spaces whose watch cursors follow the item at `url`, each with the
-/// URL its cursor names it by, in any letter case: forges match an item's
-/// URL so.
+/// URL its cursor names it by: any URL with the item's identity, whatever
+/// its scheme or letter case, or else `url` itself.
 pub fn item_cursors(db: &rusqlite::Connection, url: &str) -> Result<Vec<(SpaceId, String)>> {
-    Ok(db
-        .prepare("SELECT space_id,url FROM pr_activity WHERE url=?1 COLLATE NOCASE")?
-        .query_map([url], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+    let identity = |url: &str| url.parse::<ItemRef>().ok().map(|item| item.identity());
+    let wanted = identity(url);
+    // LIKE matches ASCII in any case; the identities then settle each.
+    let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let escaped = (after_scheme.chars())
+        .flat_map(|c| match c {
+            '%' | '_' | '\\' => vec!['\\', c],
+            c => vec![c],
+        })
+        .collect::<String>();
+    let rows: Vec<(SpaceId, String)> = db
+        .prepare("SELECT space_id,url FROM pr_activity WHERE url LIKE ?1 ESCAPE '\\'")?
+        .query_map([format!("%{escaped}")], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok((rows.into_iter())
+        .filter(|(_, cursor)| match &wanted {
+            Some(wanted) => identity(cursor).as_ref() == Some(wanted),
+            None => cursor == url,
+        })
+        .collect())
 }
 
 /// Store `record` as the item's record on the workspace's watch cursor.

@@ -390,3 +390,33 @@ fn a_gitlab_issue_and_merge_request_of_one_number_are_different_blockers() {
         named(&issue, "https://gitlab.com/team/app/-/merge_requests/12"),
     );
 }
+
+/// What this machine, `laptop`, sees of the hub: the spaces of `desktop`
+/// and of itself that work the issues `works` lists.
+fn hub_view(works: &[(&str, &str)]) -> shoal_protocol::hub::directory::HubView {
+    let spaces: Vec<_> = (works.iter())
+        .map(|(machine, issue)| {
+            serde_json::json!({
+                "machine": machine, "reported_at": 0, "id": format!("{machine}-space"),
+                "number": 9, "name": "work", "kind": "chat", "status": "working",
+                "issues": [issue],
+            })
+        })
+        .collect();
+    serde_json::from_value(
+        serde_json::json!({"machine": "laptop", "machines": [], "spaces": spaces}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_dependency_whose_issue_another_machine_works_stays_on_the_forge() {
+    let issue = assigned(42);
+    let elsewhere = hub_view(&[("desktop", "https://FORGE.example/team/app/issues/42")]);
+    assert!(forge::works_elsewhere(&elsewhere, &issue));
+    let here = hub_view(&[
+        ("laptop", issue.url()),
+        ("desktop", "https://forge.example/team/app/issues/43"),
+    ]);
+    assert!(!forge::works_elsewhere(&here, &issue));
+}

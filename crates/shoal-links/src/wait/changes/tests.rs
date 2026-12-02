@@ -20,3 +20,29 @@ fn shoals_own_change_reaches_a_cursor_that_names_the_item_in_other_letter_case()
     assert_ne!(before, after, "the cursor took no own change");
     Ok(())
 }
+
+#[test]
+fn shoals_own_change_reaches_a_cursor_that_names_the_item_by_another_scheme() -> anyhow::Result<()>
+{
+    let mut db = shoal_store::test_support::migrated()?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let (id, linked) = (
+        SpaceId::from("work"),
+        "http://forge.example/team/app/issues/42",
+    );
+    let other = (
+        SpaceId::from("other"),
+        "http://forge.example/team/app/issues/420",
+    );
+    save_cursor_record(db, &id, linked, &WatchRecord::default())?;
+    save_cursor_record(db, &other.0, other.1, &WatchRecord::default())?;
+    let read = |id: &SpaceId, url: &str| -> anyhow::Result<serde_json::Value> {
+        Ok(serde_json::to_value(cursor_record(db, id, url)?.unwrap())?)
+    };
+    let (before, unrelated) = (read(&id, linked)?, read(&other.0, other.1)?);
+    let edited = Edited::dependency("https://forge.example/team/app/issues/12", true);
+    record_shoal_change(db, "https://forge.example/team/app/issues/42", &edited)?;
+    assert_ne!(before, read(&id, linked)?, "the cursor took no own change");
+    assert_eq!(unrelated, read(&other.0, other.1)?);
+    Ok(())
+}

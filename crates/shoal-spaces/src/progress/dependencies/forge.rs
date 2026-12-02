@@ -25,7 +25,9 @@ use super::{Outcome, Pair, writes};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::progress::{Plan, clearing::blocked_plans, stored, write};
+use crate::scope::Caller;
 use crate::time::UnixTime;
+use shoal_protocol::hub::directory::HubView;
 
 /// An issue's forge, as the account its changes act as.
 struct IssueForge {
@@ -212,6 +214,14 @@ impl Spaces {
             return Ok(());
         }
         let target = (self.issue_forge(&pair.issue, self.forges.agent_account())).await?;
+        if worked_elsewhere(daemon, &target.issue).await? {
+            // Another machine's blockers may tie it, which no record here
+            // shows, so it stays on the forge, as assignees do.
+            let left = BTreeSet::from([pair.clone()]);
+            return (self.store)
+                .write(move |tx| removals::forget(tx, &left))
+                .await;
+        }
         let blocker: ItemRef = pair.blocker.parse()?;
         let listed = target.dependencies().await?;
         for dependency in listed.iter().filter(|listed| blocks(listed, &blocker)) {
@@ -280,6 +290,24 @@ impl Spaces {
             account,
         })
     }
+}
+
+/// Whether a space of another machine of the hub works `issue`; never off
+/// a hub. A hub that cannot be reached fails, which keeps the removal
+/// queued until it can tell.
+async fn worked_elsewhere(daemon: &dyn Daemon, issue: &ItemRef) -> Result<bool> {
+    let view = daemon.hub().hub_view(Caller::root()).await?;
+    Ok(view.is_some_and(|view| works_elsewhere(&view, issue)))
+}
+
+/// Whether a space of another machine than this one works `issue`, as
+/// `view` of the hub's directory lists the spaces.
+pub(super) fn works_elsewhere(view: &HubView, issue: &ItemRef) -> bool {
+    let identity = issue.identity();
+    (view.directory.spaces.iter())
+        .filter(|listed| listed.machine != view.machine)
+        .flat_map(|listed| &listed.space.issues)
+        .any(|worked| worked.identity() == identity)
 }
 
 /// Whether the forge's `dependency` records `blocker`. A blocker's stored
