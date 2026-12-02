@@ -755,3 +755,23 @@ async fn a_config_setup_reads_the_global_settings_from_a_checkout() {
     };
     assert_eq!(start.settled().await.mode, ModeName::SETUP);
 }
+
+/// A mode the named repository lacks is refused before the copy picker,
+/// since a picked copy leaves that repository's modes as they are.
+#[tokio::test]
+async fn a_named_repositorys_missing_mode_is_refused_before_the_copy_picker() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            mode: Some("missing".into()),
+            copy: Some(SpaceChoice::Current),
+            directory: Some(temp.path().to_owned()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let refusal = start.refusal().await;
+    assert!(refusal.contains("no mode missing"), "{refusal}");
+}

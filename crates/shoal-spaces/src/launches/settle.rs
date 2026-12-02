@@ -74,6 +74,7 @@ impl Spaces {
         // A repository the arguments name holds whatever spaces follow.
         if let Some(named) = self.named_repository(daemon, &launch).await? {
             settled!(decide::registration(named, asks)?);
+            self.check_named_mode(daemon, &launch, caller).await?;
         }
         let picks = dialogue.answers.picks();
         settled!(
@@ -124,6 +125,30 @@ impl Spaces {
         self.select_launch_spaces(daemon, launch).await?;
         self.take_parent_repository(daemon, launch, caller).await?;
         Ok(false)
+    }
+
+    /// Refuses a mode the named repository does not define, or whose kind
+    /// refuses the launch, before a picker opens for a space the start
+    /// copies or forks, which leaves that repository's modes as they are.
+    /// The workspace `--in` names defines its own, and the machine the
+    /// start's blockers run on its own.
+    async fn check_named_mode(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        let Some(mode) = launch
+            .mode
+            .as_ref()
+            .filter(|_| launch.in_workspace.is_none())
+        else {
+            return Ok(());
+        };
+        let mut routed = launch.clone();
+        self.route_to_blockers(daemon, &mut routed, caller).await?;
+        let modes = self.launch_modes(daemon, &routed, caller).await?;
+        decide::ensure_fits(launch, mode, &modes)
     }
 
     /// Whether the launch goes below a space in a repository, whose
