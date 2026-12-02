@@ -221,3 +221,21 @@ async fn a_first_attach_that_finds_no_daemon_fails() {
     let event = next(&mut follower).await;
     assert!(matches!(event, Event::Failed(_)), "{event:?}");
 }
+
+#[tokio::test]
+async fn input_sent_while_the_link_is_down_never_reaches_an_attach_that_is_ready() {
+    let (sender, frames) = mpsc::unbounded_channel();
+    let mut input = Input { frames, size: None };
+    let size = TerminalSize {
+        rows: 40,
+        columns: 120,
+    };
+    sender.send(ToSession::Keys(b"lost".to_vec())).unwrap();
+    sender.send(ToSession::Resize(size)).unwrap();
+    input.while_down(std::future::ready(())).await;
+    assert_eq!(input.size, Some(size));
+    assert!(
+        input.frames.try_recv().is_err(),
+        "a frame waits for the attach"
+    );
+}

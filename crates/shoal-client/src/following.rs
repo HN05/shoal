@@ -332,12 +332,15 @@ impl Input {
         tokio::pin!(step);
         loop {
             tokio::select! {
-                done = &mut step => return done,
+                // Drain what was sent before `step` is done, or keys typed
+                // while the link was down reach the next attach.
+                biased;
                 Some(frame) = self.frames.recv() => {
                     if let ToSession::Resize(size) = frame {
                         self.size = Some(size);
                     }
                 }
+                done = &mut step => return done,
             }
         }
     }
