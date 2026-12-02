@@ -373,14 +373,16 @@ pub enum Call {
     ReportAlerts { report: AlertsReport },
     /// The other machines' alerts to the user, which the hub writes on the
     /// stream `stream` the member opened as
-    /// [`AlertCopies`](super::alerts::AlertCopies) lines: every one at
+    /// [`AlertCopies`](super::alerts::AlertCopies) messages, each its
+    /// length in 4 bytes, big-endian, then its MessagePack: every one at
     /// once, then each change as it comes, until the link closes. Answered
     /// with [`Reply::Streaming`].
     FollowAlerts { stream: u64 },
     /// The open issues and PRs of the repository whose origin is `origin`,
     /// which the hub's own machine reads while any member follows them and
     /// writes on the stream `stream` the member opened as
-    /// [`OpenItems`](crate::open_items::OpenItems) lines: the last read at
+    /// [`OpenItems`](crate::open_items::OpenItems) messages, framed as
+    /// [`Call::FollowAlerts`]'s are: the last read at
     /// once, then each change, until the member closes the stream. Answered
     /// with [`Reply::Streaming`].
     FollowOpenItems { origin: String, stream: u64 },
