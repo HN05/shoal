@@ -1,8 +1,7 @@
-//! A removal record's row of `removed_spaces`: the columns that queries read
-//! and restores change, and the record that holds the rest of the removed
+//! A removal record's row of `removed_spaces`: the columns that SQL keys,
+//! checks or indexes, and the record that holds the rest of the removed
 //! space.
 use crate::forge::numbers::PullNumber;
-use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{
@@ -30,19 +29,13 @@ shoal_store::stored_record! {
 
 /// What a query selects to read a removal record, in the order of
 /// [`Columns::values`].
-pub(super) const COLUMNS: &str =
-    "space_id,repository_id,name,expires_at,chat_workspace_id,checkpoint_expires_at,chat,record";
+pub(super) const COLUMNS: &str = "space_id,repository_id,expires_at,chat,record";
 
 /// The columns of a removal record's row.
 pub(super) struct Columns {
     space_id: SpaceId,
     repository_id: Option<RepositoryId>,
-    name: SpaceName,
     expires_at: UnixTime,
-    /// The workspace a chat ran in.
-    chat_workspace_id: Option<SpaceId>,
-    /// When a workspace's removal checkpoint expires.
-    checkpoint_expires_at: Option<UnixTime>,
     chat: bool,
     record: Json<RemovalRecord>,
 }
@@ -64,9 +57,10 @@ impl Columns {
             expires_at,
             kind,
         } = removed.clone();
-        let (kind, chat_workspace_id, checkpoint_expires_at) = StoredKind::split(kind);
+        let kind = StoredKind::split(kind);
         let chat = matches!(kind, StoredKind::Chat { .. });
         let record = StoredRemoval {
+            name,
             parent,
             links,
             agents,
@@ -79,24 +73,18 @@ impl Columns {
         Self {
             space_id,
             repository_id,
-            name,
             expires_at,
-            chat_workspace_id,
-            checkpoint_expires_at,
             chat,
             record: Json::new(record),
         }
     }
 
     /// The values of [`COLUMNS`], in its order.
-    pub(super) fn values(&self) -> [&dyn rusqlite::ToSql; 8] {
+    pub(super) fn values(&self) -> [&dyn rusqlite::ToSql; 5] {
         [
             &self.space_id,
             &self.repository_id,
-            &self.name,
             &self.expires_at,
-            &self.chat_workspace_id,
-            &self.checkpoint_expires_at,
             &self.chat,
             &self.record,
         ]
@@ -107,6 +95,7 @@ impl Columns {
 pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<RemovedSpace> {
     let record: Json<RemovalRecord> = row.get("record")?;
     let StoredRemoval {
+        name,
         parent,
         links,
         agents,
@@ -116,18 +105,10 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         removed_at,
         kind,
     } = record.into_inner();
-    let space_id: SpaceId = row.get("space_id")?;
-    let ran_in = row.get("chat_workspace_id")?;
-    let checkpoint_expires_at = row.get("checkpoint_expires_at")?;
-    let kind = (kind.removed_kind(ran_in, checkpoint_expires_at))
-        .with_context(|| format!("the removal record of {space_id}"))
-        .map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, error.into())
-        })?;
     Ok(RemovedSpace {
-        space_id,
+        space_id: row.get("space_id")?,
         repository_id: row.get("repository_id")?,
-        name: row.get("name")?,
+        name,
         parent,
         links,
         agents,
@@ -136,13 +117,14 @@ pub(super) fn removed_space(row: &rusqlite::Row<'_>) -> rusqlite::Result<Removed
         cause,
         removed_at,
         expires_at: row.get("expires_at")?,
-        kind,
+        kind: kind.removed_kind(),
     })
 }
 
 /// What a removal record holds: each field no column of its row holds.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(super) struct StoredRemoval {
+    name: SpaceName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parent: Option<SpaceRef>,
     links: SpaceLinks,
@@ -175,7 +157,7 @@ struct StoredChat {
     mode: ModeName,
     #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
     narrowing: PermissionsConfig,
-    /// The workspace whose worktree it ran in, whose ID a column holds.
+    /// The workspace whose worktree it ran in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workspace: Option<RanIn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -185,6 +167,7 @@ struct StoredChat {
 /// The workspace a chat ran in, as it was named then.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct RanIn {
+    id: SpaceId,
     name: SpaceName,
     branch: Option<BranchName>,
 }
@@ -205,20 +188,20 @@ struct StoredWorkspace {
     pending_review: Option<CarriedReview>,
 }
 
-/// The checkpoint taken at removal, whose expiry a column holds.
+/// The checkpoint taken at removal.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct RemovalCheckpoint {
     workspace_id: SpaceId,
     repository_id: RepositoryId,
     number: CheckpointNumber,
+    expires_at: UnixTime,
     #[serde(flatten)]
     record: StoredCheckpoint,
 }
 
 impl StoredKind {
-    /// The record of `kind`, the workspace a chat ran in and when a
-    /// workspace's checkpoint expires, which columns hold.
-    fn split(kind: RemovedKind) -> (Self, Option<SpaceId>, Option<UnixTime>) {
+    /// The record of `kind`.
+    fn split(kind: RemovedKind) -> Self {
         match kind {
             RemovedKind::Chat { chat } => {
                 let KeptChat {
@@ -227,19 +210,15 @@ impl StoredKind {
                     workspace,
                     root_dir,
                 } = *chat;
-                let (ran_in, workspace) = match workspace {
-                    Some(WorkspaceRef { id, name, branch }) => {
-                        (Some(id), Some(RanIn { name, branch }))
-                    }
-                    None => (None, None),
-                };
+                let workspace =
+                    workspace.map(|WorkspaceRef { id, name, branch }| RanIn { id, name, branch });
                 let chat = StoredChat {
                     mode,
                     narrowing,
                     workspace,
                     root_dir,
                 };
-                (Self::Chat { chat }, ran_in, None)
+                Self::Chat { chat }
             }
             RemovedKind::Workspace(workspace) => {
                 let KeptWorkspace {
@@ -255,6 +234,7 @@ impl StoredKind {
                     workspace_id: key.workspace_id,
                     repository_id: key.repository_id,
                     number: key.number,
+                    expires_at: key.expires_at,
                     record,
                 };
                 let workspace = StoredWorkspace {
@@ -265,23 +245,14 @@ impl StoredKind {
                     setup_skipped,
                     pending_review,
                 };
-                (
-                    Self::Workspace(Box::new(workspace)),
-                    None,
-                    Some(key.expires_at),
-                )
+                Self::Workspace(Box::new(workspace))
             }
         }
     }
 
-    /// The kind this record keeps, with the workspace a chat ran in and
-    /// when a workspace's checkpoint expires.
-    fn removed_kind(
-        self,
-        ran_in: Option<SpaceId>,
-        checkpoint_expires_at: Option<UnixTime>,
-    ) -> Result<RemovedKind> {
-        Ok(match self {
+    /// The kind this record keeps.
+    fn removed_kind(self) -> RemovedKind {
+        match self {
             Self::Chat { chat } => {
                 let StoredChat {
                     mode,
@@ -289,14 +260,8 @@ impl StoredKind {
                     workspace,
                     root_dir,
                 } = chat;
-                let workspace = match (ran_in, workspace) {
-                    (Some(id), Some(RanIn { name, branch })) => {
-                        Some(WorkspaceRef { id, name, branch })
-                    }
-                    (None, None) => None,
-                    (Some(_), None) => bail!("it names no workspace the chat ran in"),
-                    (None, Some(_)) => bail!("the workspace the chat ran in has no ID"),
-                };
+                let workspace =
+                    workspace.map(|RanIn { id, name, branch }| WorkspaceRef { id, name, branch });
                 RemovedKind::Chat {
                     chat: Box::new(KeptChat {
                         mode,
@@ -319,9 +284,9 @@ impl StoredKind {
                     workspace_id,
                     repository_id,
                     number,
+                    expires_at,
                     record,
                 } = checkpoint;
-                let expires_at = checkpoint_expires_at.context("its checkpoint has no expiry")?;
                 let checkpoint = record.checkpoint(CheckpointKey {
                     workspace_id,
                     repository_id,
@@ -337,7 +302,7 @@ impl StoredKind {
                     pending_review,
                 }))
             }
-        })
+        }
     }
 }
 

@@ -140,15 +140,39 @@ fn removal_records_round_trip_through_their_columns_and_json() -> anyhow::Result
     let [chat, workspace] = records.as_slice() else {
         panic!("{records:?}");
     };
-    for moved in ["workspace_id", "repository_id", "name", "expires_at"] {
+    for moved in ["workspace_id", "repository_id", "expires_at"] {
         assert!(workspace.get(moved).is_none(), "{workspace}");
     }
-    assert!(
-        workspace["checkpoint"].get("expires_at").is_none(),
-        "{workspace}"
-    );
-    assert!(chat["chat"]["workspace"].get("id").is_none(), "{chat}");
+    assert_eq!(workspace["name"], "work", "{workspace}");
+    assert_eq!(chat["chat"]["workspace"]["id"], "work", "{chat}");
     Ok(())
+}
+
+#[test]
+fn a_rekeyed_workspace_s_chats_name_its_new_id() {
+    let ran_in = |id: &str| {
+        removed(
+            &format!("chat-{id}"),
+            serde_json::json!({"chat": {"mode": "chat", "workspace": {
+                "id": id, "name": "fix", "branch": "fix"}}}),
+        )
+    };
+    let elsewhere = removed("chat", serde_json::json!({"chat": {"mode": "chat"}}));
+    let moved = super::moved_with(
+        vec![ran_in("work"), ran_in("other"), elsewhere],
+        &SpaceId::from("work"),
+        &SpaceId::from("own"),
+    );
+    let moved: Vec<_> = (moved.iter())
+        .map(|chat| {
+            (
+                chat.space_id.as_str(),
+                chat.chat().and_then(|kept| kept.workspace.clone()),
+            )
+        })
+        .map(|(id, workspace)| (id, workspace.map(|workspace| workspace.id.to_string())))
+        .collect();
+    assert_eq!(moved, [("chat-work", Some("own".to_owned()))]);
 }
 
 /// The number each thread of the space `id` is numbered in, `None` for an

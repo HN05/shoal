@@ -210,19 +210,20 @@ fn restore_lists_removed_workspaces_beyond_one_protocol_frame() {
     // the 64 KiB frame.
     let db = shoal_store::test_support::open_database(fixture.root.path().join("state/state.db"))
         .unwrap();
-    let text: String = db
-        .query_row("SELECT record FROM removed_spaces", [], |row| row.get(0))
+    let (scratch, text): (String, String) = db
+        .query_row("SELECT space_id,record FROM removed_spaces", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
         .unwrap();
     let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
     record["checkpoint"]["name"] = "x".repeat(2000).into();
     for n in 1..=40 {
+        let copy = format!("copy-{n}");
+        record["name"] = copy.clone().into();
         db.execute(
-            "INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,
-                chat_workspace_id,checkpoint_expires_at,record)
-             SELECT ?1,repository_id,chat,?1,expires_at,chat_workspace_id,
-                checkpoint_expires_at,?2
-             FROM removed_spaces WHERE name='scratch'",
-            rusqlite::params![format!("copy-{n}"), record.to_string()],
+            "INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
+             SELECT ?1,repository_id,chat,expires_at,?2 FROM removed_spaces WHERE space_id=?3",
+            rusqlite::params![copy, record.to_string(), scratch],
         )
         .unwrap();
     }

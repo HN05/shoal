@@ -40,7 +40,7 @@ fn removal_records_move_their_queried_fields_into_columns() -> Result<()> {
                 "checkpoint":{"workspace_id":"work","number":1,"expires_at":20},"branch":"fix"}"#,
         ),
     ])?;
-    migrate(&mut db)?;
+    migrate_until(&mut db, 331)?;
     let mut statement = db.prepare(
         "SELECT space_id,chat_workspace_id,checkpoint_expires_at,record FROM removed_spaces
             ORDER BY space_id",

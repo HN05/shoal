@@ -138,11 +138,10 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE removed_spaces SET expires_at=?2, checkpoint_expires_at=?2
-                    WHERE space_id=?1",
-                rusqlite::params![id, soon],
-            )?;
+            let mut removed = crate::restore::records::stored(db, &id)?.unwrap();
+            removed.expires_at = soon;
+            removed.kept_workspace_mut()?.checkpoint.expires_at = soon;
+            crate::restore::records::record(db, &removed)?;
             db.execute(
                 "UPDATE checkpoints SET expires_at=?2 WHERE workspace_id=?1",
                 rusqlite::params![id, soon],

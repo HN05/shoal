@@ -628,11 +628,15 @@
             }
           ]
         },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
         "name": {
           "$ref": "#/$defs/SpaceName"
         }
       },
       "required": [
+        "id",
         "name",
         "branch"
       ],
@@ -789,6 +793,9 @@
         "created_at": {
           "$ref": "#/$defs/UnixTime"
         },
+        "expires_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
         "files_omitted": {
           "type": "boolean"
         },
@@ -815,6 +822,7 @@
         "workspace_id",
         "repository_id",
         "number",
+        "expires_at",
         "cause",
         "branch",
         "head",
@@ -1211,6 +1219,9 @@
     "links": {
       "$ref": "#/$defs/SpaceLinks"
     },
+    "name": {
+      "$ref": "#/$defs/SpaceName"
+    },
     "parent": {
       "anyOf": [
         {
@@ -1232,6 +1243,7 @@
     }
   },
   "required": [
+    "name",
     "links",
     "cause",
     "removed_at"

@@ -155,15 +155,19 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
+                let source: Option<SpaceId> = db
                     .query_row(
-                        "SELECT removed.name FROM workspaces copy
-                         JOIN removed_spaces removed ON removed.space_id=copy.copied_from
-                         WHERE copy.id=?1",
+                        "SELECT copied_from FROM workspaces WHERE id=?1",
                         [id],
                         |row| row.get(0),
                     )
-                    .optional()?)
+                    .optional()?
+                    .flatten();
+                let Some(source) = source else {
+                    return Ok(None);
+                };
+                let removed = crate::restore::records::stored(db, &source)?;
+                Ok(removed.map(|removed| removed.name.to_string()))
             })
             .await
     }

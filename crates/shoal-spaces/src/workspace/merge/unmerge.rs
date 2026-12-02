@@ -3,7 +3,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, bail};
-use rusqlite::OptionalExtension;
 use shoal_refs::{BranchName, CommitId};
 
 use super::{clean_checkout, local_commit, records::RecordedMerge};
@@ -88,13 +87,8 @@ impl Spaces {
 }
 
 fn removed_name(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<String>> {
-    Ok(db
-        .query_row(
-            "SELECT name FROM removed_spaces WHERE space_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
+    let removed = crate::restore::records::stored(db, id)?;
+    Ok(removed.map(|removed| removed.name.to_string()))
 }
 
 /// Also returns the merges after it.

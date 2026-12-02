@@ -321,19 +321,41 @@ pub fn rekey_converted(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     rewrite(tx, id, &removed)?;
     // The chats the conversion removed from its worktree ran in the
     // workspace the record restores, which the ID no longer names.
-    tx.execute(
-        "UPDATE removed_spaces SET chat_workspace_id=?2 WHERE chat AND chat_workspace_id=?1",
-        params![id, own],
-    )?;
+    for chat in moved_with(removed_chats(tx)?, id, &own) {
+        rewrite(tx, &chat.space_id, &chat)?;
+    }
     Ok(())
+}
+
+/// The removal records of chats, expired or not.
+fn removed_chats(db: &Connection) -> Result<Vec<RemovedSpace>> {
+    Ok(db
+        .prepare(&format!("SELECT {COLUMNS} FROM removed_spaces WHERE chat"))?
+        .query_map([], removed_space)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Of the removed `chats`, those that ran in the workspace `from`, each
+/// naming `to` in its place.
+fn moved_with(chats: Vec<RemovedSpace>, from: &SpaceId, to: &SpaceId) -> Vec<RemovedSpace> {
+    let mut moved = Vec::new();
+    for mut chat in chats {
+        let RemovedKind::Chat { chat: kept } = &mut chat.kind else {
+            continue;
+        };
+        let Some(workspace) = kept.workspace.as_mut().filter(|ran_in| ran_in.id == *from) else {
+            continue;
+        };
+        workspace.id = to.clone();
+        moved.push(chat);
+    }
+    moved
 }
 
 /// Replaces one an earlier attempt left.
 pub fn record(db: &Write<'_>, removed: &RemovedSpace) -> Result<()> {
     db.execute(
-        &format!(
-            "INSERT OR REPLACE INTO removed_spaces({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)"
-        ),
+        &format!("INSERT OR REPLACE INTO removed_spaces({COLUMNS}) VALUES (?1,?2,?3,?4,?5)"),
         Columns::of(removed).values().as_slice(),
     )?;
     Ok(())
@@ -405,9 +427,7 @@ fn rewrite(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) -> Result<()> {
     let mut values = columns.values().to_vec();
     values.push(id);
     db.execute(
-        &format!(
-            "UPDATE removed_spaces SET ({COLUMNS})=(?1,?2,?3,?4,?5,?6,?7,?8) WHERE space_id=?9"
-        ),
+        &format!("UPDATE removed_spaces SET ({COLUMNS})=(?1,?2,?3,?4,?5) WHERE space_id=?6"),
         values.as_slice(),
     )?;
     Ok(())
@@ -436,21 +456,16 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
         return Ok(None);
     };
     let until = UnixTime::now() + RESTORE_CLAIM;
-    for (table, key, column) in [
-        ("removed_spaces", "space_id", "expires_at"),
-        ("removed_spaces", "space_id", "checkpoint_expires_at"),
-        ("checkpoints", "workspace_id", "expires_at"),
-    ] {
-        tx.execute(
-            &format!("UPDATE {table} SET {column}=?2 WHERE {key}=?1 AND {column} < ?2"),
-            params![removed.space_id, until],
-        )?;
-    }
+    tx.execute(
+        "UPDATE checkpoints SET expires_at=?2 WHERE workspace_id=?1 AND expires_at < ?2",
+        params![removed.space_id, until],
+    )?;
     crate::workspace_files::claim(tx, &removed.space_id, until)?;
     removed.expires_at = removed.expires_at.max(until);
     if let Ok(kept) = removed.kept_workspace_mut() {
         kept.checkpoint.expires_at = kept.checkpoint.expires_at.max(until);
     }
+    rewrite(tx, &removed.space_id, &removed)?;
     Ok(Some(removed))
 }
 

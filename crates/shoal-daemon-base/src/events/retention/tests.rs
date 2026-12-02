@@ -76,11 +76,7 @@ async fn gone_spaces_keep_their_events_for_the_retention_after_their_removal() {
             journal(db, "restorable", SpaceEvent::Removed, decade)?;
             let repository = test_support::repository("repo", Path::new("/repo"));
             seeds::repository(db, &repository)?;
-            db.execute(
-                "INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record)
-                    VALUES ('restorable','repo',0,'restorable',unixepoch()+60,'{}')",
-                [],
-            )?;
+            seeds::removal_record(db, &"restorable".into(), "repo")?;
             let chat = EventDetails {
                 worktree: None,
                 ..test_support::workspace_event("chat", "chat", Path::new("/"), SpaceEvent::Removed)

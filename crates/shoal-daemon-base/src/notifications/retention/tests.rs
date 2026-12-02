@@ -35,10 +35,7 @@ async fn notifications() -> (tempfile::TempDir, Notifications) {
         .write(|db| {
             seeds::ready_workspace(db, "short", "in-short", "a")?;
             seeds::ready_workspace(db, "long", "in-long", "b")?;
-            db.execute_batch(
-                "INSERT INTO removed_spaces(space_id,repository_id,chat,name,expires_at,record)
-                    VALUES ('removed-short','short',0,'c',unixepoch()+60,'{}');",
-            )?;
+            seeds::removal_record(db, &"removed-short".into(), "short")?;
             Ok(())
         })
         .await

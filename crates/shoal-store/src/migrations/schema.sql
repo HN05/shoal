@@ -166,10 +166,9 @@ CREATE TABLE "removed_spaces" (
     space_id TEXT PRIMARY KEY,
     repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
     chat INTEGER NOT NULL CHECK(chat IN (0,1)),
-    name TEXT NOT NULL,
     expires_at INTEGER NOT NULL,
     record TEXT NOT NULL CHECK (json_valid(record))
-, chat_workspace_id TEXT, checkpoint_expires_at INTEGER);
+);
 
 CREATE TABLE "repository_moves" (
     repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
@@ -761,6 +760,10 @@ CREATE UNIQUE INDEX demo_start_claims ON demo_starts(workspace_id, name)
 CREATE INDEX space_operations_subjects ON space_operations(subject, kind);
 
 CREATE INDEX space_operations_ages ON space_operations(created_at);
+
+CREATE INDEX removed_spaces_expiry ON removed_spaces(expires_at);
+
+CREATE INDEX removed_space_files_expiry ON removed_space_files(expires_at);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
