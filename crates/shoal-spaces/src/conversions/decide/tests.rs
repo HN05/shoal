@@ -275,3 +275,23 @@ fn a_chat_being_given_back_keeps_how_its_preparation_ended() {
     assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
     assert!(to.past_setup);
 }
+
+#[test]
+fn a_hand_over_a_stop_began_keeps_how_the_preparation_ended() {
+    let ended = Event::PreparationEnded {
+        operation: "op",
+        set_up: true,
+        hook_failure: Some("hook exited 1"),
+    };
+    let decision = decide(
+        &Step::ToWorkspace(HandingOver),
+        &workspace(Some("op")),
+        &ended,
+        UNTOUCHED,
+    );
+    assert_eq!(decision.next, Next::Stay);
+    assert_eq!(
+        changed_workspace(&decision).hook_failure.as_deref(),
+        Some("hook exited 1")
+    );
+}

@@ -227,12 +227,9 @@ impl Spaces {
                 }
             }
             (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
-                // An undo that a cancel recorded may have cut the
-                // preparation's end short, so it waits for that end.
-                let prepared = matches!(
-                    state,
-                    ToWorkspaceState::Prepared | ToWorkspaceState::HandingOver
-                );
+                // A stop's hand-over or a cancel's undo may have come
+                // before the preparation ended, so they wait for that end.
+                let prepared = *state == ToWorkspaceState::Prepared;
                 let prepared = prepared || self.preparation_over(preparation.as_deref()).await;
                 Ok(hand_over(self.hand_over_due(daemon, id, prepared).await?))
             }

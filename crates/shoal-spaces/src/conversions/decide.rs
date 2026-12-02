@@ -176,10 +176,10 @@ fn to_workspace_step(
             })),
             ..Decision::to(moved(Preparing), None)
         },
-        // A chat being given back keeps how its preparation ended, for the
-        // hand-over it becomes should its workspace get past its setup.
+        // A chat being given back, or one a stop began handing over, keeps
+        // how its preparation ended, which its hand-over reads.
         (
-            Creating | Preparing | Prepared | Undoing,
+            Creating | Preparing | Prepared | HandingOver | Undoing,
             Event::PreparationEnded {
                 operation,
                 set_up,
@@ -187,7 +187,7 @@ fn to_workspace_step(
             },
         ) if (to.preparation.as_deref()).is_none_or(|recorded| recorded == *operation) => {
             let next = match state {
-                Undoing => Next::Stay,
+                HandingOver | Undoing => Next::Stay,
                 _ => Next::Move(moved(Prepared)),
             };
             Decision {

@@ -1067,3 +1067,39 @@ async fn a_chat_being_given_back_is_handed_over_only_once_its_post_setup_hook_en
     assert_eq!(conversion_step(&manager, &workspace.id).await, undoing);
     assert!(resumed(&manager.paths).is_empty());
 }
+
+#[tokio::test]
+async fn a_hand_over_a_failed_stop_left_waits_for_the_post_setup_hook() {
+    use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
+    let (root, manager) = manager().await;
+    let (workspace, _process, _token, _issued) =
+        converted_awaiting_setup(root.path(), &manager).await;
+    let (_operation, _worker) = record_preparation(&manager, &workspace).await;
+    // A stop began the hand-over while the post-setup hook ran, and failed.
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            use shoal_store::test_support::lifecycles::put_workspace;
+            let proceed = crate::daemon::conversions::decide::Event::Proceed;
+            crate::daemon::conversions::pending::change(tx, &id, &proceed)?;
+            put_workspace(tx, &id, crate::state::WorkspaceState::Ready)
+        })
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager
+        .agents
+        .set_agent_state(&*manager, &selector, AgentState::Idle, None, None))
+    .await
+    .unwrap();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let handing_over = Some(Step::ToWorkspace(ToWorkspaceState::HandingOver));
+    assert_eq!(conversion_step(&manager, &workspace.id).await, handing_over);
+    assert!(resumed(&manager.paths).is_empty());
+}
