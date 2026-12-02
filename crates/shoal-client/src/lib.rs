@@ -23,6 +23,7 @@ pub mod diffs;
 pub mod events;
 pub mod executions;
 pub mod files;
+pub mod following;
 pub mod forge_reads;
 pub mod hub;
 pub mod items;
