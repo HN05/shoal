@@ -226,7 +226,8 @@ shoal.slice
 ```
 
 The unit sets the service's slice and weights. The scopes the daemon starts in
-its own slice, for places and workers, sit beside it. The daemon sets the
+its own slice, for places and workers, sit beside it at the same weights, which
+a scope does not inherit from the service. The daemon sets the
 sub-slices' weights at runtime, as it sets the [memory limit](#memory-limit),
 and corrects them each minute. The memory cap stays on `shoal-work.slice`, so
 it covers agents and their work alike.

@@ -212,9 +212,9 @@ slice holds one slice for each tier below the daemon's:
   job's runner, a demo, a setup or a `shoal run` command.
 
 The daemon runs in `shoal.slice`, beside `shoal-work.slice`, with the places
-and workers it starts. Its service, and the agents' slice, get ten times the
-CPU and I/O weight of their siblings, so the daemon goes first under load,
-then the agents, then their work.
+and workers it starts. Its service and their scopes, and the agents' slice,
+get ten times the CPU and I/O weight of `shoal-work.slice` and the work's
+slice, so the daemon goes first under load, then the agents, then their work.
 [Tiers](../design/protection.md#tiers) gives the reasons.
 
 A command runs in its scope wherever its wrapper runs, such as in a terminal

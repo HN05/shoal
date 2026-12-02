@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_launcher_starts_a_scope_in_its_slice() {
-    let launcher = scope_command(vec!["systemd-run".into()], Some("workloads.slice"));
+    let launcher = scope_command(vec!["systemd-run".into()], Some("workloads.slice"), None);
     assert!(launcher.contains(&"--scope".into()), "{launcher:?}");
     assert!(
         launcher.contains(&"--slice=workloads.slice".into()),
@@ -16,12 +16,22 @@ fn the_launcher_starts_a_scope_in_its_slice() {
 }
 
 #[test]
-fn a_launcher_without_a_slice_names_none() {
-    let launcher = scope_command(vec!["systemd-run".into()], None);
-    assert!(
-        !(launcher.iter()).any(|arg| arg.to_string_lossy().starts_with("--slice")),
-        "{launcher:?}"
-    );
+fn a_launcher_without_a_slice_or_weight_names_none() {
+    let launcher = scope_command(vec!["systemd-run".into()], None, None);
+    let named =
+        |prefix: &str| (launcher.iter()).any(|arg| arg.to_string_lossy().starts_with(prefix));
+    for prefix in ["--slice", "--property=CPUWeight", "--property=IOWeight"] {
+        assert!(!named(prefix), "{launcher:?}");
+    }
+}
+
+#[test]
+fn a_launcher_with_a_weight_gives_its_scopes_that_cpu_and_io_weight() {
+    let launcher = scope_command(vec!["systemd-run".into()], Some("shoal.slice"), Some(1000));
+    for property in ["--property=CPUWeight=1000", "--property=IOWeight=1000"] {
+        assert!(launcher.contains(&property.into()), "{launcher:?}");
+    }
+    assert_eq!(launcher.last(), Some(&"--".into()));
 }
 
 #[test]

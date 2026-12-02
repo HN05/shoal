@@ -21,16 +21,17 @@ const UNEXPANDED_ARGUMENTS: u32 = 254;
 const BUS_VARIABLES: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
 /// The command that starts a program in a scope of its own in `slice`, or
-/// in the service manager's default slice without one, which goes once its
-/// processes have and outlives the OOM killer's kill of one of them; `None`
+/// in the service manager's default slice without one, at `weight`'s CPU
+/// and I/O weight, or the default without one. The scope goes once its
+/// processes have and outlives the OOM killer's kill of one of them. `None`
 /// where `systemd-run` would change the program's arguments, or where it
 /// cannot start a scope from this process, as without a user bus.
-pub(crate) async fn launcher(slice: Option<&str>) -> Option<Vec<OsString>> {
+pub(crate) async fn launcher(slice: Option<&str>, weight: Option<u32>) -> Option<Vec<OsString>> {
     match query(Tool::SystemdRun, &["--version"]).await {
         Ok(version) if keeps_arguments(&version) => {}
         _ => return None,
     }
-    let launcher = scope_command(connected_systemd_run()?, slice);
+    let launcher = scope_command(connected_systemd_run()?, slice, weight);
     starts_scopes(&launcher).await.then_some(launcher)
 }
 
@@ -109,9 +110,13 @@ async fn starts_scopes(launcher: &[OsString]) -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
-/// The command that starts a program in a scope of its own in `slice`
-/// through `systemd_run`, the command that runs `systemd-run`.
-fn scope_command(systemd_run: Vec<OsString>, slice: Option<&str>) -> Vec<OsString> {
+/// The command that starts a program in a scope of its own in `slice`, at
+/// `weight`, through `systemd_run`, the command that runs `systemd-run`.
+fn scope_command(
+    systemd_run: Vec<OsString>,
+    slice: Option<&str>,
+    weight: Option<u32>,
+) -> Vec<OsString> {
     let mut launcher = systemd_run;
     launcher.extend(
         [
@@ -126,6 +131,10 @@ fn scope_command(systemd_run: Vec<OsString>, slice: Option<&str>) -> Vec<OsStrin
     );
     if let Some(slice) = slice {
         launcher.push(format!("--slice={slice}").into());
+    }
+    if let Some(weight) = weight {
+        launcher.push(format!("--property=CPUWeight={weight}").into());
+        launcher.push(format!("--property=IOWeight={weight}").into());
     }
     launcher.push("--".into());
     launcher

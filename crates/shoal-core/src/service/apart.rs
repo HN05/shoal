@@ -32,8 +32,10 @@ pub(crate) fn current() -> &'static [OsString] {
 }
 
 /// The command that starts a program apart from the systemd user service
-/// this process runs as, in the same slice; empty where this process runs as
-/// no such service, or where no scope can start, as without a user bus.
+/// this process runs as, in the same slice at the daemon's weight, which a
+/// scope there does not inherit from the service; empty where this process
+/// runs as no such service, or where no scope can start, as without a user
+/// bus.
 async fn launcher() -> Vec<OsString> {
     let Some(service) = std::fs::read_to_string("/proc/self/cgroup")
         .ok()
@@ -42,7 +44,8 @@ async fn launcher() -> Vec<OsString> {
     else {
         return Vec::new();
     };
-    (super::scope::launcher(service.slice.as_deref()).await).unwrap_or_default()
+    let weight = crate::process::tier::weight(shoal_protocol::executions::Tier::Daemon);
+    (super::scope::launcher(service.slice.as_deref(), Some(weight)).await).unwrap_or_default()
 }
 
 /// The systemd user service of a control group.

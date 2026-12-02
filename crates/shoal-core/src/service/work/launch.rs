@@ -40,7 +40,7 @@ pub async fn launcher(tier: Tier) -> &'static [OsString] {
             if !crate::build::changes_user_files() {
                 return Vec::new();
             }
-            (crate::service::scope::launcher(tier_slice(tier)).await).unwrap_or_default()
+            (crate::service::scope::launcher(tier_slice(tier), None).await).unwrap_or_default()
         })
         .await
 }
