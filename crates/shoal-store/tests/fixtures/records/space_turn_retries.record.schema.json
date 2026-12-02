@@ -1,0 +1,29 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "due_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "resets_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "due_at"
+  ],
+  "title": "StoredRetry",
+  "type": "object"
+}

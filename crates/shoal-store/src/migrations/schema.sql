@@ -357,18 +357,6 @@ CREATE TABLE "space_turns" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_turn_retries" (
-    space_id TEXT PRIMARY KEY,
-    execution_id TEXT NOT NULL,
-    failure TEXT NOT NULL CHECK(failure IN ('rate_limited','overloaded','server_error')),
-    attempt INTEGER NOT NULL CHECK(attempt > 0),
-    due_at INTEGER NOT NULL,
-    delivered INTEGER NOT NULL CHECK(delivered IN (0,1))
-, resets_at INTEGER,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "gate_sessions" (
     space_id TEXT NOT NULL,
     subject TEXT NOT NULL,
@@ -671,6 +659,17 @@ CREATE TABLE log (
     CHECK(dictionary IS NULL OR compressed = 1)
 );
 
+CREATE TABLE "space_turn_retries" (
+    space_id TEXT PRIMARY KEY,
+    execution_id TEXT NOT NULL,
+    failure TEXT NOT NULL CHECK(failure IN ('rate_limited','overloaded','server_error')),
+    attempt INTEGER NOT NULL CHECK(attempt > 0),
+    delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -711,8 +710,6 @@ CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
 
 CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
-
-CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
 
@@ -787,6 +784,8 @@ CREATE INDEX space_files_parent ON space_files(parent_id);
 CREATE INDEX log_by_space ON log(space, sequence);
 
 CREATE INDEX log_by_age ON log(class, at);
+
+CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

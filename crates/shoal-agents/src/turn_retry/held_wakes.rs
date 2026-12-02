@@ -3,7 +3,7 @@
 //! one did, so they stay unread until the retry's message, or one from the
 //! user, wakes the agent, and arrive with it.
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 
 use super::RESET_MARGIN;
@@ -27,10 +27,8 @@ impl Agents {
 /// rate limit's known reset, until [`RESET_MARGIN`] past it; after that,
 /// the limit has lifted, and an update may start a turn as the retry would.
 fn waits_for_reset(db: &Connection, id: &SpaceId, now: UnixTime) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM space_turn_retries
-            WHERE space_id=?1 AND delivered=0 AND failure=?2 AND resets_at>?3)",
-        params![id, TurnFailure::RateLimited, now - RESET_MARGIN],
-        |row| row.get(0),
-    )?)
+    Ok(super::pending_of(db, id)?.is_some_and(|(failure, retry)| {
+        failure == TurnFailure::RateLimited
+            && retry.resets_at.is_some_and(|reset| reset > now - RESET_MARGIN)
+    }))
 }
