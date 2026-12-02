@@ -10,7 +10,7 @@ use super::{
     open::{print_warnings, publish, report_proposed},
 };
 use crate::client::output::items::Revert;
-use crate::client::preparation::{self, NewChild, NewWorkspace, Preparing};
+use crate::client::preparation::{self, NewWorkspace, Preparing};
 use crate::client::{forge_reads, items};
 use crate::{
     cli::{
@@ -138,8 +138,8 @@ fn revert_args(args: RevertArgs) -> Result<PullOptions> {
     })
 }
 
-/// A workspace process may create only a child of its own workspace, so the
-/// revert workspace goes there. `None` when setup failed.
+/// The revert workspace goes below the chat it reverts from, else below the
+/// caller's own space. `None` when setup failed.
 async fn revert_workspace(
     ctx: &Context,
     from: &Reverting,
@@ -149,13 +149,6 @@ async fn revert_workspace(
     let name = format!("revert-{}", merged.item.number);
     let base = Some(format!("origin/{}", pr.base));
     let preparing = match from {
-        Reverting::Workspace(workspace) if crate::env::is_scoped() => {
-            let start = NewChild {
-                base,
-                ..NewChild::new(SpaceSelector::id(&workspace.id), Some(name))
-            };
-            create::start_child(ctx, start).await?
-        }
         Reverting::Workspace(workspace) => {
             let repository = workspace.repository().clone();
             start_workspace(ctx, repository, name, base, None).await?

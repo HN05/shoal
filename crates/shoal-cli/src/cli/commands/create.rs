@@ -6,7 +6,7 @@ use shoal_workers::hosting;
 
 use crate::client::{
     output::create::Child,
-    preparation::{self, NewChild, NewCreation, Preparing},
+    preparation::{self, NewCreation, Preparing},
 };
 use crate::launches::SpaceRepository;
 use crate::{
@@ -225,14 +225,6 @@ async fn current_repository(ctx: &Context) -> Result<RepositoryId> {
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let hint = "pass --parent or run it in a registered checkout";
     super::issues::current_repository(ctx, repositories, hint).await
-}
-
-pub(super) async fn start_child(
-    ctx: &Context,
-    child: NewChild,
-) -> Result<Preparing<'_, CommandPaths>> {
-    let env = crate::env::without_secrets();
-    preparation::create(&ctx.paths, child, env).await
 }
 
 /// Run the child's setup and post-setup hook; `None` when setup failed.

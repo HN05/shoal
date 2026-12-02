@@ -519,12 +519,10 @@ the PR as opened, without linking it.
 ### Where Shoal reverts
 
 Elsewhere, Shoal creates a workspace on branch `revert-<number>`, from the base
-branch as `origin` has it. Setup runs as for any new workspace. Where the new
-workspace sits depends on who reverts:
-
-- A workspace process's revert makes it a child of the process's workspace.
-- A chat's revert makes it a child of the chat.
-- Your own revert from a workspace makes it a top-level workspace.
+branch as `origin` has it. Setup runs as for any new workspace. A revert from a
+chat makes it a child of the chat. Any other goes
+[where a new space goes](../design/spaces.md#where-a-new-space-goes): below
+the reverting process's space, or top-level for your own.
 
 Shoal reverts the merge in one commit, as tracked commands of that workspace.
 It first establishes which commits the merge added. The merge is one of these:
