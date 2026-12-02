@@ -7,7 +7,7 @@ use anyhow::{Result, bail, ensure};
 use super::super::{
     Manager,
     answer::Answer,
-    scope::{Caller, Scoped},
+    scope::{Caller, Scoped, confine_target},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{Body, FileMethod};
@@ -150,7 +150,12 @@ impl Scoped for FileMethod {
                     .reached_space(manager, caller, to)
                     .await?;
                 *to = SpaceSelector::id(&id);
-                narrow_files(manager, caller, space).await
+                // Only read, so a chat adds the files of the workspace it
+                // runs in.
+                if let Some(source) = narrow_files(manager, caller, space).await? {
+                    confine_target(manager, caller, source, true).await?;
+                }
+                Ok(None)
             }
             FileMethod::ReceiveFile { .. } => {
                 bail!("only the machine that keeps another space's files sends them here")

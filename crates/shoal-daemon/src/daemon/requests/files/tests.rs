@@ -140,6 +140,49 @@ async fn a_chats_agent_lists_and_deletes_its_own_chats_files() {
 }
 
 #[tokio::test]
+async fn a_chat_adds_the_files_of_the_workspace_it_runs_in() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "audit".into(), None, None, None)
+        .await
+        .unwrap();
+    let new = crate::daemon::chats::NewChat {
+        pooled: None,
+        disposable: false,
+        priority: None,
+        name: "reader".into(),
+        agent: "claude".into(),
+        mode: "chat".into(),
+        narrowing: Default::default(),
+        origin: None,
+        parent: None,
+    };
+    let within = SpaceSelector::id(&workspace.id);
+    let chat = manager
+        .spaces
+        .start_new_chat(&*manager, None, Some(&within), new)
+        .await
+        .unwrap();
+    let token = manager.spaces.chat_scope(&chat.id).await.unwrap();
+    // The chat only reads the workspace, which its scope does not reach.
+    let mut method = crate::protocol::Operation::File(FileMethod::AddFilesFrom {
+        space: within,
+        to: SpaceSelector::id(&chat.id),
+        names: Vec::new(),
+        ids: Vec::new(),
+    });
+    crate::daemon::scope::authorize(&manager, Some(&token), &mut method)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn a_caller_another_machine_vouches_for_attaches_as_the_agent_it_names() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
