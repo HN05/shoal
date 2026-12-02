@@ -1,0 +1,42 @@
+use super::*;
+
+#[test]
+fn a_chat_is_ready() {
+    assert_eq!(Presence::of(&SpaceSnapshot::chat()), Presence::Ready);
+}
+
+#[test]
+fn a_workspace_follows_its_worktree() {
+    let preparing = SpaceSnapshot::workspace(WorkspaceState::Preparing);
+    assert_eq!(Presence::of(&preparing), Presence::Preparing);
+    let removing = SpaceSnapshot::workspace(WorkspaceState::Removing);
+    assert_eq!(Presence::of(&removing), Presence::Removing);
+}
+
+#[test]
+fn a_move_outranks_what_the_worktree_does() {
+    let snapshot = SpaceSnapshot {
+        moving: Some(MovePhase::Delivering),
+        ..SpaceSnapshot::workspace(WorkspaceState::Stopping)
+    };
+    assert_eq!(
+        Presence::of(&snapshot),
+        Presence::Moving {
+            phase: MovePhase::Delivering
+        }
+    );
+}
+
+#[test]
+fn a_move_carries_a_chat() {
+    let snapshot = SpaceSnapshot {
+        moving: Some(MovePhase::Packing),
+        ..SpaceSnapshot::chat()
+    };
+    assert_eq!(
+        Presence::of(&snapshot),
+        Presence::Moving {
+            phase: MovePhase::Packing
+        }
+    );
+}

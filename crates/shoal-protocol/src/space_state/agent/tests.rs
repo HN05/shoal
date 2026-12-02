@@ -1,0 +1,121 @@
+use super::*;
+use crate::model::Asleep;
+use crate::space_state::PendingStart;
+
+fn asleep() -> Asleep {
+    Asleep {
+        reason: "memory pressure".to_owned(),
+        wakes_when: "memory frees".to_owned(),
+        keeps: Vec::new(),
+        held_by: None,
+    }
+}
+
+fn queued(kind: StartKind, state: QueueState) -> Option<PendingStart> {
+    Some(PendingStart { kind, state })
+}
+
+#[test]
+fn nothing_recorded_is_no_agent() {
+    assert_eq!(AgentStage::of(&AgentRecords::default()), AgentStage::None);
+}
+
+#[test]
+fn a_reattached_execution_runs_with_its_reported_turn() {
+    let records = AgentRecords {
+        executions: vec![ExecutionState::Unknown, ExecutionState::Running],
+        turn: Some(AgentState::Waiting),
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&records),
+        AgentStage::Running {
+            turn: Some(AgentState::Waiting)
+        }
+    );
+}
+
+#[test]
+fn an_execution_none_reattached_to_is_unknown() {
+    let records = AgentRecords {
+        executions: vec![ExecutionState::Unknown],
+        turn: Some(AgentState::Working),
+        ..AgentRecords::default()
+    };
+    assert_eq!(AgentStage::of(&records), AgentStage::Unknown);
+}
+
+#[test]
+fn a_begun_restart_outranks_the_execution_it_replaces() {
+    let records = AgentRecords {
+        executions: vec![ExecutionState::Running],
+        restarting: true,
+        ..AgentRecords::default()
+    };
+    assert_eq!(AgentStage::of(&records), AgentStage::Restarting);
+}
+
+#[test]
+fn an_asleep_agent_carries_why_and_what_wakes_it() {
+    let records = AgentRecords {
+        asleep: Some(asleep()),
+        queued: queued(StartKind::Restore, QueueState::Queued),
+        recovery: true,
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&records),
+        AgentStage::Asleep {
+            reason: "memory pressure".to_owned(),
+            wakes_when: "memory frees".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_queued_start_is_queued_then_starting() {
+    let launch = AgentRecords {
+        queued: queued(StartKind::Launch, QueueState::Queued),
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&launch),
+        AgentStage::Queued {
+            start: StartKind::Launch
+        }
+    );
+    let restore = AgentRecords {
+        queued: queued(StartKind::Restore, QueueState::Starting),
+        recovery: true,
+        ..AgentRecords::default()
+    };
+    assert_eq!(
+        AgentStage::of(&restore),
+        AgentStage::Starting {
+            start: StartKind::Restore
+        }
+    );
+}
+
+#[test]
+fn a_failed_launch_is_failed() {
+    let records = AgentRecords {
+        queued: queued(StartKind::Launch, QueueState::Failed),
+        ..AgentRecords::default()
+    };
+    assert_eq!(AgentStage::of(&records), AgentStage::Failed);
+}
+
+#[test]
+fn a_saved_agent_without_a_start_is_stopped() {
+    let recovery = AgentRecords {
+        recovery: true,
+        ..AgentRecords::default()
+    };
+    assert_eq!(AgentStage::of(&recovery), AgentStage::Stopped);
+    let last_session = AgentRecords {
+        last_session: true,
+        ..AgentRecords::default()
+    };
+    assert_eq!(AgentStage::of(&last_session), AgentStage::Stopped);
+}

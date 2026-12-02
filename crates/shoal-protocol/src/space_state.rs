@@ -1,0 +1,44 @@
+//! A space's state by region, as `docs/design/states.md` describes it, and
+//! its derivation from a snapshot of what the store records of the space.
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+mod agent;
+mod presence;
+mod retention;
+mod snapshot;
+mod work;
+
+pub use agent::{AgentStage, StartKind};
+pub use presence::Presence;
+pub use retention::Claim;
+pub use snapshot::{
+    AgentRecords, ClaimRecords, CompletedAncestor, HeldLeases, PendingStart, SpaceSnapshot,
+};
+pub use work::{Done, Work};
+
+/// A space's state: its presence, its own agent, its work and what keeps
+/// it, as the store records them. What only a live check shows, such as a
+/// worktree's files or the processes in its directory, stays outside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceState {
+    pub presence: Presence,
+    pub agent: AgentStage,
+    pub work: Work,
+    /// What keeps the space from unattended removal, in the order cleanup
+    /// checks it.
+    pub retention: Vec<Claim>,
+}
+
+impl SpaceState {
+    /// The state `snapshot` records. Reads nothing else.
+    pub fn of(snapshot: &SpaceSnapshot) -> Self {
+        let agent = AgentStage::of(&snapshot.agent);
+        Self {
+            presence: Presence::of(snapshot),
+            retention: Claim::of(snapshot, &agent),
+            agent,
+            work: Work::of(snapshot),
+        }
+    }
+}
