@@ -136,3 +136,25 @@ fn assignees_and_milestones_need_the_capability_for_the_items_kind() {
     );
     assert!(edit.validate(ItemKind::Issue).is_ok() && edit.validate(ItemKind::Pr).is_ok());
 }
+
+#[test]
+fn an_edit_rewrites_the_body_it_sets_or_links_files_into() {
+    let with_body = Edit {
+        body: Some("Fixed".into()),
+        ..Edit::default()
+    };
+    let attaching = Edit {
+        attachments: vec![crate::items::attach::Attachment {
+            path: "shot.png".into(),
+            alt: None,
+        }],
+        ..Edit::default()
+    };
+    let titled = Edit {
+        title: Some("Fix".into()),
+        ..Edit::default()
+    };
+    assert!(with_body.rewrites_body());
+    assert!(attaching.rewrites_body());
+    assert!(!titled.rewrites_body());
+}

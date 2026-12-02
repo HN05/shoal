@@ -148,7 +148,7 @@ impl Links {
     /// Shoal's own sections of the body also do; none for another action.
     async fn claim_body(&self, item: &ItemRef, action: &Action) -> Result<Option<Claim>> {
         match action {
-            Action::Edit(edit) if edit.body.is_some() => {
+            Action::Edit(edit) if edit.rewrites_body() => {
                 Ok(Some(self.claims.item_body(&item.identity()).await?))
             }
             _ => Ok(None),

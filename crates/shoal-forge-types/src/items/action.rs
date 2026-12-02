@@ -97,6 +97,12 @@ pub enum MilestoneChange {
 }
 
 impl Edit {
+    /// Whether the edit writes the item's body: anew, or to link the files
+    /// it attaches.
+    pub fn rewrites_body(&self) -> bool {
+        self.body.is_some() || !self.attachments.is_empty()
+    }
+
     /// Whether the edit changes the item's assignees.
     pub fn assigns(&self) -> bool {
         !self.add_assignees.is_empty() || !self.remove_assignees.is_empty()
