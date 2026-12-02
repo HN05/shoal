@@ -6,7 +6,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::progress::Blocker;
 
-use super::{Change, blockers::Named};
+use super::{Change, blockers::Named, dependencies};
 use crate::{
     forge::{
         ForgeRepo,
@@ -19,7 +19,7 @@ use crate::{
     state::BlockerKind,
 };
 use shoal_protocol::{
-    progress::{ProgressChange, RecordedBlocker},
+    progress::{ProgressChange, RecordedBlocker, Recording},
     space_names::SpaceSelector,
 };
 
@@ -35,12 +35,14 @@ impl Spaces {
                 blocker,
                 step,
                 reason,
-            } => Change::AddBlocker {
-                blocker: self
-                    .recorded_blocker(daemon, space, blocker, reason)
-                    .await?,
-                step,
-            },
+                issue,
+            } => {
+                let mut blocker = (self.recorded_blocker(daemon, space, blocker, reason)).await?;
+                blocker.recorded = self
+                    .recording(daemon, space, blocker.kind, issue.as_ref())
+                    .await?;
+                Change::AddBlocker { blocker, step }
+            }
             ProgressChange::RemoveBlocker { blocker, step } => Change::RemoveBlocker {
                 named: self.named_blocker(daemon, space, blocker).await,
                 step,
@@ -78,6 +80,26 @@ impl Spaces {
             lookup_failed: None,
             recorded: None,
         })
+    }
+
+    /// Where a new blocker of `kind` of `space` is recorded, on the
+    /// assigned issue `chosen` names.
+    async fn recording(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        kind: BlockerKind,
+        chosen: Option<&ItemInput>,
+    ) -> Result<Option<Recording>> {
+        if !matches!(kind, BlockerKind::Issue | BlockerKind::Pr) {
+            return Ok(None);
+        }
+        let settings = daemon.settings().acting_settings(space).await?;
+        let assigned: Vec<ItemRef> = (daemon.links().issue_registrations(&space.id).await?)
+            .into_iter()
+            .map(|registration| registration.url)
+            .collect();
+        dependencies::recording(kind, settings.issue.record_blockers, &assigned, chosen)
     }
 
     /// Matches by what `blocker` says, and by what that looks up to while it

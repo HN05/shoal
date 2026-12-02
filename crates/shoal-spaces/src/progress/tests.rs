@@ -304,6 +304,7 @@ async fn blockers_name_spaces_and_forge_items_and_are_journaled() {
         blocker,
         step,
         reason: "Needs it".into(),
+        issue: None,
     };
     let pr = "https://github.com/team/app/pull/8";
     let run = "https://github.com/team/app/actions/runs/9";
@@ -384,6 +385,7 @@ async fn completion_removes_the_spaces_blockers() {
         blocker: Blocker::Pr("https://github.com/team/app/pull/8".parse().unwrap()),
         step: None,
         reason: "Needs it".into(),
+        issue: None,
     };
     manager
         .spaces
@@ -439,6 +441,7 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
         blocker: pr(number),
         step,
         reason: "Needs it".into(),
+        issue: None,
     };
     let notified = || async {
         (manager
@@ -507,6 +510,7 @@ async fn blocking_items_name_the_issues_and_prs_spaces_wait_for() {
             blocker,
             step: None,
             reason: "Needs it".into(),
+            issue: None,
         };
         (manager.spaces.set_progress(&*manager, &selector, add))
             .await

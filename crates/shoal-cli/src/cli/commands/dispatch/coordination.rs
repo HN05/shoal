@@ -33,6 +33,7 @@ pub(in crate::cli::commands) async fn run(
             let blocker = progress::BlockerFlags {
                 add: args.add_blocker,
                 reason: args.reason,
+                issue: args.issue,
                 remove: args.remove_blocker,
                 step: args.step,
             };

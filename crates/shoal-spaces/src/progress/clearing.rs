@@ -25,10 +25,10 @@ pub struct Cleared {
     pub cleared: Vec<BlockerEvent>,
 }
 
-struct Blocked {
-    space: SpaceId,
+pub(super) struct Blocked {
+    pub space: SpaceId,
     repository: Option<RepositoryId>,
-    plan: Plan,
+    pub plan: Plan,
 }
 
 impl Spaces {
@@ -133,7 +133,7 @@ impl Spaces {
     }
 }
 
-fn blocked_plans(db: &Connection) -> Result<Vec<Blocked>> {
+pub(super) fn blocked_plans(db: &Connection) -> Result<Vec<Blocked>> {
     let rows = db
         .prepare(
             "SELECT p.space_id,s.repository_id FROM space_progress p

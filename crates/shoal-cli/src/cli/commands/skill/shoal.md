@@ -343,6 +343,11 @@ cleared. A blocker clears when its issue closes, its PR merges or closes, its
 space is done or removed, or its CI run passes. A CI run also clears when a
 later run of its workflow passes on the default branch.
 
+An issue or PR blocker of a space with an assigned issue also shows on the
+forge, as a "blocked by" dependency of that issue; with several assigned
+issues, `--issue N` names the one it holds back. Removing the blocker removes
+the dependency Shoal wrote.
+
 A coordinator removes a blocker of a space below with `--space`.
 `shoal resume` restores a blocked agent at once. `shoal done` removes the
 blockers.

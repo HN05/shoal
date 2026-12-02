@@ -36,6 +36,9 @@ shoal_states::states! {
         Announcement => "announcement",
         /// Changing an issue's assignees on its forge, by the issue's URL.
         IssueAssignees => "issue_assignees",
+        /// Changing the dependencies that record blockers on an issue's
+        /// forge, with what Shoal records of them, by the issue's URL.
+        IssueDependencies => "issue_dependencies",
         /// Reopening a removed space's record here against moving it to
         /// another machine, by space ID.
         RemovalRecord => "removal_record",

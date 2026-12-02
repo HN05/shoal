@@ -10,6 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use super::notifications::AlertKind;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::Space;
 use crate::time::UnixTime;
 use shoal_protocol::progress;
@@ -21,6 +22,7 @@ use shoal_protocol::{
 
 pub mod blockers;
 mod clearing;
+pub mod dependencies;
 mod naming;
 pub mod publish;
 mod rows;
@@ -161,12 +163,37 @@ fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
-/// Runs in the caller's transaction and journals the change. `None` when it
-/// changes nothing.
-fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<Option<Progress>> {
+/// Runs in the caller's transaction and journals the change. Returns
+/// whether it changed anything, with the forge work its blockers'
+/// dependencies take.
+fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<(bool, FollowUps)> {
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let (after, events) = before.clone().applied(change)?;
-    write(tx, id, &before, after, &events, now)
+    let (after, follow_ups) = settle(tx, id, &before, after)?;
+    Ok((
+        write(tx, id, &before, after, &events, now)?.is_some(),
+        follow_ups,
+    ))
+}
+
+/// Runs in the caller's transaction, before the plan `after` replaces
+/// `before`: settles which blocker owns each dependency Shoal wrote,
+/// queues the removal of those no blocker ties, and returns the forge work
+/// that follows.
+fn settle(tx: &Write<'_>, id: &SpaceId, before: &Plan, after: Plan) -> Result<(Plan, FollowUps)> {
+    let queued = dependencies::queued_removals(tx)?;
+    let (after, settled) = after.settled(before, &queued);
+    dependencies::forget_removals(tx, &settled.kept)?;
+    let removals = dependencies::untied_elsewhere(tx, id, settled.removals)?;
+    dependencies::queue_removals(tx, &removals)?;
+    let mut follow_ups = FollowUps::default();
+    if settled.writes {
+        follow_ups = follow_ups.then(FollowUp::WriteDependencies(id.clone()));
+    }
+    if !removals.is_empty() {
+        follow_ups = follow_ups.then(FollowUp::RemoveDependencies);
+    }
+    Ok((after, follow_ups))
 }
 
 /// Runs in the caller's transaction and journals the change with the
@@ -202,8 +229,10 @@ pub fn record_status(
     let Some(status) = status else {
         return Ok(false);
     };
-    let change = Change::Plan(ProgressChange::Status(Some(status.to_owned())));
-    Ok(save(tx, id, change, now)?.is_some())
+    // A status line leaves the blockers, and so their dependencies, alone.
+    let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
+    let after = (before.clone()).changed(ProgressChange::Status(Some(status.to_owned())));
+    Ok(write(tx, id, &before, after, &[], now)?.is_some())
 }
 
 fn blocked(progress: Option<&Progress>) -> bool {
@@ -211,16 +240,19 @@ fn blocked(progress: Option<&Progress>) -> bool {
 }
 
 /// Runs in the caller's transaction, as completion does, and journals each
-/// removal. Returns whether any blocker went.
-pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<bool> {
+/// removal. Returns whether any blocker went, with the forge work its
+/// dependencies take.
+pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<(bool, FollowUps)> {
     let Some((before, _)) = stored(tx, id)? else {
-        return Ok(false);
+        return Ok((false, FollowUps::default()));
     };
     let (after, removed) = before.clone().unblocked();
     let events: Vec<_> = (removed.iter())
         .map(|stored| (EventKind::BlockerRemoved, before.event(stored, None)))
         .collect();
-    Ok(write(tx, id, &before, after, &events, now)?.is_some())
+    let (after, follow_ups) = settle(tx, id, &before, after)?;
+    let changed = write(tx, id, &before, after, &events, now)?.is_some();
+    Ok((changed, follow_ups))
 }
 
 fn validate(change: &ProgressChange) -> Result<()> {
@@ -271,19 +303,20 @@ impl Spaces {
         let id = space.id.to_owned();
         let now = UnixTime::now();
         let query = id.clone();
-        let (was_blocked, changed, progress) = (self.store)
+        let (was_blocked, changed, follow_ups) = (self.store)
             .write(move |db| {
                 let was_blocked = blocked(current(db, &query)?.as_ref());
-                Ok((
-                    was_blocked,
-                    save(db, &query, change, now)?.is_some(),
-                    current(db, &query)?,
-                ))
+                let (changed, follow_ups) = save(db, &query, change, now)?;
+                Ok((was_blocked, changed, follow_ups))
             })
             .await?;
         if changed {
             self.publications.request(&id);
         }
+        // The answer shows where a new blocker's dependency ended up.
+        self.follow_up(daemon, follow_ups).await?;
+        let query = id.clone();
+        let progress = self.store.read(move |db| current(db, &query)).await?;
         if let Some(progress) = progress.as_ref().filter(|_| !was_blocked) {
             self.notify_blocked(daemon, &space, progress).await;
         }

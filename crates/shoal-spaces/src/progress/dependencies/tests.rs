@@ -1,0 +1,223 @@
+use std::collections::{BTreeSet, HashMap};
+
+use shoal_forge_types::items::{
+    dependency::{Recorded, Unrecordable},
+    link::LinkKind,
+    reference::{ItemInput, ItemRef},
+};
+use shoal_protocol::progress::{
+    DependencyState, PlanStep, ProgressChange, RecordedBlocker, Recording, ShoalOnly, StepState,
+};
+
+use super::*;
+use crate::progress::blockers::Named;
+
+const ISSUES: &str = "https://forge.example/team/app/issues";
+
+fn assigned(number: u64) -> ItemRef {
+    format!("{ISSUES}/{number}").parse().unwrap()
+}
+
+fn written_on(number: u64, state: DependencyState) -> Option<Recording> {
+    Some(Recording::Dependency {
+        issue: assigned(number),
+        state,
+    })
+}
+
+fn blocker(number: u64, recorded: Option<Recording>) -> RecordedBlocker {
+    let url = format!("{ISSUES}/{number}");
+    RecordedBlocker {
+        kind: BlockerKind::Issue,
+        target: url.clone(),
+        name: url,
+        reason: "Needs the fix".into(),
+        lookup_failed: None,
+        recorded,
+    }
+}
+
+fn pair(issue: u64, blocker: u64) -> Pair {
+    Pair {
+        issue: format!("{ISSUES}/{issue}"),
+        blocker: format!("{ISSUES}/{blocker}"),
+    }
+}
+
+/// A plan with two steps, `blockers` on the space or the step numbered
+/// from 1.
+fn plan(blockers: Vec<(RecordedBlocker, Option<usize>)>) -> Plan {
+    let step = |name: &str| PlanStep {
+        name: name.into(),
+        state: StepState::Pending,
+        key: None,
+    };
+    let mut plan = Plan::default().changed(ProgressChange::Steps(vec![step("a"), step("b")]));
+    for (blocker, step) in blockers {
+        plan = plan.with_blocker(blocker, step).unwrap().0;
+    }
+    plan
+}
+
+fn states(plan: &Plan) -> Vec<Option<Recording>> {
+    (plan.blockers.iter())
+        .map(|stored| stored.blocker.recorded.clone())
+        .collect()
+}
+
+#[test]
+fn an_issue_or_pr_blocker_goes_on_the_one_assigned_issue() {
+    let writing = written_on(42, DependencyState::Writing);
+    for kind in [BlockerKind::Issue, BlockerKind::Pr] {
+        assert_eq!(
+            recording(kind, true, &[assigned(42)], None).unwrap(),
+            writing
+        );
+    }
+    for kind in [BlockerKind::Space, BlockerKind::CiRun] {
+        assert_eq!(recording(kind, true, &[assigned(42)], None).unwrap(), None);
+    }
+}
+
+#[test]
+fn a_blocker_stays_in_shoal_without_the_setting_or_an_assigned_issue() {
+    let shoal_only = |reason| Some(Recording::ShoalOnly { reason });
+    assert_eq!(
+        recording(BlockerKind::Issue, false, &[assigned(42)], None).unwrap(),
+        shoal_only(ShoalOnly::Setting)
+    );
+    assert_eq!(
+        recording(BlockerKind::Pr, true, &[], None).unwrap(),
+        shoal_only(ShoalOnly::Unassigned)
+    );
+}
+
+#[test]
+fn several_assigned_issues_need_the_one_the_blocker_holds_back() {
+    let issues = [assigned(42), assigned(43)];
+    let refused = recording(BlockerKind::Issue, true, &issues, None).unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(
+        refused.contains("--issue") && refused.contains("#42, #43"),
+        "{refused}"
+    );
+    let chosen = |input: ItemInput| recording(BlockerKind::Issue, true, &issues, Some(&input));
+    let writing = written_on(43, DependencyState::Writing);
+    assert_eq!(chosen(ItemInput::Number(43)).unwrap(), writing);
+    assert_eq!(chosen(ItemInput::Url(assigned(43))).unwrap(), writing);
+    let other = format!("{:#}", chosen(ItemInput::Number(7)).unwrap_err());
+    assert!(other.contains("--issue 7"), "{other}");
+}
+
+#[test]
+fn a_new_blocker_waits_for_its_dependency() {
+    let before = plan(Vec::new());
+    let after = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Writing)),
+        None,
+    )]);
+    let (_, settled) = after.clone().settled(&before, &BTreeSet::new());
+    assert!(settled.writes);
+    assert!(settled.removals.is_empty());
+    // One that waited already is the blocker check's to write.
+    let (_, settled) = after.clone().settled(&after, &BTreeSet::new());
+    assert!(!settled.writes);
+}
+
+#[test]
+fn removing_the_blocker_of_a_dependency_shoal_wrote_removes_it() {
+    let before = plan(vec![
+        (blocker(12, written_on(42, DependencyState::Written)), None),
+        (blocker(13, written_on(42, DependencyState::Existing)), None),
+    ]);
+    let named = |number: u64| Named {
+        kind: BlockerKind::Issue,
+        names: vec![format!("{ISSUES}/{number}")],
+    };
+    let (after, _) = before.clone().without_blocker(&named(12), None).unwrap();
+    let (_, settled) = after.settled(&before, &BTreeSet::new());
+    assert_eq!(settled.removals, BTreeSet::from([pair(42, 12)]));
+    // Shoal leaves one it did not write.
+    let (after, _) = before.clone().without_blocker(&named(13), None).unwrap();
+    let (_, settled) = after.settled(&before, &BTreeSet::new());
+    assert!(settled.removals.is_empty(), "{settled:?}");
+    // Every blocker goes once the work is done.
+    let (after, _) = before.clone().unblocked();
+    let (_, settled) = after.settled(&before, &BTreeSet::new());
+    assert_eq!(settled.removals, BTreeSet::from([pair(42, 12)]));
+}
+
+#[test]
+fn a_step_the_plan_drops_hands_its_dependency_to_a_blocker_that_ties_it() {
+    let before = plan(vec![
+        (
+            blocker(12, written_on(42, DependencyState::Written)),
+            Some(1),
+        ),
+        (
+            blocker(12, written_on(42, DependencyState::Existing)),
+            Some(2),
+        ),
+    ]);
+    let after = before.clone().changed(ProgressChange::Steps(vec![PlanStep {
+        name: "b".into(),
+        state: StepState::Pending,
+        key: None,
+    }]));
+    let (after, settled) = after.settled(&before, &BTreeSet::new());
+    assert!(settled.removals.is_empty(), "{settled:?}");
+    assert_eq!(states(&after), [written_on(42, DependencyState::Written)]);
+}
+
+#[test]
+fn a_blocker_added_again_keeps_the_dependency_queued_for_removal() {
+    let before = plan(Vec::new());
+    let after = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Writing)),
+        None,
+    )]);
+    let queued = BTreeSet::from([pair(42, 12)]);
+    let (after, settled) = after.settled(&before, &queued);
+    assert_eq!(settled.kept, queued);
+    assert!(
+        settled.removals.is_empty() && !settled.writes,
+        "{settled:?}"
+    );
+    assert_eq!(states(&after), [written_on(42, DependencyState::Written)]);
+}
+
+#[test]
+fn what_the_forge_said_settles_the_blockers_that_wait() {
+    let writing = || written_on(42, DependencyState::Writing);
+    let waiting = plan(vec![
+        (blocker(12, writing()), None),
+        (blocker(12, writing()), Some(1)),
+        (blocker(13, writing()), None),
+        (blocker(14, writing()), None),
+    ]);
+    let outcomes = HashMap::from([
+        (pair(42, 12), Ok(Recorded::Added)),
+        (pair(42, 13), Ok(Recorded::Existing)),
+        (pair(42, 14), Err(Unrecordable::Kind(LinkKind::Pr))),
+    ]);
+    let (after, orphans) = waiting.written(&outcomes);
+    assert!(orphans.is_empty(), "{orphans:?}");
+    assert_eq!(
+        states(&after),
+        [
+            written_on(42, DependencyState::Written),
+            written_on(42, DependencyState::Existing),
+            written_on(42, DependencyState::Existing),
+            Some(Recording::ShoalOnly {
+                reason: ShoalOnly::Refused(Unrecordable::Kind(LinkKind::Pr))
+            }),
+        ]
+    );
+}
+
+#[test]
+fn a_dependency_written_for_a_blocker_that_went_is_left_to_remove() {
+    let outcomes = HashMap::from([(pair(42, 12), Ok(Recorded::Added))]);
+    let (_, orphans) = plan(Vec::new()).written(&outcomes);
+    assert_eq!(orphans, BTreeSet::from([pair(42, 12)]));
+}

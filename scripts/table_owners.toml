@@ -153,6 +153,7 @@ shoal-runner = [
     "trigger_states",
 ]
 shoal-spaces = [
+    "blocker_dependency_removals",
     "changed_on_both_sides",
     "chat_marks",
     "checkpoint_numbers",

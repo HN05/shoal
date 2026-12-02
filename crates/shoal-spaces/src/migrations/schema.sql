@@ -131,4 +131,10 @@ CREATE TABLE "space_blockers" (
     PRIMARY KEY(space_id, position)
 );
 
+CREATE TABLE blocker_dependency_removals (
+    issue TEXT NOT NULL,
+    blocker TEXT NOT NULL,
+    PRIMARY KEY(issue, blocker)
+);
+
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);

@@ -286,8 +286,8 @@ fn apply_completion(
     now: UnixTime,
 ) -> Result<Recorded> {
     let (replaced, recorded) = record_completion(tx, id, completion)?;
-    let progressed = progress::record_status(tx, id, completion.summary.as_deref(), now)?
-        | progress::remove_blockers(tx, id, now)?;
+    let summarized = progress::record_status(tx, id, completion.summary.as_deref(), now)?;
+    let (unblocked, dependencies) = progress::remove_blockers(tx, id, now)?;
     let (closed, delivered) =
         threads::close(tx, records.coordination(), id, CloseCause::Completion)?;
     // Finished work leaves its failed turn alone, and has nothing left for
@@ -295,9 +295,10 @@ fn apply_completion(
     records.wakes().cancel_wake(tx, id)?;
     Ok(Recorded {
         replaced,
-        progressed,
+        progressed: summarized | unblocked,
         closed,
-        follow_ups: FollowUps::call(FollowUp::Announce(delivered)).and(recorded),
+        follow_ups: (FollowUps::call(FollowUp::Announce(delivered)).and(recorded))
+            .and(dependencies),
     })
 }
 

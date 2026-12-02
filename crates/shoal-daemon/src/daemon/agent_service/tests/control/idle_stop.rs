@@ -430,6 +430,7 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
         blocker: blocker.clone(),
         step: None,
         reason: "Needs the API".into(),
+        issue: None,
     };
     manager
         .spaces
@@ -652,6 +653,7 @@ async fn a_blocked_chats_idle_agent_stops_until_its_space_clears() {
         blocker,
         step: None,
         reason: "Needs the API".into(),
+        issue: None,
     };
     (manager
         .spaces

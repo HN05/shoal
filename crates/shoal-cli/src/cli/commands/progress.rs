@@ -15,6 +15,7 @@ use crate::{
     client::progress,
 };
 use shoal_protocol::{
+    forge::items::reference::ItemInput,
     progress::{PlanStep, Progress, ProgressChange, RecordedBlocker, StepState},
     space_names::SpaceSelector,
 };
@@ -22,6 +23,8 @@ use shoal_protocol::{
 pub(super) struct BlockerFlags {
     pub add: Option<String>,
     pub reason: Option<String>,
+    /// The assigned issue the added blocker holds back.
+    pub issue: Option<ItemInput>,
     pub remove: Option<String>,
     /// The step it blocks, numbered from 1; the space without one.
     pub step: Option<usize>,
@@ -78,6 +81,7 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<ProgressChange>> {
     let BlockerFlags {
         add,
         reason,
+        issue,
         remove,
         step,
     } = flags;
@@ -89,6 +93,7 @@ fn blocker_change(flags: BlockerFlags) -> Result<Option<ProgressChange>> {
                 blocker: add.parse()?,
                 step,
                 reason,
+                issue,
             })
         }
         (None, Some(remove)) => Some(ProgressChange::RemoveBlocker {

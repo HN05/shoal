@@ -97,6 +97,7 @@ async fn scoped_callers_set_only_their_own_progress_read_below_and_unblock_below
             blocker: blocker.clone(),
             step: None,
             reason: "Needs it".into(),
+            issue: None,
         },
     };
     assert!(allowed(&mut unblock(&child)).await);

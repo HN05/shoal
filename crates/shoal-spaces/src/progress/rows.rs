@@ -7,8 +7,11 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
+use std::collections::BTreeSet;
+
 use super::Plan;
 use super::blockers::{StepRef, Stored};
+use super::dependencies::Pair;
 use crate::{state::BlockerKind, time::UnixTime};
 use shoal_protocol::progress::{RecordedBlocker, Recording};
 use shoal_store::records::Json;
@@ -124,6 +127,24 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) ->
         inserting.execute(params![id, position, key, step_name, record])?;
     }
     Ok(())
+}
+
+/// The dependencies that blockers of spaces other than `id` tie.
+pub(super) fn dependencies_elsewhere(db: &Connection, id: &SpaceId) -> Result<BTreeSet<Pair>> {
+    let records = db
+        .prepare_cached("SELECT record FROM space_blockers WHERE space_id<>?1")?
+        .query_map([id], |row| row.get::<_, Json<BlockerRecord>>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((records.into_iter())
+        .map(Json::into_inner)
+        .filter_map(|record| match record.recorded? {
+            Recording::Dependency { issue, .. } => Some(Pair {
+                issue: issue.url().to_owned(),
+                blocker: record.target,
+            }),
+            Recording::ShoalOnly { .. } => None,
+        })
+        .collect())
 }
 
 fn blocker(row: &Row<'_>) -> rusqlite::Result<Stored> {

@@ -293,12 +293,16 @@ pub enum ProgressChange {
         removed: bool,
     },
     /// Record that `blocker` blocks the space, or its step numbered `step`
-    /// from 1 as `shoal progress` shows the steps, for `reason`.
+    /// from 1 as `shoal progress` shows the steps, for `reason`. `issue`
+    /// names the assigned issue an issue or PR blocker holds back, which a
+    /// space with several needs.
     AddBlocker {
         blocker: Blocker,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         step: Option<usize>,
         reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        issue: Option<ItemInput>,
     },
     /// Remove `blocker` from the space, or from its step numbered `step`.
     RemoveBlocker {

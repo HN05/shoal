@@ -1,0 +1,173 @@
+//! The forge's side of the blockers' dependencies: writing those that
+//! blockers wait for, and removing those queued. Shoal writes as the agent
+//! account, as it adds assignees.
+use std::collections::{BTreeSet, HashMap};
+
+use anyhow::Result;
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_forge::items::dependency::DependencyRequests;
+use shoal_forge_types::items::{dependency::Dependency, reference::ItemRef};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::progress::DependencyState;
+use shoal_store::Write;
+
+use super::{Outcome, Pair, removals};
+use crate::Spaces;
+use crate::progress::{clearing::blocked_plans, rows, stored, write};
+use crate::time::UnixTime;
+
+impl Spaces {
+    /// Write the dependencies blockers wait for, and remove those queued,
+    /// which a failed forge request or a crash left; the blocker check
+    /// runs it.
+    pub async fn sync_dependencies(&self) -> Result<()> {
+        let blocked = self.store.read(blocked_plans).await?;
+        let waiting = (blocked.into_iter()).filter(|blocked| {
+            (blocked.plan.dependencies()).any(|(_, state)| state == DependencyState::Writing)
+        });
+        let mut failure = None;
+        for blocked in waiting {
+            if let Err(error) = self.write_dependencies(&blocked.space).await {
+                failure.get_or_insert(error);
+            }
+        }
+        let removed = self.remove_dependencies().await;
+        failure.map_or(removed, Err)
+    }
+
+    /// Write each dependency that a blocker of the space `id` waits for,
+    /// and record what the forge said. A dependency the forge failed to
+    /// answer for keeps waiting, for the next blocker check.
+    pub(crate) async fn write_dependencies(&self, id: &SpaceId) -> Result<()> {
+        let waiting = self.waiting_dependencies(id).await?;
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        // A write that raced another would take the other's for one that
+        // existed already, and leave what it wrote to no blocker.
+        let issues: BTreeSet<&str> = waiting.iter().map(|pair| pair.issue.as_str()).collect();
+        let _claim = (self.claims)
+            .take(Wanted::exclusive(ClaimKind::IssueDependencies, issues))
+            .await?;
+        let waiting = self.waiting_dependencies(id).await?;
+        let mut outcomes = HashMap::new();
+        let mut failure = None;
+        for pair in waiting {
+            match self.write_dependency(&pair).await {
+                Ok(outcome) => {
+                    outcomes.insert(pair, outcome);
+                }
+                Err(error) => {
+                    let error = error.context(format!("record {} on {}", pair.blocker, pair.issue));
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        if !outcomes.is_empty() {
+            let (id, now) = (id.clone(), UnixTime::now());
+            let changed = (self.store)
+                .write(move |tx| {
+                    record_written(tx, &id, &outcomes, now).map(|changed| (id, changed))
+                })
+                .await?;
+            if let (id, true) = changed {
+                self.publications.request(&id);
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
+    /// The dependencies blockers of the space `id` wait for.
+    async fn waiting_dependencies(&self, id: &SpaceId) -> Result<BTreeSet<Pair>> {
+        let query = id.clone();
+        let plan = self.store.read(move |db| stored(db, &query)).await?;
+        Ok((plan.into_iter())
+            .flat_map(|(plan, _)| plan.dependencies().collect::<Vec<_>>())
+            .filter(|(_, state)| *state == DependencyState::Writing)
+            .map(|(pair, _)| pair)
+            .collect())
+    }
+
+    async fn write_dependency(&self, pair: &Pair) -> Result<Outcome> {
+        let issue: ItemRef = pair.issue.parse()?;
+        let blocker: ItemRef = pair.blocker.parse()?;
+        let forge = self.forges.item_forge(&issue).await?;
+        let account = self.forges.agent_account();
+        (forge.add_issue_dependency(&account, issue.issue()?, &blocker)).await
+    }
+
+    /// Remove each queued dependency from the forge, and forget those it
+    /// removed. One that fails stays queued for the next blocker check.
+    pub(crate) async fn remove_dependencies(&self) -> Result<()> {
+        let queued = self.store.read(removals::queued).await?;
+        let mut failure = None;
+        for pair in queued {
+            match self.remove_dependency(&pair).await {
+                Ok(()) => {
+                    let removed = BTreeSet::from([pair]);
+                    (self.store)
+                        .write(move |tx| removals::forget(tx, &removed))
+                        .await?;
+                }
+                Err(error) => {
+                    let error =
+                        error.context(format!("remove {} from {}", pair.blocker, pair.issue));
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
+    /// Remove the dependency `pair` names, wherever the forge lists it; one
+    /// it no longer lists needs nothing.
+    async fn remove_dependency(&self, pair: &Pair) -> Result<()> {
+        let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [&pair.issue]);
+        let _claim = self.claims.take(wanted).await?;
+        let issue: ItemRef = pair.issue.parse()?;
+        let blocker: ItemRef = pair.blocker.parse()?;
+        let forge = self.forges.item_forge(&issue).await?;
+        let account = self.forges.agent_account();
+        let number = issue.issue()?;
+        let listed = forge.issue_dependencies(&account, number).await?;
+        for dependency in listed.iter().filter(|listed| blocks(listed, &blocker)) {
+            (forge.remove_issue_dependency(&account, number, dependency)).await?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether the forge's `dependency` records `blocker`; forges match
+/// repository paths in any letter case.
+fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
+    dependency.blocker.url().eq_ignore_ascii_case(blocker.url())
+}
+
+/// Record `outcomes` on the blockers of the space `id` that wait for them,
+/// and queue the removal of each dependency Shoal wrote that no blocker
+/// ties any longer. Returns whether the plan changed.
+fn record_written(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    outcomes: &HashMap<Pair, Outcome>,
+    now: UnixTime,
+) -> Result<bool> {
+    let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
+    let (after, orphans) = before.clone().written(outcomes);
+    let orphans = untied_elsewhere(tx, id, orphans)?;
+    removals::queue(tx, &orphans)?;
+    Ok(write(tx, id, &before, after, &[], now)?.is_some())
+}
+
+/// `pairs` but those a blocker of another space than `id` ties.
+pub fn untied_elsewhere(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    pairs: BTreeSet<Pair>,
+) -> Result<BTreeSet<Pair>> {
+    if pairs.is_empty() {
+        return Ok(pairs);
+    }
+    let elsewhere = rows::dependencies_elsewhere(tx, id)?;
+    Ok(&pairs - &elsewhere)
+}

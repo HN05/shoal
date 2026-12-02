@@ -176,6 +176,7 @@ async fn block(
         blocker,
         step: None,
         reason: "Needs it".into(),
+        issue: None,
     };
     let selector = SpaceSelector::id(&space.id);
     manager

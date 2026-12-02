@@ -316,6 +316,7 @@ async fn a_blocked_child_tells_its_coordinator_rather_than_the_user() {
         ),
         step: None,
         reason: "Needs the API".into(),
+        issue: None,
     };
     manager
         .spaces

@@ -9,6 +9,7 @@ shoal progress --space 4                                           # Another wor
 shoal progress --steps < plan.md                                   # Replace the steps (empty input clears them)
 shoal progress --add-blocker 1468 --reason "CI runner is down"     # Record what blocks the space
 shoal progress --add-blocker <id> --step 3 --reason "Needs the API" # Record what blocks step 3
+shoal progress --add-blocker 12 --issue 42 --reason "Needs the API" # Hold back assigned issue #42
 shoal progress --remove-blocker 1468 [--step 3]                    # Remove one
 ```
 
@@ -68,6 +69,27 @@ name when it has none. The blocker goes when the plan drops the step.
 A space is blocked while it has a blocker of its own, or while every step that
 is not done has one.
 
+### Blockers on the forge
+
+An issue or PR blocker of a space with an assigned issue also shows on the
+forge, as a "blocked by" dependency of that issue. Shoal writes it as the
+agent account, without approval, as it adds assignees. A space with several
+assigned issues names the one the blocker holds back with `--issue`, and
+`--add-blocker` without it is refused with the choices.
+
+- Removing a blocker in Shoal removes the dependency Shoal wrote for it:
+  `--remove-blocker`, `shoal done`, and a step the plan drops. A dependency
+  that existed before the blocker stays on the forge.
+- A dependency added by hand on the forge never becomes a blocker.
+- A space or CI run blocker, and every blocker of a space without an assigned
+  issue, stays in Shoal only.
+- A blocker the forge cannot record, such as a PR on GitHub, stays in Shoal
+  only with the forge's reason.
+- A write or removal the forge fails is tried again with each check.
+
+[`[issue] record_blockers = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)
+keeps every blocker in Shoal only.
+
 `shoal log` shows each added and removed blocker as a `blocker_added` or
 `blocker_removed` event. When a space becomes blocked, Shoal sends its
 coordinator a `space_blocked` alert. The alert names the
@@ -122,9 +144,10 @@ turn with the prompt that delivers them, as a workspace agent's wrapper does.
 ## Show progress
 
 `shoal progress` and `shoal status` list the status line, the numbered steps
-with the current one marked, and each blocker with its cause and reason. The
-space's blockers follow the status line, and a step's blockers follow the step.
-`status` shows them in a `Progress` section.
+with the current one marked, and each blocker with its cause and reason. An
+issue or PR blocker also says where it is recorded: a dependency of `#N`, or
+Shoal only with the reason. The space's blockers follow the status line, and a
+step's blockers follow the step. `status` shows them in a `Progress` section.
 
 `shoal list` shows how many steps are done and the current step, such as
 `3/5 Fix the timeout`. The status line follows, in place of the issue title,
@@ -141,7 +164,14 @@ which a space without progress lacks:
 
 Each blocker has its `kind` (`space`, `issue`, `pr` or `ci_run`), its
 `target` (the space's ID or the item's URL), `name` and `reason`. After a
-failed lookup it also has `lookup_failed`.
+failed lookup it also has `lookup_failed`. An issue or PR blocker has
+`recorded`, which is one of these:
+
+- `dependency`, with the assigned `issue`'s URL and its `state`: `writing`
+  until the forge answers, `written` once Shoal wrote it, or `existing` when
+  it was there already.
+- `shoal_only`, with its `reason`: `setting`, `unassigned`, or `refused` with
+  the forge's reason.
 
 Each change is a `progress_changed` [event](log.md#space-events), which
 `shoal log --all` shows. Setting the same value again is no change. Progress

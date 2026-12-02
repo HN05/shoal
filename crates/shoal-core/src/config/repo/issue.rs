@@ -1,4 +1,4 @@
-//! The `[issue]` section: required labels, assignment and areas.
+//! The `[issue]` section: required labels, assignment, areas and blockers.
 use crate::config::options::Options;
 use shoal_states::states;
 
@@ -13,6 +13,8 @@ pub struct IssueConfig {
     #[option(default = IssueAssign::default())]
     pub assign: Option<IssueAssign>,
     pub(crate) area_prefix: Option<String>,
+    #[option(default = true)]
+    pub record_blockers: Option<bool>,
 }
 
 states!(

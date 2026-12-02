@@ -110,6 +110,36 @@ its name when the tool gives none. The blocker goes when the step goes.
 A space is blocked while it has a blocker of its own, or while every open step
 has one.
 
+### Blockers on the forge
+
+People who follow work on the forge see why an issue stalls. So an issue or PR
+blocker of a space with an assigned issue also shows there, as a "blocked by"
+dependency of that issue, as
+[Blockers on the forge](../reference/progress.md#blockers-on-the-forge) says.
+Space and CI run blockers have no forge item to depend on, and a space without
+an assigned issue has no issue to hold back.
+
+A blocker holds back one assigned issue. Most spaces have one, so the
+dependency goes there without asking. Where a space has several, Shoal cannot
+tell which the blocker concerns, so the agent names it. A step carries no
+issue of its own: its blocker names one the same way.
+
+Each blocker records where it is recorded: the dependency's issue and whether
+Shoal wrote it, or why it stays in Shoal only. Shoal removes only what it
+wrote, since a dependency that existed before the blocker belongs to whoever
+made it. When several blockers tie the same dependency, one owns it, and the
+ownership passes to another when its blocker goes, so a dependency stays while
+any blocker needs it.
+
+A dependency added by hand never becomes a blocker, since Shoal cannot tell what its agent should wait
+for; the agent hears of it and adds the blocker itself.
+
+The forge's answer arrives after the blocker is recorded. So a new blocker
+records its dependency as being written, and the write follows the commit. A
+removal is queued in the transaction that removes its blocker, and the forge
+request follows. The blocker check retries both, so a crash or a failed
+request between the two steps leaves nothing behind.
+
 ### When a blocker clears
 
 One resolver serves [queued launches](queue.md) and spaces. Each poll looks
