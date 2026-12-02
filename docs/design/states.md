@@ -44,8 +44,10 @@ own counts the agent of the nearest space above it here that has one.
 
 Live checks stay outside the state: a dirty or unpushed worktree, processes
 using its directory, a missing directory, idle settings, whether a completed
-ancestor's completion stands at its HEAD, and what the hub counts in memory,
-such as threads that wait on other machines. Cleanup runs them after the
+ancestor's completion stands at its HEAD, whether a saved agent's restore
+waits only for an update, and threads that wait on other machines. The agent
+queue tells such a restore from its recovery record and the restores it
+holds in memory, and the hub counts other machines' threads in memory. Cleanup runs them after the
 state's claims.
 
 The machine that runs a space derives its state. The hub's directory carries
