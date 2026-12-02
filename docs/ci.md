@@ -23,6 +23,9 @@ three jobs:
 [space states](design/states.md#the-spec) describes, on the Docker runner,
 whose image carries Bun and Quint. A PR checks the specs of the packages it
 can affect, in parallel; pushes to `main` and dispatches check every spec.
+The `spec (fresh traces)` job, also not required, replays traces of new
+random seeds on pushes to `main`, as [replay](design/states.md#replay)
+describes.
 
 The `rust` job also runs `scripts/check_stored_json.py`, whatever the change
 affects. It refuses the SQL that [stored JSON](design/daemon.md#stored-json)

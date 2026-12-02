@@ -368,7 +368,8 @@ A change that moves a region of a space's state, which
 guard, changes the spec that models it in the same commit.
 [`docs/design/states.md`](docs/design/states.md#the-spec) says where specs
 live. Check a spec with `python3 scripts/check_specs.py`, as CI's
-`spec (quint)` job does.
+`spec (quint)` job does. A change to a spec with a corpus of traces rewrites
+it with `python3 scripts/spec_traces.py corpus <spec>` in the same commit.
 
 `python3 scripts/affected_packages.py origin/main` names the packages a
 branch's commits can affect. `cargo nextest run -E 'package(=NAME) | …'` runs

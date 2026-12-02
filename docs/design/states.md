@@ -127,6 +127,46 @@ some probability. A race the design names, such as a claim that appears
 during an unattended removal, therefore gets a scenario test as well, which
 fails on every run.
 
+## Replay
+
+Rust tests replay traces of a spec against the decisions its actions stand
+for, so a change that makes the code disagree with its spec fails
+`cargo nextest`.
+
+A spec's corpus of traces sits beside it, in `specs/traces/<spec>/`. These
+are `quint run --mbt` traces of fixed seeds, which
+`scripts/spec_traces.py corpus` writes as generated files. The
+`spec (quint)` job refuses a corpus the spec no longer writes, so a change to
+a spec rewrites its corpus. The tests then replay the same traces on every
+run, without Quint.
+
+The replay test sits in the `specs::<spec>` module of the spec's crate, on
+the driver in `shoal-core`'s `test_support::replay`:
+
+- It maps every action of the spec, by the name `--mbt` records, to the
+  decision it stands for, and the trace's state to the Rust values the
+  decision reads. What the decision's operation reads besides, such as what
+  its writers report, comes from the state before the step.
+- The driver applies each step's decision to the state before it, maps the
+  outcome back to the spec's state, and compares that with the trace's next
+  state. A mismatch names the trace, the step and the action, and prints
+  both states.
+- An action without an entry fails the replay, so a new action needs its
+  decision. An action whose decision is not a pure function yet is pending,
+  and its step takes the trace's next state. The sub-issues of
+  [#4201](https://git.henriknordvik.com/HN05/shoal/issues/4201) move the
+  pending actions to their decisions.
+- The replay fails when no trace of the corpus takes a decided action, which
+  then needs a seed that does.
+
+The spaces spec replays its completion actions against the decisions of
+`shoal done` and its withdrawal.
+
+On pushes to `main`, the `spec (fresh traces)` job replays traces of new
+random seeds. It is not a required check. A failure prints the seed, and its
+fix adds that trace to the corpus with
+`scripts/spec_traces.py corpus <spec> --seed <seed>`.
+
 ## Proposals
 
 These are not decided yet:
@@ -139,5 +179,3 @@ These are not decided yet:
   and refuses it with the reason the event's table gives. `TargetCheck` in
   `shoal-spaces` already says which workspace states each request accepts,
   and the table grows from it.
-- Rust tests replay traces of the spec's simulator against a temporary daemon
-  and compare the derived state after each step.

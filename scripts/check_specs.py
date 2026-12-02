@@ -1,6 +1,7 @@
 """Check the Quint specs of the packages a branch can affect, or every spec
-without a base: typecheck each, run its tests, and simulate it against its
-`invariants`, the specs in parallel. docs/design/states.md describes the
+without a base: typecheck each, run its tests, simulate it against its
+`invariants`, and check that its corpus of traces is current, the specs in
+parallel. docs/design/states.md describes the
 specs, and docs/ci.md the job that runs this."""
 import argparse
 import re
@@ -9,6 +10,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from affected_packages import ALL, Workspace, cargo_metadata, changed_paths
+from spec_traces import stale
 
 # A spec's tests are its runs whose names end in `Test`.
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
@@ -63,7 +65,11 @@ def check(path, text):
         printed.append(ran.stdout)
         if ran.returncode != 0:
             return False, "\n".join(printed)
-    return True, "\n".join(printed)
+    outdated = stale(path)
+    if outdated:
+        printed.append(f"the spec no longer writes {', '.join(outdated)} of its corpus; "
+                       f"`python3 scripts/spec_traces.py corpus {path}` writes it anew")
+    return not outdated, "\n".join(printed)
 
 
 def affected_packages(workspace, base):
