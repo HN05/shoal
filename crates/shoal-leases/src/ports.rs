@@ -383,8 +383,12 @@ fn renew_reservation(
     let mut reservation = existing.clone();
     if let Some(reason) = request.reason {
         tx.execute(
-            "UPDATE ports SET reason=?3 WHERE workspace_id=?1 AND name=?2",
-            params![reservation.workspace_id, reservation.name, reason],
+            "UPDATE ports SET record=?3 WHERE workspace_id=?1 AND name=?2",
+            params![
+                reservation.workspace_id,
+                reservation.name,
+                store::port_record(Some(&reason))
+            ],
         )?;
         reservation.reason = Some(reason);
     }
@@ -419,13 +423,13 @@ fn select_port(tx: &Connection, claim: &PortClaim) -> Result<Selection> {
 
 fn insert_reservation(tx: &Write<'_>, reservation: &PortReservation) -> Result<()> {
     tx.execute(
-        "INSERT INTO ports (workspace_id,name,port,env_var,reason) VALUES (?1,?2,?3,?4,?5)",
+        "INSERT INTO ports (workspace_id,name,port,env_var,record) VALUES (?1,?2,?3,?4,?5)",
         params![
             reservation.workspace_id,
             reservation.name,
             reservation.port,
             reservation.env_var,
-            reservation.reason
+            store::port_record(reservation.reason.as_deref())
         ],
     )?;
     Ok(())

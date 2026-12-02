@@ -42,11 +42,13 @@ fn add_owners(db: &Connection, start: i64, end: i64) -> Result<()> {
             let id = format!("{owner}-{name}");
             let port = 1000 + n * 2 + i64::from(name == "a");
             db.execute(
-                "INSERT INTO ports VALUES (?1,?2,?3,?2,'retained')",
+                r#"INSERT INTO ports VALUES (?1,?2,?3,?2,'{"reason":"retained"}')"#,
                 rusqlite::params![owner, name, port],
             )?;
-            db.execute("INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,reason,created_at,mode)
-                VALUES (?1,?2,'global','pool',?3,?3,'retained',123,'read')",
+            db.execute(r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,
+                    acquirer_id,record)
+                VALUES (?1,?2,'global','pool',?3,'read','user','00000000-0000-0000-0000-000000000000',
+                    '{"resource":"member","reason":"retained","created_at":123}')"#,
                 [&id, &owner, name])?;
             db.execute(
                 "INSERT INTO executions(id,space_id,state) VALUES (?1,?2,'running')",

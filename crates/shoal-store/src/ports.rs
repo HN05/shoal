@@ -1,18 +1,41 @@
 //! The TCP port reservations workspaces hold, as their rows record them.
 use anyhow::Result;
 use rusqlite::{Connection, Row};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::PortReservation;
 
-const PORT_COLUMNS: &str = "workspace_id,name,port,env_var,reason";
+use crate::records::Json;
+
+crate::stored_record! {
+    /// Why a port was reserved, beside the reservation's columns.
+    pub PortRecord(StoredPort) in ports.record;
+    samples = tests::reasons();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredPort {
+    reason: Option<String>,
+}
+
+/// The record of a port reserved for `reason`.
+pub fn port_record(reason: Option<&str>) -> Json<PortRecord> {
+    Json::new(StoredPort {
+        reason: reason.map(str::to_owned),
+    })
+}
+
+const PORT_COLUMNS: &str = "workspace_id,name,port,env_var,record";
 
 fn port(row: &Row<'_>) -> rusqlite::Result<PortReservation> {
+    let stored = row.get::<_, Json<PortRecord>>("record")?.into_inner();
     Ok(PortReservation {
         workspace_id: row.get("workspace_id")?,
         name: row.get("name")?,
         port: row.get("port")?,
         env_var: row.get("env_var")?,
-        reason: row.get("reason")?,
+        reason: stored.reason,
     })
 }
 

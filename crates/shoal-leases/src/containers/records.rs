@@ -1,10 +1,14 @@
 //! The recorded Compose project of each workspace.
 use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 
+use shoal_protocol::acquirers::{Acquirer, AcquirerKind};
 use shoal_protocol::containers::{ContainerProject, ContainerState};
 
 shoal_store::lifecycle! {
@@ -19,6 +23,34 @@ shoal_store::lifecycle! {
     schema = crate::SCHEMA;
 }
 
+shoal_store::stored_record! {
+    /// What a project's row keeps beside the columns a constraint names.
+    ProjectRecord(StoredProject) in container_projects.record;
+    schema = crate::SCHEMA;
+    samples = tests::projects();
+}
+
+/// The Compose file a project started from, the ID of the space or demo
+/// that holds it, why it was acquired and why its last `compose up` failed.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+struct StoredProject {
+    compose: String,
+    acquirer_id: String,
+    reason: Option<String>,
+    error: Option<String>,
+}
+
+impl StoredProject {
+    fn of(project: &ContainerProject) -> Json<ProjectRecord> {
+        Json::new(Self {
+            compose: project.compose.clone(),
+            acquirer_id: project.acquirer.id().to_owned(),
+            reason: project.reason.clone(),
+            error: project.error.clone(),
+        })
+    }
+}
+
 /// A project as recorded, with whether setup started it for the
 /// workspace's own agent, which takes it over when it starts.
 #[derive(Debug, Clone)]
@@ -27,20 +59,25 @@ pub struct Recorded {
     pub for_agent: bool,
 }
 
-const COLUMNS: &str =
-    "workspace_id,project,runtime,compose,state,acquirer,acquirer_id,for_agent,reason,error";
+const COLUMNS: &str = "workspace_id,project,runtime,state,acquirer,for_agent,record";
 
 fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Recorded> {
+    let stored = row.get::<_, Json<ProjectRecord>>("record")?.into_inner();
+    let index = row.as_ref().column_index("acquirer")?;
+    let kind: AcquirerKind = row.get(index)?;
+    let acquirer = Acquirer::from_parts(kind, stored.acquirer_id).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
+    })?;
     Ok(Recorded {
         project: ContainerProject {
             workspace_id: row.get("workspace_id")?,
             project: row.get("project")?,
             runtime: row.get("runtime")?,
-            compose: row.get("compose")?,
+            compose: stored.compose,
             state: row.get("state")?,
-            acquirer: crate::resources::row_acquirer(row)?,
-            reason: row.get("reason")?,
-            error: row.get("error")?,
+            acquirer,
+            reason: stored.reason,
+            error: stored.error,
         },
         for_agent: row.get("for_agent")?,
     })
@@ -139,20 +176,15 @@ pub fn record_failed_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 fn insert(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let project = &recorded.project;
     db.execute(
-        &format!(
-            "INSERT INTO container_projects({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)"
-        ),
+        &format!("INSERT INTO container_projects({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7)"),
         params![
             project.workspace_id,
             project.project,
             project.runtime,
-            project.compose,
             project.state,
             project.acquirer.kind(),
-            project.acquirer.id(),
             recorded.for_agent,
-            project.reason,
-            project.error,
+            StoredProject::of(project),
         ],
     )?;
     Ok(())
@@ -163,19 +195,15 @@ fn insert(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
 pub fn update(db: &Write<'_>, recorded: &Recorded) -> Result<()> {
     let project = &recorded.project;
     db.execute(
-        "UPDATE container_projects SET project=?2,runtime=?3,compose=?4,acquirer=?5,
-            acquirer_id=?6,for_agent=?7,reason=?8,error=?9
+        "UPDATE container_projects SET project=?2,runtime=?3,acquirer=?4,for_agent=?5,record=?6
          WHERE workspace_id=?1",
         params![
             project.workspace_id,
             project.project,
             project.runtime,
-            project.compose,
             project.acquirer.kind(),
-            project.acquirer.id(),
             recorded.for_agent,
-            project.reason,
-            project.error,
+            StoredProject::of(project),
         ],
     )?;
     Ok(())

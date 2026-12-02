@@ -21,7 +21,7 @@ async fn reuses_connection_and_preserves_sql_errors() -> Result<()> {
         42
     );
     let error = store.run(|db| {
-        db.execute("INSERT INTO ports(workspace_id,name,port,env_var) VALUES ('missing','web',1234,'PORT')", [])?;
+        db.execute(r#"INSERT INTO ports(workspace_id,name,port,env_var,record) VALUES ('missing','web',1234,'PORT','{"reason":null}')"#, [])?;
         Ok(())
     }).await.unwrap_err();
     assert!(

@@ -40,7 +40,7 @@ pub use guards::{
 };
 pub use migrations::CORE;
 pub use narrowings::{narrowing, narrowing_column};
-pub use ports::ports;
+pub use ports::{PortRecord, port_record, ports};
 pub use rows::{
     MadeForRecord, REPOSITORY_COLUMNS, WORKSPACE_COLUMNS, made_for_column, repository, workspace,
 };

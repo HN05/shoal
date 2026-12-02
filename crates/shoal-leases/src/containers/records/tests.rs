@@ -21,6 +21,24 @@ fn project(state: ContainerState) -> Recorded {
     }
 }
 
+/// Projects as their rows keep them.
+pub(super) fn projects() -> Vec<StoredProject> {
+    vec![
+        StoredProject {
+            compose: "compose.yaml".into(),
+            acquirer_id: SpaceId::ROOT.into(),
+            reason: Some("Run the API".into()),
+            error: Some("port taken".into()),
+        },
+        StoredProject {
+            compose: "compose.yaml".into(),
+            acquirer_id: "work".into(),
+            reason: None,
+            error: None,
+        },
+    ]
+}
+
 fn agent() -> Acquirer {
     Acquirer::Agent {
         space_id: SpaceId::generate(),

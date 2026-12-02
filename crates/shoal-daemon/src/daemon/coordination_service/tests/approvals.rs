@@ -507,8 +507,9 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
             }
             let Specification::Resource(spec) = resource(LockMode::Read) else { unreachable!() };
             db.execute("INSERT INTO resource_pools VALUES ('global','lock',?1)", [serde_json::to_string(&spec.definition)?])?;
-            db.execute("INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,created_at,mode)
-                VALUES ('lease','owner','global','lock','default','lock',1,'read')", [])?;
+            db.execute(r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,acquirer_id,record)
+                VALUES ('lease','owner','global','lock','default','read','user','00000000-0000-0000-0000-000000000000',
+                    '{"resource":"lock","reason":null,"created_at":1}')"#, [])?;
             // Unrelated port history cannot block release, even without configured definitions.
             seeds::access_request(db, "port", &SpaceId::from("owner"), ("port/web", "default"), item(0, 100))?;
             lifecycles::overwrite::<RequestLifecycle>(db, &"repo".into(), "unknown")?;

@@ -141,8 +141,11 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                 params![Scope::Global],
             )?;
             db.execute(
-                "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,created_at,mode)
-                    VALUES ('lease',?1,?2,'devices','default','devices',1,'write')",
+                r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,
+                        acquirer_id,record)
+                    VALUES ('lease',?1,?2,'devices','default','write','user',
+                        '00000000-0000-0000-0000-000000000000',
+                        '{"resource":"devices","reason":null,"created_at":1}')"#,
                 params![holder, Scope::Global],
             )?;
             Ok(())

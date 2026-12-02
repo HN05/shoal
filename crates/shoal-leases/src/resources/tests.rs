@@ -1,12 +1,14 @@
 use super::acquire::renew_lease;
 use super::catalog::pool_status;
-use super::records::{LEASE_COLUMNS, leases_query, named_lease, pool_leases, row_lease};
+use super::records::{
+    LEASE_COLUMNS, insert_lease, leases_query, named_lease, pool_leases, row_lease,
+};
 use super::usage::{PoolUsage, grouped_usage, select_member};
 use super::*;
 use crate::allocation::Allocation;
 use crate::stand_in::Fixture;
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_ids::space_ids::SpaceId;
@@ -114,11 +116,12 @@ fn leases_use_named_columns() -> Result<()> {
     let db = Connection::open_in_memory()?;
     // Deliberately use a physical order different from LEASE_COLUMNS.
     db.execute_batch(
-        "CREATE TABLE repository_resource_leases (lease_id TEXT, repository_id TEXT, path TEXT);
+        r#"CREATE TABLE repository_resource_leases (lease_id TEXT, repository_id TEXT, record TEXT);
             CREATE TABLE resource_leases AS SELECT
-            'space' AS acquirer_id, 'agent' AS acquirer, 'read' AS mode, 123 AS created_at, NULL AS reason, 'member' AS resource,
+            '{"resource":"member","reason":null,"created_at":123}' AS record,
+            'space' AS acquirer_id, 'agent' AS acquirer, 'read' AS mode,
             'default' AS name, 'pool' AS pool, 'global' AS scope,
-            'workspace' AS workspace_id, 'lease' AS id;",
+            'workspace' AS workspace_id, 'lease' AS id;"#,
     )?;
     let expected = serde_json::json!({
         "id": "lease", "workspace_id": "workspace", "scope": "global", "pool": "pool",
@@ -138,6 +141,31 @@ fn leases_use_named_columns() -> Result<()> {
     Ok(())
 }
 
+/// The user's lease `id` of `member` in `pool` of `scope`, held by the
+/// workspace `owner` in `mode`.
+fn granted(
+    id: &str,
+    owner: &str,
+    scope: &str,
+    pool: &str,
+    member: &str,
+    mode: LockMode,
+) -> ResourceLease {
+    ResourceLease {
+        repository: None,
+        mode,
+        id: id.into(),
+        workspace_id: SpaceId::from(owner),
+        scope: scope.parse().unwrap(),
+        pool: pool.into(),
+        name: id.into(),
+        resource: member.into(),
+        reason: None,
+        created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+        acquirer: Acquirer::User,
+    }
+}
+
 #[test]
 fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
@@ -148,26 +176,22 @@ fn allocation_reads_only_the_named_lease_and_selected_pool() -> Result<()> {
         "INSERT INTO resource_pools VALUES ('global','target','{}'),('repo/a','target','{}'),
              ('repo/b','target','{}'),('global','other','{}');",
     )?;
-    for (id, owner, scope, pool, member, mode) in [
-        ("one", "a", "global", "target", "z", "permit"),
-        ("two", "b", "global", "target", "a", "read"),
-        ("three", "a", "repo/a", "target", "a", "write"),
-        ("four", "b", "repo/b", "target", "a", "read"),
-        ("five", "a", "global", "other", "a", "permit"),
-    ] {
-        db.execute(
-            "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,created_at,mode)
-                VALUES (?1,?2,?3,?4,?1,?5,0,?6)",
-            params![id, owner, scope, pool, member, mode],
-        )?;
-    }
     let tx = shoal_store::test_support::write(&mut db)?;
+    for (id, owner, scope, pool, member, mode) in [
+        ("one", "a", "global", "target", "z", LockMode::Permit),
+        ("two", "b", "global", "target", "a", LockMode::Read),
+        ("three", "a", "repo/a", "target", "a", LockMode::Write),
+        ("four", "b", "repo/b", "target", "a", LockMode::Read),
+        ("five", "a", "global", "other", "a", LockMode::Permit),
+    ] {
+        insert_lease(&tx, &granted(id, owner, scope, pool, member, mode))?;
+    }
     // Leases of another pool are left out of the selection.
     for i in 0..100 {
-        tx.execute(
-            "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,created_at,mode)
-                VALUES (?1,'b','global','other',?1,'a',0,'permit')",
-            [format!("noise-{i}")],
+        let id = format!("noise-{i}");
+        insert_lease(
+            &tx,
+            &granted(&id, "b", "global", "other", "a", LockMode::Permit),
         )?;
     }
     tx.commit()?;

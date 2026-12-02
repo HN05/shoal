@@ -1,0 +1,12 @@
+[
+  {
+    "created_at": 5,
+    "reason": "Test on a device",
+    "resource": "phone"
+  },
+  {
+    "created_at": 5,
+    "reason": null,
+    "resource": "main-broken"
+  }
+]

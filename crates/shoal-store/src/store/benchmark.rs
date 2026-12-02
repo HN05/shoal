@@ -181,7 +181,8 @@ async fn allocation(
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             require_ready(&tx, &owner)?;
             tx.execute(
-                "INSERT INTO ports(workspace_id,name,port,env_var) VALUES (?1,?2,?3,?2)",
+                r#"INSERT INTO ports(workspace_id,name,port,env_var,record)
+                    VALUES (?1,?2,?3,?2,'{"reason":null}')"#,
                 rusqlite::params![owner, format!("port{client}"), 20000 + client as i64],
             )?;
             tx.commit()?;

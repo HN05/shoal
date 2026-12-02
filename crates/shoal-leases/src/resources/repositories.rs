@@ -1,9 +1,12 @@
 //! Borrow registered checkouts without creating or deleting filesystem views.
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -78,18 +81,45 @@ pub(super) fn resolve(
     })
 }
 
+shoal_store::stored_record! {
+    /// Where the checkout a repository lease borrows is, beside the lease
+    /// and the repository.
+    CheckoutRecord(StoredCheckout) in repository_resource_leases.record;
+    schema = crate::SCHEMA;
+    samples = tests::checkouts();
+}
+
+/// The path of the checkout a repository lease borrows.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredCheckout {
+    path: String,
+}
+
 pub(super) fn record(db: &Write<'_>, lease: &ResourceLease) -> Result<()> {
     if let Some(repo) = &lease.repository {
+        let path = repo.path.to_str().context("repository path is not UTF-8")?;
+        let checkout = Json::<CheckoutRecord>::new(StoredCheckout {
+            path: path.to_owned(),
+        });
         db.execute(
-            "INSERT INTO repository_resource_leases(lease_id,repository_id,path) VALUES (?1,?2,?3)",
-            params![
-                lease.id,
-                repo.id,
-                repo.path.to_str().context("repository path is not UTF-8")?
-            ],
+            "INSERT INTO repository_resource_leases(lease_id,repository_id,record) VALUES (?1,?2,?3)",
+            params![lease.id, repo.id, checkout],
         )?;
     }
     Ok(())
+}
+
+/// The repository a lease row of [`super::records::LEASE_COLUMNS`] borrows,
+/// none for a lease of another kind.
+pub(super) fn row_view(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<RepositoryView>> {
+    let Some(id) = row.get::<_, Option<RepositoryId>>("repository_id")? else {
+        return Ok(None);
+    };
+    let checkout = row.get::<_, Json<CheckoutRecord>>("repository_record")?;
+    Ok(Some(RepositoryView {
+        id,
+        path: checkout.into_inner().path.into(),
+    }))
 }
 
 /// Check in the transaction that records removal, excluding its own workspaces
@@ -128,3 +158,6 @@ pub fn borrowed(
     }
     Ok(false)
 }
+
+#[cfg(test)]
+mod tests;

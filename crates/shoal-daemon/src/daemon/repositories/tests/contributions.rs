@@ -69,14 +69,17 @@ async fn a_borrowed_contribution_stays_available() {
         .write(move |db| {
             db.execute_batch("INSERT INTO resource_pools VALUES ('global','pool','{}');")?;
             db.execute(
-                "INSERT INTO resource_leases(id,workspace_id,scope,pool,name,resource,created_at)
-                     VALUES ('lease',?1,'global','pool','default','one',0)",
+                r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,
+                        acquirer_id,record)
+                     VALUES ('lease',?1,'global','pool','default','permit','user',
+                        '00000000-0000-0000-0000-000000000000',
+                        '{"resource":"one","reason":null,"created_at":0}')"#,
                 [borrower.id],
             )?;
             db.execute(
-                "INSERT INTO repository_resource_leases(lease_id,repository_id,path)
+                "INSERT INTO repository_resource_leases(lease_id,repository_id,record)
                      VALUES ('lease',?1,?2)",
-                rusqlite::params![id, path],
+                rusqlite::params![id, serde_json::json!({ "path": path }).to_string()],
             )?;
             Ok(())
         })

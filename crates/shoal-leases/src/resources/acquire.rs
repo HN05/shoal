@@ -385,11 +385,11 @@ pub(super) fn renew_lease(
     );
     let mut lease = existing.clone();
     if let Some(reason) = request.reason {
-        tx.execute(
-            "UPDATE resource_leases SET reason=?2 WHERE id=?1",
-            params![lease.id, reason],
-        )?;
         lease.reason = Some(reason);
+        tx.execute(
+            "UPDATE resource_leases SET record=?2 WHERE id=?1",
+            params![lease.id, super::records::lease_record(&lease)],
+        )?;
     }
     let renewed = lease.acquirer.renewed_by(acquirer);
     if renewed != lease.acquirer {

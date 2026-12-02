@@ -6,12 +6,6 @@ CREATE TABLE repositories (
             id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, source TEXT NOT NULL, last_used INTEGER NOT NULL
         , name TEXT, workspaces_dir TEXT, contribution INTEGER NOT NULL DEFAULT 0 CHECK(contribution IN (0,1)), shared_url TEXT);
 
-CREATE TABLE ports (
-            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-            name TEXT NOT NULL, port INTEGER NOT NULL UNIQUE CHECK(port BETWEEN 1 AND 65535),
-            env_var TEXT NOT NULL, reason TEXT, PRIMARY KEY(workspace_id, name), UNIQUE(workspace_id, env_var)
-        );
-
 CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
 CREATE TABLE removed_space_files (
@@ -162,22 +156,6 @@ CREATE TABLE "access_requests" (
     space_number INTEGER NOT NULL DEFAULT 0,
     CHECK((space_id IS NULL) <> (repository_id IS NULL)),
     CHECK((repository_id IS NULL) = (proposer_id IS NULL))
-);
-
-CREATE TABLE "resource_leases" (
-    id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    scope TEXT NOT NULL,
-    pool TEXT NOT NULL,
-    name TEXT NOT NULL,
-    resource TEXT NOT NULL,
-    reason TEXT,
-    created_at INTEGER NOT NULL,
-    mode TEXT NOT NULL DEFAULT 'permit' CHECK(mode IN ('permit','read','write')),
-    acquirer TEXT NOT NULL DEFAULT 'user' CHECK(acquirer IN ('user','agent','demo')),
-    acquirer_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
-    UNIQUE(workspace_id,pool,name),
-    FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
 );
 
 CREATE TABLE space_operations (
@@ -335,6 +313,30 @@ CREATE TABLE "agent_queue" (
 
 CREATE TABLE "claims" (id INTEGER PRIMARY KEY AUTOINCREMENT);
 
+CREATE TABLE "ports" (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    port INTEGER NOT NULL UNIQUE CHECK(port BETWEEN 1 AND 65535),
+    env_var TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(workspace_id, name),
+    UNIQUE(workspace_id, env_var)
+);
+
+CREATE TABLE "resource_leases" (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    pool TEXT NOT NULL,
+    name TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('permit','read','write')),
+    acquirer TEXT NOT NULL CHECK(acquirer IN ('user','agent','demo')),
+    acquirer_id TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    UNIQUE(workspace_id,pool,name),
+    FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
@@ -369,10 +371,6 @@ CREATE INDEX access_request_decider ON access_requests(decider);
 
 CREATE INDEX access_request_proposer ON access_requests(proposer_id)
     WHERE proposer_id IS NOT NULL;
-
-CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
-
-CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
 CREATE INDEX space_operations_subjects ON space_operations(subject, kind);
 
@@ -410,6 +408,10 @@ CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle
 CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
+CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
+
+CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

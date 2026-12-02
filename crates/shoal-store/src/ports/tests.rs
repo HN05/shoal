@@ -5,6 +5,15 @@ use super::*;
 use crate::test_support::queries::{check_owner_query, populated_database};
 use crate::test_support::rows::{check_columns, mapped_rows};
 
+pub(super) fn reasons() -> Vec<StoredPort> {
+    vec![
+        StoredPort {
+            reason: Some("Serve the API".into()),
+        },
+        StoredPort { reason: None },
+    ]
+}
+
 #[test]
 fn the_port_mapper_uses_named_columns() -> Result<()> {
     check_columns(
