@@ -891,3 +891,70 @@ async fn a_chats_bare_fork_forks_its_own_session() {
         "{refused}"
     );
 }
+
+/// A scoped caller's own workspace and a workspace below it on `child`,
+/// as that workspace's scoped caller.
+async fn below_own(
+    manager: &std::sync::Arc<Manager>,
+    temp: &tempfile::TempDir,
+) -> (Repository, crate::daemon::scope::Caller) {
+    let repo = local_machine(manager, temp).await;
+    let create = |name: &str| {
+        manager.create_workspace(&repo.id, name.into(), Some("main".into()), None, None)
+    };
+    let own = create("own").await.unwrap();
+    let child = create("child").await.unwrap();
+    let (child_id, own_id) = (child.id.clone(), own.id.clone());
+    (manager.store)
+        .write(move |tx| shoal_store::test_support::seeds::parent(tx, &child_id, &own_id))
+        .await
+        .unwrap();
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&own.id));
+    (repo, caller)
+}
+
+/// A scoped caller's start on the branch of a workspace below it goes into
+/// that workspace: the parent settling takes from the caller is no
+/// `--parent`.
+#[tokio::test]
+async fn a_scoped_start_on_a_descendants_branch_goes_into_it() {
+    let (temp, manager) = manager().await;
+    let (repo, caller) = below_own(&manager, &temp).await;
+    let launch = Launch {
+        branch: Some("child".into()),
+        mode: Some(ModeName::DEFAULT),
+        ..in_repository(&repo, temp.path())
+    };
+    let dialogue = Dialogue {
+        answers: Answers::Prompts,
+        starts: Starts::Agent,
+        ..Dialogue::default()
+    };
+    let settled = (manager.spaces)
+        .settle_launch(&*manager, launch, &dialogue, &caller)
+        .await
+        .unwrap();
+    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
+}
+
+/// A scoped caller's creation on the branch of a workspace below it is
+/// checked as the caller named it, without the parent settling inferred.
+#[tokio::test]
+async fn a_scoped_creation_on_a_descendants_branch_settles() {
+    let (temp, manager) = manager().await;
+    let (repo, caller) = below_own(&manager, &temp).await;
+    let launch = Launch {
+        branch: Some("child".into()),
+        ..in_repository(&repo, temp.path())
+    };
+    let dialogue = Dialogue {
+        answers: Answers::Prompts,
+        starts: Starts::Workspace,
+        ..Dialogue::default()
+    };
+    let settled = (manager.spaces)
+        .settle_launch(&*manager, launch, &dialogue, &caller)
+        .await
+        .unwrap();
+    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
+}

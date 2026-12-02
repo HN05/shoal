@@ -54,6 +54,9 @@ struct Round<'a> {
     /// The start goes to another joined machine, as it names or its
     /// blockers do, which checks and picks its own agent.
     elsewhere: bool,
+    /// The launch names the space it goes below, or forks it, rather than
+    /// taking a scoped caller's own.
+    names_parent: bool,
     repositories: Vec<Repository>,
     caller: &'a Caller,
 }
@@ -81,6 +84,7 @@ impl Spaces {
             self.settle_given_spaces(daemon, &mut launch, picks, caller)
                 .await?
         );
+        let names_parent = launch.parent.is_some();
         let elsewhere = self.place_settling(daemon, &mut launch, caller).await?;
         let found = self.settling_repository(daemon, &launch, caller).await?;
         let found = settled!(decide::registration(found, asks)?);
@@ -91,6 +95,7 @@ impl Spaces {
             asks,
             pickable: decide::pickable(elsewhere || unregistered, asks),
             elsewhere,
+            names_parent,
             repositories: daemon.repositories().all().await?,
             caller,
         };
@@ -253,7 +258,8 @@ impl Spaces {
         // The daemon checks a creation as the workspace of a worker's start.
         launch.mode = Some(ModeName::DEFAULT);
         if round.asks.prompts {
-            self.check_creation_launch(daemon, launch.clone(), round.caller)
+            let checked = decide::as_named(&launch, round.names_parent);
+            self.check_creation_launch(daemon, checked, round.caller)
                 .await?;
         }
         settled!(
@@ -373,6 +379,7 @@ impl Spaces {
         launch: &Launch,
         round: &Round<'_>,
     ) -> Result<Step<Option<Workspace>>> {
+        let launch = &decide::as_named(launch, round.names_parent);
         let error = match self
             .check_launch(daemon, launch.clone(), round.caller)
             .await

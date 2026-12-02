@@ -505,3 +505,15 @@ fn the_space_made_in_is_one_the_caller_sees() {
     assert_eq!(in_chat.space_for(SpacePurpose::Fork), Some(chat.clone()));
     assert_eq!(in_chat.space_for(SpacePurpose::In), None);
 }
+
+/// The checks take a parent the launch names, and leave out one settling
+/// took from a scoped caller's own space.
+#[test]
+fn the_checks_take_only_a_named_parent() {
+    let launch = Launch {
+        parent: Some("3".parse().unwrap()),
+        ..Launch::default()
+    };
+    assert_eq!(as_named(&launch, true).parent, launch.parent);
+    assert_eq!(as_named(&launch, false).parent, None);
+}

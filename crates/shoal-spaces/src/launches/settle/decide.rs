@@ -279,6 +279,18 @@ pub(super) fn fork_source(launch: &Launch, choice: SpaceChoice) -> ForkSource {
     }
 }
 
+/// `launch` as its checks take it: without the parent settling took from a
+/// scoped caller's own space, which they infer again where a new space needs
+/// one, so it is no `--parent` that a start into an existing workspace
+/// refuses.
+pub(super) fn as_named(launch: &Launch, names_parent: bool) -> Launch {
+    let parent = launch.parent.clone().filter(|_| names_parent);
+    Launch {
+        parent,
+        ..launch.clone()
+    }
+}
+
 /// Whether a caller that `prompts` chooses between resuming and replacing
 /// the stopped agent that refused the launch with `error`.
 pub(super) fn asks_about_stopped(error: &anyhow::Error, prompts: bool) -> bool {
