@@ -119,7 +119,6 @@ space_changes = [
     "space_name",
     "turn",
 ]
-space_completion = ["cause", "error"]
 space_edit_reports = ["at"]
 space_engagement = ["interacted_at", "previous_turn_ended_at", "turn_ended_at"]
 space_events = ["repository_id"]

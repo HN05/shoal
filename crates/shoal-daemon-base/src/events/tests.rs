@@ -207,11 +207,8 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
         crate::forge::items::link::LinkKind::Issue,
         "https://forge.example/team/repo/issues/1",
     )?;
-    db.execute_batch(
-        "INSERT INTO space_completion(space_id,record)
-             VALUES ('c','{\"head\":\"abc\",\"cleanup\":true,\"error\":null}');
-         DELETE FROM space_completion WHERE space_id='c';",
-    )?;
+    seeds::done(db, &SpaceId::from("c"))?;
+    db.execute("DELETE FROM space_completion WHERE space_id='c'", [])?;
     let rows = db
         .prepare("SELECT space_id,record FROM space_events ORDER BY id")?
         .query_map([], |row| {

@@ -1,10 +1,11 @@
-//! The rows of `space_completion`: a completion's cleanup error, which a
-//! trigger tests, in a column, and the rest of it as its record.
+//! The rows of `space_completion`: each space's completion, with its cause
+//! and cleanup error, as its record. Its writer journals the completion.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::model::HandedBack;
 use shoal_refs::CommitId;
 use shoal_store::Write;
@@ -14,11 +15,23 @@ use crate::model::{Completion, EventCause};
 
 shoal_store::stored_record! {
     /// A space's completion, as its row keeps it.
-    pub(crate) CompletionRecord(StoredCompletion) in space_completion.record;
+    CompletionRecord(StoredRow) in space_completion.record;
     samples = tests::samples();
 }
 
-/// What a completion's record holds: each field no column of its row holds.
+/// What a completion's row keeps.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+struct StoredRow {
+    #[serde(flatten)]
+    completion: StoredCompletion,
+    cause: EventCause,
+    /// Why its cleanup failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+/// A completion without its cause and cleanup error, which a row and a
+/// conversion keep beside it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCompletion {
     head: CommitId,
@@ -73,15 +86,17 @@ impl StoredCompletion {
 }
 
 /// What a query selects to read a completion.
-pub(crate) const COLUMNS: &str = "record,error";
+pub(crate) const COLUMNS: &str = "record";
 
 /// Reads the columns [`COLUMNS`] names; none where a join found no
 /// completion.
 pub(crate) fn completion(row: &Row<'_>) -> rusqlite::Result<Option<Completion>> {
-    let Some(record) = row.get::<_, Option<Json<CompletionRecord>>>("record")? else {
-        return Ok(None);
-    };
-    Ok(Some(record.into_inner().completion(row.get("error")?)))
+    Ok(stored_row(row)?.map(|stored| stored.completion.completion(stored.error)))
+}
+
+fn stored_row(row: &Row<'_>) -> rusqlite::Result<Option<StoredRow>> {
+    let record = row.get::<_, Option<Json<CompletionRecord>>>("record")?;
+    Ok(record.map(Json::into_inner))
 }
 
 /// The completion the record of the space `id` shows: none for one that
@@ -104,29 +119,67 @@ pub(crate) fn read_with_cause(
     db: &Connection,
     id: &SpaceId,
 ) -> Result<Option<(Completion, EventCause)>> {
+    let stored = stored(db, id)?;
+    Ok(stored.map(|stored| (stored.completion.completion(stored.error), stored.cause)))
+}
+
+fn stored(db: &Connection, id: &SpaceId) -> Result<Option<StoredRow>> {
     Ok(db
         .query_row(
-            &format!("SELECT {COLUMNS},cause FROM space_completion WHERE space_id=?1"),
+            &format!("SELECT {COLUMNS} FROM space_completion WHERE space_id=?1"),
             [id],
-            |row| Ok(completion(row)?.zip(Some(row.get("cause")?))),
+            stored_row,
         )
         .optional()?
         .flatten())
 }
 
-/// Replaces the space's completion.
+/// Replaces the space's completion, and journals it unless it replaces
+/// one with a cleanup error.
 pub(crate) fn write(
     db: &Write<'_>,
     id: &SpaceId,
     completion: &Completion,
     cause: EventCause,
 ) -> Result<()> {
-    let (record, error) = StoredCompletion::split(completion);
+    let (completion, error) = StoredCompletion::split(completion);
+    let journaled = journals(stored(db, id)?.is_some(), error.as_deref());
+    put(
+        db,
+        id,
+        &StoredRow {
+            completion,
+            cause,
+            error,
+        },
+    )?;
+    if journaled {
+        shoal_store::journal::append_caused(db, id, SpaceEvent::Completed, Some(cause), None)?;
+    }
+    Ok(())
+}
+
+/// Whether writing a completion journals it: a first one always does, and
+/// one that replaces another only without a cleanup error.
+fn journals(replaces: bool, error: Option<&str>) -> bool {
+    !replaces || error.is_none()
+}
+
+/// Record that the cleanup of the space `id`'s completion failed with
+/// `error`, which journals nothing.
+pub(crate) fn record_error(db: &Write<'_>, id: &SpaceId, error: String) -> Result<()> {
+    let Some(mut stored) = stored(db, id)? else {
+        return Ok(());
+    };
+    stored.error = Some(error);
+    put(db, id, &stored)
+}
+
+fn put(db: &Write<'_>, id: &SpaceId, stored: &StoredRow) -> Result<()> {
     db.execute(
-        "INSERT INTO space_completion(space_id,record,cause,error) VALUES (?1,?2,?3,?4)
-         ON CONFLICT(space_id) DO UPDATE
-         SET record=excluded.record,cause=excluded.cause,error=excluded.error",
-        params![id, Json::<CompletionRecord>::new(record), cause, error],
+        "INSERT INTO space_completion(space_id,record) VALUES (?1,?2)
+         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
+        params![id, Json::<CompletionRecord>::new(stored.clone())],
     )?;
     Ok(())
 }

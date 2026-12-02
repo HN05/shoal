@@ -3,6 +3,26 @@
     "CommitId": {
       "type": "string"
     },
+    "EventCause": {
+      "enum": [
+        "manual",
+        "idle",
+        "issue",
+        "pr",
+        "completion",
+        "missing_directory",
+        "disk_space",
+        "merged",
+        "removed",
+        "parent",
+        "repository",
+        "parent_completion",
+        "start_failed",
+        "blocker",
+        "absorbed"
+      ],
+      "type": "string"
+    },
     "HandedBack": {
       "properties": {
         "id": {
@@ -22,8 +42,17 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "cause": {
+      "$ref": "#/$defs/EventCause"
+    },
     "cleanup": {
       "type": "boolean"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "head": {
       "$ref": "#/$defs/CommitId"
@@ -47,8 +76,9 @@
   "required": [
     "head",
     "cleanup",
-    "integrated"
+    "integrated",
+    "cause"
   ],
-  "title": "StoredCompletion",
+  "title": "StoredRow",
   "type": "object"
 }

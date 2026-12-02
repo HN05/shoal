@@ -43,7 +43,7 @@ pub fn append_caused(
 
 /// [`append_caused`] on the connection a trigger's function receives, which
 /// writes inside the statement that fired it.
-fn record_caused(
+pub(crate) fn record_caused(
     db: &Connection,
     id: &SpaceId,
     event: SpaceEvent,

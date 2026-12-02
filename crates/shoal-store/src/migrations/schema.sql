@@ -346,8 +346,6 @@ CREATE TABLE "space_agent_state" (
 CREATE TABLE "space_completion" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
-    cause TEXT NOT NULL DEFAULT 'manual'
-, error TEXT,
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
@@ -941,17 +939,8 @@ CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
     SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
 END;
 
-CREATE TRIGGER space_completed AFTER INSERT ON space_completion BEGIN
-    SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
-END;
-
 CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
     SELECT journal_append('undone', OLD.space_id, json_object());
-END;
-
-CREATE TRIGGER space_completed_again AFTER UPDATE OF record ON space_completion
-WHEN NEW.error IS NULL BEGIN
-    SELECT journal_append('completed', NEW.space_id, json_object('cause', NEW.cause));
 END;
 
 CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN

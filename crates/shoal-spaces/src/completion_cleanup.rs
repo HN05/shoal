@@ -4,7 +4,6 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
 use anyhow::{Result, ensure};
-use rusqlite::OptionalExtension;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
 
@@ -143,14 +142,8 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT cause FROM space_completion WHERE space_id=?1",
-                        [id],
-                        |r| r.get(0),
-                    )
-                    .optional()?
-                    .unwrap_or(EventCause::Completion))
+                let recorded = crate::spaces::done::rows::read_with_cause(db, &id)?;
+                Ok(recorded.map_or(EventCause::Completion, |(_, cause)| cause))
             })
             .await
     }
@@ -159,13 +152,7 @@ impl Spaces {
         let id = id.to_owned();
         let error = format!("{error:#}");
         self.store
-            .write(move |db| {
-                db.execute(
-                    "UPDATE space_completion SET error=?2 WHERE space_id=?1",
-                    rusqlite::params![id, error],
-                )?;
-                Ok(())
-            })
+            .write(move |db| crate::spaces::done::rows::record_error(db, &id, error))
             .await
     }
 }

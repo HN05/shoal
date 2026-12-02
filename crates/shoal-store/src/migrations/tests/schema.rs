@@ -118,12 +118,9 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         "UPDATE workspaces SET state='ready',error=NULL WHERE id='w'",
         [],
     )?;
+    // The completion's writer journals it, and a trigger its withdrawal.
     db.execute(
-        "INSERT INTO space_completion(space_id,record,cause) VALUES ('w','{}','issue')",
-        [],
-    )?;
-    db.execute(
-        "UPDATE space_completion SET record='{}',error='retained'",
+        "INSERT INTO space_completion(space_id,record) VALUES ('w','{}')",
         [],
     )?;
     db.execute("DELETE FROM space_completion WHERE space_id='w'", [])?;
@@ -147,14 +144,12 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
             "created",
             "setup_failed",
             "ready",
-            "completed",
             "undone",
             "branch_changed"
         ]
     );
     assert_eq!(records[1]["error"], "setup error");
-    assert_eq!(records[3]["cause"], "issue");
-    assert!(records[5]["branch"].is_null());
+    assert!(records[4]["branch"].is_null());
     assert!(records.iter().all(|r| r["space_id"] == "w"
         && r["space_kind"] == "workspace"
         && r["repository_id"] == "repo"));

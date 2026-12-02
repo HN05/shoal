@@ -1,6 +1,8 @@
 [
   {
+    "cause": "manual",
     "cleanup": true,
+    "error": "cleanup failed",
     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "integrated": false,
     "results": [
@@ -12,8 +14,87 @@
     "summary": "found it"
   },
   {
+    "cause": "pr",
     "cleanup": false,
     "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "integrated": true
+  },
+  {
+    "cause": "idle",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "issue",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "completion",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "missing_directory",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "disk_space",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "merged",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "removed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "parent",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "repository",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "parent_completion",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "start_failed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "blocker",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
+  },
+  {
+    "cause": "absorbed",
+    "cleanup": false,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "integrated": false
   }
 ]

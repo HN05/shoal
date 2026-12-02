@@ -570,7 +570,7 @@ fn recorded(
     db.prepare(
         "SELECT space.id,space.repository_id,space.name,
                     space.created_at AS started_at,
-                    space_completion.record,space_completion.error,
+                    space_completion.record,
                     workspaces.id AS workspace_id,home.name AS workspace_name,
                     workspaces.branch,workspaces.path AS worktree,
                     space.number,space.mode,space.root_dir,space.narrowing,space.disposable

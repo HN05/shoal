@@ -150,7 +150,7 @@ async fn undone_keeps_an_unreadable_completion() {
         .store
         .write(move |db| {
             db.execute(
-                "INSERT INTO space_completion(space_id,record,cause) VALUES (?1,'\"unreadable\"','manual')",
+                "INSERT INTO space_completion(space_id,record) VALUES (?1,'\"unreadable\"')",
                 [id],
             )?;
             Ok(())

@@ -46,7 +46,6 @@ pub(super) fn event(
             built::<Empty>
         }
         EventKind::SetupFailed => built::<Failed>,
-        EventKind::Completed => built::<Completion>,
         EventKind::BaseChanged => built::<RemovedBase>,
         EventKind::ParentChanged => built::<Parent>,
         EventKind::ChildCreated | EventKind::ChildRemoved => built::<Child>,
@@ -167,21 +166,6 @@ impl Source for Failed {
         Ok(Some(Triggered {
             error: self.error,
             ..SpaceEvent::SetupFailed.into()
-        }))
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Completion {
-    cause: EventCause,
-}
-
-impl Source for Completion {
-    fn event(self, _: &Connection, _: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
-        Ok(Some(Triggered {
-            cause: Some(self.cause),
-            ..SpaceEvent::Completed.into()
         }))
     }
 }

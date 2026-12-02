@@ -401,12 +401,20 @@ pub fn space_event(db: &Connection, details: &EventDetails) -> Result<i64> {
 mod tests;
 
 /// Record the work of the space `id` as done, with a completion whose
-/// record holds nothing a test reads.
+/// record holds nothing a test reads, and journal it as its writer does.
 pub fn done(db: &Connection, id: &SpaceId) -> Result<()> {
     db.execute(
         r#"INSERT INTO space_completion(space_id,record) VALUES (?1,
-            '{"head":"0000000000000000000000000000000000000000","cleanup":false,"integrated":false}')"#,
+            '{"head":"0000000000000000000000000000000000000000","cleanup":false,"integrated":false,
+                "cause":"manual"}')"#,
         [id],
+    )?;
+    crate::journal::record_caused(
+        db,
+        id,
+        shoal_protocol::events::SpaceEvent::Completed,
+        Some(shoal_protocol::model::EventCause::Manual),
+        None,
     )?;
     Ok(())
 }
