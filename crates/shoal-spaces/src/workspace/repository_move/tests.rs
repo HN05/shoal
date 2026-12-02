@@ -16,8 +16,13 @@ fn workspace(db: &mut Connection, state: WorkspaceState, error: Option<&str>) ->
 }
 
 fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>) {
-    let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
-    (db.query_row("SELECT state,error FROM workspaces WHERE id=?1", [id], row)).unwrap()
+    let state = db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
+        row.get(0)
+    });
+    let stored = shoal_store::workspace_records::stored(db, id)
+        .unwrap()
+        .unwrap();
+    (state.unwrap(), stored.error)
 }
 
 #[test]

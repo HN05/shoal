@@ -15,6 +15,8 @@ use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::model::{EventCause, SpaceRef};
 use shoal_protocol::transcripts::HandedOverSession;
 
+use crate::workspace_records::StoredWorkspace;
+
 /// An event a trigger records, with what caused it and its error.
 pub(super) struct Triggered {
     pub(super) event: SpaceEvent,
@@ -42,9 +44,8 @@ pub(super) fn event(
 ) -> Result<Option<Triggered>> {
     let build = match kind {
         EventKind::Created => built::<Created>,
-        EventKind::Ready | EventKind::Undone | EventKind::Renamed | EventKind::BranchChanged => {
-            built::<Empty>
-        }
+        EventKind::Undone | EventKind::Renamed => built::<Empty>,
+        EventKind::Ready => built::<Ready>,
         EventKind::SetupFailed => built::<Failed>,
         EventKind::BaseChanged => built::<RemovedBase>,
         EventKind::ParentChanged => built::<Parent>,
@@ -149,25 +150,43 @@ struct Empty {}
 impl Source for Empty {
     fn event(self, _: &Connection, kind: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
         recorded(match kind {
-            EventKind::Ready => SpaceEvent::Ready,
             EventKind::Undone => SpaceEvent::Undone,
             EventKind::Renamed => SpaceEvent::Renamed,
-            EventKind::BranchChanged => SpaceEvent::BranchChanged,
             other => return unexpected(other),
         })
     }
 }
 
+/// A space that became ready: a new one, without the workspace's record,
+/// or a workspace whose move to ready recorded no error, which its record
+/// shows.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ready {
+    #[serde(default)]
+    record: Option<StoredWorkspace>,
+}
+
+impl Source for Ready {
+    fn event(self, _: &Connection, _: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
+        if (self.record).is_some_and(|record| record.error.is_some()) {
+            return Ok(None);
+        }
+        recorded(SpaceEvent::Ready)
+    }
+}
+
+/// A workspace whose setup failed, with the error its record keeps.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Failed {
-    error: Option<String>,
+    record: StoredWorkspace,
 }
 
 impl Source for Failed {
     fn event(self, _: &Connection, _: EventKind, _: &SpaceId) -> Result<Option<Triggered>> {
         Ok(Some(Triggered {
-            error: self.error,
+            error: self.record.error,
             ..SpaceEvent::SetupFailed.into()
         }))
     }

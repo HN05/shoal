@@ -4,6 +4,9 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
     vec![
         StoredWorkspace::default(),
         StoredWorkspace {
+            error: Some("setup failed".to_owned()),
+            observed_branch: Some(BranchName::from("topic-1")),
+            lifecycle_generation: 3,
             active_at: Some(UnixTime::from_seconds(5)),
             copy: Some(StoredCopy {
                 from: SpaceId::from("source"),
@@ -13,6 +16,9 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
             }),
         },
         StoredWorkspace {
+            error: None,
+            observed_branch: Some(BranchName::from("topic-2")),
+            lifecycle_generation: 0,
             active_at: None,
             copy: Some(StoredCopy {
                 from: SpaceId::from("source"),

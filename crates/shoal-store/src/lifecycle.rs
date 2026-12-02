@@ -6,6 +6,9 @@ use rusqlite::{Connection, OptionalExtension};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
+use crate::records::Json;
+use crate::workspace_records::WorkspaceRecord;
+
 /// How many times a workspace's lifecycle state has changed, which the
 /// store counts on each change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,12 +32,13 @@ pub fn in_state(db: &Connection, id: &SpaceId, state: WorkspaceState) -> Result<
 pub fn lifecycle(db: &Connection, id: &SpaceId) -> Result<Option<Lifecycle>> {
     Ok(db
         .query_row(
-            "SELECT state, lifecycle_generation FROM workspaces WHERE id=?1",
+            "SELECT state, record FROM workspaces WHERE id=?1",
             [id],
             |row| {
+                let stored = row.get::<_, Json<WorkspaceRecord>>(1)?.into_inner();
                 Ok(Lifecycle {
                     state: row.get(0)?,
-                    generation: Generation(row.get(1)?),
+                    generation: Generation(stored.lifecycle_generation),
                 })
             },
         )

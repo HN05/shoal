@@ -63,6 +63,21 @@ pub async fn unsynced_store_with(path: PathBuf, schemas: Schemas) -> Result<Stor
     Store::open_with(path, schemas, crate::store::Syncs::Skipped).await
 }
 
+/// Each workspace's ID, state and error, each as `text_rows` prints a row
+/// of them.
+pub fn workspace_states(db: &Connection) -> Result<Vec<String>> {
+    let mut statement = db.prepare("SELECT id,state,record FROM workspaces")?;
+    let rows = statement.query_map([], |row| {
+        let stored = row
+            .get::<_, crate::records::Json<crate::workspace_records::WorkspaceRecord>>(2)?
+            .into_inner();
+        let values = [row.get::<_, Option<String>>(0)?, row.get(1)?, stored.error];
+        Ok(values)
+    })?;
+    rows.map(|values| Ok(serde_json::to_string(&values?)?))
+        .collect()
+}
+
 /// Each row that one of `queries` selects, as the JSON array of its
 /// columns, each text or null, sorted.
 pub fn text_rows(db: &Connection, queries: &[&str]) -> Result<Vec<String>> {

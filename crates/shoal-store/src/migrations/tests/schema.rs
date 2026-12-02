@@ -73,8 +73,8 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     )?;
     let tx = db.transaction()?;
     tx.execute_batch(
-        "INSERT INTO workspaces(id,path,branch,state,observed_branch,base_commit,git_dir)
-            VALUES ('w','/work','worker','preparing','worker','abc','/admin');
+        "INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
+            VALUES ('w','/work','worker','preparing','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');",
     )?;
     tx.execute("UPDATE workspaces SET state='ready' WHERE id='w'", [])?;
@@ -87,17 +87,17 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
 
     db.execute_batch(
         "BEGIN;
-         INSERT INTO workspaces(id,path,branch,state,observed_branch,base_commit,git_dir)
-            VALUES ('w','/work','worker','preparing','worker','abc','/admin');
+         INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
+            VALUES ('w','/work','worker','preparing','abc','/admin');
          INSERT INTO spaces(id,repository_id,record) VALUES ('w','repo','{\"name\":\"worker\",\"created_at\":0}');
          COMMIT;",
     )?;
     db.execute(
-        "UPDATE workspaces SET state='failed',error='setup error' WHERE id='w'",
+        r#"UPDATE workspaces SET state='failed',record='{"error":"setup error"}' WHERE id='w'"#,
         [],
     )?;
     db.execute(
-        "UPDATE workspaces SET state='ready',error=NULL WHERE id='w'",
+        "UPDATE workspaces SET state='ready',record='{}' WHERE id='w'",
         [],
     )?;
     // The completion's writer journals it, and a trigger its withdrawal.
@@ -106,10 +106,6 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         [],
     )?;
     db.execute("DELETE FROM space_completion WHERE space_id='w'", [])?;
-    db.execute(
-        "UPDATE workspaces SET observed_branch=NULL WHERE id='w'",
-        [],
-    )?;
     db.execute("DELETE FROM spaces WHERE id='w'", [])?;
     let records = db
         .prepare("SELECT record FROM space_events ORDER BY id")?
@@ -120,18 +116,8 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
         .iter()
         .map(|r| r["kind"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        kinds,
-        [
-            "created",
-            "setup_failed",
-            "ready",
-            "undone",
-            "branch_changed"
-        ]
-    );
+    assert_eq!(kinds, ["created", "setup_failed", "ready", "undone"]);
     assert_eq!(records[1]["error"], "setup error");
-    assert!(records[4]["branch"].is_null());
     assert!(records.iter().all(|r| r["space_id"] == "w"
         && r["space_kind"] == "workspace"
         && r["repository_id"] == "repo"));

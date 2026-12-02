@@ -67,7 +67,7 @@ pub fn repository(row: &Row<'_>) -> rusqlite::Result<Repository> {
 
 /// What a query of `spaces` joined with `workspaces` selects to read a
 /// workspace with [`workspace`].
-pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,spaces.record AS space_record,narrowing,path,branch,start_commit,made_for,state,error,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on";
+pub const WORKSPACE_COLUMNS: &str = "id,number,repository_id,spaces.record AS space_record,workspaces.record AS workspace_record,narrowing,path,branch,start_commit,made_for,state,base_commit,base_ref,git_dir,pending_plan,setup_skipped,disposable,builds_on";
 
 pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     let space = crate::space_records::stored(row, "space_record")?;
@@ -83,7 +83,10 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     workspace.started_at = space.created_at;
     workspace.mode = space.mode;
     workspace.narrowing = crate::narrowing(row, "narrowing")?;
-    workspace.error = row.get("error")?;
+    workspace.error = (row
+        .get::<_, Json<crate::workspace_records::WorkspaceRecord>>("workspace_record")?)
+    .into_inner()
+    .error;
     workspace.checkout = checkout(row)?;
     workspace.setup_skipped = row.get("setup_skipped")?;
     workspace.disposable = row.get("disposable")?;

@@ -45,8 +45,8 @@ pub fn put_workspace_with(
     error: Option<&str>,
 ) -> Result<()> {
     // Before the state: the triggers that journal a move read the error
-    // with it.
-    store(db, ("workspaces", "error", "id"), id, &error)?;
+    // in the record with it.
+    super::seeds::set_workspace_error(db, id, error)?;
     put_workspace(db, id, state)
 }
 

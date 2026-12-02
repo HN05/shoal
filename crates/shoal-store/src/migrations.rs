@@ -52,7 +52,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 413;
+pub const SCHEMA_VERSION: i64 = 414;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -579,6 +579,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (413, include_str!("migrations/0413_space_records.sql"), None),
+    (
+        414,
+        include_str!("migrations/0414_workspace_lifecycle_records.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference.

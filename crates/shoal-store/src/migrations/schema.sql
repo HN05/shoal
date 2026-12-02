@@ -149,12 +149,10 @@ CREATE TABLE "workspaces" (
     path TEXT NOT NULL UNIQUE,
     branch TEXT,
     state TEXT NOT NULL,
-    error TEXT,
     base_commit TEXT,
     base_ref TEXT,
     git_dir TEXT,
     setup_finished INTEGER NOT NULL DEFAULT 0 CHECK(setup_finished IN (0,1)),
-    observed_branch TEXT,
     base_workspace_id TEXT,
     start_commit TEXT,
     made_for TEXT CHECK(made_for IS NULL OR start_commit IS NOT NULL)
@@ -162,7 +160,7 @@ CREATE TABLE "workspaces" (
     setup_skipped INTEGER NOT NULL DEFAULT 0 CHECK(setup_skipped IN (0,1)),
     pending_plan TEXT
         CHECK(pending_plan IS NOT NULL OR (base_commit IS NOT NULL AND git_dir IS NOT NULL))
-        CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), lifecycle_generation INTEGER NOT NULL DEFAULT 0, builds_on INTEGER
+        CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), builds_on INTEGER
     CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
     CHECK (json_valid(record)));
 
@@ -667,11 +665,6 @@ WHEN NEW.bulk BEGIN
     );
 END;
 
-CREATE TRIGGER workspace_lifecycle_changed AFTER UPDATE OF state ON workspaces
-WHEN NEW.state IS NOT OLD.state BEGIN
-    UPDATE workspaces SET lifecycle_generation=lifecycle_generation+1 WHERE id=NEW.id;
-END;
-
 CREATE TRIGGER workspace_base_recorded AFTER UPDATE OF base_ref ON workspaces
 WHEN OLD.base_ref IS NULL AND NEW.base_ref IS NOT NULL BEGIN
     SELECT journal_amend_created_base(NEW.id, NEW.base_ref);
@@ -684,25 +677,9 @@ CREATE TRIGGER workspace_base_removed BEFORE DELETE ON workspaces BEGIN
     UPDATE workspaces SET base_workspace_id=OLD.base_workspace_id WHERE base_workspace_id=OLD.id;
 END;
 
-CREATE TRIGGER workspace_branch_changed AFTER UPDATE OF observed_branch ON workspaces
-WHEN NEW.observed_branch IS NOT OLD.observed_branch BEGIN
-    SELECT journal_append('branch_changed', NEW.id, json_object());
-END;
-
 CREATE TRIGGER workspace_branch_renamed AFTER UPDATE OF branch ON workspaces
 WHEN NEW.branch IS NOT OLD.branch BEGIN
     SELECT journal_append('renamed', NEW.id, json_object());
-END;
-
-CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
-WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling')
-    AND NEW.error IS NULL BEGIN
-    SELECT journal_append('ready', NEW.id, json_object());
-END;
-
-CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
-WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
-    SELECT journal_append('setup_failed', NEW.id, json_object('error', NEW.error));
 END;
 
 CREATE TRIGGER space_parent_changed AFTER UPDATE OF parent_id ON space_parents
@@ -799,4 +776,14 @@ CREATE TRIGGER space_created AFTER INSERT ON spaces BEGIN
         WHERE NEW.id IN (SELECT id FROM workspaces WHERE state='ready');
     SELECT journal_append('child_created', parent_id, json_object('id', NEW.id))
         FROM space_parents WHERE space_id=NEW.id;
+END;
+
+CREATE TRIGGER workspace_ready AFTER UPDATE OF state ON workspaces
+WHEN NEW.state='ready' AND OLD.state IN ('preparing','failed','reconciling') BEGIN
+    SELECT journal_append('ready', NEW.id, json_object('record', json(NEW.record)));
+END;
+
+CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
+WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
+    SELECT journal_append('setup_failed', NEW.id, json_object('record', json(NEW.record)));
 END;

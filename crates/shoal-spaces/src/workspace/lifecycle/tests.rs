@@ -15,8 +15,13 @@ fn database(state: WorkspaceState) -> (Connection, SpaceId) {
 }
 
 fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>) {
-    let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
-    (db.query_row("SELECT state,error FROM workspaces WHERE id=?1", [id], row)).unwrap()
+    let state = db.query_row("SELECT state FROM workspaces WHERE id=?1", [id], |row| {
+        row.get(0)
+    });
+    let stored = shoal_store::workspace_records::stored(db, id)
+        .unwrap()
+        .unwrap();
+    (state.unwrap(), stored.error)
 }
 
 fn held(hold: Hold) -> Reservation {
@@ -87,4 +92,21 @@ fn a_stale_move_keeps_the_error_the_workspace_had() {
     let moved = move_to(&tx, &id, &[Preparing], Failed, Some("setup failed")).unwrap();
     assert_eq!(moved, Transition::Stale(Ready));
     assert_eq!(recorded(&tx, &id), (Ready, None));
+}
+
+#[test]
+fn a_move_counts_a_change_of_state_in_the_record_it_writes() {
+    let stored = StoredWorkspace {
+        lifecycle_generation: 4,
+        ..Default::default()
+    };
+    let failed = moved(stored.clone(), Preparing, Failed, |stored| {
+        stored.error = Some("setup exited 1".into());
+    });
+    assert_eq!(
+        (failed.lifecycle_generation, failed.error.as_deref()),
+        (5, Some("setup exited 1"))
+    );
+    let kept = moved(stored, Ready, Ready, |_| {});
+    assert_eq!(kept.lifecycle_generation, 4);
 }

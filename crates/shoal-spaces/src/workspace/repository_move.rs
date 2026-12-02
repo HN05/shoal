@@ -9,7 +9,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
-use super::lifecycle::{WorkspaceLifecycle, move_to};
+use super::lifecycle::{move_keeping_error, move_to};
 use crate::state::WorkspaceState::{self, Failed, Ready, Reconciling};
 
 /// Hold each workspace of the repository `id`, whose directory moves, as
@@ -21,7 +21,7 @@ pub fn reconcile(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         .collect::<rusqlite::Result<Vec<SpaceId>>>()?;
     for workspace in workspaces {
         // A failed workspace keeps its error, which the restore returns it with.
-        match WorkspaceLifecycle::transition(tx, &workspace, &[Ready, Failed], Reconciling)? {
+        match move_keeping_error(tx, &workspace, &[Ready, Failed], Reconciling)? {
             Transition::Moved | Transition::Gone => {}
             Transition::Stale(state) => {
                 bail!("a workspace of the repository is {state}; wait for it to finish")
@@ -38,7 +38,7 @@ pub fn restore(tx: &Write<'_>, id: &SpaceId, state: WorkspaceState) -> Result<()
     let from = [Reconciling, Failed];
     let moved = match state {
         Ready => move_to(tx, id, &from, state, None)?,
-        state => WorkspaceLifecycle::transition(tx, id, &from, state)?,
+        state => move_keeping_error(tx, id, &from, state)?,
     };
     match moved {
         // A workspace another operation took since is that operation's.

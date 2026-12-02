@@ -17,9 +17,13 @@ fn removing(db: &mut Connection, before: WorkspaceState) -> SpaceId {
 }
 
 fn recorded(db: &Connection, id: &SpaceId) -> (WorkspaceState, Option<String>, bool) {
-    let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
-    let query = "SELECT state,error,setup_finished FROM workspaces WHERE id=?1";
-    db.query_row(query, [id], row).unwrap()
+    let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
+    let query = "SELECT state,setup_finished FROM workspaces WHERE id=?1";
+    let (state, setup_finished) = db.query_row(query, [id], row).unwrap();
+    let stored = shoal_store::workspace_records::stored(db, id)
+        .unwrap()
+        .unwrap();
+    (state, stored.error, setup_finished)
 }
 
 #[test]

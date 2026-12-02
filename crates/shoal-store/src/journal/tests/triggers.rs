@@ -76,15 +76,20 @@ impl LifecycleColumn for WorkspaceLifecycle {
     ];
 }
 
-/// Move the workspace `work` from `from` to `to`, setting `error` in the
-/// move's own statement, as `shoal-spaces` moves it.
+/// Move the workspace `work` from `from` to `to`, setting `error` in its
+/// record in the move's own statement, as `shoal-spaces` moves it.
 fn move_workspace(
     tx: &crate::Write<'_>,
     from: WorkspaceState,
     to: WorkspaceState,
     error: Option<&str>,
 ) -> Result<Transition<WorkspaceState>> {
-    let tied: [Tied<'_>; 1] = [("error", &error)];
+    let stored = crate::workspace_records::StoredWorkspace {
+        error: error.map(str::to_owned),
+        ..Default::default()
+    };
+    let record = crate::records::Json::<crate::workspace_records::WorkspaceRecord>::new(stored);
+    let tied: [Tied<'_>; 1] = [("record", &record)];
     transition_with::<WorkspaceLifecycle>(tx, &"work".into(), &[from], to, &tied)
 }
 
@@ -332,12 +337,6 @@ fn cases() -> Vec<Case> {
             ],
         ),
         case(
-            "workspace_branch_changed",
-            "",
-            "UPDATE workspaces SET observed_branch='other' WHERE id='work'",
-            vec![json!({"space_id": "work", "kind": "branch_changed", "branch": "other"})],
-        ),
-        case(
             "workspace_branch_renamed",
             "",
             "UPDATE workspaces SET branch='fix-2' WHERE id='work'",
@@ -458,6 +457,26 @@ fn each_trigger_records_its_events_as_shoal_s_types_encode_them() -> Result<()> 
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_move_to_ready_that_records_an_error_journals_nothing() -> Result<()> {
+    let mut db = fixture()?;
+    let tx = crate::test_support::write(&mut db)?;
+    let moved = move_workspace(&tx, WorkspaceState::Ready, WorkspaceState::Preparing, None)?;
+    assert_eq!(moved, Transition::Moved);
+    let newest = newest_id(&tx)?;
+    let failing = Some("startup ownership check failed");
+    let moved = move_workspace(
+        &tx,
+        WorkspaceState::Preparing,
+        WorkspaceState::Ready,
+        failing,
+    )?;
+    assert_eq!(moved, Transition::Moved);
+    let recorded = records_after(&tx, newest)?;
+    assert!(recorded.is_empty(), "{recorded:#?}");
     Ok(())
 }
 

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
+use shoal_refs::BranchName;
 
 use crate::records::Json;
 
@@ -20,6 +21,15 @@ crate::stored_record! {
 /// What a workspace's record holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredWorkspace {
+    /// Why its last lifecycle move failed, such as its setup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The branch its worktree had checked out when Shoal last looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_branch: Option<BranchName>,
+    /// How many times its lifecycle state has changed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lifecycle_generation: i64,
     /// When the workspace was last active, from which cleanup counts its
     /// idle time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -42,6 +52,10 @@ pub struct StoredCopy {
     /// The tree of the index it started with.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub index: String,
+}
+
+fn is_zero(generation: &i64) -> bool {
+    *generation == 0
 }
 
 /// The record of the workspace `id`, none for no workspace.

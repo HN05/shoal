@@ -43,10 +43,8 @@ async fn failed_start(
         .store
         .write(move |db| {
             shoal_store::test_support::lifecycles::put_workspace(db, &id, WorkspaceState::Failed)?;
-            db.execute(
-                "UPDATE workspaces SET error='setup failed',setup_finished=0 WHERE id=?1",
-                [&id],
-            )?;
+            shoal_store::test_support::seeds::set_workspace_error(db, &id, Some("setup failed"))?;
+            db.execute("UPDATE workspaces SET setup_finished=0 WHERE id=?1", [&id])?;
             Ok(())
         })
         .await

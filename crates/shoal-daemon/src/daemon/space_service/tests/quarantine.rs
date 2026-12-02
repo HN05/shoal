@@ -64,14 +64,16 @@ fn requested_clean(workspace: SpaceId) -> CleanRequest {
 }
 
 fn operation_snapshot(db: &Connection) -> Result<Vec<String>> {
-    shoal_store::test_support::text_rows(
+    let mut rows = shoal_store::test_support::workspace_states(db)?;
+    rows.extend(shoal_store::test_support::text_rows(
         db,
         &[
-            "SELECT id,state,error FROM workspaces",
             "SELECT id,state FROM executions",
             "SELECT status FROM simulator_clean_requests",
         ],
-    )
+    )?);
+    rows.sort();
+    Ok(rows)
 }
 
 /// The operation snapshot of `seed_interrupted_operations` after quarantine.

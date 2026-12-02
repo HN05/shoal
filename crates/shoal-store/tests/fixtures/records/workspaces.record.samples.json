@@ -7,12 +7,16 @@
       "from": "source",
       "index": "cccccccccccccccccccccccccccccccccccccccc",
       "starting_checkpoint": 1
-    }
+    },
+    "error": "setup failed",
+    "lifecycle_generation": 3,
+    "observed_branch": "topic-1"
   },
   {
     "copy": {
       "from": "source",
       "starting_checkpoint": 3
-    }
+    },
+    "observed_branch": "topic-2"
   }
 ]

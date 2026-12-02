@@ -57,11 +57,16 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
         Head::Branch(branch) => (Some(branch), None, None),
         Head::Commit(start) => (None, Some(&start.commit), start.made_for.as_ref()),
     };
+    let record = crate::workspace_records::StoredWorkspace {
+        error: workspace.error.clone(),
+        observed_branch: branch.cloned(),
+        ..Default::default()
+    };
     in_savepoint(db, || {
         db.execute(
-            "INSERT INTO workspaces(id,path,branch,observed_branch,start_commit,made_for,state,
-            error,base_commit,base_ref,git_dir,setup_skipped)
-            VALUES (?1,?2,?3,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            "INSERT INTO workspaces(id,path,branch,start_commit,made_for,state,
+            record,base_commit,base_ref,git_dir,setup_skipped)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![
                 workspace.id,
                 workspace.path.to_str(),
@@ -69,7 +74,7 @@ pub fn workspace(db: &Connection, workspace: &Workspace) -> Result<SpaceNumber> 
                 start_commit,
                 made_for_column(made_for),
                 workspace.state,
-                workspace.error,
+                Json::<crate::workspace_records::WorkspaceRecord>::new(record),
                 base.commit,
                 base.reference,
                 git_dir.to_str(),
@@ -442,6 +447,20 @@ pub fn removal_record(db: &Connection, id: &SpaceId, repository: &str) -> Result
         "INSERT INTO removed_spaces(space_id,repository_id,chat,expires_at,record)
             VALUES (?1,?2,0,unixepoch()+60,'{}')",
         params![id, repository],
+    )?;
+    Ok(())
+}
+
+/// Give the workspace `id` the error `error`, or none.
+pub fn set_workspace_error(db: &Connection, id: &SpaceId, error: Option<&str>) -> Result<()> {
+    let mut stored = crate::workspace_records::stored(db, id)?.unwrap_or_default();
+    stored.error = error.map(str::to_owned);
+    db.execute(
+        "UPDATE workspaces SET record=?2 WHERE id=?1",
+        params![
+            id,
+            Json::<crate::workspace_records::WorkspaceRecord>::new(stored)
+        ],
     )?;
     Ok(())
 }

@@ -14,9 +14,9 @@ pub fn mapped_rows() -> Result<Connection> {
                 VALUES ('repo','/checkout','origin',42,'project','/workspaces');
             INSERT INTO spaces(id,repository_id,record)
                 VALUES ('workspace','repo','{"name":"worker","created_at":0}');
-            INSERT INTO workspaces(id,path,branch,state,error,
+            INSERT INTO workspaces(id,path,branch,state,record,
                 base_commit,base_ref,git_dir,setup_finished)
-                VALUES ('workspace','/work','feature','failed','setup error',
+                VALUES ('workspace','/work','feature','failed','{"error":"setup error"}',
                     'abc','refs/heads/main','/git/worktrees/worker',1);
             INSERT INTO ports(workspace_id,name,port,env_var,reason)
                 VALUES ('workspace','web',12345,'WEB_PORT',NULL);

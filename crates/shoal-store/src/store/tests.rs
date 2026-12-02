@@ -63,8 +63,8 @@ fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
             ],
         )?;
         db.execute(
-            "INSERT INTO workspaces(id,path,branch,state,error,base_commit,git_dir)
-                VALUES (?1,?1,?1,?1,'original error','abc','/admin')",
+            r#"INSERT INTO workspaces(id,path,branch,state,record,base_commit,git_dir)
+                VALUES (?1,?1,?1,?1,'{"error":"original error"}','abc','/admin')"#,
             [state],
         )?;
     }
@@ -75,13 +75,13 @@ fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
 }
 
 fn operation_snapshot(db: &mut Connection) -> Result<Vec<String>> {
-    crate::test_support::text_rows(
+    let mut rows = crate::test_support::workspace_states(db)?;
+    rows.extend(crate::test_support::text_rows(
         db,
-        &[
-            "SELECT id,state,error FROM workspaces",
-            "SELECT id,state FROM executions",
-        ],
-    )
+        &["SELECT id,state FROM executions"],
+    )?);
+    rows.sort();
+    Ok(rows)
 }
 
 #[tokio::test]

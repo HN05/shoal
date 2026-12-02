@@ -8,9 +8,11 @@ INSERT INTO spaces(id,kind,repository_id,name,number)
 INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch)
     VALUES ('work-0','/work/0','ready','cccccccccccccccccccccccccccccccccccccccc','/git/0','topic-0');
 INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,active_at,copied_from,
-        copied_from_checkpoint,starting_checkpoint,starting_index)
-    VALUES ('work-1','/work/1','ready','cccccccccccccccccccccccccccccccccccccccc','/git/1','topic-1',
-        5,'source',2,1,'cccccccccccccccccccccccccccccccccccccccc');
-INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,copied_from,starting_checkpoint)
+        copied_from_checkpoint,starting_checkpoint,starting_index,error,observed_branch,
+        lifecycle_generation)
+    VALUES ('work-1','/work/1','failed','cccccccccccccccccccccccccccccccccccccccc','/git/1','topic-1',
+        5,'source',2,1,'cccccccccccccccccccccccccccccccccccccccc','setup failed','topic-1',3);
+INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,copied_from,starting_checkpoint,
+        observed_branch)
     VALUES ('work-2','/work/2','ready','cccccccccccccccccccccccccccccccccccccccc','/git/2','topic-2',
-        'source',3);
+        'source',3,'topic-2');

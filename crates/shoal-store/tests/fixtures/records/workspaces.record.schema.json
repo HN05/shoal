@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
     "CheckpointNumber": {
       "format": "uint64",
       "minimum": 0,
@@ -57,6 +60,26 @@
       "anyOf": [
         {
           "$ref": "#/$defs/StoredCopy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lifecycle_generation": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "observed_branch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BranchName"
         },
         {
           "type": "null"

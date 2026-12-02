@@ -13,6 +13,8 @@ use shoal_protocol::model::{EventCause, WorkspaceRef};
 use shoal_protocol::space_names::SpaceName;
 
 use crate::records::Json;
+use crate::workspace_records::WorkspaceRecord;
+use shoal_refs::BranchName;
 
 mod files;
 mod functions;
@@ -227,29 +229,31 @@ impl Space {
     /// The space `id` as it is now, as `event` records it: a branch change
     /// names the branch the workspace observed. None once it is gone.
     fn read(db: &Connection, id: &SpaceId, event: &SpaceEvent) -> Result<Option<Self>> {
-        let branch = match event {
-            SpaceEvent::BranchChanged => "workspaces.observed_branch",
-            _ => "workspaces.branch",
-        };
         let row = db
             .query_row(
-                &format!(
-                    "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.path,{branch}
-                    FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1"
-                ),
+                "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.path,
+                    workspaces.branch,workspaces.record AS workspace_record
+                FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
                 [id],
                 |row| {
+                    let stored = row.get::<_, Option<Json<WorkspaceRecord>>>("workspace_record")?;
                     Ok((
                         row.get(0)?,
                         crate::space_records::name(row, "space_record")?,
                         row.get::<_, Option<String>>(2)?,
-                        row.get(3)?,
+                        row.get::<_, Option<BranchName>>(3)?,
+                        stored.map(Json::into_inner),
                     ))
                 },
             )
             .optional()?;
-        let Some((repository_id, name, path, branch)) = row else {
+        let Some((repository_id, name, path, branch, stored)) = row else {
             return Ok(None);
+        };
+        // A branch change names the branch the workspace observed.
+        let branch = match event {
+            SpaceEvent::BranchChanged => stored.and_then(|stored| stored.observed_branch),
+            _ => branch,
         };
         let worktree = path.map(|path| EventWorktree {
             path: path.into(),

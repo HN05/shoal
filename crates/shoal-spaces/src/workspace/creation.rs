@@ -31,6 +31,7 @@ use shoal_ids::{
 use shoal_protocol::space_names::SpaceName;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::Write;
+use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 
 #[derive(Debug, Default)]
@@ -439,8 +440,14 @@ impl Spaces {
                 }
                 let (branch, start_commit, made_for) = columns::head_columns(&record.head);
                 let (base_commit, base_ref, git_dir) = columns::checkout_columns(&record.checkout);
+                // The worktree starts on its branch, which it has observed.
+                let observed = shoal_store::workspace_records::StoredWorkspace {
+                    observed_branch: branch.cloned(),
+                    ..Default::default()
+                };
+                let observed = Json::<shoal_store::workspace_records::WorkspaceRecord>::new(observed);
                 tx.execute(
-                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,observed_branch,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?3,?9,?10,?11,?12,?13)",
+                    "INSERT INTO workspaces (id,path,branch,state,git_dir,base_commit,base_ref,setup_finished,record,base_workspace_id,start_commit,made_for,setup_skipped,pending_plan) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
                     params![
                         record.id,
                         record.path.to_str(),
@@ -450,6 +457,7 @@ impl Spaces {
                         base_commit,
                         base_ref,
                         record.state == WorkspaceState::Ready,
+                        observed,
                         base_workspace,
                         start_commit,
                         made_for,

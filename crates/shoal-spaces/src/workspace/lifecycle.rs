@@ -4,7 +4,9 @@ use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::lifecycle::{Lifecycle, Reservation, lifecycle};
+use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
+use shoal_store::workspace_records::{StoredWorkspace, WorkspaceRecord};
 
 use crate::state::WorkspaceState;
 
@@ -24,9 +26,8 @@ shoal_store::lifecycle! {
 }
 
 /// Move the workspace `id` to `to` with `error` while it holds one of
-/// `from`. The error goes in the move's own statement, since the triggers
-/// that journal a move read it there. A conversion into the workspace
-/// learns in the same transaction that it went back to preparing.
+/// `from`. A conversion into the workspace learns in the same transaction
+/// that it went back to preparing.
 pub fn move_to(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -34,12 +35,57 @@ pub fn move_to(
     to: WorkspaceState,
     error: Option<&str>,
 ) -> Result<Transition<WorkspaceState>> {
-    let moved = WorkspaceLifecycle::transition_with(tx, id, from, to, &[("error", &error)])?;
+    let error = error.map(str::to_owned);
+    let moved = transition(tx, id, from, to, |stored| stored.error = error)?;
     if moved == Transition::Moved && to == WorkspaceState::Preparing {
         let retried = crate::conversions::decide::Event::PreparationRetried;
         crate::conversions::pending::change(tx, id, &retried)?;
     }
     Ok(moved)
+}
+
+/// Move the workspace `id` to `to` while it holds one of `from`, keeping
+/// the error it records.
+pub fn move_keeping_error(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    from: &[WorkspaceState],
+    to: WorkspaceState,
+) -> Result<Transition<WorkspaceState>> {
+    transition(tx, id, from, to, |_| {})
+}
+
+/// Move the workspace `id` to `to` while it holds one of `from`, with its
+/// record as `change` leaves it. The record goes in the move's own
+/// statement, since the triggers that journal a move read its error there.
+fn transition(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    from: &[WorkspaceState],
+    to: WorkspaceState,
+    change: impl FnOnce(&mut StoredWorkspace),
+) -> Result<Transition<WorkspaceState>> {
+    let Some(Lifecycle { state, .. }) = lifecycle(tx, id)? else {
+        return Ok(Transition::Gone);
+    };
+    let stored = shoal_store::workspace_records::stored(tx, id)?.unwrap_or_default();
+    let record = Json::<WorkspaceRecord>::new(moved(stored, state, to, change));
+    WorkspaceLifecycle::transition_with(tx, id, from, to, &[("record", &record)])
+}
+
+/// The record of a workspace in `state` that moves to `to`, as `change`
+/// leaves it, counting a change of state.
+fn moved(
+    mut stored: StoredWorkspace,
+    state: WorkspaceState,
+    to: WorkspaceState,
+    change: impl FnOnce(&mut StoredWorkspace),
+) -> StoredWorkspace {
+    change(&mut stored);
+    if state != to {
+        stored.lifecycle_generation += 1;
+    }
+    stored
 }
 
 /// What [`hold`] found.
@@ -66,7 +112,7 @@ pub fn hold(
     else {
         return Ok(Hold::Gone);
     };
-    Ok(match WorkspaceLifecycle::transition(tx, id, from, held)? {
+    Ok(match transition(tx, id, from, held, |_| {})? {
         Transition::Moved => Hold::Held(Reservation::new(id.clone(), held, previous)),
         Transition::Stale(current) => Hold::Stale(current),
         Transition::Gone => Hold::Gone,
