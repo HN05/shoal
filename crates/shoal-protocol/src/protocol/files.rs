@@ -41,11 +41,12 @@ pub enum FileMethod {
     },
     /// Attach to `space`, as `name`, the file another machine's daemon sends
     /// on the request's duplex stream once the answer's first frame asks for
-    /// it, as an added file: answered once it has come whole with the
-    /// file's record.
+    /// it, as an added file: answered once all its `bytes` have come with
+    /// the file's record.
     ReceiveFile {
         space: SpaceSelector,
         name: String,
+        bytes: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
         attached_by: crate::files::Attacher,

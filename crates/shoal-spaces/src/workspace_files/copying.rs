@@ -4,7 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result, anyhow, ensure};
 use shoal_protocol::{
     hub::Member,
     protocol::{self, Body, FileMethod, Operation, Response},
@@ -29,6 +29,7 @@ pub struct FilesOf<'a> {
 pub struct Received {
     pub space: SpaceSelector,
     pub name: String,
+    pub bytes: u64,
     pub title: Option<String>,
     pub attached_by: Attacher,
 }
@@ -81,7 +82,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Reads until the sender ends its side.
     async fn take_file(
         &self,
         daemon: &dyn Daemon,
@@ -90,7 +90,7 @@ impl Spaces {
     ) -> Result<Vec<AttachedFile>> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join(file_name(&received.name)?);
-        crate::carried_commits::receive_file(stream, &path).await?;
+        receive_whole(stream, &path, received.bytes).await?;
         let file = NewFile {
             path,
             title: received.title,
@@ -126,6 +126,7 @@ async fn send_files(
         let receive = FileMethod::ReceiveFile {
             space: space.clone(),
             name: file.name.clone(),
+            bytes: file.bytes,
             title: copy.title,
             attached_by: attacher.clone(),
         };
@@ -146,6 +147,20 @@ async fn send_files(
     Ok(added)
 }
 
+/// Read into the new file `path` until the sender ends its side, which an
+/// interrupted sending ends too; refuses a file that came without all its
+/// `bytes`.
+async fn receive_whole(stream: &mut UnixStream, path: &Path, bytes: u64) -> Result<()> {
+    crate::carried_commits::receive_file(stream, path).await?;
+    let received = std::fs::metadata(path)?.len();
+    ensure!(
+        received == bytes,
+        "{} arrived with {received} of its {bytes} bytes",
+        path.display()
+    );
+    Ok(())
+}
+
 /// The last part of `name`, which a sender may give as a path.
 fn file_name(name: &str) -> Result<&str> {
     Path::new(name)
@@ -153,3 +168,6 @@ fn file_name(name: &str) -> Result<&str> {
         .and_then(|name| name.to_str())
         .with_context(|| format!("{name} names no file"))
 }
+
+#[cfg(test)]
+mod tests;

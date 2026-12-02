@@ -75,12 +75,14 @@ pub(super) async fn handle(
         FileMethod::ReceiveFile {
             space,
             name,
+            bytes,
             title,
             attached_by,
         } => {
             let received = Received {
                 space,
                 name,
+                bytes,
                 title,
                 attached_by,
             };
