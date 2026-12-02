@@ -9,6 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 use shoal_protocol::{progress::ProgressChange, space_names::SpaceSelector};
 use shoal_refs::BranchName;
+use shoal_store::transitions::Transition;
 use std::path::Path;
 
 /// The kinds of the journal's events about the space `id`.
@@ -501,4 +502,38 @@ async fn a_conversion_keeps_that_its_workspace_got_ready_in_the_move_itself() {
         .unwrap();
 
     assert!(kept_past_setup(&manager, &id).await);
+}
+
+#[tokio::test]
+async fn a_chat_being_given_back_past_setup_waits_while_its_workspace_failed_again() {
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = cancelled_in(&manager, WorkspaceState::Preparing).await;
+    let space = id.clone();
+    let moves = (manager.store)
+        .write(move |tx| {
+            use crate::workspace::lifecycle::move_to;
+            let (preparing, ready) = ([WorkspaceState::Preparing], [WorkspaceState::Ready]);
+            let readied = move_to(tx, &space, &preparing, WorkspaceState::Ready, None)?;
+            let failed = move_to(tx, &space, &ready, WorkspaceState::Failed, None)?;
+            Ok([readied, failed])
+        })
+        .await
+        .unwrap();
+    assert_eq!(moves, [Transition::Moved, Transition::Moved]);
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
+    assert_eq!(step(&manager, &id).await, undoing);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
 }

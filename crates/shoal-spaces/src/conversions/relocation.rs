@@ -209,30 +209,25 @@ impl Spaces {
     ) -> Result<bool> {
         match (&conversion.step, &conversion.pending) {
             // One whose workspace got past its setup is handed over
-            // instead, once its turn ends.
-            (Step::ToWorkspace(ToWorkspaceState::Undoing), Pending::Workspace(to)) => {
+            // instead, as any hand-over is due.
+            (Step::ToWorkspace(ToWorkspaceState::Undoing), Pending::Workspace(to))
+                if !to.past_setup =>
+            {
                 let workspace = self.workspace_by_id(id).await?;
-                if !self.preparation_over(to.preparation.as_deref()).await {
-                    return Ok(false);
-                }
                 match super::decide::past_setup(workspace.state) {
-                    true => self.turn_ended(daemon, id).await,
-                    false => Ok(true),
+                    true => self.hand_over_due(daemon, id, true).await,
+                    false => Ok(self.preparation_over(to.preparation.as_deref()).await),
                 }
             }
             (Step::ToWorkspace(state), Pending::Workspace(ToWorkspace { preparation, .. })) => {
                 let prepared = matches!(
                     state,
-                    ToWorkspaceState::Prepared | ToWorkspaceState::HandingOver
+                    ToWorkspaceState::Prepared
+                        | ToWorkspaceState::HandingOver
+                        | ToWorkspaceState::Undoing
                 );
-                // A setup that failed waits for its repair, which readies it.
-                let workspace = self.workspace_by_id(id).await?;
-                if workspace.state != WorkspaceState::Ready
-                    || !(prepared || self.preparation_over(preparation.as_deref()).await)
-                {
-                    return Ok(false);
-                }
-                self.turn_ended(daemon, id).await
+                let prepared = prepared || self.preparation_over(preparation.as_deref()).await;
+                self.hand_over_due(daemon, id, prepared).await
             }
             (_, Pending::Chat(ToChat { chat, .. })) => {
                 (daemon
@@ -249,6 +244,23 @@ impl Spaces {
             // A record that is not its kind's is refused when read.
             (_, Pending::Workspace(_)) => Ok(false),
         }
+    }
+
+    /// Whether the hand-over of the space `id`'s agent to its workspace is
+    /// due once it is `prepared`: the workspace is ready and the agent's
+    /// turn ended. A setup that failed waits for its repair, which readies
+    /// it.
+    async fn hand_over_due(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        prepared: bool,
+    ) -> Result<bool> {
+        let workspace = self.workspace_by_id(id).await?;
+        if workspace.state != WorkspaceState::Ready || !prepared {
+            return Ok(false);
+        }
+        self.turn_ended(daemon, id).await
     }
 
     /// Whether the turn of the agent that runs for the space `id`, which a
