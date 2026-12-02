@@ -138,3 +138,39 @@ async fn a_chats_agent_lists_and_deletes_its_own_chats_files() {
             .unwrap();
     }
 }
+
+#[tokio::test]
+async fn a_caller_another_machine_vouches_for_attaches_as_the_agent_it_names() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let like = manager
+        .create_workspace(&repo.id, "like".into(), None, None, None)
+        .await
+        .unwrap();
+    let mut caller = crate::daemon::test_support::vouched_admin(
+        &manager,
+        &like.id,
+        shoal_protocol::config::permissions::Acting::Direct,
+    )
+    .await;
+    // Its execution runs on the other machine, so only the vouch names it.
+    let agent = Attacher::Agent {
+        agent: "claude".into(),
+        execution: shoal_ids::execution_ids::ExecutionId::generate(),
+        session: None,
+    };
+    let mut vouched = (*caller.vouched.take().unwrap()).clone();
+    vouched.agent = Some(agent.clone());
+    caller.vouched = Some(std::sync::Arc::new(vouched));
+    assert_eq!(manager.spaces.attacher(&*manager, &caller).await, agent);
+    caller.vouched = None;
+    assert_eq!(
+        manager.spaces.attacher(&*manager, &caller).await,
+        Attacher::User
+    );
+}

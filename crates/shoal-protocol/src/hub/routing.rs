@@ -44,6 +44,10 @@ pub struct VouchedSpace {
     pub read_only: bool,
     /// Its space's priority, the most it gives the spaces below it.
     pub priority: shoal_schedule::priority::Priority,
+    /// The agent whose process tree it is, as the files it attaches name
+    /// who attached them; none for a process of no agent's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::files::Attacher>,
     /// For a chat without a repository, whose permissions resolve in the
     /// repository each action is in: its tree's modes, which the owning
     /// machine resolves in the action's repository there.

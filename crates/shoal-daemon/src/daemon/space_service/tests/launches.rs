@@ -157,6 +157,7 @@ async fn another_machine_s_caller_reads_a_launch_s_items_through_the_checkout() 
         granted: None,
         read_only: false,
         priority: shoal_schedule::priority::Priority::NORMAL,
+        agent: None,
         chat_modes: Vec::new(),
     };
     let caller = Caller {

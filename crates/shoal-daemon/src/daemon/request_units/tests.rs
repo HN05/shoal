@@ -114,6 +114,7 @@ async fn a_refused_forwarded_request_acts_for_its_vouched_callers_space() {
         granted: None,
         read_only: false,
         priority: Priority::NORMAL,
+        agent: None,
         chat_modes: Vec::new(),
     });
     let held = daemon.manager.hub.hold_vouch(vouched);

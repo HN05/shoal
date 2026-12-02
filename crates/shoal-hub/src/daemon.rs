@@ -18,7 +18,7 @@ use shoal_protocol::{
     alerts::AlertKind,
     approvals::ApprovalRequest,
     config::permissions::Permissions,
-    files::SentFile,
+    files::{Attacher, SentFile},
     hub::{
         Member,
         directory::{KeptRemoved, UnfinishedBranch},
@@ -126,6 +126,10 @@ pub trait Scopes: Send + Sync {
 /// The agents of this machine.
 #[interface]
 pub trait Agents: Send + Sync {
+    /// Who the files `caller` attaches name as attaching them: the agent
+    /// whose process tree sends its requests, else the user.
+    fn attacher<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Attacher>;
+
     /// The agents running here, by the space each runs in.
     fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>>;
 

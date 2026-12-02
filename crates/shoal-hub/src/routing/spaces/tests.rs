@@ -102,6 +102,7 @@ fn vouched(space: &str, everywhere: bool) -> Vouched {
         granted: None,
         read_only: false,
         priority: shoal_schedule::priority::Priority::NORMAL,
+        agent: None,
         chat_modes: Vec::new(),
     })
 }

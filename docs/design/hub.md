@@ -318,7 +318,8 @@ space, naming that machine.
 
 Each machine vouches for its own callers. Its unscoped callers' and devices'
 requests go as the user's. A space's process's requests go with that space's
-ID, the reach of its scope and its effective permissions. The owning machine
+ID, the reach of its scope, its effective permissions and the agent whose
+process tree it is, which the files it attaches name. The owning machine
 checks them through the operation every scope check takes. The hub checks
 the reach of the scope too, before it answers with an offline machine's last
 report. That is single-user trust, as [scope](permissions.md) is cooperative.

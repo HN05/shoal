@@ -42,6 +42,7 @@ async fn vouched_admin(manager: &Fixture, like: &SpaceId, admin: Acting) -> Call
         granted: None,
         read_only: false,
         priority: shoal_schedule::priority::Priority::NORMAL,
+        agent: None,
         chat_modes: Vec::new(),
     };
     Caller {

@@ -672,7 +672,9 @@ process tree sent the request. It names the agent by two things:
   conversation a client shows the file in.
 
 A chat's agent is recorded as a workspace's is, since it runs as an execution
-of its chat. Like scope, this is cooperative.
+of its chat. A request forwarded from another machine names the agent its
+machine vouches for, since its execution runs there. Like scope, this is
+cooperative.
 
 ### The journal
 

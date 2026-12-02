@@ -79,6 +79,7 @@ fn vouched(space: &str) -> Vouched {
         granted: None,
         read_only: false,
         priority: Priority::NORMAL,
+        agent: None,
         chat_modes: Vec::new(),
     })
 }

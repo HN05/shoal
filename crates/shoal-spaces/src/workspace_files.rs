@@ -175,7 +175,11 @@ impl Spaces {
     }
 
     /// The agent a request comes from, whatever its space, else the user.
+    /// Another machine names the agent of a caller it vouches for.
     pub async fn attacher(&self, daemon: &dyn Daemon, caller: &Caller) -> Attacher {
+        if let Some(vouched) = &caller.vouched {
+            return vouched.agent.clone().unwrap_or(Attacher::User);
+        }
         let Some(agent) = daemon.callers().caller_agent(caller).await else {
             return Attacher::User;
         };

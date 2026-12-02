@@ -452,6 +452,7 @@ pub(crate) async fn vouched_admin(
         granted: None,
         read_only: false,
         priority: shoal_schedule::priority::Priority::NORMAL,
+        agent: None,
         chat_modes: Vec::new(),
     };
     crate::daemon::scope::Caller {

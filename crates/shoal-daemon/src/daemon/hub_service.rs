@@ -35,6 +35,7 @@ use shoal_protocol::{
 use shoal_schedule::priority::Priority;
 
 use super::{Manager, approvals, messages, scope::Caller, spaces, tree, workspace_files};
+use shoal_protocol::files::Attacher;
 
 pub(crate) use shoal_hub::{Elsewhere, Event, Incoming, Outgoing, Unanswered, numbering};
 
@@ -202,6 +203,10 @@ impl Scopes for Manager {
 }
 
 impl Agents for Manager {
+    fn attacher<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Attacher> {
+        Box::pin(self.spaces.attacher(self, caller))
+    }
+
     fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
         Box::pin(self.agents.running_agents())
     }

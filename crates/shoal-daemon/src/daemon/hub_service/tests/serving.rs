@@ -39,6 +39,7 @@ async fn concurrent_forwarded_requests_of_one_space_are_each_decided_by_their_ow
             granted: None,
             read_only: false,
             priority,
+            agent: None,
             chat_modes: Vec::new(),
         })
     };
@@ -113,6 +114,7 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
         granted: None,
         read_only: false,
         priority: manager.spaces.space_priority(&workspace.id).await.unwrap(),
+        agent: None,
         chat_modes: Vec::new(),
     });
     let request = Forwarded {

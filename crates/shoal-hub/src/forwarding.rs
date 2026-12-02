@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::files::Attacher;
 use shoal_protocol::{
     hub::{
         Member,
@@ -465,6 +466,10 @@ impl Hub {
             .await?;
         let chat_modes = daemon.permissions().chat_modes(&space).await?;
         let priority = daemon.spaces().priority(&caller.space_id).await?;
+        let agent = match daemon.agents().attacher(caller).await {
+            Attacher::User => None,
+            agent @ Attacher::Agent { .. } => Some(agent),
+        };
         Ok(Vouched::Space(VouchedSpace {
             space: caller.space_id.clone(),
             everywhere,
@@ -473,6 +478,7 @@ impl Hub {
             // A review's or answer's run writes only on its own machine.
             read_only: caller.access != Access::Full,
             priority,
+            agent,
             chat_modes,
         }))
     }
