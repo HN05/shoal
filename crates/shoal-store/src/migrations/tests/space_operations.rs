@@ -1,5 +1,5 @@
-//! Migration 391: each conversion becomes an operation of the spaces'
-//! operations table, whose state says where it stands.
+//! Migrations 391 and 392: each conversion becomes an operation of the
+//! spaces' operations table, whose state says where it stands.
 use super::*;
 use serde_json::{Value, json};
 
@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 type Conversion = (&'static str, &'static str, Option<&'static str>, Value);
 
 /// Each operation's subject, kind, state and record after migrating
-/// `conversions` through migration 391.
+/// `conversions` through migration 392.
 fn migrated(conversions: &[Conversion]) -> Result<Vec<(String, String, String, Value)>> {
     let mut db = at_floor()?;
     for (id, ..) in conversions {
@@ -25,7 +25,7 @@ fn migrated(conversions: &[Conversion]) -> Result<Vec<(String, String, String, V
             rusqlite::params![id, target, preparation, record.to_string()],
         )?;
     }
-    migrate_to(&mut db, 391)?;
+    migrate_to(&mut db, 392)?;
     let mut statement =
         db.prepare("SELECT subject,kind,state,record FROM space_operations ORDER BY subject")?;
     let rows = statement.query_map([], |row| {

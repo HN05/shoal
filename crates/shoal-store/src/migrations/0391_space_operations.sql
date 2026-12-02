@@ -1,8 +1,8 @@
 -- Each conversion becomes an operation of the spaces' operations table,
 -- which the preparation made before this SQL: its kind is the conversion's
 -- target, and its state where its columns and record say it stands. The
--- record keeps its preparation, and its state replaces whether it was
--- prepared.
+-- record takes its preparation. Migration 392 drops whether it was
+-- prepared, which its state now says.
 INSERT INTO space_operations(subject, kind, state, record)
     SELECT space_id,
         CASE target
@@ -17,8 +17,8 @@ INSERT INTO space_operations(subject, kind, state, record)
             ELSE 'creating'
         END,
         CASE
-            WHEN preparation IS NULL THEN json_remove(record, '$.prepared')
-            ELSE json_set(json_remove(record, '$.prepared'), '$.preparation', preparation)
+            WHEN preparation IS NULL THEN record
+            ELSE json_set(record, '$.preparation', preparation)
         END
     FROM space_conversions
     ORDER BY rowid;

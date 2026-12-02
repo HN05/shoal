@@ -2,7 +2,7 @@
 //! tables reference, with the migrations that bring an older database to
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
-use crate::schema::{Floor, HandedOver, Migration, Schema, Step};
+use crate::schema::{FieldEdit, Floor, HandedOver, Migration, Schema, Step};
 
 mod agent_modes;
 mod alert_attachments;
@@ -52,7 +52,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 391;
+pub const SCHEMA_VERSION: i64 = 392;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -484,6 +484,15 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         391,
         include_str!("migrations/0391_space_operations.sql"),
         Some(Step::Before(space_operations::create)),
+    ),
+    (
+        392,
+        include_str!("migrations/0392_drop_conversion_prepared.sql"),
+        Some(Step::Fields(&[FieldEdit::drop(
+            "space_operations",
+            "record",
+            &["prepared"],
+        )])),
     ),
 ];
 
