@@ -34,6 +34,7 @@ imara-diff = { version = "0.2", default-features = false }
 jsonschema.workspace = true
 fancy-regex = "0.20"
 pulldown-cmark = { version = "0.13", default-features = false }
+rmp-serde.workspace = true
 clap = { workspace = true, features = ["derive"], optional = true }
 rusqlite = { workspace = true, optional = true }
 schemars.workspace = true

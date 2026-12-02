@@ -21,6 +21,7 @@ pub mod connection;
 pub mod containers;
 pub mod demos;
 pub mod diffs;
+pub mod encoding;
 pub mod env;
 pub mod events;
 pub mod executions;

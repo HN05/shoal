@@ -18,6 +18,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 jsonschema = { version = "0.63", default-features = false }
 libc = "0.2"
 quay-core = { path = "crates/quay-core" }
+rmp-serde = "1"
 rusqlite = "0.43.0"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
