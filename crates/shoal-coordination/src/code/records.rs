@@ -120,17 +120,17 @@ pub(super) fn follow(
 /// Every file version the references and changes in the worktree of the
 /// space `space` keep.
 pub(super) fn kept(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
-    Ok(db
+    let mut kept: Vec<String> = db
         .prepare(
             "SELECT blob FROM thread_code WHERE space_id=?1 AND blob IS NOT NULL
-            UNION SELECT latest_blob FROM thread_code WHERE space_id=?1 AND latest_blob IS NOT NULL
-            UNION SELECT blob FROM space_changes WHERE space_id=?1 AND blob IS NOT NULL
-            UNION SELECT latest_blob FROM space_changes
-                WHERE space_id=?1 AND latest_blob IS NOT NULL
-            ORDER BY 1",
+            UNION SELECT latest_blob FROM thread_code WHERE space_id=?1 AND latest_blob IS NOT NULL",
         )?
         .query_map([space], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+        .collect::<rusqlite::Result<_>>()?;
+    kept.extend(crate::changes::records::kept_blobs(db, space)?);
+    kept.sort();
+    kept.dedup();
+    Ok(kept)
 }
 
 /// The spaces whose references or changes keep file versions in the
@@ -145,32 +145,8 @@ pub(super) fn spaces_in(db: &Connection, repository: &RepositoryId) -> Result<Ve
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Move the lines of the change `number` of the space `space` to `latest`
-/// in `state`, unless they were followed from `from` meanwhile; whether
-/// they moved.
-pub(super) fn follow_change(
-    tx: &Write<'_>,
-    space: &SpaceId,
-    number: u32,
-    from: &CodeAt,
-    latest: &CodeAt,
-    state: CodeState,
-) -> Result<bool> {
-    let (start, end) = latest.lines.map(|lines| (lines.start, lines.end)).unzip();
-    Ok(tx.execute(
-        "UPDATE space_changes SET latest_path=?5,latest_start=?6,latest_end=?7,latest_blob=?8,
-                state=?9
-            WHERE space_id=?1 AND number=?2 AND latest_path=?3 AND latest_blob IS ?4",
-        params![
-            space,
-            number,
-            from.path,
-            from.blob,
-            latest.path,
-            start,
-            end,
-            latest.blob,
-            state
-        ],
-    )? > 0)
+/// Whether code last followed to `path` at `blob` is still where `from`
+/// says, so that following it on from there loses no move made meanwhile.
+pub(crate) fn followed_from(path: &str, blob: Option<&String>, from: &CodeAt) -> bool {
+    path == from.path && blob == from.blob.as_ref()
 }

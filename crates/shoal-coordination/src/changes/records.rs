@@ -7,7 +7,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     changes::{Change, ChangeAuthor, ChangeDiff, ChangeEntry, ChangeKind, Counted, Hunk},
     code::{CodeAt, CodeState, Lines},
@@ -49,12 +49,43 @@ pub(super) struct Made {
     pub at: UnixTime,
 }
 
-pub(super) const CHANGES: &str = "SELECT c.id,c.number,c.space_id,
-        COALESCE(s.name,c.space_name) AS space_name,s.number AS space_number,c.author,c.kind,
-        c.made_at,c.turn,c.execution_id,t.space_number AS thread_space,t.number AS thread_item,
-        c.commit_id,c.path,c.start,c.end,c.blob,c.latest_path,c.latest_start,c.latest_end,
-        c.latest_blob,c.state,c.added_count,c.removed_count,c.size,c.before_start,c.removed,
-        c.added
+shoal_store::stored_record! {
+    /// What a change's row keeps beside the columns its constraints name.
+    ChangeRecord(StoredChange) in space_changes.record;
+    schema = crate::SCHEMA;
+    samples = tests::records();
+}
+
+/// What a change's record holds: where and when it was made, the file
+/// and versions it touched, and how many lines it removed and added.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(super) struct StoredChange {
+    pub space_name: SpaceName,
+    pub made_at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution: Option<ExecutionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<CommitId>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blob: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// Where the hunk's lines start in the version before it.
+    pub before: u32,
+    pub added: u32,
+    pub removed: u32,
+    pub latest_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_blob: Option<String>,
+}
+
+pub(super) const CHANGES: &str = "SELECT c.id,c.number,c.space_id,s.name AS space_name,
+        s.number AS space_number,c.author,c.kind,t.space_number AS thread_space,
+        t.number AS thread_item,c.start,c.end,c.latest_start,c.latest_end,c.state,c.record,
+        c.removed,c.added
     FROM space_changes c LEFT JOIN spaces s ON s.id=c.space_id
         LEFT JOIN threads t ON t.id=c.thread_id";
 
@@ -71,46 +102,61 @@ fn lines(row: &rusqlite::Row<'_>, start: &str, end: &str) -> rusqlite::Result<Op
     })
 }
 
+/// The record of the change `row` holds.
+fn stored(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredChange> {
+    Ok(row.get::<_, Json<ChangeRecord>>("record")?.into_inner())
+}
+
+/// The space a change was made in: its name now while this machine has
+/// it, else the one it had then.
+fn made_in(row: &rusqlite::Row<'_>, recorded: SpaceName) -> rusqlite::Result<ThreadSpace> {
+    Ok(ThreadSpace {
+        id: row.get("space_id")?,
+        name: Some(
+            row.get::<_, Option<SpaceName>>("space_name")?
+                .unwrap_or(recorded),
+        ),
+        number: row.get("space_number")?,
+    })
+}
+
 pub fn change(row: &rusqlite::Row<'_>) -> rusqlite::Result<Change> {
     let thread = match (row.get("thread_space")?, row.get("thread_item")?) {
         (Some(space), Some(item)) => Some(ItemNumber { space, item }),
         _ => None,
     };
+    let stored = stored(row)?;
     Ok(Change {
         number: row.get("number")?,
-        space: ThreadSpace {
-            id: row.get("space_id")?,
-            name: row.get("space_name")?,
-            number: row.get("space_number")?,
-        },
+        space: made_in(row, stored.space_name)?,
         author: row.get("author")?,
         kind: row.get("kind")?,
-        made_at: row.get("made_at")?,
-        turn: row.get("turn")?,
-        execution: row.get("execution_id")?,
+        made_at: stored.made_at,
+        turn: stored.turn,
+        execution: stored.execution,
         thread,
-        commit: row.get("commit_id")?,
+        commit: stored.commit,
         original: CodeAt {
-            path: row.get("path")?,
+            path: stored.path,
             lines: lines(row, "start", "end")?,
-            blob: row.get("blob")?,
+            blob: stored.blob,
         },
         latest: CodeAt {
-            path: row.get("latest_path")?,
+            path: stored.latest_path,
             lines: lines(row, "latest_start", "latest_end")?,
-            blob: row.get("latest_blob")?,
+            blob: stored.latest_blob,
         },
         state: row.get("state")?,
-        added: row.get("added_count")?,
-        removed: row.get("removed_count")?,
-        size: (row.get::<_, Option<i64>>("size")?).and_then(|size| u64::try_from(size).ok()),
+        added: stored.added,
+        removed: stored.removed,
+        size: stored.size,
     })
 }
 
 pub(super) fn diff(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChangeDiff> {
     Ok(ChangeDiff {
+        before: stored(row)?.before,
         change: change(row)?,
-        before: row.get("before_start")?,
         removed_lines: row.get::<_, Json<LinesRecord>>("removed")?.into_inner(),
         added_lines: row.get::<_, Json<LinesRecord>>("added")?.into_inner(),
         cut: false,
@@ -149,36 +195,38 @@ pub(super) fn insert(
             .flatten();
         let hunk = new.hunk.as_ref();
         let (start, end) = hunk.map(|hunk| (hunk.lines.start, hunk.lines.end)).unzip();
+        let record = StoredChange {
+            space_name: made.space_name.clone(),
+            made_at: made.at,
+            turn,
+            execution: execution.clone(),
+            commit: made.commit.clone(),
+            path: new.path.clone(),
+            blob: new.blob.clone(),
+            size: new.size,
+            before: hunk.map_or(0, |hunk| hunk.before),
+            added: hunk.map_or(0, |hunk| hunk.added.len() as u32),
+            removed: hunk.map_or(0, |hunk| hunk.removed.len() as u32),
+            latest_path: new.path.clone(),
+            latest_blob: new.blob.clone(),
+        };
         tx.execute(
-            "INSERT INTO space_changes(space_id,space_name,number,repository_id,author,kind,
-                    made_at,turn,execution_id,thread_id,commit_id,path,start,end,blob,size,
-                    before_start,removed,added,removed_count,added_count,latest_path,
-                    latest_start,latest_end,latest_blob,state)
-                VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,
-                    ?20,?21,?12,?13,?14,?15,?22)",
+            "INSERT INTO space_changes(space_id,number,repository_id,author,kind,thread_id,start,
+                    end,latest_start,latest_end,state,removed,added,record)
+                VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?7,?8,?9,?10,?11,?12)",
             params![
                 made.space_id,
-                made.space_name,
                 number,
                 made.repository_id,
                 new.author,
                 new.kind,
-                made.at,
-                turn,
-                execution,
                 for_thread,
-                made.commit,
-                new.path,
                 start,
                 end,
-                new.blob,
-                new.size.and_then(|size| i64::try_from(size).ok()),
-                hunk.map_or(0, |hunk| hunk.before),
+                CodeState::Unchanged,
                 lines_column(hunk.map(|hunk| &hunk.removed)),
                 lines_column(hunk.map(|hunk| &hunk.added)),
-                hunk.map_or(0, |hunk| hunk.removed.len() as i64),
-                hunk.map_or(0, |hunk| hunk.added.len() as i64),
-                CodeState::Unchanged,
+                Json::<ChangeRecord>::new(record),
             ],
         )?;
         ids.push(tx.last_insert_rowid());
@@ -259,36 +307,62 @@ pub(super) fn of_thread<T>(
     since: Option<UnixTime>,
     map: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<Vec<T>> {
-    let since = since.unwrap_or(UnixTime::from_seconds(0));
+    let made = made_at(db, "WHERE thread_id=?1", [thread])?;
+    let ids = match since {
+        Some(since) => made_since(made, since),
+        None => made.into_iter().map(|(id, _)| id).collect(),
+    };
     query(
         db,
-        "WHERE c.thread_id=?1 AND c.made_at>=?2",
-        params![thread, since],
+        "WHERE c.id IN (SELECT value FROM json_each(?1))",
+        [serde_json::to_string(&ids)?],
         map,
     )
 }
 
+/// When each change `filter` keeps, with `params`, was made, by its ID.
+fn made_at(
+    db: &Connection,
+    filter: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<(i64, UnixTime)>> {
+    Ok(db
+        .prepare(&format!("SELECT id,record FROM space_changes {filter}"))?
+        .query_map(params, |row| Ok((row.get(0)?, stored(row)?.made_at)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The IDs of the changes of `made` made at `since` or later.
+fn made_since(made: Vec<(i64, UnixTime)>, since: UnixTime) -> Vec<i64> {
+    (made.into_iter())
+        .filter_map(|(id, at)| (at >= since).then_some(id))
+        .collect()
+}
+
+/// The IDs of the changes of `made` made before `before`.
+fn made_before(made: Vec<(i64, UnixTime)>, before: UnixTime) -> Vec<i64> {
+    (made.into_iter())
+        .filter_map(|(id, at)| (at < before).then_some(id))
+        .collect()
+}
+
 /// What change entries count of a change, without its lines.
-const COUNTED: &str = "SELECT c.thread_id,c.number,c.space_id,
-        COALESCE(s.name,c.space_name) AS space_name,s.number AS space_number,c.kind,c.made_at,
-        c.turn,c.execution_id,c.latest_path,c.added_count,c.removed_count
+const COUNTED: &str = "SELECT c.thread_id,c.number,c.space_id,s.name AS space_name,
+        s.number AS space_number,c.kind,c.record
     FROM space_changes c LEFT JOIN spaces s ON s.id=c.space_id";
 
 fn counted(row: &rusqlite::Row<'_>) -> rusqlite::Result<(i64, Counted)> {
+    let stored = stored(row)?;
     let counted = Counted {
         number: row.get("number")?,
-        space: ThreadSpace {
-            id: row.get("space_id")?,
-            name: row.get("space_name")?,
-            number: row.get("space_number")?,
-        },
+        space: made_in(row, stored.space_name)?,
         kind: row.get("kind")?,
-        made_at: row.get("made_at")?,
-        turn: row.get("turn")?,
-        execution: row.get("execution_id")?,
-        path: row.get("latest_path")?,
-        added: row.get("added_count")?,
-        removed: row.get("removed_count")?,
+        made_at: stored.made_at,
+        turn: stored.turn,
+        execution: stored.execution,
+        path: stored.latest_path,
+        added: stored.added,
+        removed: stored.removed,
     };
     Ok((row.get("thread_id")?, counted))
 }
@@ -417,10 +491,15 @@ pub fn of_posts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Chang
 /// Delete the changes of the repository `repository` made before `before`
 /// that neither a thread nor a post keeps, as checkpoints expire.
 pub fn expire(db: &Write<'_>, repository: &RepositoryId, before: UnixTime) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_changes WHERE repository_id=?1 AND thread_id IS NULL AND made_at<?2
+    let unkept = made_at(
+        db,
+        "WHERE repository_id=?1 AND thread_id IS NULL
             AND id NOT IN (SELECT change_id FROM thread_post_changes)",
-        params![repository, before],
+        [repository],
+    )?;
+    db.execute(
+        "DELETE FROM space_changes WHERE id IN (SELECT value FROM json_each(?1))",
+        [serde_json::to_string(&made_before(unkept, before))?],
     )?;
     Ok(())
 }
@@ -441,3 +520,71 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     )?;
     Ok(())
 }
+
+/// Move the lines of the change `number` of the space `space` to `latest`
+/// in `state`, unless they were followed from `from` meanwhile; whether
+/// they moved.
+pub(crate) fn follow(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    number: u32,
+    from: &CodeAt,
+    latest: &CodeAt,
+    state: CodeState,
+) -> Result<bool> {
+    let recorded = tx
+        .query_row(
+            "SELECT id,record FROM space_changes WHERE space_id=?1 AND number=?2",
+            params![space, number],
+            |row| Ok((row.get::<_, i64>(0)?, stored(row)?)),
+        )
+        .optional()?;
+    let Some((id, mut record)) = recorded else {
+        return Ok(false);
+    };
+    if !crate::code::records::followed_from(&record.latest_path, record.latest_blob.as_ref(), from)
+    {
+        return Ok(false);
+    }
+    record.latest_path = latest.path.clone();
+    record.latest_blob = latest.blob.clone();
+    let (start, end) = latest.lines.map(|lines| (lines.start, lines.end)).unzip();
+    tx.execute(
+        "UPDATE space_changes SET latest_start=?2,latest_end=?3,state=?4,record=?5 WHERE id=?1",
+        params![id, start, end, state, Json::<ChangeRecord>::new(record)],
+    )?;
+    Ok(true)
+}
+
+/// Every file version the changes of the space `space` keep.
+pub(crate) fn kept_blobs(db: &Connection, space: &SpaceId) -> Result<Vec<String>> {
+    let records = db
+        .prepare("SELECT record FROM space_changes WHERE space_id=?1")?
+        .query_map([space], stored)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((records.into_iter())
+        .flat_map(|record| [record.blob, record.latest_blob])
+        .flatten()
+        .collect())
+}
+
+/// Record every change of the space `space` as made at `at`, for the
+/// tests of other crates that let changes expire.
+#[cfg(feature = "test-support")]
+pub fn backdate(tx: &Write<'_>, space: &SpaceId, at: UnixTime) -> Result<()> {
+    let records = tx
+        .prepare("SELECT id,record FROM space_changes WHERE space_id=?1")?
+        .query_map([space], |row| Ok((row.get::<_, i64>(0)?, stored(row)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, mut record) in records {
+        record.made_at = at;
+        tx.execute(
+            "UPDATE space_changes SET record=?2 WHERE id=?1",
+            params![id, Json::<ChangeRecord>::new(record)],
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

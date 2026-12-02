@@ -72,6 +72,13 @@ pub fn created(schemas: &[&Schema]) -> Result<Connection> {
     Ok(db)
 }
 
+/// Bring `db`, such as a [`samples::quiet_floor`], to `version` of
+/// `schema`, core to its end before it, as a test of one of the schema's
+/// migrations does.
+pub fn migrate_to(db: &mut Connection, schema: &'static Schema, version: i64) -> Result<()> {
+    samples::reach(db, &checked(schema), schema.name, version)
+}
+
 /// The tables and views of `db`, as the objects of its schema name them.
 pub fn objects(db: &Connection) -> Result<BTreeSet<String>> {
     let mut statement = db.prepare("SELECT DISTINCT tbl_name FROM sqlite_schema")?;

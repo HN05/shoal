@@ -192,7 +192,7 @@ impl Coordination {
             .write(move |tx| match &row {
                 Row::Reference(id) => records::follow(tx, *id, &from, &latest, state),
                 Row::Change { space, number } => {
-                    records::follow_change(tx, space, *number, &from, &latest, state)
+                    crate::changes::records::follow(tx, space, *number, &from, &latest, state)
                 }
             })
             .await?;

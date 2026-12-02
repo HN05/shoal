@@ -138,7 +138,12 @@ fn later_migration(later: &str) -> Result<At> {
 
 /// Bring `db` to `version` of the schema `name`, each of `schemas` before
 /// it to its end.
-fn reach(db: &mut Connection, schemas: &[&Schema], name: &str, version: i64) -> Result<()> {
+pub(super) fn reach(
+    db: &mut Connection,
+    schemas: &[&Schema],
+    name: &str,
+    version: i64,
+) -> Result<()> {
     let Some(position) = schemas.iter().position(|schema| schema.name == name) else {
         bail!("no schema {name} migrates here");
     };
@@ -152,12 +157,7 @@ fn reach(db: &mut Connection, schemas: &[&Schema], name: &str, version: i64) -> 
 /// migration of `schemas` that created it. Its triggers journal nothing,
 /// so the sample's rows are all its columns hold.
 fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
-    let mut db = at_floor()?;
-    let ignore = FunctionFlags::SQLITE_UTF8;
-    db.create_scalar_function("journal_append", 3, ignore, |_| Ok(rusqlite::types::Null))?;
-    db.create_scalar_function("journal_amend_created_base", 2, ignore, |_| {
-        Ok(rusqlite::types::Null)
-    })?;
+    let mut db = quiet_floor()?;
     let mut steps = (schemas.iter()).flat_map(|schema| {
         schema
             .migrations
@@ -174,6 +174,18 @@ fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
         };
         reach(&mut db, schemas, schema.name, version)?;
     }
+    Ok(db)
+}
+
+/// A database of the floor whose triggers journal nothing, so the rows a
+/// test inserts are all its tables hold.
+pub fn quiet_floor() -> Result<Connection> {
+    let db = at_floor()?;
+    let ignore = FunctionFlags::SQLITE_UTF8;
+    db.create_scalar_function("journal_append", 3, ignore, |_| Ok(rusqlite::types::Null))?;
+    db.create_scalar_function("journal_amend_created_base", 2, ignore, |_| {
+        Ok(rusqlite::types::Null)
+    })?;
     Ok(db)
 }
 

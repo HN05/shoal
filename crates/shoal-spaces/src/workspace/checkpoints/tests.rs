@@ -691,8 +691,12 @@ async fn a_change_in_no_thread_expires_as_checkpoints_do() {
     changes.edit("lib.rs", "a\n", "a\nb\n").await;
     changes.switch(None).await;
     changes.edit("lib.rs", "a\nb\n", "a\nb\nc\n").await;
+    let id = f.workspace.id.clone();
     (f.manager.store)
-        .write(|tx| Ok(tx.execute("UPDATE space_changes SET made_at=0", [])?))
+        .write(move |tx| {
+            let long_ago = crate::time::UnixTime::from_seconds(0);
+            shoal_coordination::changes::records::backdate(tx, &id, long_ago)
+        })
         .await
         .unwrap();
     f.manager
