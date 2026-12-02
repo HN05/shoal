@@ -129,11 +129,11 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) ->
     Ok(())
 }
 
-/// The dependencies that blockers of spaces other than `id` tie.
-pub(super) fn dependencies_elsewhere(db: &Connection, id: &SpaceId) -> Result<BTreeSet<Pair>> {
+/// The dependencies that blockers of any space tie.
+pub(super) fn tied_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
     let records = db
-        .prepare_cached("SELECT record FROM space_blockers WHERE space_id<>?1")?
-        .query_map([id], |row| row.get::<_, Json<BlockerRecord>>(0))?
+        .prepare_cached("SELECT record FROM space_blockers")?
+        .query_map([], |row| row.get::<_, Json<BlockerRecord>>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok((records.into_iter())
         .map(Json::into_inner)

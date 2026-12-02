@@ -97,14 +97,17 @@ impl Spaces {
         (forge.add_issue_dependency(&account, issue.issue()?, &blocker)).await
     }
 
-    /// Remove each queued dependency from the forge, and forget those it
-    /// removed. One that fails stays queued for the next blocker check.
+    /// Remove each queued dependency that no blocker ties from the forge,
+    /// and forget those it removed. One a blocker of another space ties
+    /// stays queued until that blocker goes or takes it over; one that
+    /// fails stays queued for the next blocker check.
     pub(crate) async fn remove_dependencies(&self) -> Result<()> {
         let queued = self.store.read(removals::queued).await?;
         let mut failure = None;
         for pair in queued {
             match self.remove_dependency(&pair).await {
-                Ok(()) => {
+                Ok(false) => {}
+                Ok(true) => {
                     let removed = BTreeSet::from([pair]);
                     (self.store)
                         .write(move |tx| removals::forget(tx, &removed))
@@ -120,11 +123,20 @@ impl Spaces {
         failure.map_or(Ok(()), Err)
     }
 
-    /// Remove the dependency `pair` names, wherever the forge lists it; one
-    /// it no longer lists needs nothing.
-    async fn remove_dependency(&self, pair: &Pair) -> Result<()> {
+    /// Remove the dependency `pair` names, wherever the forge lists it,
+    /// unless a blocker ties it; one the forge no longer lists needs
+    /// nothing. Returns whether it is gone.
+    async fn remove_dependency(&self, pair: &Pair) -> Result<bool> {
         let wanted = Wanted::exclusive(ClaimKind::IssueDependencies, [&pair.issue]);
         let _claim = self.claims.take(wanted).await?;
+        if self
+            .store
+            .read(rows::tied_dependencies)
+            .await?
+            .contains(pair)
+        {
+            return Ok(false);
+        }
         let issue: ItemRef = pair.issue.parse()?;
         let blocker: ItemRef = pair.blocker.parse()?;
         let forge = self.forges.item_forge(&issue).await?;
@@ -134,7 +146,7 @@ impl Spaces {
         for dependency in listed.iter().filter(|listed| blocks(listed, &blocker)) {
             (forge.remove_issue_dependency(&account, number, dependency)).await?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The dependencies that blockers of `plans` tie which the forge no
@@ -196,8 +208,8 @@ pub(super) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
 }
 
 /// Record `outcomes` on the blockers of the space `id` that wait for them,
-/// and queue the removal of each dependency Shoal wrote that no blocker
-/// ties any longer. Returns whether the plan changed.
+/// and queue the removal of each dependency Shoal wrote that none of them
+/// waits for any longer. Returns whether the plan changed.
 fn record_written(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -206,20 +218,6 @@ fn record_written(
 ) -> Result<bool> {
     let before = stored(tx, id)?.map(|(plan, _)| plan).unwrap_or_default();
     let (after, orphans) = before.clone().written(outcomes);
-    let orphans = untied_elsewhere(tx, id, orphans)?;
     removals::queue(tx, &orphans)?;
     Ok(write(tx, id, &before, after, &[], now)?.is_some())
-}
-
-/// `pairs` but those a blocker of another space than `id` ties.
-pub fn untied_elsewhere(
-    tx: &Write<'_>,
-    id: &SpaceId,
-    pairs: BTreeSet<Pair>,
-) -> Result<BTreeSet<Pair>> {
-    if pairs.is_empty() {
-        return Ok(pairs);
-    }
-    let elsewhere = rows::dependencies_elsewhere(tx, id)?;
-    Ok(&pairs - &elsewhere)
 }

@@ -252,6 +252,26 @@ fn a_dependency_removed_on_the_forge_lifts_its_blocker() {
 }
 
 #[test]
+fn a_queued_removal_another_blocker_tied_waits_for_it_to_go() {
+    let before = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Existing)),
+        None,
+    )]);
+    let queued = BTreeSet::from([pair(42, 12)]);
+    // While the blocker stays, it takes the dependency over.
+    let (kept, settled) = before.clone().settled(&before, &queued);
+    assert_eq!(settled.kept, queued);
+    assert_eq!(states(&kept), [written_on(42, DependencyState::Written)]);
+    // Once it goes, the removal may go ahead.
+    let (gone, _) = before.clone().unblocked();
+    let (_, settled) = gone.settled(&before, &queued);
+    assert!(
+        settled.released && settled.removals.is_empty(),
+        "{settled:?}"
+    );
+}
+
+#[test]
 fn a_listed_dependency_matches_its_blocker_by_repository_and_number() {
     let listed = |url: &str| Dependency {
         blocker: url.parse().unwrap(),

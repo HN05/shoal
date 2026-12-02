@@ -18,7 +18,6 @@ use shoal_protocol::progress::{DependencyState, Recording, ShoalOnly};
 mod forge;
 mod removals;
 
-pub use forge::untied_elsewhere;
 pub use removals::{forget as forget_removals, queue as queue_removals, queued as queued_removals};
 
 /// A dependency by the URLs of the issue it blocks and of its blocker, as
@@ -131,11 +130,14 @@ impl Stored {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Settled {
     /// The dependencies Shoal wrote that no blocker of the plan ties any
-    /// longer, to remove from the forge unless a blocker elsewhere ties
-    /// them.
+    /// longer, to remove from the forge once no blocker of another space
+    /// ties them either.
     pub removals: BTreeSet<Pair>,
-    /// The queued removals a blocker ties again, which Shoal keeps.
+    /// The queued removals a blocker ties again, which takes them over.
     pub kept: BTreeSet<Pair>,
+    /// Whether a queued removal that the plan tied no longer is, which
+    /// may leave it to remove now.
+    pub released: bool,
     /// Whether a dependency newly waits to be written; the blocker check
     /// writes those that waited already.
     pub writes: bool,
@@ -172,6 +174,9 @@ impl Plan {
                 }
             }
         }
+        let tied: BTreeSet<Pair> = self.dependencies().map(|(pair, _)| pair).collect();
+        settled.released = (before.dependencies())
+            .any(|(pair, _)| queued.contains(&pair) && !tied.contains(&pair));
         settled.removals = (wanted.into_iter())
             .filter(|pair| !queued.contains(pair))
             .collect();

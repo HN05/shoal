@@ -178,19 +178,18 @@ fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<(
 
 /// Runs in the caller's transaction, before the plan `after` replaces
 /// `before`: settles which blocker owns each dependency Shoal wrote,
-/// queues the removal of those no blocker ties, and returns the forge work
-/// that follows.
+/// queues the removal of those the plan no longer ties, and returns the
+/// forge work that follows.
 fn settle(tx: &Write<'_>, id: &SpaceId, before: &Plan, after: Plan) -> Result<(Plan, FollowUps)> {
     let queued = dependencies::queued_removals(tx)?;
     let (after, settled) = after.settled(before, &queued);
     dependencies::forget_removals(tx, &settled.kept)?;
-    let removals = dependencies::untied_elsewhere(tx, id, settled.removals)?;
-    dependencies::queue_removals(tx, &removals)?;
+    dependencies::queue_removals(tx, &settled.removals)?;
     let mut follow_ups = FollowUps::default();
     if settled.writes {
         follow_ups = follow_ups.then(FollowUp::WriteDependencies(id.clone()));
     }
-    if !removals.is_empty() {
+    if !settled.removals.is_empty() || settled.released {
         follow_ups = follow_ups.then(FollowUp::RemoveDependencies);
     }
     Ok((after, follow_ups))

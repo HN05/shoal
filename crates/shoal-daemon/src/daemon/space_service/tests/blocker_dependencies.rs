@@ -17,7 +17,7 @@ use crate::daemon::{
     workspace_files::Attacher,
 };
 use crate::forge::items::{link::LinkKind, reference::ItemInput};
-use crate::model::{Relation, Workspace};
+use crate::model::{Relation, Repository, Workspace};
 use crate::state::BlockerKind;
 
 /// The numbers of the issues Forgejo records as blocking issue 42.
@@ -29,6 +29,7 @@ struct Forge {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
     workspace: Workspace,
+    repo: Repository,
     url: String,
     recorded: Recorded,
     _server: shoal_forge::test_support::Server,
@@ -64,6 +65,7 @@ impl Forge {
             _root: root,
             manager,
             workspace,
+            repo,
             url,
             recorded,
             _server: server,
@@ -83,16 +85,22 @@ impl Forge {
     }
 
     async fn assign(&self, number: u64) {
+        self.assign_in(&self.selector(), number).await;
+    }
+
+    /// Assign issue `number` to `space` too, beside any other workspace
+    /// that works it.
+    async fn assign_in(&self, space: &SpaceSelector, number: u64) {
         let issue = ItemInput::Url(self.issue(number).parse().unwrap());
         (self.manager.links)
             .link_item(
                 &*self.manager,
-                &self.selector(),
+                space,
                 LinkKind::Issue,
                 &issue,
                 Relation::Assigned,
                 None,
-                shoal_protocol::links::issue::Claim::Sole,
+                shoal_protocol::links::issue::Claim::Shared,
                 Caller::root(),
             )
             .await
@@ -100,6 +108,15 @@ impl Forge {
     }
 
     async fn block(&self, number: u64, chosen: Option<u64>) -> anyhow::Result<Option<Recording>> {
+        self.block_in(&self.selector(), number, chosen).await
+    }
+
+    async fn block_in(
+        &self,
+        space: &SpaceSelector,
+        number: u64,
+        chosen: Option<u64>,
+    ) -> anyhow::Result<Option<Recording>> {
         let change = ProgressChange::AddBlocker {
             blocker: Blocker::Issue(ItemInput::Number(number)),
             step: None,
@@ -107,7 +124,7 @@ impl Forge {
             issue: chosen.map(ItemInput::Number),
         };
         let progress = (self.manager.spaces)
-            .set_progress(&*self.manager, &self.selector(), change)
+            .set_progress(&*self.manager, space, change)
             .await?
             .unwrap();
         let blocker = (progress.blockers.iter())
@@ -117,14 +134,30 @@ impl Forge {
     }
 
     async fn unblock(&self, number: u64) {
+        self.unblock_in(&self.selector(), number).await;
+    }
+
+    async fn unblock_in(&self, space: &SpaceSelector, number: u64) {
         let change = ProgressChange::RemoveBlocker {
             blocker: Blocker::Issue(ItemInput::Number(number)),
             step: None,
         };
         (self.manager.spaces)
-            .set_progress(&*self.manager, &self.selector(), change)
+            .set_progress(&*self.manager, space, change)
             .await
             .unwrap();
+    }
+
+    /// Another workspace of the repository, assigned issue 42 too.
+    async fn sibling(&self) -> SpaceSelector {
+        let base = Some("main".to_owned());
+        let workspace = (self.manager)
+            .create_workspace(&self.repo.id, "api".into(), base, None, None)
+            .await
+            .unwrap();
+        let selector = SpaceSelector::id(&workspace.id);
+        self.assign_in(&selector, 42).await;
+        selector
     }
 
     fn recorded(&self) -> BTreeSet<u64> {
@@ -262,4 +295,17 @@ async fn a_space_with_several_assigned_issues_names_the_one_a_blocker_holds_back
     assert!(format!("{refused:#}").contains("--issue"), "{refused:#}");
     let recorded = forge.block(12, Some(42)).await.unwrap();
     assert_eq!(recorded, dependency(&forge, DependencyState::Written));
+}
+
+#[tokio::test]
+async fn a_dependency_stays_while_another_space_blocks_on_it() {
+    let forge = Forge::new(&[42]).await;
+    let sibling = forge.sibling().await;
+    forge.block(12, None).await.unwrap();
+    let shared = forge.block_in(&sibling, 12, None).await.unwrap();
+    assert_eq!(shared, dependency(&forge, DependencyState::Existing));
+    forge.unblock(12).await;
+    assert_eq!(forge.recorded(), BTreeSet::from([12]));
+    forge.unblock_in(&sibling, 12).await;
+    assert!(forge.recorded().is_empty(), "{:?}", forge.recorded());
 }
