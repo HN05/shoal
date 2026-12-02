@@ -52,7 +52,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 409;
+pub const SCHEMA_VERSION: i64 = 410;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -563,11 +563,16 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0409_turn_retry_narrowing.sql"),
         None,
     ),
+    (
+        410,
+        include_str!("migrations/0410_agent_state_narrowing.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[
-    341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409,
+    341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409, 410,
 ];
 
 /// The tables and views of other schemas that core's migrations make.
@@ -640,14 +645,15 @@ const HANDED_OVER: &[HandedOver] = &[
     },
     // Made by core's migrations up to 388, and space_turns,
     // execution_registrations, owned_places and failed_launches up to the
-    // migrations that keep their values in records, and turn_retries up to
-    // the one that narrows space_turn_retries.
+    // migrations that keep their values in records, and turn_retries and
+    // agent_states up to those that narrow their core tables.
     HandedOver {
         to: "agents",
         tables: &[
             "agent_oom_kills",
             "agent_queue_blockers",
             "agent_restarts",
+            "agent_states",
             "agent_stops",
             "execution_registrations",
             "execution_subagent_requests",

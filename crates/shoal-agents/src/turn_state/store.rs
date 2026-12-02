@@ -1,6 +1,8 @@
-//! How the store keeps each space's last reported turn state: its state and
-//! the execution that reported it in columns, the rest in a record, and the
-//! space's turn count apart, so the count outlasts the state.
+//! How the store keeps each space's last reported turn state: core's row
+//! holds the state and the execution that reported it, which core's
+//! triggers and reads name, and the agents schema keeps the rest in a
+//! record keyed on that row, and the space's turn count apart, so the count
+//! outlasts the state.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
@@ -15,7 +17,8 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// What a space's last reported turn state keeps beside its state and
     /// execution.
-    pub StateRecord(StoredState) in space_agent_state.record;
+    pub StateRecord(StoredState) in agent_states.record;
+    schema = crate::SCHEMA;
     samples = vec![
         StoredState {
             since: UnixTime::from_seconds(1_795_721_037),
@@ -67,7 +70,8 @@ pub(crate) struct Recorded {
     pub interrupted: bool,
 }
 
-const SELECT: &str = "SELECT s.space_id,s.state,s.execution_id,s.record FROM space_agent_state s";
+const SELECT: &str = "SELECT s.space_id,s.state,s.execution_id,a.record
+    FROM space_agent_state s JOIN agent_states a ON a.space_id=s.space_id";
 
 fn recorded_row(row: &Row<'_>) -> rusqlite::Result<(SpaceId, Recorded)> {
     let StoredState {
@@ -132,15 +136,15 @@ pub(crate) fn put(db: &Write<'_>, id: &SpaceId, recorded: &Recorded) -> Result<(
         interrupted: recorded.interrupted,
     };
     db.execute(
-        "INSERT INTO space_agent_state(space_id,state,execution_id,record) VALUES (?1,?2,?3,?4)
+        "INSERT INTO space_agent_state(space_id,state,execution_id) VALUES (?1,?2,?3)
          ON CONFLICT(space_id) DO UPDATE SET
-             state=excluded.state,execution_id=excluded.execution_id,record=excluded.record",
-        params![
-            id,
-            recorded.state,
-            recorded.execution,
-            Json::<StateRecord>::new(stored)
-        ],
+             state=excluded.state,execution_id=excluded.execution_id",
+        params![id, recorded.state, recorded.execution],
+    )?;
+    db.execute(
+        "INSERT INTO agent_states(space_id,record) VALUES (?1,?2)
+         ON CONFLICT(space_id) DO UPDATE SET record=excluded.record",
+        params![id, Json::<StateRecord>::new(stored)],
     )?;
     Ok(())
 }

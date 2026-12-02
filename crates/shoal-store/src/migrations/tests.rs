@@ -217,6 +217,7 @@ fn ci_job_runs_move_to_the_runs_as_whole_runs_of_their_job() -> Result<()> {
 }
 
 mod agent_modes;
+mod agent_state_narrowing;
 mod alert_attachments;
 mod alert_marks;
 mod alert_number_reuse;

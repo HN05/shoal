@@ -473,15 +473,6 @@ CREATE TABLE log (
     CHECK(dictionary IS NULL OR compressed = 1)
 );
 
-CREATE TABLE "space_agent_state" (
-    space_id TEXT PRIMARY KEY,
-    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
-    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "executions" (
     id TEXT PRIMARY KEY,
     space_id TEXT NOT NULL,
@@ -560,6 +551,14 @@ CREATE TABLE "space_turn_retries" (
     space_id TEXT PRIMARY KEY,
     execution_id TEXT NOT NULL,
     delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_agent_state" (
+    space_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
+    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
@@ -654,8 +653,6 @@ CREATE INDEX log_by_space ON log(space, sequence);
 
 CREATE INDEX log_by_age ON log(class, at);
 
-CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
-
 CREATE INDEX executions_space ON executions(space_id);
 
 CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
@@ -668,6 +665,8 @@ CREATE INDEX agent_queue_space ON agent_queue(space_id);
 CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
 
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
+
+CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -861,6 +860,17 @@ CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
             'record', json(OLD.record)));
 END;
 
+CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.id
+        AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
+END;
+
+CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
+WHEN OLD.execution_id IS NOT NULL BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
+        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
+END;
+
 CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
     SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
 END;
@@ -872,15 +882,4 @@ END;
 
 CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
     SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
-END;
-
-CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.id
-        AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
-END;
-
-CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
-WHEN OLD.execution_id IS NOT NULL BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
-        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
 END;
