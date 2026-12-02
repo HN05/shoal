@@ -28,6 +28,8 @@ impl Dependencies for GitHub {
         &[LinkKind::Issue]
     }
 
+    /// An issue of a repository with issues turned off, which GitHub
+    /// answers with 410, has none.
     async fn list_dependencies(
         &self,
         repo: &ForgeRepo,
@@ -35,12 +37,13 @@ impl Dependencies for GitHub {
         number: IssueNumber,
     ) -> Result<Vec<Listed>> {
         let endpoint = repo.repo_endpoint(&blocked_by(number));
-        let issues = repo.pages(account, &endpoint).await.hint_login(self)?;
-        issues.iter().map(listed).collect()
+        let read = repo.refusable_pages(account, &endpoint, &[GONE]).await;
+        match read.hint_login(self)? {
+            Ok(issues) => issues.iter().map(listed).collect(),
+            Err(_) => Ok(Vec::new()),
+        }
     }
 
-    /// GitHub reads a PR's number as an issue's, so the blocker's read
-    /// tells a PR apart.
     async fn add_dependency(
         &self,
         repo: &ForgeRepo,
@@ -48,18 +51,12 @@ impl Dependencies for GitHub {
         number: IssueNumber,
         blocker: &ItemRef,
     ) -> Result<Result<(), Unrecordable>> {
-        let blocking = blocker.repository();
-        let read =
-            Request::get(blocking.repo_endpoint(&format!("issues/{}", blocker.number().get())));
-        let issue = blocking.send(account, &read).await.hint_login(self)?;
-        if !issue["pull_request"].is_null() {
-            return Ok(Err(Unrecordable::Kind(LinkKind::Pr)));
-        }
-        let id = issue["id"]
-            .as_u64()
-            .context("the blocking issue has no ID")?;
+        let id = match blocking_issue_id(account, blocker).await.hint_login(self)? {
+            Ok(id) => id,
+            Err(reason) => return Ok(Err(reason)),
+        };
         let request = add_request(repo, number, id);
-        match repo.send_refusable(account, &request, &[410, 422]).await? {
+        match repo.send_refusable(account, &request, &[GONE, 422]).await? {
             Ok(_) => Ok(Ok(())),
             Err(refusal) => match unrecordable(&refusal) {
                 Some(reason) => Ok(Err(reason)),
@@ -81,6 +78,36 @@ impl Dependencies for GitHub {
         repo.send(account, &request).await.hint_login(self)?;
         Ok(())
     }
+}
+
+/// The status GitHub answers for the issues of a repository that has them
+/// turned off.
+const GONE: u16 = 410;
+
+/// The ID across GitHub of the issue `blocker`, or why it cannot block one.
+async fn blocking_issue_id(
+    account: &Account,
+    blocker: &ItemRef,
+) -> Result<Result<u64, Unrecordable>> {
+    let repo = blocker.repository();
+    let endpoint = repo.repo_endpoint(&format!("issues/{}", blocker.number().get()));
+    let read = Request::get(endpoint);
+    match repo.send_refusable(account, &read, &[GONE]).await? {
+        Ok(issue) => blocking_id(&issue),
+        Err(_) => Ok(Err(Unrecordable::Disabled)),
+    }
+}
+
+/// The ID of `issue`, as GitHub reports it, unless it is a PR: GitHub
+/// reads a PR's number as an issue's.
+fn blocking_id(issue: &Value) -> Result<Result<u64, Unrecordable>> {
+    if !issue["pull_request"].is_null() {
+        return Ok(Err(Unrecordable::Kind(LinkKind::Pr)));
+    }
+    let id = issue["id"]
+        .as_u64()
+        .context("the blocking issue has no ID")?;
+    Ok(Ok(id))
 }
 
 /// The path of issue `number`'s blocking issues, under its repository.
@@ -115,11 +142,10 @@ fn listed(issue: &Value) -> Result<Listed> {
     })
 }
 
-/// Why GitHub would not record a dependency, as its refusal tells: 410
-/// where the repository has issues turned off.
+/// Why GitHub would not record a dependency, as its refusal tells.
 fn unrecordable(refusal: &Refusal) -> Option<Unrecordable> {
     match refusal.status {
-        410 => Some(Unrecordable::Disabled),
+        GONE => Some(Unrecordable::Disabled),
         422 if refusal.message.contains("may only be an issue") => {
             Some(Unrecordable::Kind(LinkKind::Pr))
         }

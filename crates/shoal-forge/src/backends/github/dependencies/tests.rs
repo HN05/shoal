@@ -104,3 +104,31 @@ async fn adding_reads_the_blockers_id_and_refuses_a_pr_without_posting() {
         .count();
     assert_eq!(posts, 1);
 }
+
+#[test]
+fn a_blocker_is_an_issue_by_its_id_and_never_a_pr() {
+    assert_eq!(
+        blocking_id(&json!({"id": 9001, "number": 3})).unwrap(),
+        Ok(9001)
+    );
+    let pull = json!({"id": 9005, "number": 5, "pull_request": {}});
+    assert_eq!(
+        blocking_id(&pull).unwrap(),
+        Err(Unrecordable::Kind(LinkKind::Pr))
+    );
+}
+
+#[tokio::test]
+async fn a_repository_with_issues_off_lists_none_and_refuses_them() {
+    let server = Server::start(|request| match request.line.as_str() {
+        "GET /api/v3/repos/other/repo/issues/3" => reply(200, json!({"id": 9001, "number": 3})),
+        _ => reply(410, json!({"message": "Issues are disabled for this repo"})),
+    });
+    let repo = repo_on(&server, ForgeKind::GitHub, "team/repo");
+    let account = agent_on(&server, "token");
+    let number = IssueNumber::new(4);
+    assert_eq!(repo.issue_dependencies(&account, number).await.unwrap(), []);
+    let blocker = blocker(&repo);
+    let added = repo.add_issue_dependency(&account, number, &blocker).await;
+    assert_eq!(added.unwrap(), Err(Unrecordable::Disabled));
+}
