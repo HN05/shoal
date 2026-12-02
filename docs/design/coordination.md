@@ -616,6 +616,10 @@ paths instead, as the message's attached files.
 A line that names a file another machine keeps names that machine instead of a
 path. It ends with the `shoal files cp` command that copies the file here, so
 an agent that reads the alert, a post or `alert list` knows how to read it.
+The command names the file by its record, since a name may read as an option
+or name several files. `cp` reads a record alone, without listing the space,
+so a thread's reader, who may read a posted file but not list its owner's
+files, runs it too.
 
 ### Reading another machine's files
 
@@ -633,8 +637,9 @@ keeps the files. That machine checks the caller's scope over them as for every
 read of them, including a removed space's, and checks that the caller reaches
 the target, which is a live space the hub lists. It then sends each file to the
 target's machine, which records it as `files add` records a local one. The
-target's machine cannot ask the keeper itself: a machine vouches for a caller
-only on the request that caller sent, never on a request it sends on.
+target's machine cannot ask the keeper itself: a
+machine vouches for a caller only on the request that caller sent, never on a
+request it sends on.
 
 ### Fetched copies
 

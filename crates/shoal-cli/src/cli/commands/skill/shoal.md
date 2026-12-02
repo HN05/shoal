@@ -882,9 +882,9 @@ prints them, and `--since` those since a post, as `view thread` numbers them.
 
 ```sh
 shoal files [space] [--path]
-shoal files cp <space> [FILE...] [--dir DIR] [--force]
+shoal files cp <space> [FILE...] [--id ID]... [--dir DIR] [--force]
 shoal files add notes.md ['chart.html#Latency by region'] [--space S]
-shoal files add --from <space> [FILE...] [--space S]
+shoal files add --from <space> [FILE...] [--id ID]... [--space S]
 shoal files rm [FILE...] [--space S]
 shoal done --attach report.md
 ```
@@ -901,8 +901,8 @@ and fails naming a file it cannot fetch. `files cp` writes copies you own
 into the current directory, or `--dir`, and refuses to replace a file
 without `--force`. `files add --from` attaches copies of another space's
 files to yours, or to `--space`, wherever either runs. `FILE` is a file's
-name or record ID. An alert or post names the `files cp` command for each file
-another machine keeps.
+name, and `--id` a file's record number. An alert or post names the
+`files cp --id` command for each file another machine keeps.
 
 ## Completion
 

@@ -20,7 +20,7 @@ mod copying;
 mod fetching;
 mod menu;
 
-pub(super) use copying::copy;
+pub(super) use copying::{Selection, copy};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Listing {
@@ -120,11 +120,12 @@ pub(super) async fn add_from(
     ctx: &CommandContext<FilesAddArgs>,
     from: SpaceSelector,
     space: Option<SpaceSelector>,
-    files: Vec<String>,
+    names: Vec<String>,
+    ids: Vec<i64>,
 ) -> Result<i32> {
     let adding = adding();
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
-    let added = crate::client::files::add_from(from, space, files)
+    let added = crate::client::files::add_from(from, space, names, ids)
         .send(&ctx.paths)
         .await?;
     show_added(ctx, added)

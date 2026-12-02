@@ -10,11 +10,20 @@ use shoal_protocol::{
     protocol::{self, Body, FileMethod, Operation, Response},
     space_names::SpaceSelector,
 };
+use std::path::Path;
 use tokio::net::UnixStream;
 
 use super::{AttachedFile, Attacher, NewFile};
 use crate::frames::OperationGuard;
 use crate::scope::Caller;
+
+/// The files of `space` that `names` and record `ids` select, or all of
+/// them when both are empty.
+pub struct FilesOf<'a> {
+    pub space: &'a SpaceSelector,
+    pub names: &'a [String],
+    pub ids: &'a [i64],
+}
 
 /// A file `ReceiveFile` attaches, as the machine that sends it names it.
 pub struct Received {
@@ -25,31 +34,30 @@ pub struct Received {
 }
 
 impl Spaces {
-    /// Attach to `space` copies of the files of `from` that `wanted`
-    /// selects, as [`shoal_protocol::files::selected`] reads it. This
-    /// machine keeps them; `space` may run on another.
+    /// Attach to `to` copies of the files `from` selects, as
+    /// [`shoal_protocol::files::selected`] reads it. This machine keeps
+    /// them; `to` may run on another.
     pub async fn add_files_from(
         &self,
         daemon: &dyn Daemon,
-        from: &SpaceSelector,
-        space: &SpaceSelector,
-        wanted: &[String],
+        from: FilesOf<'_>,
+        to: &SpaceSelector,
         attacher: &Attacher,
     ) -> Result<Vec<AttachedFile>> {
-        let files = self.attached_files(from).await?;
-        let files: Vec<NewFile> = shoal_protocol::files::selected(&files, wanted)?
-            .into_iter()
-            .map(kept_copy)
-            .collect::<Result<_>>()?;
-        let missing = match self.space(space).await {
-            Ok(_) => return (self.add_attached_files(daemon, space, files, attacher)).await,
+        let files = self.attached_files(from.space).await?;
+        let files = shoal_protocol::files::selected(&files, from.names, from.ids)?;
+        let missing = match self.space(to).await {
+            Ok(_) => {
+                let files = files.into_iter().map(kept_copy).collect::<Result<_>>()?;
+                return (self.add_attached_files(daemon, to, files, attacher)).await;
+            }
             Err(missing) => missing,
         };
-        let Some((machine, listed)) = daemon.hub().machine_of(space).await? else {
+        let Some((machine, listed)) = daemon.hub().machine_of(to).await? else {
             return Err(missing);
         };
-        let space = SpaceSelector::id(&listed.space.id);
-        send_files(daemon, &machine, &space, files, attacher).await
+        let to = SpaceSelector::id(&listed.space.id);
+        send_files(daemon, &machine, &to, &files, attacher).await
     }
 
     /// Answers `request_id` first, which asks for the file, then again once
@@ -109,31 +117,23 @@ async fn send_files(
     daemon: &dyn Daemon,
     machine: &Member,
     space: &SpaceSelector,
-    files: Vec<NewFile>,
+    files: &[&AttachedFile],
     attacher: &Attacher,
 ) -> Result<Vec<AttachedFile>> {
     let mut added = Vec::with_capacity(files.len());
-    for file in files {
-        let name = (file.path.file_name())
-            .context("a kept copy names its file")?
-            .to_string_lossy()
-            .into_owned();
+    for &file in files {
+        let copy = kept_copy(file)?;
         let receive = FileMethod::ReceiveFile {
             space: space.clone(),
-            name,
-            title: file.title,
+            name: file.name.clone(),
+            title: copy.title,
             attached_by: attacher.clone(),
         };
-        let sent = daemon
-            .relay()
-            .deliver_file(
-                machine,
-                Operation::File(receive),
-                Caller::root(),
-                &file.path,
-            )
+        let operation = Operation::File(receive);
+        let sent = (daemon.relay())
+            .deliver_file(machine, operation, Caller::root(), &copy.path)
             .await
-            .with_context(|| format!("machine {} could not take a file", machine.name))?;
+            .with_context(|| format!("machine {} could not take {}", machine.name, file.name))?;
         let Body::AttachedFiles(mut records) = sent else {
             return Err(anyhow!(
                 "machine {} answered a file with {sent:?}",
@@ -148,7 +148,7 @@ async fn send_files(
 
 /// The last part of `name`, which a sender may give as a path.
 fn file_name(name: &str) -> Result<&str> {
-    std::path::Path::new(name)
+    Path::new(name)
         .file_name()
         .and_then(|name| name.to_str())
         .with_context(|| format!("{name} names no file"))

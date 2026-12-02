@@ -12,7 +12,7 @@ use super::super::{
 };
 use crate::protocol::{Body, FileMethod};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_spaces::workspace_files::Received;
+use shoal_spaces::workspace_files::{FilesOf, Received};
 
 /// Every answer but a file's bytes lists files, which no limit keeps to one
 /// frame, so each is sent in pages; the bytes come in frames as the copy
@@ -50,11 +50,26 @@ pub(super) async fn handle(
                 .add_attached_files(&**manager, &space, files, &attacher)
                 .await
         }
-        FileMethod::AddFilesFrom { from, space, files } => {
+        FileMethod::FileRecord { space, id } => manager
+            .spaces
+            .attached_file(&space, id)
+            .await
+            .map(|file| vec![file]),
+        FileMethod::AddFilesFrom {
+            space,
+            to,
+            names,
+            ids,
+        } => {
             let attacher = manager.spaces.attacher(&**manager, caller).await;
+            let from = FilesOf {
+                space: &space,
+                names: &names,
+                ids: &ids,
+            };
             manager
                 .spaces
-                .add_files_from(&**manager, &from, &space, &files, &attacher)
+                .add_files_from(&**manager, from, &to, &attacher)
                 .await
         }
         FileMethod::ReceiveFile {
@@ -110,6 +125,7 @@ impl Checked for FileMethod {
         match self {
             Self::ListFiles { .. }
             | Self::ReadFile { .. }
+            | Self::FileRecord { .. }
             | Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
             | Self::ReceiveFile { .. } => Some(TargetCheck::Space),
@@ -127,12 +143,12 @@ impl Scoped for FileMethod {
         match self {
             FileMethod::AddFiles { space, .. } => Ok(Some(space)),
             // The space that takes the files may run on another machine.
-            FileMethod::AddFilesFrom { from, space, .. } => {
+            FileMethod::AddFilesFrom { space, to, .. } => {
                 let id = (manager.coordination)
-                    .reached_space(manager, caller, space)
+                    .reached_space(manager, caller, to)
                     .await?;
-                *space = SpaceSelector::id(&id);
-                narrow_files(manager, caller, from).await
+                *to = SpaceSelector::id(&id);
+                narrow_files(manager, caller, space).await
             }
             FileMethod::ReceiveFile { .. } => {
                 bail!("only the machine that keeps another space's files sends them here")
@@ -141,7 +157,7 @@ impl Scoped for FileMethod {
             FileMethod::FetchedDirectory { .. } => Ok(None),
             // A post's files reach whoever reads its thread, wherever they
             // are kept.
-            FileMethod::ReadFile { id, .. }
+            FileMethod::ReadFile { id, .. } | FileMethod::FileRecord { id, .. }
                 if manager
                     .coordination
                     .reads_posted_file(manager, caller, *id)
@@ -151,6 +167,7 @@ impl Scoped for FileMethod {
             }
             FileMethod::ListFiles { space }
             | FileMethod::ReadFile { space, .. }
+            | FileMethod::FileRecord { space, .. }
             | FileMethod::RemoveFiles {
                 space: Some(space), ..
             } => narrow_files(manager, caller, space).await,

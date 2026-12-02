@@ -119,30 +119,24 @@ pub fn missing_selection(files: &[AttachedFile], names: &[String], ids: &[i64]) 
         .collect()
 }
 
-/// The files each of `wanted` selects, by name or else by record ID, in
-/// their order in `files`; all of them when `wanted` is empty. Refuses one
-/// that selects none.
-pub fn selected<'a>(files: &'a [AttachedFile], wanted: &[String]) -> Result<Vec<&'a AttachedFile>> {
-    let selects = |file: &AttachedFile, wanted: &str| {
-        file.name == wanted || (!names(files, wanted) && wanted.parse() == Ok(file.id))
-    };
-    let missing: Vec<&str> = (wanted.iter())
-        .filter(|wanted| !files.iter().any(|file| selects(file, wanted)))
-        .map(String::as_str)
-        .collect();
+/// The files that `names` and record `ids` select, in their order in
+/// `files`; all of them when both are empty. Refuses a name or ID that
+/// selects none.
+pub fn selected<'a>(
+    files: &'a [AttachedFile],
+    names: &[String],
+    ids: &[i64],
+) -> Result<Vec<&'a AttachedFile>> {
+    let missing = missing_selection(files, names, ids);
     ensure!(
         missing.is_empty(),
         "no attached file {}",
         missing.join(", ")
     );
+    let all = names.is_empty() && ids.is_empty();
     Ok((files.iter())
-        .filter(|file| wanted.is_empty() || wanted.iter().any(|wanted| selects(file, wanted)))
+        .filter(|file| all || names.contains(&file.name) || ids.contains(&file.id))
         .collect())
-}
-
-/// Whether a file of `files` is named `name`.
-fn names(files: &[AttachedFile], name: &str) -> bool {
-    files.iter().any(|file| file.name == name)
 }
 
 /// A file to attach, by absolute path, with the title that says what it is.
@@ -288,11 +282,11 @@ impl SentFile {
         match &self.copy {
             KeptCopy::Here { path } => path.display().to_string(),
             elsewhere => format!(
-                "{} {} (shoal files cp {} {})",
+                "{} {} (shoal files cp {} --id {})",
                 self.name,
                 elsewhere.label(),
                 self.space,
-                crate::shell_words::quoted(&self.name)
+                self.id
             ),
         }
     }

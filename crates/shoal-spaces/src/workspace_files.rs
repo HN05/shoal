@@ -25,7 +25,7 @@ mod reading;
 mod records;
 mod retention;
 
-pub use copying::Received;
+pub use copying::{FilesOf, Received};
 pub use records::{claim, count, keep_removed, kept_ids, rebase, record, restore};
 
 use layout::{Kept, Layout};

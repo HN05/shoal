@@ -13,18 +13,30 @@ pub fn list(space: SpaceSelector) -> PreparedPages<AttachedFile> {
     PreparedPages::new(FileMethod::ListFiles { space })
 }
 
+/// The record of the file `id`, which a caller that may read the file
+/// gets without listing the rest of `space`'s files.
+pub fn record(space: SpaceSelector, id: i64) -> PreparedPages<AttachedFile> {
+    PreparedPages::new(FileMethod::FileRecord { space, id })
+}
+
 pub fn add(space: SpaceSelector, files: Vec<NewFile>) -> PreparedPages<AttachedFile> {
     PreparedPages::new(FileMethod::AddFiles { space, files })
 }
 
-/// Attach to `space` copies of the files of `from` that `files` select,
-/// each by name or record ID, or all of them.
+/// Attach to `to` copies of the files of `space` that `names` and `ids`
+/// select, or all of them.
 pub fn add_from(
-    from: SpaceSelector,
     space: SpaceSelector,
-    files: Vec<String>,
+    to: SpaceSelector,
+    names: Vec<String>,
+    ids: Vec<i64>,
 ) -> PreparedPages<AttachedFile> {
-    PreparedPages::new(FileMethod::AddFilesFrom { from, space, files })
+    PreparedPages::new(FileMethod::AddFilesFrom {
+        space,
+        to,
+        names,
+        ids,
+    })
 }
 
 /// Delete the files of `space`, or of every space the caller reaches, that

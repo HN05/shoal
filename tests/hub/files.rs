@@ -191,7 +191,14 @@ fn adding_from_another_machines_space_keeps_copies_here() {
             .find(|listed| listed["id"] == own.as_str())
             .cloned()
     });
-    let added = hub.ok(&["files", "add", "--from", &space, "--space", &own]);
+    // By its number, which the hub binds to the space's ID on its way.
+    let spaces = hub.ok(&["list"]);
+    let mut spaces = spaces.as_array().unwrap().iter();
+    let number = spaces
+        .find(|listed| listed["id"] == space.as_str())
+        .unwrap()["number"]
+        .to_string();
+    let added = hub.ok(&["files", "add", "--from", &number, "--space", &own]);
     assert_eq!(added[0]["name"], "notes.md", "{added}");
     let listed = hub.ok(&["files", &own]);
     let file = &listed[0];
@@ -235,7 +242,7 @@ fn adding_from_a_space_outside_the_scope_is_refused() {
     let own = workspace(&hub, "own");
     let issued = hub.request(serde_json::json!({"issue_scope": {"space": own}}));
     let token = issued["data"].as_str().unwrap();
-    let method = serde_json::json!({"add_files_from": {"from": space, "space": own}});
+    let method = serde_json::json!({"add_files_from": {"space": space, "to": own}});
     let refused = hub.request_as(method, Some(token));
     assert_eq!(refused["type"], "error", "{refused}");
     assert!(refused.to_string().contains("scope"), "{refused}");

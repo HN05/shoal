@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use super::{Component, Surface, SurfaceAction};
-use crate::shell_words::quoted;
 
 /// How far a nested block is indented.
 const INDENT: usize = 2;
@@ -294,4 +293,14 @@ fn action_line(action: &SurfaceAction, answer: &str) -> String {
         .map(|input| format!(" --value {}=…", quoted(&input.key)))
         .collect();
     format!("{line}: {answer} --action {}{values}", quoted(&action.id))
+}
+
+/// `word` as a shell reads it back: as it is when it holds nothing a shell
+/// treats specially, else in single quotes.
+fn quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_.,:/@%+=".contains(c);
+    match !word.is_empty() && word.chars().all(plain) {
+        true => word.to_owned(),
+        false => format!("'{}'", word.replace('\'', "'\\''")),
+    }
 }

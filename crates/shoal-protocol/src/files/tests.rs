@@ -26,46 +26,40 @@ fn ids(selected: &[&AttachedFile]) -> Vec<i64> {
     selected.iter().map(|file| file.id).collect()
 }
 
-fn wanted(names: &[&str]) -> Vec<String> {
+fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(ToString::to_string).collect()
 }
 
 #[test]
-fn nothing_wanted_selects_every_file() {
+fn nothing_named_selects_every_file() {
     let files = [file(1, "results.md"), file(2, "times.tsv")];
-    assert_eq!(ids(&selected(&files, &[]).unwrap()), [1, 2]);
+    assert_eq!(ids(&selected(&files, &[], &[]).unwrap()), [1, 2]);
 }
 
 #[test]
-fn a_file_is_selected_by_its_name_or_record_id_in_listing_order() {
+fn files_are_selected_by_name_and_record_id_in_listing_order() {
     let files = [
         file(1, "results.md"),
         file(2, "times.tsv"),
         file(3, "notes"),
     ];
-    let picked = selected(&files, &wanted(&["3", "results.md"])).unwrap();
+    let picked = selected(&files, &names(&["results.md"]), &[3]).unwrap();
     assert_eq!(ids(&picked), [1, 3]);
-}
-
-#[test]
-fn a_name_that_is_a_number_selects_by_name_first() {
-    let files = [file(1, "2"), file(2, "times.tsv")];
-    assert_eq!(ids(&selected(&files, &wanted(&["2"])).unwrap()), [1]);
 }
 
 #[test]
 fn a_name_selects_every_file_of_that_name() {
     let files = [file(1, "results.md"), file(2, "results.md")];
-    let picked = selected(&files, &wanted(&["results.md"])).unwrap();
+    let picked = selected(&files, &names(&["results.md"]), &[]).unwrap();
     assert_eq!(ids(&picked), [1, 2]);
 }
 
 #[test]
-fn what_selects_no_file_is_refused_by_name() {
+fn a_name_or_id_that_selects_no_file_is_refused() {
     let files = [file(1, "results.md")];
-    let error = selected(&files, &wanted(&["results.md", "times.tsv", "9"])).unwrap_err();
+    let error = selected(&files, &names(&["results.md", "times.tsv"]), &[9]).unwrap_err();
     let error = error.to_string();
-    assert!(error.contains("times.tsv, 9"), "{error}");
+    assert!(error.contains("times.tsv, number 9"), "{error}");
 }
 
 fn sent(name: &str, copy: KeptCopy) -> SentFile {
@@ -90,14 +84,14 @@ fn a_file_kept_here_shows_its_path() {
 }
 
 #[test]
-fn a_file_kept_elsewhere_shows_how_to_copy_it_here() {
-    let fedora = || KeptCopy::Elsewhere {
+fn a_file_kept_elsewhere_shows_how_to_copy_it_here_by_its_record() {
+    let fedora = KeptCopy::Elsewhere {
         machine: "fedora".into(),
     };
+    // By its record, so neither a name like an option nor one that two
+    // files share changes the command.
     assert_eq!(
-        sent("results.md", fedora()).shown(),
-        "results.md on machine fedora (shoal files cp 64bf885f results.md)"
+        sent("--force", fedora).shown(),
+        "--force on machine fedora (shoal files cp 64bf885f --id 7)"
     );
-    let shown = sent("my results.md", fedora()).shown();
-    assert!(shown.ends_with("cp 64bf885f 'my results.md')"), "{shown}");
 }

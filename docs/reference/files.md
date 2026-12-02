@@ -7,10 +7,10 @@ shoal files [space]          # Pick among a workspace's or chat's files, or list
 shoal files [space] --print  # List them on a terminal too
 shoal files [space] --path   # Only the paths of this machine's copies
 shoal done --attach report.md    # Hand back a file with the completion
-shoal files cp <space> [FILE...] [--dir DIR] [--force]  # Write copies you own
+shoal files cp <space> [FILE...] [--id ID]... [--dir DIR] [--force]  # Write copies you own
 shoal files add notes.md [--space S]      # Attach files without a message
 shoal files add 'chart.html#Latency by region'  # Attach a file with a title
-shoal files add --from <space> [FILE...] [--space S]  # Attach another space's files
+shoal files add --from <space> [FILE...] [--id ID]... [--space S]  # Attach another space's files
 shoal files rm [FILE...] [--space S]      # Delete a space's files, or those with these names
 shoal files rm --all                      # Delete the files of every idle workspace and removed space
 ```
@@ -89,9 +89,14 @@ record with the `path` it lists.
 
 `shoal files cp <space>` writes copies of a space's files that the caller
 owns, into the current directory or the one `--dir` names, each under its
-name. `FILE` selects a file by its name, or else by its record ID, which
-`--json` lists as `id`; without one, it copies every file of the space. It
-reads each file from the machine that keeps it. It prints each copy's path.
+name. `FILE` selects the files of that name, and `--id` the file of that
+record number, which `--json` lists as `id`; without either, it copies every
+file of the space. It reads each file from the machine that keeps it. It
+prints each copy's path.
+
+With `--id` alone, `cp` reads each record by itself rather than listing the
+space. So a reader of a thread copies a file posted there, which it may read,
+from a space whose files it may not list.
 
 It writes nothing when a copy would replace a file that exists, unless
 `--force` is given, or when two of the files share a name.
@@ -107,8 +112,8 @@ tells none of the space's agents. Adding the same file again keeps its copy,
 and keeps its title unless the new call gives one.
 
 `shoal files add --from <space>` attaches copies of another space's files
-instead, with their titles, wherever each space runs. `FILE` selects a file as
-`cp` does; without one, it adds every file of that space. The copies list as
+instead, with their titles, wherever each space runs. `FILE` and `--id`
+select files as `cp`'s do; without either, it adds every file of that space. The copies list as
 `added`, kept on the machine of the space that takes them. The caller must
 reach both spaces.
 

@@ -14,6 +14,9 @@ pub enum FileMethod {
     /// [`super::Body::FileBytes`] frames as the daemon reads the copy, the
     /// last [`crate::files::FileBytes::End`].
     ReadFile { space: SpaceSelector, id: i64 },
+    /// The record of the file `id` attached to a space, to whoever may read
+    /// the file, as a listing of that file alone.
+    FileRecord { space: SpaceSelector, id: i64 },
     /// The directory, marked as Shoal's, where this machine keeps the
     /// copies a caller here fetches of the files of `space`: in its
     /// repository's directory when this machine has the repository, else
@@ -25,14 +28,16 @@ pub enum FileMethod {
         /// The files by absolute path, which the daemon copies.
         files: Vec<crate::files::NewFile>,
     },
-    /// Attach to `space` copies of the files of `from` that `files` select,
-    /// each by name or else by record ID, or all of them. The machine that
-    /// keeps them answers it, and sends each to `space`'s machine.
+    /// Attach to `to` copies of the files of `space` that `names` and
+    /// `ids` select, or all of them. The machine that keeps them answers
+    /// it, and sends each to `to`'s machine.
     AddFilesFrom {
-        from: SpaceSelector,
         space: SpaceSelector,
+        to: SpaceSelector,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        files: Vec<String>,
+        names: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        ids: Vec<i64>,
     },
     /// Attach to `space`, as `name`, the file another machine's daemon sends
     /// on the request's duplex stream once the answer's first frame asks for
@@ -61,7 +66,7 @@ pub enum FileMethod {
 impl FileMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListFiles { .. } | Self::ReadFile { .. } => true,
+            Self::ListFiles { .. } | Self::ReadFile { .. } | Self::FileRecord { .. } => true,
             Self::FetchedDirectory { .. }
             | Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
@@ -72,7 +77,10 @@ impl FileMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListFiles { .. } | Self::ReadFile { .. } | Self::FetchedDirectory { .. } => true,
+            Self::ListFiles { .. }
+            | Self::ReadFile { .. }
+            | Self::FileRecord { .. }
+            | Self::FetchedDirectory { .. } => true,
             Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
             | Self::ReceiveFile { .. }
@@ -86,6 +94,7 @@ impl FileMethod {
         match self {
             Self::ReadFile { .. } | Self::ReceiveFile { .. } => Lifetime::Open,
             Self::ListFiles { .. }
+            | Self::FileRecord { .. }
             | Self::FetchedDirectory { .. }
             | Self::AddFiles { .. }
             | Self::AddFilesFrom { .. }
@@ -99,9 +108,10 @@ impl FileMethod {
     /// files goes to the machine that keeps them, which sends them on.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ListFiles { .. } | Self::AddFilesFrom { .. } | Self::RemoveFiles { .. } => {
-                Forwarding::Online
-            }
+            Self::ListFiles { .. }
+            | Self::FileRecord { .. }
+            | Self::AddFilesFrom { .. }
+            | Self::RemoveFiles { .. } => Forwarding::Online,
             Self::ReadFile { .. } => Forwarding::Streamed,
             Self::ReceiveFile { .. } => Forwarding::Duplex,
             Self::AddFiles { .. } | Self::FetchedDirectory { .. } => Forwarding::Never,
@@ -112,7 +122,8 @@ impl FileMethod {
         match self {
             Self::ListFiles { space }
             | Self::ReadFile { space, .. }
-            | Self::AddFilesFrom { from: space, .. }
+            | Self::FileRecord { space, .. }
+            | Self::AddFilesFrom { space, .. }
             | Self::RemoveFiles {
                 space: Some(space), ..
             } => Some(Target::Files(space)),

@@ -739,6 +739,15 @@ fn a_child_on_another_machine_reads_the_files_its_coordinator_posts_to_it() {
         read.to_end().await.unwrap()
     });
     assert_eq!(bytes, b"two columns");
+    // The copy the alert names reads the file's record alone, since the
+    // child may not list the coordinator's files.
+    let copies = laptop.root.path().join("copies");
+    std::fs::create_dir(&copies).unwrap();
+    let (id, dir) = (id.to_string(), copies.to_str().unwrap());
+    let copy = ["files", "cp", &tree.coordinator, "--id", &id, "--dir", dir];
+    ok_in(laptop, &tree.child, &copy);
+    let copied = std::fs::read_to_string(copies.join("mock.txt")).unwrap();
+    assert_eq!(copied, "two columns");
 }
 
 #[test]

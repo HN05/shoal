@@ -117,13 +117,17 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
         Some(FilesCommand::Add(add)) => {
             let ctx = ctx.typed(&add);
             match add.from {
-                Some(from) => files::add_from(&ctx, from, add.space, add.files).await,
+                Some(from) => files::add_from(&ctx, from, add.space, add.files, add.ids).await,
                 None => files::add(&ctx, add.space, add.files).await,
             }
         }
         Some(FilesCommand::Cp(cp)) => {
             let ctx = ctx.typed(&cp);
-            files::copy(&ctx, cp.space, cp.files, cp.dir, cp.force).await
+            let selection = files::Selection {
+                names: cp.files,
+                ids: cp.ids,
+            };
+            files::copy(&ctx, cp.space, selection, cp.dir, cp.force).await
         }
         Some(FilesCommand::Rm(rm)) => {
             let ctx = ctx.typed(&rm);

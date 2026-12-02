@@ -3,7 +3,11 @@
 use crate::Spaces;
 
 use anyhow::{Context as _, Result};
-use shoal_protocol::{files::FileBytes, protocol::Body, space_names::SpaceSelector};
+use shoal_protocol::{
+    files::{AttachedFile, FileBytes},
+    protocol::Body,
+    space_names::SpaceSelector,
+};
 use std::{fs::File, io::Read as _};
 use tokio::{net::UnixStream, sync::mpsc};
 
@@ -18,15 +22,20 @@ impl Spaces {
         selector: &SpaceSelector,
         id: i64,
     ) -> Result<OpenedCopy> {
-        let files = self.attached_files(selector).await?;
-        let file = (files.iter().find(|file| file.id == id))
-            .with_context(|| format!("space {selector} has no attached file {id}"))?;
+        let file = self.attached_file(selector, id).await?;
         // Every record of this machine's store names its copy here.
         let path = file
             .path()
             .context("the attached file's copy is elsewhere")?;
         let copy = File::open(path).with_context(|| format!("read {}", path.display()))?;
         Ok(OpenedCopy(copy))
+    }
+
+    /// Also finds a file kept for a removed space of that ID.
+    pub async fn attached_file(&self, selector: &SpaceSelector, id: i64) -> Result<AttachedFile> {
+        let files = self.attached_files(selector).await?;
+        (files.into_iter().find(|file| file.id == id))
+            .with_context(|| format!("space {selector} has no attached file {id}"))
     }
 
     /// Sends the end last. Stops when the client hangs up or a daemon restart
