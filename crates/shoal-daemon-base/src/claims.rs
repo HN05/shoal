@@ -93,6 +93,9 @@ shoal_states::states! {
         /// Uploading a package of a space to the hub, so a package built
         /// later arrives later, by space ID.
         PackageUpload => "package_upload",
+        /// Carrying out a step of an operation its subsystem records, whose
+        /// row names the claim, by the operation's subject.
+        OperationStep => "operation_step",
     }
 }
 
@@ -138,6 +141,12 @@ impl Default for DaemonRun {
 /// A recorded claim's ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaimId(i64);
+
+impl rusqlite::ToSql for ClaimId {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        self.0.to_sql()
+    }
+}
 
 /// What a claim covers: its kind, its mode and its subjects, which it takes
 /// all at once or not at all.
@@ -246,6 +255,45 @@ impl Claims {
             self.refused.notify_one();
         }
         Ok(taken)
+    }
+
+    /// Take `wanted` when no conflicting claim holds any of its subjects,
+    /// and run `record` with it in the same transaction, which records
+    /// what the claim carries out, such as an operation's step. When
+    /// `record` returns `None`, nothing is claimed.
+    pub async fn try_take_recorded<T, F>(
+        &self,
+        wanted: Wanted,
+        record: F,
+    ) -> Result<Option<(Claim, T)>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Write<'_>, ClaimId) -> Result<Option<T>> + Send + 'static,
+    {
+        let (store, run, kind) = (self.store.clone(), self.run.clone(), wanted.kind);
+        let release = self.release();
+        // In a task of its own, as `try_take` is.
+        let taken = tokio::spawn(async move {
+            let taken = store.write(move |tx| {
+                let Some(id) = records::take(tx, &run, &wanted)? else {
+                    return Ok(None);
+                };
+                match record(tx, id)? {
+                    Some(recorded) => Ok(Some((id, recorded))),
+                    None => records::release(tx, id).map(|_| None),
+                }
+            });
+            anyhow::Ok(taken.await?.map(|(id, recorded)| {
+                let claim = Claim {
+                    id,
+                    kind,
+                    since: Instant::now(),
+                    release: Some(release),
+                };
+                (claim, recorded)
+            }))
+        });
+        taken.await?
     }
 
     /// Run `operation` in a write transaction once no claim that conflicts

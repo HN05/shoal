@@ -345,6 +345,39 @@ each release wakes it. Nothing waits on an in-memory lock for a claim.
 The gates of `shoal-daemon-base` keep only what orders side effects outside
 the store, such as Git, simctl and file writes, and the daemon's exits.
 
+### Operations recorded in the store
+
+A workflow that takes several steps and must survive a restart, such as a
+conversion, records its progress as an operation in its subsystem's
+operations table. A workflow whose steps all fit in one transaction, or whose
+loss on restart changes no outcome, keeps none. A record of something
+finished, such as a removed space, keeps a table of its own.
+
+`shoal-store` declares the table's shape once: its subject, a space or a
+repository, its kind, its state, the claim of the step that runs, its record
+and when it was created. Each subsystem's schema makes its table from that
+declaration. Kinds and states are values its
+[closed sets](#closed-sets) decode, with no SQL `CHECK`, so a new workflow
+or step adds variants in code and no migration.
+
+Each kind declares its states and its moves with
+[`lifecycle!`](#transactions), keyed by kind, and its state changes only
+through that transition. A pure decision of the kind takes its state, its
+record and an event, and returns its next state, the change of its record
+and the step that follows, as the [functional core](#functional-core)
+describes. The record is one enum by kind, pinned as any record is.
+
+A step records its state, and the [claim](#claims) of this daemon run that
+carries it out, in the transaction that starts it, before its effect.
+Startup releases the claims of earlier runs, so a step a crash cut off is
+unclaimed, and its subsystem resumes each such operation from its state.
+
+A cancel is an event like a step's result. Each kind declares its point of
+no return. Before it, the decision undoes what the operation made; after it,
+the operation finishes. `CancelOperation`, which interrupts a worker
+operation, delivers the cancel to a recorded operation that waits for that
+worker.
+
 ### Closed sets
 
 The `states!` macro gives a closed set of Shoal names one spelling across

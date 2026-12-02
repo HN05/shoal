@@ -188,3 +188,15 @@ async fn a_unit_tallies_its_wait_for_a_claim_and_its_hold() {
     assert!(tally.total(Kind::GateWait) > Duration::ZERO);
     assert!(tally.total(Kind::GateHold) > Duration::ZERO);
 }
+
+#[tokio::test]
+async fn a_recorded_take_claims_only_when_its_record_does() {
+    let (_dir, claims) = claims().await;
+    let refused = claims.try_take_recorded(items(&["a"]), |_, _| Ok(None::<()>));
+    assert!(refused.await.unwrap().is_none());
+    // The refused record left `a` unclaimed.
+    let recorded = claims.try_take_recorded(items(&["a"]), |_, id| Ok(Some(id)));
+    let (held, id) = recorded.await.unwrap().unwrap();
+    assert_eq!(held.id(), id);
+    assert!(claims.try_take(items(&["a"])).await.unwrap().is_none());
+}

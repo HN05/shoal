@@ -9,6 +9,7 @@ pub mod journal;
 pub mod lifecycle;
 mod migrations;
 pub mod narrowings;
+pub mod operations;
 pub mod origins;
 mod ports;
 pub mod records;
