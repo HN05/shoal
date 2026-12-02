@@ -175,7 +175,9 @@ fn forget(db: &Write<'_>, workspace: &SpaceId, place: &Place, watcher: &Identity
 }
 
 /// Name `started` the watcher of `watch` while its record still names the
-/// gone one: a watcher that recorded itself since keeps its record.
+/// gone one: a watcher that recorded itself since keeps its record. The
+/// rest of the record stays as it is now, which may have changed since
+/// `watch` was read.
 fn replace_watcher(
     db: &Write<'_>,
     workspace: &SpaceId,
@@ -183,15 +185,12 @@ fn replace_watcher(
     started: &Identity,
 ) -> Result<()> {
     let place = Place::of(watch);
-    if !recorded_watcher(db, workspace, &place)?
-        .is_some_and(|recorded| same(&recorded, &watch.watcher))
-    {
+    let Some(recorded) = recorded_watch(db, workspace, &place)? else {
+        return Ok(());
+    };
+    if !same(&recorded.watcher(), &watch.watcher) {
         return Ok(());
     }
-    let replaced = PlaceWatch {
-        watcher: started.clone(),
-        ..watch.clone()
-    };
     db.execute(
         "UPDATE place_watchers SET record=?5
          WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4",
@@ -200,7 +199,7 @@ fn replace_watcher(
             place.host,
             place.server,
             place.place,
-            StoredWatch::of(&replaced)
+            Json::<WatchRecord>::new(recorded.watched_by(started))
         ],
     )?;
     Ok(())
@@ -218,6 +217,15 @@ fn recorded_watcher(
     workspace: &SpaceId,
     place: &Place,
 ) -> Result<Option<Identity>> {
+    Ok(recorded_watch(db, workspace, place)?.map(|recorded| recorded.watcher()))
+}
+
+/// The record of the watcher of `place` of `workspace`.
+fn recorded_watch(
+    db: &Connection,
+    workspace: &SpaceId,
+    place: &Place,
+) -> Result<Option<StoredWatch>> {
     let record = db
         .query_row(
             "SELECT record FROM place_watchers
@@ -226,7 +234,7 @@ fn recorded_watcher(
             |row| row.get::<_, Json<WatchRecord>>(0),
         )
         .optional()?;
-    Ok(record.map(|record| record.into_inner().watcher()))
+    Ok(record.map(Json::into_inner))
 }
 
 shoal_store::stored_record! {
@@ -273,6 +281,15 @@ impl StoredWatch {
             watcher_pid: watch.watcher.pid,
             watcher_birth: watch.watcher.birth.clone(),
         })
+    }
+
+    /// It, with `started` as its watcher.
+    fn watched_by(self, started: &Identity) -> Self {
+        Self {
+            watcher_pid: started.pid,
+            watcher_birth: started.birth.clone(),
+            ..self
+        }
     }
 
     fn watcher(&self) -> Identity {

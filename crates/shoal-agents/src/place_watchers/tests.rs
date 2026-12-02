@@ -185,3 +185,37 @@ async fn equal_place_ids_on_two_servers_keep_a_record_each() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_replaced_watcher_keeps_what_its_record_holds_now() -> Result<()> {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("work").await.id;
+    let gone = exited_process()?;
+    let read = watch("place", gone.clone());
+    // The record changed after the sweep read it.
+    let changed = PlaceWatch {
+        kept_at: None,
+        ..read.clone()
+    };
+    let started = this_process();
+    let (id, replacement) = (workspace.clone(), started.clone());
+    let kept = (fixture.agents.store)
+        .write(move |db| {
+            super::record(db, &id, &changed)?;
+            super::replace_watcher(db, &id, &read, &replacement)?;
+            super::watches(db)
+        })
+        .await?;
+
+    let watcher = Identity {
+        unique: None,
+        ..started
+    };
+    let expected = PlaceWatch {
+        kept_at: None,
+        watcher,
+        ..watch("place", gone)
+    };
+    assert_eq!(kept, [(workspace, expected)]);
+    Ok(())
+}
