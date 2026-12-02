@@ -291,13 +291,8 @@ impl Machines for Manager {
 
 impl Threads for Manager {
     fn review_threads_changed<'a>(&'a self, workspace: &'a Workspace) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            self.signals.thread_changed();
-            let spaces = [workspace.id.clone()];
-            self.coordination
-                .keep_code_versions(self, workspace.repository(), spaces)
-                .await;
-        })
+        let changed = super::threads::findings::changed(workspace);
+        Box::pin(self.coordination.follow_up(self, changed))
     }
 
     fn post_in_thread<'a>(

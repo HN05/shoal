@@ -1,8 +1,11 @@
 //! The `review` threads of reviews. Each operation runs in the review's own
 //! transaction and tells no one, since the review's one alert names its
-//! threads.
+//! threads; the review runs what [`changed`] says follows.
+use std::collections::BTreeSet;
+
 use anyhow::{Context as _, Result};
 use rusqlite::{Connection, params};
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{code::CodeAt, reviews::Severity};
 use shoal_protocol::{
@@ -17,7 +20,20 @@ use shoal_refs::CommitId;
 use shoal_store::Write;
 
 use super::records::{self, Author, NewRecord, NewThread, Opener};
-use crate::code::NewCode;
+use crate::{
+    code::NewCode,
+    follow_ups::{FollowUp, FollowUps},
+    model::Workspace,
+};
+
+/// What follows a change of the threads of a review of `workspace`: the
+/// waits for a post wake, and the versions of the code they point at are
+/// kept.
+pub fn changed(workspace: &Workspace) -> FollowUps {
+    let spaces = BTreeSet::from([workspace.id.clone()]);
+    let kept = FollowUp::KeepCodeVersions(workspace.repository().clone(), spaces);
+    FollowUps::wake(Wake::Threads).then(kept)
+}
 
 /// A finding of a local review, whose thread Shoal opens in the reviewed
 /// workspace, `workspace`.

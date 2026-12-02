@@ -3,6 +3,7 @@
 use std::{ffi::OsStr, path::PathBuf};
 
 use anyhow::Result;
+use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::slow_record;
 
 use crate::{
@@ -180,7 +181,7 @@ impl Manager {
         ))
         .await;
         reloaded?;
-        self.signals.recheck_environment();
+        self.signals.wake(Wake::Environment.into());
         Ok(())
     }
 
