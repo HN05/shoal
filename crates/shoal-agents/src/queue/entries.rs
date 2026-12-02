@@ -506,6 +506,20 @@ impl Agents {
         let Some(failed) = failed else {
             return Ok(());
         };
+        self.tell_failed(daemon, id, &failed, error).await;
+        Ok(())
+    }
+
+    /// Settle what the entry `id`, which `failed` ended with `error`, leaves
+    /// behind, and tell its space's coordinator, or the user, why it did not
+    /// start.
+    pub(super) async fn tell_failed(
+        &self,
+        daemon: &dyn Daemon,
+        id: &QueueEntryId,
+        failed: &super::failures::Failed,
+        error: &str,
+    ) {
         self.fail_renewal_started_by(id, error).await;
         if let Some(space) = &failed.space {
             daemon.links().settle_agent(space);
@@ -516,7 +530,6 @@ impl Agents {
                 (self.tell_queue_failed(daemon, &failed.name, space.as_ref(), error)).await;
             }
         }
-        Ok(())
     }
 
     /// Tell that the launch named `name`, of `space` when it opened one,

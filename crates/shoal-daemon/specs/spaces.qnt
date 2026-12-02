@@ -784,6 +784,16 @@ module spaces {
     st' = { ...st, agent: setAgent(s, LaunchFailed) },
   }
 
+  // The queue fails a launch its machine's limits never admit, such as a
+  // heavy agent's where `max_heavy_agents` is 0, instead of letting it wait
+  // (`fail_unadmittable`). One that waits for its blockers or setup is out
+  // of the pass that decides it.
+  action neverAdmitted(s: str): bool = all {
+    takesAgents(s),
+    agentOf(s) == LaunchQueued,
+    st' = { ...st, agent: setAgent(s, LaunchFailed) },
+  }
+
   action turnStarts(s: str): bool = all {
     agentOf(s) == Idle,
     st' = { ...st, agent: setAgent(s, Working) },
@@ -1240,6 +1250,7 @@ module spaces {
       admit(s),
       registers(s),
       startFails(s),
+      neverAdmitted(s),
       turnStarts(s),
       turnEnds(s),
       asksUser(s),
@@ -1417,6 +1428,17 @@ module spaces {
       .then(done("solo", false))
       .then(userResumes("solo"))
       .expect(st.work.get("solo") == Done(false) and agentOf("solo") == LaunchQueued)
+
+  // A launch its machine never admits fails, keeps its space from no
+  // removal, and a resume queues it again.
+  run unadmittableLaunchFailsAndResumesTest =
+    init
+      .then(create("m1", "solo", true, false))
+      .then(setupEnds("m1", "solo"))
+      .then(neverAdmitted("solo"))
+      .expect(agentOf("solo") == LaunchFailed and not(ownKept("solo")))
+      .then(userResumes("solo"))
+      .expect(agentOf("solo") == LaunchQueued)
 
   // A resume of a saved agent is refused while an operation holds the
   // workspace, and the completion stays.

@@ -30,8 +30,9 @@ An agent of a
 mode takes a heavy slot while it runs.
 [`machine.max_heavy_agents`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
 limits the heavy slots of the machine. It takes `dynamic`, the default, or a
-number from 0. A fixed number counts every heavy agent on the machine. 0 keeps
-every heavy agent queued until `shoal queue start` starts it.
+number from 0. A fixed number counts every heavy agent on the machine. 0
+starts heavy agents only with `--now`. A heavy launch that waits there
+[fails](#failed-starts).
 
 [`agent.max_heavy_running`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
 limits one repository's heavy agents, within the machine's limit. A chat
@@ -282,14 +283,19 @@ says. Otherwise it runs where
 ### Failed starts
 
 An admitted agent keeps its slot until it registers. A start that fails, or
-whose agent does not register within two minutes, frees the slot. Its launch
-stays on its space, a workspace or a chat, as a `failed` entry with its error.
+whose agent does not register within two minutes, frees the slot. A waiting
+launch that the machine's limits never admit fails too: a heavy agent's where
+`machine.max_heavy_agents` is 0. A launch that waits for room that can free,
+such as a slot or memory, keeps waiting. A failed launch stays on its space, a
+workspace or a chat, as a `failed` entry with its error.
 
 - `shoal queue` and `shoal inbox` list it.
 - Nothing admits it, and it keeps no space from cleanup.
 - Its failure reaches the agent of the nearest space above with one, or else
-  your alerts. It names `shoal resume <space>`, which queues the launch again
-  exactly as it was, and `shoal rm <space>`.
+  your alerts. It names the reason, `shoal resume <space>`, which queues the
+  launch again exactly as it was, and `shoal rm <space>`. A launch the limits
+  never admit names what lets it start: a higher limit, or `shoal move` to a
+  machine that admits it, then `shoal start --in` there.
 
 A new launch in the space replaces the failed entry. The space's removal drops
 it.

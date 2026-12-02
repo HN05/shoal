@@ -984,35 +984,31 @@ async fn an_agent_with_a_working_agent_below_it_does_not_sleep_for_room() {
     assert!(!*worker.stop.borrow());
 }
 
+/// A restore that waits for a heavy slot on a machine that has none puts no
+/// idle agent to sleep, since no sleep frees one.
 #[tokio::test]
 async fn no_agent_sleeps_for_a_slot_the_machine_does_not_have() {
     let (root, manager) = manager().await;
-    manager.publish_config(crate::test_support::global_config(
-        "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false",
-    ));
     let repo = repository(root.path(), "repo");
     let repo = manager
         .repositories
         .register(repo.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
+    let (workspace, asleep) = asleep_while_away(&manager, &repo.id, "asleep").await;
     (manager.write_local_config(&repo.id, Some("[sleep]\nenabled = false\n".into())))
         .await
         .unwrap();
     let (_, away) = agent(&manager, &repo.id, "away", IDLE).await;
-    let queued =
-        crate::daemon::agent_service::tests::queue::request(&manager, &repo, "later", false);
-    manager
-        .agents
-        .queue_add(&*manager, queued.await)
-        .await
-        .unwrap();
+    manager.publish_config(crate::test_support::global_config(
+        "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false",
+    ));
+    let _link = manager.agents.agent_queue().link_restore(&asleep.plan.id);
+    crate::daemon::links::wait::test_support::comment_on_watched_pr(&manager, &workspace.id).await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    let entries = manager.agents.queue_entries(&*manager).await.unwrap();
-    assert_eq!(
-        (entries.iter().map(|entry| entry.held_by.clone())).collect::<Vec<_>>(),
-        [Some(crate::model::HeldBy::MaxHeavyAgents)]
-    );
+    let hold = manager.agents.asleep_hold(&*manager, &workspace.id).await;
+    assert_eq!(hold.unwrap(), Some(crate::model::HeldBy::MaxHeavyAgents));
+
     manager
         .agents
         .stop_idle_agents(&*manager, later())

@@ -550,7 +550,17 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
         )
         .await
         .unwrap();
-    limit_globally(&exporting, 0);
+    // A launch outside the move takes the one slot, so the moving spaces'
+    // launches wait.
+    limit_globally(&exporting, 1);
+    let occupant =
+        (exporting.create_workspace(&source_repo.id, "occupant".into(), None, None, None))
+            .await
+            .unwrap();
+    (exporting.agents)
+        .queue_add(&*exporting, launch_in(&occupant, false))
+        .await
+        .unwrap();
     let mut queued = Vec::new();
     for space in [&workspace, &child] {
         let admission = (exporting.agents)

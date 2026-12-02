@@ -218,6 +218,26 @@ impl MemoryKept {
     }
 }
 
+/// Why the machine's limits never admit a waiting launch, whatever frees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unadmittable {
+    /// `machine.max_heavy_agents` is 0, so no heavy agent starts.
+    NoHeavyAgents,
+}
+
+impl Unadmittable {
+    /// The error its failed launch keeps, which says what lets it start.
+    pub fn error(self) -> &'static str {
+        match self {
+            Unadmittable::NoHeavyAgents => {
+                "its machine admits no heavy agent, since its `machine.max_heavy_agents` is 0; \
+                 a higher limit there lets it start, or `shoal move --machine` takes the space \
+                 to a machine that admits heavy agents, where `shoal start --in` starts it"
+            }
+        }
+    }
+}
+
 /// What one admission pass decided.
 #[derive(Debug, Default)]
 pub struct Admission {
@@ -225,6 +245,8 @@ pub struct Admission {
     pub admitted: Vec<QueueEntryId>,
     /// What held back each other entry the pass could have started.
     pub held: HashMap<QueueEntryId, HeldBy>,
+    /// The launches the limits never admit, which fail rather than wait.
+    pub unadmittable: Vec<(QueueEntryId, Unadmittable)>,
 }
 
 impl Admission {
@@ -347,6 +369,10 @@ pub fn admit(
             }
             continue;
         }
+        if let Some(never) = never_admits(limits, entry.work) {
+            admission.unadmittable.push((entry.id.clone(), never));
+            continue;
+        }
         if let Some(held) = kept.hold(entry).filter(|_| limits.room.is_some()) {
             admission.hold(entry, Some(held));
             continue;
@@ -385,6 +411,13 @@ pub fn admit(
         admission.admitted.push(entry.id.clone());
     }
     admission
+}
+
+/// Why `limits` never admit a heavy agent's start of `work`. Only a launch
+/// has a failed state to turn to.
+fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
+    let none = work == Work::Launch && limits.global == Some(0);
+    none.then_some(Unadmittable::NoHeavyAgents)
 }
 
 /// What holds back a light agent: only a critical or missing reading, or disk

@@ -197,6 +197,8 @@ impl Agents {
         let admission = self
             .fitting_entries(daemon, &work, published.is_some())
             .await?;
+        self.fail_unadmittable(daemon, &admission.unadmittable)
+            .await?;
         self.record_held_back(&work, &admission);
         if admission.admitted.is_empty() {
             return Ok(false);

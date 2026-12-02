@@ -105,3 +105,36 @@ async fn a_failed_launch_restored_now_starts_at_once() {
         (entry.id, QueueState::Starting)
     );
 }
+
+/// A launch that waits once its machine admits no heavy agent fails with the
+/// reason, which its coordinator hears, while the one already starting goes
+/// on.
+#[tokio::test]
+async fn a_launch_fails_once_its_machine_admits_no_heavy_agent() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let first = add(&fixture, "first").await.entry.unwrap();
+    let second = add(&fixture, "second").await.entry.unwrap();
+    assert_eq!(second.state, QueueState::Queued);
+
+    limit_globally(&fixture, 0);
+    dispatch(&fixture).await;
+
+    let entries = fixture.agents.queue_entries(&*fixture.daemon).await;
+    let states: Vec<_> = (entries.unwrap().into_iter())
+        .map(|entry| (entry.id, entry.state, entry.error.is_some()))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            (first.id, QueueState::Starting, false),
+            (second.id, QueueState::Failed, true),
+        ]
+    );
+    let failures = told(&fixture, AlertKind::StartFailed);
+    assert!(
+        (failures.iter()).any(|message| message.starts_with("second did not start")
+            && message.contains("max_heavy_agents")),
+        "{failures:?}"
+    );
+}

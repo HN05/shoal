@@ -11,6 +11,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
+use super::limits::Unadmittable;
 use super::store::{
     Awaits, Launch, LaunchRequest, Planned, PlannedFields, insert_launch,
     plans::{FailedEnv, FailedIssueLabels, FailedPlan, FailedSource},
@@ -48,6 +49,27 @@ pub fn end_start(
     id: &QueueEntryId,
     error: &str,
 ) -> Result<(Option<Failed>, FollowUps)> {
+    end_launch(tx, id, QueueState::Starting, error)
+}
+
+/// End the waiting launch `id`, which can never start for `error`, as
+/// [`end_start`] ends a starting one.
+fn end_waiting(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    error: &str,
+) -> Result<(Option<Failed>, FollowUps)> {
+    end_launch(tx, id, QueueState::Queued, error)
+}
+
+/// End the entry `id` in `state`, which failed with `error`, as
+/// [`end_start`] says.
+fn end_launch(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    expected: QueueState,
+    error: &str,
+) -> Result<(Option<Failed>, FollowUps)> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
             "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,state,space_id FROM agent_queue WHERE id=?1",
@@ -58,10 +80,7 @@ pub fn end_start(
     let Some((name, state, space)) = found else {
         return Ok((None, FollowUps::default()));
     };
-    anyhow::ensure!(
-        state == QueueState::Starting,
-        "queue entry is no longer starting"
-    );
+    anyhow::ensure!(state == expected, "queue entry is no longer {expected}");
     let kept = match &space {
         Some(space) => keep(tx, id, space, error)?,
         None => false,
@@ -324,6 +343,26 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
 }
 
 impl Agents {
+    /// Fail each launch of `unadmittable`, which the machine's limits never
+    /// admit, as a failed start fails. Requires the queue gate.
+    pub(super) async fn fail_unadmittable(
+        &self,
+        daemon: &dyn Daemon,
+        unadmittable: &[(QueueEntryId, Unadmittable)],
+    ) -> Result<()> {
+        for (id, never) in unadmittable {
+            let (entry, error) = (id.clone(), never.error());
+            let (failed, follow_ups) = (self.store)
+                .write(move |tx| end_waiting(tx, &entry, error))
+                .await?;
+            self.follow_up(follow_ups);
+            if let Some(failed) = failed {
+                self.tell_failed(daemon, id, &failed, error).await;
+            }
+        }
+        Ok(())
+    }
+
     /// Queue the failed launch `id` again exactly as it was and start it as
     /// `start` says, returning its entry as it waits or starts.
     pub async fn retry_failed_launch(

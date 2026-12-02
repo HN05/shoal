@@ -71,6 +71,11 @@ The machine's limits take no `none`. A machine that should run no heavy agents
 or no CI jobs, such as a hub box, sets 0. One that wants no limit sets a large
 number, which still keeps the disk rule.
 
+A heavy launch on a machine whose limit is 0 would wait for good, and its
+coordinator would hear nothing unless it polled the queue. So admission fails
+one that waits there, as a failed start fails. A restore of a heavy agent
+there keeps waiting, since only a launch has a failed state.
+
 A fixed limit keeps dynamic admission's disk rule. An agent started on a nearly
 full disk is soon stopped by disk protection.
 

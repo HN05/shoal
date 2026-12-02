@@ -150,6 +150,44 @@ fn zero_limits_start_only_light_agents() {
     assert!(!room_for_a_job(&[], &none));
 }
 
+/// The launches a pass finds it can never start, by entry ID.
+fn unadmittable(waiting: &[Waiting], limits: &Limits) -> Vec<(String, Unadmittable)> {
+    (super::admit(&[], waiting, limits, true)
+        .unadmittable
+        .into_iter())
+    .map(|(id, never)| (id.to_string(), never))
+    .collect()
+}
+
+#[test]
+fn a_machine_without_heavy_agents_never_admits_a_heavy_launch() {
+    // Restores are named r…, light launches l….
+    let queue = waiting(&[("a1", "a"), ("l1", "a"), ("ra", "a")]);
+    assert_eq!(
+        unadmittable(&queue, &limits(Some(0), &[])),
+        [("a1".to_owned(), Unadmittable::NoHeavyAgents)]
+    );
+}
+
+#[test]
+fn a_launch_that_waits_for_room_is_never_unadmittable() {
+    let queue = waiting(&[("a1", "a"), ("a2", "a")]);
+    // A full machine, a full repository, low disk and memory all free up.
+    let full = limits(Some(1), &[("a", Some(1))]);
+    let held = super::admit(&[Some("a".into())], &queue, &full, false);
+    assert!(held.unadmittable.is_empty(), "{:?}", held.unadmittable);
+    let low_disk = Limits {
+        disk: Some(0),
+        ..Limits::default()
+    };
+    assert!(unadmittable(&queue, &low_disk).is_empty());
+    let no_memory = Limits {
+        room: free(0),
+        ..Limits::default()
+    };
+    assert!(unadmittable(&queue, &no_memory).is_empty());
+}
+
 #[test]
 fn jobs_count_only_against_their_own_limits_and_share_the_dynamic_start() {
     let mut queue = waiting(&[("a1", "a")]);
