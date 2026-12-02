@@ -70,8 +70,6 @@ gate_sessions = ["agent", "seen", "session", "updated_at"]
 gate_verdicts = ["created_at", "reason"]
 hub_alert_numbering = ["seen", "taken"]
 hub_dark_lags = ["since"]
-hub_identity = ["private_key"]
-hub_kept_numbers = ["number"]
 hub_members = [
     "dark_at",
     "drop_alerted",
@@ -82,16 +80,6 @@ hub_members = [
     "revoked_at",
     "takeover_after_minutes",
     "version",
-]
-hub_membership = [
-    "hub_key",
-    "joined_at",
-    "member_id",
-    "name",
-    "name_link",
-    "name_revision",
-    "number",
-    "private_key",
 ]
 hub_package_states = ["sent", "tried_at", "unsent_since"]
 hub_packages = ["built_at", "kept_at", "size", "within"]

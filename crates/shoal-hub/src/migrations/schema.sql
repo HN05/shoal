@@ -2,11 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-hub -E 'test(a_new_database_takes)'
 
-CREATE TABLE hub_identity (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    private_key BLOB NOT NULL
-);
-
 CREATE TABLE hub_members (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL CHECK(kind IN ('machine','device')),
@@ -39,11 +34,6 @@ CREATE TABLE hub_reserved_numbers (
 
 CREATE TABLE hub_numbering (
     id INTEGER PRIMARY KEY CHECK(id = 1));
-
-CREATE TABLE hub_kept_numbers (
-    space_id TEXT PRIMARY KEY,
-    number INTEGER NOT NULL
-);
 
 CREATE TABLE "hub_escalated_threads" (
     space_id TEXT NOT NULL,
@@ -106,19 +96,6 @@ CREATE TABLE hub_numbering_spares (number INTEGER PRIMARY KEY);
 CREATE TABLE "hub_known_tree" (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     tree TEXT NOT NULL CHECK (json_valid(tree))
-);
-
-CREATE TABLE "hub_membership" (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    member_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    private_key BLOB NOT NULL,
-    hub_key TEXT NOT NULL,
-    url TEXT,
-    connect TEXT CHECK (json_valid(connect)),
-    joined_at INTEGER NOT NULL,
-    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)), number INTEGER NOT NULL DEFAULT 0, name_link INTEGER, name_revision INTEGER NOT NULL DEFAULT 0,
-    CHECK((url IS NULL) <> (connect IS NULL))
 );
 
 CREATE TABLE "hub_outbox" (
@@ -267,6 +244,25 @@ CREATE TABLE "hub_issue_overlaps" (
     told INTEGER NOT NULL DEFAULT 0 CHECK(told IN (0,1)),
     record TEXT NOT NULL CHECK (json_valid(record)),
     PRIMARY KEY(url, first_id, second_id)
+);
+
+CREATE TABLE "hub_identity" (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "hub_membership" (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    url TEXT,
+    connect TEXT CHECK (json_valid(connect)),
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    CHECK((url IS NULL) <> (connect IS NULL))
+);
+
+CREATE TABLE "hub_kept_numbers" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);

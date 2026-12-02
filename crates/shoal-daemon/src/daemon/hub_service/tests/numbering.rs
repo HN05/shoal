@@ -2,6 +2,7 @@ use crate::daemon::scope::Caller;
 use anyhow::{Context as _, Result};
 use shoal_hub::daemon::SpaceRecords as _;
 use shoal_hub::numbering::{forget_unless_joined, keep_spares, next};
+use shoal_ids::member_ids::MemberId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::{
     alerts::AlertKind,
@@ -72,14 +73,15 @@ async fn a_machine_that_leaves_its_hub_numbers_on_its_own() -> Result<()> {
     let (_root, manager) = crate::daemon::test_support::manager().await;
     let numbered = (manager.store)
         .write(|tx| {
-            tx.execute_batch(
-                "INSERT INTO hub_membership(id, member_id, name, private_key, hub_key, url, joined_at)
-                    VALUES (1, 'm', 'desk', x'00', 'k', 'https://hub.example.com', 0);",
-            )?;
+            let hub = (
+                "https://hub.example.com",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            );
+            shoal_hub::test_support::save_membership(tx, "m", "desk", hub)?;
             keep_spares(tx, &spares(&[7]))?;
             forget_unless_joined(tx)?;
             let joined = next(tx, &SpaceId::from("new"))?;
-            tx.execute("UPDATE hub_membership SET revoked=1", [])?;
+            shoal_hub::membership::revoked(tx, &MemberId::from("m".to_owned()))?;
             forget_unless_joined(tx)?;
             Ok((joined, next(tx, &SpaceId::from("new"))?))
         })

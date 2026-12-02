@@ -6,8 +6,24 @@ use ring::{
     signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey},
 };
 use rusqlite::OptionalExtension as _;
+use schemars::JsonSchema;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use shoal_protocol::hub::{Nonce, PublicKey, Signature};
 use shoal_store::Write;
+use shoal_store::records::Json;
+
+shoal_store::stored_record! {
+    /// The hub's own key pair.
+    HubKeyRecord(StoredHubKey) in hub_identity.record;
+    schema = crate::SCHEMA;
+    samples = vec![StoredHubKey { key: KeyPair(vec![0x30, 0x51, 0x02]) }];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredHubKey {
+    #[schemars(with = "String")]
+    key: KeyPair,
+}
 
 /// A key pair as PKCS#8, which the store keeps; its `Debug` leaves the key
 /// out.
@@ -29,6 +45,27 @@ impl KeyPair {
 impl From<Vec<u8>> for KeyPair {
     fn from(pkcs8: Vec<u8>) -> Self {
         Self(pkcs8)
+    }
+}
+
+/// The bytes as lowercase hex text, as the store's records keep them.
+impl Serialize for KeyPair {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let text: String = self.0.iter().map(|byte| format!("{byte:02x}")).collect();
+        serializer.serialize_str(&text)
+    }
+}
+
+impl<'de> Deserialize<'de> for KeyPair {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        let pairs = (0..text.len()).step_by(2).map(|at| text.get(at..at + 2));
+        let bytes = pairs
+            .map(|pair| pair.and_then(|pair| u8::from_str_radix(pair, 16).ok()))
+            .collect::<Option<Vec<u8>>>();
+        bytes
+            .map(Self)
+            .ok_or_else(|| serde::de::Error::custom("a key pair is hex text"))
     }
 }
 
@@ -80,20 +117,19 @@ pub fn random<const N: usize>() -> [u8; N] {
 /// The hub's key pair the store keeps, after keeping a new one when it has
 /// none.
 pub fn stored_or_new_key(tx: &Write<'_>) -> Result<KeyPair> {
-    let stored = tx
-        .query_row(
-            "SELECT private_key FROM hub_identity WHERE id=1",
-            [],
-            |row| row.get(0),
-        )
+    let stored: Option<Json<HubKeyRecord>> = tx
+        .query_row("SELECT record FROM hub_identity WHERE id=1", [], |row| {
+            row.get(0)
+        })
         .optional()?;
     if let Some(stored) = stored {
-        return Ok(KeyPair(stored));
+        return Ok(stored.into_inner().key);
     }
     let key = KeyPair::generate()?;
+    let record = Json::<HubKeyRecord>::new(StoredHubKey { key: key.clone() });
     tx.execute(
-        "INSERT INTO hub_identity(id, private_key) VALUES (1, ?1)",
-        [key.as_bytes()],
+        "INSERT INTO hub_identity(id, record) VALUES (1, ?1)",
+        [record],
     )
     .context("keep the hub key pair")?;
     Ok(key)

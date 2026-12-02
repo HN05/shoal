@@ -3,6 +3,8 @@
 use anyhow::Result;
 use rusqlite::Connection;
 use rusqlite::{OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_daemon_base::notifications::About;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::alerts::AlertKind;
@@ -11,8 +13,21 @@ use shoal_protocol::{
     space_names::SpaceName,
 };
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::{Hub, daemon::Daemon, daemon::Records, log};
+
+shoal_store::stored_record! {
+    /// The number the hub keeps for a space this machine imports.
+    KeptNumberRecord(KeptNumber) in hub_kept_numbers.record;
+    schema = crate::SCHEMA;
+    samples = vec![KeptNumber { number: SpaceNumber::new(7) }];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct KeptNumber {
+    number: SpaceNumber,
+}
 
 /// A space here that took the number the hub gave it.
 struct Renumbered {
@@ -160,8 +175,8 @@ fn above_highest(tx: &Connection) -> Result<SpaceNumber> {
 /// Keep `number` for the imported space `id`.
 fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()> {
     tx.execute(
-        "INSERT OR REPLACE INTO hub_kept_numbers(space_id, number) VALUES (?1,?2)",
-        params![id, number],
+        "INSERT OR REPLACE INTO hub_kept_numbers(space_id, record) VALUES (?1,?2)",
+        params![id, Json::<KeptNumberRecord>::new(KeptNumber { number })],
     )?;
     Ok(())
 }
@@ -169,14 +184,14 @@ fn keep_imported(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result<()
 /// The number the hub keeps for the imported space `id`, which this
 /// spends, unless a space here holds it.
 fn take_kept(tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>> {
-    let kept = tx
+    let kept: Option<Json<KeptNumberRecord>> = tx
         .query_row(
-            "DELETE FROM hub_kept_numbers WHERE space_id=?1 RETURNING number",
+            "DELETE FROM hub_kept_numbers WHERE space_id=?1 RETURNING record",
             [id],
             |row| row.get(0),
         )
         .optional()?;
-    match kept {
+    match kept.map(|kept| kept.into_inner().number) {
         Some(number) if !held(tx, number)? => Ok(Some(number)),
         _ => Ok(None),
     }

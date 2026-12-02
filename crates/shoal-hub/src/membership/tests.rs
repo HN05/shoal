@@ -56,3 +56,18 @@ fn a_rename_changes_only_the_membership_it_names() {
     });
     assert_eq!(renamed, (0, "desk".into()));
 }
+
+pub(super) fn memberships() -> Vec<StoredMembership> {
+    vec![StoredMembership {
+        member: MemberId::from("laptop".to_owned()),
+        number: MemberNumber::new(2),
+        name: "laptop".into(),
+        joined_at: UnixTime::from_seconds(1),
+        key: KeyPair::from(vec![0x30, 0x51, 0x02]),
+        hub_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            .parse()
+            .unwrap(),
+        name_link: Some(4),
+        name_revision: 3,
+    }]
+}

@@ -1,12 +1,15 @@
 //! This machine's record of the hub it joined.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::hub::{Membership, PublicKey, Route};
 use shoal_store::Write;
 use shoal_store::records::Json;
 
 use crate::identity::KeyPair;
+use crate::time::UnixTime;
 
 shoal_store::stored_record! {
     /// The command a membership reaches the hub through, `[machine.hub]
@@ -14,6 +17,31 @@ shoal_store::stored_record! {
     ConnectCommand(Vec<String>) in hub_membership.connect;
     schema = crate::SCHEMA;
     samples = vec![vec!["ssh".into(), "hub".into(), "shoal".into(), "hub".into(), "relay".into()]];
+}
+
+shoal_store::stored_record! {
+    /// What this machine keeps of its membership beside the route it joined
+    /// through and whether the hub revoked it.
+    MembershipRecord(StoredMembership) in hub_membership.record;
+    schema = crate::SCHEMA;
+    samples = tests::memberships();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredMembership {
+    member: MemberId,
+    number: MemberNumber,
+    name: String,
+    joined_at: UnixTime,
+    #[schemars(with = "String")]
+    key: KeyPair,
+    hub_key: PublicKey,
+    /// The link whose welcome gave it its name, which renames on other
+    /// links leave alone; none before a welcome.
+    name_link: Option<i64>,
+    /// The revision of the latest rename on that link.
+    #[serde(default)]
+    name_revision: i64,
 }
 
 /// The membership as the store holds it.
@@ -29,21 +57,20 @@ pub struct Joined {
 pub fn load(tx: &Connection) -> Result<Option<Joined>> {
     Ok(tx
         .query_row(
-            "SELECT member_id, number, name, private_key, hub_key, url, connect, joined_at,
-                    revoked
-                FROM hub_membership WHERE id=1",
+            "SELECT url, connect, revoked, record FROM hub_membership WHERE id=1",
             [],
             |row| {
+                let stored = row.get::<_, Json<MembershipRecord>>("record")?.into_inner();
                 Ok(Joined {
                     membership: Membership {
-                        member: row.get("member_id")?,
-                        number: row.get("number")?,
-                        name: row.get("name")?,
+                        member: stored.member,
+                        number: stored.number,
+                        name: stored.name,
                         through: through(row)?,
-                        joined_at: row.get("joined_at")?,
+                        joined_at: stored.joined_at,
                     },
-                    key: KeyPair::from(row.get::<_, Vec<u8>>("private_key")?),
-                    hub_key: row.get("hub_key")?,
+                    key: stored.key,
+                    hub_key: stored.hub_key,
                     revoked: row.get("revoked")?,
                 })
             },
@@ -73,20 +100,24 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
         Route::Url(url) => (Some(url), None),
         Route::Command(command) => (None, Some(Json::<ConnectCommand>::new(command.clone()))),
     };
+    let stored = StoredMembership {
+        member: member.clone(),
+        number: *number,
+        name: name.clone(),
+        joined_at: *joined_at,
+        key: joined.key.clone(),
+        hub_key: joined.hub_key.clone(),
+        name_link: None,
+        name_revision: 0,
+    };
     tx.execute(
-        "INSERT OR REPLACE INTO hub_membership(
-            id, member_id, number, name, private_key, hub_key, url, connect, joined_at, revoked
-        ) VALUES (1,?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT OR REPLACE INTO hub_membership(id, url, connect, revoked, record)
+            VALUES (1,?1,?2,?3,?4)",
         params![
-            member,
-            number,
-            name,
-            joined.key.as_bytes(),
-            joined.hub_key,
             url,
             connect,
-            joined_at,
-            joined.revoked
+            joined.revoked,
+            Json::<MembershipRecord>::new(stored)
         ],
     )?;
     Ok(())
@@ -101,12 +132,13 @@ pub fn welcomed(
     name: &str,
     link: LinkNumber,
 ) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_membership SET number=?2, name=?3, name_link=?4, name_revision=0
-         WHERE id=1 AND member_id=?1",
-        params![member, number, name, link.0],
-    )?;
-    Ok(())
+    change(tx, member, |stored| {
+        stored.number = number;
+        stored.name = name.to_owned();
+        stored.name_link = Some(link.0);
+        stored.name_revision = 0;
+        true
+    })
 }
 
 /// Record the `name` the hub renamed the membership of `member` to, in a
@@ -119,12 +151,47 @@ pub fn named(
     link: LinkNumber,
     revision: u64,
 ) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_membership SET name=?2, name_revision=?4
-         WHERE id=1 AND member_id=?1 AND name_link=?3 AND name_revision < ?4",
-        params![member, name, link.0, i64::try_from(revision)?],
-    )?;
+    let revision = i64::try_from(revision)?;
+    change(tx, member, |stored| {
+        let newer = stored.name_link == Some(link.0) && stored.name_revision < revision;
+        if newer {
+            stored.name = name.to_owned();
+            stored.name_revision = revision;
+        }
+        newer
+    })
+}
+
+/// Apply `changed` to the membership of `member`, unless a later join
+/// replaced it, and keep the result when `changed` says it changed it.
+fn change(
+    tx: &Write<'_>,
+    member: &MemberId,
+    changed: impl FnOnce(&mut StoredMembership) -> bool,
+) -> Result<()> {
+    let Some(mut stored) = stored(tx, member)? else {
+        return Ok(());
+    };
+    if changed(&mut stored) {
+        tx.execute(
+            "UPDATE hub_membership SET record=?1 WHERE id=1",
+            [Json::<MembershipRecord>::new(stored)],
+        )?;
+    }
     Ok(())
+}
+
+/// The stored membership of `member`, none when this machine's membership
+/// is another's.
+fn stored(tx: &Connection, member: &MemberId) -> Result<Option<StoredMembership>> {
+    let stored: Option<Json<MembershipRecord>> = tx
+        .query_row("SELECT record FROM hub_membership WHERE id=1", [], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(stored
+        .map(Json::into_inner)
+        .filter(|stored| &stored.member == member))
 }
 
 /// Which link of its daemon run brought this machine a name.
@@ -134,10 +201,9 @@ pub struct LinkNumber(pub i64);
 /// Record that the hub revoked the membership of `member`, which a later
 /// join may have replaced.
 pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_membership SET revoked=1 WHERE id=1 AND member_id=?1",
-        [member],
-    )?;
+    if stored(tx, member)?.is_some() {
+        tx.execute("UPDATE hub_membership SET revoked=1 WHERE id=1", [])?;
+    }
     Ok(())
 }
 

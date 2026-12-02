@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "MemberNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "PublicKey": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "hub_key": {
+      "$ref": "#/$defs/PublicKey"
+    },
+    "joined_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "key": {
+      "type": "string"
+    },
+    "member": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "name": {
+      "type": "string"
+    },
+    "name_link": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "name_revision": {
+      "default": 0,
+      "format": "int64",
+      "type": "integer"
+    },
+    "number": {
+      "$ref": "#/$defs/MemberNumber"
+    }
+  },
+  "required": [
+    "member",
+    "number",
+    "name",
+    "joined_at",
+    "key",
+    "hub_key",
+    "name_link",
+    "name_revision"
+  ],
+  "title": "StoredMembership",
+  "type": "object"
+}

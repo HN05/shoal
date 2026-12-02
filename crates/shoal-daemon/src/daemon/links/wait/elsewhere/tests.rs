@@ -189,12 +189,8 @@ async fn activity_stays_on_the_cursor_while_the_hub_cannot_be_reached() -> Resul
     configure(&manager, "").await;
     (manager.store)
         .write(|tx| {
-            tx.execute(
-                "INSERT INTO hub_membership(id, member_id, name, private_key, hub_key, url, joined_at)
-                    VALUES (1, 'here', 'laptop', x'00', ?1, 'https://hub.example.com', 0)",
-                [KEY],
-            )?;
-            Ok(())
+            let hub = ("https://hub.example.com", KEY);
+            shoal_hub::test_support::save_membership(tx, "here", "laptop", hub)
         })
         .await?;
     queue_comment(&manager, &child.id, &CHILD_PR, "while away".into()).await;

@@ -122,6 +122,29 @@ pub fn kept<T: serde::Serialize>(message: &T) -> String {
     crate::kept_messages::text(message)
 }
 
+/// Keep the membership of the machine `member`, named `name`, which joined
+/// the hub at `url` whose key is `hub_key`.
+pub fn save_membership(
+    tx: &shoal_store::Write<'_>,
+    member: &str,
+    name: &str,
+    (url, hub_key): (&str, &str),
+) -> anyhow::Result<()> {
+    let joined = Joined {
+        membership: Membership {
+            member: MemberId::from(member.to_owned()),
+            number: Default::default(),
+            name: name.to_owned(),
+            through: Route::Url(url.parse()?),
+            joined_at: UnixTime::from_seconds(0),
+        },
+        key: KeyPair::from(vec![0]),
+        hub_key: hub_key.parse()?,
+        revoked: false,
+    };
+    membership::save(tx, &joined)
+}
+
 /// The message `text`, a row's kept message, holds.
 pub fn kept_message<T: serde::de::DeserializeOwned>(text: &str) -> T {
     crate::kept_messages::from_text(text)
