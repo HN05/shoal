@@ -587,7 +587,7 @@ fn specifications_round_trip_recorded_json_and_reject_mixed_shapes() -> Result<(
 #[tokio::test]
 async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
     let root = tempfile::tempdir().unwrap();
-    let store = store::Store::open(root.path().join("state.db"), &[])
+    let store = store::Store::open(root.path().join("state.db"), crate::migrations::TESTED)
         .await
         .unwrap();
     store
@@ -691,7 +691,7 @@ async fn a_chat_owns_its_requests_until_it_goes() -> Result<()> {
 
 #[test]
 fn a_reserved_number_moves_only_a_removed_spaces_proposals() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     let live = seeds::ready_workspace(&db, "repo", "live", "live")?.number;
     let repo = "repo".into();
@@ -726,7 +726,7 @@ fn stands(db: &Connection, request: &ApprovalRequest) -> Result<(DecisionStatus,
 
 #[test]
 fn deciding_a_request_withdrawn_meanwhile_is_refused_naming_its_status() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
@@ -740,7 +740,7 @@ fn deciding_a_request_withdrawn_meanwhile_is_refused_naming_its_status() -> Resu
 
 #[test]
 fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
@@ -755,7 +755,7 @@ fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
 
 #[test]
 fn withdrawing_a_request_decided_meanwhile_is_refused_naming_its_decision() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let selected = pending_port(&db, "web")?;
@@ -768,7 +768,7 @@ fn withdrawing_a_request_decided_meanwhile_is_refused_naming_its_decision() -> R
 
 #[test]
 fn retiring_a_request_withdrawn_meanwhile_leaves_it_withdrawn() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
@@ -780,7 +780,7 @@ fn retiring_a_request_withdrawn_meanwhile_leaves_it_withdrawn() -> Result<()> {
 
 #[test]
 fn retiring_a_request_approved_meanwhile_outdates_the_approval() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
@@ -792,7 +792,7 @@ fn retiring_a_request_approved_meanwhile_outdates_the_approval() -> Result<()> {
 
 #[test]
 fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;

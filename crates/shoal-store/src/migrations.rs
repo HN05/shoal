@@ -577,6 +577,23 @@ const HANDED_OVER: &[HandedOver] = &[
             "started_launches",
         ],
     },
+    // Made by core's migrations up to 390.
+    HandedOver {
+        to: "coordination",
+        tables: &[
+            "space_change_bases",
+            "space_change_commands",
+            "space_change_numbers",
+            "space_changes",
+            "space_edit_reports",
+            "space_scopes",
+            "thread_code",
+            "thread_holders",
+            "thread_links",
+            "thread_post_changes",
+            "thread_post_files",
+        ],
+    },
 ];
 
 #[cfg(test)]

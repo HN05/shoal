@@ -18,12 +18,15 @@ use shoal_store::{self as store, Store, tree};
 
 use crate::model::SpaceRef;
 
+pub use migrations::SCHEMA;
+
 pub mod alerts;
 pub mod approvals;
 pub mod changes;
 mod code;
 mod coordinators;
 pub mod daemon;
+mod migrations;
 pub mod permissions;
 pub mod queues;
 pub mod scope;

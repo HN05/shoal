@@ -17,9 +17,10 @@ pub static SCHEMA: Schema = Schema {
     handed_over: &[],
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
+/// The schemas beside core that the stores of the subsystem's tests keep:
+/// coordination's too, since the subsystem runs coordination's service.
 #[cfg(test)]
-pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
+pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_coordination::SCHEMA];
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`, from version 2.

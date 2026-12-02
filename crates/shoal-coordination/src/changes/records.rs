@@ -22,6 +22,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// The lines a change removed or added, as its row keeps them.
     LinesRecord(Vec<String>) in space_changes.removed, space_changes.added;
+    schema = crate::SCHEMA;
     samples = vec![vec!["fn old() {}".into(), String::new()], Vec::new()];
 }
 

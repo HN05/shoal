@@ -1,0 +1,129 @@
+-- The schema the migrations of the coordination schema make, which a new database
+-- takes. Written by
+-- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-coordination -E 'test(a_new_database_takes)'
+
+CREATE TABLE space_scopes (
+    token TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE
+, agent INTEGER NOT NULL DEFAULT 0);
+
+CREATE TABLE thread_holders (
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    space_id TEXT NOT NULL,
+    PRIMARY KEY(thread_id, space_id)
+);
+
+CREATE TABLE thread_links (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    PRIMARY KEY(space_id, thread_id)
+);
+
+CREATE TABLE thread_code (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
+    space_id TEXT NOT NULL,
+    space_name TEXT NOT NULL,
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    commit_id TEXT,
+    path TEXT NOT NULL,
+    start INTEGER,
+    end INTEGER,
+    blob TEXT,
+    snippet TEXT,
+    latest_path TEXT NOT NULL,
+    latest_start INTEGER,
+    latest_end INTEGER,
+    latest_blob TEXT,
+    state TEXT NOT NULL CHECK(state IN ('unchanged','changed','outdated')),
+    CHECK((start IS NULL) = (end IS NULL)
+        AND (latest_start IS NULL) = (latest_end IS NULL)
+        AND (start IS NULL) = (latest_start IS NULL))
+);
+
+CREATE TABLE space_change_numbers (
+    space_id TEXT PRIMARY KEY,
+    last INTEGER NOT NULL
+);
+
+CREATE TABLE space_change_bases (
+    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
+    tree TEXT NOT NULL
+);
+
+CREATE TABLE space_change_commands (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    call TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    PRIMARY KEY(space_id, call)
+);
+
+CREATE TABLE space_edit_reports (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY(space_id, path)
+);
+
+CREATE TABLE thread_post_changes (
+    post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
+    change_id INTEGER NOT NULL REFERENCES space_changes(id) ON DELETE CASCADE,
+    PRIMARY KEY(post_id, change_id)
+);
+
+CREATE TABLE thread_post_files (
+    post_id INTEGER NOT NULL REFERENCES thread_posts(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    file_id INTEGER NOT NULL,
+    PRIMARY KEY(post_id, position)
+);
+
+CREATE TABLE "space_changes" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    space_name TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    author TEXT NOT NULL CHECK(author IN ('agent','mixed','others')),
+    kind TEXT NOT NULL CHECK(kind IN ('text','generated','binary','large')),
+    made_at INTEGER NOT NULL,
+    turn INTEGER,
+    execution_id TEXT,
+    thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+    commit_id TEXT,
+    path TEXT NOT NULL,
+    start INTEGER,
+    end INTEGER,
+    blob TEXT,
+    size INTEGER,
+    before_start INTEGER NOT NULL DEFAULT 0,
+    removed TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(removed)),
+    added TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(added)),
+    removed_count INTEGER NOT NULL DEFAULT 0,
+    added_count INTEGER NOT NULL DEFAULT 0,
+    latest_path TEXT NOT NULL,
+    latest_start INTEGER,
+    latest_end INTEGER,
+    latest_blob TEXT,
+    state TEXT NOT NULL CHECK(state IN ('unchanged','changed','outdated')),
+    UNIQUE(space_id, number),
+    CHECK((start IS NULL) = (end IS NULL)
+        AND (latest_start IS NULL) = (latest_end IS NULL)
+        AND (start IS NULL) = (latest_start IS NULL))
+);
+
+CREATE INDEX space_scopes_space ON space_scopes(space_id);
+
+CREATE INDEX thread_code_post ON thread_code(post_id);
+
+CREATE INDEX thread_code_space ON thread_code(space_id);
+
+CREATE INDEX thread_code_repository ON thread_code(repository_id);
+
+CREATE INDEX thread_post_changes_change ON thread_post_changes(change_id);
+
+CREATE INDEX thread_post_files_file ON thread_post_files(file_id);
+
+CREATE INDEX space_changes_thread ON space_changes(thread_id);
+
+CREATE INDEX space_changes_repository ON space_changes(repository_id);

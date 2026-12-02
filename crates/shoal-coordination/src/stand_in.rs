@@ -65,9 +65,12 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let paths = Paths::for_test(std::fs::canonicalize(root.path()).unwrap());
         std::fs::create_dir_all(&paths.state).unwrap();
-        let store = shoal_store::test_support::unsynced_store(paths.state.join("state.db"))
-            .await
-            .unwrap();
+        let store = shoal_store::test_support::unsynced_store_with(
+            paths.state.join("state.db"),
+            crate::migrations::TESTED,
+        )
+        .await
+        .unwrap();
         let notifications = Arc::new(Notifications::new(store.clone()));
         let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
             "",

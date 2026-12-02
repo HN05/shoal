@@ -373,10 +373,11 @@ one schema conflicts only with changes to the same schema. `shoal-store`
 declares the type and keeps the core schema: the store's own tables, such as
 the journal's and `schema_versions`, and each table that a table of another
 schema references. So does each table that core's triggers, `shoal-store`'s
-shared reads or seeds, or another subsystem's code or tests use, since
-their tests open no other subsystem's schema. `shoal-daemon`, which opens
-every schema, uses any table. A subsystem whose tables still sit in core
-moves them to a schema of its own.
+shared reads or seeds, or the code or tests of a subsystem that does not
+run its owner's service use, since tests open only the schemas of the
+services they run. `shoal-daemon`, which opens every schema, uses any
+table. A subsystem whose tables still sit in core moves them to a schema of
+its own.
 
 A table references only tables of its own schema and of core. A migration
 writes only its own schema's tables, and reads core as core's migrations
@@ -384,7 +385,8 @@ left it. Tests in `shoal-daemon` over every schema refuse a reference or a
 write across schemas.
 
 The daemon passes the store every schema. A subsystem's tests open a store
-with core and their own, and run the checks of `shoal-store`'s
+with core, their own and that of each other service they run, such as
+coordination's for `shoal-spaces`. They run the checks of `shoal-store`'s
 `test-support` on their schema with `schema_tests!`.
 
 ### Stored JSON
