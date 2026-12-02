@@ -20,9 +20,9 @@ use crate::{
     agents::{
         AgentHome, HomeRecords, agent_integration, ensure_forks, resolve_model, trust::TrustFile,
     },
+    caller::Caller,
     client::connection::CommandPaths,
     config::{Effective, modes, templates},
-    hosting::Caller,
     model::{RemovedSpace, Workspace},
     protocol::ConfigTarget,
     subject::Subject,

@@ -236,7 +236,7 @@ async fn run_defined(
         now,
     };
     shoal_workers::execution::run_command(
-        &ctx.paths,
+        ctx.caller(),
         SpaceSelector::Id(inspection.workspace.id),
         command,
         Some(run),

@@ -8,8 +8,9 @@ use shoal_protocol::demos::Unplaced;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
-    client::{connection::CommandPaths, demos},
-    hosting::{self, Caller},
+    caller::Caller,
+    client::demos,
+    hosting,
     protocol::ConfigTarget,
     sessions::Origin,
     workers::{Worker, internal_command},
@@ -18,12 +19,13 @@ use crate::{
 /// Place `demo` of `workspace`, running `command`, telling the daemon why
 /// when that fails.
 pub async fn place(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceId,
     demo: Unplaced,
     command: Vec<OsString>,
 ) -> Result<i32> {
-    let placed = start(paths, &workspace, &demo, &command).await;
+    let paths = caller.paths;
+    let placed = start(caller, &workspace, &demo, &command).await;
     if let Err(error) = &placed {
         let workspace = SpaceSelector::id(&workspace);
         let failed = demos::fail_start(paths, workspace, demo.id, format!("{error:#}")).await;
@@ -37,11 +39,12 @@ pub async fn place(
 /// Start `demo`'s wrapper in the place a host opens for it, near the place
 /// the start came from.
 async fn start(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: &SpaceId,
     demo: &Unplaced,
     command: &[OsString],
 ) -> Result<()> {
+    let paths = caller.paths;
     let selector = SpaceSelector::id(workspace);
     let workspace = (crate::client::workspaces::inspect(selector.clone()))
         .send(paths)
@@ -62,9 +65,9 @@ async fn start(
         )
     };
     let caller = Caller {
-        paths,
         json: false,
         place: None,
+        ..caller
     };
     let host = hosting::start_demo(
         caller,

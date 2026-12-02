@@ -1,7 +1,7 @@
 //! The environment Shoal gives the processes it starts, and what it reads of
 //! its own; [`shoal_protocol::env`] names every variable.
 use anyhow::{Result, bail};
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_refs::BranchName;
 use std::{
@@ -16,7 +16,10 @@ use crate::{
     paths::Paths,
     placeholders,
 };
+pub use launch::{Launch, withhold_own};
 pub use shoal_protocol::env::*;
+
+mod launch;
 
 /// Private socket and lock descriptors transferred across a managed update.
 pub(crate) const DAEMON_HANDOFF: &str = "SHOAL_DAEMON_HANDOFF";
@@ -274,9 +277,11 @@ fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsS
 }
 
 /// Give `command` the identity of the space an execution runs in, without
-/// the shell's directive and the port exports it inherited, nor, for a
-/// space without a worktree, the worktree variables.
+/// what was handed to this process alone, the shell's directive and the
+/// port exports it inherited, nor, for a space without a worktree, the
+/// worktree variables.
 pub fn apply_space_identity(command: &mut Command, space: &ExecutionSpace, paths: &Paths) {
+    withhold_own(command.as_std_mut());
     let inherited = match space.worktree {
         Some(_) => inherited_port_exports(),
         None => not_worktree_identity(),
@@ -414,85 +419,6 @@ pub fn own_chat() -> Option<SpaceId> {
 /// names its own workspace, as a scope a starter handed it does.
 pub(crate) fn workspace_scope() -> bool {
     is_scoped() && own_chat().is_none()
-}
-
-static LAUNCH_QUEUE_ENTRY: std::sync::OnceLock<QueueEntryId> = std::sync::OnceLock::new();
-
-/// Keep the queue entry a launching process passed down, and drop it from the
-/// environment so the agent's own children do not inherit it.
-///
-/// # Safety
-/// Call before any other thread exists.
-pub unsafe fn take_queue_entry() {
-    if let Some(entry) = std::env::var(QUEUE_ENTRY)
-        .ok()
-        .filter(|entry| !entry.is_empty())
-    {
-        let _ = LAUNCH_QUEUE_ENTRY.set(entry.into());
-    }
-    // SAFETY: the caller guarantees no other thread reads the environment.
-    unsafe { std::env::remove_var(QUEUE_ENTRY) };
-}
-
-static ENDS_LAUNCH_SESSION: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// Keep whether this process ends the session it runs in, and drop the marker
-/// from the environment so the agent's own children do not inherit it.
-///
-/// # Safety
-/// Call before any other thread exists.
-pub unsafe fn take_session_end() {
-    if std::env::var_os(ENDS_SESSION).is_some_and(|value| !value.is_empty()) {
-        ENDS_LAUNCH_SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    // SAFETY: the caller guarantees no other thread reads the environment.
-    unsafe { std::env::remove_var(ENDS_SESSION) };
-}
-
-static OPENED_LAUNCH_CHAT_PLACE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// Keep whether this process runs a chat in a place Shoal opened for it, and
-/// drop the marker from the environment so the agent's own children do not
-/// inherit it.
-///
-/// # Safety
-/// Call before any other thread exists.
-pub unsafe fn take_opened_chat_place() {
-    if std::env::var_os(OPENED_CHAT_PLACE).is_some_and(|value| !value.is_empty()) {
-        OPENED_LAUNCH_CHAT_PLACE.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    // SAFETY: the caller guarantees no other thread reads the environment.
-    unsafe { std::env::remove_var(OPENED_CHAT_PLACE) };
-}
-
-/// Whether the chat this process starts runs in a place Shoal opened for
-/// it, as [`take_opened_chat_place`] read it.
-pub fn opened_chat_place() -> bool {
-    OPENED_LAUNCH_CHAT_PLACE.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Whether this process ends the session it runs in, as
-/// [`take_session_end`] read it.
-pub fn ends_launch_session() -> bool {
-    ENDS_LAUNCH_SESSION.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The exit status to report for `code`, the exit of the agent or shell this
-/// process ran: success when that ends its session, which reads only success.
-pub fn session_exit_code(code: i32) -> i32 {
-    if ends_launch_session() { 0 } else { code }
-}
-
-/// Record the queue entry whose slot the agent this process launches takes.
-pub fn launch_queue_entry(entry: &QueueEntryId) {
-    let _ = LAUNCH_QUEUE_ENTRY.set(entry.clone());
-}
-
-/// The queue entry an agent launched from this process takes over.
-pub fn queue_entry() -> Option<&'static QueueEntryId> {
-    LAUNCH_QUEUE_ENTRY.get()
 }
 
 #[cfg(test)]

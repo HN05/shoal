@@ -42,8 +42,8 @@ pub async fn run_session(caller: Caller<'_>, session: Session) -> Result<i32> {
     }
     let selector = SpaceSelector::Id(space);
     if records.is_empty() {
-        return crate::execution::run(caller.paths, selector, command, Some(agent)).await;
+        return crate::execution::run(caller, selector, command, Some(agent)).await;
     }
     let source = manual.then_some(LaunchSource::Manual);
-    crate::execution::run_recovery(caller.paths, selector, command, agent, (records, source)).await
+    crate::execution::run_recovery(caller, selector, command, agent, (records, source)).await
 }

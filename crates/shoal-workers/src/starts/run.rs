@@ -8,6 +8,7 @@ use crate::launch::{LaunchOptions, ModelRequest, Opening};
 use crate::{
     agent::Agent,
     agents::HomeRecords,
+    caller::Caller,
     client::{connection::CommandPaths, queue::Hold},
     config::modes::ModeName,
     forge::items::reference::ItemRef,
@@ -66,8 +67,7 @@ async fn launch_in(
     launch: QueuedLaunch,
 ) -> Result<i32> {
     let subject = subject(starting, &space, &launch).await?;
-    crate::env::launch_queue_entry(entry);
-    self::launch(starting, space, launch, subject).await
+    self::launch(starting, space, (launch, entry), subject).await
 }
 
 /// Host `space` in the place this process runs in, named as `place_name`
@@ -141,11 +141,12 @@ pub async fn issue_subject(
     Ok(Subject::issue(&issue.await?))
 }
 
-/// Launch the agent of `launch` in `space`, starting on `subject`.
+/// Launch the agent of `launch` in `space`, starting on `subject`, taking
+/// the slot of `entry`.
 async fn launch(
     starting: &impl Starting,
     space: HomeRecords,
-    launch: QueuedLaunch,
+    (launch, entry): (QueuedLaunch, &QueueEntryId),
     subject: Option<Subject>,
 ) -> Result<i32> {
     let QueuedLaunch {
@@ -170,6 +171,11 @@ async fn launch(
     };
     let args = args.into_iter().map(OsString::from).collect();
     let caller = starting.caller();
+    let in_slot = caller.launch.clone().in_slot_of(entry.clone());
+    let caller = Caller {
+        launch: &in_slot,
+        ..caller
+    };
     crate::launch::launch_agent(caller, starting, agent, space, opening, args, options).await
 }
 

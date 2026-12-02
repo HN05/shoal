@@ -23,7 +23,7 @@ pub(in crate::cli::commands) async fn exec(
         key: CommandKey::Argv(argv.collect()),
         now,
     };
-    shoal_workers::execution::run_command(&ctx.paths, workspace, command, Some(run)).await
+    shoal_workers::execution::run_command(ctx.caller(), workspace, command, Some(run)).await
 }
 
 pub(in crate::cli::commands) fn running() -> Acting {

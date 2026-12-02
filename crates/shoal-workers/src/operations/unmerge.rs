@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result};
 
 use super::Reporter;
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     env,
     execution::{self, UnmergeResult},
@@ -15,19 +16,19 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn unmerge_branch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     reporter: &Reporter<'_>,
 ) -> Result<Unmerged> {
     reporter.step(Step::UnmergeStarted).await?;
-    run_unmerge(paths, workspace).await
+    run_unmerge(caller, workspace).await
 }
 
 /// Undo `workspace`'s merge as a tracked execution, reading what its worker
 /// undid, or why it could not, from the file the worker writes.
-async fn run_unmerge(paths: &CommandPaths, workspace: SpaceSelector) -> Result<Unmerged> {
+async fn run_unmerge(caller: Caller<'_>, workspace: SpaceSelector) -> Result<Unmerged> {
     let result = tempfile::NamedTempFile::new().context("create the unmerge result file")?;
-    let code = execution::unmerge(paths, workspace, result.path().to_owned()).await?;
+    let code = execution::unmerge(caller, workspace, result.path().to_owned()).await?;
     let written = std::fs::read(result.path()).context("read the unmerge result")?;
     let unmerged: UnmergeResult = match written.is_empty() {
         true => Err(format!("unmerge exited with status {code}")),

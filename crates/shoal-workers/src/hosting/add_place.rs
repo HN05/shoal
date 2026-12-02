@@ -110,17 +110,16 @@ pub async fn open_shell(caller: Caller<'_>, cwd: &Path) -> Result<i32> {
     if caller.place.is_none() {
         return Ok(0);
     }
-    let shell = std::env::var_os("SHELL")
+    let shell = (caller.env.var_os("SHELL"))
         .filter(|shell| !shell.is_empty())
-        .unwrap_or_else(|| "/bin/sh".into());
-    let status = tokio::process::Command::new(shell)
-        .arg("-i")
-        .current_dir(cwd)
+        .unwrap_or("/bin/sh".as_ref());
+    let mut shell = tokio::process::Command::new(shell);
+    env::withhold_own(shell.as_std_mut());
+    let status = (shell.arg("-i").current_dir(cwd))
         .env_remove(env::SHELL_DIRECTIVE)
         .status()
         .await
         .context("open workspace shell")?;
-    Ok(env::session_exit_code(shoal_core::execution::exit_code(
-        status,
-    )))
+    let code = shoal_core::execution::exit_code(status);
+    Ok(caller.launch.session_exit_code(code))
 }

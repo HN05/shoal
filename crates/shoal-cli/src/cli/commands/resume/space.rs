@@ -2,6 +2,7 @@
 use super::Resumes;
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
+use crate::env::Launch;
 use anyhow::{Result, ensure};
 use shoal_workers::hosting;
 use std::path::PathBuf;
@@ -161,7 +162,7 @@ async fn launch(
     let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
     let placed = hosting::AgentSpace::of(space);
     let command = &recovery.command;
-    let source = restore_source();
+    let source = restore_source(&ctx.launch);
     let restore = (records.as_slice(), source.is_some());
     let ran = hosting::run_agent(ctx.caller(), &settings, &placed, &agent, restore, command);
     if let Some(code) = ran.await? {
@@ -169,7 +170,7 @@ async fn launch(
     }
     hosting::label_current(&ctx.paths, placed.owner()).await?;
     shoal_workers::execution::run_recovery(
-        &ctx.paths,
+        ctx.caller(),
         SpaceSelector::id(&space.id),
         recovery.command,
         agent,
@@ -179,9 +180,9 @@ async fn launch(
 }
 
 /// The queue decided the interaction of a restore it started for an admitted
-/// entry; otherwise the user runs it here.
-fn restore_source() -> Option<shoal_protocol::launches::LaunchSource> {
-    (crate::env::queue_entry().is_none()).then_some(shoal_protocol::launches::LaunchSource::Manual)
+/// entry, which `launch` takes the slot of; otherwise the user runs it here.
+fn restore_source(launch: &Launch) -> Option<shoal_protocol::launches::LaunchSource> {
+    (launch.queue_entry.is_none()).then_some(shoal_protocol::launches::LaunchSource::Manual)
 }
 
 #[cfg(test)]

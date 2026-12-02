@@ -192,7 +192,7 @@ pub async fn run_agent(
         command,
     )?;
     let mut env = place_env(caller.paths)?;
-    if let Some(entry) = env::queue_entry() {
+    if let Some(entry) = &caller.launch.queue_entry {
         env.push((env::QUEUE_ENTRY, entry.to_string()));
     }
     let start = Start {

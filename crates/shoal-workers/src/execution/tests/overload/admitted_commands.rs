@@ -20,8 +20,7 @@ async fn admitted_command_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    let root = std::env::current_dir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(root));
+    let wrapper = super::super::Wrapper::here(None);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     // `--now` starts the first run at once, but not the one after a stop.
     let run = CommandRun {
@@ -29,7 +28,7 @@ async fn admitted_command_child() {
         now: true,
     };
     let command = vec!["sh".into(), "-c".into(), COUNTED_RUNS.into()];
-    let code = crate::execution::run_command(&paths, id, command, Some(run))
+    let code = crate::execution::run_command(wrapper.caller(), id, command, Some(run))
         .await
         .unwrap();
     std::process::exit(code);
@@ -84,15 +83,14 @@ async fn nested_command_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    let root = std::env::current_dir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(root));
+    let wrapper = super::super::Wrapper::here(None);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let run = CommandRun {
         key: CommandKey::Named("nested".into()),
         now: false,
     };
     let command = vec!["true".into()];
-    let code = crate::execution::run_command(&paths, id, command, Some(run))
+    let code = crate::execution::run_command(wrapper.caller(), id, command, Some(run))
         .await
         .unwrap();
     std::process::exit(code);

@@ -3,7 +3,7 @@ use anyhow::Result;
 
 use super::Reporter;
 use crate::{
-    client::connection::CommandPaths,
+    caller::Caller,
     following::Failed,
     git,
     protocol::operations::{Failure, Step},
@@ -14,15 +14,16 @@ use shoal_protocol::{
 };
 
 pub(super) async fn push_approved(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     approval: String,
     push: PushSpecification,
     reporter: &Reporter<'_>,
 ) -> Result<Box<ApprovalRequest>> {
+    let paths = caller.paths;
     reporter.step(Step::PushStarted).await?;
     let command = git::approved_push_command(&push);
-    let failure = match crate::execution::publish(paths, workspace, command).await {
+    let failure = match crate::execution::publish(caller, workspace, command).await {
         Ok(0) => None,
         Ok(code) => Some(format!(
             "git push of {} to {} failed (exit {code})",

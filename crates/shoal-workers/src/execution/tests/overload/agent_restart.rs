@@ -363,6 +363,7 @@ async fn renewed_agent_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    crate::env::launch_queue_entry(&std::env::var("SHOAL_TEST_QUEUE_ENTRY").unwrap().into());
-    run_tracked_agent("trap 'exit 0' TERM; touch renewed; while :; do sleep 1; done").await;
+    let entry = std::env::var("SHOAL_TEST_QUEUE_ENTRY").unwrap().into();
+    let script = "trap 'exit 0' TERM; touch renewed; while :; do sleep 1; done";
+    run_tracked_agent(script, Some(entry)).await;
 }

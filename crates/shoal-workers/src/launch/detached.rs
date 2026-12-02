@@ -20,8 +20,8 @@ use crate::{
         AgentHome, Integration,
         detached::{App, Delivered, Prepared, Session, model_args},
     },
+    caller::Caller,
     config::Effective,
-    hosting::Caller,
     model::Space,
     paths::Paths,
 };
@@ -119,6 +119,7 @@ async fn launch_session(
     let wrapper = execution::Wrapper {
         clear: not_inherited,
         env: &env,
+        queue_entry: caller.launch.queue_entry.as_ref(),
         job: false,
     };
     let launched = execution::launch_detached(

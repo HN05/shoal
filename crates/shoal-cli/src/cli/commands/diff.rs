@@ -40,7 +40,7 @@ pub(in crate::cli::commands) async fn diff(
         return diff_untracked(&base.path, &command);
     }
     shoal_workers::execution::run(
-        &ctx.paths,
+        ctx.caller(),
         SpaceSelector::Id(base.workspace_id),
         command,
         None,

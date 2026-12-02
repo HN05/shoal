@@ -15,7 +15,7 @@ use shoal_daemon::test_daemon::{
         wait_started,
     },
 };
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{alerts::AlertKind, files::Attacher};
@@ -632,7 +632,11 @@ async fn tracked_agent_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    run_tracked_agent("trap 'exit 0' TERM; touch started; while :; do sleep 1; done").await;
+    run_tracked_agent(
+        "trap 'exit 0' TERM; touch started; while :; do sleep 1; done",
+        None,
+    )
+    .await;
 }
 
 /// An agent that keeps running when stopped. Once the stop reaches it, it
@@ -646,6 +650,7 @@ async fn tracked_agent_holding_on() {
     }
     run_tracked_agent(
         "trap 'kill -STOP $PPID; touch terminated' TERM; touch started; while :; do sleep 1; done",
+        None,
     )
     .await;
 }
@@ -659,7 +664,11 @@ async fn tracked_agent_with_background_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    run_tracked_agent(&with_background("touch started; while :; do sleep 1; done")).await;
+    run_tracked_agent(
+        &with_background("touch started; while :; do sleep 1; done"),
+        None,
+    )
+    .await;
 }
 
 /// Like `tracked_agent_with_background_child`, but the agent exits on its own
@@ -670,10 +679,8 @@ async fn tracked_agent_exiting_with_background_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    run_tracked_agent(&with_background(
-        "touch started; while [ ! -e exit ]; do sleep 1; done",
-    ))
-    .await;
+    let script = with_background("touch started; while [ ! -e exit ]; do sleep 1; done");
+    run_tracked_agent(&script, None).await;
 }
 
 /// An agent that exits on its own once the test creates `exit`.
@@ -683,8 +690,8 @@ async fn tracked_agent_exiting_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    run_tracked_agent("trap 'exit 0' TERM; touch started; while [ ! -e exit ]; do sleep 1; done")
-        .await;
+    let script = "trap 'exit 0' TERM; touch started; while [ ! -e exit ]; do sleep 1; done";
+    run_tracked_agent(script, None).await;
 }
 
 /// Run `script` after starting a background command in its own process group.
@@ -700,12 +707,11 @@ fn with_background(script: &str) -> String {
         + script
 }
 
-async fn run_tracked_agent(script: &str) {
-    let root = std::env::current_dir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(root));
+async fn run_tracked_agent(script: &str, queue_entry: Option<QueueEntryId>) {
+    let wrapper = super::Wrapper::here(queue_entry);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let code = crate::execution::run(
-        &paths,
+        wrapper.caller(),
         id,
         vec!["sh".into(), "-c".into(), script.into()],
         Some(shoal_protocol::executions::TrackedAgent::named("fixture")),
@@ -725,11 +731,10 @@ async fn tracked_command_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    let root = std::env::current_dir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(root));
+    let wrapper = super::Wrapper::here(None);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let code = crate::execution::run_command(
-        &paths,
+        wrapper.caller(),
         id,
         vec![
             "sh".into(),
@@ -1239,7 +1244,7 @@ async fn tracked_agent_dying_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    run_tracked_agent("touch started; while :; do sleep 1; done").await;
+    run_tracked_agent("touch started; while :; do sleep 1; done", None).await;
 }
 
 /// Launch the agent of `workspace` that a signal ends, idle once it runs,
@@ -1953,16 +1958,13 @@ async fn resumed_agent_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    if let Ok(entry) = std::env::var("SHOAL_TEST_QUEUE_ENTRY") {
-        crate::env::launch_queue_entry(&entry.into());
-    }
-    let root = std::env::current_dir().unwrap();
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(root));
+    let entry = std::env::var("SHOAL_TEST_QUEUE_ENTRY").ok();
+    let wrapper = super::Wrapper::here(entry.map(QueueEntryId::from));
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let record = std::env::var_os("SHOAL_TEST_RECORD").unwrap();
     let script = "trap 'exit 0' TERM; touch started; while :; do sleep 1; done";
     let code = crate::execution::run_recovery(
-        &paths,
+        wrapper.caller(),
         id,
         vec!["sh".into(), "-c".into(), script.into()],
         shoal_protocol::executions::TrackedAgent::named("fixture"),

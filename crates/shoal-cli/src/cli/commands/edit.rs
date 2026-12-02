@@ -47,7 +47,7 @@ pub(in crate::cli::commands) async fn edit(
             .into(),
     );
     command.extend(args);
-    shoal_workers::execution::run_command(&ctx.paths, workspace, command, None).await
+    shoal_workers::execution::run_command(ctx.caller(), workspace, command, None).await
 }
 
 /// Split on whitespace, as in `code --wait`, unless it is not UTF-8.

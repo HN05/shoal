@@ -28,7 +28,7 @@ use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 use std::{ffi::OsString, path::PathBuf};
 
-use crate::{client::connection::CommandPaths, env};
+use crate::{caller::Caller, env};
 pub use admission::CommandRun;
 use admission::{Admission, AfterStop};
 pub use cancellation::{cancel, cancellation};
@@ -41,7 +41,7 @@ use shoal_protocol::runs::AdmitAs;
 
 /// `agent` names the agent the command runs; the daemon tells the user when it exits.
 pub async fn run(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
     agent: Option<TrackedAgent>,
@@ -52,7 +52,7 @@ pub async fn run(
     crate::env::release_grant();
     let ran_agent = agent.is_some();
     let result = run_tracked(
-        paths,
+        caller,
         workspace,
         command,
         Mode::Command { record: false },
@@ -60,7 +60,7 @@ pub async fn run(
     )
     .await;
     if ran_agent {
-        return result.map(env::session_exit_code);
+        return result.map(|code| caller.launch.session_exit_code(code));
     }
     result
 }
@@ -72,25 +72,25 @@ pub async fn run(
 /// stopped run survives; one inside an admitted command runs at once, since
 /// that command's admission counts it.
 pub async fn run_command(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
     run: Option<CommandRun>,
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
-    let run = run.filter(|_| std::env::var_os(env::ADMITTED_RUN).is_none());
+    let run = run.filter(|_| !caller.env.is_set(env::ADMITTED_RUN));
     let Some(run) = run else {
         let mode = Mode::Command { record: true };
-        return run_tracked(paths, workspace, command, mode, None).await;
+        return run_tracked(caller, workspace, command, mode, None).await;
     };
     let mut admit_as = AdmitAs::New;
     let mut stops = 0;
     loop {
-        let admission = Admission::wait(paths, &workspace, &run, admit_as.clone()).await?;
+        let admission = Admission::wait(caller.paths, &workspace, &run, admit_as.clone()).await?;
         let mode = Mode::Admitted {
             admission: admission.clone(),
         };
-        let code = run_tracked(paths, workspace.clone(), command.clone(), mode, None).await?;
+        let code = run_tracked(caller, workspace.clone(), command.clone(), mode, None).await?;
         let Some(reason) = admission.stopped() else {
             return Ok(code);
         };
@@ -109,7 +109,7 @@ pub async fn run_command(
 /// `source` says what made a restore the user runs here, which counts as
 /// their interaction with the agent.
 pub async fn run_recovery(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
     agent: TrackedAgent,
@@ -117,21 +117,21 @@ pub async fn run_recovery(
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a restore command is required");
     run_tracked(
-        paths,
+        caller,
         workspace,
         command,
         Mode::Recovery { records, source },
         Some(agent),
     )
     .await
-    .map(env::session_exit_code)
+    .map(|code| caller.launch.session_exit_code(code))
 }
 
 /// The background half of a detached launch: an ordinary tracked wrapper whose
 /// child reads `/dev/null` and writes `log`. It stays alive as the execution's
 /// wrapper, so stop requests, removal, and recovery see a connected command.
 pub async fn run_detached_wrapper(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     log: PathBuf,
     command: Vec<OsString>,
@@ -140,7 +140,7 @@ pub async fn run_detached_wrapper(
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a command is required after --");
     run_tracked(
-        paths,
+        caller,
         workspace,
         command,
         Mode::Detached { log, job },
@@ -152,7 +152,7 @@ pub async fn run_detached_wrapper(
 /// A demo's wrapper, which records `launch` with its execution and restarts
 /// `command` until the demo is stopped; a stopped demo exits 0.
 pub async fn run_demo(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     launch: shoal_protocol::demos::Launch,
     command: Vec<OsString>,
@@ -162,7 +162,7 @@ pub async fn run_demo(
     let mode = Mode::Demo {
         launch: Box::new(launch),
     };
-    run_tracked(paths, workspace, command, mode, None)
+    run_tracked(caller, workspace, command, mode, None)
         .await
         .map(|_| 0)
 }
@@ -187,30 +187,30 @@ pub struct TakenOver {
 
 /// Continue an agent's wrapper whose binary an upgrade replaced with this
 /// one: register its execution again and restore the agent.
-pub async fn take_over(paths: &CommandPaths, taken: TakenOver) -> Result<i32> {
-    run_taken_over(paths, taken)
+pub async fn take_over(caller: Caller<'_>, taken: TakenOver) -> Result<i32> {
+    run_taken_over(caller, taken)
         .await
-        .map(env::session_exit_code)
+        .map(|code| caller.launch.session_exit_code(code))
 }
 
 pub async fn publish(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
 ) -> Result<i32> {
-    run_tracked(paths, workspace, command, Mode::Publish, None).await
+    run_tracked(caller, workspace, command, Mode::Publish, None).await
 }
 
 /// Merge the workspace's branch; its worker writes the result as a
 /// [`MergeResult`] to `result`.
 pub async fn merge(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     options: crate::model::MergeOptions,
     result: PathBuf,
 ) -> Result<i32> {
     run_tracked(
-        paths,
+        caller,
         workspace,
         vec![],
         Mode::Merge { options, result },
@@ -224,12 +224,8 @@ pub type MergeResult = std::result::Result<crate::model::MergedBranch, String>;
 
 /// Undo the workspace's latest merge; its worker writes the result as an
 /// [`UnmergeResult`] to `result`.
-pub async fn unmerge(
-    paths: &CommandPaths,
-    workspace: SpaceSelector,
-    result: PathBuf,
-) -> Result<i32> {
-    run_tracked(paths, workspace, vec![], Mode::Unmerge { result }, None).await
+pub async fn unmerge(caller: Caller<'_>, workspace: SpaceSelector, result: PathBuf) -> Result<i32> {
+    run_tracked(caller, workspace, vec![], Mode::Unmerge { result }, None).await
 }
 
 /// What an unmerge worker writes: what it undid, or why it could not.
@@ -238,11 +234,11 @@ pub type UnmergeResult = std::result::Result<crate::model::Unmerged, String>;
 /// Run the workspace's setup command. An error from before it ran, as when
 /// the daemon refused it or did not register it, carries [`SetupNotStarted`]
 /// as its context.
-pub async fn setup(paths: &CommandPaths, workspace: SpaceSelector) -> Result<i32> {
-    let launch = launch::prepare_tracked_launch(paths, workspace, vec![], &Mode::Setup, None)
+pub async fn setup(caller: Caller<'_>, workspace: SpaceSelector) -> Result<i32> {
+    let launch = launch::prepare_tracked_launch(caller, workspace, vec![], &Mode::Setup, None)
         .await
         .context(SetupNotStarted)?;
-    launch.run_to_end(paths, &Mode::Setup).await
+    launch.run_to_end(caller.paths, &Mode::Setup).await
 }
 
 /// The context of an error that kept setup from starting.

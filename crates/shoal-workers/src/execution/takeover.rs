@@ -84,6 +84,8 @@ pub(super) struct Handover<'a> {
     pub(crate) record: Option<&'a Path>,
     /// As [`super::TakenOver::first_launch`].
     pub(crate) first_launch: Option<&'a [std::ffi::OsString]>,
+    /// Whether the wrapper ends the session it runs in.
+    pub(crate) ends_session: bool,
 }
 
 /// Replace this wrapper with `installed`, handing it `link` and the agent.
@@ -134,8 +136,8 @@ fn continue_with(
     let replacement = replacement(paths, installed)?;
     let mut command = running(replacement.as_ref(), installed);
     command.args(&argv[1..]);
-    // This process took the marker out of its environment as it started.
-    if env::ends_launch_session() {
+    env::withhold_own(&mut command);
+    if handover.ends_session {
         command.env(env::ENDS_SESSION, "1");
     }
     set_inherited(connection, true)?;

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shoal_workers::{hosting::Caller, starts::Starting};
+use shoal_workers::{caller::Caller, starts::Starting};
 
 use crate::{
     cli::{

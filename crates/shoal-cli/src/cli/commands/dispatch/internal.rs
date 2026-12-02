@@ -123,7 +123,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 new_session,
             });
             shoal_workers::execution::run_detached_wrapper(
-                &ctx.paths,
+                ctx.caller(),
                 SpaceSelector::Id(workspace),
                 log,
                 command,
@@ -146,7 +146,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         InternalCommand::QueueStart(QueueStartArgs { entry }) => {
             crate::queued_starts::run(&ctx.paths, entry).await
         }
-        InternalCommand::Operation(OperationArgs {}) => crate::operations::run(&ctx.paths).await,
+        InternalCommand::Operation(OperationArgs {}) => crate::operations::run(ctx.caller()).await,
         InternalCommand::ImportMoved(args) => {
             let ctx = ctx.typed(&args);
             let claim = match (args.ticket, args.takeover) {
@@ -186,7 +186,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 log,
                 first_launch: (!first_launch.is_empty()).then_some(first_launch),
             };
-            shoal_workers::execution::take_over(&ctx.paths, taken).await
+            shoal_workers::execution::take_over(ctx.caller(), taken).await
         }
         InternalCommand::Place(args) => place_worker(ctx, args).await,
         InternalCommand::Demo(DemoWorkerArgs {
@@ -197,7 +197,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             let launch = serde_json::from_str(&launch)
                 .map_err(|error| anyhow::anyhow!("invalid demo launch: {error}"))?;
             shoal_workers::execution::run_demo(
-                &ctx.paths,
+                ctx.caller(),
                 SpaceSelector::Id(workspace),
                 launch,
                 command,
@@ -211,7 +211,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         }) => {
             let demo = serde_json::from_str(&demo)
                 .map_err(|error| anyhow::anyhow!("invalid demo: {error}"))?;
-            shoal_workers::demo_starts::place(&ctx.paths, workspace, demo, command).await
+            shoal_workers::demo_starts::place(ctx.caller(), workspace, demo, command).await
         }
         InternalCommand::Attach(args) => {
             let ctx = ctx.typed(&args);

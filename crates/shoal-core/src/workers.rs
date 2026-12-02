@@ -262,12 +262,14 @@ pub fn shoal_argv(paths: &Paths) -> Result<Vec<OsString>> {
 
 /// The command that starts the worker `argv` in a session of its own, apart
 /// from the process starting it and its terminal, and from the service this
-/// process runs as where [`crate::service::apart`] can; the caller sets its
-/// standard streams, environment and directory.
+/// process runs as where [`crate::service::apart`] can, without what was
+/// handed to this process alone; the caller sets its standard streams,
+/// environment and directory.
 pub fn detached_command(argv: &[OsString]) -> tokio::process::Command {
     let mut argv = crate::service::apart::current().iter().chain(argv);
     let mut command = tokio::process::Command::new(argv.next().expect("a worker has a program"));
     command.args(argv);
+    crate::env::withhold_own(command.as_std_mut());
     // SAFETY: setsid detaches the forked child without allocating, before exec.
     unsafe {
         command.pre_exec(|| {

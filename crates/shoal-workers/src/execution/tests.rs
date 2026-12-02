@@ -1,7 +1,50 @@
 use super::*;
-use crate::protocol::{self, Body, ErrorCode, RemoteError, Request, Response};
+use crate::{
+    client::connection::CommandPaths,
+    env::{Environment, Launch},
+    protocol::{self, Body, ErrorCode, RemoteError, Request, Response},
+};
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::connection::ProtocolMismatch;
 use tokio::net::UnixListener;
+
+/// What the wrapper a helper test process runs reads of it, built as a
+/// wrapper's entry point builds it, under the state in its directory.
+pub(super) struct Wrapper {
+    paths: CommandPaths,
+    env: Environment,
+    launch: Launch,
+}
+
+impl Wrapper {
+    /// This process's wrapper, in the slot of `queue_entry` when given.
+    pub(super) fn here(queue_entry: Option<QueueEntryId>) -> Self {
+        let root = std::env::current_dir().unwrap();
+        Self::at(&root, queue_entry)
+    }
+
+    fn at(root: &std::path::Path, queue_entry: Option<QueueEntryId>) -> Self {
+        let launch = Launch::default();
+        Self {
+            paths: CommandPaths::from(crate::paths::Paths::for_test(root)),
+            env: Environment::inherited(),
+            launch: match queue_entry {
+                Some(entry) => launch.in_slot_of(entry),
+                None => launch,
+            },
+        }
+    }
+
+    pub(super) fn caller(&self) -> Caller<'_> {
+        Caller {
+            paths: &self.paths,
+            env: &self.env,
+            launch: &self.launch,
+            json: false,
+            place: None,
+        }
+    }
+}
 
 /// What `setup` returns when the daemon answers its first request with
 /// `response`.
@@ -11,7 +54,8 @@ async fn setup_answered(mut response: Response) -> Result<i32> {
     // test runs on this thread alone.
     unsafe { crate::terminal::hosts::forget_inherited_places() };
     let temp = tempfile::tempdir_in("/tmp")?;
-    let paths = CommandPaths::from(crate::paths::Paths::for_test(temp.path()));
+    let wrapper = Wrapper::at(temp.path(), None);
+    let paths = &wrapper.paths;
     paths.prepare()?;
     let listener = UnixListener::bind(&paths.socket)?;
     let daemon = tokio::spawn(async move {
@@ -20,7 +64,7 @@ async fn setup_answered(mut response: Response) -> Result<i32> {
         response.id = request.id;
         protocol::write(&mut stream, &response).await.unwrap();
     });
-    let result = setup(&paths, "worker".into()).await;
+    let result = setup(wrapper.caller(), "worker".into()).await;
     daemon.await?;
     result
 }

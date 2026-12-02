@@ -198,7 +198,7 @@ async fn revert_merge(
     let merge = Merge::of(path, &facts).await?;
     let run = async |command| {
         shoal_workers::execution::publish(
-            &ctx.paths,
+            ctx.caller(),
             SpaceSelector::Id(workspace.id.clone()),
             command,
         )

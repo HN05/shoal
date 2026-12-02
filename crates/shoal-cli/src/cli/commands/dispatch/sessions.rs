@@ -18,7 +18,14 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
             None => sessions::attach(&ctx.typed(&args), args.target, args.session).await,
         },
         SessionsCommand::Demo(args) => demo::run(ctx, args).await,
-        SessionsCommand::Resume(args) => resume_agents(&ctx.typed(&args), args).await,
+        SessionsCommand::Resume(args) => {
+            // A queued restore's agent takes the slot of its entry.
+            let ctx = match &args.queue_entry {
+                Some(entry) => ctx.in_slot_of(entry.clone()),
+                None => ctx,
+            };
+            resume_agents(&ctx.typed(&args), args).await
+        }
         SessionsCommand::Restore(args) => restore_spaces(&ctx.typed(&args), args).await,
         SessionsCommand::Restart(args) => {
             let ctx = ctx.typed(&args);

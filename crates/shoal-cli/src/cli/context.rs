@@ -3,13 +3,14 @@ use std::io::{self, IsTerminal};
 
 use crate::client::output::{self, Output, acquisition::NotAcquired};
 use anyhow::Result;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::hub::routing::Queued;
-use shoal_workers::hosting::Caller;
+use shoal_workers::caller::Caller;
 
 use crate::{
     cli::output::{Palette, Style},
     client::connection::CommandPaths,
-    env::Environment,
+    env::{Environment, Launch},
     paths::Paths,
 };
 
@@ -21,6 +22,8 @@ pub struct Context {
     pub paths: CommandPaths,
     /// The environment the process read at startup.
     pub env: Environment,
+    /// What the process that started this one handed it for its launch.
+    pub launch: Launch,
     /// The place a backend opened for this process, when it runs in one.
     pub(in crate::cli) place: Option<shoal_workers::hosting::Place>,
     /// Emit machine-readable output and never prompt.
@@ -43,11 +46,21 @@ impl Context {
     pub fn new(paths: Paths, env: Environment, json: bool) -> Self {
         Self {
             paths: paths.into(),
+            launch: Launch::handed(&env),
             env,
             json,
             place: None,
             recent: None,
             command: Vec::new(),
+        }
+    }
+
+    /// This context for a launch that takes the slot of the queue entry
+    /// `entry`.
+    pub(in crate::cli) fn in_slot_of(self, entry: QueueEntryId) -> Self {
+        Self {
+            launch: self.launch.in_slot_of(entry),
+            ..self
         }
     }
 
@@ -57,6 +70,7 @@ impl Context {
         Self {
             paths: self.paths.clone(),
             env: self.env.clone(),
+            launch: self.launch.clone(),
             json: self.json,
             place: None,
             recent: None,
@@ -84,9 +98,11 @@ impl Context {
         Self::is_interactive(false)
     }
 
-    pub(in crate::cli) fn caller(&self) -> Caller<'_> {
+    pub fn caller(&self) -> Caller<'_> {
         Caller {
             paths: &self.paths,
+            env: &self.env,
+            launch: &self.launch,
             json: self.json,
             place: self.place.as_ref(),
         }

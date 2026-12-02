@@ -25,7 +25,6 @@ pub async fn start_entry(
     let ([space], Some(execution)) = (targets.space.as_slice(), execution) else {
         anyhow::bail!("a queued restore names one space and its stopped execution");
     };
-    crate::env::launch_queue_entry(&entry);
     let _hold = queued_agents::Hold::start(&ctx.paths, &entry).await;
     // A stop or completion since admission cancelled it.
     let admitted = queued_agents::entries(ctx)

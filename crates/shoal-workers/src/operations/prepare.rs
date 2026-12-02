@@ -3,6 +3,7 @@ use anyhow::{Result, ensure};
 
 use super::Reporter;
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     execution,
     following::Failed,
@@ -17,17 +18,23 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// Run `steps` in `workspace`, returning it ready with the agent queued.
 pub(super) async fn prepare(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     steps: Preparation,
     reporter: &Reporter<'_>,
 ) -> Result<Prepared> {
+    let paths = caller.paths;
     let mut workspace = crate::client::workspaces::inspect(workspace)
         .send(paths)
         .await?
         .workspace;
     let for_agent = steps.agent.is_some() || steps.waiting.is_some();
-    let readied = ready(paths, workspace.clone(), (steps.setup, for_agent), reporter);
+    let readied = ready(
+        caller,
+        workspace.clone(),
+        (steps.setup, for_agent),
+        reporter,
+    );
     workspace = match readied.await {
         Ok(readied) => readied,
         Err(error) => {
@@ -74,11 +81,12 @@ pub(super) async fn prepare(
 /// setup, for the agent that starts there when `for_agent`, unless the new
 /// worktree needs none. Returns the workspace as it leaves it.
 async fn ready(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: Workspace,
     (setup, for_agent): (bool, bool),
     reporter: &Reporter<'_>,
 ) -> Result<Workspace> {
+    let paths = caller.paths;
     let pending = workspace.checkout.is_pending();
     let workspace = match pending {
         true => create_worktree(paths, &workspace, reporter).await?,
@@ -92,7 +100,7 @@ async fn ready(
         true => workspace,
         false => {
             reporter.step(Step::SetupStarted).await?;
-            set_up(paths, &workspace, for_agent).await?
+            set_up(caller, &workspace, for_agent).await?
         }
     };
     reporter.step(Step::Ready).await?;
@@ -116,8 +124,9 @@ async fn create_worktree(
 
 /// Run the setup command, then start the containers that start with setup,
 /// for the agent that starts in the workspace when `for_agent`.
-async fn set_up(paths: &CommandPaths, workspace: &Workspace, for_agent: bool) -> Result<Workspace> {
-    let workspace = run_setup(paths, workspace).await?;
+async fn set_up(caller: Caller<'_>, workspace: &Workspace, for_agent: bool) -> Result<Workspace> {
+    let paths = caller.paths;
+    let workspace = run_setup(caller, workspace).await?;
     let selector = SpaceSelector::id(&workspace.id);
     if let Err(error) = crate::client::leases::set_up_containers(paths, selector, for_agent).await {
         let message = format!("{error:#}");
@@ -128,8 +137,9 @@ async fn set_up(paths: &CommandPaths, workspace: &Workspace, for_agent: bool) ->
 
 /// Run the setup command as a tracked execution; a setup whose processes
 /// Shoal could not verify, or that never started, keeps its own error.
-async fn run_setup(paths: &CommandPaths, workspace: &Workspace) -> Result<Workspace> {
-    let failure = match execution::setup(paths, SpaceSelector::Id(workspace.id.clone())).await {
+async fn run_setup(caller: Caller<'_>, workspace: &Workspace) -> Result<Workspace> {
+    let paths = caller.paths;
+    let failure = match execution::setup(caller, SpaceSelector::Id(workspace.id.clone())).await {
         Ok(0) => None,
         Ok(code) => Some(format!("setup command exited with status {code}")),
         Err(error) if error.is::<execution::SetupVerificationFailure>() => return Err(error),

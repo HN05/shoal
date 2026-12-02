@@ -15,6 +15,7 @@ use tokio::{
 };
 
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     protocol::operations::{Ended, OperationSpec, Order, Outcome, Report, Step},
 };
@@ -60,7 +61,8 @@ impl Reporter<'_> {
 }
 
 /// Do the operation whose order arrives on standard input, and report its end.
-pub async fn run(paths: &CommandPaths) -> Result<i32> {
+pub async fn run(caller: Caller<'_>) -> Result<i32> {
+    let paths = caller.paths;
     let order: Order =
         serde_json::from_reader(std::io::stdin().lock()).context("read the operation's order")?;
     let reporter = Reporter {
@@ -68,7 +70,7 @@ pub async fn run(paths: &CommandPaths) -> Result<i32> {
         id: &order.id,
         cancelled: cancellation()?,
     };
-    let ended = match work(paths, order.spec, &reporter).await {
+    let ended = match work(caller, order.spec, &reporter).await {
         Ok(outcome) => Ended::Succeeded(Box::new(outcome)),
         Err(error) => Ended::Failed(crate::following::failure(error)),
     };
@@ -94,35 +96,34 @@ fn cancellation() -> Result<watch::Receiver<bool>> {
     Ok(crate::execution::cancellation())
 }
 
-async fn work(
-    paths: &CommandPaths,
-    spec: OperationSpec,
-    reporter: &Reporter<'_>,
-) -> Result<Outcome> {
+async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) -> Result<Outcome> {
+    let paths = caller.paths;
     match spec {
         OperationSpec::Prepare { workspace, steps } => {
-            prepare::prepare(paths, workspace, steps, reporter)
+            prepare::prepare(caller, workspace, steps, reporter)
                 .await
                 .map(Outcome::Prepared)
         }
         OperationSpec::OpenPull { workspace, options } => {
-            open_pull::push_and_open(paths, workspace, options, reporter)
+            open_pull::push_and_open(caller, workspace, options, reporter)
                 .await
                 .map(Outcome::Opened)
         }
         OperationSpec::Merge { workspace, options } => {
-            merge::merge_branch(paths, workspace, options, reporter)
+            merge::merge_branch(caller, workspace, options, reporter)
                 .await
                 .map(Outcome::Merged)
         }
-        OperationSpec::Unmerge { workspace } => unmerge::unmerge_branch(paths, workspace, reporter)
-            .await
-            .map(Outcome::Unmerged),
+        OperationSpec::Unmerge { workspace } => {
+            unmerge::unmerge_branch(caller, workspace, reporter)
+                .await
+                .map(Outcome::Unmerged)
+        }
         OperationSpec::Push {
             workspace,
             approval,
             push,
-        } => push::push_approved(paths, workspace, approval, push, reporter)
+        } => push::push_approved(caller, workspace, approval, push, reporter)
             .await
             .map(Outcome::Decided),
         OperationSpec::Move { order } => crate::moves::run(paths, *order, reporter)

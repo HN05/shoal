@@ -7,8 +7,9 @@ use super::Launch;
 use crate::{
     agent::Agent,
     agents::{Integration, ensure_available},
+    caller::Caller,
     config::Effective,
-    hosting::{self, Caller},
+    hosting,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -60,10 +61,10 @@ pub(super) async fn tracked(
     hosting::label_current(caller.paths, space.owner()).await?;
     let selector = SpaceSelector::id(space.owner().id());
     if replaces.is_empty() {
-        return crate::execution::run(caller.paths, selector, command, Some(agent)).await;
+        return crate::execution::run(caller, selector, command, Some(agent)).await;
     }
     let records = (replaces, None);
-    crate::execution::run_recovery(caller.paths, selector, command, agent, records).await
+    crate::execution::run_recovery(caller, selector, command, agent, records).await
 }
 
 /// The agent's configured command with the arguments that fork a session,

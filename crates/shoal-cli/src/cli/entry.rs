@@ -66,15 +66,6 @@ pub fn run(daemon: RunDaemon) {
         eprintln!("error: daemon handoff requires managed daemon run");
         std::process::exit(1);
     }
-    // SAFETY: no other threads exist before the runtime starts. The place plan
-    // is parsed above and must not reach the worker's children.
-    unsafe { std::env::remove_var(env::PLACE_PLAN) };
-    // SAFETY: as above; the queue entry goes to this process's own launch only.
-    unsafe { env::take_queue_entry() };
-    // SAFETY: as above; only this process's own launch ends its session.
-    unsafe { env::take_session_end() };
-    // SAFETY: as above; only the chat this process starts runs in the place.
-    unsafe { env::take_opened_chat_place() };
     // An update may replace the binary while the command runs, which the
     // hand-over after a failure tells by the file it started from.
     installed::remember_started();

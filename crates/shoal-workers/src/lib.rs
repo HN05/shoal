@@ -4,6 +4,7 @@
 pub mod agent_hooks;
 pub mod arrivals;
 pub mod attach;
+pub mod caller;
 pub mod demo_starts;
 pub mod execution;
 pub mod following;

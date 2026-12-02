@@ -12,7 +12,7 @@ pub use prepared::{enter_workspace, finish_workspace, follow_preparation, shell_
 pub use run::{issue_subject, run_entry};
 
 use crate::{
-    client::output::starts::Started, hosting::Caller, model::Workspace, preparation::Frontend,
+    caller::Caller, client::output::starts::Started, model::Workspace, preparation::Frontend,
     report::Report,
 };
 

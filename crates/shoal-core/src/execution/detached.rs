@@ -1,6 +1,6 @@
 //! Tracked executions that outlive the process starting them, with their
 //! output in a log.
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::executions::TrackedAgent;
 use std::{
     ffi::OsString,
@@ -47,6 +47,8 @@ pub async fn launch_detached(
 pub struct Wrapper<'a> {
     pub clear: &'a [&'a str],
     pub env: &'a [(&'a str, String)],
+    /// The queue entry whose slot its agent takes.
+    pub queue_entry: Option<&'a QueueEntryId>,
     /// It runs a CI job the daemon's runner claimed, so it reports the
     /// signals that stop the job.
     pub job: bool,
@@ -214,7 +216,7 @@ fn spawn_detached_wrapper(
         command.env_remove(name);
     }
     command.envs(wrapper.env.iter().map(|(name, value)| (*name, value)));
-    if let Some(entry) = crate::env::queue_entry() {
+    if let Some(entry) = wrapper.queue_entry {
         command.env(env::QUEUE_ENTRY, entry);
     }
     command.spawn().context("launch detached execution wrapper")

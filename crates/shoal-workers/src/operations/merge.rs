@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result};
 
 use super::Reporter;
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     env,
     execution::{self, MergeResult},
@@ -15,24 +16,24 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) async fn merge_branch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     options: MergeOptions,
     reporter: &Reporter<'_>,
 ) -> Result<MergedBranch> {
     reporter.step(Step::MergeStarted).await?;
-    run_merge(paths, workspace, options).await
+    run_merge(caller, workspace, options).await
 }
 
 /// Merge `workspace` as a tracked execution, reading what its worker merged,
 /// or why it could not, from the file the worker writes.
 async fn run_merge(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     options: MergeOptions,
 ) -> Result<MergedBranch> {
     let result = tempfile::NamedTempFile::new().context("create the merge result file")?;
-    let code = execution::merge(paths, workspace, options, result.path().to_owned()).await?;
+    let code = execution::merge(caller, workspace, options, result.path().to_owned()).await?;
     let written = std::fs::read(result.path()).context("read the merge result")?;
     let merged: MergeResult = match written.is_empty() {
         true => Err(format!("merge exited with status {code}")),

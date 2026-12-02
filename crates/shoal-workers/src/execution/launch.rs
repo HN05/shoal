@@ -21,6 +21,7 @@ use super::{
     takeover, wake,
 };
 use crate::{
+    caller::Caller,
     client::connection,
     client::connection::CommandPaths,
     config::permissions::Pushes,
@@ -32,7 +33,7 @@ use crate::{
     sessions::Origin,
     workers::{Worker, internal_command},
 };
-use shoal_ids::report_ids::ReportId;
+use shoal_ids::{queue_entry_ids::QueueEntryId, report_ids::ReportId};
 use shoal_protocol::approvals::Undecided;
 use shoal_protocol::protocol::ScopeMemory;
 use shoal_protocol::runs::RunReport;
@@ -55,10 +56,13 @@ pub(super) struct TrackedLaunch {
     first_launch: Option<Vec<OsString>>,
     /// What the scopes of its runs recorded of their memory.
     memory: Option<ScopeMemory>,
+    /// Whether this process ends the session it runs in, which the binary
+    /// it hands over to does in its place.
+    ends_session: bool,
 }
 
 pub(super) async fn run_tracked(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
     mode: Mode,
@@ -69,8 +73,8 @@ pub(super) async fn run_tracked(
     let _group = (agent.is_some() && env::is_scoped())
         .then(super::own_group::OwnGroup::lead)
         .transpose()?;
-    let launch = prepare_tracked_launch(paths, workspace, command, &mode, agent).await?;
-    launch.run_to_end(paths, &mode).await
+    let launch = prepare_tracked_launch(caller, workspace, command, &mode, agent).await?;
+    launch.run_to_end(caller.paths, &mode).await
 }
 
 /// The end of an admitted command's run that ended with `outcome` after
@@ -88,13 +92,13 @@ fn ran(outcome: &Outcome, memory: Option<ScopeMemory>, took: Duration) -> RunRep
 }
 
 /// Restore the agent of a wrapper that continues from this binary.
-pub(super) async fn run_taken_over(paths: &CommandPaths, taken: super::TakenOver) -> Result<i32> {
+pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) -> Result<i32> {
     let mode = match taken.log.clone() {
         Some(log) => Mode::Detached { log, job: false },
         None => Mode::Command { record: false },
     };
-    let launch = prepare_taken_over_launch(paths, taken, &mode).await?;
-    launch.run_to_end(paths, &mode).await
+    let launch = prepare_taken_over_launch(caller, taken, &mode).await?;
+    launch.run_to_end(caller.paths, &mode).await
 }
 
 impl TrackedLaunch {
@@ -388,6 +392,7 @@ impl TrackedLaunch {
             agent: &agent,
             record,
             first_launch: self.first_launch.as_deref(),
+            ends_session: self.ends_session,
         };
         takeover::exec(paths, installed, &self.link, mode, handover)
     }
@@ -431,7 +436,7 @@ async fn roll_back_failed_merge(plan: &ExecutionPlan, result: Result<i32>) -> Re
 }
 
 pub(super) async fn prepare_tracked_launch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
     mode: &Mode,
@@ -442,7 +447,8 @@ pub(super) async fn prepare_tracked_launch(
     if agent.is_some() {
         crate::installed::remember_started();
     }
-    let place = terminal_place(mode).await;
+    let paths = caller.paths;
+    let place = terminal_place(caller, mode).await;
     let mut auth = prepare_agent_launch(paths, &workspace, mode, agent.as_ref()).await?;
     let recovery = if let Some(agent) = &agent {
         Some(super::restore::for_launch(paths, &workspace, agent).await)
@@ -450,8 +456,20 @@ pub(super) async fn prepare_tracked_launch(
         None
     };
     let recover = recovery.as_ref().is_some_and(|recovery| recovery.automatic);
-    let (mut link, plan) =
-        open_execution(paths, workspace, mode, agent.as_ref(), recover, place).await?;
+    let queue_entry = caller
+        .launch
+        .queue_entry
+        .clone()
+        .filter(|_| agent.is_some());
+    let (mut link, plan) = open_execution(
+        paths,
+        workspace,
+        mode,
+        (agent.as_ref(), queue_entry),
+        recover,
+        place,
+    )
+    .await?;
     if agent.is_some() {
         super::containers::start_for_agent(paths, &plan).await;
     }
@@ -474,6 +492,7 @@ pub(super) async fn prepare_tracked_launch(
         agent,
         first_launch,
         memory: None,
+        ends_session: caller.launch.ends_session,
     })
 }
 
@@ -481,10 +500,11 @@ pub(super) async fn prepare_tracked_launch(
 /// again over the connection it was handed, then restores its agent from the
 /// record.
 async fn prepare_taken_over_launch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     taken: super::TakenOver,
     mode: &Mode,
 ) -> Result<TrackedLaunch> {
+    let paths = caller.paths;
     crate::installed::remember_started();
     let super::TakenOver {
         workspace,
@@ -496,7 +516,7 @@ async fn prepare_taken_over_launch(
     } = taken;
     let mut link = takeover::connection(connection)?;
     let registered = async {
-        let (place, auth, recovery) = prepare_restore(paths, &workspace, &agent, mode).await?;
+        let (place, auth, recovery) = prepare_restore(caller, &workspace, &agent, mode).await?;
         let plan = takeover::register_again(&mut link, place).await?;
         anyhow::Ok((auth, recovery, plan, this_wrapper()?))
     }
@@ -539,20 +559,22 @@ async fn prepare_taken_over_launch(
         agent: Some(agent),
         first_launch,
         memory: None,
+        ends_session: caller.launch.ends_session,
     })
 }
 
 /// Prepare the agent of `workspace` that a taken-over wrapper restores, with
 /// the place it runs in, within [`takeover::PREPARATION_LIMIT`].
 async fn prepare_restore(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: &SpaceId,
     agent: &super::TrackedAgent,
     mode: &Mode,
 ) -> Result<(Option<Origin>, Option<AgentLaunch>, recovery::Recovery)> {
+    let paths = caller.paths;
     let workspace = &SpaceSelector::id(workspace);
     takeover::within_preparation_limit(async {
-        let place = terminal_place(mode).await;
+        let place = terminal_place(caller, mode).await;
         let auth = prepare_agent_launch(paths, workspace, mode, Some(agent)).await?;
         let recovery = super::restore::for_launch(paths, workspace, agent).await;
         takeover::ensure_restorable(&recovery)?;
@@ -573,11 +595,11 @@ async fn fail_launch(link: &mut Link, mode: &Mode, error: anyhow::Error) -> anyh
 /// Where the wrapper runs in a terminal host, Shoal's own when it opened
 /// that place for this process. A detached command or a demo never runs in
 /// the caller's terminal.
-async fn terminal_place(mode: &Mode) -> Option<Origin> {
+async fn terminal_place(caller: Caller<'_>, mode: &Mode) -> Option<Origin> {
     match mode {
         Mode::Detached { .. } | Mode::Demo { .. } => None,
         _ => (crate::terminal::current_place().await).map(|place| Origin {
-            owned: place.owned || crate::env::opened_chat_place(),
+            owned: place.owned || caller.launch.opened_chat_place,
             ..place
         }),
     }
@@ -600,11 +622,12 @@ async fn ready_command(
     execution_command(paths, plan, command, mode)
 }
 
+/// `agent` takes the slot of its queue entry, when it has one.
 async fn open_execution(
     paths: &CommandPaths,
     workspace: SpaceSelector,
     mode: &Mode,
-    agent: Option<&super::TrackedAgent>,
+    (agent, queue_entry): (Option<&super::TrackedAgent>, Option<QueueEntryId>),
     recover: bool,
     place: Option<Origin>,
 ) -> Result<(Link, ExecutionPlan)> {
@@ -613,11 +636,7 @@ async fn open_execution(
         space: workspace,
         wrapper: wrapper.clone(),
         kind: mode.kind(),
-        queue_entry: agent
-            .is_some()
-            .then(crate::env::queue_entry)
-            .flatten()
-            .cloned(),
+        queue_entry,
         agent: agent.map(|agent| agent.name.clone()),
         model: agent.map(|agent| agent.model.clone()).unwrap_or_default(),
         mode: agent.map(|agent| agent.mode.clone()),
