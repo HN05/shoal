@@ -203,6 +203,7 @@ pub fn workspaces_within(
     for workspace in &mut workspaces {
         load_details(db, records, &repositories, workspace)?;
     }
+    super::spaces::load_states(db, records, &mut workspaces)?;
     Ok(workspaces)
 }
 
@@ -228,6 +229,7 @@ pub(crate) fn recorded_workspace(
         &records.repositories().all(db)?,
         &mut workspace,
     )?;
+    super::spaces::load_states(db, records, std::slice::from_mut(&mut workspace))?;
     Ok(Some(workspace))
 }
 
@@ -246,7 +248,6 @@ fn load_details(
     workspace.completion = crate::spaces::done::rows::shown(&workspace.id, completion);
     workspace.preparation_waits = preparation_waits(db, &workspace.id)?;
     super::spaces::load_recorded(db, records, workspace)?;
-    super::spaces::load_state(db, records, workspace)?;
     workspace.latest_review = records.reviews().latest_review(db, &workspace.id)?;
     Ok(())
 }

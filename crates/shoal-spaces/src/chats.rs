@@ -546,6 +546,18 @@ fn recorded(
     owner: &Path,
     root: Option<&SpaceId>,
 ) -> Result<Vec<Space>> {
+    let mut chats = recorded_rows(db, records, owner, root)?;
+    spaces::load_states(db, records, &mut chats)?;
+    Ok(chats)
+}
+
+/// The chats [`recorded`] lists, without their states.
+fn recorded_rows(
+    db: &Connection,
+    records: &dyn Records,
+    owner: &Path,
+    root: Option<&SpaceId>,
+) -> Result<Vec<Space>> {
     let reached = root
         .map(|root| super::tree::subtree(db, root))
         .transpose()?;
@@ -622,7 +634,6 @@ fn recorded(
     .map(|mut chat| {
         spaces::load_shared(db, &mut chat)?;
         spaces::load_recorded(db, records, &mut chat)?;
-        spaces::load_state(db, records, &mut chat)?;
         Ok(chat)
     })
     .collect()

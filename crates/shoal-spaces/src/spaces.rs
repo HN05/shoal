@@ -49,14 +49,20 @@ pub fn load_recorded<P: WorktreePart>(
     Ok(())
 }
 
-/// Derives its state from a snapshot of its records, read through
-/// `records`.
-pub fn load_state<P: WorktreePart>(
+/// Derives each one's state from a snapshot of its records, read through
+/// `records` once for all of them.
+pub fn load_states<P: WorktreePart>(
     db: &rusqlite::Connection,
     records: &dyn Records,
-    space: &mut Space<P>,
+    spaces: &mut [Space<P>],
 ) -> Result<()> {
-    space.space_state = snapshot::state(db, records, &space.id, snapshot::Decoding::Shown)?;
+    let ids: Vec<SpaceId> = spaces.iter().map(|space| space.id.clone()).collect();
+    let mut states = snapshot::states(db, records, &ids, snapshot::Decoding::Shown)?;
+    for space in spaces {
+        if let Some(state) = states.remove(&space.id) {
+            space.space_state = state;
+        }
+    }
     Ok(())
 }
 
