@@ -22,6 +22,7 @@ pub mod restores;
 pub mod room;
 pub mod setup_waits;
 pub mod slots;
+pub mod started;
 pub mod state;
 pub mod stopped;
 pub mod store;

@@ -1,7 +1,6 @@
 //! Operations on one queue entry, from its admission to the agent that takes
 //! its slot, or its failure.
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -583,7 +582,7 @@ impl Agents {
                 let Some(source) = source else {
                     return Ok(None);
                 };
-                record_started(tx, &entry, &workspace)?;
+                super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now())?;
                 Ok(source)
             })
             .await;
@@ -615,14 +614,7 @@ impl Agents {
         let entry = entry.to_owned();
         self.store
             .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT workspace_id FROM started_launches
-                            WHERE entry_id=?1 AND started_at>?2",
-                        params![entry, crate::time::UnixTime::now() - STARTED_KEPT],
-                        |row| row.get(0),
-                    )
-                    .optional()?)
+                super::started::workspace(db, &entry, crate::time::UnixTime::now())
             })
             .await
     }
@@ -713,25 +705,4 @@ fn in_rank_order(mut entries: Vec<QueueEntry>, ranked: Vec<Ranked>) -> Vec<Queue
         entry.rank = ranked.remove(&entry.id).map(|(_, rank)| rank);
     }
     entries
-}
-
-/// How long the workspace a launch started its agent in stays recorded
-/// after the launch left the queue, for a client waiting to attach to it.
-const STARTED_KEPT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
-
-/// Record that the launch `entry` started its agent in `workspace`, in the
-/// transaction that takes it out of the queue, forgetting launches that
-/// started long ago.
-fn record_started(tx: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) -> Result<()> {
-    let now = crate::time::UnixTime::now();
-    tx.execute(
-        "DELETE FROM started_launches WHERE started_at<=?1",
-        [now - STARTED_KEPT],
-    )?;
-    tx.execute(
-        "INSERT OR REPLACE INTO started_launches(entry_id,workspace_id,started_at)
-            VALUES (?1,?2,?3)",
-        params![entry, workspace, now],
-    )?;
-    Ok(())
 }

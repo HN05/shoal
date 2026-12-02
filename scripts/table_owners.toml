@@ -18,7 +18,6 @@ shoal-agents = [
     "machine_caffeine",
     "machine_pause",
     "owned_places",
-    "place_watcher_env",
     "place_watchers",
     "reply_times",
     "repository_agent_environments",

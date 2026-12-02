@@ -2,12 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-agents -E 'test(a_new_database_takes)'
 
-CREATE TABLE started_launches (
-    entry_id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL,
-    started_at INTEGER NOT NULL
-);
-
 CREATE TABLE reply_times (
     id INTEGER PRIMARY KEY,
     space_id TEXT NOT NULL,
@@ -18,37 +12,6 @@ CREATE TABLE "repository_agent_environments" (
     repository_id TEXT NOT NULL,
     environment TEXT NOT NULL CHECK (json_valid(environment)),
     PRIMARY KEY(repository_id, environment)
-);
-
-CREATE TABLE "session_cleanup" (
-    id TEXT PRIMARY KEY,
-    host TEXT NOT NULL,
-    name TEXT NOT NULL,
-    owner TEXT NOT NULL CHECK (json_valid(owner))
-, origin TEXT CHECK (json_valid(origin)));
-
-CREATE TABLE place_watchers (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    host TEXT NOT NULL,
-    server TEXT NOT NULL,
-    place TEXT NOT NULL,
-    instance TEXT,
-    kept_at TEXT,
-    watcher_pid INTEGER NOT NULL,
-    watcher_birth TEXT NOT NULL,
-    PRIMARY KEY (space_id, host, server, place)
-);
-
-CREATE TABLE place_watcher_env (
-    space_id TEXT NOT NULL,
-    host TEXT NOT NULL,
-    server TEXT NOT NULL,
-    place TEXT NOT NULL,
-    name TEXT NOT NULL,
-    value TEXT NOT NULL,
-    PRIMARY KEY (space_id, host, server, place, name),
-    FOREIGN KEY (space_id, host, server, place)
-        REFERENCES place_watchers(space_id, host, server, place) ON DELETE CASCADE
 );
 
 CREATE TABLE "space_sleep" (
@@ -147,6 +110,26 @@ CREATE TABLE "machine_caffeine" (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
     record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "place_watchers" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    host TEXT NOT NULL,
+    server TEXT NOT NULL,
+    place TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY (space_id, host, server, place)
+);
+
+CREATE TABLE "started_launches" (
+    entry_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "session_cleanup" (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL CHECK (json_valid(owner)),
+    origin TEXT NOT NULL CHECK (json_valid(origin))
 );
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);

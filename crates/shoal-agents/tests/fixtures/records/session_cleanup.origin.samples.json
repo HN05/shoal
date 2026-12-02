@@ -36,5 +36,10 @@
   },
   {
     "host": "herdr"
+  },
+  {
+    "host": "tmux",
+    "owned": true,
+    "place": "demo"
   }
 ]

@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "started_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "workspace": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "workspace",
+    "started_at"
+  ],
+  "title": "StoredStart",
+  "type": "object"
+}

@@ -15,6 +15,7 @@ pub(super) fn places() -> Vec<StoredPlace> {
         {"host": "zellij"},
         {"host": "terminal"},
         {"host": "herdr"},
+        {"host": "tmux", "place": "demo", "owned": true},
     ]);
     serde_json::from_value(places).unwrap()
 }

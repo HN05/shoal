@@ -1,0 +1,15 @@
+[
+  {
+    "env": {
+      "ZMX_SESSION": "demo"
+    },
+    "instance": "16435:1795721037",
+    "kept_at": "abc123",
+    "watcher_birth": "1795721037",
+    "watcher_pid": 4242
+  },
+  {
+    "watcher_birth": "1795721038",
+    "watcher_pid": 4243
+  }
+]

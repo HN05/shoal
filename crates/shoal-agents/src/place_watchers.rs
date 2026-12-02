@@ -5,7 +5,9 @@ use shoal_daemon_base::slow_record;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     processes::Identity,
@@ -13,6 +15,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 use shoal_store::Write;
+use shoal_store::records::Json;
 
 use crate::{Agents, daemon::Daemon, log, paths::Paths, process::identity};
 
@@ -148,54 +151,26 @@ fn start(paths: &Paths, workspace: &SpaceId, watch: &PlaceWatch) -> Result<Ident
 fn record(db: &Write<'_>, workspace: &SpaceId, watch: &PlaceWatch) -> Result<()> {
     let place = Place::of(watch);
     db.execute(
-        "DELETE FROM place_watchers WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4",
-        params![workspace, place.host, place.server, place.place],
-    )?;
-    db.execute(
-        "INSERT INTO place_watchers
-         (space_id,host,server,place,instance,kept_at,watcher_pid,watcher_birth)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        "INSERT INTO place_watchers(space_id,host,server,place,record) VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(space_id,host,server,place) DO UPDATE SET record=excluded.record",
         params![
             workspace,
             place.host,
             place.server,
             place.place,
-            watch.instance,
-            watch.kept_at,
-            watch.watcher.pid,
-            watch.watcher.birth
+            StoredWatch::of(watch)
         ],
     )?;
-    let mut insert = db.prepare(
-        "INSERT INTO place_watcher_env(space_id,host,server,place,name,value)
-         VALUES (?1,?2,?3,?4,?5,?6)",
-    )?;
-    for (name, value) in &watch.env {
-        insert.execute(params![
-            workspace,
-            place.host,
-            place.server,
-            place.place,
-            name,
-            value
-        ])?;
-    }
     Ok(())
 }
 
 fn forget(db: &Write<'_>, workspace: &SpaceId, place: &Place, watcher: &Identity) -> Result<()> {
-    db.execute(
-        "DELETE FROM place_watchers WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4
-         AND watcher_pid=?5 AND watcher_birth=?6",
-        params![
-            workspace,
-            place.host,
-            place.server,
-            place.place,
-            watcher.pid,
-            watcher.birth
-        ],
-    )?;
+    if recorded_watcher(db, workspace, place)?.is_some_and(|recorded| same(&recorded, watcher)) {
+        db.execute(
+            "DELETE FROM place_watchers WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4",
+            params![workspace, place.host, place.server, place.place],
+        )?;
+    }
     Ok(())
 }
 
@@ -208,22 +183,113 @@ fn replace_watcher(
     started: &Identity,
 ) -> Result<()> {
     let place = Place::of(watch);
+    if !recorded_watcher(db, workspace, &place)?.is_some_and(|recorded| same(&recorded, &watch.watcher)) {
+        return Ok(());
+    }
+    let replaced = PlaceWatch {
+        watcher: started.clone(),
+        ..watch.clone()
+    };
     db.execute(
-        "UPDATE place_watchers SET watcher_pid=?1, watcher_birth=?2
-         WHERE space_id=?3 AND host=?4 AND server=?5 AND place=?6
-         AND watcher_pid=?7 AND watcher_birth=?8",
+        "UPDATE place_watchers SET record=?5
+         WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4",
         params![
-            started.pid,
-            started.birth,
             workspace,
             place.host,
             place.server,
             place.place,
-            watch.watcher.pid,
-            watch.watcher.birth
+            StoredWatch::of(&replaced)
         ],
     )?;
     Ok(())
+}
+
+/// Whether the recorded watcher is `watcher`, by the process ID and birth
+/// its record keeps.
+fn same(recorded: &Identity, watcher: &Identity) -> bool {
+    recorded.pid == watcher.pid && recorded.birth == watcher.birth
+}
+
+/// The watcher recorded for `place` of `workspace`.
+fn recorded_watcher(db: &Connection, workspace: &SpaceId, place: &Place) -> Result<Option<Identity>> {
+    let record = db
+        .query_row(
+            "SELECT record FROM place_watchers
+             WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4",
+            params![workspace, place.host, place.server, place.place],
+            |row| row.get::<_, Json<WatchRecord>>(0),
+        )
+        .optional()?;
+    Ok(record.map(|record| record.into_inner().watcher()))
+}
+
+shoal_store::stored_record! {
+    /// What a place's watcher runs with, and its process.
+    pub WatchRecord(StoredWatch) in place_watchers.record;
+    schema = crate::SCHEMA;
+    samples = vec![
+        StoredWatch {
+            instance: Some("16435:1795721037".into()),
+            kept_at: Some("abc123".into()),
+            env: [("ZMX_SESSION".to_owned(), "demo".to_owned())].into(),
+            watcher_pid: 4242,
+            watcher_birth: "1795721037".into(),
+        },
+        StoredWatch {
+            instance: None,
+            kept_at: None,
+            env: BTreeMap::new(),
+            watcher_pid: 4243,
+            watcher_birth: "1795721038".into(),
+        },
+    ];
+}
+
+/// What a watcher's row keeps of its [`PlaceWatch`] beside the place.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredWatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kept_at: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    env: BTreeMap<String, String>,
+    watcher_pid: u32,
+    watcher_birth: String,
+}
+
+impl StoredWatch {
+    fn of(watch: &PlaceWatch) -> Json<WatchRecord> {
+        Json::new(Self {
+            instance: watch.instance.clone(),
+            kept_at: watch.kept_at.clone(),
+            env: watch.env.clone(),
+            watcher_pid: watch.watcher.pid,
+            watcher_birth: watch.watcher.birth.clone(),
+        })
+    }
+
+    fn watcher(&self) -> Identity {
+        Identity {
+            pid: self.watcher_pid,
+            birth: self.watcher_birth.clone(),
+            unique: None,
+        }
+    }
+
+    /// The watch of `place` this keeps.
+    fn watch(self, place: Place) -> PlaceWatch {
+        let watcher = self.watcher();
+        PlaceWatch {
+            host: place.host,
+            server: place.server,
+            place: place.place,
+            instance: self.instance,
+            kept_at: self.kept_at,
+            env: self.env,
+            watcher,
+        }
+    }
 }
 
 /// A watched place as its record's key names it: servers number places
@@ -246,45 +312,17 @@ impl Place {
 
 /// Each recorded watch, with the workspace it closes a place with.
 fn watches(db: &Connection) -> Result<Vec<(SpaceId, PlaceWatch)>> {
-    let mut statement = db.prepare(
-        "SELECT space_id,host,server,place,instance,kept_at,watcher_pid,watcher_birth
-         FROM place_watchers ORDER BY rowid",
-    )?;
+    let mut statement =
+        db.prepare("SELECT space_id,host,server,place,record FROM place_watchers ORDER BY rowid")?;
     let rows = statement.query_map([], |row| {
-        let watch = PlaceWatch {
+        let place = Place {
             host: row.get("host")?,
             server: row.get("server")?,
             place: row.get("place")?,
-            instance: row.get("instance")?,
-            kept_at: row.get("kept_at")?,
-            env: BTreeMap::new(),
-            watcher: Identity {
-                pid: row.get("watcher_pid")?,
-                birth: row.get("watcher_birth")?,
-                unique: None,
-            },
         };
-        Ok((row.get::<_, SpaceId>("space_id")?, watch))
+        let record: Json<WatchRecord> = row.get("record")?;
+        Ok((row.get::<_, SpaceId>("space_id")?, record.into_inner().watch(place)))
     })?;
-    let mut watches = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    for (workspace, watch) in &mut watches {
-        watch.env = environment(db, workspace, &Place::of(watch))?;
-    }
-    Ok(watches)
-}
-
-/// The host variables the watcher of `place` recorded.
-fn environment(
-    db: &Connection,
-    workspace: &SpaceId,
-    place: &Place,
-) -> Result<BTreeMap<String, String>> {
-    let mut statement = db.prepare(
-        "SELECT name,value FROM place_watcher_env
-         WHERE space_id=?1 AND host=?2 AND server=?3 AND place=?4",
-    )?;
-    let key = params![workspace, place.host, place.server, place.place];
-    let rows = statement.query_map(key, |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

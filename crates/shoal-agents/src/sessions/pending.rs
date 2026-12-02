@@ -133,11 +133,9 @@ pub fn record_demo(
         return Ok(None);
     }
     tx.execute(
-        "INSERT OR IGNORE INTO session_cleanup(id,host,name,owner,origin) VALUES (?1,?2,?3,?4,?5)",
+        "INSERT OR IGNORE INTO session_cleanup(id,owner,origin) VALUES (?1,?2,?3)",
         params![
             launch.id,
-            launch.origin.host,
-            launch.origin.id(),
             Json::<OwnerRecord>::new(StoredOwner::of(&Owner::Demo(launch.id.clone()))),
             Json::<PlaceRecord>::new(StoredPlace::of(&launch.origin))
         ],
@@ -147,31 +145,16 @@ pub fn record_demo(
 
 pub fn list(db: &Connection, id: Option<&str>) -> Result<Vec<Close>> {
     let mut statement = db.prepare(
-        "SELECT id,host,name,owner,origin FROM session_cleanup WHERE ?1 IS NULL OR id=?1 ORDER BY id",
+        "SELECT id,owner,origin FROM session_cleanup WHERE ?1 IS NULL OR id=?1 ORDER BY id",
     )?;
     let rows = statement.query_map([id], |row| {
-        Ok((
-            row.get(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, String>(2)?,
-            row.get::<_, Json<OwnerRecord>>(3)?,
-            row.get::<_, Option<Json<PlaceRecord>>>(4)?,
-        ))
-    })?;
-    rows.map(|row| {
-        let (id, host, name, owner, origin) = row?;
-        // Closes queued before origins name only their host and session.
-        let place = match origin {
-            Some(origin) => origin.into_inner().origin(),
-            None => Origin::created(host.parse()?, name),
-        };
         Ok(Close {
-            id,
-            place,
-            owner: owner.into_inner().owner(),
+            id: row.get(0)?,
+            owner: row.get::<_, Json<OwnerRecord>>(1)?.into_inner().owner(),
+            place: row.get::<_, Json<PlaceRecord>>(2)?.into_inner().origin(),
         })
-    })
-    .collect()
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn forget(db: &Write<'_>, id: &str) -> Result<()> {
