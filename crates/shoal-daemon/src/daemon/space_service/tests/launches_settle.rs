@@ -826,3 +826,42 @@ async fn a_checkpoint_alone_outside_a_workspace_picks_the_copy() {
     };
     assert_eq!(purpose, SpacePurpose::Copy);
 }
+
+/// A scoped caller's bare `--in` from a worktree its scope does not reach
+/// passes authorization unresolved, and settling takes the caller's own
+/// workspace.
+#[tokio::test]
+async fn a_scoped_bare_in_from_another_worktree_takes_the_callers_own() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let create = |name: &str| {
+        manager.create_workspace(&repo.id, name.into(), Some("main".into()), None, None)
+    };
+    let own = create("own").await.unwrap();
+    let other = create("other").await.unwrap();
+    let token = (manager.spaces)
+        .issue_scope(&SpaceSelector::id(&own.id))
+        .await
+        .unwrap();
+    let launch = Launch {
+        in_workspace: Some(SpaceChoice::Current),
+        mode: Some(ModeName::CHAT),
+        directory: Some(other.path.clone()),
+        ..Launch::default()
+    };
+    let mut method = crate::protocol::LaunchMethod::Settle {
+        launch: Box::new(launch),
+        dialogue: Dialogue::default(),
+    };
+    let caller = crate::daemon::scope::authorize(&manager, Some(&token), &mut method)
+        .await
+        .unwrap();
+    let crate::protocol::LaunchMethod::Settle { launch, dialogue } = method else {
+        unreachable!("the method stays a settle round");
+    };
+    let settled = (manager.spaces)
+        .settle_launch(&*manager, *launch, &dialogue, &caller)
+        .await
+        .unwrap();
+    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
+}

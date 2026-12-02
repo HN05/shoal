@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_protocol::launches::{Launch, LaunchSource, SpaceChoice};
+use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
@@ -126,9 +126,9 @@ impl Spaces {
             .await;
     }
 
-    /// The space it goes below, here or on another joined machine, and the
-    /// workspace it starts in: the one the start was made in where it names
-    /// none and there is one.
+    /// The space it goes below, here or on another joined machine, by ID.
+    /// A bare `--in` stays bare for settling, which resolves it within the
+    /// caller's scope.
     pub async fn select_launch_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -136,11 +136,6 @@ impl Spaces {
     ) -> Result<()> {
         if let Some(parent) = self.parent_space_id(daemon, launch.parent.as_ref()).await? {
             launch.parent = Some(SpaceSelector::Id(parent));
-        }
-        if let Some(SpaceChoice::Current) = launch.in_workspace
-            && let Some(workspace) = self.launch_directory_workspace(launch).await?
-        {
-            launch.in_workspace = Some(SpaceChoice::Space(SpaceSelector::Id(workspace)));
         }
         Ok(())
     }
