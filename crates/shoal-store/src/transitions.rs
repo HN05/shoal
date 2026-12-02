@@ -117,6 +117,9 @@ fn kind_filter<L: LifecycleColumn>(at: usize) -> (Option<&'static str>, String) 
 /// one declaration per kind, each after its key as
 /// `where kind = Kind::Value`, whose `as_str` names the kind.
 ///
+/// A column of a table outside core names the table's schema, as
+/// `schema = path;` after its moves.
+///
 /// Its test checks that the schema has the column and the key. Its crate's
 /// tests take the store's `test-support` feature.
 #[macro_export]
@@ -127,6 +130,7 @@ macro_rules! lifecycle {
         $(where $kind_column:ident = $kind:path)? {
             $($from:ident => $($to:ident),+);+ $(;)?
         }
+        $(schema = $schema:path;)?
     ) => {
         $(#[$meta])*
         $vis enum $name {}
@@ -172,7 +176,8 @@ macro_rules! lifecycle {
         #[test]
         #[expect(non_snake_case, reason = "named as the lifecycle, which is a type: a test is a value")]
         fn $name() -> $crate::__private::anyhow::Result<()> {
-            $crate::test_support::lifecycles::declared::<$name>()
+            let schema = $crate::__schema_or_core!($($schema)?);
+            $crate::test_support::lifecycles::declared::<$name>(schema)
         }
     };
 }

@@ -85,17 +85,17 @@ macro_rules! stored_record {
         #[expect(non_snake_case, reason = "named as the record, which is a type: a test is a value")]
         fn $name() -> $crate::__private::anyhow::Result<()> {
             let samples: Vec<$value> = $samples;
-            let schema = $crate::__record_schema!($($schema)?);
+            let schema = $crate::__schema_or_core!($($schema)?);
             $crate::test_support::records::pin::<$name>(schema, &samples)
         }
     };
 }
 
-/// The schema a [`stored_record!`](crate::stored_record) names, core when it
-/// names none.
+/// The schema a [`stored_record!`](crate::stored_record) or a
+/// [`lifecycle!`](crate::lifecycle) names, core when it names none.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __record_schema {
+macro_rules! __schema_or_core {
     () => {
         &$crate::CORE
     };

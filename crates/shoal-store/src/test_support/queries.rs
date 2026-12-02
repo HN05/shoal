@@ -3,10 +3,17 @@
 use anyhow::Result;
 use rusqlite::{Connection, StatementStatus};
 
-/// A database with the current schema whose ten owners each hold two
+use crate::Schema;
+
+/// A database with the current core schema whose ten owners each hold two
 /// ports, resource leases and executions.
 pub fn populated_database() -> Result<Connection> {
-    let db = super::migrated()?;
+    populated_database_with(&[])
+}
+
+/// [`populated_database`] with core and `schemas`.
+pub fn populated_database_with(schemas: &[&'static Schema]) -> Result<Connection> {
+    let db = super::migrated_with(schemas)?;
     db.execute_batch(
         "PRAGMA foreign_keys=ON;
         INSERT INTO resource_pools VALUES ('global','pool','{}');",

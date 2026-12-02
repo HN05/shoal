@@ -6,12 +6,13 @@ use rusqlite::{Connection, ToSql, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::WorkspaceState;
 
-use crate::Write;
 use crate::transitions::LifecycleColumn;
+use crate::{Schema, Write};
 
-/// Check that the schema has `L`'s table with its column and key.
-pub fn declared<L: LifecycleColumn>() -> Result<()> {
-    let db = super::migrated()?;
+/// Check that `schema` has `L`'s table with its column and key.
+pub fn declared<L: LifecycleColumn>(schema: &'static Schema) -> Result<()> {
+    let beside_core = super::schemas::checked(schema).split_off(1);
+    let db = super::migrated_with(&beside_core)?;
     let columns = db
         .prepare(&format!(
             "SELECT name FROM pragma_table_info('{}')",
