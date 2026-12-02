@@ -350,11 +350,31 @@ fn conversation(log: &mut Log) {
 fn progress(log: &mut Log) {
     let blocker = json!({"name": "#1468", "reason": "CI runner is down", "target": ISSUE});
     let blocked = |fields: Value| with(blocker.clone(), fields);
+    let mut blockers = vec![
+        blocked(json!({"kind": "pr", "lookup_failed": "not found"})),
+        blocked(json!({"kind": "ci_run"})),
+    ];
+    let dependencies = ["writing", "written", "existing"]
+        .map(|state| json!({"dependency": {"issue": ISSUE, "state": state}}));
+    let refusals = [
+        json!("forge"),
+        json!("other_forge"),
+        json!({"kind": "issue"}),
+        json!({"kind": "pr"}),
+        json!({"kind": "ci"}),
+        json!("disabled"),
+        json!("plan"),
+        json!("cross_repository"),
+    ]
+    .map(|refusal| json!({"refused": refusal}));
+    let shoal_only = (["setting", "unassigned"].map(Value::from).into_iter())
+        .chain(refusals)
+        .map(|reason| json!({"shoal_only": {"reason": reason}}));
+    for recorded in dependencies.into_iter().chain(shoal_only) {
+        blockers.push(blocked(json!({"kind": "issue", "recorded": recorded})));
+    }
     log.event(json!({"kind": "progress_changed", "progress": {
-        "blockers": [
-            blocked(json!({"kind": "pr", "lookup_failed": "not found"})),
-            blocked(json!({"kind": "ci_run"})),
-        ],
+        "blockers": blockers,
         "current": 1,
         "status": "Fixing the query",
         "steps": [
@@ -383,6 +403,7 @@ fn progress(log: &mut Log) {
             "kind": "issue",
             "cleared": "closed",
             "lookup_failed": "timed out",
+            "recorded": {"dependency": {"issue": ISSUE, "state": "written"}},
         })),
     }));
     log.event(json!({"kind": "child_created", "child": child_workspace()}));

@@ -110,6 +110,7 @@ fn the_cleared_message_names_what_cleared_and_what_still_blocks() {
         name: target.into(),
         reason: "Needs it".into(),
         lookup_failed: None,
+        recorded: None,
     };
     let cleared = Cleared {
         space: "space".into(),

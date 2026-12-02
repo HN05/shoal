@@ -10,7 +10,7 @@ use shoal_store::Write;
 use super::Plan;
 use super::blockers::{StepRef, Stored};
 use crate::{state::BlockerKind, time::UnixTime};
-use shoal_protocol::progress::RecordedBlocker;
+use shoal_protocol::progress::{RecordedBlocker, Recording};
 use shoal_store::records::Json;
 
 shoal_store::stored_record! {
@@ -36,6 +36,8 @@ pub(super) struct Blocker {
     reason: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lookup_failed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recorded: Option<Recording>,
 }
 
 impl From<&RecordedBlocker> for Blocker {
@@ -46,6 +48,7 @@ impl From<&RecordedBlocker> for Blocker {
             name,
             reason,
             lookup_failed,
+            recorded,
         } = blocker.clone();
         Self {
             kind,
@@ -53,6 +56,7 @@ impl From<&RecordedBlocker> for Blocker {
             name,
             reason,
             lookup_failed,
+            recorded,
         }
     }
 }
@@ -65,6 +69,7 @@ impl From<Blocker> for RecordedBlocker {
             name,
             reason,
             lookup_failed,
+            recorded,
         } = blocker;
         Self {
             kind,
@@ -72,6 +77,7 @@ impl From<Blocker> for RecordedBlocker {
             name,
             reason,
             lookup_failed,
+            recorded,
         }
     }
 }

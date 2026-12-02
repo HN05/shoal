@@ -173,6 +173,15 @@ fn space_events() -> Vec<Value> {
             json!({"kind": "blocker_removed", "blocker": {"kind": "pr", "name": "#12",
             "reason": "waits", "target": "https://forge.example/team/repo/pulls/12"}}),
         ),
+        workspace(
+            json!({"kind": "blocker_removed", "blocker": {"kind": "issue", "name": "#9",
+            "reason": "waits", "target": "https://forge.example/team/repo/issues/9",
+            "recorded": {"dependency": {"issue": "https://forge.example/team/repo/issues/3",
+                "state": "written"}}}}),
+        ),
+        workspace(json!({"kind": "progress_changed", "progress": {
+            "status": null, "current": null, "updated_at": 1795912802, "steps": [],
+            "blockers": recorded_blockers()}})),
     ];
     let bare = [
         "ready",
@@ -384,4 +393,32 @@ fn shoal_events() -> Vec<Value> {
         json!({"kind": "config_reloaded", "error": "invalid"}),
         json!({"kind": "cleanup_ran", "removed": ["fix", "talk"]}),
     ]
+}
+
+/// A blocker for each place an issue or PR blocker is recorded.
+fn recorded_blockers() -> Value {
+    let issue = "https://forge.example/team/repo/issues/3";
+    let dependencies = ["writing", "written", "existing"]
+        .map(|state| json!({"dependency": {"issue": issue, "state": state}}));
+    let refusals = [
+        json!("forge"),
+        json!("other_forge"),
+        json!({"kind": "issue"}),
+        json!({"kind": "pr"}),
+        json!({"kind": "ci"}),
+        json!("disabled"),
+        json!("plan"),
+        json!("cross_repository"),
+    ]
+    .map(|refusal| json!({"refused": refusal}));
+    let shoal_only = (["setting", "unassigned"].map(Value::from).into_iter())
+        .chain(refusals)
+        .map(|reason| json!({"shoal_only": {"reason": reason}}));
+    let blockers: Vec<Value> = (dependencies.into_iter().chain(shoal_only))
+        .map(|recorded| {
+            json!({"kind": "issue", "name": "#3", "reason": "needs a fix",
+                "target": "https://forge.example/team/repo/issues/9", "recorded": recorded})
+        })
+        .collect();
+    Value::from(blockers)
 }

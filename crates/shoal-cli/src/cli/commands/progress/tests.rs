@@ -58,6 +58,7 @@ fn blocked_steps_list_their_blockers_below_them() {
         name: "https://forge.example/o/r/pulls/8".into(),
         reason: "Needs the API fix".into(),
         lookup_failed: Some("forge unreachable".into()),
+        recorded: None,
     };
     let progress = Progress {
         status: None,
@@ -78,4 +79,40 @@ fn blocked_steps_list_their_blockers_below_them() {
         ]
     );
     assert_eq!(summary(&progress), "0/1 steps, blocked");
+}
+
+#[test]
+fn an_issue_blocker_says_where_it_is_recorded() {
+    use shoal_protocol::forge::items::dependency::Unrecordable;
+    use shoal_protocol::progress::{DependencyState, Recording, ShoalOnly};
+    let issue = "https://forge.example/o/r/issues/12";
+    let blocker = |recorded| shoal_protocol::progress::RecordedBlocker {
+        kind: crate::state::BlockerKind::Issue,
+        target: issue.into(),
+        name: issue.into(),
+        reason: "Needs the API".into(),
+        lookup_failed: None,
+        recorded: Some(recorded),
+    };
+    let on = |state| Recording::Dependency {
+        issue: "https://forge.example/o/r/issues/42".parse().unwrap(),
+        state,
+    };
+    let refused = ShoalOnly::Refused(Unrecordable::OtherForge);
+    let lines = blocker_lines(&[
+        blocker(on(DependencyState::Written)),
+        blocker(on(DependencyState::Writing)),
+        blocker(Recording::ShoalOnly { reason: refused }),
+    ]);
+    let ends: Vec<_> = (lines.iter())
+        .map(|line| line.split_once("Needs the API").unwrap().1)
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            " (a dependency of #42)",
+            " (being recorded on #42)",
+            " (in Shoal only: the blocker is on another forge)",
+        ]
+    );
 }

@@ -12,6 +12,25 @@
       ],
       "type": "string"
     },
+    "DependencyState": {
+      "enum": [
+        "writing",
+        "written",
+        "existing"
+      ],
+      "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "LinkKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "ci"
+      ],
+      "type": "string"
+    },
     "Progress": {
       "properties": {
         "blockers": {
@@ -69,6 +88,16 @@
         "reason": {
           "type": "string"
         },
+        "recorded": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Recording"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "target": {
           "type": "string"
         }
@@ -80,6 +109,78 @@
         "reason"
       ],
       "type": "object"
+    },
+    "Recording": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "dependency": {
+              "properties": {
+                "issue": {
+                  "$ref": "#/$defs/ItemRef"
+                },
+                "state": {
+                  "$ref": "#/$defs/DependencyState"
+                }
+              },
+              "required": [
+                "issue",
+                "state"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "dependency"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "shoal_only": {
+              "properties": {
+                "reason": {
+                  "$ref": "#/$defs/ShoalOnly"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "shoal_only"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ShoalOnly": {
+      "oneOf": [
+        {
+          "const": "setting",
+          "type": "string"
+        },
+        {
+          "const": "unassigned",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "refused": {
+              "$ref": "#/$defs/Unrecordable"
+            }
+          },
+          "required": [
+            "refused"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Step": {
       "properties": {
@@ -105,6 +206,42 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "Unrecordable": {
+      "oneOf": [
+        {
+          "const": "forge",
+          "type": "string"
+        },
+        {
+          "const": "other_forge",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/LinkKind"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "disabled",
+          "type": "string"
+        },
+        {
+          "const": "plan",
+          "type": "string"
+        },
+        {
+          "const": "cross_repository",
+          "type": "string"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

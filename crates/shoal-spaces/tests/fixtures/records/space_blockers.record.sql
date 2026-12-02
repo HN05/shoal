@@ -10,3 +10,18 @@ INSERT INTO space_blockers(space_id,position,kind,target,name,reason,lookup_fail
         ('space-0',4,'ci_run','t','n','r',NULL,NULL,NULL),
         ('space-0',5,'setup','t','n','r',NULL,NULL,NULL),
         ('space-0',6,'placement','t','n','r',NULL,NULL,NULL);
+-- At spaces migration 2
+INSERT INTO space_blockers(space_id,position,step_key,step_name,record)
+    VALUES ('space-0',10,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"dependency":{"issue":"https://example.com/o/r/issues/42","state":"writing"}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',11,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"dependency":{"issue":"https://example.com/o/r/issues/42","state":"written"}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',12,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"dependency":{"issue":"https://example.com/o/r/issues/42","state":"existing"}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',13,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":"setting"}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',14,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":"unassigned"}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',15,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":"forge"}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',16,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":"other_forge"}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',17,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":{"kind":"issue"}}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',18,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":{"kind":"pr"}}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',19,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":{"kind":"ci"}}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',20,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":"disabled"}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',21,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":"plan"}}},"target":"https://example.com/o/r/issues/1"}'),
+        ('space-0',22,NULL,NULL,'{"kind":"issue","name":"https://example.com/o/r/issues/1","reason":"waits","recorded":{"shoal_only":{"reason":{"refused":"cross_repository"}}},"target":"https://example.com/o/r/issues/1"}');

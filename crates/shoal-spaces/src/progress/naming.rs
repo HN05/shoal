@@ -76,6 +76,7 @@ impl Spaces {
             name,
             reason,
             lookup_failed: None,
+            recorded: None,
         })
     }
 

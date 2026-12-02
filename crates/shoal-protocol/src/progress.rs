@@ -7,6 +7,7 @@ use shoal_states::states;
 
 use crate::{
     forge::items::{
+        dependency::Unrecordable,
         link::LinkKind,
         reference::{ItemInput, ItemRef},
     },
@@ -86,6 +87,71 @@ pub struct RecordedBlocker {
     /// Why the last lookup of it failed, which keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lookup_failed: Option<String>,
+    /// Where an issue or PR blocker is recorded; none for another kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<Recording>,
+}
+
+/// Where an issue or PR blocker is recorded besides Shoal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Recording {
+    /// A "blocked by" dependency of the space's assigned issue `issue`.
+    Dependency {
+        issue: ItemRef,
+        state: DependencyState,
+    },
+    /// In Shoal only, for `reason`.
+    ShoalOnly { reason: ShoalOnly },
+}
+
+states!(
+    /// Where Shoal's part in a blocker's dependency stands.
+    DependencyState {
+        /// Shoal is yet to write it, and tries again until the forge answers.
+        Writing => "writing",
+        /// Shoal wrote it, so removing the blocker in Shoal removes it.
+        Written => "written",
+        /// It existed already, so Shoal leaves it on the forge.
+        Existing => "existing",
+    }
+);
+
+/// Why an issue or PR blocker stays in Shoal only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ShoalOnly {
+    /// `[issue] record_blockers` is off.
+    Setting,
+    /// The space has no assigned issue.
+    Unassigned,
+    /// The forge cannot record it.
+    Refused(Unrecordable),
+}
+
+impl std::fmt::Display for Recording {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Dependency {
+                issue,
+                state: DependencyState::Writing,
+            } => write!(f, "being recorded on #{}", issue.number().get()),
+            Self::Dependency { issue, .. } => {
+                write!(f, "a dependency of #{}", issue.number().get())
+            }
+            Self::ShoalOnly { reason } => write!(f, "in Shoal only: {reason}"),
+        }
+    }
+}
+
+impl std::fmt::Display for ShoalOnly {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Setting => f.write_str("[issue] record_blockers is off"),
+            Self::Unassigned => f.write_str("the space has no assigned issue"),
+            Self::Refused(why) => why.fmt(f),
+        }
+    }
 }
 
 impl RecordedBlocker {

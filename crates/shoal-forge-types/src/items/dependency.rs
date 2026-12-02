@@ -2,6 +2,9 @@
 //! a forge cannot record one.
 use std::fmt;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::items::{link::LinkKind, reference::ItemRef};
 
 /// An item the forge records as blocking an issue.
@@ -25,7 +28,8 @@ pub enum Recorded {
 }
 
 /// Why the forge cannot record that an item blocks an issue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Unrecordable {
     /// The forge records no dependencies between items.
     Forge,

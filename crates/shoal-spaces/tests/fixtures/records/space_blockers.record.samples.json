@@ -41,5 +41,173 @@
     "name": "n",
     "reason": "r",
     "target": "t"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "dependency": {
+        "issue": "https://example.com/o/r/issues/42",
+        "state": "writing"
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "dependency": {
+        "issue": "https://example.com/o/r/issues/42",
+        "state": "written"
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "dependency": {
+        "issue": "https://example.com/o/r/issues/42",
+        "state": "existing"
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": "setting"
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": "unassigned"
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": "forge"
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": "other_forge"
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": {
+            "kind": "issue"
+          }
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": {
+            "kind": "pr"
+          }
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": {
+            "kind": "ci"
+          }
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": "disabled"
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": "plan"
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": {
+          "refused": "cross_repository"
+        }
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
   }
 ]

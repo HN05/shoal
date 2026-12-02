@@ -28,6 +28,7 @@ fn issue(number: u64) -> RecordedBlocker {
         name: url,
         reason: "Needs the fix".into(),
         lookup_failed: None,
+        recorded: None,
     }
 }
 

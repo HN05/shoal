@@ -112,6 +112,7 @@ fn a_blocked_workspace_ranks_below_needs_input_and_above_stopped_work() {
             name: "https://forge.example/o/r/issues/1".into(),
             reason: "Needs it".into(),
             lookup_failed: None,
+            recorded: None,
         }],
         updated_at: crate::time::UnixTime::EPOCH,
     });

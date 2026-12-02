@@ -244,6 +244,174 @@
           "name": "Plan",
           "reason": "reason 5",
           "target": "target 5"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "dependency": {
+              "issue": "https://forge.example/team/app/issues/42",
+              "state": "writing"
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "dependency": {
+              "issue": "https://forge.example/team/app/issues/42",
+              "state": "written"
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "dependency": {
+              "issue": "https://forge.example/team/app/issues/42",
+              "state": "existing"
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": "setting"
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": "unassigned"
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": "forge"
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": "other_forge"
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": {
+                  "kind": "issue"
+                }
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": {
+                  "kind": "pr"
+                }
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": {
+                  "kind": "ci"
+                }
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": "disabled"
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": "plan"
+              }
+            }
+          },
+          "target": "target 1"
+        },
+        {
+          "kind": "issue",
+          "name": "laptop",
+          "reason": "reason 1",
+          "recorded": {
+            "shoal_only": {
+              "reason": {
+                "refused": "cross_repository"
+              }
+            }
+          },
+          "target": "target 1"
         }
       ],
       "current": 3,

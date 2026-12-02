@@ -24,11 +24,7 @@ pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_coordination::
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`, from version 2.
-const MIGRATIONS: &[Migration] = &[(
-    2,
-    include_str!("migrations/0002_blocker_records.sql"),
-    None,
-)];
+const MIGRATIONS: &[Migration] = &[(2, include_str!("migrations/0002_blocker_records.sql"), None)];
 
 #[cfg(test)]
 mod tests;
