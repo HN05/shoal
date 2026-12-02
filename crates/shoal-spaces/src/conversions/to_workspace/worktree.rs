@@ -7,6 +7,8 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::git::existing_branch::BranchExt;
+use crate::state::WorkspaceState;
+use crate::workspace::lifecycle::{self, Hold};
 use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
 use crate::{
     conversions::{Conversion, Converting, Pending, decide::Event},
@@ -17,6 +19,7 @@ use crate::{
     model::{Repository, Workspace},
     protocol::CreationOptions,
 };
+use shoal_store::lifecycle::Reservation;
 
 impl Spaces {
     /// Uses the local or remote branch of that name, or else a new one from
@@ -172,10 +175,11 @@ impl Spaces {
     }
 
     /// Takes down what the workspace made, then gives the chat its row
-    /// back, which ends `conversion`. When a step fails, the workspace
-    /// stays with what it still owns, and the conversion stays undoing.
-    /// Call with the hand-overs held and the conversion's undo step
-    /// claimed.
+    /// back, which ends `conversion`. The workspace stays held as being
+    /// removed throughout, so no setup or command starts there. When a step
+    /// fails, the workspace returns to its state with what it still owns,
+    /// and the conversion stays undoing. Call with the hand-overs held and
+    /// the conversion's undo step claimed.
     pub(in crate::conversions) async fn give_chat_back(
         &self,
         daemon: &dyn Daemon,
@@ -185,10 +189,16 @@ impl Spaces {
         let Pending::Workspace(to) = &conversion.pending else {
             return Ok(());
         };
-        self.ensure_only_chat_agent_runs(chat, &to.execution)
-            .await?;
-        if let Ok(workspace) = self.workspace_by_id(chat).await {
-            self.take_down_converted(daemon, &workspace).await?;
+        let held = self.hold_given_back(chat, &to.execution).await?;
+        if let Some(reservation) = held {
+            let workspace = self.workspace_by_id(chat).await?;
+            if let Err(error) = self.take_down_converted(daemon, &workspace).await {
+                self.release_lifecycle(reservation, None).await?;
+                return Err(error);
+            }
+            // Giving the chat back deletes the workspace, and its hold
+            // with it.
+            drop(reservation);
         }
         let (id, records, row) = (chat.clone(), self.records.clone(), to.chat.clone());
         self.store
@@ -198,21 +208,38 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses while the space records an execution besides the chat's
-    /// agent, which runs as `agent`, such as a setup whose processes a
-    /// cancel did not prove stopped: giving the chat back forgets those
-    /// records.
-    async fn ensure_only_chat_agent_runs(&self, id: &SpaceId, agent: &ExecutionId) -> Result<()> {
-        let others: Vec<String> = (self.workspace_executions(id).await?.into_iter())
-            .filter(|execution| execution.id != *agent)
-            .map(|execution| execution.id.to_string())
-            .collect();
-        anyhow::ensure!(
-            others.is_empty(),
-            "executions of the workspace still run: {}; the chat is given back once they end",
-            others.join(", ")
-        );
-        Ok(())
+    /// Holds the workspace of the space `id` as being removed, refusing
+    /// while it records an execution besides the chat's agent, which runs
+    /// as `agent`, such as a setup whose processes a cancel did not prove
+    /// stopped: giving the chat back forgets those records. None once the
+    /// workspace went.
+    async fn hold_given_back(
+        &self,
+        id: &SpaceId,
+        agent: &ExecutionId,
+    ) -> Result<Option<Reservation>> {
+        let (id, agent) = (id.clone(), agent.clone());
+        self.store
+            .write(move |tx| {
+                let others: Vec<String> = (crate::store::executions(tx, &id)?.into_iter())
+                    .filter(|execution| execution.id != agent)
+                    .map(|execution| execution.id.to_string())
+                    .collect();
+                anyhow::ensure!(
+                    others.is_empty(),
+                    "executions of the workspace still run: {}; the chat is given back once they end",
+                    others.join(", ")
+                );
+                let setting_up = [WorkspaceState::Preparing, WorkspaceState::Failed];
+                match lifecycle::hold(tx, &id, &setting_up, WorkspaceState::Removing)? {
+                    Hold::Held(reservation) => Ok(Some(reservation)),
+                    Hold::Gone => Ok(None),
+                    Hold::Stale(state) => {
+                        bail!("the workspace is {state}; its chat is given back once it ends that")
+                    }
+                }
+            })
+            .await
     }
 
     /// Releases its resource permits through their hooks, its containers
