@@ -74,6 +74,37 @@ impl ExecutionRecords for Commandless {
     }
 }
 
+/// [`Commandless`] executions whose commands cannot be forgotten, as when
+/// the store refuses that write.
+pub(crate) struct Unforgettable(pub(crate) Recorded);
+
+impl ExecutionRecords for Unforgettable {
+    fn other_executions(
+        &self,
+        db: &Connection,
+        space: Option<&SpaceId>,
+        own: Option<&ExecutionId>,
+    ) -> Result<Vec<(SpaceId, ExecutionId)>> {
+        ExecutionRecords::other_executions(&self.0, db, space, own)
+    }
+
+    fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+        ExecutionRecords::running_agents(&self.0, db, id)
+    }
+
+    fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
+        ExecutionRecords::forget_executions(&self.0, tx, id)
+    }
+
+    fn forget_command_executions(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
+        anyhow::bail!("the command executions were not forgotten")
+    }
+
+    fn interrupt_executions(&self, tx: &Write<'_>) -> Result<()> {
+        ExecutionRecords::interrupt_executions(&Absent, tx)
+    }
+}
+
 /// The executions of the agents a test runs, none of which ran when a
 /// daemon stopped.
 pub(crate) struct Uninterrupted(pub(crate) Recorded);

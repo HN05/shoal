@@ -237,25 +237,34 @@ impl Spaces {
         let Pending::Workspace(to) = &conversion.pending else {
             return Ok(());
         };
-        match self.hold_given_back(chat, &to.execution).await? {
+        let reservation = match self.hold_given_back(chat, &to.execution).await? {
             GivingBack::Held(reservation) => {
                 let workspace = self.workspace_by_id(chat).await?;
                 if let Err(error) = self.remove_converted_worktree(daemon, &workspace).await {
                     self.release_lifecycle(reservation, None).await?;
                     return Err(error);
                 }
-                // Giving the chat back deletes the workspace, and its hold
-                // with it.
-                drop(reservation);
+                Some(reservation)
             }
-            GivingBack::WorkspaceGone => {}
+            GivingBack::WorkspaceGone => None,
             // The retry owns the workspace now.
             GivingBack::TakenOver => return Ok(()),
-        }
+        };
         let (id, records, row) = (chat.clone(), self.records.clone(), to.chat.clone());
-        self.store
+        let restored = self
+            .store
             .write(move |tx| crate::conversions::record::restore_chat(tx, &*records, &id, &row))
-            .await?;
+            .await;
+        match (restored, reservation) {
+            // Giving the chat back deleted the workspace, and its hold with
+            // it.
+            (Ok(()), reservation) => drop(reservation),
+            (Err(error), Some(reservation)) => {
+                self.release_lifecycle(reservation, None).await?;
+                return Err(error);
+            }
+            (Err(error), None) => return Err(error),
+        }
         self.signals.agent_changed();
         Ok(())
     }

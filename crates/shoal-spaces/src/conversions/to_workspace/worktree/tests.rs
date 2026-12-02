@@ -557,3 +557,28 @@ async fn an_undo_a_retried_setup_took_over_from_meanwhile_removes_nothing() {
         workspace.path.display()
     );
 }
+
+#[tokio::test]
+async fn a_chat_not_given_back_leaves_its_workspace_out_of_removal() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.execution_records = Box::new(crate::stand_in::execution_records::Unforgettable(
+            daemon.recorded.clone(),
+        ));
+        daemon.leases = Box::new(crate::stand_in::leases::Unheld);
+    })
+    .await;
+    let id = failed_conversion(&manager).await;
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
+    assert_eq!(step(&manager, &id).await, creating);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert_eq!(workspace.state, WorkspaceState::Failed);
+}
