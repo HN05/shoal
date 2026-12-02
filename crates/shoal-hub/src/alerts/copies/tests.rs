@@ -112,3 +112,18 @@ fn a_mark_of_an_alert_whose_number_another_took_since_changes_nothing() {
     tx.commit().unwrap();
     assert_eq!(pending(&db, &desk).unwrap(), AlertMarks::default());
 }
+
+#[test]
+fn a_whole_report_is_gone_of_the_kept_alerts_it_lacks_and_changes_of_those_they_remove() {
+    let whole = UsersAlerts::Whole(vec![alert(1, "one"), alert(3, "three")]);
+    let (alerts, gone) = reconciled(whole, vec![1, 2, 3]);
+    let ids: Vec<_> = alerts.iter().map(|alert| alert.id).collect();
+    assert_eq!((ids, gone), (vec![1, 3], vec![2]));
+    let changes = UsersAlerts::Changes {
+        changed: vec![alert(4, "four")],
+        removed: vec![5],
+    };
+    let (alerts, gone) = reconciled(changes, Vec::new());
+    let ids: Vec<_> = alerts.iter().map(|alert| alert.id).collect();
+    assert_eq!((ids, gone), (vec![4], vec![5]));
+}

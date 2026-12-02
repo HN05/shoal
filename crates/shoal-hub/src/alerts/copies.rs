@@ -76,24 +76,15 @@ pub(crate) fn record(
         id: member.clone(),
         name,
     };
-    let (alerts, gone) = match users {
-        UsersAlerts::Whole(alerts) => {
-            let reported: HashSet<i64> = alerts.iter().map(|alert| alert.id).collect();
-            let gone = (kept_numbers(tx, member)?.into_iter())
-                .filter(|id| !reported.contains(id))
-                .collect();
-            (alerts, gone)
-        }
-        UsersAlerts::Changes { changed, removed } => (changed, removed),
+    let kept = match &users {
+        UsersAlerts::Whole(_) => kept_numbers(tx, member)?,
+        UsersAlerts::Changes { .. } => Vec::new(),
     };
+    let (alerts, gone) = reconciled(users, kept);
     let mut removed = Vec::new();
     for id in gone {
         let shown = !cleared(tx, member, id)?;
-        let deleted = tx.execute(
-            "DELETE FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
-            params![member, id],
-        )?;
-        if deleted > 0 && shown {
+        if remove_copy(tx, member, id)? && shown {
             removed.push(id);
         }
     }
@@ -106,28 +97,59 @@ pub(crate) fn record(
         }
         let read_marked = marks.read && !alert.read;
         alert.read |= marks.read;
-        // A copy of a newer alert that took the number drops the marks of
-        // the one before.
-        let updated = tx.execute(
-            "INSERT INTO hub_user_alerts(member_id, id, record, alert, read_marked)
-                VALUES (?1,?2,?3,?4,?5)
-             ON CONFLICT(member_id, id) DO UPDATE
-                SET record=excluded.record, alert=excluded.alert,
-                    read_marked=excluded.read_marked, deleted=0
-                WHERE alert IS NOT excluded.alert OR read_marked IS NOT excluded.read_marked",
-            params![
-                member,
-                alert.id,
-                Json::<CopyRecord>::new(StoredCopy { seq: alert.seq }),
-                kept_messages::column(&alert)?,
-                read_marked
-            ],
-        )?;
-        if updated > 0 {
+        if write_copy(tx, member, &alert, read_marked)? {
             changed.push(alert);
         }
     }
     Ok(changes(member, changed, removed))
+}
+
+/// The alerts a report `users` brings and the numbers of those gone from
+/// it: those it removed, or for a whole report, those of `kept` it lacks.
+fn reconciled(users: UsersAlerts, kept: Vec<i64>) -> (Vec<Alert>, Vec<i64>) {
+    match users {
+        UsersAlerts::Whole(alerts) => {
+            let reported: HashSet<i64> = alerts.iter().map(|alert| alert.id).collect();
+            let gone = (kept.into_iter())
+                .filter(|id| !reported.contains(id))
+                .collect();
+            (alerts, gone)
+        }
+        UsersAlerts::Changes { changed, removed } => (changed, removed),
+    }
+}
+
+/// Remove the hub's copy of `member`'s alert `id`, returning whether it had
+/// one.
+fn remove_copy(tx: &Write<'_>, member: &MemberId, id: i64) -> Result<bool> {
+    let deleted = tx.execute(
+        "DELETE FROM hub_user_alerts WHERE member_id=?1 AND id=?2",
+        params![member, id],
+    )?;
+    Ok(deleted > 0)
+}
+
+/// Keep `alert` as the hub's copy of `member`'s alert, read by another
+/// machine when `read_marked`, returning whether the copy changed.
+fn write_copy(tx: &Write<'_>, member: &MemberId, alert: &Alert, read_marked: bool) -> Result<bool> {
+    // A copy of a newer alert that took the number drops the marks of the
+    // one before.
+    let updated = tx.execute(
+        "INSERT INTO hub_user_alerts(member_id, id, record, alert, read_marked)
+            VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(member_id, id) DO UPDATE
+            SET record=excluded.record, alert=excluded.alert,
+                read_marked=excluded.read_marked, deleted=0
+            WHERE alert IS NOT excluded.alert OR read_marked IS NOT excluded.read_marked",
+        params![
+            member,
+            alert.id,
+            Json::<CopyRecord>::new(StoredCopy { seq: alert.seq }),
+            kept_messages::column(alert)?,
+            read_marked
+        ],
+    )?;
+    Ok(updated > 0)
 }
 
 /// Take what another machine did to `member`'s alerts to the user into

@@ -420,9 +420,21 @@ fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
 fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
     let dark = super::dark::dark_at(tx, member)?;
-    if availability.availability != Availability::AlwaysOn || dark.is_some() {
+    if !out_of_risk(availability.availability, dark) {
         return Ok(0);
     }
+    forget_sent(tx, member)
+}
+
+/// Whether a machine of `availability`, dark since `dark` if at all, is out
+/// of risk, so the hub keeps none of its packages.
+fn out_of_risk(availability: Availability, dark: Option<UnixTime>) -> bool {
+    availability == Availability::AlwaysOn && dark.is_none()
+}
+
+/// Forget every package `member` sent but with a hand-over, returning how
+/// many it forgot.
+fn forget_sent(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     Ok(tx.execute(
         "DELETE FROM hub_packages WHERE member_id=?1 AND NOT handed_over",
         [member],

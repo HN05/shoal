@@ -171,3 +171,13 @@ async fn a_regular_package_of_a_space_handed_over_stays_out_of_risk() {
     hub.forget_packages_out_of_risk(&desk).await;
     assert_eq!(kept(&hub, "paused").as_deref(), Some(&b"later"[..]));
 }
+
+#[test]
+fn only_an_always_on_machine_that_is_not_dark_is_out_of_risk() {
+    assert!(out_of_risk(Availability::AlwaysOn, None));
+    assert!(!out_of_risk(
+        Availability::AlwaysOn,
+        Some(UnixTime::from_seconds(1))
+    ));
+    assert!(!out_of_risk(Availability::Intermittent, None));
+}
