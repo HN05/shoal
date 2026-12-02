@@ -9,7 +9,7 @@ use crate::{
         ui,
     },
     forge::activity::status::PrStatus,
-    model::{AgentStatus, Completion, Head, Space},
+    model::{AgentStatus, Completion, Head, Space, SpaceTask},
     time::UnixTime,
 };
 use shoal_protocol::links::pr::RegistrationKind;
@@ -29,7 +29,10 @@ fn status_text(view: &StatusView, palette: Palette, now: UnixTime) -> String {
     let status = &view.status;
     match &status.space {
         SpaceDetail::Workspace(worktree) => render_workspace(out, worktree, palette, now),
-        SpaceDetail::Chat { chat } => render_chat(out, chat, palette, now),
+        SpaceDetail::Chat { chat } => match chat.task() {
+            Some(task) => return task_text(chat, task, palette),
+            None => render_chat(out, chat, palette, now),
+        },
     }
     render_activity(out, view, palette, now);
     progress::render_section(out, status.space.progress(), palette);
@@ -181,6 +184,16 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
     render_restart(out, chat.restart.as_ref());
     create::render(out, &chat.parent, &chat.children);
     render_holds(out, &chat.holds);
+}
+
+/// What `shoal status` shows of the space `task` holds, which has no
+/// worktree, agent or work of its own to show.
+fn task_text(space: &Space, task: SpaceTask, palette: Palette) -> String {
+    let mut text = Text::default();
+    writeln!(text, "{}", palette.paint(Style::Heading, &space.name));
+    writeln!(text, "Number:        {}", space.number);
+    writeln!(text, "Task:          {}", task.label());
+    text.into_string()
 }
 
 fn render_disposable(out: &mut Text, disposable: bool) {

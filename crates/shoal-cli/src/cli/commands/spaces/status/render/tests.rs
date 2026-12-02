@@ -377,6 +377,18 @@ fn a_running_chat_shows_its_agent_state() {
 }
 
 #[test]
+fn a_task_space_shows_its_task_without_an_agent_s_sections() {
+    let mut view = chat_view();
+    chat_space(&mut view).instead.task = Some(SpaceTask::SeedBuild);
+    let text = shown(&view);
+    assert_eq!(field(&text, "Number:"), Some("8"));
+    assert_eq!(field(&text, "Task:"), Some("seed build"));
+    for absent in ["Mode:", "Sessions:", "Holds:", "Permissions:"] {
+        assert_eq!(field(&text, absent), None, "{text}");
+    }
+}
+
+#[test]
 fn a_disposable_chat_says_so() {
     let mut view = chat_view();
     assert_eq!(field(&shown(&view), "Disposable:"), None);

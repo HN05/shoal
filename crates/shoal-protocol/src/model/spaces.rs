@@ -307,10 +307,10 @@ impl Spaces {
             .collect()
     }
 
-    /// The spaces among them without a worktree.
+    /// The spaces among them without a worktree, other than tasks'.
     pub fn chats(&self) -> Vec<Space> {
         (self.iter())
-            .filter(|space| space.worktree().is_none())
+            .filter(|space| space.worktree().is_none() && space.task().is_none())
             .cloned()
             .collect()
     }

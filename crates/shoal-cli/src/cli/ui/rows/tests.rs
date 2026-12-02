@@ -239,6 +239,17 @@ fn queue_rows_lead_with_the_number_of_their_space() {
 }
 
 #[test]
+fn a_seed_build_s_row_leads_with_its_task_space_s_number() {
+    let plain = Palette::stdout(true);
+    let mut seed = waiting("seed build");
+    seed.kind = QueueKind::SeedBuild;
+    seed.space_id = Some("task".into());
+    let numbers = SpaceNumbers::from([("task".into(), 9.into())]);
+    let rows = queue_rows(&[here(None, seed)], &[], &numbers, plain);
+    assert_eq!(rows, ["○ 9  seed build  queued, position 1  Seed build"]);
+}
+
+#[test]
 fn unreachable_queues_name_their_machine_and_why() {
     let queues = Queues {
         unreachable: vec![crate::model::UnreachableQueue {

@@ -479,7 +479,8 @@ On a machine joined to a hub, it lists every joined machine's queue, this
 machine's first. Each machine admits its own entries, so an entry's position
 counts the waiting entries of its machine. Each line starts with the number
 of the entry's space, which `queue start` and `queue cancel` take, and its
-space's name. Then it shows its machine, once an entry waits on another
+space's name. A seed build's space is a task space, which lasts while the
+build waits or runs, and which `shoal status` shows. Then it shows its machine, once an entry waits on another
 machine, and:
 
 - the state: `queued, position N` or `starting`;
@@ -569,8 +570,8 @@ refused.
 `shoal queue cancel` removes a waiting entry, of this machine or, through
 the hub, of another. It selects the entry as `queue start` does. A cancelled restore stops the
 waiting wrapper as `shoal stop` does, and leaves the agent for
-`shoal resume`. A cancelled command exits, naming the cancel, and a cancelled
-seed build waits for the next check. `shoal stop` of a space also cancels the
+`shoal resume`. A cancelled command exits, naming the cancel. A cancelled
+seed build frees its task space's number and waits for the next check. `shoal stop` of a space also cancels the
 commands waiting to run there. `shoal rm` also removes a waiting launch by its
 ID. A starting entry belongs to its workspace.
 
