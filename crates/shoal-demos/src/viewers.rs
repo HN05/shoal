@@ -37,6 +37,7 @@ use crate::{
 shoal_store::stored_record! {
     /// The process of a simulator demo's viewer, as its row keeps it.
     ViewerProcess(Identity) in demo_viewers.process;
+    schema = crate::SCHEMA;
     samples = tests::processes();
 }
 

@@ -416,8 +416,8 @@ schema references. So does each table that core's triggers, `shoal-store`'s
 shared reads or seeds, or the code or tests of a subsystem that does not
 run its owner's service use, since tests open only the schemas of the
 services they run. `shoal-daemon`, which opens every schema, uses any
-table. A subsystem whose tables still sit in core moves them to a schema of
-its own.
+table. Every table outside core belongs to the schema of the crate that
+[owns](#table-owners) it.
 
 A table that stays in core for another schema's sake keeps only its key and
 the columns those schemas read. The rest of its row is a table of its owner's

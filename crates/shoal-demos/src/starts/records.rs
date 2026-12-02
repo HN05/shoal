@@ -20,6 +20,7 @@ use crate::time::UnixTime;
 shoal_store::stored_record! {
     /// What a demo start places, as its row keeps it.
     StartRecord(StoredStart) in demo_starts.record;
+    schema = crate::SCHEMA;
     samples = tests::starts();
 }
 
@@ -63,6 +64,7 @@ shoal_store::lifecycle! {
     pub(crate) StartLifecycle(Step) in demo_starts.state by launch_id: String {
         Placing => Running, Failed;
     }
+    schema = crate::SCHEMA;
 }
 
 impl State {

@@ -7,6 +7,7 @@ use shoal_store::Store;
 use std::sync::Arc;
 
 pub mod daemon;
+mod migrations;
 pub mod records;
 mod running;
 #[cfg(test)]
@@ -16,6 +17,7 @@ mod starts;
 pub mod test_support;
 pub mod viewers;
 
+pub use migrations::SCHEMA;
 pub use starts::Client;
 pub use viewers::connect;
 

@@ -794,6 +794,11 @@ const HANDED_OVER: &[HandedOver] = &[
             "reviews",
         ],
     },
+    // Made by core's migrations up to 414.
+    HandedOver {
+        to: "demos",
+        tables: &["demo_starts", "demo_viewers"],
+    },
 ];
 
 #[cfg(test)]

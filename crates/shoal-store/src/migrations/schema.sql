@@ -45,13 +45,6 @@ CREATE TABLE "agent_handoffs" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "demo_viewers" (
-    execution_id TEXT PRIMARY KEY REFERENCES demos(execution_id) ON DELETE CASCADE,
-    port INTEGER NOT NULL,
-    process TEXT NOT NULL CHECK (json_valid(process)),
-    serving INTEGER NOT NULL CHECK(serving IN (0,1))
-);
-
 CREATE TABLE "demos" (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -225,15 +218,6 @@ CREATE TABLE "resource_leases" (
     acquirer_id TEXT NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
     UNIQUE(workspace_id,pool,name),
     FOREIGN KEY(scope,pool) REFERENCES resource_pools(scope,name)
-);
-
-CREATE TABLE demo_starts (
-    launch_id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('placing','running','failed')),
-    error TEXT CHECK((state = 'failed') = (error IS NOT NULL)),
-    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE TABLE space_operations (
@@ -443,9 +427,6 @@ CREATE INDEX access_request_proposer ON access_requests(proposer_id)
 CREATE INDEX resource_lease_pool ON resource_leases(scope,pool);
 
 CREATE INDEX resource_lease_acquirers ON resource_leases(acquirer_id);
-
-CREATE UNIQUE INDEX demo_start_claims ON demo_starts(workspace_id, name)
-    WHERE state = 'placing';
 
 CREATE INDEX space_operations_subjects ON space_operations(subject, kind);
 

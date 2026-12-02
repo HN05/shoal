@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use shoal_store::test_support::{migrated, seeds, write};
+use shoal_store::test_support::{migrated_with, seeds, write};
 
 use super::*;
 
@@ -92,7 +92,7 @@ fn ran(tx: &Write<'_>, launch: &str, at: UnixTime) -> bool {
 
 #[test]
 fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
@@ -122,7 +122,7 @@ fn a_start_keeps_what_it_places_and_moves_only_from_the_state_it_is_in() {
 
 #[test]
 fn only_one_start_claims_a_name_until_it_runs_or_fails() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
@@ -148,7 +148,7 @@ fn only_one_start_claims_a_name_until_it_runs_or_fails() {
 
 #[test]
 fn starts_that_ran_or_failed_go_once_kept_long_enough() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
@@ -174,7 +174,7 @@ fn starts_that_ran_or_failed_go_once_kept_long_enough() {
 
 #[test]
 fn a_wrapper_registers_only_while_its_start_places_its_demo() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
@@ -209,7 +209,7 @@ fn a_wrapper_registers_only_while_its_start_places_its_demo() {
 
 #[test]
 fn a_start_keeps_the_place_its_worker_opened_while_it_places() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::stand_in::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
     let workspace = workspace(&tx);
     let at = UnixTime::now();
