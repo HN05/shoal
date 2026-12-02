@@ -7,14 +7,6 @@ CREATE TABLE checkpoint_numbers (
     last INTEGER NOT NULL
 );
 
-CREATE TABLE kept_branches (
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    branch TEXT NOT NULL,
-    head TEXT NOT NULL,
-    kept_at INTEGER NOT NULL,
-    PRIMARY KEY(repository_id, branch)
-);
-
 CREATE TABLE merges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
@@ -138,6 +130,13 @@ CREATE TABLE "cleanup_grace" (
     record TEXT NOT NULL CHECK (json_valid(record)),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "kept_branches" (
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    branch TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(repository_id, branch)
 );
 
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);

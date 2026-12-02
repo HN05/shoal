@@ -7,7 +7,6 @@ use shoal_ids::repository_ids::RepositoryId;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::params;
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{
@@ -19,6 +18,8 @@ use crate::{
     model::{BranchTarget, KeptBranch, Repository, Workspace},
     time::UnixTime,
 };
+
+mod records;
 
 #[derive(Debug, Clone)]
 pub struct Record {
@@ -84,17 +85,7 @@ impl Spaces {
 
     /// In a stable order.
     pub async fn kept_branch_repositories(&self) -> Result<Vec<RepositoryId>> {
-        self.store
-            .read(|db| {
-                let mut statement = db.prepare(
-                    "SELECT DISTINCT repository_id FROM kept_branches ORDER BY repository_id",
-                )?;
-                let ids = statement
-                    .query_map([], |row| row.get(0))?
-                    .collect::<rusqlite::Result<Vec<RepositoryId>>>()?;
-                Ok(ids)
-            })
-            .await
+        self.store.read(records::repositories).await
     }
 
     /// `heads` is what the remotes advertise now. The caller has fetched the
@@ -266,57 +257,20 @@ impl Spaces {
 
     /// Replaces an earlier record of the same branch.
     async fn save_kept_branch(&self, record: Record) -> Result<()> {
-        self.store
-            .write(move |db| {
-                db.execute(
-                    "INSERT INTO kept_branches(repository_id,branch,head,kept_at) VALUES (?1,?2,?3,?4)
-                        ON CONFLICT(repository_id,branch) DO UPDATE
-                        SET head=excluded.head, kept_at=excluded.kept_at",
-                    params![
-                        record.repository_id,
-                        record.branch,
-                        record.head,
-                        record.kept_at
-                    ],
-                )?;
-                Ok(())
-            })
-            .await
+        self.store.write(move |db| records::save(db, &record)).await
     }
 
     pub async fn kept_records(&self, repository_id: &RepositoryId) -> Result<Vec<Record>> {
         let repository_id = repository_id.to_owned();
         self.store
-            .read(move |db| {
-                let mut statement = db.prepare(
-                    "SELECT repository_id,branch,head,kept_at FROM kept_branches
-                        WHERE repository_id=?1 ORDER BY kept_at, branch",
-                )?;
-                let records = statement
-                    .query_map([repository_id], |row| {
-                        Ok(Record {
-                            repository_id: row.get(0)?,
-                            branch: row.get(1)?,
-                            head: row.get(2)?,
-                            kept_at: row.get(3)?,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                Ok(records)
-            })
+            .read(move |db| records::list(db, &repository_id))
             .await
     }
 
     async fn forget_kept_branch(&self, record: &Record) -> Result<()> {
         let (repository_id, branch) = (record.repository_id.clone(), record.branch.clone());
         self.store
-            .write(move |db| {
-                db.execute(
-                    "DELETE FROM kept_branches WHERE repository_id=?1 AND branch=?2",
-                    params![repository_id, branch],
-                )?;
-                Ok(())
-            })
+            .write(move |db| records::forget(db, &repository_id, &branch))
             .await
     }
 
