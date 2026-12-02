@@ -519,20 +519,22 @@ fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
         ..heavy_launch(&machines, "moved")
     };
     let dialogue = Dialogue::default();
-    let Settling::Placed { machine } = round(&runtime, &machines, launch.clone(), dialogue.clone())
+    let Settling::Placed { decision } =
+        round(&runtime, &machines, launch.clone(), dialogue.clone())
     else {
         panic!("not placed");
     };
+    let machine = decision.machine.clone();
     assert_eq!(machine.to_string(), machines.server_id);
     let placed = Dialogue {
-        placed: Some(machine.clone()),
+        placed: Some(decision),
         ..dialogue.clone()
     };
     let Settling::Settled(settled) = round(&runtime, &machines, launch.clone(), placed) else {
         panic!("not settled");
     };
     let settled_on = settled.machine.clone().expect("settled on the server");
-    assert!(settled_on.placed, "{settled_on:?}");
+    assert!(settled_on.placement.is_some(), "{settled_on:?}");
     server_drops_out(&machines);
     let mut sent = launch.clone();
     settled_on.apply(&mut sent);

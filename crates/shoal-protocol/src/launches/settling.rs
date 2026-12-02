@@ -13,6 +13,7 @@ use super::{
     ItemChoice, Launch, SpaceChoice, StartTarget,
     placing::{Placing, Terminal},
 };
+use crate::hub::placement::Decision;
 use crate::space_names::SpaceSelector;
 use crate::{
     agent::Agent,
@@ -54,10 +55,10 @@ pub struct Dialogue {
     /// agent is placed by.
     #[serde(default)]
     pub terminal: Terminal,
-    /// The machine the hub's placement chose as the start settled, which
+    /// The hub's placement of the start as it settled, whose machine
     /// settles its later rounds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub placed: Option<MemberId>,
+    pub placed: Option<Box<Decision>>,
     /// The machines placed starts that dropped out before their launch,
     /// which placement chooses no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -107,9 +108,9 @@ pub enum Settling {
     Open(OpenChoice),
     /// The launch leaves nothing open.
     Settled(Box<Settled>),
-    /// The hub's placement chose `machine`, which the caller names as its
-    /// dialogue's `placed` from the next round on.
-    Placed { machine: MemberId },
+    /// The hub's placement chose `decision`'s machine, which the caller
+    /// names as its dialogue's `placed` from the next round on.
+    Placed { decision: Box<Decision> },
 }
 
 /// A settled start, with how its caller runs or attaches to its agent. The
@@ -135,17 +136,17 @@ pub struct Settled {
 pub struct SettledMachine {
     pub id: MemberId,
     pub name: String,
-    /// The hub's placement chose it, rather than a fact of the start, so
-    /// another may take the start where it drops out before the launch.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub placed: bool,
+    /// The hub's placement that chose it, rather than a fact of the start,
+    /// so another may take the start where it drops out before the launch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<Box<Decision>>,
 }
 
 impl SettledMachine {
     /// Name the machine in the `launch` its caller sends.
     pub fn apply(&self, launch: &mut Launch) {
         launch.machine = Some(self.id.to_string());
-        launch.placed = self.placed;
+        launch.placement = self.placement.clone();
     }
 }
 

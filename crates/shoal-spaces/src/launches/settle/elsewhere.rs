@@ -5,8 +5,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
-use shoal_ids::member_ids::MemberId;
-use shoal_protocol::hub::Member;
+use shoal_protocol::hub::{Member, placement::Decision};
 use shoal_protocol::launches::{
     Carried, CarriedCopy, Launch,
     settling::{Dialogue, SettledMachine, Settling},
@@ -24,7 +23,7 @@ pub(super) enum Settles {
     Here,
     /// The hub's placement chose this other machine, which the caller
     /// names from the next round on.
-    Placed(MemberId),
+    Placed(Box<Decision>),
     Elsewhere(Elsewhere),
 }
 
@@ -32,7 +31,7 @@ pub(super) enum Settles {
 /// placement chose it.
 pub(super) struct Elsewhere {
     machine: Box<Member>,
-    placed: bool,
+    placement: Option<Box<Decision>>,
 }
 
 impl Spaces {
@@ -59,7 +58,7 @@ impl Spaces {
             Destination::Fixed(Machine::Here) => Ok(Settles::Here),
             Destination::Fixed(Machine::Elsewhere(machine)) => Ok(Settles::Elsewhere(Elsewhere {
                 machine,
-                placed: false,
+                placement: None,
             })),
             Destination::Placed => {
                 if let Some(placed) = self.still_placed(daemon, dialogue).await? {
@@ -79,18 +78,22 @@ impl Spaces {
         dialogue: &Dialogue,
     ) -> Result<Option<Settles>> {
         let Some(placed) =
-            (dialogue.placed.as_ref()).filter(|placed| !dialogue.skipped.contains(placed))
+            (dialogue.placed.as_ref()).filter(|placed| !dialogue.skipped.contains(&placed.machine))
         else {
             return Ok(None);
         };
-        let Ok((machine, own)) = daemon.machines().named_machine(placed.as_ref()).await else {
+        let Ok((machine, own)) = daemon
+            .machines()
+            .named_machine(placed.machine.as_ref())
+            .await
+        else {
             return Ok(None);
         };
         Ok(match (own, machine.connected) {
             (true, _) => Some(Settles::Here),
             (false, true) => Some(Settles::Elsewhere(Elsewhere {
                 machine: Box::new(machine),
-                placed: true,
+                placement: Some(placed.clone()),
             })),
             (false, false) => None,
         })
@@ -131,7 +134,7 @@ impl Spaces {
         };
         let elsewhere = decision.filter(|decision| decision.machine != this.id && !decision.waits);
         match (elsewhere, chosen) {
-            (Some(decision), _) => Ok(Settles::Placed(decision.machine)),
+            (Some(decision), _) => Ok(Settles::Placed(Box::new(decision))),
             (None, Some(Chosen::Elsewhere(url))) => bail!(
                 "no connected machine of the hub registers repository {url}; start it once one connects, or register it here with shoal repo add {url}"
             ),
@@ -175,7 +178,7 @@ impl Spaces {
             settled.machine = Some(SettledMachine {
                 id: machine.id.clone(),
                 name: machine.name.clone(),
-                placed: elsewhere.placed,
+                placement: elsewhere.placement.clone(),
             });
         }
         Ok(settling)

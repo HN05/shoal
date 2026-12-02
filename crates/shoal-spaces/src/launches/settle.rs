@@ -173,8 +173,8 @@ impl Spaces {
         };
         let elsewhere = match settles {
             Settles::Here => None,
-            Settles::Placed(machine) => {
-                return Ok(ControlFlow::Break(Settling::Placed { machine }));
+            Settles::Placed(decision) => {
+                return Ok(ControlFlow::Break(Settling::Placed { decision }));
             }
             Settles::Elsewhere(elsewhere) => Some(elsewhere),
         };

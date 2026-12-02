@@ -56,8 +56,8 @@ pub(in crate::cli::commands) async fn settle(
         let open = match round.await? {
             Settling::Settled(settled) => return Ok(Outcome::Settled(settled)),
             Settling::Open(open) => open,
-            Settling::Placed { machine } => {
-                dialogue.placed = Some(machine);
+            Settling::Placed { decision } => {
+                dialogue.placed = Some(decision);
                 continue;
             }
         };

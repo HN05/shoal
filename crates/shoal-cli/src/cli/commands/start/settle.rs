@@ -92,7 +92,7 @@ async fn send<C: Starts>(
     options: &StartOptions,
 ) -> Result<Sent> {
     let placed = (settled.machine.as_ref())
-        .filter(|machine| machine.placed)
+        .filter(|machine| machine.placement.is_some())
         .map(|machine| machine.id.clone());
     match (
         super::place_settled(ctx, launch.clone(), settled, options).await,

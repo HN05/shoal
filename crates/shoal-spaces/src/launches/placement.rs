@@ -71,7 +71,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Placed> {
         let unplaced = launch.clone();
-        if launch.placed {
+        if launch.placement.is_some() {
             self.ensure_still_placed(daemon, launch).await?;
         }
         let (decision, pool) = match self.launch_destination(daemon, launch, caller).await? {
@@ -79,9 +79,10 @@ impl Spaces {
                 launch.machine = None;
                 (None, None)
             }
+            // The placement it settled under, which it reports.
             Destination::Fixed(Machine::Elsewhere(machine)) => {
                 super::destination::fix_on(launch, &machine);
-                (None, None)
+                (launch.placement.take().map(|decision| *decision), None)
             }
             Destination::Placed => self.place_launch(daemon, launch, caller).await?,
         };
@@ -112,7 +113,7 @@ impl Spaces {
                 warning: None,
                 pool: None,
             })),
-            Err(error) if unplaced.placed && daemon.relay().never_sent(&error) => {
+            Err(error) if unplaced.placement.is_some() && daemon.relay().never_sent(&error) => {
                 Err(dropped_out(unplaced.machine.as_deref().unwrap_or_default()))
             }
             Err(error) if placed_elsewhere && daemon.relay().never_sent(&error) => {
