@@ -13,10 +13,35 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{approvals::GateVerdict, time::UnixTime};
 
 shoal_store::stored_record! {
-    /// The rules a gate session's opening gave it, as its row keeps them.
-    RulesRecord(Rules) in gate_sessions.rules;
+    /// A subject's gate session, as its row keeps it beside the space and
+    /// the subject.
+    SessionRecord(StoredSession) in gate_sessions.record;
     schema = crate::SCHEMA;
-    samples = tests::rules();
+    samples = tests::sessions();
+}
+
+shoal_store::stored_record! {
+    /// Why the gate decided as it did, and when, beside the action and the
+    /// verdict.
+    VerdictRecord(StoredVerdict) in gate_verdicts.record;
+    schema = crate::SCHEMA;
+    samples = tests::verdicts();
+}
+
+/// What a session's row keeps: the [`Session`] and when it was saved.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredSession {
+    agent: Agent,
+    rules: Rules,
+    session: AgentSessionId,
+    seen: Option<String>,
+    updated_at: UnixTime,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredVerdict {
+    reason: String,
+    created_at: UnixTime,
 }
 
 /// A subject's saved session.
@@ -54,20 +79,28 @@ impl Rules {
 
 /// The session of `space` for `subject`.
 pub fn session(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option<Session>> {
-    Ok(db
+    let stored = db
         .query_row(
-            "SELECT agent,rules,session,seen FROM gate_sessions WHERE space_id=?1 AND subject=?2",
+            "SELECT record FROM gate_sessions WHERE space_id=?1 AND subject=?2",
             params![space, subject],
-            |row| {
-                Ok(Session {
-                    agent: Agent::unchecked(row.get(0)?),
-                    rules: row.get::<_, Json<RulesRecord>>(1)?.into_inner(),
-                    session: AgentSessionId::from(row.get::<_, String>(2)?),
-                    seen: row.get(3)?,
-                })
-            },
+            |row| row.get::<_, Json<SessionRecord>>(0),
         )
-        .optional()?)
+        .optional()?;
+    Ok(stored.map(|stored| {
+        let StoredSession {
+            agent,
+            rules,
+            session,
+            seen,
+            updated_at: _,
+        } = stored.into_inner();
+        Session {
+            agent,
+            rules,
+            session,
+            seen,
+        }
+    }))
 }
 
 /// Keep `session` as the one of `space` for `subject`, in place of any other.
@@ -78,20 +111,23 @@ pub fn save_session(
     session: &Session,
     now: UnixTime,
 ) -> Result<()> {
+    let Session {
+        agent,
+        rules,
+        session,
+        seen,
+    } = session.clone();
+    let stored = StoredSession {
+        agent,
+        rules,
+        session,
+        seen,
+        updated_at: now,
+    };
     db.execute(
-        "INSERT INTO gate_sessions(space_id,subject,agent,rules,session,seen,updated_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7)
-         ON CONFLICT(space_id,subject) DO UPDATE SET agent=?3,rules=?4,session=?5,seen=?6,
-             updated_at=?7",
-        params![
-            space,
-            subject,
-            session.agent.name(),
-            Json::<RulesRecord>::new(session.rules.clone()),
-            session.session.as_str(),
-            session.seen,
-            now
-        ],
+        "INSERT INTO gate_sessions(space_id,subject,record) VALUES (?1,?2,?3)
+         ON CONFLICT(space_id,subject) DO UPDATE SET record=?3",
+        params![space, subject, Json::<SessionRecord>::new(stored)],
     )?;
     Ok(())
 }
@@ -105,10 +141,18 @@ pub fn record_verdict(
     reason: &str,
     now: UnixTime,
 ) -> Result<()> {
+    let stored = StoredVerdict {
+        reason: reason.to_owned(),
+        created_at: now,
+    };
     db.execute(
-        "INSERT INTO gate_verdicts(space_id,action,verdict,reason,created_at)
-         VALUES (?1,?2,?3,?4,?5)",
-        params![space, action, verdict.as_str(), reason, now],
+        "INSERT INTO gate_verdicts(space_id,action,verdict,record) VALUES (?1,?2,?3,?4)",
+        params![
+            space,
+            action,
+            verdict.as_str(),
+            Json::<VerdictRecord>::new(stored)
+        ],
     )?;
     Ok(())
 }
@@ -116,13 +160,18 @@ pub fn record_verdict(
 /// How many times the gate denied `action` of `space`, failures aside, with
 /// the reason of the latest denial.
 pub fn denials(db: &Connection, space: &SpaceId, action: &str) -> Result<(u32, String)> {
-    Ok(db.query_row(
-        "SELECT COUNT(*),COALESCE((SELECT reason FROM gate_verdicts
-             WHERE space_id=?1 AND action=?2 AND verdict='deny' ORDER BY id DESC LIMIT 1),'')
-         FROM gate_verdicts WHERE space_id=?1 AND action=?2 AND verdict='deny'",
-        params![space, action],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?)
+    let mut statement = db.prepare(
+        "SELECT record FROM gate_verdicts
+         WHERE space_id=?1 AND action=?2 AND verdict='deny' ORDER BY id",
+    )?;
+    let reasons = statement.query_map(params![space, action], |row| {
+        Ok(row.get::<_, Json<VerdictRecord>>(0)?.into_inner().reason)
+    })?;
+    let reasons = reasons.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((
+        reasons.len() as u32,
+        reasons.last().cloned().unwrap_or_default(),
+    ))
 }
 
 #[cfg(test)]

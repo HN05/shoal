@@ -8,31 +8,6 @@ CREATE TABLE review_reopens (
     PRIMARY KEY(review_id, thread_id)
 );
 
-CREATE TABLE "gate_sessions" (
-    space_id TEXT NOT NULL,
-    subject TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    -- The JSON rules the session's opening gave it.
-    rules TEXT NOT NULL CHECK (json_valid(rules)),
-    session TEXT NOT NULL,
-    seen TEXT,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY(space_id, subject),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "gate_verdicts" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    space_id TEXT NOT NULL,
-    action TEXT NOT NULL,
-    verdict TEXT NOT NULL CHECK(verdict IN ('allow','deny','escalate','failed')),
-    reason TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE review_answered_posts (
     post_id INTEGER PRIMARY KEY,
     thread_id INTEGER NOT NULL
@@ -79,7 +54,24 @@ CREATE TABLE "reviews" (
     CHECK(opener='shoal' OR state IN ('pending','finished','cancelled'))
 );
 
-CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
+CREATE TABLE "gate_sessions" (
+    space_id TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, subject),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "gate_verdicts" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    verdict TEXT NOT NULL CHECK(verdict IN ('allow','deny','escalate','failed')),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
 
 CREATE INDEX reviews_workspace ON reviews(workspace_id, id);
 
@@ -88,3 +80,5 @@ CREATE UNIQUE INDEX reviews_active ON reviews(workspace_id)
 
 CREATE UNIQUE INDEX reviews_pending ON reviews(workspace_id, opener, COALESCE(opener_id, ''))
     WHERE state='pending';
+
+CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);

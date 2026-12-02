@@ -43,11 +43,29 @@ fn session_of(db: &Connection, space: &SpaceId, subject: &str) -> Result<Option<
     session(db, space, subject)
 }
 
-/// Rules as sessions' rows keep them.
-pub(super) fn rules() -> Vec<Rules> {
-    let rules = serde_json::json!([
-        {"instructions": ["Allow pushes to topic branches"], "escalate": ["A force push"]},
-        {"instructions": [], "escalate": []},
+/// Sessions as their rows keep them, with rules that take every part of
+/// their shape.
+pub(super) fn sessions() -> Vec<StoredSession> {
+    let sessions = serde_json::json!([
+        {
+            "agent": "claude", "session": "session-0", "seen": "a1", "updated_at": 1,
+            "rules": {
+                "instructions": ["Allow pushes to topic branches"],
+                "escalate": ["A force push"],
+            },
+        },
+        {
+            "agent": "claude", "session": "session-1", "seen": null, "updated_at": 1,
+            "rules": {"instructions": [], "escalate": []},
+        },
     ]);
-    serde_json::from_value(rules).unwrap()
+    serde_json::from_value(sessions).unwrap()
+}
+
+/// Verdicts' reasons as their rows keep them.
+pub(super) fn verdicts() -> Vec<StoredVerdict> {
+    vec![StoredVerdict {
+        reason: "A force push needs the user".into(),
+        created_at: UnixTime::from_seconds(1),
+    }]
 }

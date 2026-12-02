@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "Rules": {
+      "additionalProperties": false,
+      "properties": {
+        "escalate": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "instructions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "instructions",
+        "escalate"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "rules": {
+      "$ref": "#/$defs/Rules"
+    },
+    "seen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "session": {
+      "$ref": "#/$defs/AgentSessionId"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "agent",
+    "rules",
+    "session",
+    "seen",
+    "updated_at"
+  ],
+  "title": "StoredSession",
+  "type": "object"
+}

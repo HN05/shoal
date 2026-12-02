@@ -8,8 +8,6 @@
 agent_handoffs = ["agent"]
 agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
 applied_reports = ["applied_at"]
-gate_sessions = ["agent", "seen", "session", "updated_at"]
-gate_verdicts = ["created_at", "reason"]
 journal_pruned = ["id"]
 moved_parents = ["parent_id"]
 pending_moves = ["created_at", "operation_id"]
