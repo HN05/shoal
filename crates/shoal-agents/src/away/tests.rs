@@ -339,7 +339,7 @@ async fn a_done_space_s_restore_request_waits_for_resume() {
         fixture.agents.restores_requested(&[open]),
         [finished.id.clone()]
     );
-    finished.completion = Some(shoal_protocol::test_support::completion());
+    shoal_protocol::test_support::finish(&mut finished);
     let done = Space::from(finished);
     assert!(fixture.agents.restores_requested(&[done]).is_empty());
 }

@@ -141,10 +141,10 @@ fn withdrawing_completion_takes_a_done_space_that_is_ready_or_a_chat() {
         Verdict::Lacking(None)
     ));
     let mut done = workspace(WorkspaceState::Failed);
-    done.completion = Some(shoal_protocol::test_support::completion());
+    shoal_protocol::test_support::finish(&mut done);
     assert_eq!(refused(check.judge_alone(&done)), Some(Reason::NotReady));
     let mut chat = chat();
-    chat.completion = Some(shoal_protocol::test_support::completion());
+    shoal_protocol::test_support::finish(&mut chat);
     assert!(matches!(check.judge_alone(&chat), Verdict::Accepted));
 }
 

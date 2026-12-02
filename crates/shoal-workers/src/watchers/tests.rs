@@ -1,8 +1,7 @@
 use super::*;
 use crate::terminal::Closes;
-use crate::time::UnixTime;
 use crate::{
-    model::{AgentStatus, Completion, Execution, Workspace},
+    model::{Completion, Execution, Workspace},
     paths::Paths,
     protocol::{self, Body, Method, Operation, RecoveryMethod, Request, Response, WorkspaceMethod},
     state::{ExecutionState, WorkspaceState},
@@ -376,11 +375,8 @@ async fn inspect(
             crate::model::Head::Branch("topic".into()),
             WorkspaceState::Ready,
         );
-        workspace.agent_state = turn.map(|state| AgentStatus {
-            state,
-            since: UnixTime::from_seconds(0),
-            prompt_cache_expires_at: None,
-        });
+        let state = shoal_protocol::test_support::states::running(turn);
+        workspace.space_state = shoal_protocol::space_state::SpaceState::of(&state);
         let inspection = Inspection {
             workspace,
             completion: completion.map(|cleanup| Completion {

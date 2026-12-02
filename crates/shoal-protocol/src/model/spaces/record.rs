@@ -189,7 +189,7 @@ impl<W: WorktreePart> Space<W> {
 
     /// Whether `shoal done` recorded that its work is finished.
     pub fn done(&self) -> bool {
-        self.completion.is_some()
+        self.space_state.work.done.is_some()
     }
 
     /// The space with `worktree` and `instead` in place of its own, and its

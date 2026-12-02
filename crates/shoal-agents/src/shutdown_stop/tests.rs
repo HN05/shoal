@@ -24,7 +24,9 @@ fn workspace(root: &std::path::Path, name: &str, done: bool) -> Space {
         crate::model::Head::Branch(name.into()),
         crate::state::WorkspaceState::Ready,
     );
-    workspace.completion = done.then(shoal_protocol::test_support::completion);
+    if done {
+        shoal_protocol::test_support::finish(&mut workspace);
+    }
     workspace.number = if done { 7 } else { 3 }.into();
     Space::from(workspace)
 }
@@ -52,7 +54,7 @@ fn only_requested_or_queued_restores_continue_without_the_user() {
     assert!(!waits(&paths, &open, &none));
     // A done workspace's request waits for `shoal resume` to name it.
     let mut done = open.clone();
-    done.completion = Some(shoal_protocol::test_support::completion());
+    shoal_protocol::test_support::finish(&mut done);
     assert!(waits(&paths, &done, &none));
     recovery::save_record(
         &paths,

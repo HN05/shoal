@@ -459,7 +459,7 @@ async fn workspace_lifecycle(paths: &CommandPaths, workspace: &SpaceId) -> Resul
             running: !executions.is_empty(),
             stopped: (crate::client::saved::read(paths, SpaceSelector::id(workspace)).await?)
                 .is_unfinished(),
-            turn: record.agent_state.map(|status| status.state),
+            turn: record.space_state.agent.turn(),
         }),
         Ok(_) => Ok(Lifecycle::Active),
         Err(error) => {

@@ -45,6 +45,17 @@ pub fn completion() -> Completion {
     }
 }
 
+/// `space` with what [`completion`] records, in its record and its state.
+pub fn finish<W: crate::model::WorktreePart>(space: &mut crate::model::Space<W>) {
+    let completion = completion();
+    space.space_state.work.done = Some(crate::space_state::Done {
+        head: completion.head.clone(),
+        cleanup: completion.cleanup,
+        integrated: completion.integrated,
+    });
+    space.completion = Some(completion);
+}
+
 /// The space `workspace` is.
 pub fn space(workspace: &Workspace) -> Space {
     Space::from(workspace.clone())
