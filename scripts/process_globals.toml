@@ -7,8 +7,8 @@
 # The modules that build a process's context at startup, which read its
 # environment, each with the context it builds.
 [startup]
-"crates/shoal-cli/src/cli.rs" = "the CLI's command line and the output it selects"
 "crates/shoal-daemon/src/daemon/forge_client.rs" = "the proxies the daemon's forge requests go through"
+"crates/shoal-protocol/src/env/inherited.rs" = "the environment every process reads once as its entry point starts"
 
 # Statics that hold a cache whose answer cannot change for its key, or a
 # value set once at startup, each with why.
@@ -41,7 +41,7 @@
 "crates/shoal-hub/src/compression.rs DECOMPRESSOR" = "a thread's decompressor over the dictionary, which keeps no state between frames"
 "crates/shoal-hub/src/compression/samples.rs DIRECTORY" = "the directory the tests record samples in, read once"
 "crates/shoal-hub/src/member/connect.rs CONFIG" = "the TLS settings, built from the root certificates compiled in"
-"crates/shoal-protocol/src/profile.rs ENABLED" = "whether the process prints its timings, read once"
+"crates/shoal-protocol/src/profile.rs ENABLED" = "whether the process prints its timings, set once at startup"
 "crates/shoal-protocol/src/surfaces/schema.rs VALIDATOR" = "the validator of the schema compiled in"
 "crates/shoal-protocol/src/surfaces/schema.rs COMPONENTS" = "the component types of the catalog compiled in"
 "crates/shoal-store/src/log/dictionaries.rs CURRENT" = "the change log's dictionaries compiled in"
@@ -119,7 +119,6 @@
     "crates/shoal-hub/src/reports/launches.rs env::var",
     "crates/shoal-protocol/src/env.rs env::var",
     "crates/shoal-protocol/src/paths.rs env::var",
-    "crates/shoal-protocol/src/profile.rs env::var",
     "crates/shoal-protocol/src/transcripts.rs env::var",
     "crates/shoal-repositories/src/seed/steps.rs env::var",
     "crates/shoal-reviews/src/oneshot.rs env::var",

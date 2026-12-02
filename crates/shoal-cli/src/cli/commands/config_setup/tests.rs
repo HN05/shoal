@@ -6,7 +6,7 @@ use crate::{cli::context::Context, config::Config, paths::Paths};
 #[test]
 fn setup_installs_the_default_config_only_where_there_is_none() {
     let home = tempfile::tempdir().unwrap();
-    let ctx = Context::new(Paths::for_test(home.path()), true);
+    let ctx = Context::new(Paths::for_test(home.path()), Default::default(), true);
     let file = Config::path(&ctx.paths);
     let installed = installed_config(&ctx).unwrap();
     assert_eq!(installed, std::fs::canonicalize(&file).unwrap());

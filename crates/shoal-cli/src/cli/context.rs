@@ -9,6 +9,7 @@ use shoal_workers::hosting::Caller;
 use crate::{
     cli::output::{Palette, Style},
     client::connection::CommandPaths,
+    env::Environment,
     paths::Paths,
 };
 
@@ -18,6 +19,8 @@ pub(in crate::cli) use typed::{CommandContext, json_line};
 
 pub struct Context {
     pub paths: CommandPaths,
+    /// The environment the process read at startup.
+    pub env: Environment,
     /// The place a backend opened for this process, when it runs in one.
     pub(in crate::cli) place: Option<shoal_workers::hosting::Place>,
     /// Emit machine-readable output and never prompt.
@@ -37,9 +40,10 @@ impl Context {
         crate::cli::progress::run(self.json, message, work).await
     }
 
-    pub fn new(paths: Paths, json: bool) -> Self {
+    pub fn new(paths: Paths, env: Environment, json: bool) -> Self {
         Self {
             paths: paths.into(),
+            env,
             json,
             place: None,
             recent: None,
@@ -52,6 +56,7 @@ impl Context {
     pub(in crate::cli) fn reporting(&self) -> Self {
         Self {
             paths: self.paths.clone(),
+            env: self.env.clone(),
             json: self.json,
             place: None,
             recent: None,

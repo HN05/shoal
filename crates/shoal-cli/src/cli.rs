@@ -129,8 +129,8 @@ pub enum Command {
 
 impl Cli {
     /// Parse the process arguments as `Cli::parse` does, and also record the
-    /// subcommand path and resolve the output format.
-    pub fn from_args() -> Self {
+    /// subcommand path and resolve the output format `env` selects.
+    pub fn from_args(env: &crate::env::Environment) -> Self {
         let mut matches = <Self as clap::CommandFactory>::command()
             .try_get_matches()
             .unwrap_or_else(|error| exit_parse(error, std::env::args_os()));
@@ -147,7 +147,7 @@ impl Cli {
                     .exit()
             });
         cli.path = path;
-        cli.resolve_output(std::env::var_os(crate::env::OUTPUT).as_deref())
+        cli.resolve_output(env.var_os(crate::env::OUTPUT))
             .unwrap_or_else(|error| {
                 eprintln!(
                     "{} {error:#}",

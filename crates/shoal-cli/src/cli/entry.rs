@@ -24,7 +24,8 @@ pub fn run(daemon: RunDaemon) {
     clap_complete::CompleteEnv::with_factory(cli::completion::command)
         .var(env::COMPLETE)
         .complete();
-    let mut cli = Cli::from_args();
+    let env = env::Environment::inherited();
+    let mut cli = Cli::from_args(&env);
     // SAFETY: no other threads exist before the runtime starts.
     unsafe { releases::take_inherited() };
     if cli.command.as_ref().is_some_and(cli::Command::runs_daemon) {
@@ -77,28 +78,28 @@ pub fn run(daemon: RunDaemon) {
     // An update may replace the binary while the command runs, which the
     // hand-over after a failure tells by the file it started from.
     installed::remember_started();
-    profile::start();
+    profile::start(&env);
     client::connection::supervise(&super::supervision::Command);
-    run_cli(cli, daemon);
+    run_cli(cli, env, daemon);
 }
 
-fn run_cli(cli: Cli, daemon: RunDaemon) {
+fn run_cli(cli: Cli, env: env::Environment, daemon: RunDaemon) {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_stack_size(WORKER_STACK)
         .build()
         .expect("build the Tokio runtime")
-        .block_on(run_commands(cli, daemon));
+        .block_on(run_commands(cli, env, daemon));
 }
 
 /// Every command's failure arrives here once the command has unwound, with
 /// its terminal restored, so a command an update interrupted continues
 /// from the installed release.
-async fn run_commands(cli: Cli, daemon: RunDaemon) {
+async fn run_commands(cli: Cli, env: env::Environment, daemon: RunDaemon) {
     let json_output = cli.json;
     // Output without a final newline is still buffered, and the flush on exit
     // ignores a closed reader, so flush it here where that reaches the error.
-    let result = cli::commands::run(cli, daemon)
+    let result = cli::commands::run(cli, env, daemon)
         .await
         .and_then(|code| stdout::flush().map(|()| code));
     match result {

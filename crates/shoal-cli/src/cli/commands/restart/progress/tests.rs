@@ -30,7 +30,12 @@ fn elsewhere(name: &str, machine: &str) -> Target {
 
 #[test]
 fn every_agent_takes_a_place_among_all_the_command_selected() {
-    let ctx = Context::new(Paths::for_test(std::path::Path::new("state")), true).typed_as();
+    let ctx = Context::new(
+        Paths::for_test(std::path::Path::new("state")),
+        Default::default(),
+        true,
+    )
+    .typed_as();
     let mut progress = Progress::new(&ctx, 4, HashMap::new());
     progress.skipped(Skipped {
         space: "gone".into(),
@@ -67,7 +72,12 @@ fn a_restart_names_the_place_its_agent_moved_to() {
 
 #[test]
 fn a_failed_restart_names_the_machine_of_its_space() {
-    let ctx = Context::new(Paths::for_test(std::path::Path::new("state")), true).typed_as();
+    let ctx = Context::new(
+        Paths::for_test(std::path::Path::new("state")),
+        Default::default(),
+        true,
+    )
+    .typed_as();
     let mut progress = Progress::new(&ctx, 1, HashMap::new());
     let offline = anyhow::anyhow!("machine desk is offline");
     progress.ended(&elsewhere("api", "desk"), Err(offline));

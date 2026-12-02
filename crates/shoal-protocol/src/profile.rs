@@ -13,9 +13,20 @@ mod tally;
 
 pub use tally::{Kind, SLOWEST, Source, Step, Tally};
 
+/// Whether the process prints its timings, set once at startup.
+static ENABLED: OnceLock<bool> = OnceLock::new();
+
+/// Print timings from now on where `env` sets [`crate::env::PROFILE`] to
+/// `1`. The first call decides.
+pub fn enable(env: &crate::env::Environment) {
+    let _ = ENABLED.set(
+        env.var_os(crate::env::PROFILE)
+            .is_some_and(|value| value == "1"),
+    );
+}
+
 pub fn enabled() -> bool {
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os(crate::env::PROFILE).is_some_and(|value| value == "1"))
+    ENABLED.get().copied().unwrap_or(false)
 }
 
 /// Prints a `kind` timing line for `subject` when dropped.

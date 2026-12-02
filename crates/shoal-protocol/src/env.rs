@@ -8,8 +8,11 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 
+mod environment;
+mod inherited;
 mod scope;
 
+pub use environment::Environment;
 pub use scope::{act_in_space_scope, act_under_grant, is_scoped, release_grant, scope_token};
 
 pub const PREFIX: &str = "SHOAL_";

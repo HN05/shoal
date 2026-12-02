@@ -261,7 +261,7 @@ fn print_help(path: &[&str]) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
+pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemon) -> Result<i32> {
     // Skill delivery is independent of daemon state and socket-path limits.
     if let Some(Command::Integration(IntegrationCommand::Skill { .. })) = &cli.command {
         return skill::run(cli.json);
@@ -283,7 +283,7 @@ pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
         print_help(path)?;
         return Ok(0);
     }
-    let mut ctx = Context::new(Paths::of_command(cli.state_dir)?, cli.json);
+    let mut ctx = Context::new(Paths::of_command(cli.state_dir)?, env, cli.json);
     ctx.command = cli.path;
     let command = match picker_start(&ctx, cli.command.as_ref()) {
         Some(start) => match menu::choose(&ctx, start).await? {
