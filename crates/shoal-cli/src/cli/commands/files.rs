@@ -123,7 +123,7 @@ pub(super) async fn add_from(
     names: Vec<String>,
     ids: Vec<i64>,
 ) -> Result<i32> {
-    let adding = adding();
+    let adding = adding_from();
     let space = ui::select_space(ctx, space, Fallback::CurrentDirectory(&adding)).await?;
     let added = crate::client::files::add_from(from, space, names, ids)
         .send(&ctx.paths)
@@ -264,6 +264,13 @@ pub(super) fn showing() -> Acting {
 /// The files decide nothing of which spaces it reaches.
 pub(super) fn adding() -> Acting {
     Acting::request(|space| crate::client::files::add(space, Vec::new()))
+}
+
+/// The space that takes another space's files may run on any machine, as
+/// one whose files are listed may: the request goes to the machine of the
+/// files it copies, so it names no picked space to judge.
+pub(super) fn adding_from() -> Acting {
+    Acting::request(crate::client::files::list)
 }
 
 pub(super) fn removing() -> Acting {

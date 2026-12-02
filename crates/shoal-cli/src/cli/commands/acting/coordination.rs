@@ -1,8 +1,8 @@
 use crate::cli::{
     args::{
         coordination::{
-            AlertCommand, ChangeCommand, ChangesArgs, CoordinationCommand, DoneArgs, FilesArgs,
-            FilesCommand, PriorityArgs, ProgressArgs, SendArgs,
+            AlertCommand, ChangeCommand, ChangesArgs, CoordinationCommand, DoneArgs, FilesAddArgs,
+            FilesArgs, FilesCommand, PriorityArgs, ProgressArgs, SendArgs,
         },
         threads::{ThreadCommand, ThreadOpenArgs},
     },
@@ -15,6 +15,10 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
         CoordinationCommand::Send(SendArgs { in_chat: true, .. }) => send::marking(),
         CoordinationCommand::Send(_) => send::alerting(),
         CoordinationCommand::Thread { command } => return thread(command),
+        CoordinationCommand::Files(FilesArgs {
+            command: Some(FilesCommand::Add(FilesAddArgs { from: Some(_), .. })),
+            ..
+        }) => files::adding_from(),
         CoordinationCommand::Files(FilesArgs {
             command: Some(FilesCommand::Add(_)),
             ..
