@@ -4,7 +4,7 @@
 //! assignees, and reads as the user. Both hold the item's
 //! `BlockerSections` claim, which a watch's poll reads as Shoal's own
 //! change under way, and a write records its edit as Shoal's.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -15,10 +15,11 @@ use shoal_forge_types::items::{
     link::ItemKind,
     reference::ItemRef,
 };
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::progress::{Recording, SectionState};
 use shoal_store::Write;
 
-use super::{DeletedLines, Listed, deleted, queue, rewritten, sections};
+use super::{DeletedLines, Listed, Sections, deleted, queue, rewritten, sections};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::progress::{dependencies::forge::worked_elsewhere, rows, stored, write};
@@ -40,32 +41,67 @@ impl Spaces {
         // sections' tells watches the change is Shoal's.
         let _body = self.claims.item_body(&identity).await?;
         let _claim = self.claim_sections([identity.clone()]).await?;
-        let starting = item.to_owned();
-        let (listed, numbers) = (self.store)
+        let (listed, numbers) = self.start_sections(item).await?;
+        let sections = sections(&identity, &listed, &numbers);
+        let shown = self.rewrite_body(daemon, &target, &sections).await?;
+        self.finish_sections(item, listed, shown).await
+    }
+
+    /// Start the write of the queued item `item`, and read the blockers of
+    /// every space a section lists, with the numbers of the spaces they
+    /// name.
+    async fn start_sections(
+        &self,
+        item: &str,
+    ) -> Result<(Vec<Listed>, HashMap<SpaceId, SpaceNumber>)> {
+        let item = item.to_owned();
+        (self.store)
             .write(move |tx| {
-                queue::start(tx, &starting)?;
+                queue::start(tx, &item)?;
                 Ok((rows::listed_blockers(tx)?, rows::space_numbers(tx)?))
             })
-            .await?;
-        let sections = sections(&identity, &listed, &numbers);
+            .await
+    }
+
+    /// Give the body of `target` the sections `sections`, as the agent
+    /// account, recording the edit as Shoal's. Returns the targets whose
+    /// lines its "Blocked by" section shows.
+    async fn rewrite_body(
+        &self,
+        daemon: &dyn Daemon,
+        target: &ItemRef,
+        sections: &Sections,
+    ) -> Result<BTreeSet<String>> {
         let kind = (target.kind().item()).context("a CI run has no body")?;
         let number = target.number().get();
-        let forge = self.forges.item_forge(&target).await?;
+        let forge = self.forges.item_forge(target).await?;
         let account = self.forges.agent_account();
         let current = forge.read(&account, kind, number).await?;
-        let rewritten = rewritten(&current.body, &sections);
+        let rewritten = rewritten(&current.body, sections);
         if rewritten.body != current.body {
             let action = Action::edit(Edit {
                 body: Some(rewritten.body),
                 ..Edit::default()
             });
             let acted = forge.apply(&account, kind, number, &action).await?;
-            (daemon.watches().record_shoal_edit(&target, acted.edited)).await;
+            (daemon.watches().record_shoal_edit(target, acted.edited)).await;
         }
+        Ok(rewritten.shown)
+    }
+
+    /// Record which lines of the section of the queued item `item` now
+    /// shows, of the blockers `listed`, and forget the item unless a change
+    /// queued it again meanwhile.
+    async fn finish_sections(
+        &self,
+        item: &str,
+        listed: Vec<Listed>,
+        shown: BTreeSet<String>,
+    ) -> Result<()> {
         let (item, now) = (item.to_owned(), UnixTime::now());
-        let shown = rewritten.shown;
         (self.store)
             .write(move |tx| {
+                let identity = item.parse::<ItemRef>()?.identity();
                 mark_listed(tx, &identity, &listed, &shown, now)?;
                 queue::written(tx, &item)
             })
