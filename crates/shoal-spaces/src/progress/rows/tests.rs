@@ -15,6 +15,23 @@ pub(super) fn plans() -> Vec<Plan> {
     serde_json::from_value(samples).unwrap()
 }
 
+/// Blockers as their rows keep them, which take every part of their shape.
+pub(super) fn blockers() -> Vec<Blocker> {
+    let issue = "https://example.com/o/r/issues/1";
+    let pr = "https://example.com/o/r/pulls/2";
+    let mut samples = vec![
+        serde_json::json!({"kind": "issue", "target": issue, "name": issue, "reason": "waits"}),
+        serde_json::json!({"kind": "pr", "target": pr, "name": pr, "reason": "waits",
+            "lookup_failed": "503"}),
+    ];
+    for kind in ["space", "launch", "ci_run", "setup", "placement"] {
+        samples.push(serde_json::json!({"kind": kind, "target": "t", "name": "n", "reason": "r"}));
+    }
+    (samples.into_iter())
+        .map(|sample| serde_json::from_value(sample).unwrap())
+        .collect()
+}
+
 fn blocker(kind: BlockerKind, target: &str, step: Option<StepRef>) -> Stored {
     Stored {
         blocker: RecordedBlocker {

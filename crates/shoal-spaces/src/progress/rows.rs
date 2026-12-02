@@ -2,12 +2,14 @@
 //! and its blockers in a table of their own, which queries read.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
 use super::Plan;
 use super::blockers::{StepRef, Stored};
-use crate::time::UnixTime;
+use crate::{state::BlockerKind, time::UnixTime};
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_store::records::Json;
 
@@ -16,6 +18,62 @@ shoal_store::stored_record! {
     PlanRecord(Plan) in space_progress.record;
     schema = crate::SCHEMA;
     samples = tests::plans();
+}
+
+shoal_store::stored_record! {
+    /// A blocker as its row keeps it, beside the step it blocks.
+    BlockerRecord(Blocker) in space_blockers.record;
+    schema = crate::SCHEMA;
+    samples = tests::blockers();
+}
+
+/// What a blocker's record holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(super) struct Blocker {
+    kind: BlockerKind,
+    target: String,
+    name: String,
+    reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lookup_failed: Option<String>,
+}
+
+impl From<&RecordedBlocker> for Blocker {
+    fn from(blocker: &RecordedBlocker) -> Self {
+        let RecordedBlocker {
+            kind,
+            target,
+            name,
+            reason,
+            lookup_failed,
+        } = blocker.clone();
+        Self {
+            kind,
+            target,
+            name,
+            reason,
+            lookup_failed,
+        }
+    }
+}
+
+impl From<Blocker> for RecordedBlocker {
+    fn from(blocker: Blocker) -> Self {
+        let Blocker {
+            kind,
+            target,
+            name,
+            reason,
+            lookup_failed,
+        } = blocker;
+        Self {
+            kind,
+            target,
+            name,
+            reason,
+            lookup_failed,
+        }
+    }
 }
 
 /// The plan with its blockers, and when it last changed.
@@ -30,8 +88,7 @@ pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, Unix
     let mut plan = record.into_inner();
     plan.blockers = db
         .prepare_cached(
-            "SELECT kind,target,name,reason,lookup_failed,step_key,step_name
-             FROM space_blockers WHERE space_id=?1 ORDER BY position",
+            "SELECT record,step_key,step_name FROM space_blockers WHERE space_id=?1 ORDER BY position",
         )?
         .query_map([id], blocker)?
         .collect::<rusqlite::Result<_>>()?;
@@ -48,33 +105,17 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) ->
     )?;
     db.execute("DELETE FROM space_blockers WHERE space_id=?1", [id])?;
     let mut inserting = db.prepare_cached(
-        "INSERT INTO space_blockers(space_id,position,kind,target,name,reason,lookup_failed,
-            step_key,step_name) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO space_blockers(space_id,position,step_key,step_name,record)
+         VALUES (?1,?2,?3,?4,?5)",
     )?;
     for (position, stored) in (0_i64..).zip(&plan.blockers) {
-        let RecordedBlocker {
-            kind,
-            target,
-            name,
-            reason,
-            lookup_failed,
-        } = &stored.blocker;
+        let record = Json::<BlockerRecord>::new(Blocker::from(&stored.blocker));
         let (key, step_name) = match &stored.step {
             Some(StepRef::Key(key)) => (Some(key), None),
             Some(StepRef::Name(name)) => (None, Some(name)),
             None => (None, None),
         };
-        inserting.execute(params![
-            id,
-            position,
-            kind,
-            target,
-            name,
-            reason,
-            lookup_failed,
-            key,
-            step_name
-        ])?;
+        inserting.execute(params![id, position, key, step_name, record])?;
     }
     Ok(())
 }
@@ -85,14 +126,9 @@ fn blocker(row: &Row<'_>) -> rusqlite::Result<Stored> {
         (None, Some(name)) => Some(StepRef::Name(name)),
         (None, None) => None,
     };
+    let record: Json<BlockerRecord> = row.get("record")?;
     Ok(Stored {
-        blocker: RecordedBlocker {
-            kind: row.get("kind")?,
-            target: row.get("target")?,
-            name: row.get("name")?,
-            reason: row.get("reason")?,
-            lookup_failed: row.get("lookup_failed")?,
-        },
+        blocker: record.into_inner().into(),
         step,
     })
 }

@@ -48,19 +48,6 @@ CREATE TABLE moved_parents (
     parent_id TEXT NOT NULL
 );
 
-CREATE TABLE space_blockers (
-    space_id TEXT NOT NULL REFERENCES space_progress(space_id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    target TEXT NOT NULL,
-    name TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    lookup_failed TEXT,
-    step_key TEXT,
-    step_name TEXT CHECK(step_key IS NULL OR step_name IS NULL),
-    PRIMARY KEY(space_id, position)
-);
-
 CREATE TABLE "changed_on_both_sides" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     target TEXT NOT NULL,
@@ -133,6 +120,15 @@ CREATE TABLE "space_priority" (
     priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100),
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "space_blockers" (
+    space_id TEXT NOT NULL REFERENCES space_progress(space_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    step_key TEXT,
+    step_name TEXT CHECK(step_key IS NULL OR step_name IS NULL),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id, position)
 );
 
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);

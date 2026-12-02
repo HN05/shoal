@@ -1,0 +1,45 @@
+[
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "pr",
+    "lookup_failed": "503",
+    "name": "https://example.com/o/r/pulls/2",
+    "reason": "waits",
+    "target": "https://example.com/o/r/pulls/2"
+  },
+  {
+    "kind": "space",
+    "name": "n",
+    "reason": "r",
+    "target": "t"
+  },
+  {
+    "kind": "launch",
+    "name": "n",
+    "reason": "r",
+    "target": "t"
+  },
+  {
+    "kind": "ci_run",
+    "name": "n",
+    "reason": "r",
+    "target": "t"
+  },
+  {
+    "kind": "setup",
+    "name": "n",
+    "reason": "r",
+    "target": "t"
+  },
+  {
+    "kind": "placement",
+    "name": "n",
+    "reason": "r",
+    "target": "t"
+  }
+]
