@@ -189,7 +189,9 @@ fn the_daemon_permission_governs_the_service_commands() {
     for args in [
         vec!["shoal", "daemon", "start"],
         vec!["shoal", "daemon", "stop"],
+        vec!["shoal", "daemon", "restart"],
         vec!["shoal", "daemon", "install"],
+        vec!["shoal", "daemon", "run"],
         vec!["shoal", "update"],
         vec!["shoal", "hub", "update"],
     ] {
@@ -199,6 +201,18 @@ fn the_daemon_permission_governs_the_service_commands() {
             Some(PermissionKey::Daemon),
             "{args:?}"
         );
+    }
+}
+
+#[test]
+fn reading_the_daemons_records_takes_no_daemon_permission() {
+    for args in [
+        vec!["shoal", "daemon", "slow"],
+        vec!["shoal", "daemon", "slow", "--machine", "desk"],
+        vec!["shoal", "daemon", "dump"],
+    ] {
+        let command = Cli::try_parse_from(&args).unwrap().command.unwrap();
+        assert_eq!(command.permission(), None, "{args:?}");
     }
 }
 

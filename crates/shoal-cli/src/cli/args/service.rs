@@ -230,6 +230,22 @@ pub struct ExitWait {
     pub force: bool,
 }
 
+impl DaemonCommand {
+    /// Whether the command installs, starts, stops or runs the daemon, which
+    /// the `daemon` permission governs. Reading the daemon's records, and
+    /// relaying to it, leave the daemon running as it is.
+    pub fn serves_the_daemon(&self) -> bool {
+        match self {
+            DaemonCommand::Install(_)
+            | DaemonCommand::Start(_)
+            | DaemonCommand::Stop(_)
+            | DaemonCommand::Restart(_)
+            | DaemonCommand::Run(_) => true,
+            DaemonCommand::Slow(_) | DaemonCommand::Dump(_) | DaemonCommand::Connect(_) => false,
+        }
+    }
+}
+
 impl ExitWait {
     pub fn when(&self) -> ExitWhen {
         match (self.no_wait, self.force) {

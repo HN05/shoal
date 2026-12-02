@@ -299,11 +299,13 @@ impl Command {
         match self {
             Command::Service(
                 ServiceCommand::Update(_)
-                | ServiceCommand::Daemon { .. }
                 | ServiceCommand::Hub {
                     command: HubCommand::Update(_),
                 },
             ) => Some(PermissionKey::Daemon),
+            Command::Service(ServiceCommand::Daemon { command }) => {
+                command.serves_the_daemon().then_some(PermissionKey::Daemon)
+            }
             Command::Create(CreateCommand::Contribute(_))
             | Command::Repository(RepositoryCommand::Repo {
                 command:
