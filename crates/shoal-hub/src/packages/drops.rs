@@ -167,7 +167,8 @@ fn busy_spaces<'a>(
 /// last reported, a queued agent, or an event among those `held` for it.
 pub(super) fn had_work(listed: &Listed, held: &HashSet<SpaceId>) -> bool {
     let space = &listed.space;
-    space.agent_state == Some(AgentState::Working)
+    let turn = (space.space_state.as_ref()).and_then(|state| state.agent.turn());
+    turn == Some(AgentState::Working)
         || space.status == ListStatus::Queued
         || held.contains(&space.id)
 }

@@ -88,7 +88,6 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         name: removed.name.clone(),
         mode: Some(kept.mode.clone()),
         narrowing: kept.narrowing,
-        running: false,
         links: Default::default(),
         review: Vec::new(),
         holds: Vec::new(),

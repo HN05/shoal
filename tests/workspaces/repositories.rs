@@ -1378,7 +1378,7 @@ fn repository_setup_starts_its_agent_past_max_heavy_agents() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
 

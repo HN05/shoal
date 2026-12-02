@@ -143,7 +143,7 @@ fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
     let saved = fixture.ok(&["list", "--chats"]);
     assert_eq!(saved[0]["id"], id, "{saved}");
     assert_eq!(saved[0]["name"], "talk", "{saved}");
-    assert_eq!(saved[0]["running"], false, "{saved}");
+    assert!(!support::runs(&saved[0]), "{saved}");
     assert!(tmp_dir.join("notes").exists());
 
     let (output, transcript) = fixture.interactive_command(
@@ -167,7 +167,7 @@ fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
         tmp_dir.to_str().unwrap()
     );
     // The resumed agent exited, which stops the chat again.
-    assert_eq!(fixture.ok(&["list", "--chats"])[0]["running"], false);
+    assert!(!support::runs(&fixture.ok(&["list", "--chats"])[0]));
     assert!(tmp_dir.exists());
     assert_eq!(chat_kinds(&fixture), ["created"]);
 }
@@ -207,7 +207,7 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
         assert_eq!(discarded.len(), 2, "{discarded:?}");
         assert!(discarded.contains(&"worker-agent".into()), "{discarded:?}");
         let chats = fixture.ok(&["list", "--chats"]);
-        assert_eq!(chats[0]["running"], false, "{chats}");
+        assert!(!support::runs(&chats[0]), "{chats}");
         fixture.ok(&["rm", "--wait", chat, "--yes"]);
     };
     let chat = save_chat(&mut fixture);
@@ -320,7 +320,7 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
         fs::read_to_string(home.join("chat-id")).is_ok_and(|written| written.trim() == id)
     });
     wait_until("restored chat stopped", || {
-        fixture.ok(&["list", "--chats"])[0]["running"] == false
+        !support::runs(&fixture.ok(&["list", "--chats"])[0])
     });
     assert_eq!(chat_kinds(&fixture), ["created"]);
 }
@@ -780,7 +780,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         .unwrap();
     wait_until("the first agent start", || {
         support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
-            && fixture.ok(&["list"])[0]["running"] == true
+            && fixture.ok(&["list"])[0]["space_state"]["agent"]["state"] == "running"
     });
 
     let mut start = fixture.command();
@@ -1080,7 +1080,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     );
     assert_eq!(listed["tmp_dir"], tmp_dir.as_str());
     assert!(listed["parent"].is_null(), "{listed}");
-    assert_eq!(listed["running"], true);
+    assert!(support::runs(listed), "{listed}");
     assert_eq!(
         listed["children"],
         serde_json::json!([{
@@ -1097,7 +1097,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
 
     // Once its agent exits the chat stops, keeping its workspace.
     let chats = fixture.ok(&["list", "--chats"]);
-    assert_eq!(chats[0]["running"], false, "{chats}");
+    assert!(!support::runs(&chats[0]), "{chats}");
     assert_eq!(fixture.ok(&["list"])[0]["parent"]["id"], chats[0]["id"]);
 }
 
@@ -2136,7 +2136,7 @@ fn a_chat_runs_in_a_workspaces_worktree_and_goes_with_it() {
     );
 
     // Its agent exited; `shoal resume` restores it in the worktree.
-    assert_eq!(chats[0]["running"], false, "{chats}");
+    assert!(!support::runs(&chats[0]), "{chats}");
     fs::remove_file(home.join("chat-cwd")).unwrap();
     let (output, transcript) = fixture.interactive_command(
         fixture

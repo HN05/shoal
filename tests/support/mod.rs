@@ -128,6 +128,17 @@ pub fn shoal_binary() -> &'static str {
     })
 }
 
+/// Whether an agent, or a command Shoal tracks, runs in `space`, as the
+/// state it was listed with says.
+pub fn runs(space: &serde_json::Value) -> bool {
+    let state = &space["space_state"];
+    let agent = state["agent"]["state"].as_str();
+    let claims = state["retention"].as_array();
+    matches!(agent, Some("running" | "restarting" | "unknown"))
+        || claims
+            .is_some_and(|claims| (claims.iter()).any(|claim| claim["claim"] == "running_commands"))
+}
+
 /// The entries `shoal queue --json` printed in `listing`, of every machine
 /// it listed.
 pub fn queued_entries(listing: serde_json::Value) -> serde_json::Value {

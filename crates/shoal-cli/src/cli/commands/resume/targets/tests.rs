@@ -3,7 +3,7 @@ use crate::model::Space;
 use crate::model::Workspace;
 use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+use shoal_protocol::space_state::SpaceState;
 
 fn spaces() -> Spaces {
     let workspace: Workspace = serde_json::from_value(serde_json::json!({
@@ -26,7 +26,6 @@ fn spaces() -> Spaces {
         id: id.into(),
         repository_id: Some("repo".into()),
         name: name.into(),
-        running,
         links: Default::default(),
         review: Vec::new(),
         holds: Vec::new(),
@@ -47,7 +46,7 @@ fn spaces() -> Spaces {
         completion: None,
         coordinator_state: None,
         disposable: false,
-        space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
         instead: Default::default(),
         worktree: None,
     };

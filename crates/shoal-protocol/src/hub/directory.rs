@@ -18,7 +18,6 @@ use crate::{
     model::{RefWorktree, SpaceKind},
     progress::Progress,
     space_names::SpaceName,
-    state::AgentState,
     threads::Thread,
     time::UnixTime,
 };
@@ -56,9 +55,6 @@ pub struct SpaceSummary {
     /// last knew, which lists it while the hub cannot be reached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_state: Option<crate::space_state::SpaceState>,
-    /// The turn state its running agent last reported.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_state: Option<AgentState>,
     /// Whether it has an agent, which receives what the spaces below it
     /// pass up and decides their requests.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -337,7 +333,6 @@ impl Listed {
                 mode: space.mode.clone(),
                 status: space.status,
                 space_state: space.space_state.clone(),
-                agent_state: space.agent_state,
                 agent: space.agent,
                 running: space.running.clone(),
                 stoppable: space.stoppable,

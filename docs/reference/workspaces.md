@@ -535,9 +535,9 @@ assigned PRs in `prs`, and the items recorded as opened or related in `opened`
 and `related`. Each item has `kind`, `url` and `title` when known. An
 acknowledgement without a PR URL leaves `links.prs` empty.
 
-Their `running` says whether an agent or command that Shoal started runs in the
-space. A workspace's execution that the daemon has not verified since it
-restarted does not count. Their `completion` holds what `shoal done` recorded,
+Their `space_state` holds the space's [state](../design/states.md) by region:
+its `presence`, its own `agent`, its `work` and the `retention` claims that
+keep it from cleanup. Their `completion` holds what `shoal done` recorded,
 until `shoal done --undo` withdraws it. Their `started_at` says when the space
 was recorded, which a conversion keeps.
 

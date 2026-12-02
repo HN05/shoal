@@ -226,8 +226,8 @@ fn together(spaces: &[Space], mut working: HashSet<SpaceId>) -> HashSet<SpaceId>
 /// Whether `space` has work: an agent working, one `queued`, or work it had
 /// before a stop, as `busy` names, whose restore may not be queued yet.
 fn has_work(space: &Space, queued: &HashSet<SpaceId>, busy: &HashSet<SpaceId>) -> bool {
-    let state = space.agent_state.as_ref().map(|status| status.state);
-    state == Some(AgentState::Working) || queued.contains(&space.id) || busy.contains(&space.id)
+    let turn = space.space_state.agent.turn();
+    turn == Some(AgentState::Working) || queued.contains(&space.id) || busy.contains(&space.id)
 }
 
 #[cfg(test)]

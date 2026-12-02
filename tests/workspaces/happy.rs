@@ -741,7 +741,7 @@ done
         .unwrap();
     assert!(stopped.success());
     wait_until("the daemon to record the chat stopped", || {
-        fixture.ok(&["list", "--chats"])[0]["running"] == false
+        !support::runs(&fixture.ok(&["list", "--chats"])[0])
     });
     fs::write(fixture.root.path().join("setup-release"), "").unwrap();
     let output = setup.wait_with_output().unwrap();
@@ -878,7 +878,6 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     let pid = started["start"]["pid"].as_u64().unwrap();
     // Recorded before its agent registered, it runs once it did.
     let mut running = chat_record.clone();
-    running["running"] = true.into();
     running["space_state"]["agent"] = serde_json::json!({"state": "running"});
     running["space_state"]["retention"] = serde_json::json!([{"claim": "agent_running"}]);
     assert_eq!(
@@ -915,7 +914,7 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     wait_until("the chats to stop", || {
         let chats = fixture.ok(&["list", "--chats"]);
         let chats = chats.as_array().unwrap();
-        !chats.is_empty() && chats.iter().all(|chat| chat["running"] == false)
+        !chats.is_empty() && chats.iter().all(|chat| !support::runs(chat))
     });
 }
 
@@ -1010,7 +1009,7 @@ fn a_start_without_a_terminal_admits_a_happy_agent_before_it_opens_here() {
         .unwrap();
     wait_until("the first agent start", || {
         (fixture.ok(&["list"]).as_array().unwrap().iter())
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture

@@ -343,7 +343,7 @@ async fn a_workspace_moves_with_the_chats_in_it_and_below_it() {
     let place = |id| async move {
         let chat = importing.spaces.find_space(id).await.unwrap().unwrap();
         assert!(chat.worktree().is_none());
-        assert!(!chat.running);
+        assert!(!chat.space_state.runs());
         let parent = chat.parent.map(|parent| parent.id);
         (
             parent,
@@ -724,7 +724,7 @@ async fn a_moved_chat_keeps_its_id_with_the_chats_it_carried_below_it() {
         .unwrap()
         .unwrap();
     assert!(imported.worktree().is_none());
-    assert!(!imported.running);
+    assert!(!imported.space_state.runs());
     let below = importing
         .spaces
         .find_space(&helper.id)

@@ -147,8 +147,9 @@ impl Hub {
         Ok((spaces.into_iter())
             .filter(packageable)
             .filter(|space| {
+                let idle = space.space_state.agent.turn() == Some(AgentState::Idle);
                 let ended = (space.agent_state.as_ref())
-                    .filter(|status| status.state == AgentState::Idle)
+                    .filter(|_| idle)
                     .map(|status| status.since);
                 let new = ended.is_some_and(|ended| turns.get(&space.id) != Some(&ended));
                 if let Some(ended) = ended {

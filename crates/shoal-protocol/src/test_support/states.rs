@@ -95,6 +95,15 @@ pub fn running(turn: Option<AgentState>) -> SpaceSnapshot {
     snapshot
 }
 
+/// A chat whose agent runs when `runs` says, with nothing else recorded.
+pub fn chat(runs: bool) -> SpaceSnapshot {
+    let mut snapshot = SpaceSnapshot::chat();
+    if runs {
+        snapshot.agent.executions = vec![ExecutionState::Running];
+    }
+    snapshot
+}
+
 /// A ready workspace with a stopped agent's record saved.
 pub fn stopped() -> SpaceSnapshot {
     let mut snapshot = SpaceSnapshot::workspace(WorkspaceState::Ready);
@@ -163,7 +172,6 @@ impl Recorded {
         };
         space.number = u32::try_from(number).unwrap().into();
         space.name = name.into();
-        space.running = !agent.executions.is_empty();
         space.agent_state = agent.turn.map(|state| AgentStatus {
             state,
             since: UnixTime::EPOCH,

@@ -482,7 +482,7 @@ async fn a_stop_keeps_the_chat_a_workspace_becomes_down() {
         .await
         .unwrap()
         .unwrap();
-    assert!(chat.worktree().is_none() && !chat.running);
+    assert!(chat.worktree().is_none() && !chat.space_state.runs());
     assert!(!restore_queued(&manager, &workspace.id).await);
     let sessions = LastSession::all(
         &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
@@ -548,7 +548,7 @@ async fn a_stop_while_the_relocation_waits_keeps_the_chat_down() {
         .await
         .unwrap()
         .unwrap();
-    assert!(chat.worktree().is_none() && !chat.running);
+    assert!(chat.worktree().is_none() && !chat.space_state.runs());
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 

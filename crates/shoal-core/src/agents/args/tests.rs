@@ -111,7 +111,6 @@ fn chat(
         id: "chat-id".into(),
         repository_id: repository_id.map(Into::into),
         name: "talk".into(),
-        running: true,
         links: Default::default(),
         review: Vec::new(),
         holds: Vec::new(),

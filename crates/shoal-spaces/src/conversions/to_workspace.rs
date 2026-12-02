@@ -95,13 +95,13 @@ impl Spaces {
         let (mode, change) = (&conversion.mode, &conversion.agent);
         let taking = switching(chat.narrowing, place, mode, change, current.as_ref())?;
         ensure!(
-            chat.running || taking.is_some(),
+            chat.space_state.live() || taking.is_some(),
             "chat {} is stopped; restore it before converting it, or hand its work to another agent tool with --agent",
             chat.name
         );
         let carried = (taking.as_ref(), change);
         (self.ensure_carrying_held(daemon, &chat.id, carried, caller)).await?;
-        if !chat.running {
+        if !chat.space_state.live() {
             // Not an agent that waits in the agent queue, which the handoff
             // could not replace once the chat is a workspace.
             let space = self.space(&SpaceSelector::id(&chat.id)).await?;

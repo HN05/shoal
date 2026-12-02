@@ -11,6 +11,7 @@ impl JudgeAlone for TargetCheck {
     }
 }
 use crate::{model::Space, refusal::Reason, state::WorkspaceState};
+use shoal_protocol::space_state::SpaceState;
 
 fn workspace(state: WorkspaceState) -> Space {
     let path = std::path::Path::new("/work");
@@ -125,10 +126,24 @@ fn a_stop_leaves_a_stopped_space_to_its_handler() {
     let verdict = TargetCheck::RunningSpace.judge_alone(&stopped);
     assert!(matches!(verdict, Verdict::Lacking(None)));
     assert!(verdict.require().is_ok());
-    let mut running = stopped;
-    running.running = true;
+    let mut running = stopped.clone();
+    running.space_state = SpaceState::of(&shoal_protocol::test_support::states::running(None));
     assert!(matches!(
         TargetCheck::RunningSpace.judge_alone(&running),
+        Verdict::Accepted
+    ));
+    // A stop cancels the restore an asleep agent's wrapper waits for.
+    let mut snapshot = shoal_protocol::test_support::states::stopped();
+    snapshot.agent.asleep = Some(shoal_protocol::model::Asleep {
+        reason: "idle".into(),
+        wakes_when: "a message arrives".into(),
+        keeps: Vec::new(),
+        held_by: None,
+    });
+    let mut asleep = stopped;
+    asleep.space_state = SpaceState::of(&snapshot);
+    assert!(matches!(
+        TargetCheck::RunningSpace.judge_alone(&asleep),
         Verdict::Accepted
     ));
 }

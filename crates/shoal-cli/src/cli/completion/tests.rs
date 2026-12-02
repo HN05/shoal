@@ -5,7 +5,7 @@ use crate::{
     model::Space,
     protocol::{Operation, RemovalMethod},
 };
-use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+use shoal_protocol::space_state::SpaceState;
 
 #[tokio::test(start_paused = true)]
 async fn live_lookups_keep_the_interactive_budget() {
@@ -55,7 +55,6 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         id: name.into(),
         repository_id: Some("repo".into()),
         name: name.into(),
-        running,
         links: Default::default(),
         review: Vec::new(),
         holds: Vec::new(),
@@ -76,7 +75,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         completion: None,
         coordinator_state: None,
         disposable: false,
-        space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
         instead: Default::default(),
         worktree: None,
     };

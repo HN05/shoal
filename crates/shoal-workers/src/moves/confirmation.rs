@@ -98,7 +98,7 @@ fn ending_action(heading: String, checks: &[&Checked]) -> Option<String> {
 fn described(space: &Space) -> String {
     let agent = match space.clone().into_workspace() {
         Err(chat) => chat.agent.as_ref().map(ToString::to_string),
-        Ok(_) => space.running.then(|| "agent running".to_owned()),
+        Ok(_) => (space.space_state.agent.runs()).then(|| "agent running".to_owned()),
     };
     match agent {
         Some(agent) => format!("{}, {agent}", space.kind()),

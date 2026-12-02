@@ -41,6 +41,14 @@ fn listed(machine: &str, id: &str, number: u32, fields: serde_json::Value) -> Li
     serde_json::from_value(space).unwrap()
 }
 
+/// The fields of a listed space whose running agent reports `turn`.
+fn turn(turn: &str) -> serde_json::Value {
+    json!({"space_state": {
+        "presence": {"state": "ready"}, "agent": {"state": "running", "turn": turn},
+        "work": {"blocked": false}, "retention": [],
+    }})
+}
+
 #[test]
 fn an_intermittent_or_sleeping_machine_away_for_half_an_hour_has_dropped() {
     let now = UnixTime::now();
@@ -66,11 +74,11 @@ fn an_intermittent_or_sleeping_machine_away_for_half_an_hour_has_dropped() {
 fn a_space_had_something_to_do_with_a_working_agent_a_queued_one_or_a_held_event() {
     let directory = Directory {
         spaces: vec![
-            listed("laptop", "working", 1, json!({"agent_state": "working"})),
+            listed("laptop", "working", 1, turn("working")),
             listed("laptop", "queued", 2, json!({"status": "queued"})),
             listed("laptop", "told", 3, json!({})),
             listed("laptop", "idle", 4, json!({})),
-            listed("desk", "elsewhere", 5, json!({"agent_state": "working"})),
+            listed("desk", "elsewhere", 5, turn("working")),
         ],
         ..Directory::default()
     };

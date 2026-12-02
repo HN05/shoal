@@ -99,7 +99,7 @@ impl Links {
                 let space = self.context_space(daemon, context).await?;
                 daemon.spaces().verify_space(&space).await?;
                 anyhow::ensure!(
-                    access == Access::Read || space.keeps_links() || space.running,
+                    access == Access::Read || space.keeps_links() || space.space_state.live(),
                     "no running chat {}",
                     space.name
                 );

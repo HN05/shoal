@@ -1238,7 +1238,7 @@ async fn automatic_cleanup_leaves_a_chat_restored_since_its_snapshot_running() {
     assert!(removed.await.is_err());
     let kept = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
     assert!(kept.worktree().is_none());
-    assert!(kept.running);
+    assert!(kept.space_state.runs());
 }
 
 #[tokio::test]

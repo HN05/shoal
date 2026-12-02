@@ -69,7 +69,7 @@ async fn repository_spaces(ctx: &Context, repository: String) -> Result<Vec<Spac
     let listed = crate::client::spaces::list(&ctx.paths).await?;
     let mut spaces: Vec<Space> = (listed.0.into_iter())
         .filter(|space| space.repository_id.as_ref() == Some(&repo.id))
-        .filter(|space| space.worktree().is_some() || space.running)
+        .filter(|space| space.worktree().is_some() || space.space_state.live())
         .collect();
     ensure!(
         !spaces.is_empty(),

@@ -230,7 +230,7 @@ impl Base {
         support::wait::wait_until("the chat's agent exited", || {
             let chats = self.chats();
             (chats.as_array().unwrap().iter())
-                .any(|chat| chat["id"] == id && chat["running"] == false)
+                .any(|chat| chat["id"] == id && !crate::support::runs(chat))
         });
     }
 

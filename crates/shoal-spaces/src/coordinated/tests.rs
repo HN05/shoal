@@ -38,7 +38,7 @@ async fn parent_working(manager: &Fixture, workspace: &Workspace) -> bool {
         .find_map(|space| space.into_workspace().ok().filter(|w| w.id == workspace.id))
         .unwrap();
     found.agent_state.is_none()
-        && !found.running
+        && !found.space_state.runs()
         && found.coordinator_state == Some(AgentState::Working)
 }
 

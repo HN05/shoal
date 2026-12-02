@@ -2415,10 +2415,6 @@
           },
           "type": "array"
         },
-        "running": {
-          "default": false,
-          "type": "boolean"
-        },
         "sleep": {
           "anyOf": [
             {
@@ -2460,7 +2456,6 @@
         "number",
         "name",
         "repository_id",
-        "running",
         "links",
         "disposable",
         "started_at",

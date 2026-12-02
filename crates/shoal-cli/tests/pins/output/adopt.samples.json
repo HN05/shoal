@@ -461,7 +461,6 @@
         ]
       }
     ],
-    "running": true,
     "setup_skipped": true,
     "sleep": "turn",
     "space_state": {
@@ -771,7 +770,6 @@
         ]
       }
     ],
-    "running": true,
     "setup_skipped": true,
     "sleep": "turn",
     "space_state": {
@@ -838,7 +836,6 @@
     "parent": null,
     "path": "/home/user/src/repo-1/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -969,7 +966,6 @@
       "sequential": true,
       "wait": true
     },
-    "running": true,
     "setup_skipped": true,
     "sleep": "permanent",
     "space_state": {
@@ -1088,7 +1084,6 @@
         ]
       }
     },
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1157,7 +1152,6 @@
     "parent": null,
     "path": "/home/user/src/repo-4/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1238,7 +1232,6 @@
     "parent": null,
     "path": "/home/user/src/repo-5/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1300,7 +1293,6 @@
     "parent": null,
     "path": "/home/user/src/repo-6/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1365,7 +1357,6 @@
     "parent": null,
     "path": "/home/user/src/repo-7/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1433,7 +1424,6 @@
     "parent": null,
     "path": "/home/user/src/repo-8/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1502,7 +1492,6 @@
     "parent": null,
     "path": "/home/user/src/repo-9/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1565,7 +1554,6 @@
     "parent": null,
     "path": "/home/user/src/repo-10/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1702,7 +1690,6 @@
     "parent": null,
     "path": "/home/user/src/repo-11/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1758,7 +1745,6 @@
     "parent": null,
     "path": "/home/user/src/repo-12/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1825,7 +1811,6 @@
     "parent": null,
     "path": "/home/user/src/repo-13/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {

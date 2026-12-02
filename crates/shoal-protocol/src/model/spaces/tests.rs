@@ -75,16 +75,15 @@ fn spaces_find_a_workspace_or_a_running_or_stopped_chat_by_number_or_id() {
     let mut worker = workspace("w1");
     worker.name = "worker".into();
     worker.number = 3.into();
-    let chat = |id: &str, number: u32, name: &str, running| Space {
+    let chat = |id: &str, number: u32, name: &str| Space {
         number: number.into(),
         name: name.into(),
-        running,
         ..chat(id)
     };
     let spaces = Spaces(vec![
         worker.into(),
-        chat("c1", 1, "talk", true),
-        chat("c2", 2, "saved", false),
+        chat("c1", 1, "talk"),
+        chat("c2", 2, "saved"),
     ]);
     let found = |selector: &str| {
         let space = spaces.find(&SpaceSelector::from(selector));

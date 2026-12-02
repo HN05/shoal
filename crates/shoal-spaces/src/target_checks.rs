@@ -137,7 +137,7 @@ impl TargetCheck {
             Self::LinkingSpace => linking_space(space),
             Self::LinkingWorkspace => workspace(space, |w| linking(w.state)),
             Self::CheckpointedWorkspace => workspace(space, |w| checkpointed(w.state)),
-            Self::RunningSpace => present(space.running),
+            Self::RunningSpace => present(space.space_state.live()),
             Self::DoneSpace => done_space(space),
             Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),

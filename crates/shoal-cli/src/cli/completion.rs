@@ -598,7 +598,7 @@ async fn chat_candidates(
     let chats = crate::client::spaces::list(paths).await?.into_chats();
     Ok((chats.iter())
         .filter_map(|chat| {
-            let kind = match chat.running {
+            let kind = match chat.space_state.live() {
                 false => STOPPED_CHAT,
                 true => "chat",
             };
@@ -611,7 +611,7 @@ async fn chat_candidates(
 fn stopped_chat_candidates(chats: Vec<Space>) -> Vec<CompletionCandidate> {
     chats
         .iter()
-        .filter(|chat| !chat.running)
+        .filter(|chat| !chat.space_state.live())
         .map(|chat| chat_candidate(chat, STOPPED_CHAT))
         .collect()
 }

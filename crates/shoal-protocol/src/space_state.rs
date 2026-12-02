@@ -47,6 +47,12 @@ impl SpaceState {
         self.agent.runs() || self.runs_commands()
     }
 
+    /// Whether it [runs](Self::runs), or its agent sleeps until Shoal
+    /// restores it, so that attaching or moving it reaches that agent.
+    pub fn live(&self) -> bool {
+        self.runs() || self.agent.asleep()
+    }
+
     /// Whether a command Shoal tracks runs in it.
     pub fn runs_commands(&self) -> bool {
         self.retention.contains(&Claim::RunningCommands)

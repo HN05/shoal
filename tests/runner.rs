@@ -149,7 +149,7 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
         workspaces(root)
             .into_iter()
             .find(|workspace| workspace["id"] == workspace_id.as_str())
-            .filter(|workspace| workspace["running"] == true)
+            .filter(support::runs)
     });
     assert_eq!(job["name"], "rust");
     assert_eq!(job["at"]["commit"], head.as_str());

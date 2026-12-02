@@ -242,8 +242,6 @@ fn load_details(
     workspace.tmp_dir = tmp_dir(repositories, workspace);
     stack::load(db, workspace)?;
     copies::load(db, workspace)?;
-    let running = Some(crate::state::ExecutionState::Running);
-    workspace.running = crate::executions::execution_count(db, &workspace.id, running)? > 0;
     let completion = crate::spaces::done::rows::read(db, &workspace.id);
     workspace.completion = crate::spaces::done::rows::shown(&workspace.id, completion);
     workspace.preparation_waits = preparation_waits(db, &workspace.id)?;
@@ -275,6 +273,3 @@ fn tmp_dir(
         .find(|repository| Some(&repository.id) == workspace.repository_id.as_ref())
         .map(|repository| shoal_core::tmp_dirs::locate(repository, &workspace.id))
 }
-
-#[cfg(test)]
-mod tests;

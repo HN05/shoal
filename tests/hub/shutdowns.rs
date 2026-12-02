@@ -48,7 +48,7 @@ fn own(machine: &Base, id: &str, chats: bool) -> Option<Value> {
 pub(super) fn runs_agent(machine: &Base, id: &str) -> bool {
     let status = machine.ok(&["status", id]);
     let executions = status["executions"].as_array();
-    status["chat"]["running"] == true
+    super::support::runs(&status["chat"])
         || executions.is_some_and(|runs| runs.iter().any(|run| run["agent"] == "pi"))
 }
 

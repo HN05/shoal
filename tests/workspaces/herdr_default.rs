@@ -220,7 +220,7 @@ fn a_start_queued_outside_herdr_keeps_the_herdr_session_it_chose() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture

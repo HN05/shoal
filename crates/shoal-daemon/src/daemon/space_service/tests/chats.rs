@@ -161,7 +161,6 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
         }),
     };
     let stopped = Space {
-        running: false,
         children: vec![worker],
         agent: None,
         space_state: SpaceState::of(&SpaceSnapshot::chat()),
@@ -268,7 +267,7 @@ async fn a_chat_shows_its_agents_turn_state_until_it_stops() {
     // The state ends with the chat's agent, and a report arriving after
     // the stop is not recorded.
     manager.agents.end_executions(&*manager, &chat.id).await;
-    assert!(!manager.spaces.chats().await.unwrap()[0].running);
+    assert!(!manager.spaces.chats().await.unwrap()[0].space_state.runs());
     assert_eq!(shown().await, None);
     report(crate::state::AgentState::Working).await.unwrap();
     assert_eq!(shown().await, None);
@@ -436,7 +435,7 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
 
     // A stopped chat keeps it.
     manager.agents.end_executions(&*manager, &chat.id).await;
-    assert!(!manager.spaces.chats().await.unwrap()[0].running);
+    assert!(!manager.spaces.chats().await.unwrap()[0].space_state.runs());
     assert!(tmp_dir.exists());
     manager
         .spaces
@@ -865,7 +864,7 @@ async fn a_chat_in_a_workspace_names_it_and_runs_only_while_its_worktree_is_ther
     // A stopped chat keeps naming the workspace.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let stopped = manager.spaces.chats().await.unwrap();
-    assert!(!stopped[0].running);
+    assert!(!stopped[0].space_state.runs());
     assert_eq!(stopped[0].workdir.workspace().cloned(), named);
 
     let moved = temp.path().join("moved");
@@ -881,7 +880,10 @@ async fn a_chat_in_a_workspace_names_it_and_runs_only_while_its_worktree_is_ther
     let restored = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
     assert!(restored.worktree().is_none());
     assert_eq!(
-        (restored.running, restored.workdir.workspace().cloned()),
+        (
+            restored.space_state.runs(),
+            restored.workdir.workspace().cloned()
+        ),
         (true, named)
     );
 }

@@ -461,7 +461,6 @@
         ]
       }
     ],
-    "running": true,
     "setup_skipped": true,
     "sleep": "turn",
     "space_state": {
@@ -771,7 +770,6 @@
         ]
       }
     ],
-    "running": true,
     "setup_skipped": true,
     "sleep": "turn",
     "space_state": {
@@ -832,7 +830,6 @@
     "number": 4,
     "parent": null,
     "repository_id": null,
-    "running": false,
     "space_state": {
       "agent": {
         "start": "launch",
@@ -922,7 +919,6 @@
       "sequential": true,
       "wait": true
     },
-    "running": true,
     "setup_skipped": true,
     "sleep": "permanent",
     "space_state": {
@@ -1001,7 +997,6 @@
         ]
       }
     },
-    "running": false,
     "space_state": {
       "agent": {
         "start": "restore",
@@ -1104,7 +1099,6 @@
       "for": "disk"
     },
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1172,7 +1166,6 @@
     "number": 8,
     "parent": null,
     "repository_id": null,
-    "running": false,
     "space_state": {
       "agent": {
         "state": "failed"
@@ -1254,7 +1247,6 @@
       "for": "stopped"
     },
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1325,7 +1317,6 @@
     "parent": null,
     "path": "/home/user/src/repo-7/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1399,7 +1390,6 @@
     "parent": null,
     "path": "/home/user/src/repo-8/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1474,7 +1464,6 @@
     "parent": null,
     "path": "/home/user/src/repo-9/path",
     "repository_id": null,
-    "running": false,
     "setup_skipped": false,
     "space_state": {
       "agent": {
@@ -1537,7 +1526,6 @@
     "parent": null,
     "path": "/home/user/src/repo-10/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1661,7 +1649,6 @@
     "number": 14,
     "parent": null,
     "repository_id": null,
-    "running": false,
     "space_state": {
       "agent": {
         "state": "none"
@@ -1715,7 +1702,6 @@
     "parent": null,
     "path": "/home/user/src/repo-12/path",
     "repository_id": null,
-    "running": true,
     "setup_skipped": true,
     "space_state": {
       "agent": {
@@ -1769,7 +1755,6 @@
     "number": 16,
     "parent": null,
     "repository_id": null,
-    "running": false,
     "space_state": {
       "agent": {
         "start": "launch",

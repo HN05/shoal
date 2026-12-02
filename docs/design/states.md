@@ -62,6 +62,12 @@ The machine that runs a space derives its state. The hub's directory carries
 it on each space's summary, so other machines list the state its owner
 derived.
 
+Lists, `shoal status`, the inbox, cleanup's reasons and Quay's thread status
+build what they show from the state, so each shows a space the same way. Each
+adds only what the record holds beside it, such as ready marks, a
+`shoal sleep`, the prompt cache's expiry, the leases an asleep agent keeps
+and the turn of the coordinator that does a space's work.
+
 ## Rules across regions
 
 The design files of the subsystems state rules that tie the regions together,
@@ -114,9 +120,8 @@ fails on every run.
 
 These are not decided yet:
 
-- Lists, status, the inbox and cleanup's reasons read [the derived
-  state](#the-derived-state), and each writer derives it inside its own
-  transaction, so no command acts on a stale read, as
+- Each writer derives the state inside its own transaction, so no command
+  acts on a stale read, as
   [#3945](https://git.henriknordvik.com/HN05/shoal/issues/3945) requires for
   single columns.
 - The daemon's dispatch checks each request's event against the derived state

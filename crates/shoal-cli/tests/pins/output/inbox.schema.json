@@ -2489,16 +2489,6 @@
         "agent": {
           "type": "boolean"
         },
-        "agent_state": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentState"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "approvals": {
           "items": {
             "$ref": "#/$defs/ApprovalRequest"
@@ -5184,10 +5174,6 @@
           },
           "type": "array"
         },
-        "running": {
-          "default": false,
-          "type": "boolean"
-        },
         "sleep": {
           "anyOf": [
             {
@@ -5229,7 +5215,6 @@
         "number",
         "name",
         "repository_id",
-        "running",
         "links",
         "disposable",
         "started_at",
@@ -5413,10 +5398,6 @@
           },
           "type": "array"
         },
-        "running": {
-          "default": false,
-          "type": "boolean"
-        },
         "sleep": {
           "anyOf": [
             {
@@ -5468,7 +5449,6 @@
         "number",
         "name",
         "repository_id",
-        "running",
         "links",
         "disposable",
         "started_at",

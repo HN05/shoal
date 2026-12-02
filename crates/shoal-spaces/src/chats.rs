@@ -139,7 +139,6 @@ impl Spaces {
             name,
             mode: Some(mode),
             narrowing,
-            running: false,
             links: SpaceLinks::default(),
             review: Vec::new(),
             holds: Vec::new(),
@@ -594,7 +593,6 @@ fn recorded(
             name: stored.name,
             mode: stored.mode,
             narrowing: shoal_store::narrowing(row, "narrowing")?,
-            running: false,
             links: SpaceLinks::default(),
             review: Vec::new(),
             holds: Vec::new(),
@@ -626,7 +624,6 @@ fn recorded(
     .into_iter()
     .filter(|chat| (reached.as_ref()).is_none_or(|reached| reached.contains(&chat.id)))
     .map(|mut chat| {
-        chat.running = crate::executions::execution_count(db, &chat.id, None)? > 0;
         spaces::load_shared(db, &mut chat)?;
         spaces::load_recorded(db, records, &mut chat)?;
         spaces::load_state(db, records, &mut chat)?;

@@ -37,7 +37,7 @@ fn repository_and_workspace_mappers_use_named_columns() -> Result<()> {
             "checkout": {"state": "created",
                          "base": {"commit": "abc", "reference": "refs/heads/main"},
                          "git_dir": "/git/worktrees/worker"},
-            "base_workspace": null, "parent": null, "links": {"issues": [], "prs": [], "opened": [], "related": []}, "running": false,
+            "base_workspace": null, "parent": null, "links": {"issues": [], "prs": [], "opened": [], "related": []},
             "setup_skipped": false, "disposable": false
         }),
     )

@@ -361,7 +361,6 @@ impl Workspace {
             repository_id: Some(repository_id),
             mode: None,
             narrowing: Default::default(),
-            running: false,
             links: SpaceLinks::default(),
             review: Vec::new(),
             holds: Vec::new(),

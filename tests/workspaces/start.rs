@@ -3368,7 +3368,7 @@ fn add_queues_agents_past_max_heavy_agents_until_removed() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|workspace| workspace["name"] == name && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == name && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     };
     wait_until("the first agent start", || started("first"));
@@ -3502,7 +3502,7 @@ fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
         .unwrap();
     wait_until("the first agent start", || {
         (fixture.ok(&["list"]).as_array().unwrap().iter())
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     // The start names the repository by its path.
@@ -3548,7 +3548,7 @@ fn a_queued_worker_start_opens_in_its_workspaces_terminal_host() {
         .unwrap();
     wait_until("the first agent start", || {
         (fixture.ok(&["list"]).as_array().unwrap().iter())
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let hosted = fixture.id("hosted");
@@ -3594,7 +3594,7 @@ fn queue_start_attaches_to_the_started_agents_session() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture
@@ -3703,7 +3703,7 @@ fn a_queued_agent_keeps_its_callers_output_setting() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|workspace| workspace["name"] == "first" && workspace["running"] == true)
+            .any(|workspace| workspace["name"] == "first" && support::runs(workspace))
             && support::queued_entries(fixture.ok(&["queue"])) == serde_json::json!([])
     });
     let output = fixture

@@ -2611,7 +2611,7 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
 
     for created in [&on_branch, &on_issue, &at_commit] {
         assert_eq!(created["parent"], Value::Null, "{created}");
-        assert_eq!(created["running"], false, "{created}");
+        assert!(!support::runs(created), "{created}");
     }
     assert_eq!(on_branch["branch"], "scratch");
     // The daemon records the path as the file system resolves it, such as

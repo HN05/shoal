@@ -1,5 +1,5 @@
 use super::*;
-use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
+use shoal_protocol::space_state::SpaceState;
 
 /// A chat in the checkout of a registered repository at `/repos/shoal`.
 fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
@@ -20,7 +20,6 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         id: "chat-id".into(),
         repository_id: Some("repo".into()),
         name: "talk".into(),
-        running: true,
         links: Default::default(),
         review: Vec::new(),
         holds: Vec::new(),
@@ -41,7 +40,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         completion: None,
         coordinator_state: None,
         disposable: false,
-        space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(true)),
         instead: Default::default(),
         worktree: None,
     };

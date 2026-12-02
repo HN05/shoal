@@ -50,7 +50,7 @@ pub(in crate::cli::commands) async fn processes(
 async fn ensure_spaces(ctx: &Context, selectors: &[SpaceSelector]) -> Result<()> {
     let spaces = super::resolve(ctx, selectors.to_vec(), false).await?;
     let stopped: Vec<_> = (spaces.iter())
-        .filter(|space| space.worktree().is_none() && !space.running)
+        .filter(|space| space.worktree().is_none() && !space.space_state.live())
         .map(|space| space.name.as_str())
         .collect();
     ensure!(

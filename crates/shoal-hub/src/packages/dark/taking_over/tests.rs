@@ -24,6 +24,14 @@ fn listed(machine: &str, id: &str, fields: serde_json::Value) -> Listed {
     serde_json::from_value(space).unwrap()
 }
 
+/// The fields of a listed space whose running agent reports `turn`.
+fn turn(turn: &str) -> serde_json::Value {
+    json!({"space_state": {
+        "presence": {"state": "ready"}, "agent": {"state": "running", "turn": turn},
+        "work": {"blocked": false}, "retention": [],
+    }})
+}
+
 fn start(mode: &str) -> Request {
     Request {
         origin: None,
@@ -77,11 +85,11 @@ fn moved(groups: Vec<Group>) -> Vec<Vec<String>> {
 fn a_space_with_work_goes_and_an_idle_one_stays_until_an_update_waits_for_it() {
     let directory = Directory {
         spaces: vec![
-            listed("laptop", "working", json!({"agent_state": "working"})),
+            listed("laptop", "working", turn("working")),
             listed("laptop", "queued", json!({"status": "queued"})),
-            listed("laptop", "idle", json!({"agent_state": "idle"})),
-            listed("laptop", "told", json!({"agent_state": "idle"})),
-            listed("desk", "elsewhere", json!({"agent_state": "working"})),
+            listed("laptop", "idle", turn("idle")),
+            listed("laptop", "told", turn("idle")),
+            listed("desk", "elsewhere", turn("working")),
         ],
         ..Directory::default()
     };
@@ -118,7 +126,7 @@ fn a_package_that_lags_too_far_or_by_an_unknown_time_keeps_its_space() {
     let dark_at = dark_machine(&[]).dark_at;
     let directory = Directory {
         spaces: ["current", "behind", "far", "unknown"]
-            .map(|space| listed("laptop", space, json!({"agent_state": "working"})))
+            .map(|space| listed("laptop", space, turn("working")))
             .to_vec(),
         ..Directory::default()
     };
@@ -142,12 +150,12 @@ fn a_chat_in_a_worktree_goes_after_its_workspace_and_only_with_it() {
     let directory = Directory {
         spaces: vec![
             listed("laptop", "fix", json!({"kind": "workspace"})),
-            listed("laptop", "fix-chat", json!({"agent_state": "working"})),
-            listed(
-                "laptop",
-                "plan",
-                json!({"kind": "workspace", "agent_state": "working"}),
-            ),
+            listed("laptop", "fix-chat", turn("working")),
+            listed("laptop", "plan", {
+                let mut fields = turn("working");
+                fields["kind"] = "workspace".into();
+                fields
+            }),
             listed("laptop", "plan-chat", json!({})),
         ],
         ..Directory::default()
@@ -171,7 +179,7 @@ fn a_chat_in_a_worktree_goes_after_its_workspace_and_only_with_it() {
 fn a_space_without_a_start_or_a_package_stays() {
     let directory = Directory {
         spaces: ["started", "unstarted", "unkept"]
-            .map(|space| listed("laptop", space, json!({"agent_state": "working"})))
+            .map(|space| listed("laptop", space, turn("working")))
             .to_vec(),
         ..Directory::default()
     };
@@ -239,9 +247,9 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
 fn a_group_the_hub_tried_to_take_over_stays_while_its_machine_is_dark() {
     let directory = Directory {
         spaces: vec![
-            listed("laptop", "fix", json!({"agent_state": "working"})),
-            listed("laptop", "talk", json!({"agent_state": "idle"})),
-            listed("laptop", "plan", json!({"agent_state": "working"})),
+            listed("laptop", "fix", turn("working")),
+            listed("laptop", "talk", turn("idle")),
+            listed("laptop", "plan", turn("working")),
         ],
         ..Directory::default()
     };

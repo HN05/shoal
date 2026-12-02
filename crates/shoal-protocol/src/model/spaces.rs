@@ -339,10 +339,10 @@ impl Spaces {
         chats
     }
 
-    /// The chats among them whose agent runs, given up.
+    /// The chats among them that are [live](crate::space_state::SpaceState::live), given up.
     pub fn into_running_chats(self) -> Vec<Space> {
         let mut chats = self.into_chats();
-        chats.retain(|chat| chat.running);
+        chats.retain(|chat| chat.space_state.live());
         chats
     }
 

@@ -39,10 +39,6 @@ pub struct Space<W: WorktreePart = Option<Worktree>> {
     /// given whatever its mode's.
     #[serde(default, skip_serializing_if = "PermissionsConfig::is_empty")]
     pub narrowing: PermissionsConfig,
-    /// Whether an agent or command started through Shoal is running here. A
-    /// stopped space keeps what its agent's stop saved for `shoal resume`.
-    #[serde(default)]
-    pub running: bool,
     /// The issues, PRs and CI runs it links.
     #[serde(default)]
     pub links: SpaceLinks,
@@ -206,7 +202,6 @@ impl<W: WorktreePart> Space<W> {
             repository_id,
             mode,
             narrowing,
-            running,
             links,
             review,
             holds,
@@ -236,7 +231,6 @@ impl<W: WorktreePart> Space<W> {
             repository_id,
             mode,
             narrowing,
-            running,
             links,
             review,
             holds,

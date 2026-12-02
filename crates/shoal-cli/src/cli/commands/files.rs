@@ -226,8 +226,11 @@ async fn running_space(ctx: &Context, selector: &SpaceSelector) -> Result<Option
             .find(selector)
             .map(crate::model::Space::into_workspace)
         {
-            Some(Ok(workspace)) => workspace.running.then(|| workspace.name.to_string()),
-            Some(Err(chat)) => chat.running.then(|| chat.name.into()),
+            Some(Ok(workspace)) => workspace
+                .space_state
+                .live()
+                .then(|| workspace.name.to_string()),
+            Some(Err(chat)) => chat.space_state.live().then(|| chat.name.into()),
             None => None,
         },
     )

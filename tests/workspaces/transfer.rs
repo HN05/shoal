@@ -1277,8 +1277,8 @@ fn import_continues_the_chat(fixture: &Fixture, file: &str, id: &str) {
     );
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(
-        (&chats[0]["id"], &chats[0]["running"]),
-        (&Value::from(id), &Value::from(false)),
+        (&chats[0]["id"], support::runs(&chats[0])),
+        (&Value::from(id), false),
         "{chats}"
     );
     restore_here(fixture, id);
@@ -1407,9 +1407,9 @@ fn a_workspace_moves_with_the_chat_in_its_worktree() {
         (
             &chats[0]["id"],
             &chats[0]["workdir"]["workspace"]["id"],
-            &chats[0]["running"]
+            &chats[0]["space_state"]["agent"]["state"]
         ),
-        (&chat["id"], &workspace["id"], &Value::from(false)),
+        (&chat["id"], &workspace["id"], &Value::from("stopped")),
         "{chats}"
     );
 }

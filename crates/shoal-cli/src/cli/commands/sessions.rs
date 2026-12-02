@@ -176,7 +176,7 @@ impl<C: Prints<QueueEntry>> Attaching for Callbacks<'_, C> {
 /// A chat whose agent exited has no session left.
 fn attachable(spaces: Spaces) -> Spaces {
     (spaces.0.into_iter())
-        .filter(|space| space.worktree().is_some() || space.running)
+        .filter(|space| space.worktree().is_some() || space.space_state.live())
         .collect()
 }
 
@@ -229,7 +229,7 @@ async fn resolve_here(ctx: &Context, name: Option<SpaceSelector>) -> Result<Chos
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     let chats = spaces.into_chats();
     let running: Vec<Space> = (chats.iter())
-        .filter(|chat| chat.running)
+        .filter(|chat| chat.space_state.live())
         .cloned()
         .collect();
     if let Some(name) = name {
@@ -265,7 +265,11 @@ async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
     let attachable = crate::terminal::session_owners(&places);
     let chats: Vec<_> = chats
         .into_iter()
-        .filter(|chat| attachable.contains(&chat.id) || !chat.running || chat.asleep.is_some())
+        .filter(|chat| {
+            attachable.contains(&chat.id)
+                || !chat.space_state.runs()
+                || chat.space_state.agent.asleep()
+        })
         .collect();
     let workspaces = crate::client::spaces::list(&ctx.paths)
         .await?
@@ -324,3 +328,6 @@ pub(in crate::cli::commands) async fn checkout_chat(
 pub(super) fn attaching() -> Acting {
     Acting::request(|space| crate::client::attaching::attach_request(space, Default::default()))
 }
+
+#[cfg(test)]
+mod tests;
