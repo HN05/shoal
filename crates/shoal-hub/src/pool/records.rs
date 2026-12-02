@@ -1,7 +1,10 @@
 //! The hub's store of its pool: a row per pooled task, with its holder,
-//! pin and claim in columns and the task as it was sent.
+//! pin and claim in columns, the task as it was sent, and when it entered
+//! the pool in its record.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::pool::{Claim, PoolEntry, PooledTask};
 use shoal_store::{Write, records::Json};
@@ -11,6 +14,18 @@ use crate::{
     log,
     time::UnixTime,
 };
+
+shoal_store::stored_record! {
+    /// When a task entered the pool, or last returned to it.
+    PooledRecord(Pooled) in hub_pool.record;
+    schema = crate::SCHEMA;
+    samples = vec![Pooled { pooled_at: UnixTime::from_seconds(1_700_000_000) }];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Pooled {
+    pooled_at: UnixTime,
+}
 
 /// Keep `task` in the pool with `holder` as its holder, in place of what
 /// the pool had of it while no machine claims it. A claimed task keeps its
@@ -22,7 +37,7 @@ pub(super) fn put(
     now: UnixTime,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO hub_pool(space_id, holder, pinned, pooled_at, task)
+        "INSERT INTO hub_pool(space_id, holder, pinned, record, task)
          VALUES (?1,?2,?3,?4,?5)
          ON CONFLICT(space_id) DO UPDATE SET holder=excluded.holder,
             pinned=excluded.pinned, task=excluded.task
@@ -31,7 +46,7 @@ pub(super) fn put(
             task.space,
             holder,
             task.pinned,
-            now,
+            Json::<PooledRecord>::new(Pooled { pooled_at: now }),
             kept_messages::column(task)?
         ],
     )?;
@@ -42,19 +57,20 @@ pub(super) fn put(
 /// wrote is left out, as the hub's other kept messages are.
 pub(super) fn entries(tx: &Connection) -> Result<Vec<PoolEntry>> {
     let mut statement = tx.prepare(
-        "SELECT holder, pooled_at, claimed_by, claimed_at, task, space_id, withdrawn, ended
-         FROM hub_pool ORDER BY pooled_at, space_id",
+        "SELECT holder, record, claimed_by, claimed_at, task, space_id, withdrawn, ended
+         FROM hub_pool",
     )?;
     let rows = statement.query_map([], entry)?;
     let mut entries = Vec::new();
     for row in rows {
         let (space, read) = row?;
         match read {
-            Ok(entry) => entries.push(entry),
+            Ok(entry) => entries.push((space, entry)),
             Err(error) => log!("hub: left out the pooled task of space {space}: {error:#}"),
         }
     }
-    Ok(entries)
+    entries.sort_by(|(a, first), (b, second)| (first.pooled_at, a).cmp(&(second.pooled_at, b)));
+    Ok(entries.into_iter().map(|(_, entry)| entry).collect())
 }
 
 type ReadEntry = (SpaceId, Result<PoolEntry>);
@@ -63,7 +79,8 @@ fn entry(row: &Row<'_>) -> rusqlite::Result<ReadEntry> {
     let claimed_by: Option<MemberId> = row.get(2)?;
     let claimed_at: Option<UnixTime> = row.get(3)?;
     let kept: Json<KeptMessage> = row.get(4)?;
-    let (holder, pooled_at, withdrawn) = (row.get(0)?, row.get(1)?, row.get(6)?);
+    let pooled_at = row.get::<_, Json<PooledRecord>>(1)?.into_inner().pooled_at;
+    let (holder, withdrawn) = (row.get(0)?, row.get(6)?);
     let ended = row.get(7)?;
     let read = kept_messages::read::<PooledTask>(kept).map(|task| PoolEntry {
         task,
@@ -110,11 +127,14 @@ pub(super) fn unclaim(
     machine: &MemberId,
     now: UnixTime,
 ) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?2, pooled_at=?3
-         WHERE space_id=?1 AND claimed_by=?2 AND ended=0",
-        params![space, machine, now],
+    let returned = shoal_store::exists(
+        tx,
+        "SELECT 1 FROM hub_pool WHERE space_id=?1 AND claimed_by=?2 AND ended=0",
+        params![space, machine],
     )?;
+    if returned {
+        repool(tx, space, machine, now)?;
+    }
     Ok(())
 }
 
@@ -158,10 +178,30 @@ pub(crate) fn return_claims(tx: &Write<'_>, member: &MemberId, now: UnixTime) ->
             AND space_id IN (SELECT space_id FROM hub_pool WHERE claimed_by=?1 AND ended=0)",
         [member],
     )?;
+    let mut statement =
+        tx.prepare("SELECT space_id FROM hub_pool WHERE claimed_by=?1 AND ended=0")?;
+    let rows = statement.query_map([member], |row| row.get(0))?;
+    let claimed: Vec<SpaceId> = rows.collect::<rusqlite::Result<_>>()?;
+    for space in claimed {
+        repool(tx, &space, member, now)?;
+    }
+    Ok(())
+}
+
+/// Return the task of `space` to the pool from `now`, unclaimed, with
+/// `holder` as its holder.
+fn repool(tx: &Write<'_>, space: &SpaceId, holder: &MemberId, now: UnixTime) -> Result<()> {
+    let pooled: Json<PooledRecord> = tx.query_row(
+        "SELECT record FROM hub_pool WHERE space_id=?1",
+        [space],
+        |row| row.get(0),
+    )?;
+    let mut pooled = pooled.into_inner();
+    pooled.pooled_at = now;
     tx.execute(
-        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?1, pooled_at=?2
-         WHERE claimed_by=?1 AND ended=0",
-        params![member, now],
+        "UPDATE hub_pool SET claimed_by=NULL, claimed_at=NULL, holder=?2, record=?3
+         WHERE space_id=?1",
+        params![space, holder, Json::<PooledRecord>::new(pooled)],
     )?;
     Ok(())
 }

@@ -1,7 +1,6 @@
 //! A machine's side of packages: sending the hub a new package of each
 //! space that changed while the machine is intermittent, at once while it
 //! is at risk.
-use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::{
     claims::{Claim, ClaimKind},
@@ -13,7 +12,6 @@ use std::{collections::HashMap, convert::Infallible, time::Duration};
 use tokio::time::Instant;
 
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::{
@@ -29,21 +27,12 @@ use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 mod schedule;
 
 use schedule::Wakes;
+use states::{Recorded, forget_sent_of, load, record_tried, record_unsent_since};
+pub(super) use states::{record_sent, sent_state, unsent};
 
 /// The least time between two packages of one space while its machine is
 /// not at risk.
 const SEND_EVERY: Duration = Duration::from_secs(5 * 60);
-
-/// What a machine recorded of the packages of one of its spaces.
-#[derive(Debug, Default, PartialEq)]
-struct Recorded {
-    /// The state the last package that arrived holds.
-    sent: Option<String>,
-    /// When it last tried to send one.
-    tried_at: Option<UnixTime>,
-    /// Since when the space has changes the hub's package lacks.
-    unsent_since: Option<UnixTime>,
-}
 
 /// What a look at a space found it needs.
 #[derive(Debug, PartialEq)]
@@ -382,81 +371,6 @@ fn look(recorded: &Recorded, state: String, now: UnixTime, spaced: bool) -> Look
     }
 }
 
-/// The state the last package of the space `id` that reached the hub
-/// holds, none before one did.
-pub(super) fn sent_state(tx: &Connection, id: &SpaceId) -> Result<Option<String>> {
-    Ok(load(tx, id)?.sent)
-}
-
-fn load(tx: &Connection, id: &SpaceId) -> Result<Recorded> {
-    let recorded = tx
-        .query_row(
-            "SELECT sent, tried_at, unsent_since FROM hub_package_states WHERE space_id=?1",
-            [id],
-            |row| {
-                Ok(Recorded {
-                    sent: row.get(0)?,
-                    tried_at: row.get(1)?,
-                    unsent_since: row.get(2)?,
-                })
-            },
-        )
-        .optional()?;
-    Ok(recorded.unwrap_or_default())
-}
-
-/// Since when each space has changes the hub's package lacks, of those
-/// that have.
-pub(super) fn unsent(tx: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
-    let mut statement = tx.prepare(
-        "SELECT space_id, unsent_since FROM hub_package_states WHERE unsent_since IS NOT NULL",
-    )?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Record that the space `id` has had changes the hub's package lacks
-/// since `since`, or none.
-fn record_unsent_since(tx: &Write<'_>, id: &SpaceId, since: Option<UnixTime>) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_package_states(space_id, unsent_since) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET unsent_since=excluded.unsent_since",
-        params![id, since],
-    )?;
-    Ok(())
-}
-
-/// Forget what this machine sent of the spaces `ids`.
-fn forget_sent_of(tx: &Write<'_>, ids: &[SpaceId]) -> Result<()> {
-    for id in ids {
-        tx.execute(
-            "UPDATE hub_package_states SET sent=NULL WHERE space_id=?1",
-            [id],
-        )?;
-    }
-    Ok(())
-}
-
-/// Record that this machine tries to send a package of the space `id` now.
-fn record_tried(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_package_states(space_id, tried_at) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET tried_at=excluded.tried_at",
-        params![id, UnixTime::now()],
-    )?;
-    Ok(())
-}
-
-/// Record that the hub keeps a package of the space `id` that holds
-/// `state`, which it has no changes past.
-pub(super) fn record_sent(tx: &Write<'_>, id: &SpaceId, state: &str) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_package_states(space_id, sent) VALUES (?1,?2)
-         ON CONFLICT(space_id) DO UPDATE SET sent=excluded.sent, unsent_since=NULL",
-        params![id, state],
-    )?;
-    Ok(())
-}
-
+mod states;
 #[cfg(test)]
 mod tests;

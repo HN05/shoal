@@ -147,36 +147,10 @@ CREATE TABLE hub_issue_overlap_deliveries (
     PRIMARY KEY(url, first_id, second_id, recipient)
 );
 
-CREATE TABLE "hub_package_states" (
-    space_id TEXT PRIMARY KEY,
-    sent TEXT,
-    tried_at INTEGER,
-    unsent_since INTEGER,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE hub_dark_tried (
     member_id TEXT NOT NULL REFERENCES hub_members(id),
     space_id TEXT NOT NULL,
     PRIMARY KEY (member_id, space_id)
-);
-
-CREATE TABLE hub_pool (
-    space_id TEXT PRIMARY KEY,
-    holder TEXT NOT NULL REFERENCES hub_members(id),
-    pinned TEXT REFERENCES hub_members(id),
-    claimed_by TEXT REFERENCES hub_members(id),
-    claimed_at INTEGER,
-    pooled_at INTEGER NOT NULL,
-    -- Its holder removed it, or cancelled its launch, after another
-    -- machine claimed it, which that machine then ends.
-    withdrawn INTEGER NOT NULL DEFAULT 0 CHECK(withdrawn IN (0,1)),
-    -- Its claimer started it; the row stays until its holder retires its
-    -- record, so the holder never starts it too.
-    ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN (0,1)),
-    task TEXT NOT NULL CHECK (json_valid(task)),
-    CHECK ((claimed_by IS NULL) = (claimed_at IS NULL))
 );
 
 CREATE TABLE hub_pool_steps (
@@ -263,6 +237,30 @@ CREATE TABLE "hub_user_alerts" (
     PRIMARY KEY(member_id, id)
 );
 
+CREATE TABLE "hub_pool" (
+    space_id TEXT PRIMARY KEY,
+    holder TEXT NOT NULL REFERENCES hub_members(id),
+    pinned TEXT REFERENCES hub_members(id),
+    claimed_by TEXT REFERENCES hub_members(id),
+    claimed_at INTEGER,
+    -- Its holder removed it, or cancelled its launch, after another
+    -- machine claimed it, which that machine then ends.
+    withdrawn INTEGER NOT NULL DEFAULT 0 CHECK(withdrawn IN (0,1)),
+    -- Its claimer started it; the row stays until its holder retires its
+    -- record, so the holder never starts it too.
+    ended INTEGER NOT NULL DEFAULT 0 CHECK(ended IN (0,1)),
+    task TEXT NOT NULL CHECK (json_valid(task)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    CHECK ((claimed_by IS NULL) = (claimed_at IS NULL))
+);
+
+CREATE TABLE "hub_package_states" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
@@ -280,8 +278,6 @@ CREATE INDEX hub_dark_busy_member ON hub_dark_busy(member_id);
 CREATE UNIQUE INDEX hub_numbers_reserved ON hub_numbers(member_id, reserved)
     WHERE reserved IS NOT NULL;
 
-CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
-
 CREATE INDEX hub_forward_nonces_expiry ON hub_forward_nonces(expires_at);
 
 CREATE INDEX hub_move_fences_settled ON hub_move_fences(settled_at);
@@ -295,6 +291,8 @@ CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
 CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
 CREATE UNIQUE INDEX hub_shared_items_revision ON hub_shared_items(revision);
+
+CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
 
 CREATE VIEW hub_held_numbers AS
     SELECT member_id, number, NULL AS space_id FROM hub_reserved_numbers
