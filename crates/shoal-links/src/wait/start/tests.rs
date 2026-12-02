@@ -18,6 +18,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_protocol::{model::Actor, space_names::SpaceSelector, state::WorkspaceState};
 use shoal_store::Store;
 
+use super::{Start, Starting, start_followed};
 use crate::{
     Links,
     stand_in::{StandIn, StandInRecords, record, service_over, tree::Apart},
@@ -329,4 +330,48 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
     let pending = served.pending().await;
     assert!(pending.is_empty(), "{pending:?}");
     assert!(served.poll(UnixTime::now()).await.is_empty());
+}
+
+/// The follow-ups of starting every watch of a workspace that links issue 3
+/// from a read of it, with `queued` already queued on its cursor.
+fn start_after(queued: Option<Update>) -> crate::follow_ups::FollowUps {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = &shoal_store::test_support::write(&mut db).unwrap();
+    let (id, url) = (SpaceId::from("workspace"), ISSUE.to_owned());
+    shoal_store::test_support::seeds::ready_workspace(tx, "repo", id.as_str(), "fix").unwrap();
+    crate::issue::details::link(tx, &id, &url).unwrap();
+    if let Some(update) = queued {
+        drop(crate::wait::changes::queue_update(tx, &id, update).unwrap());
+    }
+    let starting = Starting {
+        read_at: UnixTime::now(),
+        start: Start::Every,
+        merges: None,
+    };
+    let reads = vec![(url, shoal_forge::updates::Snapshot::default())];
+    let records = StandInRecords::default();
+    let (_, follow_ups) = start_followed(&records, tx, &id, reads, &starting).unwrap();
+    follow_ups
+}
+
+const ISSUE: &str = "https://forge.example/team/repo/issues/3";
+
+#[test]
+fn a_watch_start_that_keeps_a_queued_condition_wakes_the_watches() {
+    let conflict = Update {
+        url: ISSUE.into(),
+        kind: UpdateKind::MergeConflict,
+        message: "conflicts with main".into(),
+        delivery: "delivery".into(),
+        check: None,
+        workspace: None,
+    };
+    let follow_ups = start_after(Some(conflict));
+    let woken = crate::follow_ups::FollowUps::wake(shoal_daemon_base::signals::Wake::ItemUpdates);
+    assert_eq!(follow_ups, woken);
+}
+
+#[test]
+fn a_watch_start_that_queues_nothing_wakes_nothing() {
+    assert_eq!(start_after(None), Default::default());
 }

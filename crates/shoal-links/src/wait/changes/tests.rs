@@ -47,3 +47,35 @@ fn shoals_own_change_reaches_a_cursor_that_names_the_item_by_another_scheme() ->
     assert_eq!(unrelated, read(&other.0, other.1)?);
     Ok(())
 }
+
+#[test]
+fn a_queued_update_wakes_the_watches() -> anyhow::Result<()> {
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let follow_ups = queue_update(db, &SpaceId::from("work"), update("queued"))?;
+    assert_eq!(follow_ups, FollowUps::wake(Wake::ItemUpdates));
+    Ok(())
+}
+
+#[test]
+fn acknowledged_deliveries_wake_the_waits_for_an_idle_agents_updates() -> anyhow::Result<()> {
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let id = SpaceId::from("work");
+    drop(queue_update(db, &id, update("delivered"))?);
+    let follow_ups = acknowledge_deliveries(db, &[id], &["delivered".to_owned()])?;
+    assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
+    Ok(())
+}
+
+/// A merge conflict of the branch `fix`, delivered as `delivery`.
+fn update(delivery: &str) -> Update {
+    Update {
+        url: "fix".into(),
+        kind: shoal_forge_types::updates::UpdateKind::MergeConflict,
+        message: "fix conflicts with main".into(),
+        delivery: delivery.into(),
+        check: None,
+        workspace: None,
+    }
+}

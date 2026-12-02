@@ -1,6 +1,7 @@
 //! Recording activity on watch cursors, and acknowledging the updates
 //! delivered from them.
 use anyhow::{Result, ensure};
+use shoal_daemon_base::signals::Wake;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
     items::link::{LinkKind, Selection},
@@ -24,6 +25,7 @@ use super::{
 use crate::{
     Links,
     daemon::{Daemon, Records},
+    follow_ups::FollowUps,
 };
 
 impl Links {
@@ -42,7 +44,8 @@ impl Links {
     }
 
     /// Record `observations` from a poll that began at `start`, which
-    /// checked the branch for `report`.
+    /// checked the branch for `report`, returning the updates for the wait
+    /// that polled.
     pub async fn record_observed(
         &self,
         daemon: &dyn Daemon,
@@ -52,22 +55,44 @@ impl Links {
         report: BranchReport,
         start: PollStart,
     ) -> Result<Vec<Update>> {
+        let polled = Polled {
+            selection,
+            report,
+            start,
+            delivery: Delivery::Caller,
+        };
+        self.record_poll(daemon, id, observations, polled).await
+    }
+
+    /// Record `observations` from `polled`, returning the updates its
+    /// watch reports.
+    pub(super) async fn record_poll(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        observations: Vec<(String, Snapshot)>,
+        polled: Polled<'_>,
+    ) -> Result<Vec<Update>> {
         let _claim = self.claims.space_items([id]).await?;
         let merges = self.merge_target(daemon, id, &observations).await?;
         let urls = observations.iter().map(|(url, _)| url);
-        let stale = self.watch_starts().stale(id, urls, start.read());
+        let stale = self.watch_starts().stale(id, urls, polled.start.read());
         let poll = Poll {
-            selection: selection.clone(),
-            report,
-            observed_at: start.at,
+            selection: polled.selection.clone(),
+            report: polled.report,
+            observed_at: polled.start.at,
+            delivery: polled.delivery,
             merges,
             stale,
         };
         let (id, records) = (id.to_owned(), self.records.clone());
         let agents = daemon.agents().own_agents().await?;
-        self.store
+        let (updates, follow_ups) = self
+            .store
             .write(move |tx| record_observations(&*records, tx, &id, observations, &poll, &agents))
-            .await
+            .await?;
+        self.follow_up(follow_ups);
+        Ok(updates)
     }
 
     pub async fn pending_activity(&self, id: &SpaceId, urls: &[String]) -> Result<Vec<Update>> {
@@ -92,7 +117,8 @@ impl Links {
         // watch shares its delivery with the chat's hooks.
         let (waits, records) = (self.waits().clone(), self.records.clone());
         let agents = daemon.agents().own_agents().await?;
-        self.store
+        let follow_ups = self
+            .store
             // The commit happens inside `with_unwatched`, so no wait starts
             // before the acknowledgement lands.
             .write_committing(move |tx| {
@@ -105,14 +131,33 @@ impl Links {
                 // whatever its kind, started after it and must report their
                 // updates as well.
                 waits.with_unwatched(&delivered, |unwatched| {
-                    acknowledge_deliveries(&tx, unwatched, &deliveries)?;
-                    tx.commit()
+                    let follow_ups = acknowledge_deliveries(&tx, unwatched, &deliveries)?;
+                    tx.commit()?;
+                    Ok(follow_ups)
                 })
             })
             .await?;
-        self.signals.agent_changed();
+        self.follow_up(follow_ups);
         Ok(())
     }
+}
+
+/// A poll whose observations a watch records, as its caller describes it.
+pub(super) struct Polled<'a> {
+    pub selection: &'a Selection,
+    /// What the poll's check of the workspace branch reports.
+    pub report: BranchReport,
+    pub start: PollStart,
+    pub delivery: Delivery,
+}
+
+/// Who receives the updates a poll records.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Delivery {
+    /// The wait that polled, which returns them.
+    Caller,
+    /// The watches that wait for them, which the poll wakes.
+    Queued,
 }
 
 /// What a poll whose observations a watch records looked at.
@@ -121,6 +166,7 @@ struct Poll {
     /// What the poll's check of the workspace branch reports.
     report: BranchReport,
     observed_at: UnixTime,
+    delivery: Delivery,
     /// Where the merges the poll saw are followed, when they are.
     merges: Option<MergeTarget>,
     /// The observed items whose watch started from a read that began after
@@ -129,8 +175,9 @@ struct Poll {
 }
 
 /// Record `observations` from `poll` on the cursor of the space `id` in one
-/// transaction, and return the updates its watch reports. Observations of
-/// items the watch no longer follows are dropped.
+/// transaction, and return the updates its watch reports, waking the
+/// watches that wait for those it queues. Observations of items the watch
+/// no longer follows are dropped.
 fn record_observations(
     records: &dyn Records,
     tx: &Write<'_>,
@@ -138,7 +185,7 @@ fn record_observations(
     observations: Vec<(String, Snapshot)>,
     poll: &Poll,
     agents: &OwnAgents,
-) -> Result<Vec<Update>> {
+) -> Result<(Vec<Update>, FollowUps)> {
     let observed_at = poll.observed_at;
     shoal_store::require_ready_space(tx, id)?;
     let followed = recorded_urls(records, tx, id, poll, agents)?;
@@ -162,7 +209,8 @@ fn record_observations(
         updates.extend(record.pending.iter().cloned());
         save_cursor_record(tx, id, &url, &record)?;
     }
-    Ok(updates)
+    let queued = poll.delivery == Delivery::Queued && !updates.is_empty();
+    Ok((updates, FollowUps::wake_if(queued, Wake::ItemUpdates)))
 }
 
 /// The URLs whose observations a watch of `poll`'s selection records on the
@@ -253,3 +301,6 @@ pub(crate) fn links_kind(
     }
     Ok(false)
 }
+
+#[cfg(test)]
+mod tests;

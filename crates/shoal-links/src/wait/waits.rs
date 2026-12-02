@@ -70,11 +70,11 @@ impl ActiveWaits {
     /// Run `operation` with the space at the end of each of `paths` that no
     /// wait runs in anywhere along its path, since a wait there receives its
     /// updates too; no wait can start while it runs.
-    pub fn with_unwatched(
+    pub fn with_unwatched<T>(
         &self,
         paths: &[Vec<SpaceId>],
-        operation: impl FnOnce(&[SpaceId]) -> Result<()>,
-    ) -> Result<()> {
+        operation: impl FnOnce(&[SpaceId]) -> Result<T>,
+    ) -> Result<T> {
         let running = self.running.lock().expect("active waits lock");
         let unwatched = paths
             .iter()

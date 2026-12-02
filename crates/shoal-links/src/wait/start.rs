@@ -3,7 +3,7 @@
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::claims::{self, ClaimKind};
-use shoal_daemon_base::log;
+use shoal_daemon_base::{log, signals::Wake};
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{items::reference::ItemRef, updates::UpdateKind};
 use shoal_ids::space_ids::SpaceId;
@@ -20,6 +20,7 @@ use super::{
 use crate::{
     Links,
     daemon::{Daemon, Records},
+    follow_ups::FollowUps,
 };
 
 /// A read of a space's items, made for their watches to start from.
@@ -123,14 +124,11 @@ impl Links {
             merges: self.merge_target(daemon, id, &reads).await?,
         };
         let (owned, records) = (id.to_owned(), self.records.clone());
-        let started = self
+        let (urls, follow_ups) = self
             .store
             .write(move |tx| start_followed(&*records, tx, &owned, reads, &starting))
             .await?;
-        if started.iter().any(|(_, queued)| *queued) {
-            self.signals.item_updates_queued();
-        }
-        let urls = started.into_iter().map(|(url, _)| url).collect();
+        self.follow_up(follow_ups);
         self.watch_starts().started(id, urls, began.read());
         Ok(())
     }
@@ -146,18 +144,18 @@ struct Starting {
 
 /// Start the watches `starting` selects of the space `id` from `reads`, of
 /// the items it still follows, following the merges they newly report as a
-/// poll's do. Returns the URL of each started watch and whether it queued
-/// an update.
+/// poll's do. Returns the URL of each started watch, and wakes the watches
+/// that wait for the updates the starts queued.
 fn start_followed(
     records: &dyn Records,
     tx: &Write<'_>,
     id: &SpaceId,
     reads: Vec<(String, Snapshot)>,
     starting: &Starting,
-) -> Result<Vec<(String, bool)>> {
+) -> Result<(Vec<String>, FollowUps)> {
     // A workspace links its issue while it is set up.
     records.spaces().ensure_accepts_links(tx, id)?;
-    let mut started = Vec::new();
+    let (mut started, mut queued) = (Vec::new(), false);
     for (url, snapshot) in reads {
         if !follows(tx, id, &url)? {
             continue;
@@ -175,9 +173,10 @@ fn start_followed(
             follow_reported_merge(tx, id, &url, &mut record, target, UnixTime::now())?;
         }
         save_cursor_record(tx, id, &url, &record)?;
-        started.push((url, !record.pending.is_empty()));
+        queued |= !record.pending.is_empty();
+        started.push(url);
     }
-    Ok(started)
+    Ok((started, FollowUps::wake_if(queued, Wake::ItemUpdates)))
 }
 
 /// Whether Shoal is changing the assignees, dependencies or blocker

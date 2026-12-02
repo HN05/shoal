@@ -95,9 +95,11 @@ impl Links {
             .pass_up_activity(above.clone(), space, activity_message(updates)))
         .await?;
         let id = space.id.clone();
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| acknowledge_deliveries(tx, &[id], &deliveries))
-            .await
+            .await?;
+        self.follow_up(follow_ups);
+        Ok(())
     }
 }
 

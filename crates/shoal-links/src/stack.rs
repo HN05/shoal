@@ -1,6 +1,7 @@
 //! Moving stacked workspaces onto the branch their base's work merged into.
 use anyhow::{Result, ensure};
 use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
+use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_forge::{
     RepoRequests, items::retarget::RetargetRequests, transport::account::Account, updates::Edited,
@@ -21,6 +22,7 @@ use shoal_store::Write;
 use crate::{
     Links,
     daemon::{Daemon, Records},
+    follow_ups::FollowUps,
     wait::changes::{OwnChange, queue_update, record_own_change},
 };
 
@@ -174,7 +176,6 @@ impl Links {
         // Without a linked item to deliver an update with, its agent hears
         // of the rebase as a message, queued with the base change.
         let message = updates.is_empty().then(|| base_merged_message(restack, ""));
-        let told = message.is_some();
         let stacked = Stacked {
             id: workspace.id,
             base: base.id.clone(),
@@ -187,12 +188,10 @@ impl Links {
             retargeted,
         };
         let records = self.records.clone();
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| record_restack(&*records, tx, &stacked, tell))
             .await?;
-        if told {
-            self.signals.message_queued();
-        }
+        self.follow_up(follow_ups);
         Ok(())
     }
 
@@ -399,15 +398,15 @@ fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
 /// Atomically record the new base of the workspace `stacked` names,
 /// journal the change, and tell its agent as `tell` says: queue its
 /// updates for its next watch, or its message, and take the PRs Shoal
-/// retargeted as changed already, since the updates say so. Does
-/// nothing once it no longer builds on its old base: another sweep or a
-/// manual change already moved it.
+/// retargeted as changed already, since the updates say so, and wake the
+/// waits for what it queued. Does nothing once it no longer builds on its
+/// old base: another sweep or a manual change already moved it.
 fn record_restack(
     records: &dyn Records,
     tx: &Write<'_>,
     stacked: &Stacked,
     tell: Tell,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let Tell {
         updates,
         message,
@@ -425,14 +424,16 @@ fn record_restack(
         .bases()
         .change_base(tx, id, &stacked.base, new_base, stacked.cause)?
     {
-        return Ok(());
+        return Ok(FollowUps::default());
     }
+    let mut follow_ups = FollowUps::default();
     for update in updates {
-        queue_update(tx, id, update)?;
+        follow_ups = follow_ups.and(queue_update(tx, id, update)?);
     }
     if let Some(message) = message {
         let alert = NewAlert::shoal(AlertKind::BaseChanged, About::default(), message);
         records.alerts().queue_alert_in(tx, id, &alert)?;
+        follow_ups = follow_ups.and(FollowUps::wake(Wake::Messages));
     }
     for (url, edited) in retargeted {
         let change = OwnChange {
@@ -443,5 +444,8 @@ fn record_restack(
         };
         record_own_change(tx, id, change)?;
     }
-    Ok(())
+    Ok(follow_ups)
 }
+
+#[cfg(test)]
+mod tests;

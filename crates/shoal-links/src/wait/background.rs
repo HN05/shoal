@@ -20,6 +20,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{model::Space, state::WorkspaceState, time::UnixTime};
 
 use super::{
+    activity::{Delivery, Polled},
     branch_report::{BranchReport, branch_report},
     conflict_cancels::Conflict,
     followed::{followed_items, observed_item, opened_open_prs},
@@ -162,7 +163,7 @@ impl Links {
     }
 
     /// Queue `observations` on the workspace's cursor, so its agent receives
-    /// them without a running watch, and wake the watches that wait for them.
+    /// them without a running watch.
     /// The cursor drops those of items the space's watch does not follow,
     /// such as the opened PRs read only for their merges.
     pub async fn queue_background_updates(
@@ -172,14 +173,14 @@ impl Links {
         observations: Vec<(String, Snapshot)>,
         start: PollStart,
     ) -> Result<()> {
-        let all = Selection::default();
-        // A background poll checks the branch only beside a linked PR.
-        let report = BranchReport::ChangedOnBothSides;
-        let updates = (self.record_observed(daemon, id, observations, &all, report, start)).await?;
-        if !updates.is_empty() {
-            self.signals.item_updates_queued();
-        }
-        Ok(())
+        let polled = Polled {
+            selection: &Selection::default(),
+            // A background poll checks the branch only beside a linked PR.
+            report: BranchReport::ChangedOnBothSides,
+            start,
+            delivery: Delivery::Queued,
+        };
+        (self.record_poll(daemon, id, observations, polled).await).map(drop)
     }
 
     /// Record what changed since the last poll.

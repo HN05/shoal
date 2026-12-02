@@ -5,6 +5,7 @@ pub mod branches;
 mod checks;
 mod ci;
 pub mod daemon;
+pub mod follow_ups;
 pub mod forges;
 pub mod issue;
 pub mod linked;

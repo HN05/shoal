@@ -15,6 +15,7 @@ use std::sync::Arc;
 use anyhow::{Result, ensure};
 use shoal_core::refusal::{Reason, Refusal};
 use shoal_daemon_base::events::{self, EventKind};
+use shoal_daemon_base::signals::Wake;
 use shoal_forge_types::{
     ForgeRepo,
     items::{
@@ -29,7 +30,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use crate::{Links, daemon::Daemon, space::LinkSpace};
+use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
 use assignees::Dropped;
 use details::Details;
 use elsewhere::Elsewhere;
@@ -80,6 +81,13 @@ pub struct Assigned {
     pub fresh: bool,
     /// The other spaces that work the newly assigned issue.
     pub shared: Vec<Worker>,
+}
+
+/// What unlinking a space's assigned issues removed.
+pub struct Unlinked {
+    pub removed: Vec<ItemRef>,
+    /// The user's assignees the space stood for.
+    pub dropped: Vec<Dropped>,
 }
 
 impl Links {
@@ -247,11 +255,12 @@ impl Links {
             None => None,
         };
         let links = self.clone();
-        let (removed, dropped) = self
+        let (unlinked, follow_ups) = self
             .store
             .write(move |tx| links.unlink(tx, &id, selected.as_ref().map(ItemRef::url)))
             .await?;
-        self.signals.wake_cleanup();
+        self.follow_up(follow_ups);
+        let Unlinked { removed, dropped } = unlinked;
         let mut warnings = self.release_assignees(dropped).await;
         warnings.extend(self.settle_issue_agents(daemon, &space, &removed).await);
         Ok(warnings)
@@ -338,14 +347,14 @@ impl Links {
     }
 
     /// Remove the space's issue `selected` names, which must be assigned, or
-    /// else every assigned issue, along with what their links kept, returning
-    /// the issues removed and the user's assignees the space stood for.
+    /// else every assigned issue, along with what their links kept. Cleanup
+    /// reads the links.
     pub fn unlink(
         &self,
         db: &Write<'_>,
         id: &SpaceId,
         selected: Option<&str>,
-    ) -> Result<(Vec<ItemRef>, Vec<Dropped>)> {
+    ) -> Result<(Unlinked, FollowUps)> {
         self.records.spaces().ensure_accepts_links(db, id)?;
         let mut removed = crate::linked::assigned_urls(db, id)?;
         if let Some(url) = selected {
@@ -360,6 +369,10 @@ impl Links {
         for url in &removed {
             details::unlink(db, id, url.url())?;
         }
-        Ok((removed, dropped))
+        let unlinked = Unlinked { removed, dropped };
+        Ok((unlinked, FollowUps::wake(Wake::Cleanup)))
     }
 }
+
+#[cfg(test)]
+mod tests;

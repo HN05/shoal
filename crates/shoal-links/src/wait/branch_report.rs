@@ -79,7 +79,7 @@ pub fn watches_branch(selection: &Selection) -> bool {
 impl Links {
     /// Queue a merge conflict of the workspace `id`'s `branch` that a check
     /// outside its watch found, such as one against another space's branch,
-    /// telling `message`, and wake the watches that wait for it.
+    /// telling `message`.
     pub async fn queue_branch_conflict(
         &self,
         id: &SpaceId,
@@ -95,10 +95,10 @@ impl Links {
             workspace: None,
         };
         let id = id.to_owned();
-        (self.store)
+        let follow_ups = (self.store)
             .write(move |tx| queue_update(tx, &id, update))
             .await?;
-        self.signals.item_updates_queued();
+        self.follow_up(follow_ups);
         Ok(())
     }
 }

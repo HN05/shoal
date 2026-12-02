@@ -14,14 +14,18 @@ use crate::daemon::{
 /// a test supplies it.
 pub struct StandInRecords {
     pub ready_marks: Box<dyn ReadyMarkRecords>,
+    pub bases: Box<dyn BaseRecords>,
     pub tree: Box<dyn TreeRecords>,
+    pub alerts: Box<dyn AlertRecords>,
 }
 
 impl Default for StandInRecords {
     fn default() -> Self {
         Self {
             ready_marks: Box::new(Absent),
+            bases: Box::new(Absent),
             tree: Box::new(Absent),
+            alerts: Box::new(Absent),
         }
     }
 }
@@ -36,7 +40,7 @@ impl Records for StandInRecords {
     }
 
     fn bases(&self) -> &dyn BaseRecords {
-        &Absent
+        &*self.bases
     }
 
     fn conflicts(&self) -> &dyn ConflictRecords {
@@ -52,7 +56,7 @@ impl Records for StandInRecords {
     }
 
     fn alerts(&self) -> &dyn AlertRecords {
-        &Absent
+        &*self.alerts
     }
 }
 

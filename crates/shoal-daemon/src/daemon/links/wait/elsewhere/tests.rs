@@ -76,9 +76,11 @@ async fn queue_comment(manager: &Manager, id: &SpaceId, url: &str, message: Stri
         workspace: None,
     };
     let id = id.clone();
-    (manager.store.write(move |db| queue_update(db, &id, update)))
-        .await
-        .unwrap();
+    (manager
+        .store
+        .write(move |db| queue_update(db, &id, update).map(drop)))
+    .await
+    .unwrap();
 }
 
 /// What the hub holds for the offline machine `desk` to tell, oldest first.

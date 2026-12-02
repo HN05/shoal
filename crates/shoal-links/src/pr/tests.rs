@@ -37,7 +37,7 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
         "https://github.com/team/repo/pull/2",
     );
     let service = links.clone();
-    let counts = (links.store)
+    let recorded = (links.store)
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", id.as_str(), "watch")?;
             service.record(tx, &id, Relation::Related, LinkKind::Pr, url, None)?;
@@ -52,16 +52,17 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
                 },
                 error: None,
             };
-            service.record_change(tx, &id, RegistrationChange::new(None, Some(watch), None))?;
+            let change = RegistrationChange::new(None, Some(watch), None);
+            let follow_ups = service.record_change(tx, &id, change)?;
             let count = |table: &str| -> rusqlite::Result<i64> {
                 let query = format!("SELECT COUNT(*) FROM {table} WHERE space_id=?1");
                 tx.query_row(&query, [&id], |row| row.get(0))
             };
-            Ok((count("space_items")?, count("pr_activity")?))
+            Ok((count("space_items")?, count("pr_activity")?, follow_ups))
         })
         .await
         .unwrap();
-    assert_eq!(counts, (0, 1));
+    assert_eq!(recorded, (0, 1, FollowUps::wake(Wake::Cleanup)));
 }
 
 #[tokio::test]
@@ -88,7 +89,8 @@ async fn relating_assigned_prs_keeps_their_titles_and_cursors() {
                 error: None,
             };
             let titled = Some((url.parse()?, "Fork's fix".to_owned()));
-            service.record_change(tx, &id, RegistrationChange::new(None, Some(watch), titled))?;
+            let change = RegistrationChange::new(None, Some(watch), titled);
+            drop(service.record_change(tx, &id, change)?);
 
             relate_assigned(&*service.records, tx, &id)?;
 

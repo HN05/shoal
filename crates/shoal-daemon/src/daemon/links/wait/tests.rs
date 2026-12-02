@@ -1338,7 +1338,7 @@ async fn hook_responses_fit_messages_and_updates_together() {
         .store
         .write(move |db| {
             for n in 0..63 {
-                queue_update(db, &id, large_update(n, n))?;
+                drop(queue_update(db, &id, large_update(n, n))?);
             }
             Ok(())
         })
@@ -1399,7 +1399,7 @@ async fn a_delivery_too_large_for_one_response_arrives_in_parts() {
         .store
         .write(move |db| {
             for n in 0..63 {
-                queue_update(db, &id, large_update(n, 0))?;
+                drop(queue_update(db, &id, large_update(n, 0))?);
             }
             Ok(())
         })
@@ -1472,7 +1472,7 @@ async fn deliveries_left_out_of_a_response_stay_pending_whole() {
         .store
         .write(move |db| {
             for n in 0..63 {
-                queue_update(db, &id, large_update(n, n / 3))?;
+                drop(queue_update(db, &id, large_update(n, n / 3))?);
             }
             Ok(())
         })
@@ -2659,7 +2659,7 @@ async fn acknowledgement_keeps_queued_updates_and_those_a_newer_wait_needs() {
     let (id, update) = (workspace.id.clone(), queued.clone());
     manager
         .store
-        .write(move |db| queue_update(db, &id, update))
+        .write(move |db| queue_update(db, &id, update).map(drop))
         .await
         .unwrap();
     let newer = manager.links.waits().start(&workspace.id);

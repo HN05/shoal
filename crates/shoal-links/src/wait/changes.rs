@@ -1,7 +1,7 @@
 //! What a space's watch cursors record besides what they saw: changes they
 //! need not report and updates they hold.
 use anyhow::Result;
-use shoal_daemon_base::log;
+use shoal_daemon_base::{log, signals::Wake};
 use shoal_forge::updates::Edited;
 use shoal_forge_types::{
     items::{item::ItemState, reference::ItemRef},
@@ -13,6 +13,7 @@ use shoal_store::Write;
 use super::cursor::{
     all_pending, cursor_record, item_cursors, pending_updates, save_cursor_record, save_pending,
 };
+use crate::follow_ups::FollowUps;
 
 /// A change the workspace's agent made to `url` through Shoal, which its
 /// watches do not report back: the comments, replies or reviews it posted,
@@ -79,21 +80,23 @@ pub fn record_shoal_change(db: &Write<'_>, url: &str, edited: &Edited) -> Result
 }
 
 /// Queue an update for the workspace's next watch of `update.url`, ahead of
-/// newly observed activity.
-pub fn queue_update(db: &Write<'_>, workspace_id: &SpaceId, update: Update) -> Result<()> {
+/// newly observed activity, waking the watches that wait for it.
+pub fn queue_update(db: &Write<'_>, workspace_id: &SpaceId, update: Update) -> Result<FollowUps> {
     let mut pending = pending_updates(db, workspace_id, &update.url)?;
     let url = update.url.clone();
     pending.push(update);
-    save_pending(db, workspace_id, &url, &pending)
+    save_pending(db, workspace_id, &url, &pending)?;
+    Ok(FollowUps::wake(Wake::ItemUpdates))
 }
 
 /// Remove `deliveries` from the pending updates of the workspaces `ids`;
-/// updates queued after them stay pending.
+/// updates queued after them stay pending. The waits for an idle agent's
+/// updates read them again.
 pub fn acknowledge_deliveries(
     db: &Write<'_>,
     ids: &[SpaceId],
     deliveries: &[String],
-) -> Result<()> {
+) -> Result<FollowUps> {
     for (id, url, mut pending) in all_pending(db, ids)? {
         let count = pending.len();
         pending.retain(|update| !deliveries.contains(&update.delivery));
@@ -101,7 +104,7 @@ pub fn acknowledge_deliveries(
             save_pending(db, &id, &url, &pending)?;
         }
     }
-    Ok(())
+    Ok(FollowUps::wake(Wake::Agents))
 }
 
 /// The updates pending on the cursor of the space `id` for the items at
