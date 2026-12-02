@@ -40,6 +40,7 @@ shoal-store.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
 webpki-roots = "1"
+zstd = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 base64.workspace = true

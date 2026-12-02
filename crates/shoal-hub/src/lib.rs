@@ -31,6 +31,7 @@ mod app_servers;
 
 mod availability;
 mod battery;
+mod compression;
 mod cut_off_jobs;
 pub mod daemon;
 pub mod directory;

@@ -2,14 +2,14 @@
 //! byte stream. Each direction runs in a task of its own, so waiting for a
 //! frame never holds up sending one.
 //!
-//! A frame is MessagePack, sealed once the channel is, and goes as binary.
-//! The frames a side of another release must read, the opening and a
-//! refusal before the link is sealed, go as JSON text instead. On a byte
-//! stream, a binary frame is its length in 4 bytes, big-endian, then its
-//! bytes, and a text frame is a line.
+//! A frame is MessagePack, compressed as [`binary`] says, sealed once the
+//! channel is, and goes as binary. The frames a side of another release
+//! must read, the opening and a refusal before the link is sealed, go as
+//! JSON text instead. On a byte stream, a binary frame is its length in 4
+//! bytes, big-endian, then its bytes, and a text frame is a line.
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use serde::{Serialize, de::DeserializeOwned};
-use shoal_protocol::{encoding, hub::link::SILENCE};
+use shoal_protocol::hub::link::{Frame, SILENCE};
 use tokio::{
     sync::{mpsc, oneshot},
     task::{AbortHandle, JoinHandle},
@@ -43,7 +43,7 @@ enum Payload {
     Binary(Vec<u8>),
 }
 
-/// A frame as a sender queues it: its MessagePack, and its JSON when it
+/// A frame as a sender queues it: its binary frame, and its JSON when it
 /// goes as text until the channel is sealed.
 struct Encoded {
     binary: Vec<u8>,
@@ -51,15 +51,20 @@ struct Encoded {
 }
 
 impl Encoded {
-    fn binary(frame: &impl Serialize) -> Result<Self> {
-        let binary = encoding::encode(frame).context("write a hub link frame")?;
-        Ok(Self { binary, json: None })
+    /// `frame`, compressed unless it carries a stream's chunk, which
+    /// compressed itself so that the hub relays it as it came.
+    fn binary(frame: &Frame) -> Result<Self> {
+        let compress = !matches!(frame, Frame::Data { .. });
+        Ok(Self {
+            binary: binary::encode(frame, compress)?,
+            json: None,
+        })
     }
 
     fn readable(frame: &impl Serialize) -> Result<Self> {
         Ok(Self {
+            binary: binary::encode(frame, true)?,
             json: Some(serde_json::to_string(frame)?),
-            ..Self::binary(frame)?
         })
     }
 
@@ -122,7 +127,7 @@ impl Drop for Reader {
 pub struct Sender(mpsc::Sender<Out>);
 
 impl Sender {
-    pub async fn send(&self, frame: &impl Serialize) -> Result<()> {
+    pub async fn send(&self, frame: &Frame) -> Result<()> {
         self.queue(Encoded::binary(frame)?, None).await
     }
 
@@ -134,7 +139,7 @@ impl Sender {
 
     /// Queue `frame` unless the queue is full, as it stays once the other
     /// side stopped reading, so a loop that sends it never waits.
-    pub fn try_send(&self, frame: &impl Serialize) -> Result<()> {
+    pub fn try_send(&self, frame: &Frame) -> Result<()> {
         let out = Out::Frame {
             frame: Encoded::binary(frame)?,
             written: None,
@@ -148,7 +153,7 @@ impl Sender {
     /// Send `frame` and return once it is written to the transport. Fails once
     /// the other side has read nothing for [`SILENCE`], whether the frame waited
     /// to be queued or to be written.
-    pub async fn send_written(&self, frame: &impl Serialize) -> Result<()> {
+    pub async fn send_written(&self, frame: &Frame) -> Result<()> {
         let written = async {
             let (written, wrote) = oneshot::channel();
             self.queue(Encoded::binary(frame)?, Some(written)).await?;
@@ -191,7 +196,7 @@ impl Channel {
         Sender(self.outgoing.clone())
     }
 
-    pub async fn send(&self, frame: &impl Serialize) -> Result<()> {
+    pub async fn send(&self, frame: &Frame) -> Result<()> {
         self.sender().send(frame).await
     }
 
@@ -253,9 +258,9 @@ impl Channel {
                 serde_json::from_str(&text)
                     .with_context(|| format!("unreadable hub link frame: {}", excerpt(&text)))
             }
-            (Payload::Binary(bytes), None) => decode(&bytes),
+            (Payload::Binary(bytes), None) => binary::decode(&bytes),
             (Payload::Binary(bytes), Some(opener)) => {
-                let frame = decode(&opener.open(bytes)?)?;
+                let frame = binary::decode(&opener.open(bytes)?)?;
                 self.sealed_last = true;
                 Ok(frame)
             }
@@ -306,12 +311,6 @@ async fn write_frames(mut wire: impl Wire, mut to_send: mpsc::Receiver<Out>) {
     wire.close().await;
 }
 
-/// The frame whose MessagePack `bytes` holds.
-fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
-    encoding::decode(bytes)
-        .with_context(|| format!("unreadable hub link frame of {} bytes", bytes.len()))
-}
-
 /// The start of `text`, enough to tell what it is.
 fn excerpt(text: &str) -> &str {
     let end = (text.char_indices().map(|(at, _)| at))
@@ -320,8 +319,9 @@ fn excerpt(text: &str) -> &str {
     &text[..end]
 }
 
+mod binary;
 mod stream;
 mod websocket;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

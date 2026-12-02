@@ -4,7 +4,7 @@ use tokio::io::{AsyncReadExt as _, BufReader};
 use super::{Incoming, Outgoing};
 use crate::{
     test_support::{Linked, linked},
-    transport::Channel,
+    transport::{Channel, tests::bulky},
 };
 
 impl Linked {
@@ -138,9 +138,9 @@ async fn bytes_past_a_stream_s_credit_fail_the_link() {
 /// written, once the other side, `theirs`, read the frame's first byte,
 /// which shows the writer took it. Returns that byte.
 async fn saturate(channel: &Channel, theirs: &mut tokio::io::DuplexStream) -> u8 {
-    channel.sender().send(&"x".repeat(4096)).await.unwrap();
+    channel.sender().send(&bulky()).await.unwrap();
     let first = theirs.read_u8().await.unwrap();
-    while channel.sender().try_send(&"x".repeat(4096)).is_ok() {}
+    while channel.sender().try_send(&bulky()).is_ok() {}
     first
 }
 
@@ -192,9 +192,8 @@ async fn a_reader_dropped_while_the_link_is_saturated_still_closes_its_stream() 
     theirs.read_exact(&mut rest).await.unwrap();
     let (read, write) = tokio::io::split(theirs);
     let mut theirs = Channel::stream(BufReader::new(read), write);
-    let close = serde_json::to_value(Frame::Close { stream, up: false }).unwrap();
-    while let Some(frame) = theirs.receive::<serde_json::Value>().await.unwrap() {
-        if frame == close {
+    while let Some(frame) = theirs.receive::<Frame>().await.unwrap() {
+        if matches!(frame, Frame::Close { stream: closed, up: false } if closed == stream) {
             return;
         }
     }

@@ -3,7 +3,9 @@
 //!
 //! The member opens the link with a [`Hello`] in a JSON request; then each
 //! side sends [`Frame`]s, in MessagePack as `crate::encoding` writes it, one
-//! per binary WebSocket message or length-prefixed frame. The hub answers a
+//! per binary WebSocket message or length-prefixed frame. A frame's first
+//! byte says how its MessagePack follows: 0 as it is, 1 compressed with zstd
+//! against the dictionary built into the binary. The hub answers a
 //! hello with a [`Frame::Challenge`] or a [`Frame::Refused`], and a checked
 //! [`Frame::Proof`] with a [`Frame::Welcome`]. Both sides sign the
 //! [`Transcript`] of the handshake. A joiner's proof also carries the

@@ -49,17 +49,39 @@ when it arrives sealed. A revocation never races an admission, as
 [Claims](#claims) says.
 
 A frame is a binary WebSocket message, or a length-prefixed frame on a byte
-stream, of at most 16 MiB. It holds a message in MessagePack, which a sealed
-frame encrypts with its tag after it and wraps in nothing else. Stream bytes go
-in it raw. Each frame's nonce holds a channel number beside its sequence
-number, counted per channel. Every frame uses channel 0, so that a later
-carrier can give each stream a channel of its own without another break.
+stream, of at most 16 MiB. It holds a byte that says whether its message is
+compressed, then the message in MessagePack. A sealed frame encrypts both,
+with its tag after them, and wraps them in nothing else. Stream bytes go in it
+raw. Each frame's nonce holds a channel number beside its sequence number,
+counted per channel. Every frame uses channel 0, so that a later carrier can
+give each stream a channel of its own without another break.
 
 The link's opening, and a refusal the hub sends before it seals its side,
 stay JSON, as a text message or a line. They are the only messages two
 releases must both read, and a refusal's version drives a member's update. A
 refusal sent once the hub sealed its side goes sealed, as every other frame
 does.
+
+### Compression
+
+The link compresses before it seals, since sealed bytes do not compress: a
+tunnel or WebSocket compression would shrink nothing. Each frame goes alone
+through zstd, against a dictionary built into the binary. Both sides run the
+same release, so their dictionaries match. The tests' own link messages train
+the dictionary; a stale one only compresses less.
+
+- A message goes at level 3.
+- Fewer than 256 bytes, or bytes that compress to no fewer, go as they are.
+
+The local socket compresses nothing.
+
+Compression before encryption can leak a secret through the length of what it
+produces, to someone who adds text beside the secret and watches the lengths.
+The link compresses every message type and excludes none, which is safe
+because each frame compresses alone against a public dictionary. A frame's
+length can leak a secret only to text in the same frame. A message that
+carries a secret, such as a fetched setting value, carries nothing an outsider
+wrote.
 
 ### Why MessagePack
 
