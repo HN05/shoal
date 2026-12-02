@@ -44,6 +44,7 @@ fn a_preparation_s_end_records_it_with_its_hook_failure() {
     for state in [Creating, Preparing] {
         let ended = Event::PreparationEnded {
             operation: "op",
+            set_up: true,
             hook_failure: Some("hook exited 1"),
         };
         let decision = decide(
@@ -63,6 +64,7 @@ fn a_preparation_s_end_records_it_with_its_hook_failure() {
 fn the_end_of_another_preparation_changes_nothing() {
     let ended = Event::PreparationEnded {
         operation: "other",
+        set_up: true,
         hook_failure: None,
     };
     let decision = decide(
@@ -209,4 +211,67 @@ fn a_chat_being_given_back_once_the_workspace_got_past_its_setup_is_handed_over(
     );
     assert_eq!(decision.next, Next::Move(Step::ToWorkspace(HandingOver)));
     assert_eq!(decision.effect, Some(Effect::HandOver));
+}
+
+#[test]
+fn a_cancel_after_the_workspace_once_got_past_its_setup_lets_the_conversion_go_on() {
+    let set_up = Pending::Workspace(ToWorkspace {
+        past_setup: true,
+        ..to_workspace()
+    });
+    // The workspace failed since, as a retried setup leaves it.
+    let decision = decide(
+        &Step::ToWorkspace(Prepared),
+        &set_up,
+        &Event::Cancel,
+        UNTOUCHED,
+    );
+    assert_eq!(decision.next, Next::Stay);
+    assert_eq!(decision.effect, None);
+}
+
+#[test]
+fn a_decision_that_sees_the_workspace_past_its_setup_records_it() {
+    let decision = decide(
+        &Step::ToWorkspace(Preparing),
+        &workspace(Some("op")),
+        &Event::Held,
+        SET_UP,
+    );
+    assert!(changed_workspace(&decision).past_setup);
+}
+
+#[test]
+fn a_preparation_end_that_set_the_workspace_up_records_it() {
+    let ended = Event::PreparationEnded {
+        operation: "op",
+        set_up: true,
+        hook_failure: None,
+    };
+    let decision = decide(
+        &Step::ToWorkspace(Preparing),
+        &workspace(Some("op")),
+        &ended,
+        UNTOUCHED,
+    );
+    assert!(changed_workspace(&decision).past_setup);
+}
+
+#[test]
+fn a_chat_being_given_back_keeps_how_its_preparation_ended() {
+    let ended = Event::PreparationEnded {
+        operation: "op",
+        set_up: true,
+        hook_failure: Some("hook exited 1"),
+    };
+    let decision = decide(
+        &Step::ToWorkspace(Undoing),
+        &workspace(Some("op")),
+        &ended,
+        UNTOUCHED,
+    );
+    assert_eq!(decision.next, Next::Stay);
+    let to = changed_workspace(&decision);
+    assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
+    assert!(to.past_setup);
 }

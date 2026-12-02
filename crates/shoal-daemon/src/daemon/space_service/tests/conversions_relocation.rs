@@ -864,7 +864,7 @@ async fn a_failed_hook_outlasts_its_operations_record() {
                 tx,
                 &id,
                 "gone",
-                Some("hook exited 1"),
+                (true, Some("hook exited 1")),
             )
         })
         .await
@@ -896,7 +896,7 @@ async fn a_preparation_end_reported_before_its_record_is_kept() {
     let conversion = (manager.store)
         .write(move |tx| {
             use crate::daemon::conversions::pending;
-            pending::record_prepared(tx, &id, "early", Some("hook exited 1"))?;
+            pending::record_prepared(tx, &id, "early", (true, Some("hook exited 1")))?;
             pending::record_preparation(tx, &id, "early")?;
             pending::conversion(tx, &id)
         })

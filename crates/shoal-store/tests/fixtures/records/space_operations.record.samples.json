@@ -75,6 +75,16 @@
     "mode": "worker"
   },
   {
+    "chat": {
+      "id": "c",
+      "mode": "chat"
+    },
+    "execution": "e9",
+    "mode": "worker",
+    "past_setup": true,
+    "preparation": "op-9"
+  },
+  {
     "carrying": {
       "model": {
         "effort": "low"

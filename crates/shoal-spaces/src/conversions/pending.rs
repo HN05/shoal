@@ -49,6 +49,10 @@ pub struct ToWorkspace {
     pub preparation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_failure: Option<String>,
+    /// The workspace got past its setup, from which the conversion no
+    /// longer turns back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub past_setup: bool,
     #[serde(default, skip_serializing_if = "Carrying::is_default")]
     pub carrying: Carrying,
 }
@@ -300,17 +304,18 @@ pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Resu
     change(tx, id, &Event::PreparationStarted(operation)).map(drop)
 }
 
-/// Records why its post-setup hook failed, when it did. An end reported
-/// before the conversion recorded its preparation, which starts first,
-/// records that preparation too.
+/// Records whether it `set_up` the workspace and why its post-setup hook
+/// failed, when it did. An end reported before the conversion recorded its
+/// preparation, which starts first, records that preparation too.
 pub fn record_prepared(
     tx: &Write<'_>,
     id: &SpaceId,
     operation: &str,
-    hook_failure: Option<&str>,
+    (set_up, hook_failure): (bool, Option<&str>),
 ) -> Result<()> {
     let ended = Event::PreparationEnded {
         operation,
+        set_up,
         hook_failure,
     };
     change(tx, id, &ended).map(drop)

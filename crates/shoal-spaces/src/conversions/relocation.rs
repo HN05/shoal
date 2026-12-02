@@ -272,13 +272,16 @@ impl Spaces {
     /// ends and with the daemon. A workspace without such a conversion keeps
     /// nothing.
     pub async fn keep_preparation_end(&self, id: &SpaceId, operation: &str, ended: &Ended) {
-        let hook_failure = match ended {
-            Ended::Failed(Failure::HookFailed { message }) => Some(message.clone()),
-            _ => None,
+        // A post-setup hook runs only once setup succeeded.
+        let (set_up, hook_failure) = match ended {
+            Ended::Succeeded(_) => (true, None),
+            Ended::Failed(Failure::HookFailed { message }) => (true, Some(message.clone())),
+            Ended::Failed(_) => (false, None),
         };
         let (space, operation) = (id.to_owned(), operation.to_owned());
         let kept = (self.store).write(move |tx| {
-            super::pending::record_prepared(tx, &space, &operation, hook_failure.as_deref())
+            let ended = (set_up, hook_failure.as_deref());
+            super::pending::record_prepared(tx, &space, &operation, ended)
         });
         // Under the hand-overs, so no relocation acts on the end it misses.
         if let Err(error) = self.conversion_handovers.hold(kept).await {
