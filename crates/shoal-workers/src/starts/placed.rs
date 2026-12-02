@@ -30,6 +30,19 @@ pub struct Placed {
 }
 
 impl Placed {
+    /// Whose settings place the space: a workspace still being prepared
+    /// may lack its worktree, and with it its checkout's config, so its
+    /// repository's do, as they do for a start that creates it.
+    fn settings_target(&self) -> crate::protocol::ConfigTarget {
+        let preparing = self.operation.as_ref().and(self.space.to_workspace());
+        match preparing {
+            Some(workspace) => {
+                crate::protocol::ConfigTarget::Repository(workspace.repository().into())
+            }
+            None => crate::protocol::ConfigTarget::space(&self.space),
+        }
+    }
+
     /// The space `launched` recorded, with what follows its recording.
     pub fn of(launched: Launched) -> Self {
         let operation = match launched.start {
@@ -108,7 +121,7 @@ async fn run_named(
 /// host under the space's settings opens one. That place follows a
 /// workspace's preparation. Otherwise run it here.
 async fn run_beside(starting: &impl Starting, placed: Placed, focused: bool) -> Result<i32> {
-    let target = crate::protocol::ConfigTarget::space(&placed.space);
+    let target = placed.settings_target();
     let settings = &crate::settings::of(starting.caller().paths, target).await?;
     let entry = placed.entry.as_deref();
     if let Some(entry) = entry
@@ -238,3 +251,6 @@ async fn claimed(starting: &impl Starting, name: &str, entry: &QueueEntry) -> Re
     }
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests;
