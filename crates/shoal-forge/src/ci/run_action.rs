@@ -245,8 +245,8 @@ impl Rerun {
 }
 
 /// Refuse to rerun the failed `jobs` of `run` while it has yet to finish,
-/// or once `head`, the head of the PR it ran for, moved past its commit:
-/// Shoal's runner cancels the jobs of such a run as superseded.
+/// or once `head`, the head of the PR it ran for, moved past the head it
+/// checked: Shoal's runner cancels the jobs of such a run as superseded.
 fn ensure_failed_rerun(run: &Run, jobs: &[RunJob], head: Option<&CommitId>) -> Result<()> {
     let unfinished: Vec<&str> = (jobs.iter())
         .filter(|job| job.state.unfinished())
@@ -263,13 +263,13 @@ fn ensure_failed_rerun(run: &Run, jobs: &[RunJob], head: Option<&CommitId>) -> R
         "{} has not finished; wait for it or cancel it before rerunning its failed jobs",
         run.url
     );
-    if let (Some(head), Some(commit), Some(pull)) = (head, &run.commit, run.pull)
-        && commit != head
+    if let (Some(head), Some(checked), Some(pull)) = (head, &run.pull_head, run.pull)
+        && checked != head
     {
         bail!(
-            "{} ran on {}, an older commit than the head {} of PR #{pull}; only a new run on the head checks the head",
+            "{} checked {}, an older head of PR #{pull} than {}; only a new run on the head checks the head",
             run.url,
-            commit.short(),
+            checked.short(),
             head.short()
         );
     }

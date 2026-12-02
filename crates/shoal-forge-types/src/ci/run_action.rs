@@ -35,6 +35,11 @@ pub struct Run {
     /// The PR of this repository it ran for, where the forge says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull: Option<PullNumber>,
+    /// The head of `pull` it reports its checks on, where the forge says. A
+    /// run a PR's `pull_request_target` event started ran on the base
+    /// branch's commit instead.
+    #[serde(skip)]
+    pub pull_head: Option<CommitId>,
     pub state: JobState,
     /// What the forge reports it finished with, once it finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]

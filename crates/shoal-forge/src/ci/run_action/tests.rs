@@ -18,6 +18,7 @@ fn run(id: u64) -> Run {
         state: JobState::Finished,
         result: Some(CheckState::Success),
         waiting: false,
+        pull_head: None,
         finish: None,
     }
 }
@@ -105,6 +106,7 @@ fn runs_read_their_branch_workflow_commit_and_state_from_the_forge() -> Result<(
             state: JobState::Failed,
             result: Some(CheckState::Failure),
             waiting: false,
+            pull_head: None,
             finish: None,
         }
     );
@@ -139,6 +141,7 @@ fn runs_read_their_branch_workflow_commit_and_state_from_the_forge() -> Result<(
             state: JobState::Finished,
             result: Some(CheckState::Success),
             waiting: false,
+            pull_head: None,
             finish: None,
         }
     );
@@ -182,6 +185,26 @@ fn runs_name_the_pr_of_their_repository_they_ran_for() -> Result<()> {
     let repo = "https://github.com/team/repo";
     assert_eq!(pull(repo, github("pull_request"))?, Some(9));
     assert_eq!(pull(repo, github("push"))?, None);
+    Ok(())
+}
+
+#[test]
+fn a_forgejo_pr_run_reports_its_checks_on_the_head_its_payload_names() -> Result<()> {
+    let repo = ForgeRepo::parse("https://codeberg.org/team/repo")?;
+    let payload = json!({"number": 8, "pull_request": {"number": 8, "head": {"sha": "head"}}});
+    let run = |trigger: &str| {
+        json!({"workflow_runs": [{"id": 9331, "index_in_repo": 12, "prettyref": "#8",
+            "commit_sha": "base", "event": "pull_request", "trigger_event": trigger,
+            "event_payload": payload.to_string(), "status": "failure"}]})
+    };
+    let read = |value| repo.kind().run(&repo, RunNumber::new(12), &value);
+    let target = read(run("pull_request_target"))?;
+    assert_eq!(
+        (target.commit.as_ref(), target.pull_head.as_ref()),
+        (Some(&CommitId::from("base")), Some(&CommitId::from("head")))
+    );
+    let pull = read(run("pull_request"))?;
+    assert_eq!(pull.pull_head, Some(CommitId::from("head")));
     Ok(())
 }
 
@@ -261,11 +284,12 @@ fn run_job(id: u64, name: &str, state: JobState, attempt: Option<u64>) -> RunJob
     }
 }
 
-fn pull_run(commit: &str) -> Run {
+fn pull_run(checked: &str) -> Run {
     Run {
         url: "https://forge/runs/12".into(),
-        commit: Some(commit.into()),
+        commit: Some(checked.into()),
         pull: Some(PullNumber::new(8)),
+        pull_head: Some(checked.into()),
         state: JobState::Failed,
         ..run(9)
     }
@@ -300,7 +324,14 @@ fn failed_jobs_rerun_only_once_the_run_finished_on_its_prs_head() {
     let error = ensure_failed_rerun(&pull_run("def"), &stopped, Some(&head))
         .unwrap_err()
         .to_string();
-    assert!(error.contains("older commit"), "{error}");
+    assert!(error.contains("older head"), "{error}");
+    // A pull_request_target run ran on the base branch's commit, and checks
+    // the PR's head all the same.
+    let target = Run {
+        commit: Some("base".into()),
+        ..pull_run("abc")
+    };
+    assert!(ensure_failed_rerun(&target, &stopped, Some(&head)).is_ok());
 }
 
 #[test]

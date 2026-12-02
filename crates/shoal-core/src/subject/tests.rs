@@ -58,6 +58,7 @@ fn a_runs_subject_states_where_it_ran_how_it_ended_and_what_failed() {
             state: JobState::Failed,
             result: Some(CheckState::Failure),
             waiting: false,
+            pull_head: None,
             finish: None,
         },
         jobs: vec![

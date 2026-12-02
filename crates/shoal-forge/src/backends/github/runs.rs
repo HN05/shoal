@@ -59,6 +59,7 @@ impl Runs for GitHub {
             state: actions::state(value)?,
             result: actions::result(value),
             waiting: value["conclusion"] == "action_required",
+            pull_head: None,
             finish: value["run_attempt"]
                 .as_u64()
                 .map(|attempt| attempt.to_string()),

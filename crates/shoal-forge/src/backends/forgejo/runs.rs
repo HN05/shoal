@@ -64,6 +64,7 @@ impl Runs for Forgejo {
             result: actions::result(&value["status"]),
             waiting: value["need_approval"] == true,
             // A rerun starts the run's times over.
+            pull_head: pull_of(value).and(status_commit(value)).map(CommitId::from),
             finish: text(&value["stopped"]),
         })
     }

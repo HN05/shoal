@@ -19,6 +19,7 @@ fn run(branch: Option<&str>, pull: Option<u64>) -> Run {
         state: JobState::Failed,
         result: None,
         waiting: false,
+        pull_head: None,
         finish: None,
     }
 }

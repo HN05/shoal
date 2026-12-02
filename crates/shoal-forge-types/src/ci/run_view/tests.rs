@@ -50,6 +50,7 @@ fn a_stopped_run_takes_the_result_its_jobs_show() {
             state: JobState::Failed,
             result: Some(reported),
             waiting: false,
+            pull_head: None,
             finish: None,
         };
         RunView::new(run, jobs).run.result
@@ -84,6 +85,7 @@ fn a_run_fails_still_only_as_the_newest_of_its_workflow_on_its_ref() {
         state,
         result: None,
         waiting: false,
+        pull_head: None,
         finish: None,
     };
     let newest_first = vec![
