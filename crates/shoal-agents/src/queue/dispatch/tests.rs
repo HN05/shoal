@@ -11,7 +11,8 @@ fn launch(db: &Write<'_>, id: &str, state: QueueState) {
 /// What marking `id` starting left of its row: when it was seen, and its base.
 fn marks(db: &Write<'_>, id: &str) -> (Option<UnixTime>, Option<String>) {
     queue::entry(db, id, |row| {
-        Ok((row.get("seen_at")?, row.get("base_branch")?))
+        let record = crate::queue::store::record::of(row)?;
+        Ok((record.seen_at, record.base_branch))
     })
     .unwrap()
 }

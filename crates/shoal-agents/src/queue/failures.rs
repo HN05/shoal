@@ -12,14 +12,20 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use super::store::{Awaits, Launch, LaunchEnv, LaunchRequest, entry, insert_launch, planned_start};
+use super::store::{
+    Awaits, Launch, LaunchEnv, LaunchRequest, PlannedFields, insert_launch, planned_start, record,
+};
 use crate::Agents;
+use crate::agent::Agent;
+use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
 use crate::model::QueueEntry;
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::time::UnixTime;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_daemon_base::alerts::AlertKind;
 
 /// A starting entry that failed: its name, and the space it was to start
@@ -37,9 +43,9 @@ pub struct Failed {
 pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Option<Failed>> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
-            "SELECT name,state,space_id FROM agent_queue WHERE id=?1",
+            "SELECT record,state,space_id FROM agent_queue WHERE id=?1",
             [id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((record::of(row)?.name, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
     let Some((name, state, space)) = found else {
@@ -64,14 +70,36 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
     if shoal_store::spaces::facts(tx, space)?.is_none() {
         return Ok(false);
     }
+    let Some(entry) = record::get(tx, id)? else {
+        return Ok(false);
+    };
+    let scope: Option<SpaceId> = tx.query_row(
+        "SELECT scope_space_id FROM agent_queue WHERE id=?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    let failure = StoredFailure {
+        name: entry.name,
+        agent: entry.agent,
+        created_at: entry.created_at,
+        mode: entry.mode,
+        issue_title: entry.issue_title,
+        scope,
+        error: error.to_owned(),
+        failed_at: UnixTime::now(),
+    };
     let kept = tx.execute(
-        "INSERT OR REPLACE INTO failed_launches(id,space_id,repository_id,name,agent,issue_title,
-            issue_labels,plan,env,created_at,mode,narrowing,scope_space_id,priority,source,error,
-            failed_at)
-         SELECT q.id,?5,q.repository_id,q.name,q.agent,q.issue_title,q.issue_labels,q.plan,q.env,
-            q.created_at,q.mode,q.narrowing,q.scope_space_id,q.priority,q.source,?3,?4
+        "INSERT OR REPLACE INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,
+            narrowing,priority,source,record)
+         SELECT q.id,?3,q.repository_id,q.issue_labels,q.plan,q.env,q.narrowing,q.priority,
+            q.source,?4
          FROM agent_queue q WHERE q.id=?1 AND q.kind=?2",
-        params![id, QueueKind::Launch, error, UnixTime::now(), space],
+        params![
+            id,
+            QueueKind::Launch,
+            space,
+            Json::<FailureRecord>::new(failure)
+        ],
     )?;
     Ok(kept == 1)
 }
@@ -97,13 +125,91 @@ pub fn replace(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The columns of a failed launch as [`entry`] reads an entry's, naming
-/// its space as the entry's own.
-const FAILED_COLUMNS: &str = "f.id,'launch' AS kind,f.repository_id,f.name,f.agent,f.mode,
-    f.narrowing,f.issue_title,'failed' AS state,f.created_at,
-    f.space_id AS space_id,NULL AS execution_id,
-    NULL AS base_branch,
-    NULL AS job,NULL AS handle,f.scope_space_id,f.error";
+shoal_store::stored_record! {
+    /// What a failed launch keeps beside the columns of the start it plans.
+    pub FailureRecord(StoredFailure) in failed_launches.record;
+    samples = vec![
+        StoredFailure {
+            name: "fix-login".into(),
+            agent: "claude".into(),
+            created_at: UnixTime::from_seconds(1_795_721_037),
+            mode: Some("worker".into()),
+            issue_title: Some("Fix the login".into()),
+            scope: Some("coordinator".into()),
+            error: "setup failed".into(),
+            failed_at: UnixTime::from_seconds(1_795_721_040),
+        },
+        StoredFailure {
+            name: "fix-login".into(),
+            agent: "claude".into(),
+            created_at: UnixTime::from_seconds(1_795_721_037),
+            mode: None,
+            issue_title: None,
+            scope: None,
+            error: "setup failed".into(),
+            failed_at: UnixTime::from_seconds(1_795_721_040),
+        },
+    ];
+}
+
+/// What a failed launch's row keeps in its record.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StoredFailure {
+    /// The name of the space it starts in.
+    name: SpaceName,
+    agent: Agent,
+    /// When it joined the queue.
+    created_at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<ModeName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    issue_title: Option<String>,
+    /// The space that queued it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<SpaceId>,
+    error: String,
+    failed_at: UnixTime,
+}
+
+impl StoredFailure {
+    fn planned(&self) -> PlannedFields {
+        PlannedFields {
+            agent: self.agent.clone(),
+            mode: self.mode.clone(),
+            issue_title: self.issue_title.clone(),
+        }
+    }
+}
+
+/// The failed launch `row` records, as a failed entry with its error.
+fn failed_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<(StoredFailure, QueueEntry)> {
+    let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
+    let entry = QueueEntry {
+        id: row.get("id")?,
+        kind: QueueKind::Launch,
+        repository_id: row.get("repository_id")?,
+        name: failure.name.clone(),
+        agent: failure.agent.clone(),
+        mode: failure.mode.clone(),
+        narrowing: shoal_store::narrowing(row, "narrowing")?,
+        issue_title: failure.issue_title.clone(),
+        state: QueueState::Failed,
+        position: None,
+        created_at: failure.created_at,
+        space_id: row.get("space_id")?,
+        execution: None,
+        queued_by: failure.scope.clone(),
+        blockers: Vec::new(),
+        waits_for_update: false,
+        base: None,
+        job: None,
+        command: None,
+        held_by: None,
+        rank: None,
+        error: Some(failure.error.clone()),
+    };
+    Ok((failure, entry))
+}
 
 /// Every failed launch of a recorded space as a failed entry with its
 /// error, the oldest failure first.
@@ -111,18 +217,15 @@ pub fn entries(db: &rusqlite::Connection) -> Result<Vec<QueueEntry>> {
     let recorded: HashSet<SpaceId> = (shoal_store::spaces::all_facts(db)?.into_iter())
         .map(|space| space.id)
         .collect();
-    let failed = db
-        .prepare(&format!(
-            "SELECT {FAILED_COLUMNS} FROM failed_launches f ORDER BY f.failed_at,f.id"
-        ))?
-        .query_map([], |row| {
-            Ok(QueueEntry {
-                error: row.get("error")?,
-                ..entry(row)?
-            })
-        })?
+    let mut failed = db
+        .prepare("SELECT id,repository_id,narrowing,space_id,record FROM failed_launches")?
+        .query_map([], failed_entry)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    failed.sort_by(|(a, a_entry), (b, b_entry)| {
+        (a.failed_at, &a_entry.id).cmp(&(b.failed_at, &b_entry.id))
+    });
     Ok((failed.into_iter())
+        .map(|(_, entry)| entry)
         .filter(|entry| (entry.space_id.as_ref()).is_some_and(|space| recorded.contains(space)))
         .collect())
 }
@@ -156,9 +259,10 @@ fn requeue(
 
 /// The launch the failed launch `row` keeps, waiting in the queue again.
 fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
+    let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
     let request = LaunchRequest {
-        name: row.get("name")?,
-        start: planned_start(row)?,
+        start: planned_start(row, failure.planned())?,
+        name: failure.name,
         env: (row.get::<_, Option<Json<LaunchEnv>>>("env")?)
             .map(Json::into_inner)
             .unwrap_or_default(),
@@ -171,7 +275,7 @@ fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
         request,
         state: QueueState::Queued,
         space: Some(row.get("space_id")?),
-        scope: row.get("scope_space_id")?,
+        scope: failure.scope,
         awaits: Awaits::FailedSetup,
     })
 }

@@ -32,7 +32,7 @@ async fn plan(fixture: &Fixture, entry: &QueueEntry) -> QueuedStart {
     (fixture.agents.store)
         .write(move |db| {
             let row = "SELECT * FROM agent_queue WHERE id=?1";
-            Ok(db.query_row(row, [id], crate::queue::store::planned_start)?)
+            Ok(db.query_row(row, [id], crate::queue::store::queued_start)?)
         })
         .await
         .unwrap()
@@ -167,8 +167,8 @@ async fn a_paused_machine_lets_an_at_once_start_lapse_rather_than_hold_its_slot(
     let id = entry.id.clone();
     let at_once: bool = (fixture.agents.store)
         .read(move |db| {
-            let row = "SELECT starts_at_once FROM agent_queue WHERE id=?1";
-            Ok(db.query_row(row, [id], |row| row.get(0))?)
+            let record = crate::queue::store::record::get(db, &id)?;
+            Ok(record.is_some_and(|record| record.starts_at_once))
         })
         .await
         .unwrap();

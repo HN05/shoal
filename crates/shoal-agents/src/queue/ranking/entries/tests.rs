@@ -1,5 +1,6 @@
 use rusqlite::params;
 use shoal_protocol::test_support;
+use shoal_store::queue_entries::StoredEntry;
 use shoal_store::test_support::seeds;
 
 use super::*;
@@ -16,9 +17,14 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         .write(move |db| {
             let insert = |entry: &str| {
                 db.execute(
-                    "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,state,created_at)
-                     VALUES (?1,'launch',?2,?1,'claude','{}','{}','queued',10)",
-                    params![entry, id],
+                    "INSERT INTO agent_queue(id,kind,repository_id,plan,env,state,record)
+                     VALUES (?1,'launch',?2,'{}','{}','queued',?3)",
+                    params![
+                        entry,
+                        id,
+                        StoredEntry::new(entry.into(), "claude".into(), UnixTime::from_seconds(10))
+                            .json()
+                    ],
                 )
             };
             insert("early")?;
@@ -79,8 +85,8 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
                 },
             )?;
             tx.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,state,created_at,space_id,execution_id)
-                 VALUES ('restore','restore','repo','stopped','claude',?1,1,?2,'agent')",
+                "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,execution_id,record)
+                 VALUES ('restore','restore','repo',?1,?2,'agent','{\"name\":\"stopped\",\"agent\":\"claude\",\"created_at\":1}')",
                 params![QueueState::Queued, id],
             )?;
             waiting(tx, &Default::default(), &|_| Ok(false), &[])

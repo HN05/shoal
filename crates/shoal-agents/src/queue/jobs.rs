@@ -1,4 +1,5 @@
 //! The queue's CI job entries, which the runner queues, admits and forgets.
+use super::store::record::StoredEntry;
 use shoal_store::Write;
 use std::collections::HashSet;
 
@@ -27,18 +28,18 @@ pub struct JobEntry {
 pub fn queue(db: &Write<'_>, repository: &RepositoryId, job: &QueuedJob) -> Result<()> {
     let name = SpaceName::derive(&format!("ci-{}-{}", job.job.name, job.job.id), "workspace");
     let columns = JobColumns::of(job);
+    let record = StoredEntry::new(name, "".into(), UnixTime::now());
     db.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,name,agent,state,created_at,job,handle)
-         VALUES (?1,?2,?3,?4,'',?5,?6,?7,?8)",
+        "INSERT INTO agent_queue(id,kind,repository_id,state,job,handle,record)
+         VALUES (?1,?2,?3,?4,?5,?6,?7)",
         params![
             QueueEntryId::generate(),
             QueueKind::Job,
             repository,
-            name,
             QueueState::Queued,
-            UnixTime::now(),
             columns.job,
             columns.handle,
+            record.json(),
         ],
     )?;
     Ok(())
@@ -53,7 +54,7 @@ pub fn in_state(
 ) -> Result<Vec<JobEntry>> {
     Ok(db
         .prepare(
-            "SELECT id,repository_id,name,job,handle FROM agent_queue
+            "SELECT id,repository_id,record,job,handle FROM agent_queue
              WHERE kind=?1 AND state=?2 AND (?3 IS NULL OR repository_id=?3)
              ORDER BY seq",
         )?
@@ -61,7 +62,7 @@ pub fn in_state(
             Ok(JobEntry {
                 id: row.get("id")?,
                 repository: row.get("repository_id")?,
-                name: row.get("name")?,
+                name: super::store::record::of(row)?.name,
                 job: shoal_store::jobs::job(row)?,
             })
         })?

@@ -1,0 +1,19 @@
+[
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "issue_title": "Fix the login",
+    "mode": "worker",
+    "name": "fix-login",
+    "scope": "coordinator"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "name": "fix-login"
+  }
+]

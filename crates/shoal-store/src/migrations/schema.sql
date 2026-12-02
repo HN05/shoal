@@ -133,26 +133,6 @@ CREATE TABLE "demos" (
     UNIQUE(workspace_id,name)
 );
 
-CREATE TABLE "failed_launches" (
-    id TEXT PRIMARY KEY,
-    space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    issue_title TEXT,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    plan TEXT NOT NULL CHECK (json_valid(plan)),
-    env TEXT NOT NULL CHECK (json_valid(env)),
-    created_at INTEGER NOT NULL,
-    mode TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    scope_space_id TEXT,
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    source TEXT CHECK (json_valid(source)),
-    error TEXT NOT NULL,
-    failed_at INTEGER NOT NULL
-);
-
 CREATE TABLE "removed_spaces" (
     space_id TEXT PRIMARY KEY,
     repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
@@ -352,50 +332,6 @@ CREATE TABLE "gate_verdicts" (
     reason TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "agent_queue" (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    agent TEXT NOT NULL,
-    issue_title TEXT,
-    plan TEXT CHECK (json_valid(plan)),
-    env TEXT CHECK (json_valid(env)),
-    execution_id TEXT UNIQUE,
-    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
-    created_at INTEGER NOT NULL,
-    seen_at INTEGER,
-    space_id TEXT,
-    base_branch TEXT,
-    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
-    job TEXT CHECK (json_valid(job)),
-    handle TEXT,
-    mode TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    scope_space_id TEXT,
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    stop_reason TEXT,
-    wakes_when TEXT,
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    source TEXT CHECK (json_valid(source)),
-    starts_at_once INTEGER NOT NULL DEFAULT 0,
-    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
-        VIRTUAL,
-    CHECK(CASE kind
-        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
-            AND job IS NULL AND handle IS NULL
-        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
-            AND job IS NULL AND handle IS NULL
-        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
-            AND handle IS NOT NULL
-    END),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED,
-    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
 
@@ -662,6 +598,54 @@ CREATE TABLE "owned_places" (
     PRIMARY KEY (origin_host, server, origin_place)
 );
 
+CREATE TABLE "agent_queue" (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    plan TEXT CHECK (json_valid(plan)),
+    env TEXT CHECK (json_valid(env)),
+    execution_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
+    space_id TEXT,
+    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
+    job TEXT CHECK (json_valid(job)),
+    handle TEXT,
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    scope_space_id TEXT,
+    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
+    issue_labels TEXT CHECK (json_valid(issue_labels)),
+    source TEXT CHECK (json_valid(source)),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
+        VIRTUAL,
+    CHECK(CASE kind
+        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
+            AND job IS NULL AND handle IS NULL
+        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
+            AND job IS NULL AND handle IS NULL
+        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
+            AND handle IS NOT NULL
+    END),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED,
+    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE "failed_launches" (
+    id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL UNIQUE REFERENCES spaces(id) ON DELETE CASCADE,
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    issue_labels TEXT CHECK (json_valid(issue_labels)),
+    plan TEXT NOT NULL CHECK (json_valid(plan)),
+    env TEXT NOT NULL CHECK (json_valid(env)),
+    narrowing TEXT CHECK (json_valid(narrowing)),
+    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
+    source TEXT CHECK (json_valid(source)),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -702,13 +686,6 @@ CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
-
-CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
-    WHERE kind = 'job';
-
-CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
-
-CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
 
@@ -779,6 +756,13 @@ CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
 CREATE INDEX executions_space ON executions(space_id);
 
+CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
+    WHERE kind = 'job';
+
+CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
+
+CREATE INDEX agent_queue_space ON agent_queue(space_id);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;
@@ -793,13 +777,13 @@ INSERT INTO "sqlite_sequence" VALUES ('thread_posts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('space_events', 0);
 
-INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
-
 INSERT INTO "sqlite_sequence" VALUES ('alerts', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('threads', 0);
 
 INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
+
+INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
 
@@ -940,12 +924,6 @@ CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
     SELECT journal_append('undone', OLD.space_id, json_object());
 END;
 
-CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
-WHEN OLD.execution_id IS NOT NULL BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
-        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
-END;
-
 CREATE TRIGGER space_parent_set AFTER INSERT ON space_parents
 WHEN NEW.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
     SELECT journal_append('parent_changed', NEW.space_id,
@@ -1045,4 +1023,10 @@ END;
 CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
     DELETE FROM space_turn_retries WHERE execution_id=OLD.id
         AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
+END;
+
+CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
+WHEN OLD.execution_id IS NOT NULL BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
+        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
 END;

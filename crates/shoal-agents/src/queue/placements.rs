@@ -108,14 +108,15 @@ fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>>
 
 fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
     let mut statement = db.prepare(
-        "SELECT q.space_id, q.created_at FROM agent_queue q
-            JOIN agent_queue_blockers b ON b.entry_id=q.id AND b.kind=?1
-         ORDER BY q.created_at",
+        "SELECT q.space_id, q.record FROM agent_queue q
+            JOIN agent_queue_blockers b ON b.entry_id=q.id AND b.kind=?1",
     )?;
     let rows = statement.query_map([BlockerKind::Placement], |row| {
-        Ok((row.get(0)?, row.get(1)?))
+        Ok((row.get(0)?, super::store::record::of(row)?.created_at))
     });
-    Ok(rows?.collect::<rusqlite::Result<_>>()?)
+    let mut placeholders = rows?.collect::<rusqlite::Result<Vec<(SpaceId, UnixTime)>>>()?;
+    placeholders.sort_by_key(|(_, created_at)| *created_at);
+    Ok(placeholders)
 }
 
 fn hold_placement(db: &Write<'_>, space: &SpaceId) -> Result<bool> {

@@ -144,21 +144,27 @@ fn given_columns(given: Vec<(QueueEntryId, PermissionsConfig)>) -> GivenColumns 
 /// start at once and that nothing blocks any longer.
 fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
     let query = format!(
-        "SELECT id {AWAITING_SETUP} AND starts_at_once
+        "SELECT id,record {AWAITING_SETUP}
             AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b WHERE b.entry_id=agent_queue.id)"
     );
     let selection = params![workspace, QueueKind::Launch, QueueState::Queued];
-    Ok(db
+    let waiting = db
         .prepare(&query)?
-        .query_map(selection, |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+        .query_map(selection, |row| {
+            Ok((row.get(0)?, super::store::record::of(row)?.starts_at_once))
+        })?
+        .collect::<rusqlite::Result<Vec<(QueueEntryId, bool)>>>()?;
+    Ok((waiting.into_iter())
+        .filter(|(_, at_once)| *at_once)
+        .map(|(id, _)| id)
+        .collect())
 }
 
 /// Let the at-once admission of each launch waiting to open `workspace`
 /// lapse.
 fn lapse_at_once(db: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     for id in released_at_once(db, workspace)? {
-        db.execute("UPDATE agent_queue SET starts_at_once=0 WHERE id=?1", [id])?;
+        super::store::record::update(db, &id, |record| record.starts_at_once = false)?;
     }
     Ok(())
 }

@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::params;
 
+use super::store::record::StoredEntry;
 use crate::state::{QueueKind, QueueState};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
@@ -32,16 +33,23 @@ pub fn expire_starts(
     held: &HashSet<QueueEntryId>,
     cutoff: crate::time::UnixTime,
 ) -> Result<Vec<FailedStart>> {
-    let stale = tx
+    type Starting = (QueueEntryId, StoredEntry, QueueKind, Option<SpaceId>);
+    let starting = tx
         .prepare(
-            "SELECT id,name,kind,space_id FROM agent_queue
-             WHERE state=?1 AND env IS NOT NULL AND seen_at<?2",
+            "SELECT id,record,kind,space_id FROM agent_queue WHERE state=?1 AND env IS NOT NULL",
         )?
-        .query_map(params![QueueState::Starting, cutoff], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        .query_map(params![QueueState::Starting], |row| {
+            Ok((
+                row.get(0)?,
+                super::store::record::of(row)?,
+                row.get(2)?,
+                row.get(3)?,
+            ))
         })?
-        .collect::<rusqlite::Result<Vec<(QueueEntryId, SpaceName, QueueKind, Option<SpaceId>)>>>(
-        )?;
+        .collect::<rusqlite::Result<Vec<Starting>>>()?;
+    let stale = (starting.into_iter())
+        .filter(|(_, record, ..)| record.seen_at.is_some_and(|seen| seen < cutoff))
+        .map(|(id, record, kind, space)| (id, record.name, kind, space));
     let mut failures = Vec::new();
     for (id, name, kind, space) in stale {
         if held.contains(&id) {

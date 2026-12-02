@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "ModeName": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "error": {
+      "type": "string"
+    },
+    "failed_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "issue_title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModeName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "$ref": "#/$defs/SpaceName"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "name",
+    "agent",
+    "created_at",
+    "error",
+    "failed_at"
+  ],
+  "title": "StoredFailure",
+  "type": "object"
+}

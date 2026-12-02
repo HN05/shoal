@@ -58,22 +58,23 @@ fn queued(
 ) -> Result<Vec<(Arrived, Entry)>> {
     let rows = db
         .prepare(
-            "SELECT seq,id,kind,name,created_at,space_id,job,
+            "SELECT seq,id,kind,record,space_id,job,
                 priority,execution_id,repository_id,handle
              FROM agent_queue q WHERE state=?1 ORDER BY seq",
         )?
         .query_map([QueueState::Queued], |row| {
+            let record = crate::queue::store::record::of(row)?;
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, QueueEntryId>(1)?,
                 row.get::<_, QueueKind>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, UnixTime>(4)?,
-                row.get::<_, Option<SpaceId>>(5)?,
+                record.name.to_string(),
+                record.created_at,
+                row.get::<_, Option<SpaceId>>(4)?,
                 shoal_store::jobs::queued_job(row)?,
-                row.get::<_, Option<Priority>>(7)?,
-                row.get::<_, Option<ExecutionId>>(8)?,
-                row.get::<_, Option<RepositoryId>>(9)?,
+                row.get::<_, Option<Priority>>(6)?,
+                row.get::<_, Option<ExecutionId>>(7)?,
+                row.get::<_, Option<RepositoryId>>(8)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

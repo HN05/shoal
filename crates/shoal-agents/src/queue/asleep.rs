@@ -19,11 +19,12 @@ pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<A
     type Found = (Option<String>, Option<String>, Option<ExecutionId>);
     let found: Option<Found> = db
         .prepare_cached(
-            "SELECT stop_reason,wakes_when,execution_id FROM agent_queue
+            "SELECT record,execution_id FROM agent_queue
              WHERE space_id=?1 AND kind=?2 AND automatic ORDER BY seq LIMIT 1",
         )?
         .query_row(params![id, QueueKind::Restore], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            let record = super::store::record::of(row)?;
+            Ok((record.stop_reason, record.wakes_when, row.get(1)?))
         })
         .optional()?;
     let Some((reason, wakes_when, execution)) = found else {

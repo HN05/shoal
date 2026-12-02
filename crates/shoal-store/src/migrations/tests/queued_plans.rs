@@ -68,7 +68,7 @@ fn a_plan_keeps_only_what_its_columns_do_not() -> Result<()> {
         [plan_on_issue().to_string()],
     )?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 337)?;
 
     let rewritten = json!({
         "launch": {

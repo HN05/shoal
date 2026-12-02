@@ -7,18 +7,6 @@
 [columns]
 access_requests = ["gate", "operation"]
 agent_handoffs = ["agent"]
-agent_queue = [
-    "agent",
-    "base_branch",
-    "created_at",
-    "issue_title",
-    "mode",
-    "name",
-    "seen_at",
-    "starts_at_once",
-    "stop_reason",
-    "wakes_when",
-]
 agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
 alert_sequence = ["last"]
 alerts = ["created_at", "kind", "message", "space", "subject"]
@@ -32,16 +20,6 @@ container_projects = ["acquirer_id", "compose", "error", "reason"]
 contribution_grace = ["cleanup_at"]
 demo_viewers = ["port"]
 demos = ["started_at"]
-failed_launches = [
-    "agent",
-    "created_at",
-    "error",
-    "failed_at",
-    "issue_title",
-    "mode",
-    "name",
-    "scope_space_id",
-]
 forge_hosts = ["kind", "scheme"]
 gate_sessions = ["agent", "seen", "session", "updated_at"]
 gate_verdicts = ["created_at", "reason"]

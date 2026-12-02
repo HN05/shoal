@@ -28,9 +28,9 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
     (fixture.agents.store)
         .write(move |db| {
             db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
-                     execution_id,state,created_at,seen_at,space_id)
-                 VALUES (?1,'restore','repo','work','claude',NULL,'{}',?1,?2,0,0,'workspace')",
+                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,execution_id,state,space_id,
+                     record)
+                 VALUES (?1,'restore','repo',NULL,'{}',?1,?2,'workspace','{\"name\":\"work\",\"agent\":\"claude\",\"created_at\":0,\"seen_at\":0}')",
                 params![execution, state],
             )?;
             Ok(())

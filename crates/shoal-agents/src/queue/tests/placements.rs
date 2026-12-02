@@ -41,8 +41,8 @@ async fn a_pooled_start_waits_for_a_claim_and_its_release_sends_it_to_admission(
     let id = entry.id.clone();
     let at_once: bool = (fixture.agents.store)
         .read(move |db| {
-            let row = "SELECT starts_at_once FROM agent_queue WHERE id=?1";
-            Ok(db.query_row(row, [id], |row| row.get(0))?)
+            let record = crate::queue::store::record::get(db, &id)?;
+            Ok(record.is_some_and(|record| record.starts_at_once))
         })
         .await
         .unwrap();

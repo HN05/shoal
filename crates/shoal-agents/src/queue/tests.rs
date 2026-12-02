@@ -111,7 +111,13 @@ pub(crate) async fn abandon_starts(fixture: &Fixture) {
     let past = crate::time::UnixTime::now() - START_GRACE - Duration::from_secs(1);
     (fixture.agents.store)
         .write(move |db| {
-            db.execute("UPDATE agent_queue SET seen_at=?1", [past])?;
+            let entries: Vec<QueueEntryId> = db
+                .prepare("SELECT id FROM agent_queue")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for id in entries {
+                crate::queue::store::record::update(db, &id, |record| record.seen_at = Some(past))?;
+            }
             Ok(())
         })
         .await
@@ -1021,7 +1027,7 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
         (fixture.agents.store)
             .write(move |db| {
                 let row = "SELECT * FROM agent_queue WHERE id=?1";
-                Ok(db.query_row(row, [id], super::store::planned_start)?)
+                Ok(db.query_row(row, [id], super::store::queued_start)?)
             })
             .await
             .unwrap()

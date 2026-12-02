@@ -1,7 +1,7 @@
 //! How a launch's row keeps the start it plans, in the agent queue and among
-//! failed launches alike: the launch's agent, mode, permissions and source,
-//! and its issue's title and labels, in columns the queue reads, and the
-//! rest as the JSON of a [`StoredStart`].
+//! failed launches alike: the launch's permissions, source and issue labels
+//! in records of their own, its agent, mode and issue title in the row's
+//! record, and the rest as the JSON of a [`StoredStart`].
 use std::collections::BTreeMap;
 
 use rusqlite::Row;
@@ -44,12 +44,11 @@ shoal_store::stored_record! {
     samples = vec![StoredSource::Manual, StoredSource::Trigger { name: "nightly".into() }];
 }
 
-/// The columns of a launch's row that hold the start it plans.
+/// What a launch's row keeps of the start it plans: its columns, and the
+/// agent, mode and issue title its record keeps.
 pub struct PlannedColumns {
-    pub agent: Agent,
-    pub mode: Option<ModeName>,
+    pub fields: PlannedFields,
     pub narrowing: Option<Json<NarrowingRecord>>,
-    pub issue_title: Option<String>,
     pub issue_labels: Json<IssueLabels>,
     pub source: Option<Json<SourceRecord>>,
     pub plan: Json<PlanRecord>,
@@ -95,10 +94,12 @@ impl PlannedColumns {
         };
         let labels = issue.as_ref().map_or(&[][..], |issue| &issue.labels);
         Self {
-            agent: agent.clone(),
-            mode: mode.clone(),
+            fields: PlannedFields {
+                agent: agent.clone(),
+                mode: mode.clone(),
+                issue_title: issue.as_ref().map(|issue| issue.title.clone()),
+            },
             narrowing: shoal_store::narrowing_column(narrowing),
-            issue_title: issue.as_ref().map(|issue| issue.title.clone()),
             issue_labels: Json::new(labels.to_vec()),
             source: source
                 .as_ref()
@@ -108,9 +109,21 @@ impl PlannedColumns {
     }
 }
 
-/// The start the launch's `row` plans, from its columns and its plan,
-/// which a restore's or a job's lacks.
-pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
+/// What a launch plans that its row keeps in its record.
+pub struct PlannedFields {
+    pub agent: Agent,
+    pub mode: Option<ModeName>,
+    pub issue_title: Option<String>,
+}
+
+/// The start the launch's `row` plans, from its columns, its plan, which a
+/// restore's or a job's lacks, and the `fields` its record keeps.
+pub fn planned_start(row: &Row<'_>, fields: PlannedFields) -> rusqlite::Result<QueuedStart> {
+    let PlannedFields {
+        agent,
+        mode,
+        issue_title,
+    } = fields;
     let stored = (row.get::<_, Option<Json<PlanRecord>>>("plan")?)
         .ok_or_else(|| missing(row, "plan"))?
         .into_inner();
@@ -132,16 +145,15 @@ pub fn planned_start(row: &Row<'_>) -> rusqlite::Result<QueuedStart> {
     let issue = match issue {
         Some(url) => Some(LaunchIssue {
             url,
-            title: (row.get::<_, Option<String>>("issue_title")?)
-                .ok_or_else(|| missing(row, "issue_title"))?,
+            title: issue_title.ok_or_else(|| missing(row, "record"))?,
             labels,
         }),
         None => None,
     };
     let launch = QueuedLaunch {
-        agent: row.get("agent")?,
+        agent,
         prompt,
-        mode: row.get("mode")?,
+        mode,
         narrowing: shoal_store::narrowing(row, "narrowing")?,
         model,
         args,

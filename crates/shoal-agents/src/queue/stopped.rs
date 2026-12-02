@@ -20,6 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::Start;
 use super::store::LaunchEnv;
+use super::store::record::StoredEntry;
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
@@ -134,24 +135,34 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         restore.target.name
     );
     let now = crate::time::UnixTime::now();
+    let record = StoredEntry {
+        seen_at: Some(now),
+        stop_reason: restore.asleep.as_ref().map(|asleep| asleep.reason.clone()),
+        wakes_when: restore
+            .asleep
+            .as_ref()
+            .map(|asleep| asleep.wakes_when.clone()),
+        ..StoredEntry::new(
+            restore.target.name.as_str().into(),
+            restore.agent.clone(),
+            now,
+        )
+    };
     tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,name,agent,env,execution_id,state,created_at,seen_at,space_id,automatic,stop_reason,wakes_when)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?9,?10,?11,?12,?13)
+        "INSERT INTO agent_queue(id,kind,repository_id,env,execution_id,state,space_id,automatic,
+            record)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
          ON CONFLICT(execution_id) DO UPDATE SET automatic=automatic AND excluded.automatic",
         params![
             restore.id,
             QueueKind::Restore,
             restore.target.repository,
-            restore.target.name,
-            restore.agent,
             restore.env,
             restore.execution,
             restore.state,
-            now,
             restore.target.id,
             restore.automatic(),
-            restore.asleep.as_ref().map(|asleep| &asleep.reason),
-            restore.asleep.as_ref().map(|asleep| &asleep.wakes_when),
+            record.json(),
         ],
     )?;
     Ok(())
@@ -275,17 +286,18 @@ fn adopt(
         return Ok(());
     }
     db.execute(
-        "UPDATE agent_queue SET env=?2,
-            stop_reason=CASE WHEN automatic THEN ?3 END,
-            wakes_when=CASE WHEN automatic THEN ?4 END
-         WHERE id=?1",
-        params![
-            id,
-            Json::<LaunchEnv>::new(env.clone()),
-            asleep.reason,
-            asleep.wakes_when,
-        ],
+        "UPDATE agent_queue SET env=?2 WHERE id=?1",
+        params![id, Json::<LaunchEnv>::new(env.clone())],
     )?;
+    let automatic: bool = db.query_row(
+        "SELECT automatic FROM agent_queue WHERE id=?1",
+        [&id],
+        |row| row.get(0),
+    )?;
+    super::store::record::update(db, &id, |record| {
+        record.stop_reason = automatic.then(|| asleep.reason.clone());
+        record.wakes_when = automatic.then(|| asleep.wakes_when.clone());
+    })?;
     Ok(())
 }
 
@@ -313,16 +325,17 @@ struct AutomaticRestore {
 fn automatic_restores(db: &Connection, state: QueueState) -> Result<Vec<AutomaticRestore>> {
     Ok(db
         .prepare(
-            "SELECT id,space_id,name,execution_id,agent FROM agent_queue
+            "SELECT id,space_id,record,execution_id FROM agent_queue
              WHERE kind=?1 AND env IS NOT NULL AND state=?2 AND automatic",
         )?
         .query_map(params![QueueKind::Restore, state], |row| {
+            let record = super::store::record::of(row)?;
             Ok(AutomaticRestore {
                 id: row.get(0)?,
                 space: row.get(1)?,
-                name: row.get(2)?,
+                name: record.name,
                 execution: row.get(3)?,
-                agent: row.get(4)?,
+                agent: record.agent,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)

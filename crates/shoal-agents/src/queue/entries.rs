@@ -13,7 +13,7 @@ use super::{
     state::{MeasuredKind, OneShotWork, WaitingOneShot},
     store::{
         Awaits, ENTRY_COLUMNS, Launch, LaunchRequest, ensure_recordable, entry, insert_launch,
-        planned_start,
+        queued_start,
     },
     worker::Replacement,
 };
@@ -290,7 +290,8 @@ impl Agents {
                         |row| {
                             let entry = entry(row)?;
                             let launch = entry.kind == QueueKind::Launch;
-                            Ok((entry, launch.then(|| planned_start(row)).transpose()?))
+                            let start = launch.then(|| queued_start(row)).transpose()?;
+                            Ok((entry, start))
                         },
                     )
                     .optional()?
@@ -369,10 +370,7 @@ impl Agents {
         let (id, now) = (id.to_owned(), UnixTime::now());
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE agent_queue SET seen_at=?2 WHERE id=?1",
-                    params![id, now],
-                )?;
+                super::store::record::update(db, &id, |record| record.seen_at = Some(now))?;
                 Ok(())
             })
             .await

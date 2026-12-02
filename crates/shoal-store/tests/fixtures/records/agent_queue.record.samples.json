@@ -1,0 +1,19 @@
+[
+  {
+    "agent": "claude",
+    "base_branch": "main",
+    "created_at": 1795721037,
+    "issue_title": "Fix the login",
+    "mode": "worker",
+    "name": "fix-login",
+    "seen_at": 1795721040,
+    "starts_at_once": true,
+    "stop_reason": "memory is low",
+    "wakes_when": "memory is free"
+  },
+  {
+    "agent": "codex",
+    "created_at": 1795721037,
+    "name": "restore"
+  }
+]

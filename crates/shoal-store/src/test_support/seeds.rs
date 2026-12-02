@@ -22,6 +22,7 @@ use shoal_protocol::{
 
 use crate::executions::{ExecutionRecord, StoredExecution};
 use crate::jobs::JobColumns;
+use crate::queue_entries::StoredEntry;
 use crate::records::Json;
 use crate::{made_for_column, narrowing_column};
 
@@ -252,10 +253,11 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
         QueueKind::Job => ("", None),
         QueueKind::Command | QueueKind::SeedBuild => bail!("the queue keeps these in memory"),
     };
+    let record = StoredEntry::new(entry.name.as_str().into(), agent.into(), entry.created_at);
     db.execute(
-        "INSERT INTO agent_queue(id,kind,state,repository_id,space_id,execution_id,name,job,
-            handle,automatic,created_at,agent,plan,env)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+        "INSERT INTO agent_queue(id,kind,state,repository_id,space_id,execution_id,job,
+            handle,automatic,plan,env,record)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
         params![
             entry.id,
             entry.kind,
@@ -263,14 +265,12 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
             entry.repository,
             entry.space,
             entry.execution,
-            entry.name,
             job.as_ref().map(|job| &job.job),
             job.as_ref().map(|job| &job.handle),
             entry.automatic,
-            entry.created_at,
-            agent,
             plan,
             plan.map(|_| "{}"),
+            record.json(),
         ],
     )?;
     Ok(())

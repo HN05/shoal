@@ -8,7 +8,6 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rusqlite::params;
 
 use super::store::{LaunchEnv, QueueLifecycle};
 use super::{
@@ -589,10 +588,13 @@ impl Agents {
         let now = UnixTime::now();
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE agent_queue SET seen_at=?2 WHERE state=?1",
-                    params![QueueState::Starting, now],
-                )?;
+                let starting: Vec<QueueEntryId> = db
+                    .prepare("SELECT id FROM agent_queue WHERE state=?1")?
+                    .query_map([QueueState::Starting], |row| row.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                for id in starting {
+                    super::store::record::update(db, &id, |record| record.seen_at = Some(now))?;
+                }
                 Ok(())
             })
             .await
@@ -639,14 +641,14 @@ fn mark_entry_starting(
         Transition::Moved => {}
         Transition::Stale(_) | Transition::Gone => return Ok(None),
     }
-    tx.execute(
-        "UPDATE agent_queue SET seen_at=?2,base_branch=?3 WHERE id=?1",
-        params![id, now, base],
-    )?;
+    super::store::record::update(tx, &id, |record| {
+        record.seen_at = Some(now);
+        record.base_branch = base.clone();
+    })?;
     let (name, env): (SpaceName, Option<Json<LaunchEnv>>) = tx.query_row(
-        "SELECT name,env FROM agent_queue WHERE id=?1",
+        "SELECT record,env FROM agent_queue WHERE id=?1",
         [&id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| Ok((super::store::record::of(row)?.name, row.get(1)?)),
     )?;
     Ok(env.map(|env| Start {
         id,

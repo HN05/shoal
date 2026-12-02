@@ -583,7 +583,7 @@ pub fn ended(pid: u32) -> bool {
     expect(dead_code, reason = "the launch tests in `shoal-client` read it")
 )]
 pub async fn chat_launches(manager: &Manager) -> Vec<crate::protocol::operations::QueuedLaunch> {
-    let planned = crate::daemon::agent_queue::store::planned_start;
+    let planned = crate::daemon::agent_queue::store::queued_start;
     let starts = (manager.store)
         .write(move |db| shoal_store::test_support::queue::chat_launches(db, planned))
         .await
@@ -600,7 +600,7 @@ pub(crate) async fn planned_start(
 ) -> crate::model::QueuedStart {
     let (entry, planned) = (
         entry.clone(),
-        crate::daemon::agent_queue::store::planned_start,
+        crate::daemon::agent_queue::store::queued_start,
     );
     (manager.store)
         .write(move |db| shoal_store::test_support::queue::entry(db, entry.as_str(), planned))

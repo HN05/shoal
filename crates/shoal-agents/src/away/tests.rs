@@ -83,10 +83,10 @@ async fn a_space_has_something_to_do_while_its_agent_works_or_waits_to_be_restor
         .write(move |db| {
             // A launch, whose agent never ran, has nothing to carry.
             db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
-                     execution_id,state,created_at,seen_at,space_id) VALUES
-                 ('restore','restore','repo','restore','codex',NULL,'{}','execution','queued',0,99,?1),
-                 ('launch','launch','repo','launch','codex','{}','{}',NULL,'queued',0,99,?2)",
+                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,
+                     execution_id,state,space_id,record) VALUES
+                 ('restore','restore','repo',NULL,'{}','execution','queued',?1,'{\"name\":\"restore\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}'),
+                 ('launch','launch','repo','{}','{}',NULL,'queued',?2,'{\"name\":\"launch\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}')",
                 rusqlite::params![idle_id, launching_id],
             )?;
             Ok(())
@@ -340,9 +340,9 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
     (fixture.agents.store)
         .write(move |db| {
             db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
-                     execution_id,state,created_at,seen_at,space_id) VALUES
-                 ('restore','restore','repo','restore','codex',NULL,'{}','execution','starting',0,99,?1)",
+                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,
+                     execution_id,state,space_id,record) VALUES
+                 ('restore','restore','repo',NULL,'{}','execution','starting',?1,'{\"name\":\"restore\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}')",
                 rusqlite::params![idle_id],
             )?;
             Ok(())

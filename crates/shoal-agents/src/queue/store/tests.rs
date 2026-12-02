@@ -9,8 +9,8 @@ async fn the_last_sequence_number_holds_after_the_newest_entry_leaves() {
     let (before, after) = (fixture.agents.store)
         .write(move |db| {
             db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,state,created_at)
-                 VALUES ('gone','launch',?1,'gone','claude','{}','{}','queued',10)",
+                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,state,record)
+                 VALUES ('gone','launch',?1,'{}','{}','queued','{\"name\":\"gone\",\"agent\":\"claude\",\"created_at\":10}')",
                 [&id],
             )?;
             let before = last_seq(db)?;

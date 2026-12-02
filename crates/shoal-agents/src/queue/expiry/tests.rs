@@ -11,11 +11,11 @@ async fn database() -> Result<(tempfile::TempDir, Store)> {
         .write(|db| {
             seeds::ready_workspace(db, "repo", "workspace", "work")?;
             db.execute_batch(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
-                     execution_id,state,created_at,seen_at,space_id) VALUES
-                 ('launch','launch','repo','launch','codex','{}','{}',NULL,'starting',0,99,NULL),
-                 ('opened','launch','repo','opened','codex','{}','{}',NULL,'starting',0,99,'workspace'),
-                 ('restore','restore','repo','restore','codex',NULL,'{}','execution','starting',0,99,'workspace');",
+                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,
+                     execution_id,state,space_id,record) VALUES
+                 ('launch','launch','repo','{}','{}',NULL,'starting',NULL,'{\"name\":\"launch\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}'),
+                 ('opened','launch','repo','{}','{}',NULL,'starting','workspace','{\"name\":\"opened\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}'),
+                 ('restore','restore','repo',NULL,'{}','execution','starting','workspace','{\"name\":\"restore\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}');",
             )?;
             Ok(())
         })
@@ -36,14 +36,14 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
     store
         .write(|tx| {
             tx.execute_batch(
-                "INSERT INTO agent_queue(id,kind,repository_id,name,agent,plan,env,
-                     execution_id,state,created_at,seen_at,space_id) VALUES
-                 ('held','launch','repo','held','codex','{}','{}',NULL,'starting',0,99,NULL),
-                 ('boundary','launch','repo','boundary','codex','{}','{}',NULL,'starting',0,100,NULL),
-                 ('recent','launch','repo','recent','codex','{}','{}',NULL,'starting',0,101,NULL),
-                 ('unseen','launch','repo','unseen','codex','{}','{}',NULL,'starting',0,NULL,NULL),
-                 ('queued','launch','repo','queued','codex','{}','{}',NULL,'queued',0,99,NULL),
-                 ('wrapper','restore','repo','wrapper','codex',NULL,NULL,'wrapper','starting',0,99,'workspace');",
+                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,
+                     execution_id,state,space_id,record) VALUES
+                 ('held','launch','repo','{}','{}',NULL,'starting',NULL,'{\"name\":\"held\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}'),
+                 ('boundary','launch','repo','{}','{}',NULL,'starting',NULL,'{\"name\":\"boundary\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":100}'),
+                 ('recent','launch','repo','{}','{}',NULL,'starting',NULL,'{\"name\":\"recent\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":101}'),
+                 ('unseen','launch','repo','{}','{}',NULL,'starting',NULL,'{\"name\":\"unseen\",\"agent\":\"codex\",\"created_at\":0}'),
+                 ('queued','launch','repo','{}','{}',NULL,'queued',NULL,'{\"name\":\"queued\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}'),
+                 ('wrapper','restore','repo',NULL,NULL,'wrapper','starting','workspace','{\"name\":\"wrapper\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}');",
             )?;
             let held = HashSet::from(["held".into()]);
             let failures = expire_starts(tx, &held, UnixTime::from_seconds(100))?;

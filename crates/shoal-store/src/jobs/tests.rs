@@ -46,8 +46,8 @@ fn a_jobs_entry_gives_back_the_job_it_keeps_in_its_handle_and_json() -> anyhow::
     let db = crate::test_support::migrated()?;
     let columns = JobColumns::of(&job());
     db.execute(
-        "INSERT INTO agent_queue(id,kind,name,agent,state,created_at,job,handle)
-         VALUES ('entry','job','ci-rust-7','','queued',1,?1,?2)",
+        "INSERT INTO agent_queue(id,kind,state,job,handle,record)
+         VALUES ('entry','job','queued',?1,?2,'{\"name\":\"ci-rust-7\",\"agent\":\"\",\"created_at\":1}')",
         params![columns.job, columns.handle],
     )?;
 

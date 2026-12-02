@@ -672,7 +672,13 @@ async fn a_restore_whose_agent_never_starts_expires_and_says_so() {
         .agents
         .store
         .write(move |db| {
-            db.execute("UPDATE agent_queue SET seen_at=?1", [past])?;
+            let entries: Vec<QueueEntryId> = db
+                .prepare("SELECT id FROM agent_queue")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for id in entries {
+                crate::queue::store::record::update(db, &id, |record| record.seen_at = Some(past))?;
+            }
             Ok(())
         })
         .await

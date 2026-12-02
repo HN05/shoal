@@ -39,11 +39,14 @@ fn asleep_agents(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
         .collect();
     let restores: Vec<(SpaceId, UnixTime)> = db
         .prepare(
-            "SELECT space_id,created_at FROM agent_queue
+            "SELECT space_id,record FROM agent_queue
              WHERE kind=?1 AND state=?2 AND space_id IS NOT NULL",
         )?
         .query_map(params![QueueKind::Restore, QueueState::Queued], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+            Ok((
+                row.get(0)?,
+                crate::queue::store::record::of(row)?.created_at,
+            ))
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut asleep: HashMap<SpaceId, UnixTime> = HashMap::new();

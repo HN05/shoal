@@ -513,11 +513,8 @@ fn opening_blockers(db: &Connection, workspace: &SpaceId) -> Result<Option<Vec<R
 
 /// The name of queue entry `id`, while it is queued or starting.
 fn launch_name(db: &Connection, id: &str) -> Result<Option<String>> {
-    Ok(db
-        .query_row("SELECT name FROM agent_queue WHERE id=?1", [id], |row| {
-            row.get(0)
-        })
-        .optional()?)
+    let record = super::store::record::get(db, &id.into())?;
+    Ok(record.map(|record| record.name.to_string()))
 }
 
 /// The issues, PRs and CI runs queued launches wait for.

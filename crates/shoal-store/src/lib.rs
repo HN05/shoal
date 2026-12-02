@@ -13,6 +13,7 @@ pub mod narrowings;
 pub mod operations;
 pub mod origins;
 mod ports;
+pub mod queue_entries;
 pub mod records;
 mod rows;
 pub mod schema;

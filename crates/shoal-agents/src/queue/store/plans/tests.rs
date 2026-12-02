@@ -49,7 +49,7 @@ async fn stored(fixture: &Fixture, entry: &QueueEntry) -> (serde_json::Value, Qu
             let read = "SELECT * FROM agent_queue WHERE id=?1";
             Ok(db.query_row(read, [id], |row| {
                 let plan: String = row.get("plan")?;
-                Ok((plan, super::planned_start(row)?))
+                Ok((plan, crate::queue::store::queued_start(row)?))
             })?)
         })
         .await

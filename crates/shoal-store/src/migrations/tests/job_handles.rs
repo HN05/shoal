@@ -46,7 +46,7 @@ fn a_job_keeps_its_handle_in_its_column() -> Result<()> {
         [],
     )?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 341)?;
 
     let mut without_handle = job("");
     without_handle["job"]

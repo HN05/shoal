@@ -82,16 +82,17 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
     unknown.retain(|execution| !jobs.contains(&execution.space));
     let starting = db
         .prepare(
-            "SELECT repository_id,space_id,seen_at,execution_id,mode FROM agent_queue
+            "SELECT repository_id,space_id,record,execution_id FROM agent_queue
              WHERE state=?1 AND kind!=?2",
         )?
         .query_map(params![QueueState::Starting, QueueKind::Job], |row| {
+            let record = super::store::record::of(row)?;
             Ok(StartingEntry {
                 repository: row.get("repository_id")?,
                 space: row.get("space_id")?,
-                seen_at: row.get("seen_at")?,
+                seen_at: record.seen_at,
                 execution: row.get("execution_id")?,
-                mode: row.get("mode")?,
+                mode: record.mode,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
