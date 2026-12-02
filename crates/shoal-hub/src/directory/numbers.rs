@@ -120,7 +120,7 @@ pub(super) fn settle_reserved(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 /// another.
 pub(super) fn replace_held(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     for kept in Holders::read(tx)?.replaced_for(member) {
-        tx.execute("DELETE FROM hub_numbers WHERE number=?1", [kept.number])?;
+        forget_kept(tx, kept.number)?;
         if let Some(space) = kept.space {
             let new = Holders::read(tx)?.smallest_free();
             reserve(tx, member, Some(&space), new)?;
@@ -167,6 +167,12 @@ pub(super) fn of_listed(tx: &Connection, id: &SpaceId) -> Result<Option<SpaceNum
         )
         .optional()?;
     Ok(listing.map(|listing| listing.into_inner().number))
+}
+
+/// Drop `number`, which the hub kept for a machine.
+fn forget_kept(tx: &Write<'_>, number: SpaceNumber) -> Result<()> {
+    tx.execute("DELETE FROM hub_numbers WHERE number=?1", [number])?;
+    Ok(())
 }
 
 /// Keep `number` for `member`: for its space `space`, or as a spare.

@@ -234,11 +234,17 @@ pub(super) fn caught_up(
     arrived_at: UnixTime,
 ) -> Result<()> {
     if catches_up(dark_at(tx, member)?, arrived_at) {
-        tx.execute(
-            "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2",
-            params![id, member],
-        )?;
+        forget_lag(tx, member, id)?;
     }
+    Ok(())
+}
+
+/// Forget that `member`'s space `id` lags behind its last package.
+fn forget_lag(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
+    tx.execute(
+        "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2",
+        params![id, member],
+    )?;
     Ok(())
 }
 
