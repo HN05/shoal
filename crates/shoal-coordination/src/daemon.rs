@@ -255,6 +255,14 @@ pub trait Hub: Send + Sync {
         online: bool,
     ) -> BoxFuture<'a, Vec<SpaceId>>;
 
+    /// The spaces with an agent from the space `id`, which another machine
+    /// runs, up, nearest first, only those `online`.
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        online: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>>;
+
     /// The permissions in `repository` of the first space above the space
     /// `id` that another machine runs, as that machine vouches for them.
     fn permissions_elsewhere<'a>(

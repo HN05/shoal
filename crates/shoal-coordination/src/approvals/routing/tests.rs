@@ -6,9 +6,10 @@ use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::scope_tokens::ScopeToken;
 
 use super::*;
-use crate::daemon::{Hub, Reported};
+use crate::approvals::Released;
+use crate::daemon::{Hub, Relay, Reported};
 use crate::stand_in::{Fixture, gate::Ungated, hub::Alone};
-use shoal_daemon_base::permitted_actions::Action;
+use shoal_daemon_base::{Absent, permitted_actions::Action};
 
 /// A hub whose only space elsewhere is `far`, which its machine reports
 /// with `permissions`.
@@ -50,6 +51,15 @@ impl Hub for Far {
         Alone.deciders_elsewhere(id, online)
     }
 
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        _: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        let deciders = (*id == self.far).then(|| id.clone());
+        Box::pin(async move { deciders.into_iter().collect() })
+    }
+
     fn permissions_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -73,6 +83,63 @@ impl Hub for Far {
 
     fn repositories_view(&self) -> BoxFuture<'_, Result<Option<HubView>>> {
         Alone.repositories_view()
+    }
+}
+
+/// The other machines, which take each message sent to them.
+struct Taking;
+
+impl Relay for Taking {
+    fn message_elsewhere<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: crate::notifications::AlertKind,
+        _: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn ask_machine<'a>(
+        &'a self,
+        machine: &'a shoal_protocol::hub::Member,
+        operation: shoal_protocol::protocol::Operation,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<shoal_protocol::protocol::Body>> {
+        Absent.ask_machine(machine, operation, caller)
+    }
+
+    fn ask_machine_or_hold<'a>(
+        &'a self,
+        machine: &'a shoal_protocol::hub::Member,
+        operation: shoal_protocol::protocol::Operation,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<shoal_protocol::protocol::Body>> {
+        Absent.ask_machine_or_hold(machine, operation, caller)
+    }
+
+    fn pass_up<'a>(
+        &'a self,
+        above: SpaceId,
+        event: crate::daemon::PassedUp<'a>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.pass_up(above, event)
+    }
+
+    fn mark_alerts_elsewhere<'a>(
+        &'a self,
+        machine: &'a shoal_ids::member_ids::MemberId,
+        marks: shoal_protocol::hub::alerts::AlertMarks,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.mark_alerts_elsewhere(machine, marks)
+    }
+
+    fn ask_member<'a>(
+        &'a self,
+        machine: &'a shoal_ids::member_ids::MemberId,
+        operation: shoal_protocol::protocol::Operation,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<shoal_protocol::protocol::Body>> {
+        Absent.ask_member(machine, operation, caller)
     }
 }
 
@@ -140,4 +207,44 @@ fn the_first_party_that_holds_every_key_at_direct_decides() {
     // A request no key governs goes to the nearest party.
     assert_eq!(first_holder(parties(None), &[]), Some(near));
     assert_eq!(first_holder(Vec::new(), &keys), None);
+}
+
+#[tokio::test]
+async fn a_released_request_passes_on_to_a_party_above_on_another_machine() {
+    let far = SpaceId::from("far");
+    let hub = Far {
+        far: far.clone(),
+        permissions: Permissions::of_mode(PermissionsConfig::ROOT),
+    };
+    let fixture = Arc::new(
+        Fixture::in_no_hub(|daemon| {
+            daemon.gate = Box::new(Ungated);
+            daemon.hub = Box::new(hub);
+            daemon.relay = Box::new(Taking);
+        })
+        .await,
+    );
+    fixture.configure("[permissions]\ndaemon = 'propose'\n");
+    let chat = fixture.chat("chat", "chat", None, None).await;
+    fixture.run_agent(&chat.id);
+    let restart = Action::new(PermissionKey::Daemon, "shoal daemon restart");
+    let asked = (fixture.coordination)
+        .authorize_action(&**fixture, &Caller::of_space(chat.id.clone()), restart)
+        .await;
+    let request = asked
+        .unwrap_err()
+        .downcast::<crate::approvals::Undecided>()
+        .unwrap()
+        .0;
+    // Released by a decider whose parent runs on the other machine, as
+    // its release recorded it.
+    let released = Released {
+        above: far.clone(),
+        requests: vec![*request.clone()],
+    };
+    (fixture.coordination)
+        .pass_on_released(&**fixture, &released)
+        .await;
+    let passed = fixture.coordination.show_approval(request.number).await;
+    assert_eq!(passed.unwrap().decider, Some(far));
 }

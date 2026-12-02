@@ -155,6 +155,31 @@ impl Hub {
         }
     }
 
+    /// The spaces with an agent from the space `id`, which another machine
+    /// runs, up, nearest first, as [`Self::deciders_elsewhere`] lists those
+    /// above it.
+    pub async fn deciders_from_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        online: bool,
+    ) -> Vec<SpaceId> {
+        let found = async {
+            let Some((_, directory)) = self.hub_directory(daemon).await? else {
+                return Ok(Vec::new());
+            };
+            let chain = chain_from(&directory, id.clone());
+            anyhow::Ok(with_agents(chain, &directory, online))
+        };
+        match found.await {
+            Ok(deciders) => deciders,
+            Err(error) => {
+                log!("hub: could not read the spaces from {id} up: {error:#}");
+                Vec::new()
+            }
+        }
+    }
+
     /// The space above the space `id` when it runs on another machine, as a
     /// record of `id` names it, so a move or restore keeps it; its name as
     /// the hub last listed it, or its ID while it cannot be asked.

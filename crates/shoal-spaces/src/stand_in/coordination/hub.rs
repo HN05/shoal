@@ -43,6 +43,14 @@ impl shoal_coordination::daemon::Hub for Alone {
         Box::pin(async { Default::default() })
     }
 
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        Box::pin(async { Vec::new() })
+    }
+
     fn permissions_elsewhere<'a>(
         &'a self,
         _: &'a SpaceId,

@@ -222,6 +222,14 @@ impl crate::daemon::Hub for SilentHub {
         Alone.deciders_elsewhere(id, online)
     }
 
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        online: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        Alone.deciders_from_elsewhere(id, online)
+    }
+
     fn permissions_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,

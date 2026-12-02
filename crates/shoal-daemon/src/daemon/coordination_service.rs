@@ -339,6 +339,14 @@ impl Hub for Manager {
         Box::pin(self.hub.deciders_elsewhere(self, id, online))
     }
 
+    fn deciders_from_elsewhere<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        online: bool,
+    ) -> BoxFuture<'a, Vec<SpaceId>> {
+        Box::pin(self.hub.deciders_from_elsewhere(self, id, online))
+    }
+
     fn permissions_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,

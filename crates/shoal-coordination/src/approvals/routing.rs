@@ -675,10 +675,7 @@ impl Coordination {
         from: PassedFrom<'_>,
         online: bool,
     ) -> Result<ApprovalRequest> {
-        let elsewhere = daemon
-            .hub()
-            .deciders_elsewhere(from.start(request), online)
-            .await;
+        let elsewhere = (self.parties_elsewhere(daemon, request, from, online)).await;
         let walk = Arc::new(Walk::of(request, from, elsewhere));
         let (agents, read) = (daemon.agents().tracked_agents().await, walk.clone());
         let parties = self.store.read(move |db| read.parties(db, &agents)).await?;
@@ -699,6 +696,26 @@ impl Coordination {
                 route(tx, &key, &decider, holder.as_ref())
             })
             .await
+    }
+
+    /// The parties with an agent on other machines that may decide `request`
+    /// as `from` passes it on, nearest first, only those connected when
+    /// `online`: above where its walk starts, or from there for a released
+    /// request whose walk starts at a party another machine runs.
+    async fn parties_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+        from: PassedFrom<'_>,
+        online: bool,
+    ) -> Vec<SpaceId> {
+        let hub = daemon.hub();
+        match from {
+            PassedFrom::Released { above } if hub.runs_elsewhere(above).await => {
+                hub.deciders_from_elsewhere(above, online).await
+            }
+            _ => hub.deciders_elsewhere(from.start(request), online).await,
+        }
     }
 
     /// The nearest of `parties` that may decide `request`, by the
