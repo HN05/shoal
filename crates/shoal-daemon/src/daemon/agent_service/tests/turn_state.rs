@@ -66,9 +66,12 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     // A repeated state keeps its start time and records no change.
     manager
         .store
-        .write(|db| {
-            db.execute("UPDATE space_agent_state SET since=since-60", [])?;
-            Ok(())
+        .write({
+            let space = workspace.id.clone();
+            move |db| {
+                let by = std::time::Duration::from_secs(60);
+                shoal_agents::turn_state::store::backdate(db, &space, by)
+            }
         })
         .await
         .unwrap();

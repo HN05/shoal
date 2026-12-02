@@ -1612,15 +1612,12 @@ async fn a_hooked_agent_is_due_a_wake_once_no_wait_has_run_for_a_while() {
     // starts.
     assert!(!due().await);
     let id = workspace.id.clone();
-    let delay = UNWATCHED_WAKE_DELAY.as_secs() as i64;
+    let delay = UNWATCHED_WAKE_DELAY.as_secs();
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE space_agent_state SET since=since-?2 WHERE space_id=?1",
-                rusqlite::params![id, delay],
-            )?;
-            Ok(())
+            let by = std::time::Duration::from_secs(delay);
+            shoal_agents::turn_state::store::backdate(db, &id, by)
         })
         .await
         .unwrap();

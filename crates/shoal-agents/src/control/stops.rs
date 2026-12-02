@@ -156,12 +156,11 @@ fn interacted_with(db: &Connection, id: &ExecutionId) -> Result<Interacted> {
 /// Whether the agent of execution `id` is still idle in the turn
 /// generation `between` names.
 fn idle_in_turn(db: &Connection, id: &ExecutionId, between: Between) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM space_agent_state
-             WHERE execution_id=?1 AND state=?2 AND turn=?3)",
-        params![id, AgentState::Idle, between.turn],
-        |row| row.get(0),
-    )?)
+    let Some((space, recorded)) = crate::turn_state::store::reported_by(db, id)? else {
+        return Ok(false);
+    };
+    Ok(recorded.state == AgentState::Idle
+        && crate::turn_state::store::turn(db, &space)? == between.turn)
 }
 
 /// Record that `protection` stops the agent of execution `id` at its

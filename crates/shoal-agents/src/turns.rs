@@ -51,22 +51,18 @@ fn reported(
 
 /// The turn each execution last reported.
 fn last_turns(db: &Connection) -> Result<HashMap<ExecutionId, Turn>> {
-    Ok(db
-        .prepare(
-            "SELECT execution_id,state,since,turn FROM space_agent_state
-             WHERE execution_id IS NOT NULL",
-        )?
-        .query_map([], |row| {
-            Ok((
-                row.get(0)?,
-                Turn {
-                    state: row.get(1)?,
-                    since: row.get(2)?,
-                    generation: row.get(3)?,
-                },
-            ))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut turns = HashMap::new();
+    for (space, recorded) in crate::turn_state::store::all(db)? {
+        if let Some(execution) = recorded.execution {
+            let turn = Turn {
+                state: recorded.state,
+                since: recorded.since,
+                generation: crate::turn_state::store::turn(db, &space)?,
+            };
+            turns.insert(execution, turn);
+        }
+    }
+    Ok(turns)
 }
 
 /// Count the idle `turns` of the executions that run a subagent, as

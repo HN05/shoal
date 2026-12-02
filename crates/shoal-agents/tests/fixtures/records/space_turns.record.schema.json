@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "turn": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "turn"
+  ],
+  "title": "StoredTurn",
+  "type": "object"
+}

@@ -129,6 +129,13 @@ CREATE TABLE "space_wake_timers" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "space_turns" (
+    space_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX reply_times_space ON reply_times(space_id, id);

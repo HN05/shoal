@@ -635,11 +635,8 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
         manager
             .store
             .write(move |db| {
-                db.execute(
-                    "UPDATE space_agent_state SET since=since-?2 WHERE space_id=?1",
-                    rusqlite::params![id, idle_for],
-                )?;
-                Ok(())
+                let by = std::time::Duration::from_secs(idle_for);
+                shoal_agents::turn_state::store::backdate(db, &id, by)
             })
             .await
             .unwrap();

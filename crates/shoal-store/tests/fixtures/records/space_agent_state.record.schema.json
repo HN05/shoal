@@ -1,0 +1,32 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "interrupted": {
+      "type": "boolean"
+    },
+    "prompt_cache_expires_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "since": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "since"
+  ],
+  "title": "StoredState",
+  "type": "object"
+}

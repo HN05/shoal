@@ -276,20 +276,20 @@ fn cases() -> Vec<Case> {
         case(
             "space_agent_state_set",
             "",
-            "INSERT INTO space_agent_state(space_id,state,since) VALUES ('work','working',1)",
+            "INSERT INTO space_agent_state(space_id,state,record) VALUES ('work','working','{\"since\":1}')",
             vec![json!({"space_id": "work", "kind": "agent_state",
                 "agent_state": {"state": "working"}})],
         ),
         case(
             "space_agent_state_changed",
-            "INSERT INTO space_agent_state(space_id,state,since) VALUES ('work','working',1)",
+            "INSERT INTO space_agent_state(space_id,state,record) VALUES ('work','working','{\"since\":1}')",
             "UPDATE space_agent_state SET state='idle' WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "agent_state",
                 "agent_state": {"state": "idle"}})],
         ),
         case(
             "space_agent_state_cleared",
-            "INSERT INTO space_agent_state(space_id,state,since) VALUES ('work','working',1)",
+            "INSERT INTO space_agent_state(space_id,state,record) VALUES ('work','working','{\"since\":1}')",
             "DELETE FROM space_agent_state WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "agent_state",
                 "agent_state": {"state": null}})],

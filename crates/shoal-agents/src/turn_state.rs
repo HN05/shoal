@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 
 use crate::{
     Agents,
@@ -21,34 +21,27 @@ use crate::{
         identity::{AgentTrees, Scan},
     },
     protocol::TurnEnd,
-    state::{AgentState, ExecutionState},
+    state::AgentState,
     time::UnixTime,
     turn_retry::FailedTurn,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+pub mod store;
+
+use self::store::Recorded;
+
 /// The turn the agent of the space `id` is in, as the space counts them,
 /// and its execution.
 pub fn turn_of(db: &Connection, id: &SpaceId) -> Result<(Option<i64>, Option<ExecutionId>)> {
-    Ok(db
-        .query_row(
-            "SELECT turn,execution_id FROM space_agent_state WHERE space_id=?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?
-        .unwrap_or_default())
+    let Some(recorded) = store::recorded(db, id)? else {
+        return Ok((None, None));
+    };
+    Ok((Some(store::turn(db, id)?), recorded.execution))
 }
 
 pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
-    Ok(db
-        .query_row(
-            "SELECT state,since,prompt_cache_expires_at FROM space_agent_state
-             WHERE space_id=?1",
-            [id],
-            status,
-        )
-        .optional()?)
+    Ok(store::recorded(db, id)?.map(|recorded| status(&recorded)))
 }
 
 /// The last reported state while an agent can still be in it: one reported
@@ -56,22 +49,16 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
 /// execution may have died with its wrapper or may reattach after a daemon
 /// restart, so its state stays recorded and shows again once it runs.
 pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
-    Ok(db
-        .prepare_cached(
-            "SELECT s.state,s.since,s.prompt_cache_expires_at FROM space_agent_state s
-             LEFT JOIN executions e ON e.id=s.execution_id
-             WHERE s.space_id=?1 AND (s.execution_id IS NULL OR e.state=?2)",
-        )?
-        .query_row(params![id, ExecutionState::Running], status)
-        .optional()?)
+    let current = store::current(db, Some(id))?;
+    Ok(current.first().map(|(_, recorded)| status(recorded)))
 }
 
-fn status(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentStatus> {
-    Ok(AgentStatus {
-        state: row.get(0)?,
-        since: row.get(1)?,
-        prompt_cache_expires_at: row.get(2)?,
-    })
+fn status(recorded: &Recorded) -> AgentStatus {
+    AgentStatus {
+        state: recorded.state,
+        since: recorded.since,
+        prompt_cache_expires_at: recorded.prompt_cache_expires_at,
+    }
 }
 
 /// A space whose agent is idle.
@@ -86,47 +73,33 @@ pub struct Idle {
 /// The spaces whose agent is idle while it can still be, as [`current`]
 /// reads it.
 pub fn idle(db: &Connection) -> Result<Vec<Idle>> {
-    Ok(db
-        .prepare(
-            "SELECT s.space_id,s.since,s.turn FROM space_agent_state s
-             LEFT JOIN executions e ON e.id=s.execution_id
-             WHERE s.state=?1 AND (s.execution_id IS NULL OR e.state=?2)",
-        )?
-        .query_map(params![AgentState::Idle, ExecutionState::Running], |row| {
-            Ok(Idle {
-                space: row.get(0)?,
-                since: row.get(1)?,
-                turn: row.get(2)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut idle = Vec::new();
+    for (space, recorded) in store::current(db, None)? {
+        if recorded.state == AgentState::Idle {
+            let turn = store::turn(db, &space)?;
+            idle.push(Idle {
+                space,
+                since: recorded.since,
+                turn,
+            });
+        }
+    }
+    Ok(idle)
 }
 
 /// Whether the agent of the space `id` is still idle in the turn generation
 /// `turn`, while it can still be, as [`current`] reads it: no turn started
 /// since and no other execution reported.
 pub fn idle_in(db: &Connection, id: &SpaceId, turn: i64) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM space_agent_state s
-             LEFT JOIN executions e ON e.id=s.execution_id
-             WHERE s.space_id=?1 AND s.state=?2 AND s.turn=?3
-                 AND (s.execution_id IS NULL OR e.state=?4))",
-        params![id, AgentState::Idle, turn, ExecutionState::Running],
-        |row| row.get(0),
-    )?)
+    let idle = (store::current(db, Some(id))?.iter())
+        .any(|(_, recorded)| recorded.state == AgentState::Idle);
+    Ok(idle && store::turn(db, id)? == turn)
 }
 
 /// Whether an interrupt ended the last turn of the agent `execution` runs,
 /// which leaves it idle without the hook that ends its other turns.
 pub fn interrupted(db: &Connection, execution: &ExecutionId) -> Result<bool> {
-    Ok(db
-        .query_row(
-            "SELECT interrupted FROM space_agent_state WHERE execution_id=?1",
-            [execution],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or(false))
+    Ok(store::reported_by(db, execution)?.is_some_and(|(_, recorded)| recorded.interrupted))
 }
 
 /// The state the agent `execution` runs reported last, while it lasts.
@@ -134,42 +107,33 @@ pub fn reported_by_execution(
     db: &Connection,
     execution: &ExecutionId,
 ) -> Result<Option<AgentState>> {
-    Ok(db
-        .query_row(
-            "SELECT state FROM space_agent_state WHERE execution_id=?1",
-            [execution],
-            |row| row.get(0),
-        )
-        .optional()?)
+    Ok(store::reported_by(db, execution)?.map(|(_, recorded)| recorded.state))
 }
 
 /// The turn state each execution reported last, and whether an interrupt
 /// ended its last turn.
 pub fn reported_turns(db: &Connection) -> Result<HashMap<ExecutionId, (AgentState, bool)>> {
-    Ok(db
-        .prepare(
-            "SELECT execution_id,state,interrupted FROM space_agent_state
-             WHERE execution_id IS NOT NULL",
-        )?
-        .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((store::all(db)?.into_iter())
+        .filter_map(|(_, recorded)| {
+            Some((recorded.execution?, (recorded.state, recorded.interrupted)))
+        })
+        .collect())
 }
 
 /// Every space's last reported state.
 pub fn all(db: &Connection) -> Result<Vec<(SpaceId, AgentState)>> {
-    Ok(db
-        .prepare("SELECT space_id,state FROM space_agent_state")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((store::all(db)?.into_iter())
+        .map(|(space, recorded)| (space, recorded.state))
+        .collect())
 }
 
 /// The spaces whose agent reports its turn state without an execution, as
 /// one Shoal did not launch does.
 pub(crate) fn reported_untracked(db: &Connection) -> Result<HashSet<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM space_agent_state WHERE execution_id IS NULL")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((store::all(db)?.into_iter())
+        .filter(|(_, recorded)| recorded.execution.is_none())
+        .map(|(space, _)| space)
+        .collect())
 }
 
 /// The turn a stopped execution last reported, while its record lasts.
@@ -204,19 +168,12 @@ impl StoppedTurn {
 }
 
 fn reported_by(db: &Connection, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
-    let reported: Option<(SpaceId, AgentState)> = db
-        .query_row(
-            "SELECT space_id,state FROM space_agent_state WHERE execution_id=?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    let Some((workspace, state)) = reported else {
+    let Some((workspace, recorded)) = store::reported_by(db, id)? else {
         return Ok(None);
     };
     Ok(Some(StoppedTurn {
         workspace,
-        state,
+        state: recorded.state,
         execution: shoal_store::find_execution(db, id)?,
         subagent: crate::subagents::runs_one(db, id, UnixTime::now())?,
     }))
@@ -713,6 +670,34 @@ struct Report {
 }
 
 impl Report {
+    /// The state the space records once the report replaces `recorded`,
+    /// keeping a repeated state's start. An idle agent's prompt cache
+    /// expires as a turn just ended says, keeps its expiry while the same
+    /// execution stays idle, and has none otherwise. An interrupt stays
+    /// with the execution whose turn it ended.
+    fn recorded_over(&self, recorded: Option<&Recorded>) -> Recorded {
+        let same = |recorded: &&Recorded| recorded.execution == self.execution;
+        let kept_since = recorded.filter(|recorded| recorded.state == self.state);
+        let kept_cache = recorded
+            .filter(same)
+            .filter(|recorded| recorded.state == self.state)
+            .and_then(|recorded| recorded.prompt_cache_expires_at);
+        let prompt_cache_expires_at = match self.state {
+            AgentState::Idle => self.prompt_cache_expires_at.or(kept_cache),
+            AgentState::Working | AgentState::Waiting => None,
+        };
+        let interrupted = (self.interrupted)
+            .or(recorded.filter(same).map(|recorded| recorded.interrupted))
+            .unwrap_or(false);
+        Recorded {
+            state: self.state,
+            execution: self.execution.clone(),
+            since: kept_since.map_or(self.at, |recorded| recorded.since),
+            prompt_cache_expires_at,
+            interrupted,
+        }
+    }
+
     /// Whether the report starts a turn after the space's `previous` one:
     /// a woken turn, a working agent that was idle or waiting, or the first
     /// report of another execution, which a decision made for the previous
@@ -727,27 +712,6 @@ impl Report {
     }
 }
 
-/// The state a space recorded last, and the execution that reported it.
-struct Recorded {
-    state: AgentState,
-    execution: Option<ExecutionId>,
-}
-
-fn recorded(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
-    Ok(db
-        .query_row(
-            "SELECT state,execution_id FROM space_agent_state WHERE space_id=?1",
-            [id],
-            |row| {
-                Ok(Recorded {
-                    state: row.get(0)?,
-                    execution: row.get(1)?,
-                })
-            },
-        )
-        .optional()?)
-}
-
 /// Record `report` with the turn retries it settles and the sleep a turn it
 /// starts ends, in one transaction: the state it leaves and whether it
 /// changed it, or `None` when its space takes no report by then, or its
@@ -760,12 +724,12 @@ fn save(
     if !takes_report(tx, &report.space)? {
         return Ok(None);
     }
-    let recorded = recorded(tx, &report.space)?;
+    let recorded = store::recorded(tx, &report.space)?;
     let starts = report.starts_turn(recorded.as_ref());
     if starts && report.state == AgentState::Working && stopped(tx, report)? {
         return Ok(None);
     }
-    let changed = write_state(tx, report, starts)?;
+    let changed = write_state(tx, report, recorded.as_ref(), starts)?;
     let previous = recorded.map(|recorded| recorded.state);
     crate::turn_retry::follow_state(tx, &report.space, report.state)?;
     crate::idle_wakes::sleep::follow_state(tx, &report.space, previous, report.state)?;
@@ -800,48 +764,24 @@ fn takes_report(db: &Connection, id: &SpaceId) -> Result<bool> {
         || shoal_store::exists(db, "SELECT 1 FROM executions WHERE space_id=?1", [id])?)
 }
 
-/// Write `report` over the space's last one, keeping a repeated state's start.
-/// An idle agent's prompt cache expires as a turn just ended says, keeps its
-/// expiry while the same execution stays idle, and has none otherwise. A report
-/// that `starts` a turn counts it in the space's turn generation. An interrupt
-/// stays with the execution whose turn it ended. Returns whether anything
-/// changed.
-fn write_state(db: &Write<'_>, report: &Report, starts: bool) -> Result<bool> {
-    let changed = db.execute(
-        "INSERT INTO space_agent_state
-             (space_id,state,execution_id,since,prompt_cache_expires_at,turn,interrupted)
-         VALUES (?1,?2,?3,?4,?5,
-             COALESCE((SELECT turn FROM space_turns WHERE space_id=?1),0)+1,
-             COALESCE(?7,0))
-         ON CONFLICT(space_id) DO UPDATE SET
-             since=CASE WHEN state=excluded.state THEN since ELSE excluded.since END,
-             prompt_cache_expires_at=CASE
-                 WHEN excluded.state IS NOT 'idle' THEN NULL
-                 WHEN excluded.prompt_cache_expires_at IS NOT NULL
-                     THEN excluded.prompt_cache_expires_at
-                 WHEN state=excluded.state AND execution_id IS excluded.execution_id
-                     THEN prompt_cache_expires_at
-             END,
-             turn=turn+?6,
-             interrupted=CASE WHEN execution_id IS excluded.execution_id
-                 THEN COALESCE(?7,interrupted) ELSE COALESCE(?7,0) END,
-             state=excluded.state,execution_id=excluded.execution_id
-         WHERE state IS NOT excluded.state
-             OR execution_id IS NOT excluded.execution_id
-             OR excluded.prompt_cache_expires_at IS NOT NULL
-             OR ?6
-             OR interrupted IS NOT COALESCE(?7,interrupted)",
-        params![
-            report.space,
-            report.state,
-            report.execution,
-            report.at,
-            report.prompt_cache_expires_at,
-            starts,
-            report.interrupted,
-        ],
-    )?;
-    Ok(changed > 0)
+/// Write `report` over the space's last state, `recorded`. A report that
+/// `starts` a turn counts it in the space's turn generation. Returns whether
+/// anything changed.
+fn write_state(
+    db: &Write<'_>,
+    report: &Report,
+    recorded: Option<&Recorded>,
+    starts: bool,
+) -> Result<bool> {
+    if starts {
+        store::count_turn(db, &report.space)?;
+    }
+    let next = report.recorded_over(recorded);
+    let changed = starts || recorded != Some(&next);
+    if changed {
+        store::put(db, &report.space, &next)?;
+    }
+    Ok(changed)
 }
 
 /// The reports tests make, as a hook's request makes them when it arrives.

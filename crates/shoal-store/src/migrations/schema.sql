@@ -332,27 +332,9 @@ CREATE TABLE "space_items" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_agent_state" (
-    space_id TEXT PRIMARY KEY,
-    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
-    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
-    since INTEGER NOT NULL,
-    prompt_cache_expires_at INTEGER
-, turn INTEGER NOT NULL DEFAULT 0, interrupted INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_completion" (
     space_id TEXT PRIMARY KEY,
     record TEXT NOT NULL CHECK (json_valid(record)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "space_turns" (
-    space_id TEXT PRIMARY KEY,
-    turn INTEGER NOT NULL,
     FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
         DEFERRABLE INITIALLY DEFERRED
 );
@@ -670,6 +652,15 @@ CREATE TABLE "space_turn_retries" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
+CREATE TABLE "space_agent_state" (
+    space_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
+    execution_id TEXT REFERENCES executions(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -708,8 +699,6 @@ CREATE INDEX spaces_within ON spaces(within_id);
 CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
-
-CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
 
@@ -786,6 +775,8 @@ CREATE INDEX log_by_space ON log(space, sequence);
 CREATE INDEX log_by_age ON log(class, at);
 
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
+
+CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -944,25 +935,6 @@ WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
         json_object('parent_id', NEW.parent_id));
 END;
 
-CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
-WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
-    INSERT INTO space_turns(space_id,turn) VALUES (OLD.space_id,OLD.turn)
-        ON CONFLICT(space_id) DO UPDATE SET turn=max(turn,excluded.turn);
-END;
-
-CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
-    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
-END;
-
-CREATE TRIGGER space_agent_state_changed AFTER UPDATE OF state ON space_agent_state
-WHEN OLD.state IS NOT NEW.state BEGIN
-    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
-END;
-
-CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
-    SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
-END;
-
 CREATE TRIGGER space_undone AFTER DELETE ON space_completion BEGIN
     SELECT journal_append('undone', OLD.space_id, json_object());
 END;
@@ -1059,4 +1031,17 @@ CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
             'repository_id', OLD.repository_id, 'path', OLD.path,
             'attached_by', json(OLD.attached_by), 'session', json(OLD.session),
             'record', json(OLD.record)));
+END;
+
+CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
+    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
+END;
+
+CREATE TRIGGER space_agent_state_changed AFTER UPDATE OF state ON space_agent_state
+WHEN OLD.state IS NOT NEW.state BEGIN
+    SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
+END;
+
+CREATE TRIGGER space_agent_state_cleared AFTER DELETE ON space_agent_state BEGIN
+    SELECT journal_append('agent_state', OLD.space_id, json_object('state', NULL));
 END;

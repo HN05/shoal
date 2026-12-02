@@ -15,13 +15,7 @@ async fn turn(fixture: &Fixture, id: &SpaceId) -> i64 {
     fixture
         .agents
         .store
-        .read(move |db| {
-            Ok(db.query_row(
-                "SELECT turn FROM space_agent_state WHERE space_id=?1",
-                [id],
-                |row| row.get(0),
-            )?)
-        })
+        .read(move |db| store::turn(db, &id))
         .await
         .unwrap()
 }

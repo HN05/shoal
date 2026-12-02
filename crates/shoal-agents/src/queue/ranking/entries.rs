@@ -11,7 +11,10 @@ use crate::{
     queue::state::{MeasuredKind, OneShotWork, WaitingOneShot},
     state::{QueueKind, QueueState},
 };
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{
+    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
+    space_ids::SpaceId,
+};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
     priority::Priority,
@@ -56,8 +59,7 @@ fn queued(
     let rows = db
         .prepare(
             "SELECT seq,id,kind,name,created_at,space_id,job,
-                priority,(SELECT prompt_cache_expires_at FROM space_agent_state s
-                    WHERE s.execution_id=q.execution_id),repository_id,handle
+                priority,execution_id,repository_id,handle
              FROM agent_queue q WHERE state=?1 ORDER BY seq",
         )?
         .query_map([QueueState::Queued], |row| {
@@ -70,15 +72,15 @@ fn queued(
                 row.get::<_, Option<SpaceId>>(5)?,
                 shoal_store::jobs::queued_job(row)?,
                 row.get::<_, Option<Priority>>(7)?,
-                row.get::<_, Option<UnixTime>>(8)?,
+                row.get::<_, Option<ExecutionId>>(8)?,
                 row.get::<_, Option<RepositoryId>>(9)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut entries = Vec::new();
-    for (seq, id, kind, name, queued_at, space, job, priority, prompt_cache_until, repository) in
-        rows
-    {
+    let caches = prompt_caches(db)?;
+    for (seq, id, kind, name, queued_at, space, job, priority, execution, repository) in rows {
+        let prompt_cache_until = execution.and_then(|execution| caches.get(&execution).copied());
         let work = work(kind, space, job, jobs.get(&id), conflicting)?;
         let entry = Entry {
             id,
@@ -94,6 +96,13 @@ fn queued(
         entries.push(((seq, false), entry));
     }
     Ok(entries)
+}
+
+/// When the prompt cache of each execution's idle agent expires.
+fn prompt_caches(db: &Connection) -> Result<HashMap<ExecutionId, UnixTime>> {
+    Ok((crate::turn_state::store::all(db)?.into_iter())
+        .filter_map(|(_, recorded)| Some((recorded.execution?, recorded.prompt_cache_expires_at?)))
+        .collect())
 }
 
 /// The waiting one-shot run `oneshot`, with when it arrived: one that

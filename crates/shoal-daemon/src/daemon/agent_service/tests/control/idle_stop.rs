@@ -1125,12 +1125,8 @@ async fn cache_expires_in(manager: &Manager, workspace: &Workspace, offset: i64)
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE space_agent_state
-                 SET prompt_cache_expires_at=unixepoch()+?2 WHERE space_id=?1",
-                rusqlite::params![id, offset],
-            )?;
-            Ok(())
+            let at = UnixTime::from_seconds(UnixTime::now().seconds() + offset);
+            shoal_agents::turn_state::store::expire_cache_at(db, &id, at)
         })
         .await
         .unwrap();

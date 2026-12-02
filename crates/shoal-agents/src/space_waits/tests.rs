@@ -96,9 +96,16 @@ async fn a_space_waits_for_a_space_below_whose_untracked_agent_reports() {
     let reporting = child.clone();
     (fixture.agents.store)
         .write(move |tx| {
-            tx.execute(
-                "INSERT INTO space_agent_state(space_id,state,since) VALUES (?1,'working',1)",
-                [&reporting],
+            crate::turn_state::store::put(
+                tx,
+                &reporting,
+                &crate::turn_state::store::Recorded {
+                    state: crate::state::AgentState::Working,
+                    execution: None,
+                    since: crate::time::UnixTime::from_seconds(1),
+                    prompt_cache_expires_at: None,
+                    interrupted: false,
+                },
             )?;
             Ok(())
         })

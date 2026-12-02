@@ -67,10 +67,16 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
             agent.state = ExecutionState::Unknown;
             agent.agent = Some("claude".into());
             seeds::execution(tx, &agent, None)?;
-            tx.execute(
-                "INSERT INTO space_agent_state(space_id,state,execution_id,since,prompt_cache_expires_at)
-                 VALUES (?1,'idle','agent',1,500)",
-                [&id],
+            crate::turn_state::store::put(
+                tx,
+                &id,
+                &crate::turn_state::store::Recorded {
+                    state: crate::state::AgentState::Idle,
+                    execution: Some("agent".into()),
+                    since: crate::time::UnixTime::from_seconds(1),
+                    prompt_cache_expires_at: Some(crate::time::UnixTime::from_seconds(500)),
+                    interrupted: false,
+                },
             )?;
             tx.execute(
                 "INSERT INTO agent_queue(id,kind,repository_id,name,agent,state,created_at,space_id,execution_id)
