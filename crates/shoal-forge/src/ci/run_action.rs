@@ -1,11 +1,13 @@
 //! Rerunning and cancelling one CI workflow run. A PR's checks are acted on
 //! through [`shoal_forge_types::ci::CiAction`] on its head instead.
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
+use shoal_refs::CommitId;
 
 use crate::{
     RepoRequests,
     capability::CapabilityRequests,
     ci::{
+        checks::CheckRequests,
         run_view::RunViewSteps,
         runs::{JobShapes, Runs},
     },
@@ -20,6 +22,7 @@ use shoal_forge_types::{
     ci::{
         CiAction,
         run_action::{Run, RunActed},
+        run_view::RunJob,
     },
     items::{link::LinkKind, reference::ItemRef},
     numbers::JobId,
@@ -143,15 +146,19 @@ impl ForgeRepo {
         action: CiAction,
         failed: bool,
     ) -> Result<RunActed> {
-        match self.kind().run_operation(run, action, failed)? {
-            RunOperation::Post(endpoint) => self.post(account, &endpoint).await?,
+        let jobs = match self.kind().run_operation(run, action, failed)? {
+            RunOperation::Post(endpoint) => {
+                self.post(account, &endpoint).await?;
+                Vec::new()
+            }
             RunOperation::EachFailedJob(endpoint) => {
                 self.rerun_failed_jobs(account, run, endpoint).await?
             }
-        }
+        };
         Ok(RunActed {
             url: run.url.clone(),
             action,
+            jobs,
         })
     }
 
@@ -176,31 +183,39 @@ impl ForgeRepo {
         Ok(JobRerun::Rerun)
     }
 
-    /// Rerun each failed job of `run` at the endpoint its ID gives. A rerun
-    /// also restarts the jobs that need the rerun one, so the jobs are read
-    /// again before each rerun, and only one still failed is rerun.
+    /// Rerun each failed job of `run` at the endpoint its ID gives, once
+    /// the run has finished on its PR's head, and return their names. A
+    /// rerun also restarts the jobs that need the rerun one, so the jobs are
+    /// read again after each rerun, and only one still failed is rerun.
     async fn rerun_failed_jobs(
         &self,
         account: &Account,
         run: &Run,
         endpoint: fn(JobId) -> String,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
+        let head = self.pull_head_of(account, run).await?;
+        let mut jobs = self.jobs_of(account, run).await?;
+        ensure_failed_rerun(run, &jobs, head.as_ref())?;
         let mut rerun = Vec::new();
-        loop {
-            let jobs = self.jobs_of(account, run).await?;
-            let Some(job) = jobs
-                .iter()
-                .find(|job| job.state.rerunnable() && !rerun.contains(&job.id))
-            else {
-                break;
-            };
+        while let Some(job) = next_failed_job(&jobs, &rerun) {
+            let job = Rerun::of(job);
             self.post(account, &endpoint(job.id))
                 .await
                 .with_context(|| format!("could not rerun job {}", job.name))?;
-            rerun.push(job.id);
+            rerun.push(job);
+            jobs = self.jobs_of(account, run).await?;
         }
         ensure!(!rerun.is_empty(), "no job of {} has failed", run.url);
-        Ok(())
+        ensure_restarted(&rerun, &jobs)?;
+        Ok(rerun.into_iter().map(|job| job.name).collect())
+    }
+
+    /// The head of the PR of this repository `run` ran for, if any.
+    async fn pull_head_of(&self, account: &Account, run: &Run) -> Result<Option<CommitId>> {
+        match run.pull {
+            Some(number) => Ok(Some(self.numbered_pull_head(account, number).await?)),
+            None => Ok(None),
+        }
     }
 
     /// POST to `endpoint` under the repository's.
@@ -209,6 +224,82 @@ impl ForgeRepo {
         self.send(account, &request).await?;
         Ok(())
     }
+}
+
+/// A job a rerun reached, as it stood before the rerun.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Rerun {
+    pub(crate) id: JobId,
+    pub(crate) name: String,
+    pub(crate) attempt: Option<u64>,
+}
+
+impl Rerun {
+    fn of(job: &RunJob) -> Self {
+        Self {
+            id: job.id,
+            name: job.name.clone(),
+            attempt: job.attempt,
+        }
+    }
+}
+
+/// Refuse to rerun the failed `jobs` of `run` while it has yet to finish,
+/// or once `head`, the head of the PR it ran for, moved past its commit:
+/// Shoal's runner cancels the jobs of such a run as superseded.
+fn ensure_failed_rerun(run: &Run, jobs: &[RunJob], head: Option<&CommitId>) -> Result<()> {
+    let unfinished: Vec<&str> = (jobs.iter())
+        .filter(|job| job.state.unfinished())
+        .map(|job| job.name.as_str())
+        .collect();
+    ensure!(
+        unfinished.is_empty(),
+        "{} has not finished: {} still running or waiting; wait for it or cancel it before rerunning its failed jobs",
+        run.url,
+        unfinished.join(", ")
+    );
+    ensure!(
+        !run.state.unfinished(),
+        "{} has not finished; wait for it or cancel it before rerunning its failed jobs",
+        run.url
+    );
+    if let (Some(head), Some(commit), Some(pull)) = (head, &run.commit, run.pull)
+        && commit != head
+    {
+        bail!(
+            "{} ran on {}, an older commit than the head {} of PR #{pull}; only a new run on the head checks the head",
+            run.url,
+            commit.short(),
+            head.short()
+        );
+    }
+    Ok(())
+}
+
+/// The first failed job among `jobs` that is not among the jobs `rerun`.
+fn next_failed_job<'a>(jobs: &'a [RunJob], rerun: &[Rerun]) -> Option<&'a RunJob> {
+    (jobs.iter()).find(|job| job.state.rerunnable() && !rerun.iter().any(|done| done.id == job.id))
+}
+
+/// Refuse when `jobs`, read after the reruns of `rerun`, show any of those
+/// still stopped at the attempt it stopped at: the forge accepted its rerun
+/// but did not restart it. A job at a later attempt, or under another ID,
+/// restarted.
+pub(crate) fn ensure_restarted(rerun: &[Rerun], jobs: &[RunJob]) -> Result<()> {
+    let unrestarted: Vec<&str> = (rerun.iter())
+        .filter(|done| {
+            jobs.iter().any(|job| {
+                job.id == done.id && job.state.rerunnable() && job.attempt == done.attempt
+            })
+        })
+        .map(|done| done.name.as_str())
+        .collect();
+    ensure!(
+        unrestarted.is_empty(),
+        "the forge accepted the rerun of {} but did not restart it",
+        unrestarted.join(", ")
+    );
+    Ok(())
 }
 
 #[cfg(test)]

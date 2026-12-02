@@ -139,8 +139,21 @@ async fn act_on_run<C: Prints<RunActed>>(
     let acted = (ci::act_on_run(target, run, action, failed))
         .send(&ctx.paths)
         .await?;
-    ctx.emit(&format!("{}: {}", outcome(action), acted.url), acted)?;
+    ctx.emit(&run_acted_text(&acted), acted)?;
     Ok(0)
+}
+
+/// What an action on a run did, naming the jobs it reran one by one.
+fn run_acted_text(acted: &RunActed) -> String {
+    match acted.jobs.as_slice() {
+        [] => format!("{}: {}", outcome(acted.action), acted.url),
+        jobs => format!(
+            "{} for {}: {}",
+            outcome(acted.action),
+            jobs.join(", "),
+            acted.url
+        ),
+    }
 }
 
 async fn act_on_checks<C: Prints<CiActed>>(
@@ -206,3 +219,6 @@ fn started_text(started: &StartedRun, follow: &str) -> String {
         None => format!("Run started for {run}; {follow}"),
     }
 }
+
+#[cfg(test)]
+mod tests;

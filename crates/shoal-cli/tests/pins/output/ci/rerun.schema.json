@@ -34,13 +34,20 @@
         "action": {
           "$ref": "#/$defs/CiAction"
         },
+        "jobs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "url": {
           "type": "string"
         }
       },
       "required": [
         "url",
-        "action"
+        "action",
+        "jobs"
       ],
       "type": "object"
     }

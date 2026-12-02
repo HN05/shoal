@@ -77,6 +77,9 @@ impl Run {
 pub struct RunActed {
     pub url: String,
     pub action: CiAction,
+    /// The jobs the action reran one by one; empty when it acted on the
+    /// whole run.
+    pub jobs: Vec<String>,
 }
 
 impl ForgeRepo {

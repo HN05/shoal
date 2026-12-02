@@ -113,6 +113,7 @@ impl Runs for GitLab {
                     state: job_state(&job["status"])?,
                     result: status_state(&job["status"])?.result(),
                     url: text(&job["web_url"]),
+                    attempt: None,
                 })
             })
             .collect()

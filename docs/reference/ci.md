@@ -123,11 +123,19 @@ failed jobs:
 
 - GitLab retries only the failed and cancelled jobs, with or without
   `--failed`.
-- Forgejo, with `--failed`, reruns each failed job and the jobs that need it,
-  also while the run still runs.
+- Forgejo, with `--failed`, reruns each failed or cancelled job, one by one,
+  with the jobs that need it.
 
-`cancel` cancels a running run. `--json` returns the run's `url` and the
-`action`.
+Forgejo's `--failed` refuses a run that has not finished, and names its jobs
+still running or waiting. It also refuses the run of a PR whose head moved past
+the run's commit: only a new run on the head checks the head, and Shoal's
+runner [cancels](#jobs-in-the-queue) such a run. After the reruns, it reads the jobs again. It
+fails, naming them, when the forge accepted a job's rerun but left it failed or
+cancelled at the same attempt. Otherwise it prints the jobs it reran.
+
+`cancel` cancels a running run. `--json` returns the run's `url`, the `action`
+and the `jobs` rerun one by one, which is empty when the action took the whole
+run.
 
 ### A PR's checks
 

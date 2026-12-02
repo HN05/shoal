@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::{CommitId, ci::runs::Runs};
 use shoal_forge_types::{
-    ci::{JobState, check_state::CheckState},
+    ci::{JobState, check_state::CheckState, run_view::RunJob},
     numbers::{PullNumber, RunId, RunNumber},
 };
 
@@ -242,11 +242,141 @@ async fn forgejo_reruns_each_failed_job_once_skipping_those_a_rerun_restarted() 
         ]
     );
 
-    // A run without failed jobs has nothing to rerun.
+    // A run whose reruns still run has not finished.
     let rerun = forgejo
         .act_on_run(&account, &run(9), CiAction::Rerun, true)
         .await;
     assert!(rerun.is_err());
+    Ok(())
+}
+
+fn run_job(id: u64, name: &str, state: JobState, attempt: Option<u64>) -> RunJob {
+    RunJob {
+        id: JobId::new(id),
+        name: name.into(),
+        state,
+        result: None,
+        url: None,
+        attempt,
+    }
+}
+
+fn pull_run(commit: &str) -> Run {
+    Run {
+        url: "https://forge/runs/12".into(),
+        commit: Some(commit.into()),
+        pull: Some(PullNumber::new(8)),
+        state: JobState::Failed,
+        ..run(9)
+    }
+}
+
+#[test]
+fn failed_jobs_rerun_only_once_the_run_finished_on_its_prs_head() {
+    let head = CommitId::from("abc");
+    let stopped = [
+        run_job(1, "gate", JobState::Finished, Some(1)),
+        run_job(2, "rust", JobState::Cancelled, Some(1)),
+    ];
+    assert!(ensure_failed_rerun(&pull_run("abc"), &stopped, Some(&head)).is_ok());
+    assert!(ensure_failed_rerun(&run(9), &stopped, None).is_ok());
+
+    let running = [
+        run_job(1, "gate", JobState::Running, Some(1)),
+        run_job(2, "rust", JobState::Cancelled, Some(1)),
+        run_job(3, "docs", JobState::Waiting, Some(1)),
+    ];
+    let error = ensure_failed_rerun(&pull_run("abc"), &running, Some(&head))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("gate, docs still running"), "{error}");
+    let unfinished = Run {
+        state: JobState::Running,
+        ..pull_run("abc")
+    };
+    assert!(ensure_failed_rerun(&unfinished, &stopped, Some(&head)).is_err());
+
+    // Shoal's runner cancels the jobs of a run its PR's head moved past.
+    let error = ensure_failed_rerun(&pull_run("def"), &stopped, Some(&head))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("older commit"), "{error}");
+}
+
+#[test]
+fn a_rerun_job_still_stopped_at_its_attempt_was_not_restarted() {
+    let rerun = |id, name: &str, attempt| Rerun {
+        id: JobId::new(id),
+        name: name.into(),
+        attempt,
+    };
+    let reran = [rerun(1, "gate", Some(1)), rerun(2, "rust", Some(4))];
+    let restarted = [
+        run_job(1, "gate", JobState::Waiting, Some(2)),
+        run_job(2, "rust", JobState::Failed, Some(5)),
+    ];
+    assert!(ensure_restarted(&reran, &restarted).is_ok());
+    // A forge that reruns a job under a new ID leaves the old one stopped.
+    assert!(ensure_restarted(&[rerun(7, "lint", None)], &restarted).is_ok());
+
+    let ignored = [
+        run_job(1, "gate", JobState::Waiting, Some(2)),
+        run_job(2, "rust", JobState::Cancelled, Some(4)),
+    ];
+    let error = ensure_restarted(&reran, &ignored).unwrap_err().to_string();
+    assert!(
+        error.contains("rerun of rust but did not") && !error.contains("gate"),
+        "{error}"
+    );
+    let unnumbered = [run_job(2, "rust", JobState::Cancelled, None)];
+    assert!(ensure_restarted(&[rerun(2, "rust", None)], &unnumbered).is_err());
+}
+
+#[tokio::test]
+async fn forgejo_fails_a_job_rerun_it_accepts_but_leaves_cancelled() -> Result<()> {
+    use crate::test_support::{agent_on, repo_on};
+    use shoal_forge_types::backends::ForgeKind;
+    // The stand-in accepts every POST and changes no job.
+    let server = forgejo_run(
+        "cancelled",
+        vec![("gate", "success"), ("rust", "cancelled")],
+    );
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let failed = Run {
+        state: JobState::Failed,
+        ..run(9331)
+    };
+    let error = forgejo
+        .act_on_run(&account, &failed, CiAction::Rerun, true)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("rerun of rust but did not restart"),
+        "{error}"
+    );
+    assert_eq!(
+        posts(&server),
+        ["POST /api/v1/repos/team/repo/actions/jobs/2/rerun"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn forgejo_reruns_no_job_of_an_unfinished_run() -> Result<()> {
+    use crate::test_support::{agent_on, repo_on};
+    use shoal_forge_types::backends::ForgeKind;
+    let server = forgejo_run("running", vec![("gate", "running"), ("rust", "cancelled")]);
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let error = forgejo
+        .act_on_run(&account, &run(9331), CiAction::Rerun, true)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("gate still running"), "{error}");
+    assert!(posts(&server).is_empty());
     Ok(())
 }
 

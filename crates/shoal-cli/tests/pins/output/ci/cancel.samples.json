@@ -8,6 +8,7 @@
   },
   {
     "action": "cancel",
+    "jobs": [],
     "url": "https://git.example.com/owner/repo/actions/runs/2766"
   }
 ]

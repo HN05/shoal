@@ -145,6 +145,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 state: JobState::Failed,
                 result: Some(CheckState::Failure),
                 url: Some("https://github.com/team/repo/actions/runs/12/job/34".into()),
+                attempt: None,
             },
             RunJob {
                 id: JobId::new(35),
@@ -152,6 +153,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 state: JobState::Running,
                 result: None,
                 url: None,
+                attempt: None,
             },
             RunJob {
                 id: JobId::new(36),
@@ -159,6 +161,7 @@ fn jobs_are_read_with_their_state_and_page() -> Result<()> {
                 state: JobState::Cancelled,
                 result: Some(CheckState::Cancelled),
                 url: None,
+                attempt: None,
             },
         ]
     );
@@ -243,6 +246,7 @@ fn jobs_are_selected_by_id_or_by_a_name_no_other_job_has() -> Result<()> {
         state: JobState::Failed,
         result: Some(CheckState::Failure),
         url: None,
+        attempt: None,
     };
     let jobs = [
         job(JobId::new(1), "test"),

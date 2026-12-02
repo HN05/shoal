@@ -7,7 +7,15 @@
     "url": "https://git.example.com/owner/repo/pulls/14"
   },
   {
-    "action": "cancel",
+    "action": "rerun",
+    "jobs": [
+      "rust (fmt, clippy, test, scripts)"
+    ],
     "url": "https://git.example.com/owner/repo/actions/runs/2766"
+  },
+  {
+    "action": "cancel",
+    "jobs": [],
+    "url": "https://git.example.com/owner/repo/actions/runs/2767"
   }
 ]

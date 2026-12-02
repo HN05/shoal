@@ -22,6 +22,10 @@ pub struct RunJob {
     pub result: Option<CheckState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Which attempt of the job it is, where the forge reruns a job under
+    /// the same ID.
+    #[serde(skip)]
+    pub attempt: Option<u64>,
 }
 
 /// A run with its jobs, and the job logs a reader added.
