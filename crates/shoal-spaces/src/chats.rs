@@ -321,20 +321,7 @@ impl Spaces {
 
     pub async fn chat_runs_in(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| {
-                let chats: Vec<SpaceId> = db
-                    .prepare("SELECT id FROM spaces WHERE within_id=?1")?
-                    .query_map([id], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?;
-                for chat in chats {
-                    if crate::executions::execution_count(db, &chat, None)? > 0 {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })
-            .await
+        self.store.read(move |db| chat_runs_in(db, &id)).await
     }
 
     pub async fn chat_repository(
@@ -634,6 +621,24 @@ fn recorded(
         Ok(chat)
     })
     .collect()
+}
+
+/// The chats that run in the worktree of the workspace `id`.
+pub fn chats_within(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceId>> {
+    Ok(db
+        .prepare_cached("SELECT id FROM spaces WHERE within_id=?1")?
+        .query_map([id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether a chat runs in the worktree of the workspace `id`.
+pub fn chat_runs_in(db: &Connection, id: &SpaceId) -> Result<bool> {
+    for chat in chats_within(db, id)? {
+        if crate::executions::execution_count(db, &chat, None)? > 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn workdir(

@@ -34,6 +34,11 @@ pub fn registration(db: &Connection, id: &SpaceId) -> anyhow::Result<Option<Regi
     stored(db, id)?.map(|text| record::read(&text)).transpose()
 }
 
+/// Whether the space `id` records a PR registration, readable or not.
+pub fn registered(db: &Connection, id: &SpaceId) -> rusqlite::Result<bool> {
+    Ok(stored(db, id)?.is_some())
+}
+
 /// The PR registration of the space `id` as stored, which each reader
 /// parses as it must take an unreadable one.
 fn stored(db: &Connection, id: &SpaceId) -> rusqlite::Result<Option<String>> {

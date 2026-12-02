@@ -115,6 +115,19 @@ pub fn read(db: &Connection, space: &SpaceId) -> Result<Option<MoveRecord>> {
         .optional()?)
 }
 
+/// How far the move that carries the space got, while one does: its own,
+/// or that of a space above it.
+pub fn carrying_phase(db: &Connection, space: &SpaceId) -> Result<Option<MovePhase>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT space_moves.phase FROM moving_spaces
+                JOIN space_moves ON space_moves.space_id=moving_spaces.move_id
+                WHERE moving_spaces.space_id=?1",
+        )?
+        .query_row([space], |row| row.get(0))
+        .optional()?)
+}
+
 pub fn all(db: &Connection) -> Result<Vec<MoveRecord>> {
     Ok(db
         .prepare(&format!("SELECT {COLUMNS} FROM space_moves"))?

@@ -1236,6 +1236,21 @@ pub fn agent_executions(db: &rusqlite::Connection) -> Result<Vec<Execution>> {
 /// The executions of the space `id` that run an agent, other than those
 /// whose restore waits in the queue, which run none yet.
 pub fn running_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
+    let agents = unrestored_agents(db, id)?.into_iter();
+    Ok(agents.map(|execution| execution.id).collect())
+}
+
+/// The states of the executions [`running_agents`] lists.
+pub fn agent_states(
+    db: &rusqlite::Connection,
+    id: &SpaceId,
+) -> Result<Vec<crate::state::ExecutionState>> {
+    let agents = unrestored_agents(db, id)?.into_iter();
+    Ok(agents.map(|execution| execution.state).collect())
+}
+
+/// The executions [`running_agents`] lists.
+fn unrestored_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<Execution>> {
     use crate::state::{QueueKind, QueueState};
     let restoring: HashSet<ExecutionId> = db
         .prepare(
@@ -1248,7 +1263,6 @@ pub fn running_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<Exe
         .collect::<rusqlite::Result<_>>()?;
     Ok((shoal_store::executions(db, id)?.into_iter())
         .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
-        .map(|execution| execution.id)
         .collect())
 }
 

@@ -25,6 +25,7 @@ use crate::model::{QueueRequest, QueuedJob, QueuedStart};
 use crate::state::QueueState;
 use crate::state::{BlockerKind, QueueKind};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::space_state::{PendingStart, StartKind};
 use shoal_protocol::time::UnixTime;
 
 shoal_store::lifecycle! {
@@ -314,6 +315,44 @@ pub fn launch_waits_to_open(db: &rusqlite::Connection, workspace: &SpaceId) -> R
         db,
         "SELECT 1 FROM agent_queue WHERE space_id=?1 AND kind=?2 AND state=?3",
         params![workspace, QueueKind::Launch, QueueState::Queued],
+    )
+}
+
+/// The first start of the agent of the space `id` that waits in the queue
+/// or starts, or else its failed launch.
+pub fn pending_start(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<PendingStart>> {
+    let queued = db
+        .query_row(
+            "SELECT kind,state FROM agent_queue WHERE space_id=?1 AND kind IN (?2,?3)
+                ORDER BY seq LIMIT 1",
+            params![id, StartKind::Launch, StartKind::Restore],
+            |row| {
+                Ok(PendingStart {
+                    kind: row.get(0)?,
+                    state: row.get(1)?,
+                })
+            },
+        )
+        .optional()?;
+    if queued.is_some() {
+        return Ok(queued);
+    }
+    let failed = shoal_store::exists(db, "SELECT 1 FROM failed_launches WHERE space_id=?1", [id])?;
+    Ok(failed.then_some(PendingStart {
+        kind: StartKind::Launch,
+        state: QueueState::Failed,
+    }))
+}
+
+/// Whether an agent launch in the space `id`, or one of a chat its scoped
+/// process queued that has not recorded the chat, waits in the queue or
+/// starts.
+pub fn has_queued_launch(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
+    shoal_store::exists(
+        db,
+        "SELECT 1 FROM agent_queue WHERE kind=?2 AND (space_id=?1
+            OR (scope_space_id=?1 AND space_id IS NULL))",
+        params![id, QueueKind::Launch],
     )
 }
 

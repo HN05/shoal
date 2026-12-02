@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::state::ExecutionState;
 use shoal_store::Write;
 
 use crate::daemon::ExecutionRecords;
@@ -28,6 +29,12 @@ impl ExecutionRecords for Recorded {
             .into_iter()
             .map(|(_, execution)| execution)
             .collect())
+    }
+
+    /// Every agent a test runs has reattached.
+    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
+        let running = ExecutionRecords::running_agents(self, db, id)?;
+        Ok(running.iter().map(|_| ExecutionState::Running).collect())
     }
 
     fn forget_executions(&self, _: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -61,6 +68,10 @@ impl ExecutionRecords for Commandless {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
+    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
+        ExecutionRecords::agent_states(&self.0, db, id)
+    }
+
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         ExecutionRecords::forget_executions(&self.0, tx, id)
     }
@@ -92,6 +103,10 @@ impl ExecutionRecords for Unforgettable {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
+    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
+        ExecutionRecords::agent_states(&self.0, db, id)
+    }
+
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         ExecutionRecords::forget_executions(&self.0, tx, id)
     }
@@ -121,6 +136,10 @@ impl ExecutionRecords for Uninterrupted {
 
     fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
         ExecutionRecords::running_agents(&self.0, db, id)
+    }
+
+    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
+        ExecutionRecords::agent_states(&self.0, db, id)
     }
 
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {

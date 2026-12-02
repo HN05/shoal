@@ -448,14 +448,7 @@ impl Agents {
     pub async fn has_queued_launch(&self, space_id: &SpaceId) -> Result<bool> {
         let space_id = space_id.to_owned();
         self.store
-            .read(move |db| {
-                shoal_store::exists(
-                    db,
-                    "SELECT 1 FROM agent_queue WHERE kind=?2 AND (space_id=?1
-                        OR (scope_space_id=?1 AND space_id IS NULL))",
-                    params![space_id, QueueKind::Launch],
-                )
-            })
+            .read(move |db| super::store::has_queued_launch(db, &space_id))
             .await
     }
 

@@ -15,6 +15,8 @@ use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::TurnRetry;
 use shoal_protocol::model::{LinkedItem, Relation, Repository, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
+use shoal_protocol::space_state::{HeldLeases, PendingStart};
+use shoal_protocol::state::ExecutionState;
 use shoal_spaces::daemon::{
     AgentRecord, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords, NumberRecords,
     QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
@@ -118,6 +120,14 @@ impl LinkRecords for SpaceRecords {
         shoal_links::pr::relate_assigned(&crate::daemon::links::records::LinkRecords, tx, id)
     }
 
+    fn awaits_merge_runs(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        shoal_links::wait::merge_lookups::awaits_merge_runs(db, id)
+    }
+
+    fn watches_prs(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        Ok(shoal_links::pr::registered(db, id)?)
+    }
+
     fn remove_issue_links(
         &self,
         tx: &Connection,
@@ -146,6 +156,7 @@ impl TurnRecords for SpaceRecords {
             wake_at: wake_timers::due_at(db, id)?,
             asleep: crate::daemon::agent_queue::asleep::current(db, id, self.readings())?,
             restart: restarts::record::current(db, id)?,
+            restarting: restarts::record::find(db, id)?.is_some_and(|recorded| recorded.begun),
         })
     }
 }
@@ -175,6 +186,10 @@ impl ExecutionRecords for SpaceRecords {
         executions::running_agents(db, id)
     }
 
+    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
+        executions::agent_states(db, id)
+    }
+
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         executions::forget_space(tx, id)
     }
@@ -195,6 +210,14 @@ impl QueueRecords for SpaceRecords {
 
     fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
         shoal_agents::queue::store::launch_waits_to_open(db, id)
+    }
+
+    fn pending_start(&self, db: &Connection, id: &SpaceId) -> Result<Option<PendingStart>> {
+        shoal_agents::queue::store::pending_start(db, id)
+    }
+
+    fn has_queued_launch(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
+        shoal_agents::queue::store::has_queued_launch(db, id)
     }
 }
 
@@ -249,6 +272,10 @@ impl LeaseRecords for SpaceRecords {
 
     fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()> {
         shoal_leases::sim::interrupt_clean_requests(tx)
+    }
+
+    fn held_leases(&self, db: &Connection, id: &SpaceId) -> Result<HeldLeases> {
+        shoal_leases::held::held(db, id)
     }
 }
 

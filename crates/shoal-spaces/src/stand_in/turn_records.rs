@@ -23,6 +23,7 @@ impl TurnRecords for Recorded {
             wake_at: None,
             asleep: None,
             restart: None,
+            restarting: false,
         })
     }
 }

@@ -86,5 +86,6 @@ pub use selection::selected;
 mod agent_sessions;
 pub mod following;
 pub mod sessions;
+pub mod snapshot;
 pub mod status;
 mod targets;

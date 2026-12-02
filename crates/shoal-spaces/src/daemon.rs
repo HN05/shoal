@@ -62,7 +62,9 @@ use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::BlockerKind;
+use shoal_protocol::state::ExecutionState;
 use shoal_protocol::state::Sleep;
 use shoal_protocol::status::IssueStatus;
 use shoal_protocol::time::UnixTime;
@@ -1177,6 +1179,13 @@ pub trait LinkRecords: Send + Sync {
     /// Links the PRs the space assigns as related instead.
     fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
+    /// Whether the space looks for the CI runs of a merge, or follows one
+    /// that has not finished.
+    fn awaits_merge_runs(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+
+    /// Whether cleanup of the space waits for the PRs it watches.
+    fn watches_prs(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
     fn remove_issue_links(
@@ -1217,6 +1226,9 @@ pub trait ExecutionRecords: Send + Sync {
     /// Leaves out those whose restore waits in the queue.
     fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>>;
 
+    /// The states of the executions [`Self::running_agents`] lists.
+    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>>;
+
     /// Forgets the queue entries that restore or opened them too, as the
     /// space's kind changes under it.
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
@@ -1235,6 +1247,15 @@ pub trait QueueRecords: Send + Sync {
     fn queued_agent(&self, db: &Connection, id: &SpaceId) -> Result<Option<Agent>>;
 
     fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+
+    /// The first start of the space's agent that waits in the queue or
+    /// starts, or else its failed launch.
+    fn pending_start(&self, db: &Connection, id: &SpaceId) -> Result<Option<PendingStart>>;
+
+    /// Whether an agent launch in the space, or one of a chat its scoped
+    /// process queued that has not recorded the chat, waits in the queue or
+    /// starts.
+    fn has_queued_launch(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
 }
 
 /// The stopped agents and last sessions each space saved for `shoal resume`,
@@ -1286,6 +1307,9 @@ pub trait LeaseRecords: Send + Sync {
     /// Marks the simulator clean requests recorded as running when the
     /// daemon stopped as interrupted.
     fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()>;
+
+    /// The leases the space holds that keep it.
+    fn held_leases(&self, db: &Connection, id: &SpaceId) -> Result<HeldLeases>;
 }
 
 /// The numbers of spaces, which a hub's sequence gives.
@@ -1304,6 +1328,8 @@ pub struct AgentRecord {
     pub wake_at: Option<UnixTime>,
     pub asleep: Option<Asleep>,
     pub restart: Option<AgentRestart>,
+    /// Whether a restart the daemon began replaces its agent.
+    pub restarting: bool,
 }
 
 /// The agent a request comes from, and the space it runs in.

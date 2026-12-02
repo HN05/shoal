@@ -3,7 +3,7 @@
 use crate::sim::audit::CleanRequestExt;
 mod audit;
 mod planning;
-mod records;
+pub(crate) mod records;
 mod simctl;
 
 use anyhow::{Context, Result, ensure};

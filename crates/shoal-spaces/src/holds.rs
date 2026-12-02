@@ -228,9 +228,7 @@ impl Spaces {
 
     pub async fn has_holds(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
-        self.store
-            .read(move |db| store::exists(db, "SELECT 1 FROM space_holds WHERE space_id=?1", [id]))
-            .await
+        self.store.read(move |db| held(db, &id)).await
     }
 }
 
@@ -303,6 +301,11 @@ pub fn place_approved(
 }
 
 /// By name.
+/// Whether anything holds the space `id`.
+pub fn held(db: &Connection, id: &SpaceId) -> Result<bool> {
+    store::exists(db, "SELECT 1 FROM space_holds WHERE space_id=?1", [id])
+}
+
 pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceHold>> {
     records::list(db, id)
 }

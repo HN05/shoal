@@ -38,6 +38,14 @@ impl LinkRecords for NothingLinked {
         Ok(())
     }
 
+    fn awaits_merge_runs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+        Ok(false)
+    }
+
+    fn watches_prs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+        Ok(false)
+    }
+
     fn remove_issue_links(
         &self,
         _: &Connection,
@@ -101,6 +109,14 @@ impl LinkRecords for AssignedPull {
     fn relate_assigned_prs(&self, _: &shoal_store::Write<'_>, _: &SpaceId) -> Result<()> {
         (self.related).store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())
+    }
+
+    fn awaits_merge_runs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+        Ok(false)
+    }
+
+    fn watches_prs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
+        Ok(false)
     }
 
     fn remove_issue_links(

@@ -3,6 +3,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_state::HeldLeases;
 use shoal_store::Write;
 
 use crate::daemon::LeaseRecords;
@@ -17,5 +18,9 @@ impl LeaseRecords for Unleased {
 
     fn interrupt_clean_requests(&self, _: &Write<'_>) -> Result<()> {
         Ok(())
+    }
+
+    fn held_leases(&self, _: &Connection, _: &SpaceId) -> Result<HeldLeases> {
+        Ok(HeldLeases::default())
     }
 }

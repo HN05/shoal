@@ -21,6 +21,7 @@ pub mod allocation;
 mod asleep_leases;
 pub mod containers;
 pub mod daemon;
+pub mod held;
 pub mod ports;
 mod queue;
 pub mod resources;
