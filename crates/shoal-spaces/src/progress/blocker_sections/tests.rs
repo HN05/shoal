@@ -191,6 +191,20 @@ fn a_changed_reason_queues_the_assigned_issue_and_the_blocking_item() {
 }
 
 #[test]
+fn a_listed_blocker_that_goes_queues_the_one_its_line_still_waits_for() {
+    let waiting = blocker(BlockerKind::Pr, &pr(5), SectionState::Listing);
+    let listed = Stored {
+        step: Some(crate::progress::blockers::StepRef::Name("Fix".into())),
+        ..blocker(BlockerKind::Pr, &pr(5), SectionState::Listed)
+    };
+    let before = [listed, waiting.clone()];
+    assert_eq!(
+        changed_items(&before, &[waiting]),
+        BTreeSet::from([issue(42).url().to_owned(), pr(5)])
+    );
+}
+
+#[test]
 fn a_deleted_line_lifts_only_a_listed_blocker() {
     let deleted = DeletedLines::from([(issue(42).identity(), pr(5))]);
     let listed = blocker(BlockerKind::Pr, &pr(5), SectionState::Listed);

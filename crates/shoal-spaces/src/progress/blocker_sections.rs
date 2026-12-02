@@ -89,24 +89,23 @@ impl Stored {
 /// `before` to `after` changes: the assigned issues whose "Blocked by"
 /// sections list them, and the items they name, whose "Blocks" sections
 /// may. A blocker that newly waits for its line, as one added again does,
-/// changes them too, since only a write lists it.
+/// changes them too, since only a write lists it, and so does a listed one
+/// that goes, which may leave another of its line waiting.
 pub(super) fn changed_items(before: &[Stored], after: &[Stored]) -> BTreeSet<String> {
     fn facts(blockers: &[Stored]) -> BTreeSet<(String, &str, &str, &str)> {
         blockers.iter().filter_map(Stored::section_facts).collect()
     }
-    fn waiting(blockers: &[Stored]) -> BTreeSet<(String, &str, &str, &str)> {
+    fn in_state(blockers: &[Stored], wanted: SectionState) -> BTreeSet<(String, &str, &str, &str)> {
         (blockers.iter())
-            .filter(|stored| {
-                stored
-                    .section()
-                    .is_some_and(|(_, state)| state == SectionState::Listing)
-            })
+            .filter(|stored| stored.section().is_some_and(|(_, state)| state == wanted))
             .filter_map(Stored::section_facts)
             .collect()
     }
     let (was, is) = (facts(before), facts(after));
     let mut changed: BTreeSet<_> = was.symmetric_difference(&is).cloned().collect();
-    changed.extend(&waiting(after) - &waiting(before));
+    let (listing, listed) = (SectionState::Listing, SectionState::Listed);
+    changed.extend(&in_state(after, listing) - &in_state(before, listing));
+    changed.extend(&in_state(before, listed) - &in_state(after, listed));
     let mut items = BTreeSet::new();
     for stored in before.iter().chain(after) {
         let Some(facts) = stored.section_facts() else {
