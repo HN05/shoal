@@ -856,3 +856,40 @@ fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
     assert_eq!(stands(&db, &request)?, (DecisionStatus::Approved, true));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_pr_proposal_whose_record_does_not_decode_keeps_no_space() -> Result<()> {
+    use shoal_protocol::approvals::PullSpecification;
+    let fixture = &Fixture::new().await;
+    fixture
+        .store()
+        .write(|db| {
+            owners(db)?;
+            let owner = SpaceId::from("owner");
+            let pull = PullSpecification {
+                pull: Box::new(shoal_forge_types::items::create::NewPull {
+                    head: "worker".into(),
+                    ..Default::default()
+                }),
+                commit: "a".repeat(40).into(),
+                branch: "worker".into(),
+                agent: None,
+                follow_up: None,
+                push: None,
+            };
+            let mut proposal = sample(&owner, Target::PrOpen);
+            (proposal.name, proposal.specification) =
+                (proposals::PR.into(), Specification::Pull(pull));
+            save(db, &proposal)?;
+            let among = shoal_store::among::Among::new([&owner]);
+            let pending = proposals::pull_pending_among(db, &among)?;
+            assert_eq!(pending, std::collections::HashSet::from([owner.clone()]));
+            db.execute(
+                "UPDATE access_requests SET record='{}' WHERE id=?1",
+                [&proposal.key],
+            )?;
+            assert!(proposals::pull_pending_among(db, &among)?.is_empty());
+            Ok(())
+        })
+        .await
+}

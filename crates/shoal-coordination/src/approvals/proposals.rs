@@ -191,32 +191,41 @@ pub fn push_pending(db: &Connection, workspace: &SpaceId) -> Result<bool> {
 
 /// The workspaces `among` covers for which [`push_pending`] holds.
 pub fn push_pending_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT COALESCE(space_id,proposer_id) FROM access_requests
-            WHERE ({} OR {}) AND target_key=?2 AND active=1 AND status=?3",
+    let filter = format!(
+        "WHERE ({} OR {}) AND target_key=?2 AND active=1 AND status=?3",
         Among::condition("space_id"),
         Among::condition("proposer_id"),
     );
     let params = params![among, Target::Push, DecisionStatus::Pending];
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map(params, |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    pending_owners(db, &filter, params)
 }
 
 /// The workspaces `among` covers whose PR proposal waits for the user,
 /// which keeps the workspace from unattended removal.
 pub fn pull_pending_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
-    let sql = format!(
-        "SELECT space_id FROM access_requests
-            WHERE {} AND target_key=?2 AND name=?3 AND active=1 AND status=?4",
+    let filter = format!(
+        "WHERE {} AND target_key=?2 AND name=?3 AND active=1 AND status=?4",
         Among::condition("space_id"),
     );
     let params = params![among, Target::PrOpen, PR, DecisionStatus::Pending];
-    Ok(db
-        .prepare_cached(&sql)?
-        .query_map(params, |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    pending_owners(db, &filter, params)
+}
+
+/// The spaces of the requests `filter` keeps, leaving out those whose
+/// record does not decode, as lists of requests do.
+fn pending_owners(
+    db: &Connection,
+    filter: &str,
+    params: impl rusqlite::Params,
+) -> Result<HashSet<SpaceId>> {
+    let requests = row::decode_each(
+        db.prepare_cached(&format!("{COLUMNS} {filter}"))?
+            .query_map(params, row::read)?,
+    )?;
+    Ok(requests
+        .into_iter()
+        .map(|request| request.space_id)
+        .collect())
 }
 
 /// Point the pending proposals' copies below `source`, a repository
