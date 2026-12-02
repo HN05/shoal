@@ -188,9 +188,9 @@ fn as_http1<B: hyper::body::Body>(request: &mut Request<B>) -> Result<()> {
         return Ok(());
     }
     *request.version_mut() = Version::HTTP_11;
-    if let Some(authority) = request.uri().authority()
-        && !request.headers().contains_key(header::HOST)
-    {
+    // The authority replaces any Host the client sent (RFC 9113, section
+    // 8.3.1), so the server routes by what the hub read.
+    if let Some(authority) = request.uri().authority() {
         let host = HeaderValue::from_str(authority.as_str())?;
         request.headers_mut().insert(header::HOST, host);
     }

@@ -273,14 +273,25 @@ fn an_http_2_request_names_its_host_in_a_header_and_its_target_by_path() {
 }
 
 #[test]
-fn an_http_2_request_keeps_a_host_header_it_sent() {
-    let mut request = Request::get("http://proxy/quay/")
+fn an_http_2_request_s_authority_replaces_a_host_header_it_sent() {
+    let mut request = Request::get("http://hub:8080/quay/")
+        .version(Version::HTTP_2)
+        .header(header::HOST, "other")
+        .body(Empty::<Bytes>::new())
+        .unwrap();
+    as_http1(&mut request).unwrap();
+    let hosts = request.headers().get_all(header::HOST);
+    assert_eq!(hosts.iter().collect::<Vec<_>>(), ["hub:8080"]);
+}
+
+#[test]
+fn an_http_2_request_without_an_authority_keeps_its_host_header() {
+    let mut request = Request::get("/quay/")
         .version(Version::HTTP_2)
         .header(header::HOST, "hub")
         .body(Empty::<Bytes>::new())
         .unwrap();
     as_http1(&mut request).unwrap();
-    assert_eq!(request.uri(), "/quay/");
     assert_eq!(request.headers()[header::HOST], "hub");
 }
 
