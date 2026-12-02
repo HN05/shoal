@@ -105,6 +105,19 @@ impl AgentStage {
         )
     }
 
+    /// The turn state its running agent last reported.
+    pub fn turn(&self) -> Option<AgentState> {
+        match self {
+            Self::Running { turn } => *turn,
+            _ => None,
+        }
+    }
+
+    /// Whether Shoal stopped its agent and restores it on its own.
+    pub fn asleep(&self) -> bool {
+        matches!(self, Self::Asleep { .. })
+    }
+
     /// Whether the space has an agent of its own, which does its work
     /// instead of the one above it.
     pub fn own(&self) -> bool {

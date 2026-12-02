@@ -10,6 +10,8 @@ use shoal_protocol::{
 };
 
 use super::*;
+use shoal_protocol::space_state::SpaceState;
+use shoal_protocol::test_support::states;
 
 const NOW: UnixTime = UnixTime::from_seconds(1_800_000_000);
 
@@ -366,11 +368,12 @@ fn a_chat_shows_its_agent_mode_and_workspace_without_a_worktree_s_sections() {
 fn a_running_chat_shows_its_agent_state() {
     let mut view = chat_view();
     let chat = chat_space(&mut view);
-    chat.running = true;
+    chat.space_state = SpaceState::of(&states::running(None));
     let text = shown(&view);
     assert_eq!(field(&text, "Agent state:"), Some("none"));
 
-    chat_space(&mut view).agent_state = Some(from(json!({"state": "working", "since": 0})));
+    let working = states::running(Some(crate::state::AgentState::Working));
+    chat_space(&mut view).space_state = SpaceState::of(&working);
     let text = shown(&view);
     let state = field(&text, "Agent state:").unwrap_or_default();
     assert_ne!(state, "none", "{text}");
@@ -528,6 +531,8 @@ fn the_prompt_cache_shows_whether_it_expired() {
     assert_eq!(field(&shown(&view), "Agent state:"), Some("none"));
     assert_eq!(field(&shown(&view), "Prompt cache:"), None);
 
+    let idle = states::running(Some(crate::state::AgentState::Idle));
+    worktree(&mut view).workspace.space_state = SpaceState::of(&idle);
     let later = NOW + Duration::from_secs(300);
     worktree(&mut view).workspace.agent_state = Some(from(json!({
         "state": "idle", "since": 0, "prompt_cache_expires_at": later,
@@ -575,10 +580,15 @@ fn an_asleep_agent_shows_how_to_wake_it_and_what_it_keeps() {
     assert_eq!(field(&shown(&view), "Asleep:"), None);
 
     let until = NOW + Duration::from_secs(3600);
-    worktree(&mut view).workspace.asleep = Some(from(json!({
+    let asleep: crate::model::Asleep = from(json!({
         "reason": "idle", "wakes_when": "a message arrives",
         "keeps": [{"kind": "simulator", "until": until}, {"kind": "containers", "name": "db"}],
-    })));
+    }));
+    let mut snapshot = states::stopped();
+    snapshot.agent.asleep = Some(asleep.clone());
+    let workspace = &mut worktree(&mut view).workspace;
+    workspace.space_state = SpaceState::of(&snapshot);
+    workspace.asleep = Some(asleep);
     let text = shown(&view);
     let asleep = field(&text, "Asleep:").unwrap_or_default();
     assert!(

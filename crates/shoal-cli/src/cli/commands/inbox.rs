@@ -18,8 +18,9 @@ use crate::{
         ui::{self, Cell, WidthLimit},
     },
     model::{QueueEntry, ReviewMark, Space, SpaceLinks, Workspace},
-    state::{QueueState, WorkspaceState},
+    state::QueueState,
 };
+use shoal_protocol::space_state::Presence;
 use shoal_protocol::{approvals::ApprovalRequest, hub::directory::HubView, threads::Thread};
 
 mod elsewhere;
@@ -280,17 +281,17 @@ fn workspace_items(workspaces: &[Workspace]) -> Vec<Item> {
         });
     let failed = workspaces
         .iter()
-        .filter(|w| w.state == WorkspaceState::Failed)
+        .filter(|w| w.space_state.presence == Presence::Failed)
         .map(|w| Item::Failed {
             workspace: w.clone(),
         });
     let asleep = (workspaces.iter())
-        .filter(|w| status(w) == ListStatus::Asleep && w.asleep.is_some())
+        .filter(|w| status(w) == ListStatus::Asleep && w.space_state.agent.asleep())
         .map(|w| Item::Asleep {
             workspace: w.clone(),
         });
-    let waiting_marks = (workspaces.iter())
-        .filter(|w| list_status::marks_wait(w.agent_state.map(|status| status.state)));
+    let waiting_marks =
+        (workspaces.iter()).filter(|w| list_status::marks_wait(w.space_state.agent.turn()));
     let review = waiting_marks.flat_map(|w| {
         w.review.iter().map(|mark| Item::Ready {
             workspace: w.clone(),
@@ -304,7 +305,7 @@ fn workspace_items(workspaces: &[Workspace]) -> Vec<Item> {
 }
 
 fn chat_items(chats: &[Space]) -> Vec<Item> {
-    let running = || chats.iter().filter(|chat| chat.running);
+    let running = || chats.iter().filter(|chat| chat.space_state.agent.runs());
     let waiting = running()
         .filter(|chat| ListStatus::of(chat) == ListStatus::NeedsInput)
         .map(|chat| Item::ChatNeedsInput { chat: chat.clone() });
@@ -312,18 +313,16 @@ fn chat_items(chats: &[Space]) -> Vec<Item> {
         .filter(|chat| ListStatus::of(chat) == ListStatus::Blocked)
         .map(|chat| Item::ChatBlocked { chat: chat.clone() });
     let asleep = (chats.iter())
-        .filter(|chat| chat.asleep.is_some())
+        .filter(|chat| chat.space_state.agent.asleep())
         .map(|chat| Item::ChatAsleep { chat: chat.clone() });
-    let finished = running().flat_map(|chat| match chat.completion {
+    let finished = running().flat_map(|chat| match chat.space_state.work.done {
         Some(_) => vec![Item::ChatDone { chat: chat.clone() }],
-        None if list_status::marks_wait(chat.agent_state.map(|status| status.state)) => {
-            (chat.review.iter())
-                .map(|mark| Item::ChatReady {
-                    chat: chat.clone(),
-                    mark: mark.clone(),
-                })
-                .collect()
-        }
+        None if list_status::marks_wait(chat.space_state.agent.turn()) => (chat.review.iter())
+            .map(|mark| Item::ChatReady {
+                chat: chat.clone(),
+                mark: mark.clone(),
+            })
+            .collect(),
         None => Vec::new(),
     });
     (waiting.chain(blocked).chain(asleep))

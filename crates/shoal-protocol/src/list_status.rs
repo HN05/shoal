@@ -207,7 +207,7 @@ pub fn queued_in<'a, W: WorktreePart>(
     queued: &'a [QueueEntry],
 ) -> Vec<&'a QueueEntry> {
     let asleep = |entry: &QueueEntry| {
-        matches!(space.space_state.agent, AgentStage::Asleep { .. })
+        space.space_state.agent.asleep()
             && entry.kind == QueueKind::Restore
             && entry.state == QueueState::Queued
     };

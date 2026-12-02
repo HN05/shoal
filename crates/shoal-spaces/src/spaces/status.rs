@@ -3,7 +3,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::Asleep;
 use shoal_protocol::status::{Attention, IssueStatus, SpaceDetail, SpaceStatus};
 use std::path::{Path, PathBuf};
 
@@ -12,7 +11,7 @@ use anyhow::Result;
 use crate::{
     config::permissions::Permissions,
     forge::activity::status::PrStatus,
-    model::{Completion, Space},
+    model::{Completion, Space, WorktreePart},
     repository, {approvals, store, workspace_files},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -91,13 +90,12 @@ impl Spaces {
             Ok(workspace) => {
                 let mut status =
                     (self.worktree_status(daemon, &SpaceSelector::id(&workspace.id))).await?;
-                let workspace = &mut status.workspace;
-                add_asleep_details(daemon, &workspace.id, workspace.asleep.as_mut()).await;
-                let path = workspace.path.clone();
+                add_asleep_details(daemon, &mut status.workspace).await;
+                let path = status.workspace.path.clone();
                 (SpaceDetail::Workspace(Box::new(status)), path)
             }
             Err(mut chat) => {
-                add_asleep_details(daemon, &chat.id, chat.asleep.as_mut()).await;
+                add_asleep_details(daemon, &mut chat).await;
                 let checkout = self.chat_checkout_path(daemon, &chat).await?;
                 let chat = Box::new(chat);
                 (SpaceDetail::Chat { chat }, checkout)
@@ -171,10 +169,14 @@ impl Spaces {
     }
 }
 
-/// Add the leases an asleep agent keeps and what holds back its woken
-/// restore. A status that cannot read either shows none.
-async fn add_asleep_details(daemon: &dyn Daemon, id: &SpaceId, asleep: Option<&mut Asleep>) {
-    let Some(asleep) = asleep else {
+/// While its state shows its agent asleep, add the leases that agent keeps
+/// and what holds back its woken restore. A status that cannot read either
+/// shows none.
+async fn add_asleep_details<W: WorktreePart>(daemon: &dyn Daemon, space: &mut Space<W>) {
+    if !space.space_state.agent.asleep() {
+        return;
+    }
+    let (id, Some(asleep)) = (&space.id, space.asleep.as_mut()) else {
         return;
     };
     match daemon.leases().kept_leases(id).await {

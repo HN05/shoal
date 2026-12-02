@@ -134,8 +134,14 @@ fn a_running_chat_whose_agent_needs_input_is_listed() {
 #[test]
 fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
     let chat = |id: &str, asleep: serde_json::Value| -> crate::model::Space {
+        let agent = match &asleep {
+            serde_json::Value::Null => serde_json::json!({"state": "running"}),
+            asleep => {
+                serde_json::json!({"state": "asleep", "reason": asleep["reason"], "wakes_when": asleep["wakes_when"]})
+            }
+        };
         serde_json::from_value(serde_json::json!({
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+            "space_state": {"presence": {"state": "ready"}, "agent": agent, "work": {"blocked": false}, "retention": []},
             "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
             "id": id, "number": 4, "repository_id": "r1", "name": id, "agent": "claude",
             "running": true, "started_at": 0, "asleep": asleep,
@@ -172,7 +178,7 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
     let agent = |state: &str| serde_json::json!({"state": state, "since": 0});
     let workspace = |id: &str, state: &str| -> crate::model::Workspace {
         let mut workspace: crate::model::Workspace = serde_json::from_value(serde_json::json!({
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
             "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/w", "workspace": {"id": id, "name": id, "branch": id}},
             "id": id, "repository_id": "r1", "name": id, "path": "/w", "branch": id,
             "state": "ready", "agent_state": agent(state),
@@ -184,7 +190,7 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
     };
     let chat = |id: &str, state: &str| -> crate::model::Space {
         let mut chat: crate::model::Space = serde_json::from_value(serde_json::json!({
-            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
+            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "running", "turn": state}, "work": {"blocked": false}, "retention": []},
             "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
             "id": id, "repository_id": "r1", "name": id, "agent": "claude",
             "running": true, "started_at": 0, "agent_state": agent(state),

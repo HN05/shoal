@@ -9,7 +9,7 @@ use crate::{
         ui,
     },
     forge::activity::status::PrStatus,
-    model::{AgentStatus, Completion, Head, Space, SpaceTask},
+    model::{Completion, Head, Space, SpaceTask, WorktreePart},
     time::UnixTime,
 };
 use shoal_protocol::links::pr::RegistrationKind;
@@ -176,11 +176,11 @@ fn render_chat(out: &mut Text, chat: &Space, palette: Palette, now: UnixTime) {
         writeln!(out, "Workspace:     {}", workspace.name);
     }
     render_disposable(out, chat.disposable);
-    if chat.running {
-        render_agent_state(out, chat.agent_state, now);
+    if chat.space_state.agent.runs() {
+        render_agent_state(out, chat, now);
     }
     render_sleep(out, chat.sleep, chat.wake_at);
-    render_asleep(out, chat.asleep.as_ref(), chat.number);
+    render_asleep(out, chat);
     render_restart(out, chat.restart.as_ref());
     create::render(out, &chat.parent, &chat.children);
     render_holds(out, &chat.holds);
@@ -340,14 +340,11 @@ fn render_jobs(out: &mut Text, status: &SpaceStatus, palette: Palette) {
 }
 
 fn render_agent(out: &mut Text, status: &WorktreeStatus, now: UnixTime) {
-    render_agent_state(out, status.workspace.agent_state, now);
-    render_sleep(out, status.workspace.sleep, status.workspace.wake_at);
-    render_asleep(
-        out,
-        status.workspace.asleep.as_ref(),
-        status.workspace.number,
-    );
-    render_restart(out, status.workspace.restart.as_ref());
+    let workspace = &status.workspace;
+    render_agent_state(out, workspace, now);
+    render_sleep(out, workspace.sleep, workspace.wake_at);
+    render_asleep(out, workspace);
+    render_restart(out, workspace.restart.as_ref());
 }
 
 fn render_retries(out: &mut Text, status: &SpaceStatus, now: UnixTime) {
@@ -359,13 +356,16 @@ fn render_retries(out: &mut Text, status: &SpaceStatus, now: UnixTime) {
     }
 }
 
-fn render_agent_state(out: &mut Text, agent_state: Option<AgentStatus>, now: UnixTime) {
+/// The turn its state shows, with the prompt cache its record adds.
+fn render_agent_state<W: WorktreePart>(out: &mut Text, space: &Space<W>, now: UnixTime) {
+    let turn = space.space_state.agent.turn();
     writeln!(
         out,
         "Agent state:   {}",
-        agent_state.map_or("none", |status| { ui::agent_state_label(status.state) })
+        turn.map_or("none", ui::agent_state_label)
     );
-    if let Some(expires_at) = agent_state.and_then(|status| status.prompt_cache_expires_at) {
+    let status = turn.and(space.agent_state);
+    if let Some(expires_at) = status.and_then(|status| status.prompt_cache_expires_at) {
         writeln!(
             out,
             "Prompt cache:  {}",
@@ -393,13 +393,12 @@ fn render_sleep(out: &mut Text, sleep: Option<crate::state::Sleep>, wake_at: Opt
     }
 }
 
-fn render_asleep(
-    out: &mut Text,
-    asleep: Option<&crate::model::Asleep>,
-    number: shoal_ids::space_ids::SpaceNumber,
-) {
+/// While its state shows its agent asleep, with the leases and the hold its
+/// record adds.
+fn render_asleep<W: WorktreePart>(out: &mut Text, space: &Space<W>) {
+    let asleep = (space.asleep.as_ref()).filter(|_| space.space_state.agent.asleep());
     if let Some(asleep) = asleep {
-        let (label, wake) = (ui::asleep_label(asleep), ui::wake_now(number));
+        let (label, wake) = (ui::asleep_label(asleep), ui::wake_now(space.number));
         writeln!(out, "Asleep:        {label}; {wake}");
         if !asleep.keeps.is_empty() {
             let kept: Vec<String> = asleep.keeps.iter().map(kept_label).collect();
