@@ -29,7 +29,7 @@ async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, Space
             for url in &urls {
                 let issue = ItemRef::parse_kind(LinkKind::Issue, url)?;
                 let assignment = Assignment::sole(Actor::User);
-                assigning.assign(tx, &id, &issue, (&assignment, &HashSet::new()))?;
+                drop(assigning.assign(tx, &id, &issue, (&assignment, &HashSet::new()))?);
             }
             Ok(())
         })

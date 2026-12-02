@@ -4,7 +4,12 @@ use shoal_store::among::Among;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
+use crate::{
+    Links,
+    daemon::Daemon,
+    follow_ups::{FollowUp, FollowUps},
+    space::LinkSpace,
+};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension};
 use shoal_core::refusal::{Reason, Refusal};
@@ -259,14 +264,11 @@ impl Links {
             kind.map(|kind| Registration { kind, error: None }),
             titled,
         );
-        let (id, added) = (space.id.to_owned(), change.added.clone());
-        let links = self.clone();
+        let (id, links) = (space.id.to_owned(), self.clone());
         let follow_ups = (self.store)
             .write(move |tx| links.record_change(tx, &id, change))
             .await?;
         self.follow_up(daemon, follow_ups).await;
-        self.start_linked_watches_gated(daemon, &space.id, added)
-            .await;
         Ok(())
     }
 
@@ -368,7 +370,8 @@ impl Links {
 
     /// Apply `change` to the PR registration of the space `id` in a transaction
     /// that finds it ready: a removed space has no registration to change, and
-    /// writing one would outlive it. Cleanup reads the registration.
+    /// writing one would outlive it. The watches of the PRs it adds start,
+    /// and cleanup reads the registration.
     pub fn record_change(
         &self,
         tx: &Write<'_>,
@@ -377,7 +380,11 @@ impl Links {
     ) -> anyhow::Result<FollowUps> {
         shoal_store::require_ready_space(tx, id)?;
         change.apply(self, tx, id)?;
-        Ok(FollowUps::wake(Wake::Cleanup))
+        let follow_ups = FollowUps::wake(Wake::Cleanup);
+        Ok(match change.added.is_empty() {
+            true => follow_ups,
+            false => follow_ups.then(FollowUp::StartWatches(id.clone(), change.added)),
+        })
     }
 }
 

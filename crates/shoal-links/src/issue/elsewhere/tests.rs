@@ -5,6 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{hub::directory::Directory, links::issue::Claim, model::Actor};
 
 use super::super::{Assignment, Sharing, workers::Claimant};
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::stand_in::{StandIn, service};
 
 const ISSUE: &str = "https://git.example.com/team/repo/issues/7";
@@ -175,7 +176,10 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
     let line = elsewhere.unwrap().line;
     let assigned = links.persist_issue_assignment(&bottom, &url, restored, line);
 
-    assert!(assigned.await.unwrap().shared.is_empty());
+    // It tells no space that it shares the issue.
+    let (_, follow_ups) = assigned.await.unwrap();
+    let started = FollowUp::StartWatches(bottom.clone(), vec![url]);
+    assert_eq!(follow_ups, FollowUps::call(started));
 }
 
 #[tokio::test]

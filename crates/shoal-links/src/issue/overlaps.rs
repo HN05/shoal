@@ -12,7 +12,7 @@ use shoal_protocol::links::issue::Worker;
 use shoal_store::tree::Receiver;
 
 use super::Sharing;
-use crate::{Links, daemon::Daemon};
+use crate::{Links, daemon::Daemon, follow_ups::Overlap};
 
 /// A space that works the issue, with where coordination sends its
 /// events: none for the user.
@@ -40,16 +40,15 @@ impl Sharing {
 }
 
 impl Links {
-    /// Tell the space `id`, which just took on `url` as `sharing` says, and
-    /// each of `others`, which work it too, with their coordinators.
-    pub(super) async fn tell_overlaps(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        url: &ItemRef,
-        others: &[Worker],
-        sharing: &Sharing,
-    ) {
+    /// Tell the space of `overlap`, which just took on its issue, and each
+    /// of the others that work it, with their coordinators.
+    pub(crate) async fn tell_overlaps(&self, daemon: &dyn Daemon, overlap: &Overlap) {
+        let Overlap {
+            id,
+            url,
+            others,
+            sharing,
+        } = overlap;
         let claimer = (id, sharing.carried_prs());
         let parties = match self.overlap_parties(daemon, claimer, others).await {
             Ok(parties) => parties,

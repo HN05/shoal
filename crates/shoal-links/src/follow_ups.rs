@@ -1,10 +1,13 @@
 //! What follows a committed change of the links' records, as values the
 //! change's writer returns and [`Links::follow_up`] runs after the commit.
 //! See `docs/design/daemon.md#transactions`.
+use futures_util::future::BoxFuture;
 use shoal_daemon_base::signals::{Wake, Wakes};
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_protocol::links::issue::Worker;
 
-use crate::{Links, daemon::Daemon, wait::conflict_cancels::Conflict};
+use crate::{Links, daemon::Daemon, issue::Sharing, wait::conflict_cancels::Conflict};
 
 /// The follow-ups of one or more changes, run in the order they were added,
 /// then the wakes.
@@ -29,6 +32,21 @@ pub enum FollowUp {
     SettleAgents(SpaceId),
     /// Cancel the CI at the heads of the space's PRs that newly conflict.
     CancelConflictingRuns(SpaceId, Vec<Conflict>),
+    /// Start the watches of the items the space just linked, for a caller
+    /// that holds its item claim until the follow-ups ran.
+    StartWatches(SpaceId, Vec<ItemRef>),
+    /// Tell both sides that the space now works an issue others work.
+    TellOverlaps(Overlap),
+}
+
+/// A space that came to work the issue `url`, as `sharing` says, which
+/// `others` work too.
+#[derive(Debug, PartialEq)]
+pub struct Overlap {
+    pub id: SpaceId,
+    pub url: ItemRef,
+    pub others: Vec<Worker>,
+    pub sharing: Sharing,
 }
 
 impl FollowUps {
@@ -66,12 +84,19 @@ impl FollowUps {
 
 impl Links {
     /// Runs `follow_ups` after the commit of the change that returned them.
-    /// A failed call is logged, and the change it follows stands.
-    pub async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) {
-        for call in follow_ups.calls {
-            self.call(daemon, call).await;
-        }
-        self.signals.wake(follow_ups.wakes);
+    /// A failed call is logged, and the change it follows stands. Boxed,
+    /// since starting a watch runs follow-ups of its own.
+    pub fn follow_up<'a>(
+        &'a self,
+        daemon: &'a dyn Daemon,
+        follow_ups: FollowUps,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            for call in follow_ups.calls {
+                self.call(daemon, call).await;
+            }
+            self.signals.wake(follow_ups.wakes);
+        })
     }
 
     async fn call(&self, daemon: &dyn Daemon, call: FollowUp) {
@@ -82,6 +107,10 @@ impl Links {
             FollowUp::CancelConflictingRuns(id, conflicts) => {
                 self.cancel_conflicting_runs(daemon, &id, conflicts).await;
             }
+            FollowUp::StartWatches(id, items) => {
+                self.start_linked_watches_gated(daemon, &id, items).await;
+            }
+            FollowUp::TellOverlaps(overlap) => self.tell_overlaps(daemon, &overlap).await,
         }
     }
 }

@@ -62,7 +62,9 @@ async fn watching_a_related_pr_replaces_its_link_and_keeps_its_cursor() {
         })
         .await
         .unwrap();
-    assert_eq!(recorded, (0, 1, FollowUps::wake(Wake::Cleanup)));
+    let started = FollowUp::StartWatches(SpaceId::from("workspace"), vec![url.parse().unwrap()]);
+    let follow_ups = FollowUps::wake(Wake::Cleanup).then(started);
+    assert_eq!(recorded, (0, 1, follow_ups));
 }
 
 #[tokio::test]

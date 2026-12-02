@@ -25,12 +25,17 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    links::issue::{Claim, Registration, Worker},
+    links::issue::{Claim, Registration},
     model::{Actor, Relation},
     space_names::SpaceSelector,
 };
 
-use crate::{Links, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
+use crate::{
+    Links,
+    daemon::Daemon,
+    follow_ups::{FollowUp, FollowUps, Overlap},
+    space::LinkSpace,
+};
 use assignees::Dropped;
 use details::Details;
 use elsewhere::Elsewhere;
@@ -45,7 +50,7 @@ pub struct Assignment {
 }
 
 /// What assigning an issue that other spaces work does.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Sharing {
     /// As the request's claim says.
     Asked(Claim),
@@ -72,15 +77,6 @@ impl Sharing {
             Self::Carried { .. } => Claim::Shared,
         }
     }
-}
-
-/// What recording an assignment did.
-pub struct Assigned {
-    /// The forge has yet to show the link: no assignee is recorded for it,
-    /// as for a new one or one whose assignment failed.
-    pub fresh: bool,
-    /// The other spaces that work the newly assigned issue.
-    pub shared: Vec<Worker>,
 }
 
 /// What unlinking a space's assigned issues removed.
@@ -124,16 +120,12 @@ impl Links {
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
         let elsewhere = (self.claim_elsewhere(daemon, &space.id, &url, &assignment)).await?;
         let mut warnings = elsewhere.warnings;
-        let sharing = assignment.sharing.clone();
-        let assigned = self
+        let (fresh, follow_ups) = self
             .persist_issue_assignment(&space.id, &url, assignment, elsewhere.line)
             .await?;
-        (self.start_linked_watches_gated(daemon, &space.id, vec![url.clone()])).await;
-        if !assigned.shared.is_empty() {
-            (self.tell_overlaps(daemon, &space.id, &url, &assigned.shared, &sharing)).await;
-        }
+        self.follow_up(daemon, follow_ups).await;
         warnings.extend(
-            self.assign_linked(daemon, &space, &forge, &url, assigned.fresh)
+            self.assign_linked(daemon, &space, &forge, &url, fresh)
                 .await,
         );
         Ok(warnings)
@@ -231,7 +223,7 @@ impl Links {
         url: &ItemRef,
         assignment: Assignment,
         line: HashSet<SpaceId>,
-    ) -> Result<Assigned> {
+    ) -> Result<(bool, FollowUps)> {
         let (id, url, links) = (id.to_owned(), url.clone(), self.clone());
         self.store
             .write(move |tx| links.assign(tx, &id, &url, (&assignment, &line)))
@@ -293,14 +285,17 @@ impl Links {
     /// linked. Once an agent assigns it, it stays an agent's. A new
     /// association that other spaces work, besides those of `line`, the
     /// ancestor line's spaces only the hub's directory shows, is refused
-    /// unless the assignment shares it.
+    /// unless the assignment shares it, and tells both sides. The issue's
+    /// watch starts. Returns whether the forge has yet to show the link: no
+    /// assignee is recorded for it, as for a new one or one whose
+    /// assignment failed.
     pub fn assign(
         &self,
         db: &Write<'_>,
         id: &SpaceId,
         issue: &ItemRef,
         (assignment, line): (&Assignment, &HashSet<SpaceId>),
-    ) -> Result<Assigned> {
+    ) -> Result<(bool, FollowUps)> {
         self.records.spaces().ensure_accepts_links(db, id)?;
         let new = !crate::linked::assigned_urls(db, id)?.contains(issue);
         let shared = match new {
@@ -311,7 +306,18 @@ impl Links {
             false => Vec::new(),
         };
         let fresh = self.record_assignment(db, id, issue.url(), assignment, new)?;
-        Ok(Assigned { fresh, shared })
+        let started = FollowUp::StartWatches(id.clone(), vec![issue.clone()]);
+        let follow_ups = FollowUps::call(started);
+        if shared.is_empty() {
+            return Ok((fresh, follow_ups));
+        }
+        let overlap = Overlap {
+            id: id.clone(),
+            url: issue.clone(),
+            others: shared,
+            sharing: assignment.sharing.clone(),
+        };
+        Ok((fresh, follow_ups.then(FollowUp::TellOverlaps(overlap))))
     }
 
     /// Record the issue `url` as assigned to the space `id`, and as newly
