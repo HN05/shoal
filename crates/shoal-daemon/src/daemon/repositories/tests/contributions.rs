@@ -1,6 +1,7 @@
 use crate::daemon::scope::Access;
 use std::sync::Arc;
 
+use crate::daemon::resources::{LockMode, RepositoryView, ResourceLease, Scope};
 use crate::{
     daemon::{
         Manager,
@@ -10,6 +11,7 @@ use crate::{
     model::Repository,
     removal::{InspectionPolicy, UnsavedWork},
 };
+use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A clone registered in place and then marked as a contribution. Its
@@ -63,25 +65,27 @@ async fn a_borrowed_contribution_stays_available() {
         .create_workspace(&other.id, "borrower".into(), None, None, None)
         .await
         .unwrap();
-    let (id, path) = (repo.id.clone(), repo.path.display().to_string());
+    let lease = ResourceLease {
+        repository: Some(RepositoryView {
+            id: repo.id.clone(),
+            path: repo.path.clone(),
+        }),
+        mode: LockMode::Permit,
+        id: "lease".into(),
+        workspace_id: borrower.id,
+        scope: Scope::Global,
+        pool: "pool".into(),
+        name: "default".into(),
+        resource: "one".into(),
+        reason: None,
+        created_at: shoal_protocol::time::UnixTime::from_seconds(0),
+        acquirer: Acquirer::User,
+    };
     manager
         .store
         .write(move |db| {
             db.execute_batch("INSERT INTO resource_pools VALUES ('global','pool','{}');")?;
-            db.execute(
-                r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,
-                        acquirer_id,record)
-                     VALUES ('lease',?1,'global','pool','default','permit','user',
-                        '00000000-0000-0000-0000-000000000000',
-                        '{"resource":"one","reason":null,"created_at":0}')"#,
-                [borrower.id],
-            )?;
-            db.execute(
-                "INSERT INTO repository_resource_leases(lease_id,repository_id,record)
-                     VALUES ('lease',?1,?2)",
-                rusqlite::params![id, serde_json::json!({ "path": path }).to_string()],
-            )?;
-            Ok(())
+            shoal_leases::resources::record_granted(db, &lease)
         })
         .await
         .unwrap();

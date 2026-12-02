@@ -140,14 +140,20 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
                 "INSERT INTO resource_pools VALUES (?1,'devices','{}')",
                 params![Scope::Global],
             )?;
-            db.execute(
-                r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,
-                        acquirer_id,record)
-                    VALUES ('lease',?1,?2,'devices','default','write','user',
-                        '00000000-0000-0000-0000-000000000000',
-                        '{"resource":"devices","reason":null,"created_at":1}')"#,
-                params![holder, Scope::Global],
-            )?;
+            let lease = crate::daemon::resources::ResourceLease {
+                repository: None,
+                mode: crate::daemon::resources::LockMode::Write,
+                id: "lease".into(),
+                workspace_id: holder.clone(),
+                scope: Scope::Global,
+                pool: "devices".into(),
+                name: "default".into(),
+                resource: "devices".into(),
+                reason: None,
+                created_at: shoal_protocol::time::UnixTime::from_seconds(1),
+                acquirer: shoal_protocol::acquirers::Acquirer::User,
+            };
+            shoal_leases::resources::record_granted(db, &lease)?;
             Ok(())
         })
         .await

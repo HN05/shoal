@@ -14,5 +14,14 @@ pub use shoal_protocol::resources::{
     ResourceConfig, ResourceKind, ResourceLease, ResourceRequest, ResourceStatus, Scope,
     definitions,
 };
+
+/// Record `lease` as granted, with the checkout it borrows, through the
+/// writers a grant uses, as the daemon's tests seed one.
+#[cfg(feature = "test-support")]
+pub fn record_granted(db: &shoal_store::Write<'_>, lease: &ResourceLease) -> anyhow::Result<()> {
+    records::insert_lease(db, lease)?;
+    repositories::record(db, lease)
+}
+
 #[cfg(test)]
 mod tests;

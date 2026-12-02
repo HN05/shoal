@@ -16,6 +16,24 @@ use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::{lifecycles, seeds};
 
+/// The user's lease `default` of the member `pool` of the global pool
+/// `pool`, held by the workspace `owner` in `mode`.
+fn held(owner: &str, pool: &str, mode: LockMode) -> crate::daemon::resources::ResourceLease {
+    crate::daemon::resources::ResourceLease {
+        repository: None,
+        mode,
+        id: "lease".into(),
+        workspace_id: SpaceId::from(owner),
+        scope: Scope::Global,
+        pool: pool.into(),
+        name: "default".into(),
+        resource: pool.into(),
+        reason: None,
+        created_at: shoal_protocol::time::UnixTime::from_seconds(1),
+        acquirer: shoal_protocol::acquirers::Acquirer::User,
+    }
+}
+
 fn resource(mode: LockMode) -> Specification {
     let definition = Definition {
         capacity: 1,
@@ -493,28 +511,49 @@ async fn a_withdrawn_request_is_never_announced_afterwards() {
 async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates() -> Result<()> {
     let (root, manager) = crate::daemon::test_support::manager().await;
     let path = root.path().to_owned();
-    manager.store.write(move |db| {
+    manager
+        .store
+        .write(move |db| {
             owners(db)?;
-            db.execute("UPDATE workspaces SET path=?1 WHERE id='owner'", [path.to_str().unwrap()])?;
+            db.execute(
+                "UPDATE workspaces SET path=?1 WHERE id='owner'",
+                [path.to_str().unwrap()],
+            )?;
             for (id, scope, status) in [
                 ("global", Scope::Global, DecisionStatus::Denied),
                 ("repo", Scope::Repo("repo".into()), DecisionStatus::Approved),
             ] {
-                let mut request = sample(&SpaceId::from("owner"), Target::Resource { scope, pool: "lock".into() });
+                let mut request = sample(
+                    &SpaceId::from("owner"),
+                    Target::Resource {
+                        scope,
+                        pool: "lock".into(),
+                    },
+                );
                 request.key = id.into();
                 request.status = status;
                 save(db, &request)?;
             }
-            let Specification::Resource(spec) = resource(LockMode::Read) else { unreachable!() };
-            db.execute("INSERT INTO resource_pools VALUES ('global','lock',?1)", [serde_json::to_string(&spec.definition)?])?;
-            db.execute(r#"INSERT INTO resource_leases(id,workspace_id,scope,pool,name,mode,acquirer,acquirer_id,record)
-                VALUES ('lease','owner','global','lock','default','read','user','00000000-0000-0000-0000-000000000000',
-                    '{"resource":"lock","reason":null,"created_at":1}')"#, [])?;
+            let Specification::Resource(spec) = resource(LockMode::Read) else {
+                unreachable!()
+            };
+            db.execute(
+                "INSERT INTO resource_pools VALUES ('global','lock',?1)",
+                [serde_json::to_string(&spec.definition)?],
+            )?;
+            shoal_leases::resources::record_granted(db, &held("owner", "lock", LockMode::Read))?;
             // Unrelated port history cannot block release, even without configured definitions.
-            seeds::access_request(db, "port", &SpaceId::from("owner"), ("port/web", "default"), item(0, 100))?;
+            seeds::access_request(
+                db,
+                "port",
+                &SpaceId::from("owner"),
+                ("port/web", "default"),
+                item(0, 100),
+            )?;
             lifecycles::overwrite::<RequestLifecycle>(db, &"repo".into(), "unknown")?;
             Ok(())
-        }).await?;
+        })
+        .await?;
     assert!(
         manager
             .leases
