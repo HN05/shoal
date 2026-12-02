@@ -1,13 +1,14 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use shoal_daemon_base::slow_record;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
+    hub::routing::VouchedSpace,
     profile::Tally,
     slow_units::{SlowUnit, UnitKind},
 };
 
-use crate::daemon::{scope::Caller, test_daemon::TestDaemon, workspace::NewWorkspace};
+use crate::daemon::{Manager, scope::Caller, test_daemon::TestDaemon, workspace::NewWorkspace};
 
 /// Keep a slow unit `subject` acting for `space` in the daemon's record.
 fn keep(subject: &str, space: Option<&SpaceId>) {
@@ -31,11 +32,11 @@ fn kept(units: &[SlowUnit]) -> Vec<&str> {
         .collect()
 }
 
-#[tokio::test]
-async fn a_scoped_caller_reads_its_scopes_slow_units_and_those_for_no_space() {
-    let daemon = TestDaemon::start().await;
+/// The workspaces `mine` and `other`, with a slow unit kept for each and
+/// one for no space.
+async fn two_workspaces_with_slow_units(daemon: &TestDaemon) -> [SpaceId; 2] {
     let manager = &daemon.manager;
-    let mut workspaces = Vec::new();
+    let mut ids = Vec::new();
     for name in ["mine", "other"] {
         let created = manager.spaces.create_workspace_with(
             &**manager,
@@ -44,16 +45,44 @@ async fn a_scoped_caller_reads_its_scopes_slow_units_and_those_for_no_space() {
             None,
             NewWorkspace::default(),
         );
-        workspaces.push(created.await.unwrap());
+        let id = created.await.unwrap().id;
+        keep(&format!("kept {name}"), Some(&id));
+        ids.push(id);
     }
-    let [mine, other] = &workspaces[..] else {
-        unreachable!("two workspaces");
-    };
-    keep("kept mine", Some(&mine.id));
-    keep("kept other", Some(&other.id));
     keep("kept daemon", None);
+    ids.try_into().unwrap()
+}
 
-    let caller = Caller::of_space(mine.id.clone());
+/// A process of the space `id` that another machine vouches for, as a
+/// request `--machine` forwards here carries it.
+async fn vouched_for(manager: &Manager, id: &SpaceId) -> Caller {
+    let permissions = (manager.coordination)
+        .space_permissions(manager, id, None)
+        .await
+        .unwrap();
+    let vouched = VouchedSpace {
+        space: id.clone(),
+        everywhere: false,
+        permissions,
+        granted: None,
+        read_only: false,
+        priority: shoal_schedule::priority::Priority::NORMAL,
+        agent: None,
+        chat_modes: Vec::new(),
+    };
+    Caller {
+        vouched: Some(Arc::new(vouched)),
+        ..Caller::of_space(id.clone())
+    }
+}
+
+#[tokio::test]
+async fn a_scoped_caller_reads_its_scopes_slow_units_and_those_for_no_space() {
+    let daemon = TestDaemon::start().await;
+    let manager = &daemon.manager;
+    let [mine, _] = two_workspaces_with_slow_units(&daemon).await;
+
+    let caller = Caller::of_space(mine);
     let scoped = manager.slow_units(&caller, None, None).await.unwrap();
     let user = manager
         .slow_units(Caller::root(), None, None)
@@ -62,4 +91,16 @@ async fn a_scoped_caller_reads_its_scopes_slow_units_and_those_for_no_space() {
 
     assert_eq!(kept(&scoped), ["kept daemon", "kept mine"]);
     assert_eq!(kept(&user), ["kept daemon", "kept other", "kept mine"]);
+}
+
+#[tokio::test]
+async fn a_caller_another_machine_vouches_for_reads_only_its_scopes_slow_units() {
+    let daemon = TestDaemon::start().await;
+    let manager = &daemon.manager;
+    let [mine, _] = two_workspaces_with_slow_units(&daemon).await;
+
+    let caller = vouched_for(manager, &mine).await;
+    let forwarded = manager.slow_units(&caller, None, None).await.unwrap();
+
+    assert_eq!(kept(&forwarded), ["kept daemon", "kept mine"]);
 }

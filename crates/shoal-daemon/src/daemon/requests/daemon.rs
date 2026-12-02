@@ -222,3 +222,6 @@ impl RequestedExit {
         let _ = protocol::write(&mut self.stream, &response).await;
     }
 }
+
+#[cfg(test)]
+mod tests;
