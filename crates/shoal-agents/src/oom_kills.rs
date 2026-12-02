@@ -30,11 +30,12 @@ pub struct OomKills {
 impl OomKills {
     /// The one kill a stop's recovery record names that the store has yet to
     /// count, as when the OOM killer ended the agent while its wrapper could
-    /// not reach the daemon. Being the first, it waits out no backoff.
-    pub fn uncounted() -> Self {
+    /// not reach the daemon, read `at`. Being the first, it waits out no
+    /// backoff.
+    pub fn uncounted(at: UnixTime) -> Self {
         Self {
             kills: 1,
-            killed_at: UnixTime::now(),
+            killed_at: at,
         }
     }
 

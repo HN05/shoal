@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::stopped::{UNKNOWN_STOP, WAKES_IN_QUEUE};
 use super::store::QueuedRestore;
-use super::store::record::StoredQueued;
+use super::store::record::{StoredEntry, StoredQueued};
 use crate::model::Asleep;
 use crate::model::Protection;
 use crate::oom_kills::OomKills;
@@ -38,22 +38,24 @@ pub fn among(db: &Connection, among: &Among, readings: bool) -> Result<HashMap<S
             let stop = stops.remove(&queued.execution);
             let kills = kills.get(&queued.space).copied();
             let space = queued.space.clone();
-            (space, described(queued, stop, kills, now, readings))
+            (
+                space,
+                described(queued.restore.entry, stop, kills, now, readings),
+            )
         })
         .collect())
 }
 
-/// Why the agent `queued` restores is asleep and what wakes it at `now`:
-/// from the agent's recorded `stop` where the entry lacks them, and named
-/// by the `kills` counted of it.
+/// Why the agent a restore's `entry` restores is asleep and what wakes it
+/// at `now`: from the agent's recorded `stop` where the entry lacks them,
+/// and named by the `kills` counted of it.
 fn described(
-    queued: QueuedRestore,
+    entry: StoredEntry,
     stop: Option<Protection>,
     kills: Option<OomKills>,
     now: crate::time::UnixTime,
     readings: bool,
 ) -> Asleep {
-    let entry = queued.restore.entry;
     let (reason, wakes_when) = (entry.stop_reason, entry.wakes_when);
     let reason = reason.or_else(|| Some(stop.as_ref()?.reason.clone()));
     let wakes_when = wakes_when.or_else(|| Some(stop?.resumes_when));
@@ -65,7 +67,7 @@ fn described(
     };
     // A kill the store did not count still names the OOM killer as the reason.
     let uncounted =
-        (asleep.reason == crate::execution::recovery::OOM_REASON).then(OomKills::uncounted);
+        (asleep.reason == crate::execution::recovery::OOM_REASON).then(|| OomKills::uncounted(now));
     match kills.or(uncounted) {
         Some(kills) => kills.asleep(asleep, now, readings),
         None => asleep,
