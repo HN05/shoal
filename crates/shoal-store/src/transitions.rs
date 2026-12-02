@@ -22,6 +22,10 @@ pub trait LifecycleColumn {
     const KEY: &'static str;
     /// Each move the column may make, from the first state to the second.
     const MOVES: &'static [(Self::State, Self::State)];
+    /// The column and value that mark the rows it covers, for a lifecycle
+    /// of one kind of row, such as one kind of operation. A row of another
+    /// kind is [`Transition::Gone`] to it.
+    const KIND: Option<(&'static str, &'static str)> = None;
 }
 
 /// What a [`transition`] found. The caller decides what each outcome means.
@@ -66,16 +70,17 @@ pub fn transition_with<L: LifecycleColumn>(
         bail!("{}.{} never moves from {from} to {to}", L::TABLE, L::COLUMN);
     }
     let (table, column, key) = (L::TABLE, L::COLUMN, L::KEY);
-    let marks: Vec<String> = (0..from.len()).map(|at| format!("?{}", at + 3)).collect();
+    let marks: Vec<String> = (0..from.len()).map(|at| format!("?{}", at + 4)).collect();
     let sets: String = (tied.iter().enumerate())
-        .map(|(at, (tied, _))| format!(",{tied}=?{}", at + 3 + from.len()))
+        .map(|(at, (tied, _))| format!(",{tied}=?{}", at + 4 + from.len()))
         .collect();
-    let mut values: Vec<&dyn ToSql> = vec![&to, id];
+    let (kind, of_kind) = kind_filter::<L>(3);
+    let mut values: Vec<&dyn ToSql> = vec![&to, id, &kind];
     values.extend(from.iter().map(|state| state as &dyn ToSql));
     values.extend(tied.iter().map(|(_, value)| *value));
     let moved = db.execute(
         &format!(
-            "UPDATE {table} SET {column}=?1{sets} WHERE {key}=?2 AND {column} IN ({})",
+            "UPDATE {table} SET {column}=?1{sets} WHERE {key}=?2{of_kind} AND {column} IN ({})",
             marks.join(",")
         ),
         rusqlite::params_from_iter(values),
@@ -83,21 +88,34 @@ pub fn transition_with<L: LifecycleColumn>(
     if moved > 0 {
         return Ok(Transition::Moved);
     }
+    let (kind, of_kind) = kind_filter::<L>(2);
     let current = db
         .query_row(
-            &format!("SELECT {column} FROM {table} WHERE {key}=?1"),
-            [id],
+            &format!("SELECT {column} FROM {table} WHERE {key}=?1{of_kind}"),
+            rusqlite::params![id, kind],
             |row| row.get(0),
         )
         .optional()?;
     Ok(current.map_or(Transition::Gone, Transition::Stale))
 }
 
+/// The value of `L`'s kind, and the condition that binds it as parameter
+/// `at`, which holds when `L` covers every row.
+fn kind_filter<L: LifecycleColumn>(at: usize) -> (Option<&'static str>, String) {
+    match L::KIND {
+        Some((column, kind)) => (Some(kind), format!(" AND {column}=?{at}")),
+        None => (None, format!(" AND ?{at} IS NULL")),
+    }
+}
+
 /// Declare a lifecycle column, as
 /// `Name(State) in table.column by key: Id { From => To, …; … }`: a type
 /// `Name` that stands for it, the closed set `State` it holds, the key
 /// column that names a row and each move it may make. `Name::transition`
-/// is then the only writer that changes the column.
+/// is then the only writer that changes the column. A column whose rows
+/// hold the states of several kinds, such as an operations table's, takes
+/// one declaration per kind, each after its key as
+/// `where kind = Kind::Value`, whose `as_str` names the kind.
 ///
 /// Its test checks that the schema has the column and the key. Its crate's
 /// tests take the store's `test-support` feature.
@@ -105,7 +123,8 @@ pub fn transition_with<L: LifecycleColumn>(
 macro_rules! lifecycle {
     (
         $(#[$meta:meta])*
-        $vis:vis $name:ident($state:ty) in $table:ident.$column:ident by $key:ident: $id:ty {
+        $vis:vis $name:ident($state:ty) in $table:ident.$column:ident by $key:ident: $id:ty
+        $(where $kind_column:ident = $kind:path)? {
             $($from:ident => $($to:ident),+);+ $(;)?
         }
     ) => {
@@ -120,6 +139,8 @@ macro_rules! lifecycle {
             const KEY: &'static str = stringify!($key);
             const MOVES: &'static [($state, $state)] =
                 &[$($((<$state>::$from, <$state>::$to)),+),+];
+            $(const KIND: Option<(&'static str, &'static str)> =
+                Some((stringify!($kind_column), $kind.as_str()));)?
         }
 
         impl $name {

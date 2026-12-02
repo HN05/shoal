@@ -124,3 +124,39 @@ fn a_move_sets_the_columns_tied_to_its_state_in_its_own_statement() {
         (QueueState::Starting, "now")
     );
 }
+
+/// A lifecycle of the rows of `kinded` whose kind is `restart`.
+enum Restarts {}
+
+impl LifecycleColumn for Restarts {
+    type State = QueueState;
+    type Id = &'static str;
+    const TABLE: &'static str = "kinded";
+    const COLUMN: &'static str = "state";
+    const KEY: &'static str = "id";
+    const MOVES: &'static [(QueueState, QueueState)] =
+        &[(QueueState::Queued, QueueState::Starting)];
+    const KIND: Option<(&'static str, &'static str)> = Some(("kind", "restart"));
+}
+
+#[test]
+fn a_lifecycle_of_one_kind_moves_its_rows_and_finds_another_kinds_gone() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE kinded(id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL);
+         INSERT INTO kinded VALUES ('r','restart','queued'), ('m','move','queued');",
+    )
+    .unwrap();
+    let mut db = db;
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let from = [QueueState::Queued];
+    let moved = transition::<Restarts>(&tx, &"r", &from, QueueState::Starting);
+    assert_eq!(moved.unwrap(), Transition::Moved);
+    let other = transition::<Restarts>(&tx, &"m", &from, QueueState::Starting);
+    assert_eq!(other.unwrap(), Transition::Gone);
+    let kept: String = (tx.query_row("SELECT state FROM kinded WHERE id='m'", [], |row| {
+        row.get(0)
+    }))
+    .unwrap();
+    assert_eq!(kept, "queued");
+}
