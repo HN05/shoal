@@ -11,7 +11,7 @@ mod repositories;
 use repositories::StandIn;
 
 /// The schemas beside core that the stores of the subsystem's tests keep.
-pub(crate) const TESTED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
+pub(crate) const TESTED: shoal_store::Schemas = &[&crate::SCHEMA, &shoal_daemon_base::SCHEMA];
 
 /// The service over a stand-in daemon.
 pub(crate) struct Fixture {

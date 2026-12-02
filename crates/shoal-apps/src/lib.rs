@@ -12,11 +12,13 @@ pub mod daemon;
 mod entries;
 mod kept;
 mod link;
+mod migrations;
 mod watch;
 mod writes;
 
 pub use entries::Holder;
 pub use link::frames;
+pub use migrations::SCHEMA;
 pub use watch::{Watched, Watcher};
 pub use writes::{Writing, ask_bytes};
 

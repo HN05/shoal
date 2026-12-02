@@ -778,6 +778,11 @@ const HANDED_OVER: &[HandedOver] = &[
             "run_usage",
         ],
     },
+    // Made by core's migrations up to 414.
+    HandedOver {
+        to: "apps",
+        tables: &["app_entries", "app_revisions"],
+    },
 ];
 
 #[cfg(test)]

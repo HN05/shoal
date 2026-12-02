@@ -20,23 +20,6 @@ CREATE TABLE removed_space_files (
     expires_at INTEGER NOT NULL
 );
 
-CREATE TABLE app_entries (
-    app TEXT NOT NULL,
-    scope TEXT NOT NULL CHECK(scope IN ('shared', 'device')),
-    device TEXT NOT NULL DEFAULT '' CHECK(scope = 'device' OR device = ''),
-    key TEXT NOT NULL,
-    content_type TEXT NOT NULL,
-    bytes BLOB NOT NULL,
-    revision INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY(app, scope, device, key)
-);
-
-CREATE TABLE app_revisions (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    revision INTEGER NOT NULL
-);
-
 CREATE TABLE review_reopens (
     review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
     thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE, reason TEXT,
@@ -611,8 +594,6 @@ INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
 INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
-
-INSERT INTO "app_revisions" VALUES (1, 0);
 
 INSERT INTO "alert_sequence" VALUES (1, 0);
 
