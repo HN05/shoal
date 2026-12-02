@@ -16,24 +16,50 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A chat of a new repository, whose agent `process` reported session
-/// `s1`, converted into a workspace on `fix-login`, with its agent's
-/// scope token and one the chat issued.
-async fn converted(
-    root: &std::path::Path,
-    manager: &std::sync::Arc<Manager>,
-) -> (
+/// What [`converted`] returns: the workspace, its agent's process, its
+/// agent's scope token and one the chat issued.
+type Converted = (
     Workspace,
     ProcessGroup,
     shoal_protocol::scope_tokens::ScopeToken,
     shoal_protocol::scope_tokens::ScopeToken,
-) {
+);
+
+/// A chat of a new repository, whose agent `process` reported session
+/// `s1`, converted into a workspace on `fix-login`, with its agent's
+/// scope token and one the chat issued.
+async fn converted(root: &std::path::Path, manager: &std::sync::Arc<Manager>) -> Converted {
+    converted_with(root, manager, None).await
+}
+
+/// As [`converted`], in a repository whose setup runs `setup`, so the
+/// new workspace waits for it, preparing.
+async fn converted_awaiting_setup(
+    root: &std::path::Path,
+    manager: &std::sync::Arc<Manager>,
+) -> Converted {
+    converted_with(root, manager, Some("setup.sh")).await
+}
+
+/// As [`converted`], in a repository whose local config runs `setup`.
+async fn converted_with(
+    root: &std::path::Path,
+    manager: &std::sync::Arc<Manager>,
+    setup: Option<&str>,
+) -> Converted {
     let path = repository(root, "repo");
     let repo = manager
         .repositories
         .register(path.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
+    if let Some(setup) = setup {
+        let config = format!("[setup]\ncommand = \"{setup}\"\n");
+        manager
+            .write_local_config(&repo.id, Some(config))
+            .await
+            .unwrap();
+    }
     let talk =
         crate::daemon::test_support::chat(manager, "talk", "worker", Some(&repo), None).await;
     let process = crate::daemon::test_support::agent_process(manager, &talk.id).await;
@@ -956,7 +982,8 @@ async fn conversion_step(
 async fn a_chat_being_given_back_whose_workspace_got_set_up_is_handed_over_after_the_turn() {
     use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
     let (root, manager) = manager().await;
-    let (workspace, _process, _token, _issued) = converted(root.path(), &manager).await;
+    let (workspace, _process, _token, _issued) =
+        converted_awaiting_setup(root.path(), &manager).await;
     cancelled_as(&manager, &workspace, crate::state::WorkspaceState::Ready).await;
 
     manager
@@ -989,7 +1016,8 @@ async fn a_chat_being_given_back_whose_workspace_got_set_up_is_handed_over_after
 async fn a_chat_is_not_given_back_while_another_execution_of_its_workspace_runs() {
     use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
     let (root, manager) = manager().await;
-    let (workspace, _process, _token, _issued) = converted(root.path(), &manager).await;
+    let (workspace, _process, _token, _issued) =
+        converted_awaiting_setup(root.path(), &manager).await;
     cancelled_as(&manager, &workspace, crate::state::WorkspaceState::Failed).await;
     let setup = shoal_protocol::test_support::execution("setup", workspace.id.as_str());
     (manager.store)

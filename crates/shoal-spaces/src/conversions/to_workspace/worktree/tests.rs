@@ -358,6 +358,12 @@ async fn a_disposable_chat_takes_no_existing_branch() {
 /// cancel then reached.
 async fn cancelled_in(manager: &Fixture, state: WorkspaceState) -> SpaceId {
     let repo = manager.repository("repo").await;
+    // A setup to run keeps the new workspace preparing.
+    let setup = "[setup]\ncommand = \"setup.sh\"\n".to_owned();
+    manager
+        .write_local_config(&repo.id, Some(setup))
+        .await
+        .unwrap();
     let talk = manager.chat("talk", "worker", Some(&repo), None).await;
     manager.run_agent(&talk.id).await;
     let converting = Converting {
@@ -465,4 +471,34 @@ async fn a_cancel_once_the_workspace_got_past_its_setup_lets_the_conversion_go_o
     use crate::conversions::steps::{Step, ToWorkspaceState};
     let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
     assert_eq!(step(&manager, &id).await, creating);
+}
+
+/// Whether the conversion of `id` keeps that its workspace got past its
+/// setup.
+async fn kept_past_setup(manager: &Fixture, id: &SpaceId) -> bool {
+    let id = id.clone();
+    let pending = (manager.store)
+        .read(move |db| crate::conversions::pending(db, &id))
+        .await
+        .unwrap();
+    matches!(pending, Some(Pending::Workspace(to)) if to.past_setup)
+}
+
+#[tokio::test]
+async fn a_conversion_keeps_that_its_workspace_got_ready_in_the_move_itself() {
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = cancelled_in(&manager, WorkspaceState::Preparing).await;
+    assert!(!kept_past_setup(&manager, &id).await);
+
+    let space = id.clone();
+    (manager.store)
+        .write(move |tx| {
+            let from = [WorkspaceState::Preparing];
+            crate::workspace::lifecycle::move_to(tx, &space, &from, WorkspaceState::Ready, None)
+                .map(drop)
+        })
+        .await
+        .unwrap();
+
+    assert!(kept_past_setup(&manager, &id).await);
 }

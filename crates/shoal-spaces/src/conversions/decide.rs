@@ -28,6 +28,8 @@ pub enum Event<'a> {
     WorktreeFailed,
     /// Cancel the conversion.
     Cancel,
+    /// The workspace's lifecycle moved, which the decision reads.
+    WorkspaceMoved,
 }
 
 /// What the decision's transaction read of the space besides its
