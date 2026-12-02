@@ -38,9 +38,12 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
     use crate::stand_in::{StandIn, service};
 
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let server = Server::start(|_| {
         let runs = serde_json::json!({"workflow_runs": []});
         (200, Vec::new(), runs.to_string().into())

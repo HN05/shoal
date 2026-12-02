@@ -43,9 +43,12 @@ async fn claim(
     parent: Option<&str>,
 ) -> anyhow::Result<Vec<String>> {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let links = service(root.path(), store, "");
     let daemon = StandIn {
         hub,
@@ -99,9 +102,12 @@ async fn a_hub_that_cannot_be_reached_lets_the_claim_go_ahead_with_a_warning() {
 #[tokio::test]
 async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it() {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     // `top` runs here and works the issue; `middle`, below it, runs on
     // another machine; the new space goes below `middle`.
     (store.write(|db| {
@@ -129,9 +135,12 @@ async fn a_space_above_a_remote_parent_never_counts_against_a_new_space_below_it
 #[tokio::test]
 async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_above_it() {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     // `top` runs here and works the issue; `middle`, below it, runs on
     // another machine; `bottom`, below `middle`, runs here again.
     let bottom = SpaceId::from("bottom".to_owned());
@@ -172,9 +181,12 @@ async fn a_restored_space_below_a_remote_parent_shares_the_issue_with_no_space_a
 #[tokio::test]
 async fn an_issue_s_workers_span_machines_besides_the_viewer_s_line() {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     // `viewer` runs here below `lead`, which runs on another machine and
     // works the issue; so do `here`, beside it, and `remote`, elsewhere.
     let viewer = SpaceId::from("viewer".to_owned());

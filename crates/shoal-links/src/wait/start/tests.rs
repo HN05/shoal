@@ -59,9 +59,12 @@ struct Served {
 
 async fn served(forge: &Server) -> Served {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let host = forge.host.clone();
     shoal_forge_types::hosts::learn(&host, ForgeKind::Forgejo);
     let config = format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"u\"\n");

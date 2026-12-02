@@ -29,6 +29,7 @@ use crate::{Links, daemon::Daemon};
 shoal_store::stored_record! {
     /// The default branch's runs a lookup found for a merge.
     MergeRuns(Vec<ItemRef>) in merge_runs.runs;
+    schema = crate::SCHEMA;
     samples = vec![
         vec!["https://forge.example/team/repo/actions/runs/3".parse().unwrap()],
         Vec::new(),

@@ -24,9 +24,12 @@ fn conflicting(state: SnapshotState) -> Snapshot {
 /// PR, count the PR's head conflicting.
 async fn reported(reads: Vec<(&'static str, Snapshot)>) -> bool {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     store
         .write(move |tx| {
             for (space, read) in &reads {
@@ -64,9 +67,12 @@ fn run(state: SnapshotState) -> Snapshot {
 /// it, if it did, watches an unfinished run.
 async fn unfinished(linked: bool, read: Option<Snapshot>) -> bool {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     store
         .write(move |tx| {
             let space = "space".into();
@@ -109,9 +115,12 @@ async fn a_failed_run_is_finished() {
 #[tokio::test]
 async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let awaiting = store
         .write(move |tx| {
             for space in ["waiting", "idle"] {
@@ -131,9 +140,12 @@ async fn the_spaces_awaiting_activity_are_those_with_an_unfinished_run() {
 #[tokio::test]
 async fn a_space_awaits_a_merge_lookup_that_found_no_run_yet() {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let (before, after) = store
         .write(move |tx| {
             let space = "merged".into();

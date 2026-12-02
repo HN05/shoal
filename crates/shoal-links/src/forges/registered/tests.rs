@@ -13,9 +13,12 @@ fn registered(root: &std::path::Path, name: &str, origin: &str) -> Repository {
 #[tokio::test]
 async fn a_name_or_url_finds_the_registered_repository_it_names() {
     let root = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let links = service(root.path(), store, "");
     let mut daemon = StandIn {
         repositories: vec![

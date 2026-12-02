@@ -11,6 +11,7 @@ use shoal_store::records::Json;
 shoal_store::stored_record! {
     /// A space's PR registration, as its row keeps it.
     pub RegistrationRecord(StoredRegistration) in pr_cleanup.record;
+    schema = crate::SCHEMA;
     samples = tests::registrations();
 }
 

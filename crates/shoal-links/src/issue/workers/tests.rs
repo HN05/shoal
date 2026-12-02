@@ -6,7 +6,7 @@ use shoal_core::refusal::Reason;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{links::issue::Claim, test_support};
-use shoal_store::test_support::{migrated, seeds};
+use shoal_store::test_support::{migrated_with, seeds};
 
 use super::{Claimant, check_claim, workers};
 
@@ -46,7 +46,7 @@ fn names(db: &Connection, claimant: Claimant<'_>) -> Vec<String> {
 
 #[test]
 fn another_space_refuses_a_sole_claim_and_names_its_number() {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     let other = worker(&db, "other");
     let claimant = bystander(&db, "claimant");
 
@@ -74,7 +74,7 @@ fn another_space_refuses_a_sole_claim_and_names_its_number() {
 
 #[test]
 fn a_shared_claim_returns_the_other_workers() {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     let other = worker(&db, "other");
     let claimant = bystander(&db, "claimant");
 
@@ -92,7 +92,7 @@ fn a_shared_claim_returns_the_other_workers() {
 
 #[test]
 fn spaces_above_and_below_never_count() {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     let top = worker(&db, "top");
     let middle = bystander(&db, "middle");
     let below = worker(&db, "below");
@@ -106,7 +106,7 @@ fn spaces_above_and_below_never_count() {
 
 #[test]
 fn a_new_space_counts_its_siblings() {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     let parent = bystander(&db, "parent");
     let sibling = worker(&db, "sibling");
     seeds::parent(&db, &sibling, &parent).unwrap();
@@ -117,7 +117,7 @@ fn a_new_space_counts_its_siblings() {
 
 #[test]
 fn a_done_space_never_counts() {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     let finished = worker(&db, "finished");
     seeds::done(&db, &finished).unwrap();
 
@@ -126,7 +126,7 @@ fn a_done_space_never_counts() {
 
 #[test]
 fn a_chat_counts_as_a_workspace_does() {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     let chat = test_support::chat("chat", None, "chat", Path::new("/"));
     seeds::chat(&db, &chat).unwrap();
     assign(&db, &chat.id);

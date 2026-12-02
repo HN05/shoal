@@ -80,9 +80,12 @@ async fn following_in(
     server: Server,
     options: &str,
 ) -> Following {
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let host = &server.host;
     shoal_forge_types::hosts::learn(host, ForgeKind::Forgejo);
     let config = format!(

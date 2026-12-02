@@ -53,9 +53,12 @@ impl Fixture {
     /// token.
     async fn start(assignees: &[&str], config: &str, settings: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-            .await
-            .unwrap();
+        let store = shoal_store::test_support::unsynced_store_with(
+            root.path().join("state.db"),
+            crate::migrations::TESTED,
+        )
+        .await
+        .unwrap();
         let path = repository(root.path(), "repo");
         let workspace = shoal_protocol::test_support::workspace("workspace", "repo", "fix", &path);
         record(&store, &workspace).await;

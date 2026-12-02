@@ -12,6 +12,7 @@ mod linking;
 mod merge_path;
 mod merge_review;
 pub mod merge_warning;
+mod migrations;
 pub mod place;
 pub mod pr;
 pub mod proposals;
@@ -36,6 +37,8 @@ pub mod wait;
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
+
+pub use migrations::SCHEMA;
 
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess, gates::Gates,

@@ -12,9 +12,12 @@ use crate::stand_in::{record, service};
 /// The links' service over a workspace whose assigned issues are `urls`,
 /// and the workspace's ID.
 async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, SpaceId) {
-    let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let workspace =
         shoal_protocol::test_support::workspace("workspace", "repo", "fix", root.path());
     record(&store, &workspace).await;

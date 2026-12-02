@@ -609,6 +609,20 @@ const HANDED_OVER: &[HandedOver] = &[
             "thread_post_files",
         ],
     },
+    // Made by core's migrations up to 390.
+    HandedOver {
+        to: "links",
+        tables: &[
+            "agent_assigned_issues",
+            "issue_assignments",
+            "merge_runs",
+            "pending_updates",
+            "pr_activity",
+            "pr_cleanup",
+            "space_item_activity",
+            "space_pr_titles",
+        ],
+    },
 ];
 
 #[cfg(test)]

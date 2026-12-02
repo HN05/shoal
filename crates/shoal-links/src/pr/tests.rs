@@ -14,9 +14,12 @@ use crate::stand_in::{StandInRecords, ready_marks::Unmarked, service_over};
 /// The links' service over a temporary store, with records that take every
 /// link change.
 async fn service(root: &std::path::Path) -> Arc<Links> {
-    let store = shoal_store::test_support::unsynced_store(root.join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     // Relinking a PR forgets the ready marks its space holds on it.
     let records = StandInRecords {
         ready_marks: Box::new(Unmarked),
