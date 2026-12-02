@@ -1,6 +1,11 @@
 //! `shoal daemon dump`: the store's change log, as JSON lines.
+use std::ffi::OsString;
+
 use anyhow::Result;
-use shoal_protocol::change_log::{Entry, Sequence};
+use shoal_protocol::{
+    change_log::{Entry, Sequence},
+    space_names::SpaceSelector,
+};
 
 use crate::{
     cli::{
@@ -9,7 +14,10 @@ use crate::{
         leaf::LeafCommand,
     },
     client::change_log::Entries,
-    installed::{self, arguments::arguments_with},
+    installed::{
+        self,
+        arguments::{arguments_with, replace_option},
+    },
 };
 
 impl LeafCommand for DaemonDumpArgs {
@@ -21,12 +29,22 @@ pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpAr
     let after = args.since.unwrap_or(Sequence::START);
     let mut entries = Entries::new(after, args.space, args.class);
     loop {
-        // The installed release prints on from the entries this one printed.
-        let cursor = entries.cursor();
-        installed::resume_with(move || arguments_with("--since", Some(cursor)));
+        // The installed release prints on from the entries this one printed,
+        // of the space they named.
+        let (cursor, space) = (entries.cursor(), entries.space().cloned());
+        installed::resume_with(move || resumed(cursor, space));
         let Some(entry) = entries.next(&ctx.paths).await? else {
             return Ok(0);
         };
         outln!("{}", json_line::<DaemonDumpArgs, _>(entry)?);
+    }
+}
+
+/// This command's arguments, resumed after `cursor` in `space`.
+fn resumed(cursor: Sequence, space: Option<SpaceSelector>) -> Vec<OsString> {
+    let arguments = arguments_with("--since", Some(cursor));
+    match space {
+        Some(space) => replace_option(arguments, "--space", &space.to_string()),
+        None => arguments,
     }
 }

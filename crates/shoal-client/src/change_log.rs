@@ -45,7 +45,7 @@ impl Entries {
         }
         let next = self.page.next();
         if let Some(entry) = &next {
-            self.query.after = entry.sequence;
+            read_past(&mut self.query, entry);
         }
         Ok(next)
     }
@@ -55,4 +55,22 @@ impl Entries {
     pub fn cursor(&self) -> Sequence {
         self.query.after
     }
+
+    /// The space whose entries it reads, by its ID once an entry named it.
+    pub fn space(&self) -> Option<&SpaceSelector> {
+        self.query.space.as_ref()
+    }
 }
+
+/// `query` resumed after `entry`. A space it selects by number takes the
+/// ID its entries name, so a later page reads the same space even once
+/// another took the number.
+fn read_past(query: &mut EntryQuery, entry: &Entry) {
+    query.after = entry.sequence;
+    if let (Some(selected), Some(space)) = (&mut query.space, &entry.space) {
+        *selected = SpaceSelector::id(space);
+    }
+}
+
+#[cfg(test)]
+mod tests;
