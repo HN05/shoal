@@ -53,12 +53,7 @@ space_moves = ["created_at", "destination_kind", "held_until", "ticket"]
 spaces = ["created_at", "mode", "name"]
 waiting_preparations = ["for_agent", "scope_space_id"]
 workspaces = [
-    "active_at",
-    "copied_from",
-    "copied_from_checkpoint",
     "error",
     "lifecycle_generation",
     "observed_branch",
-    "starting_checkpoint",
-    "starting_index",
 ]

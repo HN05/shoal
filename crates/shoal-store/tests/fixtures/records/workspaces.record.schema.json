@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "CheckpointNumber": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredCopy": {
+      "properties": {
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "index": {
+          "type": "string"
+        },
+        "starting_checkpoint": {
+          "$ref": "#/$defs/CheckpointNumber"
+        }
+      },
+      "required": [
+        "from",
+        "starting_checkpoint"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "active_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "copy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredCopy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "StoredWorkspace",
+  "type": "object"
+}

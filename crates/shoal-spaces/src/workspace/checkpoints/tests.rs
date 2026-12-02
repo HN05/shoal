@@ -492,10 +492,13 @@ async fn a_starting_checkpoint_outlives_its_expiry_while_its_workspace_exists() 
     manager
         .store
         .write(move |db| {
-            db.execute(
-                "UPDATE workspaces SET copied_from='removed',starting_checkpoint=?2 WHERE id=?1",
-                params![id, number],
-            )?;
+            let copy = shoal_store::workspace_records::StoredCopy {
+                from: "removed".into(),
+                checkpoint: None,
+                starting_checkpoint: number,
+                index: String::new(),
+            };
+            crate::workspace::record::update(db, &id, |stored| stored.copy = Some(copy))?;
             Ok(())
         })
         .await

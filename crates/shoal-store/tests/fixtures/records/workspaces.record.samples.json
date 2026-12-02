@@ -1,0 +1,18 @@
+[
+  {},
+  {
+    "active_at": 5,
+    "copy": {
+      "checkpoint": 2,
+      "from": "source",
+      "index": "cccccccccccccccccccccccccccccccccccccccc",
+      "starting_checkpoint": 1
+    }
+  },
+  {
+    "copy": {
+      "from": "source",
+      "starting_checkpoint": 3
+    }
+  }
+]

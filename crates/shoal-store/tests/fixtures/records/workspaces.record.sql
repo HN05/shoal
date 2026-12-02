@@ -1,0 +1,16 @@
+-- Rows as v0.21.0, the floor, wrote them: the record's values in columns
+-- of their own.
+INSERT INTO repositories(id,path,source,last_used)
+    VALUES ('repo','/repo','/repo',1);
+INSERT INTO spaces(id,kind,repository_id,name,number)
+    VALUES ('work-0','workspace','repo','work-0',1),('work-1','workspace','repo','work-1',2),
+        ('work-2','workspace','repo','work-2',3);
+INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch)
+    VALUES ('work-0','/work/0','ready','cccccccccccccccccccccccccccccccccccccccc','/git/0','topic-0');
+INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,active_at,copied_from,
+        copied_from_checkpoint,starting_checkpoint,starting_index)
+    VALUES ('work-1','/work/1','ready','cccccccccccccccccccccccccccccccccccccccc','/git/1','topic-1',
+        5,'source',2,1,'cccccccccccccccccccccccccccccccccccccccc');
+INSERT INTO workspaces(id,path,state,base_commit,git_dir,branch,copied_from,starting_checkpoint)
+    VALUES ('work-2','/work/2','ready','cccccccccccccccccccccccccccccccccccccccc','/git/2','topic-2',
+        'source',3);

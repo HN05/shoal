@@ -528,13 +528,13 @@ async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
     fixture.acquire("agent", &caller).await;
     fixture.lease_simulator("agent", fixture.its_agent()).await;
     let manager = &fixture.manager;
-    let id = fixture.workspace.id.clone();
-    (manager.store.write(move |db| {
-        db.execute("UPDATE workspaces SET active_at=1 WHERE id=?1", [id])?;
-        Ok(())
-    }))
-    .await
-    .unwrap();
+    (manager.spaces)
+        .set_active_at(
+            &fixture.workspace.id,
+            crate::time::UnixTime::from_seconds(1),
+        )
+        .await
+        .unwrap();
 
     // The agent's record goes, as its end deletes it.
     let ended = manager.store.write(move |db| {

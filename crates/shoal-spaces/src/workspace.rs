@@ -17,6 +17,7 @@ pub mod location;
 pub mod merge;
 pub mod ownership;
 mod parents;
+pub(crate) mod record;
 pub mod refresh;
 pub mod repository_move;
 pub mod reservation;
@@ -142,10 +143,8 @@ impl Spaces {
         let recorded = self
             .store
             .write(move |db| {
-                db.execute(
-                    "UPDATE workspaces SET active_at=unixepoch() WHERE id=?1",
-                    [id],
-                )?;
+                let now = crate::time::UnixTime::now();
+                record::update(db, &id, |stored| stored.active_at = Some(now))?;
                 Ok(())
             })
             .await;
@@ -160,17 +159,23 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .write(move |db| {
-                db.execute(
-                    "UPDATE workspaces SET active_at=unixepoch() WHERE id=?1 AND active_at IS NULL",
-                    [&id],
-                )?;
-                Ok(db
-                    .query_row(
-                        "SELECT active_at FROM workspaces WHERE id=?1",
-                        [&id],
-                        |row| row.get(0),
-                    )
-                    .optional()?)
+                let now = crate::time::UnixTime::now();
+                let stored = record::update(db, &id, |stored| {
+                    stored.active_at.get_or_insert(now);
+                })?;
+                Ok(stored.and_then(|stored| stored.active_at))
+            })
+            .await
+    }
+
+    /// Record that the workspace `id` was last active `at`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn set_active_at(&self, id: &SpaceId, at: crate::time::UnixTime) -> Result<()> {
+        let id = id.to_owned();
+        self.store
+            .write(move |db| {
+                record::update(db, &id, |stored| stored.active_at = Some(at))?;
+                Ok(())
             })
             .await
     }

@@ -156,19 +156,15 @@ CREATE TABLE "workspaces" (
     setup_finished INTEGER NOT NULL DEFAULT 0 CHECK(setup_finished IN (0,1)),
     observed_branch TEXT,
     base_workspace_id TEXT,
-    active_at INTEGER,
     start_commit TEXT,
     made_for TEXT CHECK(made_for IS NULL OR start_commit IS NOT NULL)
         CHECK((branch IS NULL) <> (start_commit IS NULL)) CHECK (json_valid(made_for)),
     setup_skipped INTEGER NOT NULL DEFAULT 0 CHECK(setup_skipped IN (0,1)),
-    copied_from TEXT,
-    copied_from_checkpoint INTEGER,
-    starting_checkpoint INTEGER,
-    starting_index TEXT
-, pending_plan TEXT
+    pending_plan TEXT
         CHECK(pending_plan IS NOT NULL OR (base_commit IS NOT NULL AND git_dir IS NOT NULL))
         CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), lifecycle_generation INTEGER NOT NULL DEFAULT 0, builds_on INTEGER
-    CHECK(builds_on IS NULL OR branch IS NOT NULL));
+    CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
+    CHECK (json_valid(record)));
 
 CREATE TABLE alert_sequence (
     id INTEGER PRIMARY KEY CHECK(id = 1),

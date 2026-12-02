@@ -103,13 +103,8 @@ impl Fixture {
 
     /// Let recorded activity no longer keep the workspace, so only its files do.
     async fn age_out_activity(&self) {
-        let id = self.workspace.id.clone();
-        self.manager
-            .store
-            .write(move |db| {
-                db.execute("UPDATE workspaces SET active_at=0 WHERE id=?1", [id])?;
-                Ok(())
-            })
+        (self.manager.spaces)
+            .set_active_at(&self.workspace.id, crate::time::UnixTime::from_seconds(0))
             .await
             .unwrap();
     }

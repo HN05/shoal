@@ -22,14 +22,8 @@ fn kept(checkpoint: &Checkpoint, now: UnixTime, pinned: &[CheckpointNumber]) -> 
 /// The checkpoints the workspace `id` keeps however old they are: its
 /// starting checkpoint, and the one a pending restore creates it from.
 fn pinned(db: &Connection, id: &SpaceId) -> Result<Vec<CheckpointNumber>> {
-    let starting: Option<CheckpointNumber> = db
-        .query_row(
-            "SELECT starting_checkpoint FROM workspaces WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
+    let stored = shoal_store::workspace_records::stored(db, id)?;
+    let starting = (stored.and_then(|stored| stored.copy)).map(|copy| copy.starting_checkpoint);
     let restoring = restored_checkpoint(db, id)?;
     Ok(starting.into_iter().chain(restoring).collect())
 }

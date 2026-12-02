@@ -25,6 +25,7 @@ mod store;
 pub mod test_support;
 pub mod transitions;
 pub mod tree;
+pub mod workspace_records;
 mod write;
 
 pub use executions::{

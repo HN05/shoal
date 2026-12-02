@@ -5,6 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_store::workspace_records::StoredCopy;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
@@ -155,15 +156,9 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                let source: Option<SpaceId> = db
-                    .query_row(
-                        "SELECT copied_from FROM workspaces WHERE id=?1",
-                        [id],
-                        |row| row.get(0),
-                    )
-                    .optional()?
-                    .flatten();
-                let Some(source) = source else {
+                let stored = shoal_store::workspace_records::stored(db, &id)?;
+                let Some(source) = stored.and_then(|stored| stored.copy).map(|copy| copy.from)
+                else {
                     return Ok(None);
                 };
                 let removed = crate::restore::records::stored(db, &source)?;
@@ -645,15 +640,20 @@ impl Spaces {
         starting: CheckpointNumber,
         index: String,
     ) -> Result<()> {
-        let (id, source_id) = (id.to_owned(), source.workspace_id.clone());
-        let (checkpoint, head) = (source.checkpoint(), source.head.clone());
+        let copy = StoredCopy {
+            from: source.workspace_id.clone(),
+            checkpoint: source.checkpoint(),
+            starting_checkpoint: starting,
+            index,
+        };
+        let (id, head) = (id.to_owned(), source.head.clone());
         self.store
             .write(move |db| {
+                super::record::update(db, &id, |stored| stored.copy = Some(copy))?;
                 db.execute(
-                    "UPDATE workspaces SET copied_from=?2,copied_from_checkpoint=?3,
-                        starting_checkpoint=?4,starting_index=?5,
-                        start_commit=iif(start_commit IS NULL, NULL, ?6) WHERE id=?1",
-                    params![id, source_id, checkpoint, starting, index, head],
+                    "UPDATE workspaces SET start_commit=iif(start_commit IS NULL, NULL, ?2)
+                        WHERE id=?1",
+                    params![id, head],
                 )?;
                 Ok(())
             })
@@ -725,39 +725,43 @@ fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Sour
 }
 
 pub(super) fn load(db: &Connection, workspace: &mut Workspace) -> Result<()> {
-    workspace.copied_from = db
-        .prepare_cached(&format!(
-            "SELECT source.id, source_space.name, source.branch, copy.copied_from_checkpoint,
-                copy.starting_checkpoint, copy.starting_index, {}
-             FROM workspaces copy
-             JOIN checkpoints start
-                ON start.workspace_id=copy.id AND start.number=copy.starting_checkpoint
-             LEFT JOIN workspaces source ON source.id=copy.copied_from
-             LEFT JOIN spaces source_space ON source_space.id=source.id
-             WHERE copy.id=?1",
-            super::checkpoints::rows::columns("start")
-        ))?
-        .query_row([&workspace.id], |row| {
-            let start = super::checkpoints::rows::checkpoint(row)?;
-            let workspace = match row.get::<_, Option<SpaceId>>(0)? {
-                Some(id) => Some(WorkspaceRef {
-                    id,
+    let stored = shoal_store::workspace_records::stored(db, &workspace.id)?;
+    let Some(copy) = stored.and_then(|stored| stored.copy) else {
+        workspace.copied_from = None;
+        return Ok(());
+    };
+    let Some(start) = super::checkpoints::find(db, &workspace.id, copy.starting_checkpoint)? else {
+        workspace.copied_from = None;
+        return Ok(());
+    };
+    workspace.copied_from = Some(CopiedFrom {
+        workspace: source(db, &copy.from)?,
+        checkpoint: copy.checkpoint,
+        starting_checkpoint: copy.starting_checkpoint,
+        head: start.head,
+        commit: start.commit,
+        index: copy.index,
+    });
+    Ok(())
+}
+
+/// The workspace `id` as a copy names its source; none once it is gone.
+fn source(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceRef>> {
+    Ok(db
+        .query_row(
+            "SELECT source.id, source_space.name, source.branch FROM workspaces source
+                JOIN spaces source_space ON source_space.id=source.id
+                WHERE source.id=?1",
+            [id],
+            |row| {
+                Ok(WorkspaceRef {
+                    id: row.get(0)?,
                     name: row.get(1)?,
                     branch: row.get(2)?,
-                }),
-                None => None,
-            };
-            Ok(CopiedFrom {
-                workspace,
-                checkpoint: row.get(3)?,
-                starting_checkpoint: row.get(4)?,
-                head: start.head,
-                commit: start.commit,
-                index: row.get::<_, Option<String>>(5)?.unwrap_or_default(),
-            })
-        })
-        .optional()?;
-    Ok(())
+                })
+            },
+        )
+        .optional()?)
 }
 
 #[cfg(test)]
