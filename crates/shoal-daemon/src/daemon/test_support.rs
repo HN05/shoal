@@ -295,11 +295,8 @@ pub async fn away_of_kind_on_offline_machine(
     });
     (manager.store)
         .write(move |tx| {
-            tx.execute(
-                "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
-                    VALUES ('desk', 'machine', 'desk', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 0)",
-                [],
-            )?;
+            let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            shoal_hub::test_support::record_machine(tx, "desk", key)?;
             tx.execute(
                 "INSERT INTO hub_spaces(space_id, member_id, number, summary, reported_at)
                     VALUES ('away', 'desk', 90, ?1, 0)",

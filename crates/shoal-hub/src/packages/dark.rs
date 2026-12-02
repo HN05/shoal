@@ -7,11 +7,31 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use rusqlite::params;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{availability::Availability, dark::Lagging, directory::Directory};
+use shoal_store::records::Json;
 use tokio::sync::Notify;
 
-use crate::{Hub, daemon::Daemon, log, time::UnixTime};
+use crate::{Hub, daemon::Daemon, log, members::record, time::UnixTime};
+
+shoal_store::stored_record! {
+    /// Since when a dark machine's space had changes its package lacks,
+    /// none when that is unknown.
+    LagRecord(StoredLag) in hub_dark_lags.record;
+    schema = crate::SCHEMA;
+    samples = vec![
+        StoredLag { since: Some(UnixTime::from_seconds(1_700_000_000)) },
+        StoredLag { since: None },
+    ];
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub(super) struct StoredLag {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<UnixTime>,
+}
 
 /// What the hub keeps in memory of the machines that went dark.
 #[derive(Default)]
@@ -116,18 +136,16 @@ fn record(
     at: UnixTime,
     (lagging, busy): (&[Lagging], &[SpaceId]),
 ) -> Result<()> {
-    tx.execute(
-        "UPDATE hub_members SET dark_at=?2 WHERE id=?1",
-        params![member, at],
-    )?;
+    record::update(tx, member, |stored| stored.dark_at = Some(at))?;
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
     let mut insert = tx.prepare(
-        "INSERT INTO hub_dark_lags(space_id, member_id, since) VALUES (?1,?2,?3)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id, since=excluded.since",
+        "INSERT INTO hub_dark_lags(space_id, member_id, record) VALUES (?1,?2,?3)
+         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id, record=excluded.record",
     )?;
     for lag in lagging {
-        insert.execute(params![lag.space, member, lag.since])?;
+        let since = Json::<LagRecord>::new(StoredLag { since: lag.since });
+        insert.execute(params![lag.space, member, since])?;
     }
     let mut insert = tx.prepare(
         "INSERT INTO hub_dark_busy(space_id, member_id) VALUES (?1,?2)
@@ -146,12 +164,7 @@ fn record_unless_dark(
     at: UnixTime,
     lagging: &[Lagging],
 ) -> Result<()> {
-    let dark: Option<UnixTime> = tx.query_row(
-        "SELECT dark_at FROM hub_members WHERE id=?1",
-        [member],
-        |row| row.get(0),
-    )?;
-    match dark {
+    match dark_at(tx, member)? {
         Some(_) => Ok(()),
         None => record(tx, member, at, (lagging, &[])),
     }
@@ -166,15 +179,21 @@ pub(super) fn busy_of(tx: &Connection, member: &MemberId) -> Result<HashSet<Spac
 }
 
 pub(super) fn dark_members(tx: &Connection) -> Result<HashSet<MemberId>> {
-    let mut statement = tx.prepare("SELECT id FROM hub_members WHERE dark_at IS NOT NULL")?;
-    let ids = statement.query_map([], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+    Ok((record::rows(tx)?.into_iter())
+        .filter(|row| row.stored.dark_at.is_some())
+        .map(|row| row.id)
+        .collect())
+}
+
+/// When `member` went dark, none while it is not dark.
+pub(crate) fn dark_at(tx: &Connection, member: &MemberId) -> Result<Option<UnixTime>> {
+    Ok(record::stored(tx, member)?.and_then(|stored| stored.dark_at))
 }
 
 /// Forget that `member` went dark, as once its link opened or the hub
 /// revoked it.
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("UPDATE hub_members SET dark_at=NULL WHERE id=?1", [member])?;
+    record::update(tx, member, |stored| stored.dark_at = None)?;
     tx.execute("DELETE FROM hub_dark_lags WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_busy WHERE member_id=?1", [member])?;
     tx.execute("DELETE FROM hub_dark_tried WHERE member_id=?1", [member])?;
@@ -192,11 +211,12 @@ pub(super) fn caught_up(
     id: &SpaceId,
     arrived_at: UnixTime,
 ) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2
-            AND ?3 >= (SELECT dark_at FROM hub_members WHERE id=?2)",
-        params![id, member, arrived_at],
-    )?;
+    if dark_at(tx, member)?.is_some_and(|dark_at| arrived_at >= dark_at) {
+        tx.execute(
+            "DELETE FROM hub_dark_lags WHERE space_id=?1 AND member_id=?2",
+            params![id, member],
+        )?;
+    }
     Ok(())
 }
 

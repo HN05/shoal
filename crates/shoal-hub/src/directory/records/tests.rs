@@ -4,13 +4,7 @@ use serde_json::json;
 use super::*;
 
 fn database() -> Connection {
-    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    db.execute_batch(
-        "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
-         VALUES ('desk','machine','desk','k1',0), ('laptop','machine','laptop','k2',0);",
-    )
-    .unwrap();
-    db
+    crate::test_support::with_machines(&["desk", "laptop"])
 }
 
 fn space(id: &str, name: &str) -> SpaceSummary {
@@ -234,10 +228,9 @@ fn a_space_that_moves_back_before_its_copy_ends_conflicts_with_no_one() {
 #[test]
 fn a_revoked_machine_records_nothing() {
     let mut db = database();
-    db.execute("UPDATE hub_members SET revoked_at=1 WHERE id='desk'", [])
-        .unwrap();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     let desk = MemberId::from("desk".to_owned());
+    crate::members::revoke(&tx, &desk).unwrap();
     assert!(apply(&tx, &desk, Report::Whole(vec![space("a", "late")])).is_err());
     assert!(claim(&tx, &desk, &"b".to_owned().into()).is_err());
     drop(tx);

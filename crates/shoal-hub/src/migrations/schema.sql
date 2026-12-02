@@ -2,18 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-hub -E 'test(a_new_database_takes)'
 
-CREATE TABLE hub_members (
-    id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('machine','device')),
-    name TEXT NOT NULL,
-    public_key TEXT NOT NULL UNIQUE,
-    joined_at INTEGER NOT NULL,
-    version TEXT,
-    last_seen INTEGER,
-    revoked_at INTEGER
-, battery INTEGER CHECK(battery IN (0,1)), availability TEXT NOT NULL DEFAULT 'auto'
-    CHECK(availability IN ('auto','always_on','intermittent')), present_since INTEGER, drop_alerted INTEGER, dark_at INTEGER, number INTEGER, takeover_after_minutes INTEGER);
-
 CREATE TABLE hub_space_claims (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id)
@@ -62,21 +50,6 @@ CREATE TABLE hub_move_fences (
 CREATE TABLE hub_takeovers (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id));
-
-CREATE TABLE "hub_dark_lags" (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    since INTEGER
-);
-
-CREATE TABLE hub_value_fetches (
-    requester TEXT NOT NULL REFERENCES hub_members(id),
-    machine TEXT NOT NULL REFERENCES hub_members(id),
-    setting TEXT NOT NULL,
-    first_at INTEGER NOT NULL,
-    last_at INTEGER NOT NULL,
-    PRIMARY KEY(requester, machine, setting)
-);
 
 CREATE TABLE hub_kept_removed (
     space_id TEXT NOT NULL,
@@ -265,6 +238,31 @@ CREATE TABLE "hub_kept_numbers" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE "hub_members" (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('machine','device')),
+    public_key TEXT NOT NULL UNIQUE,
+    number INTEGER,
+    battery INTEGER CHECK(battery IN (0,1)),
+    availability TEXT NOT NULL DEFAULT 'auto'
+        CHECK(availability IN ('auto','always_on','intermittent')),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "hub_dark_lags" (
+    space_id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE "hub_value_fetches" (
+    requester TEXT NOT NULL REFERENCES hub_members(id),
+    machine TEXT NOT NULL REFERENCES hub_members(id),
+    setting TEXT NOT NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(requester, machine, setting)
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
@@ -276,10 +274,6 @@ CREATE INDEX hub_packages_member ON hub_packages(member_id);
 CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 
 CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
-
-CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
-
-CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
 CREATE INDEX hub_dark_busy_member ON hub_dark_busy(member_id);
 
@@ -295,6 +289,10 @@ CREATE INDEX hub_move_fences_settled ON hub_move_fences(settled_at);
 CREATE INDEX hub_presence_ended ON hub_presence(ended_at);
 
 CREATE INDEX hub_freed_alert_numbers_freed ON hub_freed_alert_numbers(freed_at);
+
+CREATE UNIQUE INDEX hub_member_numbers ON hub_members(number);
+
+CREATE INDEX hub_dark_lags_member ON hub_dark_lags(member_id);
 
 CREATE VIEW hub_held_numbers AS
     SELECT member_id, number, NULL AS space_id FROM hub_reserved_numbers

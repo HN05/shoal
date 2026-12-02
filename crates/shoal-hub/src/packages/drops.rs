@@ -8,7 +8,6 @@ use std::{
 };
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_daemon_base::{alerts::About, log::elapsed};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -95,12 +94,9 @@ impl Hub {
     async fn take_drop(&self, member: &MemberId, dropped_at: UnixTime) -> Result<bool> {
         let member = member.clone();
         let taken = self.store.write(move |tx| {
-            let changed = tx.execute(
-                "UPDATE hub_members SET drop_alerted=?2
-                 WHERE id=?1 AND (drop_alerted IS NULL OR drop_alerted<>?2)",
-                params![member, dropped_at],
-            )?;
-            Ok(changed > 0)
+            crate::members::record::update(tx, &member, |stored| {
+                stored.drop_alerted = Some(dropped_at);
+            })
         });
         taken.await
     }

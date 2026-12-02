@@ -55,11 +55,7 @@ async fn below_elsewhere(manager: &Manager, root: &std::path::Path) -> (Workspac
     (manager.store)
         .write(move |tx| {
             crate::daemon::tree::set_parent(tx, &id, Some(&SpaceId::from("away")))?;
-            tx.execute(
-                "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
-                    VALUES ('desk', 'machine', 'desk', ?1, 0)",
-                [KEY],
-            )?;
+            shoal_hub::test_support::record_machine(tx, "desk", KEY)?;
             tx.execute(
                 "INSERT INTO hub_spaces(space_id, member_id, number, summary, reported_at)
                     VALUES ('away', 'desk', 90, ?1, 0)",

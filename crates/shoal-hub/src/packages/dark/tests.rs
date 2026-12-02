@@ -21,15 +21,14 @@ async fn recorded(hub: &Hub, member: &str) -> (Option<UnixTime>, Vec<(String, Op
     let member = MemberId::from(member.to_owned());
     (hub.store)
         .read(move |tx| {
-            let dark = tx.query_row(
-                "SELECT dark_at FROM hub_members WHERE id=?1",
-                [&member],
-                |row| row.get(0),
-            )?;
+            let dark = dark_at(tx, &member)?;
             let mut lags = tx.prepare(
-                "SELECT space_id, since FROM hub_dark_lags WHERE member_id=?1 ORDER BY space_id",
+                "SELECT space_id, record FROM hub_dark_lags WHERE member_id=?1 ORDER BY space_id",
             )?;
-            let lags = lags.query_map([&member], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let lags = lags.query_map([&member], |row| {
+                let lag = row.get::<_, Json<LagRecord>>(1)?.into_inner();
+                Ok((row.get(0)?, lag.since))
+            })?;
             Ok((dark, lags.collect::<rusqlite::Result<_>>()?))
         })
         .await

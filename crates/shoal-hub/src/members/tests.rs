@@ -21,13 +21,11 @@ fn number(db: &Connection, id: &MemberId) -> Option<u32> {
 }
 
 /// Record that the hub revoked `id` `days` days ago.
-fn revoked_days_ago(db: &Connection, id: &MemberId, days: i64) {
+fn revoked_days_ago(db: &mut Connection, id: &MemberId, days: i64) {
     let at = UnixTime::now() - std::time::Duration::from_secs(days as u64 * 24 * 60 * 60);
-    db.execute(
-        "UPDATE hub_members SET revoked_at=?2 WHERE id=?1",
-        params![id, at],
-    )
-    .unwrap();
+    let tx = shoal_store::test_support::write(db).unwrap();
+    record::update(&tx, id, |stored| stored.revoked_at = Some(at)).unwrap();
+    tx.commit().unwrap();
 }
 
 #[test]
@@ -51,7 +49,7 @@ fn a_revoked_member_holds_its_number_through_the_quiet_period() {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     joined(&mut db, "hub", 1);
     let desk = joined(&mut db, "desk", 2);
-    revoked_days_ago(&db, &desk, 6);
+    revoked_days_ago(&mut db, &desk, 6);
     let laptop = joined(&mut db, "laptop", 3);
     assert_eq!(number(&db, &laptop), Some(3));
     let tx = shoal_store::test_support::write(&mut db).unwrap();
@@ -64,7 +62,7 @@ fn a_revoked_member_holds_its_number_through_the_quiet_period() {
     );
     drop(tx);
 
-    revoked_days_ago(&db, &desk, 8);
+    revoked_days_ago(&mut db, &desk, 8);
     let phone = joined(&mut db, "phone", 4);
     assert_eq!(number(&db, &phone), Some(2));
     assert_eq!(number(&db, &desk), None);

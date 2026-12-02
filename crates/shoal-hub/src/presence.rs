@@ -11,6 +11,8 @@ use shoal_ids::member_ids::MemberId;
 
 use shoal_protocol::time::UnixTime;
 
+use crate::members::record;
+
 /// How long the hub keeps a span after it ended.
 pub const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -48,10 +50,9 @@ pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
             params![member, now],
         )?;
     }
-    tx.execute(
-        "UPDATE hub_members SET present_since=COALESCE(present_since, ?2) WHERE id=?1",
-        params![member, now],
-    )?;
+    record::update(tx, member, |stored| {
+        stored.present_since.get_or_insert(now);
+    })?;
     Ok(())
 }
 
@@ -63,11 +64,7 @@ pub fn prune(tx: &Write<'_>, now: UnixTime) -> Result<()> {
 /// When the hub has seen `member` there, with its spans that end within
 /// [`KEPT`] of `now`.
 pub fn history(tx: &Connection, member: &MemberId, now: UnixTime) -> Result<History> {
-    let since = tx.query_row(
-        "SELECT present_since FROM hub_members WHERE id=?1",
-        [member],
-        |row| row.get(0),
-    )?;
+    let since = record::stored(tx, member)?.and_then(|stored| stored.present_since);
     let mut statement = tx.prepare_cached(
         "SELECT started_at, ended_at FROM hub_presence
             WHERE member_id=?1 AND ended_at >= ?2 ORDER BY started_at",

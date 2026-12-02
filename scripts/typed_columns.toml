@@ -69,18 +69,6 @@ forge_hosts = ["kind", "scheme"]
 gate_sessions = ["agent", "seen", "session", "updated_at"]
 gate_verdicts = ["created_at", "reason"]
 hub_alert_numbering = ["seen", "taken"]
-hub_dark_lags = ["since"]
-hub_members = [
-    "dark_at",
-    "drop_alerted",
-    "joined_at",
-    "last_seen",
-    "name",
-    "present_since",
-    "revoked_at",
-    "takeover_after_minutes",
-    "version",
-]
 hub_package_states = ["sent", "tried_at", "unsent_since"]
 hub_packages = ["built_at", "kept_at", "size", "within"]
 hub_pool = ["pooled_at"]
@@ -89,7 +77,6 @@ hub_shared_items = ["revision"]
 hub_space_copies = ["handed_over", "number", "since"]
 hub_spaces = ["number", "reported_at"]
 hub_user_alerts = ["seq"]
-hub_value_fetches = ["first_at", "last_at"]
 journal_pruned = ["id"]
 kept_branches = ["head", "kept_at"]
 machine_caffeine = ["since", "until"]

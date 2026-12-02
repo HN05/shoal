@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use rusqlite::params;
 use serde_json::json;
 use shoal_core::config::Config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
@@ -28,14 +27,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: &str, members: &[&str]
         let member = MemberId::from((*member).to_owned());
         let key = URL_SAFE_NO_PAD.encode([index as u8; 32]);
         (hub.store)
-            .write(move |tx| {
-                tx.execute(
-                    "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
-                     VALUES (?1,'machine',?1,?2,0)",
-                    params![member, key],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| crate::test_support::record_machine(tx, member.as_str(), &key))
             .await
             .unwrap();
     }

@@ -1,0 +1,23 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "first_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "last_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "first_at",
+    "last_at"
+  ],
+  "title": "StoredFetch",
+  "type": "object"
+}

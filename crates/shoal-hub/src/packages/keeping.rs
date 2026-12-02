@@ -377,11 +377,7 @@ fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
 /// `always_on` machine that is not dark, returning how many it forgot.
 fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
-    let dark: Option<UnixTime> = tx.query_row(
-        "SELECT dark_at FROM hub_members WHERE id=?1",
-        [member],
-        |row| row.get(0),
-    )?;
+    let dark = super::dark::dark_at(tx, member)?;
     if availability.availability != Availability::AlwaysOn || dark.is_some() {
         return Ok(0);
     }

@@ -8,10 +8,10 @@ use shoal_store::schema::{Floor, Migration, Schema};
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 7,
+    version: 10,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
-    rebuilds: &[],
+    rebuilds: REBUILDS,
     generated: include_str!("migrations/schema.sql"),
     handed_over: &[],
 };
@@ -45,7 +45,21 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0007_kept_number_records.sql"),
         None,
     ),
+    (8, include_str!("migrations/0008_member_records.sql"), None),
+    (
+        9,
+        include_str!("migrations/0009_dark_lag_records.sql"),
+        None,
+    ),
+    (
+        10,
+        include_str!("migrations/0010_value_fetch_records.sql"),
+        None,
+    ),
 ];
+
+/// The migrations that rebuild a table others reference.
+const REBUILDS: &[i64] = &[8];
 
 #[cfg(test)]
 mod tests;

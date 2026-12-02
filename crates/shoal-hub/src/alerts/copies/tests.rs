@@ -3,13 +3,7 @@ use serde_json::json;
 use super::*;
 
 fn database() -> Connection {
-    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    db.execute_batch(
-        "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
-         VALUES ('desk','machine','desk','k1',0), ('laptop','machine','laptop','k2',0);",
-    )
-    .unwrap();
-    db
+    crate::test_support::with_machines(&["desk", "laptop"])
 }
 
 fn alert(id: i64, message: &str) -> Alert {

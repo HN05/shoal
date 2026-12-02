@@ -5,13 +5,7 @@ use rusqlite::Connection;
 use super::*;
 
 fn database() -> Connection {
-    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    db.execute_batch(
-        "INSERT INTO hub_members(id, kind, name, public_key, joined_at)
-         VALUES ('laptop','machine','laptop','k1',0);",
-    )
-    .unwrap();
-    db
+    crate::test_support::with_machines(&["laptop"])
 }
 
 fn laptop() -> MemberId {

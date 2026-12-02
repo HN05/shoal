@@ -145,6 +145,34 @@ pub fn save_membership(
     membership::save(tx, &joined)
 }
 
+/// Record the machine `id`, named as its ID, which proves `key`, as a
+/// member of the hub without a number.
+pub fn record_machine(tx: &shoal_store::Write<'_>, id: &str, key: &str) -> anyhow::Result<()> {
+    let stored = crate::members::record::StoredMember::new(id, UnixTime::from_seconds(0));
+    tx.execute(
+        "INSERT INTO hub_members(id, kind, public_key, record) VALUES (?1,'machine',?2,?3)",
+        rusqlite::params![
+            id,
+            key,
+            shoal_store::records::Json::<crate::members::record::MemberRecord>::new(stored)
+        ],
+    )?;
+    Ok(())
+}
+
+/// A database of the hub's tests whose members are the machines `ids`,
+/// each with a key of its own.
+#[cfg(test)]
+pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    for (index, id) in ids.iter().enumerate() {
+        record_machine(&tx, id, &format!("k{}", index + 1)).unwrap();
+    }
+    tx.commit().unwrap();
+    db
+}
+
 /// The message `text`, a row's kept message, holds.
 pub fn kept_message<T: serde::de::DeserializeOwned>(text: &str) -> T {
     crate::kept_messages::from_text(text)

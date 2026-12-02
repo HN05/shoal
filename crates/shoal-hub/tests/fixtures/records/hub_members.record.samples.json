@@ -1,0 +1,17 @@
+[
+  {
+    "joined_at": 1,
+    "name": "laptop"
+  },
+  {
+    "dark_at": 7,
+    "drop_alerted": 6,
+    "joined_at": 2,
+    "last_seen": 3,
+    "name": "desk",
+    "present_since": 5,
+    "revoked_at": 4,
+    "takeover_after_minutes": 30,
+    "version": "0.21.0"
+  }
+]
