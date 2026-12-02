@@ -304,6 +304,7 @@ async fn holds_retain_completion_without_turning_it_into_an_error() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "app".into(),
             crate::model::HoldPlacer::User,
@@ -479,6 +480,7 @@ async fn plain_done_returns_an_integrated_completion_to_normal_retention() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "app".into(),
             crate::model::HoldPlacer::User,

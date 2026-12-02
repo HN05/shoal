@@ -101,6 +101,7 @@ async fn holds_are_idempotent_persistent_and_scoped() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             hold.name.clone(),
             HoldPlacer::Agent,
@@ -254,6 +255,7 @@ async fn agents_hold_the_workspaces_below_theirs_and_release_what_agents_placed(
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&child.id),
             "review".into(),
             HoldPlacer::Agent,
@@ -263,6 +265,7 @@ async fn agents_hold_the_workspaces_below_theirs_and_release_what_agents_placed(
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&child.id),
             "editor".into(),
             HoldPlacer::Agent,
@@ -347,6 +350,7 @@ async fn an_agent_places_its_own_hold_only_while_approved() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "review".into(),
             HoldPlacer::Agent,

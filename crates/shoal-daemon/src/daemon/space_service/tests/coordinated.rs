@@ -267,7 +267,9 @@ async fn idle_cleanup_keeps_a_child_while_its_chat_becomes_a_workspace() {
     manager.agents.end_executions(&*manager, &chat.id).await;
     let id = chat.id.clone();
     (manager.store)
-        .write(move |tx| crate::daemon::conversions::record::relocated_chat(tx, &id, None))
+        .write(move |tx| {
+            crate::daemon::conversions::record::relocated_chat(tx, &id, None).map(drop)
+        })
         .await
         .unwrap();
     assert_eq!(kept(&manager, &child).await, None);

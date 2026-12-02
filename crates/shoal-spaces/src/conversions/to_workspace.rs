@@ -72,9 +72,6 @@ impl Spaces {
         // waits for.
         let making = self.make_converted(daemon, converting, conversion, env, caller);
         let mut started = self.conversion_handovers.hold(making).await?;
-        // The relocation waits for the agent's turn to end, which it may
-        // have already.
-        self.signals.agent_changed();
         started.warnings.extend(warnings);
         Ok(started)
     }
@@ -156,9 +153,11 @@ impl Spaces {
         let operation =
             (started.operation.clone()).context("the conversion's preparation waits")?;
         let id = started.workspace.id.clone();
-        self.store
+        let follow_ups = (self.store)
             .write(move |tx| super::pending::record_preparation(tx, &id, &operation))
             .await?;
+        // The relocation that wakes waits for the hand-overs this holds.
+        self.follow_up(&**daemon, follow_ups).await?;
         Ok(started)
     }
 

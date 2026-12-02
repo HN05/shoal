@@ -4,12 +4,14 @@ use anyhow::{Context as _, Result};
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use std::path::PathBuf;
 
 use crate::daemon::Records;
+use crate::follow_ups::FollowUps;
 use crate::model::EventCause;
 use crate::spaces::done::rows::StoredCompletion;
 
@@ -98,24 +100,30 @@ pub fn replace_chat(
 
 /// The agent restarted under a scope of its own, so the chat's `token`
 /// goes. So do the tokens the chat issued, as a workspace's exported
-/// environments go with its worktree when it becomes a chat.
-pub fn relocated_chat(tx: &Write<'_>, id: &SpaceId, token: Option<&ScopeToken>) -> Result<()> {
+/// environments go with its worktree when it becomes a chat. The
+/// conversion's end changes the space's agent.
+pub fn relocated_chat(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    token: Option<&ScopeToken>,
+) -> Result<FollowUps> {
     if let Some(token) = token {
         tokens::revoke_agent(tx, id, token)?;
     }
     tokens::revoke_issued(tx, id)?;
-    forget(tx, id)
+    forget(tx, id)?;
+    Ok(FollowUps::wake(Wake::Agents))
 }
 
 /// The workspace's completion, threads, approval requests and unread
 /// messages return to the chat. Of its scope tokens only the chat's own
-/// stays.
+/// stays. The chat's agent runs on as the space's agent.
 pub fn restore_chat(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &SpaceId,
     row: &ChatRow,
-) -> Result<()> {
+) -> Result<FollowUps> {
     // The chat's agent, which has yet to move, runs on as the chat's.
     records.executions().forget_command_executions(tx, id)?;
     tx.execute("DELETE FROM workspaces WHERE id=?1", [id])?;
@@ -125,7 +133,8 @@ pub fn restore_chat(
         let completion = kept.record.clone().completion(kept.error.clone());
         crate::spaces::done::rows::write(tx, id, &completion, kept.cause)?;
     }
-    forget(tx, id)
+    forget(tx, id)?;
+    Ok(FollowUps::wake(Wake::Agents))
 }
 
 /// The chat restores in its repository's checkout. The workspace's threads,

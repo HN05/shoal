@@ -3,10 +3,12 @@
 use crate::Spaces;
 use crate::approvals::ApprovalRequestExt;
 use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::scope::Requester;
 use anyhow::{Result, anyhow, ensure};
 use rusqlite::{Connection, params};
 use shoal_daemon_base::permitted_actions::Action;
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::Write;
@@ -162,6 +164,7 @@ impl Spaces {
     /// An agent releases only the holds agents placed.
     pub async fn release_hold(
         &self,
+        daemon: &dyn Daemon,
         selector: &SpaceSelector,
         name: String,
         released_by: HoldPlacer,
@@ -169,12 +172,11 @@ impl Spaces {
         validate::name("hold", &name)?;
         let space = self.space(selector).await?;
         let id = space.id.clone();
-        self.store
+        let follow_ups = (self.store)
             .write(move |tx| release(tx, &id, &name, released_by))
             .await?;
         self.touch(&space.id).await;
-        self.signals.wake_cleanup();
-        Ok(())
+        self.follow_up(daemon, follow_ups).await
     }
 
     /// The user releases their own holds; an agent releases a hold the user
@@ -187,13 +189,17 @@ impl Spaces {
         name: String,
     ) -> Result<()> {
         if caller.actor() == shoal_protocol::model::Actor::User {
-            return self.release_hold(selector, name, HoldPlacer::User).await;
+            return self
+                .release_hold(daemon, selector, name, HoldPlacer::User)
+                .await;
         }
         let space = self.space(selector).await?;
         let users = (space.holds.iter())
             .any(|hold| hold.name == name && hold.placed_by == HoldPlacer::User);
         if !users {
-            return self.release_hold(selector, name, HoldPlacer::Agent).await;
+            return self
+                .release_hold(daemon, selector, name, HoldPlacer::Agent)
+                .await;
         }
         // A name may repeat, so the space's ID binds the approval.
         let release = format!(
@@ -208,7 +214,8 @@ impl Spaces {
             .coordination()
             .authorize_action(daemon.coordination_daemon(), caller, action)
             .await?;
-        self.release_hold(selector, name, HoldPlacer::User).await
+        self.release_hold(daemon, selector, name, HoldPlacer::User)
+            .await
     }
 
     pub async fn holds(&self, selector: &SpaceSelector) -> Result<Vec<SpaceHold>> {
@@ -278,7 +285,8 @@ fn place(
 
 /// An agent releases only the holds agents placed. Releasing ends the
 /// hold's approval, so holding it again needs another.
-fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) -> Result<()> {
+/// Cleanup reads the space's holds.
+fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) -> Result<FollowUps> {
     let placed_by = records::placed_by(tx, id, name)?;
     ensure!(
         released_by == HoldPlacer::User || placed_by != Some(HoldPlacer::User),
@@ -286,7 +294,7 @@ fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) ->
     );
     records::delete(tx, id, name)?;
     approvals::release(tx, id, &Target::Hold(name.to_owned()), name)?;
-    Ok(())
+    Ok(FollowUps::wake(Wake::Cleanup))
 }
 
 /// Runs in the transaction that approved `request`, and refuses where a new

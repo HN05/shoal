@@ -164,6 +164,7 @@ async fn undone_withdraws_completion_without_blocking_cleanup() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "review".into(),
             crate::model::HoldPlacer::User,

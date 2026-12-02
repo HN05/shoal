@@ -185,6 +185,7 @@ async fn holds_waiting_threads_running_work_and_unsaved_state_retain_a_merged_wo
     manager
         .spaces
         .release_hold(
+            &**manager,
             &SpaceSelector::id(id),
             "review".into(),
             crate::model::HoldPlacer::User,

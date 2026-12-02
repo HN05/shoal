@@ -141,13 +141,11 @@ impl Spaces {
         let id = space.id.clone();
         let admissions = self.claims.agent_admission(&id).await?;
         if let Some(execution) = self.running_agent(daemon, &id).await? {
-            (self.store)
+            let follow_ups = (self.store)
                 .write(move |tx| super::pending::record_agent_switch(tx, &id, execution, taking))
                 .await?;
             drop(admissions);
-            // The relocation waits for the agent's turn to end, which it may
-            // have already.
-            self.signals.agent_changed();
+            self.follow_up(daemon, follow_ups).await?;
             return Ok(false);
         }
         // Not one that waits in the agent queue.

@@ -451,6 +451,7 @@ async fn status_names_the_first_reason_cleanup_keeps_a_workspace() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "review".into(),
             crate::model::HoldPlacer::User,
@@ -751,6 +752,7 @@ async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "app-one".into(),
             crate::model::HoldPlacer::User,
@@ -769,6 +771,7 @@ async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "app-two".into(),
             crate::model::HoldPlacer::User,

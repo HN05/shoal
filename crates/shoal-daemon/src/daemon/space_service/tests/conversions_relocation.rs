@@ -798,7 +798,7 @@ async fn record_preparation(
     let (id, recorded) = (workspace.id.clone(), operation.clone());
     (manager.store)
         .write(move |tx| {
-            crate::daemon::conversions::pending::record_preparation(tx, &id, &recorded)
+            crate::daemon::conversions::pending::record_preparation(tx, &id, &recorded).map(drop)
         })
         .await
         .unwrap();
@@ -905,7 +905,7 @@ async fn a_failed_hook_outlasts_its_operations_record() {
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| {
-            crate::daemon::conversions::pending::record_preparation(tx, &id, "gone")?;
+            let _woken = crate::daemon::conversions::pending::record_preparation(tx, &id, "gone")?;
             crate::daemon::conversions::pending::record_prepared(
                 tx,
                 &id,
@@ -943,7 +943,7 @@ async fn a_preparation_end_reported_before_its_record_is_kept() {
         .write(move |tx| {
             use crate::daemon::conversions::pending;
             pending::record_prepared(tx, &id, "early", Some("hook exited 1"))?;
-            pending::record_preparation(tx, &id, "early")?;
+            let _woken = pending::record_preparation(tx, &id, "early")?;
             pending::conversion(tx, &id)
         })
         .await

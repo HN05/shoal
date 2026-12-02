@@ -257,18 +257,20 @@ impl Spaces {
             .store
             .write(move |tx| crate::conversions::record::restore_chat(tx, &*records, &id, &row))
             .await;
-        match (restored, reservation) {
+        let follow_ups = match (restored, reservation) {
             // Giving the chat back deleted the workspace, and its hold with
             // it.
-            (Ok(()), reservation) => drop(reservation),
+            (Ok(follow_ups), reservation) => {
+                drop(reservation);
+                follow_ups
+            }
             (Err(error), Some(reservation)) => {
                 self.release_lifecycle(reservation, None).await?;
                 return Err(error);
             }
             (Err(error), None) => return Err(error),
-        }
-        self.signals.agent_changed();
-        Ok(())
+        };
+        self.follow_up(daemon, follow_ups).await
     }
 
     /// Holds the workspace of the space `id` as being removed while its

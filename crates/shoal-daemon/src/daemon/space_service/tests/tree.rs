@@ -200,6 +200,7 @@ async fn workspace_processes_remove_the_workspaces_below_theirs_that_nothing_hol
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&child.id),
             "editor".into(),
             crate::model::HoldPlacer::User,
@@ -2508,6 +2509,7 @@ async fn an_agent_holding_its_own_workspace_asks_its_coordinator_which_needs_no_
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&child.id),
             "review".into(),
             HoldPlacer::Agent,

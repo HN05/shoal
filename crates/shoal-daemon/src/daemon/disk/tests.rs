@@ -136,6 +136,7 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&held.id),
             "keep".into(),
             crate::model::HoldPlacer::User,

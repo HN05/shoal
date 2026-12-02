@@ -85,6 +85,7 @@ async fn release_remains_available_during_lifecycle_operations_and_hooks() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "first".into(),
             HoldPlacer::User,
@@ -99,6 +100,7 @@ async fn release_remains_available_during_lifecycle_operations_and_hooks() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "second".into(),
             HoldPlacer::User,
@@ -108,6 +110,7 @@ async fn release_remains_available_during_lifecycle_operations_and_hooks() {
     manager
         .spaces
         .release_hold(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             "second".into(),
             HoldPlacer::User,
@@ -166,7 +169,7 @@ async fn a_hold_keeps_a_chat_until_it_is_released() {
     assert!(format!("{refused:#}").contains("holds"), "{refused:#}");
     manager
         .spaces
-        .release_hold(&selected, "notes".into(), HoldPlacer::User)
+        .release_hold(&*manager, &selected, "notes".into(), HoldPlacer::User)
         .await
         .unwrap();
     assert!(
@@ -196,4 +199,21 @@ async fn a_removal_reserving_a_chat_takes_no_new_hold() {
         .await
         .unwrap_err();
     assert!(!manager.spaces.has_holds(&chat.id).await.unwrap());
+}
+
+#[tokio::test]
+async fn releasing_a_hold_wakes_cleanup() {
+    let manager = Fixture::new().await;
+    let id = chat(&manager).await.id;
+
+    let released = (manager.store)
+        .write(move |tx| {
+            super::records::insert(tx, &id, "notes", None, HoldPlacer::Agent)?;
+            super::release(tx, &id, "notes", HoldPlacer::Agent)
+        })
+        .await
+        .unwrap();
+
+    let woken = crate::follow_ups::FollowUps::wake(shoal_daemon_base::signals::Wake::Cleanup);
+    assert_eq!(released, woken);
 }

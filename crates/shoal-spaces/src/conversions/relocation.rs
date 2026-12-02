@@ -3,6 +3,7 @@
 //! another agent tool.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::RunningAgent;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
@@ -175,7 +176,10 @@ impl Spaces {
                 .await;
         }
         // An agent kept down or not restarted no longer works its issues.
-        daemon.assignees().settle_agents(id);
+        let settled = FollowUps::call(FollowUp::SettleAgents(id.clone()));
+        if let Err(error) = self.follow_up(daemon, settled).await {
+            log!("agents of {id} not settled: {error:#}");
+        }
     }
 
     /// Records the step `event` starts under a claim of this daemon run, as
@@ -484,10 +488,10 @@ impl Spaces {
         let request = crate::stops::StopRequest::conversion();
         (daemon.stops().stop_space_agent_executions(id, &request)).await?;
         let (space, token) = (id.to_owned(), chat.scope_token().cloned());
-        self.store
+        let follow_ups = (self.store)
             .write(move |tx| super::record::relocated_chat(tx, &space, token.as_ref()))
             .await?;
-        self.signals.agent_changed();
+        self.follow_up(daemon, follow_ups).await?;
         Ok(origin)
     }
 

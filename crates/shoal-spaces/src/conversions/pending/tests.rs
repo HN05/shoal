@@ -306,3 +306,39 @@ async fn a_step_other_than_the_one_found_due_is_not_begun() {
     assert_eq!(read.step, Step::ToWorkspace(ToWorkspaceState::Undoing));
     assert!(!read.claimed);
 }
+
+#[tokio::test]
+async fn a_recorded_preparation_wakes_the_relocation() {
+    let manager = Fixture::new().await;
+    let pending = Pending::Workspace(ToWorkspace {
+        preparation: None,
+        ..to_workspace()
+    });
+    let id = SpaceId::from("w");
+    let follow_ups = (manager.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &id)?;
+            record(tx, &id, &pending)?;
+            record_preparation(tx, &id, "operation")
+        })
+        .await
+        .unwrap();
+    assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
+}
+
+#[tokio::test]
+async fn a_switch_of_a_running_agent_wakes_the_relocation() {
+    let manager = Fixture::new().await;
+    let id = SpaceId::from("a");
+    let follow_ups = (manager.store)
+        .write(move |tx| {
+            use shoal_store::test_support::seeds;
+            seeds::bare_space(tx, &id)?;
+            let running = crate::state::ExecutionState::Running;
+            seeds::bare_execution(tx, "running", &id, running)?;
+            record_agent_switch(tx, &id, "running".into(), *to_agent().taking)
+        })
+        .await
+        .unwrap();
+    assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
+}

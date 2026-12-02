@@ -1,5 +1,7 @@
 use crate::conversions::record::ChatRow;
+use crate::follow_ups::FollowUps;
 use crate::stand_in::Fixture;
+use shoal_daemon_base::signals::Wake;
 use shoal_store::test_support::seeds;
 
 #[test]
@@ -91,4 +93,20 @@ async fn a_chat_s_row_kept_by_a_conversion_gives_back_where_it_ran() {
     assert_eq!(after, before);
     assert_eq!(kept["mode"], "chat");
     assert_eq!(kept["root_dir"], "/root");
+}
+
+#[tokio::test]
+async fn ending_a_conversion_into_the_chat_wakes_the_waits_for_its_agent() {
+    let manager = Fixture::new().await;
+    let relocated = (manager.store)
+        .write(move |tx| {
+            let root = std::path::Path::new("/root");
+            let chat = shoal_protocol::test_support::chat("c", None, "chat", root);
+            seeds::chat(tx, &chat)?;
+            super::relocated_chat(tx, &"c".into(), None)
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(relocated, FollowUps::wake(Wake::Agents));
 }

@@ -188,7 +188,7 @@ pub(super) async fn handle(
             // Recorded first, so the end the interrupt brings finds the
             // conversion cancelled.
             (manager.spaces)
-                .cancel_conversion_waiting_on(&entry.workspace, &operation.id)
+                .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
             entry.interrupt();
             Body::Ok

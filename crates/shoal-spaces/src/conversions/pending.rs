@@ -15,6 +15,7 @@ use super::decide::{Decision, Effect, Event, Next};
 use super::handoff::Taking;
 use super::record::ChatRow;
 use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
+use crate::follow_ups::FollowUps;
 use crate::space_operations::SpaceOperations;
 use crate::{
     agent::Agent,
@@ -22,6 +23,7 @@ use crate::{
     sessions::Origin,
     state::SpaceOperationKind,
 };
+use shoal_daemon_base::signals::Wake;
 
 /// The agent still runs where the space was, until its turn ends. Its
 /// operation keeps its kind in a column, and its record tells the kinds
@@ -287,8 +289,15 @@ pub fn begin_step(
 }
 
 /// The agent's restart in the workspace waits for its end.
-pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<()> {
-    change(tx, id, &Event::PreparationStarted(operation)).map(drop)
+pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<FollowUps> {
+    change(tx, id, &Event::PreparationStarted(operation))?;
+    Ok(waits_for_turn())
+}
+
+/// The relocation waits for the agent's turn to end, which it may have
+/// already.
+fn waits_for_turn() -> FollowUps {
+    FollowUps::wake(Wake::Agents)
 }
 
 /// Records why its post-setup hook failed, when it did. An end reported
@@ -329,7 +338,7 @@ pub fn record_chat_conversion(
     id: &SpaceId,
     chat: ConvertedChat,
     carrying: Carrying,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let ready = crate::store::lifecycle::in_state(tx, id, crate::state::WorkspaceState::Ready)?;
     let running = crate::executions::execution_state(tx, &chat.execution)?
         == Some((id.to_owned(), crate::state::ExecutionState::Running));
@@ -342,7 +351,8 @@ pub fn record_chat_conversion(
         held: false,
         carrying,
     });
-    record(tx, id, &pending).map(drop)
+    record(tx, id, &pending)?;
+    Ok(waits_for_turn())
 }
 
 /// Records only while that agent's execution runs.
@@ -351,7 +361,7 @@ pub fn record_agent_switch(
     id: &SpaceId,
     execution: ExecutionId,
     taking: Taking,
-) -> Result<()> {
+) -> Result<FollowUps> {
     let running = crate::executions::execution_state(tx, &execution)?
         == Some((id.to_owned(), crate::state::ExecutionState::Running));
     ensure!(running, "the agent was stopped meanwhile; convert it again");
@@ -360,7 +370,8 @@ pub fn record_agent_switch(
         taking: Box::new(taking),
         held: false,
     });
-    record(tx, id, &pending).map(drop)
+    record(tx, id, &pending)?;
+    Ok(waits_for_turn())
 }
 
 /// No agent starts there until the space's sessions are copied.
