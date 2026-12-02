@@ -64,7 +64,13 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
             on_pr(|l| l.copy = Some(SpaceChoice::Space("4".parse().unwrap()))),
             "a copy starts",
         ),
-        (on_pr(|l| l.checkpoint = Some(1.into())), "a copy starts"),
+        (
+            on_pr(|l| {
+                l.copy = Some(SpaceChoice::Space("4".parse().unwrap()));
+                l.checkpoint = Some(1.into());
+            }),
+            "a copy starts",
+        ),
     ] {
         let refused = manager
             .spaces

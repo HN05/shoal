@@ -24,10 +24,10 @@ impl Spaces {
     ) -> Result<Step<()>> {
         for purpose in [SpacePurpose::Copy, SpacePurpose::In] {
             let given = match purpose {
-                SpacePurpose::Copy => &mut launch.copy,
-                _ => &mut launch.in_workspace,
+                SpacePurpose::Copy => decide::copy_source(launch),
+                _ => launch.in_workspace.clone(),
             };
-            if *given != Some(SpaceChoice::Current) {
+            if given != Some(SpaceChoice::Current) {
                 continue;
             }
             let made_in = self.made_in(daemon, launch, caller).await?;

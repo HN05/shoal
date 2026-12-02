@@ -193,6 +193,12 @@ impl Picked {
     }
 }
 
+/// The copy a launch asks for: the one `--copy` names, else, for a
+/// `--checkpoint` alone, the workspace it is made in.
+pub(super) fn copy_source(launch: &Launch) -> Option<SpaceChoice> {
+    (launch.copy.clone()).or_else(|| launch.checkpoint.as_ref().map(|_| SpaceChoice::Current))
+}
+
 /// The workspace a start was made in, among the `worktrees` its caller's
 /// scope reaches: the one whose worktree is its directory's `root`, else
 /// the caller's `own`, as a command's target falls back.

@@ -460,6 +460,24 @@ fn a_start_runs_under_the_settings_its_mode_and_workspace_decide() {
     assert!(matches!(branch, StartTarget::OfBranch), "{branch:?}");
 }
 
+/// A `--checkpoint` alone copies the workspace the start was made in, as a
+/// bare `--copy` does; a named copy keeps its name.
+#[test]
+fn a_checkpoint_alone_copies_the_workspace_made_in() {
+    let checkpoint = Launch {
+        checkpoint: Some(1.into()),
+        ..Launch::default()
+    };
+    assert_eq!(copy_source(&checkpoint), Some(SpaceChoice::Current));
+    let named = SpaceChoice::Space("3".parse().unwrap());
+    let copy = Launch {
+        copy: Some(named.clone()),
+        ..checkpoint
+    };
+    assert_eq!(copy_source(&copy), Some(named));
+    assert_eq!(copy_source(&Launch::default()), None);
+}
+
 /// The workspace a start was made in is the visible one its directory is
 /// in, else the caller's own; a worktree the caller's scope does not reach
 /// gives none.

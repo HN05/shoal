@@ -804,3 +804,25 @@ async fn a_scoped_bare_copy_skips_a_worktree_outside_its_scope() {
         .unwrap();
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
+
+/// A `--checkpoint` alone outside any workspace asks which workspace to
+/// copy, as a bare `--copy` does.
+#[tokio::test]
+async fn a_checkpoint_alone_outside_a_workspace_picks_the_copy() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let start = Start {
+        manager: &manager,
+        launch: Launch {
+            checkpoint: Some(1.into()),
+            mode: Some(ModeName::DEFAULT),
+            directory: Some(temp.path().to_owned()),
+            ..in_repository(&repo, temp.path())
+        },
+        dialogue: terminal(Starts::Agent),
+    };
+    let OpenChoice::Space { purpose } = start.opened().await else {
+        panic!("no space asked");
+    };
+    assert_eq!(purpose, SpacePurpose::Copy);
+}
