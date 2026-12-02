@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "default_branch": {
+      "$ref": "#/$defs/BranchName"
+    },
+    "merged_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "previous_commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "result_commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "source_commit": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "workspace": {
+      "type": "string"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "default_branch",
+    "workspace_id",
+    "workspace",
+    "branch",
+    "source_commit",
+    "previous_commit",
+    "result_commit",
+    "merged_at"
+  ],
+  "title": "StoredMerge",
+  "type": "object"
+}

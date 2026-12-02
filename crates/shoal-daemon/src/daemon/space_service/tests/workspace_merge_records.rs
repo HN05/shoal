@@ -8,14 +8,19 @@ use crate::{
 
 /// The recorded merges of the repository, oldest first, as
 /// `(branch, source, previous, result)`.
-fn recorded(db: &rusqlite::Connection) -> anyhow::Result<Vec<[String; 4]>> {
-    let mut statement = db.prepare(
-        "SELECT branch,source_commit,previous_commit,result_commit FROM merges ORDER BY id",
-    )?;
-    let rows = statement.query_map([], |row| {
-        Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?])
-    })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+async fn recorded(manager: &crate::daemon::Manager) -> Vec<[String; 4]> {
+    let merges = manager.spaces.recorded_local_merges().await.unwrap();
+    (merges.into_iter())
+        .map(|recorded| {
+            let merge = recorded.merge;
+            [
+                merge.branch.to_string(),
+                merge.source.to_string(),
+                merge.previous.to_string(),
+                merge.result.to_string(),
+            ]
+        })
+        .collect()
 }
 
 #[tokio::test]
@@ -49,14 +54,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
     };
     // A branch the default branch already contains merges nothing.
     merge().await;
-    assert!(
-        manager
-            .store
-            .write(|db| recorded(db))
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(recorded(&manager).await.is_empty());
 
     let main = git(&repo, &["rev-parse", "main"]).trim().to_owned();
     fs::write(workspace.path.join("feature"), "work\n").unwrap();
@@ -72,7 +70,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
         head.clone(),
     ];
     assert_eq!(
-        manager.store.write(|db| recorded(db)).await.unwrap(),
+        recorded(&manager).await,
         std::slice::from_ref(&fast_forward)
     );
 
@@ -89,7 +87,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
     assert_eq!(git(&repo, &["rev-parse", "main^2"]).trim(), head);
     let merge_commit = ["worker".to_owned(), head, main, result.clone()];
     assert_eq!(
-        manager.store.write(|db| recorded(db)).await.unwrap(),
+        recorded(&manager).await,
         [fast_forward.clone(), merge_commit.clone()]
     );
 
@@ -116,7 +114,7 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
     commit(&repo, "later");
     manager.spaces.record_merge(&plan).await.unwrap();
     assert_eq!(
-        manager.store.write(|db| recorded(db)).await.unwrap(),
+        recorded(&manager).await,
         [
             fast_forward,
             merge_commit,

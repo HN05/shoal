@@ -69,15 +69,6 @@ journal_pruned = ["id"]
 machine_caffeine = ["since", "until"]
 machine_pause = ["paused_at"]
 merge_runs = ["branch", "merged_at"]
-merges = [
-    "default_branch",
-    "merged_at",
-    "previous_commit",
-    "result_commit",
-    "source_commit",
-    "workspace",
-    "workspace_id",
-]
 moved_parents = ["parent_id"]
 owned_places = ["origin_instance", "space_id"]
 pending_moves = ["created_at", "operation_id"]

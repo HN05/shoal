@@ -9,7 +9,6 @@ use shoal_store::Write;
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
 use shoal_refs::{BranchName, CommitId};
 
 use super::tracking_ref;
@@ -87,7 +86,7 @@ impl Spaces {
             result,
             method: plan.method,
         };
-        self.store.write(move |db| insert(db, &merge)).await?;
+        self.store.write(move |db| rows::insert(db, &merge)).await?;
         let pushed = self.pushed_merges(&plan.repo, default).await?;
         self.forget_merges(pushed).await
     }
@@ -164,14 +163,22 @@ impl Spaces {
         default: &BranchName,
     ) -> Result<Vec<RecordedMerge>> {
         let (id, default) = (repo.id.clone(), default.clone());
-        self.store.read(move |db| list(db, &id, &default)).await
+        self.store
+            .read(move |db| rows::list(db, &id, &default))
+            .await
     }
 
     async fn forget_merges(&self, ids: Vec<i64>) -> Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
-        self.store.write(move |db| delete(db, &ids)).await
+        self.store.write(move |db| rows::delete(db, &ids)).await
+    }
+
+    /// Every recorded merge, oldest first.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn recorded_local_merges(&self) -> Result<Vec<RecordedMerge>> {
+        self.store.read(rows::all).await
     }
 }
 
@@ -216,83 +223,11 @@ fn replace_replayed(
     default: &BranchName,
     rewritten: &HashMap<CommitId, CommitId>,
 ) -> Result<()> {
-    delete(tx, &[undone])?;
-    for recorded in list(tx, repository_id, default)? {
-        rewrite(tx, &recorded, rewritten)?;
+    rows::delete(tx, &[undone])?;
+    for recorded in rows::list(tx, repository_id, default)? {
+        rows::rewrite(tx, &recorded, rewritten)?;
     }
     Ok(())
 }
 
-fn insert(db: &Write<'_>, merge: &LocalMerge) -> Result<()> {
-    db.execute(
-        "INSERT INTO merges(repository_id,default_branch,workspace_id,workspace,branch,
-            source_commit,previous_commit,result_commit,method,merged_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,unixepoch())",
-        params![
-            merge.repository_id,
-            merge.default_branch,
-            merge.workspace_id,
-            merge.workspace,
-            merge.branch,
-            merge.source,
-            merge.previous,
-            merge.result,
-            merge.method,
-        ],
-    )?;
-    Ok(())
-}
-
-/// Oldest first.
-fn list(
-    db: &Connection,
-    repository_id: &RepositoryId,
-    default: &BranchName,
-) -> Result<Vec<RecordedMerge>> {
-    let mut statement = db.prepare(
-        "SELECT id,repository_id,default_branch,workspace_id,workspace,branch,
-            source_commit,previous_commit,result_commit,method
-         FROM merges WHERE repository_id=?1 AND default_branch=?2 ORDER BY id",
-    )?;
-    let rows = statement.query_map(params![repository_id, default], |row| {
-        Ok(RecordedMerge {
-            id: row.get(0)?,
-            merge: LocalMerge {
-                repository_id: row.get(1)?,
-                default_branch: row.get(2)?,
-                workspace_id: row.get(3)?,
-                workspace: row.get(4)?,
-                branch: row.get(5)?,
-                source: row.get(6)?,
-                previous: row.get(7)?,
-                result: row.get(8)?,
-                method: row.get(9)?,
-            },
-        })
-    })?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
-fn rewrite(
-    db: &Write<'_>,
-    recorded: &RecordedMerge,
-    rewritten: &HashMap<CommitId, CommitId>,
-) -> Result<()> {
-    let merge = &recorded.merge;
-    let commit = |commit: &CommitId| rewritten.get(commit).unwrap_or(commit).clone();
-    let (previous, result) = (commit(&merge.previous), commit(&merge.result));
-    if (&previous, &result) != (&merge.previous, &merge.result) {
-        db.execute(
-            "UPDATE merges SET previous_commit=?2,result_commit=?3 WHERE id=?1",
-            params![recorded.id, previous, result],
-        )?;
-    }
-    Ok(())
-}
-
-fn delete(db: &Write<'_>, ids: &[i64]) -> Result<()> {
-    for id in ids {
-        db.execute("DELETE FROM merges WHERE id=?1", [id])?;
-    }
-    Ok(())
-}
+mod rows;

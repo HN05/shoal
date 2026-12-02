@@ -2,20 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-spaces -E 'test(a_new_database_takes)'
 
-CREATE TABLE merges (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    default_branch TEXT NOT NULL,
-    workspace_id TEXT NOT NULL,
-    workspace TEXT NOT NULL,
-    branch TEXT NOT NULL,
-    source_commit TEXT NOT NULL,
-    previous_commit TEXT NOT NULL,
-    result_commit TEXT NOT NULL,
-    merged_at INTEGER NOT NULL
-, method TEXT NOT NULL DEFAULT 'merge'
-    CHECK(method IN ('merge','rebase','squash')));
-
 CREATE TABLE removal_directories (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     identity TEXT NOT NULL
@@ -139,6 +125,11 @@ CREATE TABLE "checkpoint_numbers" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE INDEX merges_by_branch ON merges(repository_id, branch);
+CREATE TABLE "merges" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    method TEXT NOT NULL CHECK(method IN ('merge','rebase','squash')),
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
 
 CREATE INDEX checkpoints_expiry ON checkpoints(repository_id, expires_at);

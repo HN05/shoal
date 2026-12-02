@@ -80,13 +80,13 @@ impl Fixture {
 
     /// The method and result of each recorded merge, oldest first.
     async fn recorded(&self) -> Vec<(String, String)> {
-        let listed = self.manager.store.write(|db| {
-            let mut statement =
-                db.prepare("SELECT method,result_commit FROM merges ORDER BY id")?;
-            let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            Ok(rows.collect::<Result<Vec<_>, _>>()?)
-        });
-        listed.await.unwrap()
+        let merges = self.manager.spaces.recorded_local_merges().await.unwrap();
+        (merges.into_iter())
+            .map(|recorded| {
+                let merge = recorded.merge;
+                (merge.method.to_string(), merge.result.to_string())
+            })
+            .collect()
     }
 
     /// Undo the workspace `name`'s latest merge and update the records, as
