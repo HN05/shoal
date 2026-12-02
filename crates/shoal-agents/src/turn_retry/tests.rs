@@ -781,3 +781,26 @@ async fn a_restore_that_leaves_the_queue_after_its_execution_drops_its_retry() {
     let waits = fixture.agents.waiting_turn_retry(&workspace.id).await;
     assert_eq!(waits.unwrap(), None);
 }
+
+/// A pending retry held past a reset waits a margin past it, keeping a
+/// later due time and the later reset.
+#[test]
+fn a_retry_held_past_a_reset_keeps_the_later_times() {
+    let at = UnixTime::from_seconds;
+    let reset = at(1_000);
+    let early = StoredRetry {
+        due_at: at(900),
+        resets_at: None,
+    };
+    let held = early.held_past(reset);
+    assert_eq!(
+        (held.due_at, held.resets_at),
+        (reset + RESET_MARGIN, Some(reset))
+    );
+    let later = StoredRetry {
+        due_at: at(5_000),
+        resets_at: Some(at(2_000)),
+    };
+    let held = later.held_past(reset);
+    assert_eq!((held.due_at, held.resets_at), (at(5_000), Some(at(2_000))));
+}

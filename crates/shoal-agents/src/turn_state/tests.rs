@@ -339,3 +339,81 @@ async fn a_forgotten_execution_keeps_its_turn_in_the_record_it_saved() {
         "a turn alone must not make a recovery record"
     );
 }
+
+fn report(state: AgentState, execution: &str, at: i64) -> Report {
+    Report {
+        space: "work".into(),
+        state,
+        execution: Some(execution.into()),
+        at: UnixTime::from_seconds(at),
+        prompt_cache_expires_at: None,
+        failed: false,
+        interrupted: None,
+        woken: false,
+    }
+}
+
+fn idle_recorded(execution: &str, cache: Option<i64>, interrupted: bool) -> Recorded {
+    Recorded {
+        state: AgentState::Idle,
+        execution: Some(execution.into()),
+        since: UnixTime::from_seconds(10),
+        prompt_cache_expires_at: cache.map(UnixTime::from_seconds),
+        interrupted,
+    }
+}
+
+/// A repeated state keeps its start, and the same idle execution its
+/// prompt cache and interrupt.
+#[test]
+fn a_repeated_idle_report_keeps_its_start_cache_and_interrupt() {
+    let recorded = idle_recorded("agent", Some(300), true);
+    let next = report(AgentState::Idle, "agent", 20).recorded_over(Some(&recorded));
+    assert_eq!(next, recorded);
+}
+
+/// An idle report's own cache expiry and interrupt replace the recorded
+/// ones.
+#[test]
+fn an_idle_report_s_cache_and_interrupt_replace_the_recorded_ones() {
+    let recorded = idle_recorded("agent", Some(300), true);
+    let ended = Report {
+        prompt_cache_expires_at: Some(UnixTime::from_seconds(600)),
+        interrupted: Some(false),
+        ..report(AgentState::Idle, "agent", 20)
+    };
+    let next = ended.recorded_over(Some(&recorded));
+    assert_eq!(
+        (next.prompt_cache_expires_at, next.interrupted),
+        (Some(UnixTime::from_seconds(600)), false)
+    );
+}
+
+/// Another execution's report keeps neither the cache nor the interrupt of
+/// the one before, though an idle state keeps its start.
+#[test]
+fn another_execution_s_report_drops_the_cache_and_interrupt() {
+    let recorded = idle_recorded("earlier", Some(300), true);
+    let next = report(AgentState::Idle, "agent", 20).recorded_over(Some(&recorded));
+    assert_eq!(
+        next,
+        Recorded {
+            execution: Some("agent".into()),
+            prompt_cache_expires_at: None,
+            interrupted: false,
+            ..recorded
+        }
+    );
+}
+
+/// A working agent has no prompt cache, and a changed state starts when
+/// it was reported.
+#[test]
+fn a_working_report_starts_anew_without_a_cache() {
+    let recorded = idle_recorded("agent", Some(300), false);
+    let next = report(AgentState::Working, "agent", 20).recorded_over(Some(&recorded));
+    assert_eq!(
+        (next.since, next.prompt_cache_expires_at),
+        (UnixTime::from_seconds(20), None)
+    );
+}

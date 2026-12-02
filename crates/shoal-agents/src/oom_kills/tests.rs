@@ -72,3 +72,19 @@ fn an_asleep_agent_names_its_kills_and_what_it_waits_for() {
     let unread = thrice.asleep(asleep(WAKES_IN_QUEUE), killed_at, false);
     assert_eq!(unread.wakes_when, format!("{WAKES_IN_QUEUE} after {after}"));
 }
+
+fn kill_of(execution: &str) -> StoredKill {
+    StoredKill {
+        killed_at: UnixTime::from_seconds(1),
+        execution: execution.into(),
+    }
+}
+
+/// A kill counts once per execution it ended, after the kills counted.
+#[test]
+fn a_kill_counts_once_for_the_execution_it_ended() {
+    let agent: ExecutionId = "agent".into();
+    assert_eq!(counted(None, &agent), Some(1));
+    assert_eq!(counted(Some((2, kill_of("agent"))), &agent), None);
+    assert_eq!(counted(Some((2, kill_of("earlier"))), &agent), Some(3));
+}
