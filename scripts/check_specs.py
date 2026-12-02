@@ -16,9 +16,11 @@ from affected_packages import changed_paths
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
 INVARIANTS = re.compile(r"^\s*val\s+invariants\b", re.MULTILINE)
 SIMULATION = ["--max-steps", "40", "--max-samples", "20000"]
-# `import M.* from "path"`, `import M(x) as N from "path"` and the like; the
-# path is relative to the importing file and has no extension.
-IMPORT = re.compile(r'^\s*import\s[^"\n]*\bfrom\s+"([^"]+)"', re.MULTILINE)
+# `import M.* from "path"`, `import M(x) as N from "path"` and the like,
+# across lines as Quint allows; the path is relative to the importing file and
+# has no extension.
+IMPORT = re.compile(r'\bimport\s(?:(?!\bimport\b)[^"])*?\bfrom\s+"([^"]+)"')
+COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 # What checks every spec when it changes: the workflow pins the CI image and
 # so Quint's version, and this script decides what the check runs.
 CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py")
@@ -38,7 +40,7 @@ def imports(path, text):
     imports."""
     directory = posixpath.dirname(path)
     return [posixpath.normpath(posixpath.join(directory, f"{target}.qnt"))
-            for target in IMPORT.findall(text)]
+            for target in IMPORT.findall(COMMENT.sub("", text))]
 
 
 def reads(path, files):

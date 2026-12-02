@@ -38,6 +38,14 @@ class CheckSpecImportsTests(unittest.TestCase):
         self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
                          ["crates/daemon/specs/spaces.qnt"])
 
+    def test_an_import_across_lines_is_checked(self):
+        files = {
+            "crates/daemon/specs/spaces.qnt": 'import clock.*\n  from "../../time/specs/clock"',
+            "crates/time/specs/clock.qnt": "",
+        }
+        self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
+                         ["crates/daemon/specs/spaces.qnt"])
+
     def test_a_dev_dependency_allows_no_import(self):
         files = {
             "crates/proxy/specs/relay.qnt": importing("../../time/specs/clock"),
