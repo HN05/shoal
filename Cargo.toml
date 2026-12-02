@@ -17,6 +17,7 @@ clap = "4"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 jsonschema = { version = "0.63", default-features = false }
 libc = "0.2"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 quay-core = { path = "crates/quay-core" }
 rmp-serde = "1"
 rusqlite = "0.43.0"

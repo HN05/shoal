@@ -154,5 +154,7 @@ text_ref!(
     BranchName
 );
 
+#[cfg(feature = "test-support")]
+pub mod test_support;
 #[cfg(test)]
 mod tests;

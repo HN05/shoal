@@ -27,8 +27,9 @@ rusqlite = [
 ]
 # Take typed names as CLI values.
 clap = ["dep:clap", "shoal-states/clap"]
-# Conversions and paths for the tests of crates that use this one.
-test-support = ["shoal-ids/test-support"]
+# Conversions, paths and generators for the tests of crates that use this
+# one.
+test-support = ["dep:proptest", "shoal-ids/test-support", "shoal-refs/test-support"]
 
 [dependencies]
 agent-sessions.workspace = true
@@ -37,6 +38,7 @@ base64.workspace = true
 imara-diff = { version = "0.2", default-features = false }
 jsonschema.workspace = true
 fancy-regex = "0.20"
+proptest = { workspace = true, optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 rmp-serde.workspace = true
 serde_bytes.workspace = true

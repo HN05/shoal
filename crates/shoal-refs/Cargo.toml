@@ -13,8 +13,11 @@ workspace = true
 [features]
 # Store commits and branch names in SQLite columns.
 rusqlite = ["dep:rusqlite"]
+# Generators for the property tests of crates that use this one.
+test-support = ["dep:proptest"]
 
 [dependencies]
+proptest = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
 schemars.workspace = true
 serde.workspace = true

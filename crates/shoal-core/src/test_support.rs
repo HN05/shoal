@@ -15,6 +15,8 @@ use crate::{
 };
 
 pub mod pins;
+#[cfg(feature = "test-support")]
+pub mod properties;
 mod repositories;
 pub mod subvolumes;
 #[cfg(test)]
