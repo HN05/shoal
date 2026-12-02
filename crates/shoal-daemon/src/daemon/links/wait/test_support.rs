@@ -85,6 +85,7 @@ async fn poll_watched(manager: &Manager, id: &SpaceId, url: &str, snapshot: Snap
     (manager.links)
         .record_background_activity(manager, id, observed.clone())
         .await
+        .map(drop)
         .unwrap();
     (manager.links)
         .queue_background_updates(manager, id, observed, start)

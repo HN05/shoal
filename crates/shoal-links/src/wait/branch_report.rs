@@ -13,7 +13,7 @@ use shoal_protocol::model::ConflictCheck;
 use shoal_refs::BranchName;
 
 use super::changes::queue_update;
-use crate::Links;
+use crate::{Links, daemon::Daemon};
 
 /// How many conflicting paths a branch conflict message names; `shoal
 /// conflicts` lists them all.
@@ -82,6 +82,7 @@ impl Links {
     /// telling `message`.
     pub async fn queue_branch_conflict(
         &self,
+        daemon: &dyn Daemon,
         id: &SpaceId,
         branch: &BranchName,
         message: String,
@@ -98,7 +99,7 @@ impl Links {
         let follow_ups = (self.store)
             .write(move |tx| queue_update(tx, &id, update))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }

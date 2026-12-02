@@ -446,7 +446,7 @@ impl shoal_spaces::daemon::Watches for Manager {
         branch: &'a BranchName,
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.links.queue_branch_conflict(id, branch, message))
+        Box::pin(self.links.queue_branch_conflict(self, id, branch, message))
     }
 
     fn record_shoal_edit<'a>(

@@ -264,7 +264,7 @@ impl Links {
         let follow_ups = (self.store)
             .write(move |tx| links.record_change(tx, &id, change))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         self.start_linked_watches_gated(daemon, &space.id, added)
             .await;
         Ok(())

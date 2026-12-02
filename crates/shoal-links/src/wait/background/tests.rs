@@ -1,0 +1,112 @@
+use serde_json::{Value, json};
+use shoal_forge_types::{items::link::LinkKind, updates::SnapshotState};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::model::Relation;
+use shoal_store::test_support::seeds;
+
+use super::*;
+use crate::stand_in::service;
+
+const PR: &str = "https://forge.example/team/repo/pulls/1";
+
+/// The follow-ups of the last of the background poll's `reads` of a PR the
+/// workspace `fix` opened.
+async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
+    let links = service(root.path(), store.clone(), "");
+    let follow_ups = store.write(move |tx| {
+        let id = SpaceId::from("fix");
+        seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
+        links.record(tx, &id, Relation::Opened, LinkKind::Pr, PR, Some("Fix"))?;
+        let mut follow_ups = FollowUps::default();
+        for read in reads {
+            follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], None)?;
+        }
+        Ok(follow_ups)
+    });
+    follow_ups.await.unwrap()
+}
+
+/// An open PR read with `fields` over an empty one.
+fn read(fields: Value) -> Snapshot {
+    let mut record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {}});
+    record
+        .as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    let snapshot: Snapshot = serde_json::from_value(record).unwrap();
+    snapshot.with_state(Some(SnapshotState::Open))
+}
+
+/// An open PR whose details show it in `draft` or not, assigned to
+/// `assignees`.
+fn detailed(draft: bool, assignees: &[&str]) -> Snapshot {
+    read(json!({"details": {
+        "title": "Fix", "body": "", "labels": [], "assignees": assignees, "draft": draft,
+    }}))
+}
+
+/// An open PR at the head `a…` and the base commit spelled by `base`,
+/// conflicting with it or not.
+fn at_base(base: char, conflict: bool) -> Snapshot {
+    let (head, base) = ("a".repeat(40), base.to_string().repeat(40));
+    read(json!({
+        "head": head, "base": base, "conflict": conflict,
+        "conflict_at": {"head": head, "base": base},
+    }))
+}
+
+fn fix() -> SpaceId {
+    SpaceId::from("fix")
+}
+
+#[tokio::test]
+async fn a_merge_the_background_poll_sees_syncs_the_repository() {
+    let merged = read(json!({})).with_state(Some(SnapshotState::Merged));
+    let follow_ups = last_read(vec![read(json!({})), merged]).await;
+    let synced = FollowUp::SyncRepository(RepositoryId::from("repo"));
+    assert_eq!(follow_ups, FollowUps::call(synced));
+}
+
+#[tokio::test]
+async fn a_pr_leaving_draft_publishes_the_spaces_progress() {
+    let follow_ups = last_read(vec![detailed(true, &[]), detailed(false, &[])]).await;
+    assert_eq!(
+        follow_ups,
+        FollowUps::call(FollowUp::PublishProgress(fix()))
+    );
+}
+
+#[tokio::test]
+async fn a_lost_assignee_settles_the_agent_account_again() {
+    let follow_ups = last_read(vec![detailed(false, &["agent"]), detailed(false, &[])]).await;
+    assert_eq!(follow_ups, FollowUps::call(FollowUp::SettleAgents(fix())));
+}
+
+#[tokio::test]
+async fn a_new_conflict_of_an_owned_pr_cancels_its_runs() {
+    let follow_ups = last_read(vec![
+        at_base('b', false),
+        at_base('c', true),
+        at_base('c', true),
+    ])
+    .await;
+    let conflict = Conflict {
+        pr: PR.parse().unwrap(),
+        head: "a".repeat(40).parse().unwrap(),
+    };
+    let cancel = FollowUp::CancelConflictingRuns(fix(), vec![conflict]);
+    assert_eq!(follow_ups, FollowUps::call(cancel));
+}
+
+#[tokio::test]
+async fn a_read_that_changes_nothing_follows_up_with_nothing() {
+    let follow_ups = last_read(vec![detailed(false, &[]), detailed(false, &[])]).await;
+    assert_eq!(follow_ups, FollowUps::default());
+}

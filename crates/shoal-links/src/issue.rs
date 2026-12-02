@@ -259,7 +259,7 @@ impl Links {
             .store
             .write(move |tx| links.unlink(tx, &id, selected.as_ref().map(ItemRef::url)))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         let Unlinked { removed, dropped } = unlinked;
         let mut warnings = self.release_assignees(dropped).await;
         warnings.extend(self.settle_issue_agents(daemon, &space, &removed).await);

@@ -98,7 +98,7 @@ impl Links {
         let follow_ups = (self.store)
             .write(move |tx| acknowledge_deliveries(tx, &[id], &deliveries))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }

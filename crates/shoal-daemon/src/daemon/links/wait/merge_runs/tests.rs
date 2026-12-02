@@ -212,6 +212,7 @@ async fn pr_cleanup_waits_for_a_poll_to_see_the_merge() {
                 vec![(following.pr.clone(), snapshot)],
             )
             .await
+            .map(drop)
             .unwrap();
     }
     manager.sweep_prs().await.unwrap();
@@ -270,6 +271,7 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
                 vec![(following.pr.clone(), snapshot)],
             )
             .await
+            .map(drop)
             .unwrap();
     }
     let space = LinkSpace::own(manager.spaces.space_by_id(&chat.id).await.unwrap()).unwrap();

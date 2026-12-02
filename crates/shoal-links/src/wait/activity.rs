@@ -91,7 +91,7 @@ impl Links {
             .store
             .write(move |tx| record_observations(&*records, tx, &id, observations, &poll, &agents))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(updates)
     }
 
@@ -137,7 +137,7 @@ impl Links {
                 })
             })
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }

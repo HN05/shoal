@@ -1,12 +1,12 @@
 //! The background poll of spaces' linked items, which queues what changed
 //! on each space's watch cursor.
-use shoal_store::Write;
 use shoal_store::records::Json;
+use shoal_store::{Write, spaces};
 use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::{StreamExt, stream};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use shoal_daemon_base::events;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
@@ -28,7 +28,12 @@ use super::{
     reads::Lookup,
     starts::PollStart,
 };
-use crate::{Links, daemon::Daemon, space::LinkSpace};
+use crate::{
+    Links,
+    daemon::Daemon,
+    follow_ups::{FollowUp, FollowUps},
+    space::LinkSpace,
+};
 
 /// How many spaces the background poll reads at once: a slow forge must not
 /// hold back every other space's poll.
@@ -108,7 +113,8 @@ impl Links {
         // A failed item lookup must not hold back the branch's changes.
         let looked_up = match activity {
             Ok(activity) => {
-                (self.act_on_background_activity(daemon, space, activity.clone())).await?;
+                let recorded = self.record_background_activity(daemon, &space.id, activity.clone());
+                self.follow_up(daemon, recorded.await?).await;
                 observations.splice(0..0, activity);
                 Ok(())
             }
@@ -132,34 +138,6 @@ impl Links {
             .filter(|_| report == BranchReport::ChangedOnBothSides)?;
         self.branch_observation(daemon, space, branch.to_owned(), report)
             .await
-    }
-
-    /// Record the background `activity` of `space`'s items; tell the daemon
-    /// once one of them merged, or a PR moved into or out of draft, settle
-    /// the agent account on its issues again once one lost an assignee,
-    /// since another Shoal acting as the same account may have taken it off
-    /// one an agent here works, and cancel the CI of the PR heads it newly
-    /// saw conflict.
-    async fn act_on_background_activity(
-        &self,
-        daemon: &dyn Daemon,
-        space: &LinkSpace,
-        activity: Vec<(String, Snapshot)>,
-    ) -> Result<()> {
-        let seen = (self.record_background_activity(daemon, &space.id, activity)).await?;
-        // Other workspaces' conflict checks read the default branch.
-        if seen.merged {
-            daemon.repositories().request_sync(space.repository_id());
-        }
-        // A PR's progress section follows its draft state.
-        if seen.changed_draft {
-            daemon.progress().request_publication(&space.id);
-        }
-        if seen.lost_assignee {
-            self.agent_settles().request(&space.id);
-        }
-        (self.cancel_conflicting_runs(daemon, space, seen.conflicts)).await;
-        Ok(())
     }
 
     /// Queue `observations` on the workspace's cursor, so its agent receives
@@ -189,7 +167,7 @@ impl Links {
         daemon: &dyn Daemon,
         id: &SpaceId,
         observations: Vec<(String, Snapshot)>,
-    ) -> Result<Seen> {
+    ) -> Result<FollowUps> {
         // The baseline sees a merge whatever the cursor still delivers.
         let merges = self.merge_target(daemon, id, &observations).await?;
         let id = id.to_owned();
@@ -201,13 +179,14 @@ impl Links {
 
 /// Record `observations` on the background baseline of the space `id`, one
 /// of each item it polls, journaling what changed of the items it follows,
-/// and following the merges they show into `merges`' branch.
+/// and following the merges they show into `merges`' branch. What the
+/// space acts on of what changed follows the commit.
 fn record_baseline(
     tx: &Write<'_>,
     id: &SpaceId,
     observations: Vec<(String, Snapshot)>,
     merges: Option<&MergeTarget>,
-) -> Result<Seen> {
+) -> Result<FollowUps> {
     shoal_store::require_ready_space(tx, id)?;
     let linked = followed_items(tx, id, None)?;
     let opened = opened_open_prs(tx, id)?;
@@ -224,7 +203,7 @@ fn record_baseline(
         };
         record_baseline_item(tx, id, observed, merges, &mut seen)?;
     }
-    Ok(seen)
+    seen.follow_ups(tx, id)
 }
 
 /// The kind of the polled item at `url`, among the `linked` items the space
@@ -318,14 +297,42 @@ fn is_ready(space: &Space) -> bool {
 
 /// What a background poll saw change that Shoal acts on.
 #[derive(Default)]
-pub struct Seen {
-    pub merged: bool,
+struct Seen {
+    merged: bool,
     /// A PR moved into or out of draft.
-    pub changed_draft: bool,
-    pub lost_assignee: bool,
+    changed_draft: bool,
+    lost_assignee: bool,
     /// The PR heads the space owns that the poll newly saw conflict with
     /// their base.
-    pub conflicts: Vec<Conflict>,
+    conflicts: Vec<Conflict>,
+}
+
+impl Seen {
+    /// What the space `id` does about what the poll saw: sync its
+    /// repository once one of its items merged, publish its progress once
+    /// a PR moved into or out of draft, settle the agent account on its
+    /// issues again once one lost an assignee, since another Shoal acting
+    /// as the same account may have taken it off one an agent here works,
+    /// and cancel the CI of the PR heads of its branch that newly conflict.
+    fn follow_ups(self, db: &Connection, id: &SpaceId) -> Result<FollowUps> {
+        let mut follow_ups = FollowUps::default();
+        let repository = (spaces::facts(db, id)?).and_then(|facts| facts.repository);
+        if let Some(repository) = repository.filter(|_| self.merged) {
+            follow_ups = follow_ups.then(FollowUp::SyncRepository(repository));
+        }
+        if self.changed_draft {
+            follow_ups = follow_ups.then(FollowUp::PublishProgress(id.clone()));
+        }
+        if self.lost_assignee {
+            follow_ups = follow_ups.then(FollowUp::SettleAgents(id.clone()));
+        }
+        let workspace = spaces::find_workspace(db, id)?;
+        if !self.conflicts.is_empty() && workspace.is_some_and(|w| w.branch().is_some()) {
+            let cancel = FollowUp::CancelConflictingRuns(id.clone(), self.conflicts);
+            follow_ups = follow_ups.then(cancel);
+        }
+        Ok(follow_ups)
+    }
 }
 
 /// Store `snapshot` as the background poll's observation of the item at
@@ -351,3 +358,6 @@ pub fn save_observation(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

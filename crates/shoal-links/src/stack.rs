@@ -191,7 +191,7 @@ impl Links {
         let follow_ups = (self.store)
             .write(move |tx| record_restack(&*records, tx, &stacked, tell))
             .await?;
-        self.follow_up(follow_ups);
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 

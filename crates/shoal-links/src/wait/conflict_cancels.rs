@@ -19,9 +19,10 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{events::CiCancelEvent, space_names::SpaceSelector};
 use shoal_refs::CommitId;
 
-use crate::{Links, daemon::Daemon, space::LinkSpace};
+use crate::{Links, daemon::Daemon};
 
 /// A PR head the background poll newly reported conflicting with its base.
+#[derive(Debug, PartialEq)]
 pub struct Conflict {
     pub pr: ItemRef,
     pub head: CommitId,
@@ -29,32 +30,26 @@ pub struct Conflict {
 
 impl Links {
     /// Cancel the waiting and running CI runs at each of `conflicts`, PRs
-    /// the workspace `space` owns, where its repository sets
+    /// the workspace `id` owns, where its repository sets
     /// `[ci] cancel_on_conflict`, and record those it cancelled in the
     /// space's log. A failure is logged: the poll reports each conflict
     /// once, and the runs it leaves only cost runner time.
     pub(crate) async fn cancel_conflicting_runs(
         &self,
         daemon: &dyn Daemon,
-        space: &LinkSpace,
+        id: &SpaceId,
         conflicts: Vec<Conflict>,
     ) {
-        if conflicts.is_empty() || space.branch().is_none() {
-            return;
-        }
-        match self.cancels_on_conflict(daemon, &space.id).await {
+        match self.cancels_on_conflict(daemon, id).await {
             Ok(true) => {}
             Ok(false) => return,
             Err(error) => {
-                log!(
-                    "could not tell whether {} cancels CI on conflict: {error:#}",
-                    space.id
-                );
+                log!("could not tell whether {id} cancels CI on conflict: {error:#}");
                 return;
             }
         }
         for conflict in conflicts {
-            if let Err(error) = self.cancel_at_conflict(&space.id, &conflict).await {
+            if let Err(error) = self.cancel_at_conflict(id, &conflict).await {
                 log!(
                     "could not cancel the CI of {} at {}: {error:#}",
                     conflict.pr,

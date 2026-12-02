@@ -10,6 +10,7 @@ use std::{
 use anyhow::Result;
 use rusqlite::params;
 use serde_json::{Value, json};
+use shoal_links::follow_ups::{FollowUp, FollowUps};
 use shoal_links::wait::changes::{OwnChange, queue_update, record_own_change};
 
 use shoal_links::wait::{
@@ -218,6 +219,7 @@ async fn background_activity_uses_its_own_baseline_and_publishes_events() {
             vec![(PR.as_str().into(), snapshot("first"))],
         )
         .await
+        .map(drop)
         .unwrap();
     assert!(manager
             .space_events(None, 100)
@@ -234,6 +236,7 @@ async fn background_activity_uses_its_own_baseline_and_publishes_events() {
             vec![(PR.as_str().into(), snapshot("second"))],
         )
         .await
+        .map(drop)
         .unwrap();
     let events = manager.space_events(None, 100).await.unwrap();
     let activity = events.iter().find_map(|item| match item {
@@ -319,6 +322,7 @@ async fn a_linked_item_takes_the_title_the_forge_reports() {
         .links
         .record_background_activity(&*manager, &id, observed)
         .await
+        .map(drop)
         .unwrap();
     assert_eq!(titles().await, (Some("Fix".into()), Some("Bug".into())));
     let renamed = vec![(PR.to_string(), titled("Fix it"))];
@@ -354,6 +358,7 @@ async fn a_failed_first_background_read_leaves_the_baseline_to_the_next() {
                 vec![(PR.as_str().into(), snapshot)],
             )
             .await
+            .map(drop)
             .unwrap();
     }
     assert!(manager
@@ -2197,11 +2202,13 @@ async fn background_activity_does_not_repeat_an_unchanged_baseline_failure() {
             vec![(PR.as_str().into(), failed.clone())],
         )
         .await
+        .map(drop)
         .unwrap();
     manager
         .links
         .record_background_activity(&*manager, &workspace.id, vec![(PR.as_str().into(), failed)])
         .await
+        .map(drop)
         .unwrap();
     assert!(manager
             .space_events(None, 100)
@@ -3334,6 +3341,7 @@ async fn background_activity_records_a_run_finish_a_watch_delivered_first() {
             vec![(RUN.as_str().into(), run_snapshot(SnapshotState::Running))],
         )
         .await
+        .map(drop)
         .unwrap();
 
     // A watch sees the run finish and delivers it before the background poll.
@@ -3368,6 +3376,7 @@ async fn background_activity_records_a_run_finish_a_watch_delivered_first() {
             vec![(RUN.as_str().into(), run_snapshot(SnapshotState::Finished))],
         )
         .await
+        .map(drop)
         .unwrap();
     let events = manager.space_events(None, 100).await.unwrap();
     assert!(events.iter().any(|item| matches!(item,
@@ -3632,9 +3641,16 @@ async fn a_merge_a_background_poll_sees_asks_for_a_sync() {
             vec![(PR.as_str().into(), in_state(state))],
         )
     };
-    assert!(!record(SnapshotState::Open).await.unwrap().merged);
-    assert!(!record(SnapshotState::Open).await.unwrap().merged);
-    assert!(record(SnapshotState::Merged).await.unwrap().merged);
+    let synced = FollowUps::call(FollowUp::SyncRepository(repo.id.clone()));
+    assert_eq!(
+        record(SnapshotState::Open).await.unwrap(),
+        FollowUps::default()
+    );
+    assert_eq!(
+        record(SnapshotState::Open).await.unwrap(),
+        FollowUps::default()
+    );
+    assert_eq!(record(SnapshotState::Merged).await.unwrap(), synced);
 }
 
 #[tokio::test]
