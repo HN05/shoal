@@ -638,14 +638,10 @@ impl Coordination {
             .store
             .read(move |db| decided_for_staying(db, &owned))
             .await?;
-        for request in staying {
-            let Some(decider) = &request.decider else {
-                continue;
-            };
-            let _claim = self.claim_announcement(&request.key).await?;
-            let from = PassedFrom::Leaving(decider);
-            let routed = self.route_among(daemon, &request, from, false).await?;
-            self.announce_approval(daemon, &routed).await;
+        for request in &staying {
+            if let Some(decider) = &request.decider {
+                (self.pass_on(daemon, request, PassedFrom::Leaving(decider))).await;
+            }
         }
         Ok(())
     }

@@ -119,27 +119,38 @@ impl Coordination {
     /// transaction that ended their decider. Space 0 keeps one it could not
     /// pass on, and the user hears of it.
     pub async fn pass_on_released(&self, daemon: &dyn Daemon, released: &Released) {
+        let above = &released.above;
         for request in &released.requests {
-            let passed = async {
-                let _claim = self.claim_announcement(&request.key).await?;
-                let from = PassedFrom::Released {
-                    above: &released.above,
-                };
-                let routed = self.route_among(daemon, request, from, false).await?;
-                self.announce_approval(daemon, &routed).await;
-                anyhow::Ok(())
-            };
-            let Err(error) = passed.await else {
-                continue;
-            };
-            log!("approval {} not passed on: {error:#}", request.number);
-            let held = ApprovalRequest {
-                decider: None,
-                ..request.clone()
-            };
-            if let Some((stored, _claim)) = self.claim_routed(&held).await {
-                self.ask_user(daemon, &stored).await;
-            }
+            (self.pass_on(daemon, request, PassedFrom::Released { above })).await;
+        }
+    }
+
+    /// Pass `request` on as `from` says, and tell its new decider. Space 0
+    /// takes one that cannot pass on, such as one whose new decider left
+    /// meanwhile, and the user hears of it.
+    pub(super) async fn pass_on(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+        from: PassedFrom<'_>,
+    ) {
+        let passed = async {
+            let _claim = self.claim_announcement(&request.key).await?;
+            let routed = self.route_among(daemon, request, from, false).await?;
+            self.announce_approval(daemon, &routed).await;
+            anyhow::Ok(())
+        };
+        let Err(error) = passed.await else {
+            return;
+        };
+        log!("approval {} not passed on: {error:#}", request.number);
+        self.release_to_user(request).await;
+        let held = ApprovalRequest {
+            decider: None,
+            ..request.clone()
+        };
+        if let Some((stored, _claim)) = self.claim_routed(&held).await {
+            self.ask_user(daemon, &stored).await;
         }
     }
 
