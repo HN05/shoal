@@ -35,3 +35,18 @@ async fn a_task_space_takes_no_children() {
     let refusal = format!("{:#}", ensured.unwrap_err());
     assert!(refusal.contains("seed build"), "{refusal}");
 }
+
+#[tokio::test]
+async fn only_a_read_selects_a_task_space() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let task = (manager.spaces)
+        .record_task(&repo.id, SpaceTask::SeedBuild)
+        .await
+        .unwrap();
+    let selector = shoal_protocol::space_names::SpaceSelector::id(task.id());
+    let refusal = format!("{:#}", manager.spaces.space(&selector).await.unwrap_err());
+    assert!(refusal.contains("seed build"), "{refusal}");
+    let read = manager.spaces.space_with_task(&selector).await.unwrap();
+    assert_eq!(read.task(), Some(SpaceTask::SeedBuild));
+}

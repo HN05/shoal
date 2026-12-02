@@ -35,7 +35,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SpaceStatus> {
-        let space = self.space(selector).await?;
+        let space = self.space_with_task(selector).await?;
         let (permissions, permissions_error) = match self.status_permissions(daemon, &space).await {
             Ok(permissions) => (Some(permissions), None),
             Err(error) => (None, Some(format!("{error:#}"))),

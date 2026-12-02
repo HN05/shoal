@@ -109,7 +109,7 @@ impl Manager {
     /// The ID of the space `selector` names: one that exists, else a
     /// removed one whose events the journal keeps.
     pub(in crate::daemon) async fn log_space(&self, selector: &SpaceSelector) -> Result<SpaceId> {
-        let error = match self.spaces.space(selector).await {
+        let error = match self.spaces.space_with_task(selector).await {
             Ok(space) => return Ok(space.id.clone()),
             Err(error) => error,
         };

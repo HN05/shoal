@@ -15,13 +15,35 @@ use crate::{
         target_checks::no_worktree,
     },
 };
-use shoal_protocol::{model::Located, space_names::SpaceSelector};
+use shoal_protocol::{
+    model::{Located, SpaceTask},
+    space_names::SpaceSelector,
+};
 
 impl Spaces {
     /// Running or stopped.
     pub async fn space(&self, selector: &SpaceSelector) -> Result<Space> {
         let owned = selector.clone();
         let found = self.store.read(move |db| selected(db, &owned)).await?;
+        self.selected_space(selector, found).await
+    }
+
+    /// The space `selector` names, a task's included, for a request that
+    /// only reads it.
+    pub async fn space_with_task(&self, selector: &SpaceSelector) -> Result<Space> {
+        let owned = selector.clone();
+        let found = self
+            .store
+            .read(move |db| selected_with_task(db, &owned))
+            .await?;
+        self.selected_space(selector, found).await
+    }
+
+    async fn selected_space(
+        &self,
+        selector: &SpaceSelector,
+        found: Option<SpaceId>,
+    ) -> Result<Space> {
         let space = match found {
             // A removal may delete it once it is selected.
             Some(id) => self.find_space(&id).await?,
@@ -168,8 +190,32 @@ fn removed(removal: &EventDetails) -> String {
 }
 
 /// The ID of the space `selector` names, while it exists. It never names
-/// space 0, which stands for the user.
+/// space 0, which stands for the user, and refuses a task's space, which
+/// only a request that reads it takes, through [`selected_with_task`].
 pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+    match found(db, selector)? {
+        Some(Found {
+            number,
+            task: Some(task),
+            ..
+        }) => Err(task.refusal(number)),
+        found => Ok(found.map(|found| found.id)),
+    }
+}
+
+/// The ID of the space `selector` names, a task's included.
+pub fn selected_with_task(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
+    Ok(found(db, selector)?.map(|found| found.id))
+}
+
+/// A space a selector names, with its task.
+pub(crate) struct Found {
+    pub id: SpaceId,
+    pub number: SpaceNumber,
+    pub task: Option<SpaceTask>,
+}
+
+pub(crate) fn found(db: &Connection, selector: &SpaceSelector) -> Result<Option<Found>> {
     let (id, number) = match selector {
         SpaceSelector::Number(number) => (None, Some(*number)),
         SpaceSelector::Id(id) => (Some(id), None),
@@ -177,9 +223,15 @@ pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<Spac
     };
     Ok(db
         .query_row(
-            "SELECT id FROM spaces WHERE (id=?1 OR number=?2) AND id<>?3 LIMIT 1",
+            "SELECT id,number,task FROM spaces WHERE (id=?1 OR number=?2) AND id<>?3 LIMIT 1",
             params![id, number, SpaceId::ROOT],
-            |row| row.get(0),
+            |row| {
+                Ok(Found {
+                    id: row.get(0)?,
+                    number: row.get(1)?,
+                    task: row.get(2)?,
+                })
+            },
         )
         .optional()?)
 }

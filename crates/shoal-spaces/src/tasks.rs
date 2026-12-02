@@ -84,14 +84,8 @@ impl Spaces {
         let selector = selector.clone();
         self.store
             .read(move |db| {
-                let Some(id) = crate::spaces::selection::selected(db, &selector)? else {
-                    return Ok(None);
-                };
-                let (number, task): (SpaceNumber, Option<SpaceTask>) =
-                    db.query_row("SELECT number,task FROM spaces WHERE id=?1", [&id], |row| {
-                        Ok((row.get(0)?, row.get(1)?))
-                    })?;
-                Ok(task.map(|task| (number, task)))
+                let found = crate::spaces::selection::found(db, &selector)?;
+                Ok(found.and_then(|found| Some((found.number, found.task?))))
             })
             .await
     }

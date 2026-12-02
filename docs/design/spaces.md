@@ -68,8 +68,9 @@ A task space owns nothing the task works in. A seed build's space never owns
 the seed worktree or its snapshot, so removing it leaves both.
 
 Only `shoal status` and `shoal log` act on a task space, and `shoal queue` on
-its entry. The daemon refuses it for every other request, naming its task,
-before the request's handler runs. No space takes it as its parent. `shoal
+its entry. Every other request refuses it, naming its task, wherever it names
+the space: the selector resolver refuses a task's space, and only those two
+reads resolve through the one that takes it. No space takes it as its parent. `shoal
 list` leaves it out of the tree of spaces, and pickers never offer it. It sits
 below space 0, so only the user's own scope reaches it.
 
