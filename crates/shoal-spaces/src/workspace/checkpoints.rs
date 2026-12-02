@@ -546,14 +546,7 @@ fn branch_label(branch: Option<&BranchName>) -> String {
 
 /// Runs in the caller's transaction.
 pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> Result<CheckpointNumber> {
-    // The sequence outlives expired checkpoints, so a number never names a
-    // second one.
-    let number: CheckpointNumber = tx.query_row(
-        "INSERT INTO checkpoint_numbers(workspace_id,last) VALUES (?1,1)
-            ON CONFLICT(workspace_id) DO UPDATE SET last=last+1 RETURNING last",
-        [&checkpoint.workspace_id],
-        |row| row.get(0),
-    )?;
+    let number = numbers::take(tx, &checkpoint.workspace_id)?;
     let record = Checkpoint {
         number,
         ..checkpoint.clone()
@@ -576,16 +569,7 @@ fn extend(db: &Write<'_>, checkpoint: &Checkpoint) -> Result<bool> {
 }
 
 pub fn reassign(db: &Write<'_>, from: &SpaceId, to: &SpaceId) -> Result<()> {
-    db.execute(
-        "INSERT INTO checkpoint_numbers(workspace_id,last)
-            SELECT ?2, last FROM checkpoint_numbers WHERE workspace_id=?1
-            ON CONFLICT(workspace_id) DO UPDATE SET last=max(last, excluded.last)",
-        params![from, to],
-    )?;
-    db.execute(
-        "DELETE FROM checkpoint_numbers WHERE workspace_id=?1",
-        [from],
-    )?;
+    numbers::reassign(db, from, to)?;
     for checkpoint in workspace_checkpoints(db, from)? {
         db.execute(
             "UPDATE checkpoints SET workspace_id=?3 WHERE workspace_id=?1 AND number=?2",
@@ -721,6 +705,7 @@ pub fn workspace_checkpoints(db: &Connection, workspace_id: &SpaceId) -> Result<
         .collect::<rusqlite::Result<_>>()?)
 }
 
+mod numbers;
 pub(crate) mod rows;
 
 pub struct RestoredFiles {

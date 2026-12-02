@@ -2,11 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-spaces -E 'test(a_new_database_takes)'
 
-CREATE TABLE checkpoint_numbers (
-    workspace_id TEXT PRIMARY KEY,
-    last INTEGER NOT NULL
-);
-
 CREATE TABLE merges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
@@ -139,4 +134,11 @@ CREATE TABLE "kept_branches" (
     PRIMARY KEY(repository_id, branch)
 );
 
+CREATE TABLE "checkpoint_numbers" (
+    workspace_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE INDEX merges_by_branch ON merges(repository_id, branch);
+
+CREATE INDEX checkpoints_expiry ON checkpoints(repository_id, expires_at);
