@@ -103,7 +103,7 @@ pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
 /// exists, a cancel lets the conversion go on, and the workspace waits for
 /// its setup, or for the repair of a setup a cancel cut off.
 fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) -> Decision {
-    use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Undoing};
+    use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Repairing, Undoing};
     let moved = |state| Step::ToWorkspace(state);
     match (state, event) {
         (Creating, Event::PreparationStarted(operation)) => Decision {
@@ -139,15 +139,14 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
         (Creating, Event::WorktreeFailed) | (Undoing, Event::Proceed) => {
             Decision::to(moved(Undoing), Some(Effect::GiveChatBack))
         }
-        // The workspace stays, failed, and the conversion waits for its
-        // repair, as for any workspace whose setup failed. A retried
-        // creation or setup is then never undone.
-        // A retry, as after a restart, takes over from the undo, which then
-        // never removes what the retry makes.
+        // When the chat cannot be given back, or a retry takes the workspace
+        // over, the workspace stays and the conversion waits for its
+        // repair. It never turns back from then on, so nothing removes
+        // what a retry made.
         (Undoing, Event::UndoFailed | Event::PreparationRetried) => {
-            Decision::to(moved(Creating), None)
+            Decision::to(moved(Repairing), None)
         }
-        (Creating | Preparing | Prepared | HandingOver, Event::Proceed) => {
+        (Creating | Preparing | Prepared | HandingOver | Repairing, Event::Proceed) => {
             Decision::to(moved(HandingOver), Some(Effect::HandOver))
         }
         _ => Decision::stay(),

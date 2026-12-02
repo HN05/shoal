@@ -19,6 +19,10 @@ shoal_states::states! {
         /// The workspace is taken down and the chat given back, since its
         /// worktree was not made.
         Undoing => "undoing",
+        /// The chat was not given back, or a retried creation or setup took
+        /// the workspace over, and the agent moves once the workspace is
+        /// repaired. The conversion no longer turns back.
+        Repairing => "repairing",
     }
 }
 
@@ -42,7 +46,8 @@ shoal_store::lifecycle! {
         Creating => Preparing, Prepared, HandingOver, Undoing;
         Preparing => Prepared, HandingOver;
         Prepared => HandingOver;
-        Undoing => Creating;
+        Undoing => Repairing;
+        Repairing => HandingOver;
     }
 }
 

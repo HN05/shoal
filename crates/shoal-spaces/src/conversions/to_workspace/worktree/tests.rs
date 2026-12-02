@@ -448,8 +448,8 @@ async fn a_workspace_whose_containers_stay_waits_for_its_repair() {
         .unwrap();
 
     use crate::conversions::steps::{Step, ToWorkspaceState};
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(step(&manager, &id).await, creating);
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(step(&manager, &id).await, repairing);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert!(
         workspace.path.exists(),
@@ -510,8 +510,8 @@ async fn a_retried_setup_takes_over_from_an_undo_a_restart_left() {
 
     use shoal_store::transitions::Transition;
     assert_eq!(moves, [Transition::Moved, Transition::Moved]);
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(step(&manager, &id).await, creating);
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(step(&manager, &id).await, repairing);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert!(
         workspace.path.exists(),
@@ -548,8 +548,8 @@ async fn an_undo_a_retried_setup_took_over_from_meanwhile_removes_nothing() {
 
     use shoal_store::transitions::Transition;
     assert_eq!(moves, [Transition::Moved, Transition::Moved]);
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(step(&manager, &id).await, creating);
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(step(&manager, &id).await, repairing);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert!(
         workspace.path.exists(),
@@ -577,8 +577,8 @@ async fn a_chat_not_given_back_leaves_its_workspace_out_of_removal() {
         .unwrap();
 
     use crate::conversions::steps::{Step, ToWorkspaceState};
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(step(&manager, &id).await, creating);
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(step(&manager, &id).await, repairing);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert_eq!(workspace.state, WorkspaceState::Failed);
 }
@@ -608,8 +608,45 @@ async fn a_failed_creation_s_undo_a_retry_took_over_from_removes_nothing() {
 
     use shoal_store::transitions::Transition;
     assert_eq!(moves, [Transition::Moved, Transition::Moved]);
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(step(&manager, &id).await, creating);
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(step(&manager, &id).await, repairing);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
+}
+
+#[tokio::test]
+async fn a_retried_creation_that_fails_once_a_retry_took_over_removes_nothing() {
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = failed_conversion(&manager).await;
+    let space = id.clone();
+    // A retried creation takes the workspace over, then fails as the
+    // original did.
+    (manager.store)
+        .write(move |tx| {
+            use crate::workspace::lifecycle::move_to;
+            let (failed, preparing) = ([WorkspaceState::Failed], [WorkspaceState::Preparing]);
+            let retried = move_to(tx, &space, &failed, WorkspaceState::Preparing, None)?;
+            let ended = move_to(tx, &space, &preparing, WorkspaceState::Failed, None)?;
+            anyhow::ensure!(retried == ended, "{retried:?} {ended:?}");
+            let failed = crate::conversions::decide::Event::WorktreeFailed;
+            crate::conversions::pending::change(tx, &space, &failed).map(drop)
+        })
+        .await
+        .unwrap();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(step(&manager, &id).await, repairing);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert!(
         workspace.path.exists(),

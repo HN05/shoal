@@ -992,8 +992,8 @@ async fn a_chat_is_not_given_back_while_another_execution_of_its_workspace_runs(
         .unwrap();
 
     // The chat stays a workspace, which waits for its repair.
-    let creating = Some(Step::ToWorkspace(ToWorkspaceState::Creating));
-    assert_eq!(conversion_step(&manager, &workspace.id).await, creating);
+    let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
+    assert_eq!(conversion_step(&manager, &workspace.id).await, repairing);
     assert!(
         workspace.path.exists(),
         "{} removed",

@@ -2,7 +2,7 @@ use super::*;
 use crate::conversions::pending::tests::{to_agent, to_chat, to_workspace};
 
 use HandoffState::{HandingOff, Waiting};
-use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Undoing};
+use ToWorkspaceState::{Creating, HandingOver, Prepared, Preparing, Repairing, Undoing};
 
 fn workspace(preparation: Option<&str>) -> Pending {
     Pending::Workspace(ToWorkspace {
@@ -165,7 +165,7 @@ fn a_chat_that_could_not_be_given_back_waits_for_its_workspace_s_repair() {
         &workspace(None),
         &Event::UndoFailed,
     );
-    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Creating)));
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Repairing)));
     assert_eq!(decision.effect, None);
 }
 
@@ -176,7 +176,7 @@ fn a_retried_preparation_takes_over_from_an_undo() {
         &workspace(None),
         &Event::PreparationRetried,
     );
-    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Creating)));
+    assert_eq!(decision.next, Next::Move(Step::ToWorkspace(Repairing)));
     assert_eq!(decision.effect, None);
 }
 
@@ -193,4 +193,19 @@ fn an_undo_a_retry_took_over_from_holds_nothing() {
     let creating = Some(Step::ToWorkspace(Creating));
     assert_eq!(give_back(creating, Vec::new()), GiveBack::TakenOver);
     assert_eq!(give_back(None, Vec::new()), GiveBack::TakenOver);
+}
+
+#[test]
+fn a_conversion_waiting_for_its_repair_never_turns_back() {
+    for event in [Event::WorktreeFailed, Event::Cancel] {
+        let decision = decide(&Step::ToWorkspace(Repairing), &workspace(None), &event);
+        assert_eq!(decision.next, Next::Stay, "{event:?}");
+        assert_eq!(decision.effect, None, "{event:?}");
+    }
+    let due = decide(
+        &Step::ToWorkspace(Repairing),
+        &workspace(None),
+        &Event::Proceed,
+    );
+    assert_eq!(due.next, Next::Move(Step::ToWorkspace(HandingOver)));
 }

@@ -827,8 +827,8 @@ worktree that cannot be made is taken down as a removal does, and the chat
 gets its record back, since nothing ran there. That is tried once: when it
 fails, the workspace stays, failed, and the conversion waits for its repair,
 as any conversion waits for a setup that failed. A retried creation or setup
-takes over from a recorded undo, which then never removes what the retry
-makes. Once the worktree exists, a
+takes over from a recorded undo. From then on the conversion no longer turns
+back, so nothing removes what a retry made, even when it fails again. Once the worktree exists, a
 cancel of the preparation lets the conversion go on, and the workspace waits
 for its setup, or for the repair of a setup the cancel cut off. A conversion
 that waits for a turn to end changes nothing until its hand-off, so a cancel
