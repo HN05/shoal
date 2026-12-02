@@ -5,7 +5,7 @@ use shoal_protocol::approvals::GateVerdict;
 async fn sessions_replace_each_other_and_denials_leave_failures_out() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("state.sqlite3");
-    let store = shoal_store::test_support::unsynced_store(path)
+    let store = shoal_store::test_support::unsynced_store_with(path, crate::stand_in::TESTED)
         .await
         .unwrap();
     store

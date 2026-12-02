@@ -1,6 +1,6 @@
 use super::*;
 use rusqlite::Connection;
-use shoal_store::test_support::{migrated, write};
+use shoal_store::test_support::{migrated_with, write};
 
 /// The alerts left.
 fn left(db: &Connection) -> Result<Vec<i64>> {
@@ -11,7 +11,7 @@ fn left(db: &Connection) -> Result<Vec<i64>> {
 
 #[test]
 fn only_an_unread_alert_at_its_sequence_is_retracted() -> Result<()> {
-    let mut db = migrated()?;
+    let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;
     tx.execute_batch(
         "INSERT INTO alerts(id,seq,created_at,kind,sender,recipient_id,message,read)
@@ -30,7 +30,7 @@ fn only_an_unread_alert_at_its_sequence_is_retracted() -> Result<()> {
 
 #[test]
 fn alerts_about_a_subject_are_retracted_only_for_their_recipient() -> Result<()> {
-    let mut db = migrated()?;
+    let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;
     tx.execute_batch(
         "INSERT INTO alerts(id,seq,created_at,kind,sender,recipient_id,subject,message,read)

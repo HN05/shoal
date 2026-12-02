@@ -11,7 +11,7 @@ async fn store() -> (tempfile::TempDir, Store) {
     let path = temp.path().join("state.db");
     (
         temp,
-        shoal_store::test_support::unsynced_store(path)
+        shoal_store::test_support::unsynced_store_with(path, crate::migrations::TESTED)
             .await
             .unwrap(),
     )
@@ -77,7 +77,7 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
 
 #[test]
 fn link_events_include_item_kind_and_url() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     seeds::ready_workspace(db, "repo", "w", "worker")?;
     super::record_link(
@@ -104,7 +104,7 @@ fn link_events_include_item_kind_and_url() -> Result<()> {
 
 #[test]
 fn item_activity_events_include_item_and_update_details() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     seeds::ready_workspace(db, "repo", "w", "worker")?;
     let update = crate::forge::updates::Update {
@@ -139,7 +139,7 @@ fn item_activity_events_include_item_and_update_details() -> Result<()> {
 fn run_link_activity_and_approval_events_read_back() -> Result<()> {
     use super::EventDetails;
     use crate::forge::items::link::LinkKind;
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     seeds::ready_workspace(db, "repo", "w", "worker")?;
     let url = "https://forge.example/team/repo/actions/runs/2765";
@@ -191,7 +191,7 @@ fn run_link_activity_and_approval_events_read_back() -> Result<()> {
 #[test]
 fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
     use super::{EventDetails, EventKind};
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let checkout = std::path::Path::new("/repo");
     seeds::repository(db, &test_support::repository("repo", checkout))?;
@@ -255,7 +255,7 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
 #[test]
 fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
     use serde_json::json;
-    let mut db = shoal_store::test_support::migrated()?;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     seeds::ready_workspace(db, "repo", "w", "worker")?;
     let id = SpaceId::from("w");

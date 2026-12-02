@@ -10,6 +10,9 @@ mod repositories;
 
 use repositories::StandIn;
 
+/// The schemas beside core that the stores of the subsystem's tests keep.
+pub(crate) const TESTED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
+
 /// The service over a stand-in daemon.
 pub(crate) struct Fixture {
     _root: tempfile::TempDir,
@@ -22,7 +25,7 @@ impl Fixture {
     pub(crate) async fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("state.db");
-        let store = shoal_store::test_support::unsynced_store(path)
+        let store = shoal_store::test_support::unsynced_store_with(path, TESTED)
             .await
             .unwrap();
         let config = Arc::new(ConfigState::new(Config::default()));

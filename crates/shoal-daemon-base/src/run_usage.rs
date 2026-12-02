@@ -40,12 +40,14 @@ shoal_store::stored_record! {
     /// A run's key as the runs table keeps it, within the kind its row
     /// names.
     KeyRecord(StoredKey) in run_usage.key;
+    schema = crate::SCHEMA;
     samples = tests::keys();
 }
 
 shoal_store::stored_record! {
     /// The family of a `shoal run` command's key, the words its runs share.
     FamilyRecord(Vec<String>) in run_usage.family;
+    schema = crate::SCHEMA;
     samples = tests::families();
 }
 

@@ -14,9 +14,12 @@ use shoal_forge::hosts::HostType;
 
 async fn access() -> (tempfile::TempDir, Arc<ForgeAccess>) {
     let temp = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        temp.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let config = Arc::new(ConfigState::new(Config::default()));
     let access = ForgeAccess::new(store, Arc::default(), config);
     (temp, Arc::new(access))

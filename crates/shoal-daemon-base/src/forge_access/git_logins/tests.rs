@@ -13,9 +13,12 @@ use crate::{
 #[tokio::test]
 async fn only_scoped_callers_get_the_agent_token_of_a_host_with_one() {
     let temp = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        temp.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let config = Config::from_toml(
         "[machine.forges.\"git.example.com\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n\
          [machine.forges.\"code.example.com\"]\ntype = \"gitlab\"\nuser_token = \"user\"\n",

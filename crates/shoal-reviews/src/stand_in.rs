@@ -59,6 +59,9 @@ mod spaces;
 mod threads;
 mod worktrees;
 
+/// The schemas beside core that the stores of the subsystem's tests keep.
+pub(crate) const TESTED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
+
 /// The service over the stand-ins of the fixture's records, with one
 /// workspace.
 pub(crate) struct Fixture {
@@ -224,7 +227,7 @@ fn workspace(path: PathBuf) -> Workspace {
 /// A migrated store at `path` with the workspace `id` of the repository
 /// `repo` recorded, which reviews belong to.
 pub(crate) async fn store(path: PathBuf, id: &'static str) -> Store {
-    let store = shoal_store::test_support::unsynced_store(path)
+    let store = shoal_store::test_support::unsynced_store_with(path, TESTED)
         .await
         .unwrap();
     store

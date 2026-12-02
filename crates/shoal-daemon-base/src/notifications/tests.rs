@@ -19,7 +19,7 @@ impl Coordinators for Nobody {
 async fn notifications() -> (tempfile::TempDir, Notifications) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
-    let store = shoal_store::test_support::unsynced_store(path)
+    let store = shoal_store::test_support::unsynced_store_with(path, crate::migrations::TESTED)
         .await
         .unwrap();
     (temp, Notifications::new(store))

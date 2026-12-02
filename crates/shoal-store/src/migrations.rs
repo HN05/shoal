@@ -750,6 +750,18 @@ const HANDED_OVER: &[HandedOver] = &[
             "simulator_clean_requests",
         ],
     },
+    // Made by core's migrations up to 408.
+    HandedOver {
+        to: "daemon-base",
+        tables: &[
+            "claim_subjects",
+            "forge_hosts",
+            "hub_alert_numbering",
+            "hub_alert_numbering_spares",
+            "hub_unconfirmed_alerts",
+            "run_usage",
+        ],
+    },
 ];
 
 #[cfg(test)]

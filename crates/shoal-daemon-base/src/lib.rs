@@ -8,6 +8,8 @@ use shoal_forge_types as forge;
 use shoal_protocol::{model, protocol, state, time};
 use shoal_store as store;
 
+pub use migrations::SCHEMA;
+
 pub mod alerts;
 pub mod allocation;
 pub mod approval_requests;
@@ -29,6 +31,7 @@ pub mod item_numbers;
 pub mod jobs;
 pub mod log;
 pub mod merges;
+mod migrations;
 pub mod notifications;
 pub mod open_items;
 pub mod operations;

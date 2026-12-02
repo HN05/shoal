@@ -18,7 +18,7 @@ pub static SCHEMA: Schema = Schema {
 
 /// The schemas beside core that the stores of the hub's tests keep.
 #[cfg(test)]
-pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
+pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
 
 // Append schema changes in version order, each in
 // `migrations/<version>_<name>.sql`, from version 2.

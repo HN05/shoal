@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use shoal_store::test_support::unsynced_store;
+use shoal_store::test_support::unsynced_store_with;
 
 use super::{ClaimKind, ClaimMode, Claims, Wanted};
 use crate::signals::Signals;
 
 async fn claims() -> (tempfile::TempDir, Claims) {
     let dir = tempfile::tempdir().unwrap();
-    let store = unsynced_store(dir.path().join("state.sqlite"))
+    let store = unsynced_store_with(dir.path().join("state.sqlite"), crate::migrations::TESTED)
         .await
         .unwrap();
     (dir, Claims::new(store, Arc::new(Signals::default())))
@@ -89,7 +89,7 @@ async fn a_dropped_claim_is_released_before_what_follows_its_drop() {
 #[tokio::test]
 async fn startup_releases_the_claims_of_earlier_runs() {
     let dir = tempfile::tempdir().unwrap();
-    let store = unsynced_store(dir.path().join("state.sqlite"))
+    let store = unsynced_store_with(dir.path().join("state.sqlite"), crate::migrations::TESTED)
         .await
         .unwrap();
     let signals = Arc::new(Signals::default());

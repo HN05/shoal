@@ -26,7 +26,11 @@ fn request(db: &Connection, key: &str, number: ItemNumber) -> Result<()> {
 #[tokio::test]
 async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
     let temp = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db")).await?;
+    let store = shoal_store::test_support::unsynced_store_with(
+        temp.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await?;
     store
         .write(|db| {
             spaces(db)?;
@@ -68,7 +72,11 @@ async fn threads_and_requests_share_one_sequence_per_space() -> Result<()> {
 #[tokio::test]
 async fn a_number_of_the_other_kind_names_the_right_command() -> Result<()> {
     let temp = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db")).await?;
+    let store = shoal_store::test_support::unsynced_store_with(
+        temp.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await?;
     store
         .write(|db| {
             spaces(db)?;

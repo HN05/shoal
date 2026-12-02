@@ -160,9 +160,12 @@ async fn waiting_names_the_check_that_has_run_longest() {
 #[tokio::test]
 async fn the_daemon_alerts_once_while_a_directory_stays_stalled() {
     let temp = tempfile::tempdir().unwrap();
-    let store = shoal_store::test_support::unsynced_store(temp.path().join("state.db"))
-        .await
-        .unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        temp.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
     let (access, notifications) = (FileAccess::default(), Notifications::new(store));
     let path = temp.path().join("workspace");
     tokio::time::pause();

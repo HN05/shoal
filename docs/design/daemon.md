@@ -429,10 +429,14 @@ writes only its own schema's tables, and reads core as core's migrations
 left it. Tests in `shoal-daemon` over every schema refuse a reference or a
 write across schemas.
 
+`shoal-daemon-base` declares a schema too. Every subsystem runs its code,
+so every subsystem's tests open that schema, and a subsystem's code may
+read its tables.
+
 The daemon passes the store every schema. A subsystem's tests open a store
-with core, their own and that of each other service they run, such as
-coordination's for `shoal-spaces`. They run the checks of `shoal-store`'s
-`test-support` on their schema with `schema_tests!`.
+with core, their own, daemon-base's and that of each other service they
+run, such as coordination's for `shoal-spaces`. They run the checks of
+`shoal-store`'s `test-support` on their schema with `schema_tests!`.
 
 ### Stored JSON
 

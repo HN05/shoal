@@ -1,6 +1,6 @@
 use super::*;
 use rusqlite::Connection;
-use shoal_store::test_support::{migrated, write};
+use shoal_store::test_support::{migrated_with, write};
 
 /// Unread alerts that wake no agent: 1 and 2 to the space `a`, 3 to `b`,
 /// and to the user 4 and 5 from `a`, then 6 from `b`, 4 and 6 carrying a
@@ -27,7 +27,7 @@ fn marked(db: &Connection, column: &str) -> Result<Vec<i64>> {
 
 #[test]
 fn an_alert_is_marked_read_only_for_its_recipient_at_its_sequence() -> Result<()> {
-    let mut db = migrated()?;
+    let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;
     alerts(&tx)?;
     let a = SpaceId::from("a");
@@ -40,7 +40,7 @@ fn an_alert_is_marked_read_only_for_its_recipient_at_its_sequence() -> Result<()
 
 #[test]
 fn waking_and_in_chat_marks_set_only_the_alerts_named() -> Result<()> {
-    let mut db = migrated()?;
+    let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;
     alerts(&tx)?;
     mark_waking(&tx, 2)?;
@@ -52,7 +52,7 @@ fn waking_and_in_chat_marks_set_only_the_alerts_named() -> Result<()> {
 
 #[test]
 fn reading_in_chat_marks_read_only_the_sender_s_final_messages() -> Result<()> {
-    let mut db = migrated()?;
+    let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write(&mut db)?;
     alerts(&tx)?;
     mark_read_in_chat(&tx, &"a".into())?;

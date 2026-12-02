@@ -660,10 +660,12 @@ async fn an_answer_waiting_for_admission_is_asked_for_again_after_a_restart() {
         .unwrap();
     // The answer waits for the queue when the daemon stops: a restart's
     // scheduler, over the same store, asks for it again.
-    let reopened =
-        shoal_store::test_support::unsynced_store(fixture.root.path().join("state.sqlite3"))
-            .await
-            .unwrap();
+    let reopened = shoal_store::test_support::unsynced_store_with(
+        fixture.root.path().join("state.sqlite3"),
+        crate::stand_in::TESTED,
+    )
+    .await
+    .unwrap();
     let records = fixture.records.clone();
     let pending = reopened
         .write(move |tx| crate::answer::answered::pending(tx, &*records))
@@ -724,10 +726,12 @@ async fn an_answer_that_cannot_be_posted_is_not_asked_for_again_after_a_restart(
     );
     // The post still waits, but the reviewer ran for it, which the store
     // keeps across a restart.
-    let reopened =
-        shoal_store::test_support::unsynced_store(fixture.root.path().join("state.sqlite3"))
-            .await
-            .unwrap();
+    let reopened = shoal_store::test_support::unsynced_store_with(
+        fixture.root.path().join("state.sqlite3"),
+        crate::stand_in::TESTED,
+    )
+    .await
+    .unwrap();
     let records = fixture.records.clone();
     let (awaited, unanswered) = reopened
         .write(move |tx| {

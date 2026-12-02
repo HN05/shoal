@@ -12,7 +12,7 @@ async fn store() -> (tempfile::TempDir, Store) {
     let path = temp.path().join("state.db");
     (
         temp,
-        shoal_store::test_support::unsynced_store(path)
+        shoal_store::test_support::unsynced_store_with(path, crate::migrations::TESTED)
             .await
             .unwrap(),
     )

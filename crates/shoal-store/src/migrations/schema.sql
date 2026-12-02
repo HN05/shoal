@@ -12,12 +12,6 @@ CREATE TABLE ports (
             env_var TEXT NOT NULL, reason TEXT, PRIMARY KEY(workspace_id, name), UNIQUE(workspace_id, env_var)
         );
 
-CREATE TABLE forge_hosts (
-    host TEXT PRIMARY KEY,
-    kind TEXT NOT NULL,
-    scheme TEXT NOT NULL
-);
-
 CREATE TABLE journal_pruned (id INTEGER NOT NULL);
 
 CREATE TABLE removed_space_files (
@@ -49,14 +43,6 @@ CREATE TABLE review_reopens (
     PRIMARY KEY(review_id, thread_id)
 );
 
-CREATE TABLE hub_alert_numbering (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    taken INTEGER NOT NULL,
-    seen INTEGER NOT NULL
-);
-
-CREATE TABLE hub_unconfirmed_alerts (number INTEGER PRIMARY KEY);
-
 CREATE TABLE schema_versions (
     name TEXT PRIMARY KEY,
     version INTEGER NOT NULL
@@ -73,8 +59,6 @@ CREATE TABLE alert_attachments (
     path TEXT NOT NULL,
     PRIMARY KEY(alert_id, position)
 );
-
-CREATE TABLE hub_alert_numbering_spares (number INTEGER PRIMARY KEY);
 
 CREATE TABLE "agent_handoffs" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,17 +112,6 @@ CREATE TABLE "repository_removals" (
 CREATE TABLE "resource_pools" (
             scope TEXT NOT NULL, name TEXT NOT NULL, definition TEXT NOT NULL CHECK (json_valid(definition)), PRIMARY KEY(scope,name)
         );
-
-CREATE TABLE "run_usage" (
-    repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK(kind IN ('ci_job','command','seed_build')),
-    key TEXT NOT NULL CHECK (json_valid(key)),
-    ended_at INTEGER NOT NULL,
-    peak_memory INTEGER NOT NULL,
-    duration INTEGER,
-    whole INTEGER NOT NULL CHECK(whole IN (0,1)),
-    oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1))
-, family TEXT CHECK (json_valid(family)));
 
 CREATE TABLE "simulators"(
     id TEXT PRIMARY KEY, state TEXT NOT NULL, workspace_id TEXT, last_workspace_id TEXT,
@@ -266,12 +239,6 @@ CREATE TABLE claims (
     kind TEXT NOT NULL,
     mode TEXT NOT NULL CHECK(mode IN ('shared', 'exclusive')),
     daemon_run TEXT NOT NULL
-);
-
-CREATE TABLE claim_subjects (
-    claim INTEGER NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
-    subject TEXT NOT NULL,
-    PRIMARY KEY (claim, subject)
 );
 
 CREATE TABLE review_answered_posts (
@@ -540,10 +507,6 @@ CREATE INDEX alert_attachments_path ON alert_attachments(path);
 
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
-CREATE INDEX run_usage_runs ON run_usage(repository_id, kind, key, ended_at);
-
-CREATE INDEX run_usage_families ON run_usage(repository_id, family, ended_at);
-
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
 
 CREATE INDEX space_events_space ON space_events(space_id, bulk, id);
@@ -566,8 +529,6 @@ CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
 
 CREATE INDEX gate_verdicts_action ON gate_verdicts(space_id, action);
-
-CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
 
 CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 

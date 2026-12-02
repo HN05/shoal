@@ -32,6 +32,9 @@ mod simulators;
 mod spaces;
 mod stops;
 
+/// The schemas beside core that the stores of the subsystem's tests keep.
+pub(crate) const TESTED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
+
 /// The service over the stand-ins of the fixture's records.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
@@ -46,7 +49,7 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let paths = Paths::for_test(std::fs::canonicalize(root.path()).unwrap());
         std::fs::create_dir_all(&paths.state).unwrap();
-        let store = shoal_store::test_support::unsynced_store(paths.database())
+        let store = shoal_store::test_support::unsynced_store_with(paths.database(), TESTED)
             .await
             .unwrap();
         let recorded = Recorded(Arc::new(State {

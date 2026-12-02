@@ -7,7 +7,7 @@ const GIB: u64 = 1 << 30;
 
 /// A store with one repository, `repo`.
 fn database() -> Connection {
-    let db = shoal_store::test_support::migrated().unwrap();
+    let db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let repository = test_support::repository("repo", Path::new("/repo"));
     seeds::repository(&db, &repository).unwrap();
     db
