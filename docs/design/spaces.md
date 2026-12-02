@@ -69,9 +69,9 @@ the seed worktree or its snapshot, so removing it leaves both.
 
 Only `shoal status` and `shoal log` act on a task space, and `shoal queue` on
 its entry. The daemon refuses it for every other request, naming its task,
-before the request's handler runs. `shoal list` leaves it out of the tree of
-spaces, and pickers never offer it. It sits below space 0, so only the user's
-own scope reaches it.
+before the request's handler runs. No space takes it as its parent. `shoal
+list` leaves it out of the tree of spaces, and pickers never offer it. It sits
+below space 0, so only the user's own scope reaches it.
 
 A task space stays on its machine and never enters the hub's pool. The hub
 numbers it as any space and lists it with its task.

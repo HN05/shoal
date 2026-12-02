@@ -3,13 +3,16 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
 
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{model::SpaceRef, state::WorkspaceState};
+use crate::{
+    model::{SpaceRef, SpaceTask},
+    state::WorkspaceState,
+};
 pub use reads::{
     agent_runs, below_elsewhere, children, delegated, delegated_elsewhere, has_own, parent,
     parent_id, parent_ids, receiving_paths, removal_depth, subtree_query, with_agents,
@@ -157,32 +160,62 @@ pub fn ready_parent(
     Ok(name)
 }
 
-/// A chat without a repository takes children in any repository.
+/// A chat without a repository takes children in any repository, and a
+/// task's space takes none.
 pub fn parent_in_repository(
     db: &Connection,
     repository_id: Option<&RepositoryId>,
     parent: &SpaceId,
 ) -> Result<(String, Option<WorkspaceState>)> {
-    let recorded: Option<(Option<RepositoryId>, String, Option<WorkspaceState>)> = db
+    let Some(recorded) = db
         .query_row(
-            "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.state FROM spaces
-                LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
+            "SELECT spaces.repository_id,spaces.record AS space_record,workspaces.state,
+                    spaces.number,spaces.task
+                FROM spaces LEFT JOIN workspaces USING(id) WHERE spaces.id=?1",
             [parent],
-            |row| {
-                let name = shoal_store::space_records::name(row, "space_record")?;
-                Ok((row.get(0)?, name.to_string(), row.get(2)?))
-            },
+            ParentRow::read,
         )
-        .optional()?;
-    let Some((repository, name, state)) = recorded else {
+        .optional()?
+    else {
         bail!("parent space {parent} no longer exists");
     };
+    let ParentRow {
+        repository,
+        name,
+        state,
+        number,
+        task,
+    } = recorded;
+    if let Some(task) = task {
+        return Err(crate::tasks::refusal(number, task));
+    }
     ensure!(
         repository.is_none() || repository.as_ref() == repository_id,
         "{name} is in another repository, and only a chat without a repository takes \
          children in other repositories"
     );
     Ok((name, state))
+}
+
+/// What [`parent_in_repository`] reads of a parent.
+struct ParentRow {
+    repository: Option<RepositoryId>,
+    name: String,
+    state: Option<WorkspaceState>,
+    number: SpaceNumber,
+    task: Option<SpaceTask>,
+}
+
+impl ParentRow {
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            repository: row.get(0)?,
+            name: shoal_store::space_records::name(row, "space_record")?.to_string(),
+            state: row.get(2)?,
+            number: row.get(3)?,
+            task: row.get(4)?,
+        })
+    }
 }
 
 /// Makes the space top-level, below space 0, when `parent` is `None`.
