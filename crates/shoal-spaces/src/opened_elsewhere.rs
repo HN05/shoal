@@ -8,9 +8,17 @@ use shoal_protocol::{
     threads::CloseCause,
 };
 
-use crate::{Spaces, daemon::Daemon, events, model::Space, threads};
+use crate::{
+    Spaces,
+    daemon::{Daemon, Records},
+    events,
+    follow_ups::{FollowUp, FollowUps},
+    model::Space,
+    threads,
+};
 use anyhow::Result;
 use shoal_protocol::events::EventKind;
+use shoal_store::Write;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Followed {
@@ -34,7 +42,12 @@ impl Spaces {
     /// The hub holds the request for a machine that is offline, and this
     /// machine's outbox while the hub cannot be reached. A machine's refusal
     /// is only logged, since what happened here stands.
-    pub async fn tell_other_machines(&self, daemon: &dyn Daemon, id: &SpaceId, followed: Followed) {
+    pub(crate) async fn tell_other_machines(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        followed: Followed,
+    ) {
         let machines = daemon.machines().other_machines().await;
         let told = (machines.iter()).map(|machine| tell(daemon, machine, id, followed));
         join_all(told).await;
@@ -46,7 +59,10 @@ impl Spaces {
             return;
         }
         let closed = Followed::Closed(CloseCause::Removal);
-        self.tell_other_machines(daemon, &space.id, closed).await;
+        let told = FollowUps::call(FollowUp::TellOtherMachines(space.id.clone(), closed));
+        if let Err(error) = self.follow_up(daemon, told).await {
+            crate::log!("machines not told of {}'s removal: {error:#}", space.id);
+        }
     }
 
     /// Whether the space is disposable and no agent ever started in it, as a
@@ -74,18 +90,25 @@ impl Spaces {
         cause: CloseCause,
     ) -> Result<()> {
         let (id, records) = (opener.clone(), self.records.clone());
-        let (_, follow_ups) = (self.store)
-            .write(move |tx| {
-                if cause == CloseCause::Removal {
-                    records.reviews().drop_pending_reviews(tx, &id)?;
-                }
-                threads::close(tx, records.coordination(), &id, cause)
-            })
+        let follow_ups = (self.store)
+            .write(move |tx| close_opened(tx, &*records, &id, cause))
             .await?;
-        let coordination = daemon.coordination();
-        (coordination.follow_up(daemon.coordination_daemon(), follow_ups)).await;
-        Ok(())
+        self.follow_up(daemon, follow_ups).await
     }
+}
+
+/// Closing the threads tells their other openers.
+fn close_opened(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    cause: CloseCause,
+) -> Result<FollowUps> {
+    if cause == CloseCause::Removal {
+        records.reviews().drop_pending_reviews(tx, opener)?;
+    }
+    let (_, closing) = threads::close(tx, records.coordination(), opener, cause)?;
+    Ok(FollowUps::call(FollowUp::Coordination(closing)))
 }
 
 async fn tell(daemon: &dyn Daemon, machine: &Member, id: &SpaceId, followed: Followed) {

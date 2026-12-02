@@ -110,3 +110,35 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
         .mark_chat_post(&*manager, &agent, &selector, number);
     assert!(marked.await.is_err());
 }
+
+#[tokio::test]
+async fn a_prompt_that_drops_an_alert_mark_tells_the_agent_it_went_unsent() {
+    use crate::follow_ups::FollowUps;
+    use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+    use shoal_store::test_support::seeds;
+    let manager = Fixture::new().await;
+    let id = SpaceId::from("c");
+    let alert = marked_alerts().remove(0);
+    let shown = shoal_protocol::chat_marks::ChatMark::Alert {
+        to: alert.recipients.clone(),
+    };
+    let space = id.clone();
+
+    let (answered, unmarked) = (manager.store)
+        .write(move |tx| {
+            seeds::bare_space(tx, &space)?;
+            let running = crate::state::ExecutionState::Running;
+            seeds::bare_execution(tx, "turn", &space, running)?;
+            let turn = ExecutionId::from("turn");
+            super::put(tx, &turn, &super::Mark::Alert(alert))?;
+            let answered = super::answered(tx, &space, &turn)?;
+            Ok((answered, super::answered(tx, &space, &turn)?))
+        })
+        .await
+        .unwrap();
+
+    let why = "the user's prompt answered your turn";
+    let told = FollowUps::call(super::unsent(&id, &shown, why));
+    assert_eq!(answered, told);
+    assert_eq!(unmarked, FollowUps::default());
+}

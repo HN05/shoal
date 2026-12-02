@@ -38,6 +38,8 @@ pub enum FollowUp {
     ForgetLastSessions(SpaceId),
     CancelStoppedRestores(SpaceId),
     Notify(Notice),
+    /// Tell the space's agent on its next turn.
+    TellAgent(SpaceId, AlertKind, String),
 }
 
 /// An alert about a space to its coordinator, or else the user.
@@ -136,6 +138,14 @@ impl Spaces {
             FollowUp::CancelStoppedRestores(id) => {
                 if let Err(error) = daemon.queue().cancel_stopped_restores(&id).await {
                     crate::log!("agent queue: {error:#}");
+                }
+            }
+            FollowUp::TellAgent(id, kind, message) => {
+                let told = daemon
+                    .messages()
+                    .queue_agent_message_next_turn(&id, kind, message);
+                if let Err(error) = told.await {
+                    crate::log!("{id}'s agent not told: {error:#}");
                 }
             }
             FollowUp::Notify(notice) => {

@@ -65,3 +65,24 @@ async fn a_disposable_chat_keeps_its_agents_start_through_its_conversion() {
     assert!(converted.worktree().is_some() && converted.disposable);
     assert!(!manager.spaces.wrote_nothing_elsewhere(&converted).await);
 }
+
+#[tokio::test]
+async fn closing_the_threads_a_space_opened_runs_what_coordination_returns() {
+    use crate::follow_ups::{FollowUp, FollowUps};
+    let manager = Fixture::new().await;
+    let opener = manager.chat("lead", "chat", None, None).await.id;
+    let records = manager.spaces.records.clone();
+
+    let closed = (manager.store)
+        .write(move |tx| {
+            let cause = shoal_protocol::threads::CloseCause::Removal;
+            super::close_opened(tx, &*records, &opener, cause)
+        })
+        .await
+        .unwrap();
+
+    // Closing threads wakes the waits for a post, whatever it closed.
+    let threads = shoal_daemon_base::signals::Wake::Threads;
+    let closing = shoal_coordination::follow_ups::FollowUps::wake(threads);
+    assert_eq!(closed, FollowUps::call(FollowUp::Coordination(closing)));
+}

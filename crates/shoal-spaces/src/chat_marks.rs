@@ -7,6 +7,7 @@ use crate::daemon::Daemon;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension as _, params};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     chat_marks::{ChatMark, ChatMarked},
     space_names::SpaceSelector,
@@ -15,7 +16,11 @@ use shoal_protocol::{
 use shoal_store::Write;
 use shoal_store::records::Json;
 
-use crate::{model::Space, scope::Caller};
+use crate::{
+    follow_ups::{FollowUp, FollowUps},
+    model::Space,
+    scope::Caller,
+};
 
 /// Stands in for the agent's text when its hook does not pass the turn's
 /// final message.
@@ -25,6 +30,7 @@ mod alerts;
 mod unsent;
 
 use alerts::MarkedAlert;
+use unsent::unsent;
 
 shoal_store::stored_record! {
     /// The alert a turn's mark sends, as the mark's row keeps it.
@@ -80,6 +86,19 @@ fn taken(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMa
     };
     let shown = shown(tx, &mark)?;
     Ok(Some((mark, shown)))
+}
+
+/// The user's prompt answers the turn `execution` of the space `id` runs:
+/// it drops the turn's mark, and tells the agent of an alert that goes
+/// unsent. A post the turn marked has its answer in the prompt.
+fn answered(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId) -> Result<FollowUps> {
+    Ok(match taken(tx, execution)? {
+        Some((Mark::Alert(_), shown)) => {
+            let why = "the user's prompt answered your turn";
+            FollowUps::call(unsent(id, &shown, why))
+        }
+        Some((Mark::Post(_), _)) | None => FollowUps::default(),
+    })
 }
 
 /// The thread the post goes to, or whom the alert reaches.
@@ -185,7 +204,8 @@ impl Spaces {
         };
         if let Err(error) = &sent {
             let why = format!("sending it failed: {error:#}");
-            self.tell_unsent(daemon, &space, &shown, &why).await;
+            let told = FollowUps::call(unsent(&space.id, &shown, &why));
+            self.follow_up(daemon, told).await?;
         }
         sent
     }
@@ -205,35 +225,26 @@ impl Spaces {
         let space = self.space(selector).await?;
         let (turn, id) = (execution.cloned(), space.id.clone());
         let records = self.records.clone();
-        let (dropped, follow_ups) = self
+        let follow_ups = self
             .store
             .write(move |tx| {
-                let dropped = match &turn {
-                    Some(turn) => taken(tx, turn)?,
-                    None => None,
+                let answered = match &turn {
+                    Some(turn) => answered(tx, &id, turn)?,
+                    None => FollowUps::default(),
                 };
                 // The user's prompt here reads the alerts this chat sent them.
                 // Alerts are one-way, so the prompt is no reply to them.
                 shoal_daemon_base::alerts::mark_read_in_chat(tx, &id)?;
-                let follow_ups = crate::threads::record_chat_replies(
+                let replies = crate::threads::record_chat_replies(
                     tx,
                     records.coordination(),
                     &id,
                     prompt.as_deref(),
                 )?;
-                Ok((dropped, follow_ups))
+                Ok(FollowUps::call(FollowUp::Coordination(replies)).and(answered))
             })
             .await?;
-        daemon
-            .coordination()
-            .follow_up(daemon.coordination_daemon(), follow_ups)
-            .await;
-        // The prompt answers a post the turn marked; an alert goes unsent.
-        if let Some((Mark::Alert(_), shown)) = dropped {
-            let why = "the user's prompt answered your turn";
-            self.tell_unsent(daemon, &space, &shown, why).await;
-        }
-        Ok(())
+        self.follow_up(daemon, follow_ups).await
     }
 }
 
