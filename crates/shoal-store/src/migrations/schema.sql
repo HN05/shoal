@@ -339,17 +339,6 @@ CREATE TABLE "space_items" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_review" (
-    space_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    kind TEXT CHECK(kind IN ('issue','pr')),
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    PRIMARY KEY(space_id,url),
-    CHECK((url='') = (kind IS NULL)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_agent_state" (
     space_id TEXT PRIMARY KEY,
     state TEXT NOT NULL CHECK(state IN ('working','waiting','idle')),
@@ -657,6 +646,17 @@ CREATE TABLE space_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE TABLE "space_review" (
+    space_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    kind TEXT CHECK(kind IN ('issue','pr')),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(space_id,url),
+    CHECK((url='') = (kind IS NULL)),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
+);
+
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
@@ -919,21 +919,6 @@ WHEN NEW.parent_id IS NOT OLD.parent_id BEGIN
         json_object('parent_id', NEW.parent_id));
 END;
 
-CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
-    SELECT journal_append('review_ready', NEW.space_id,
-        json_object('kind', NEW.kind, 'url', NEW.url));
-END;
-
-CREATE TRIGGER space_review_ready_again AFTER UPDATE ON space_review BEGIN
-    SELECT journal_append('review_ready', NEW.space_id,
-        json_object('kind', NEW.kind, 'url', NEW.url));
-END;
-
-CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
-    SELECT journal_append('review_cleared', OLD.space_id,
-        json_object('kind', OLD.kind, 'url', OLD.url));
-END;
-
 CREATE TRIGGER space_agent_state_turn_kept AFTER DELETE ON space_agent_state
 WHEN OLD.space_id IN (SELECT id FROM spaces) BEGIN
     INSERT INTO space_turns(space_id,turn) VALUES (OLD.space_id,OLD.turn)
@@ -1045,4 +1030,19 @@ CREATE TRIGGER file_removed AFTER DELETE ON space_files BEGIN
             'title', OLD.title, 'path', OLD.path, 'bytes', OLD.bytes,
             'created_at', OLD.created_at, 'attached_by', json(OLD.attached_by),
             'session', json(OLD.session)));
+END;
+
+CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN
+    SELECT journal_append('review_ready', NEW.space_id,
+        json_object('kind', NEW.kind, 'url', NEW.url));
+END;
+
+CREATE TRIGGER space_review_ready_again AFTER UPDATE ON space_review BEGIN
+    SELECT journal_append('review_ready', NEW.space_id,
+        json_object('kind', NEW.kind, 'url', NEW.url));
+END;
+
+CREATE TRIGGER space_review_cleared AFTER DELETE ON space_review BEGIN
+    SELECT journal_append('review_cleared', OLD.space_id,
+        json_object('kind', OLD.kind, 'url', OLD.url));
 END;

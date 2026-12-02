@@ -10,7 +10,7 @@ use shoal_store::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 use crate::daemon::ReviewGate;
 use crate::{
@@ -26,47 +26,15 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
 mod pulls;
+mod records;
 
 pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<ReviewMark>> {
-    Ok(db
-        .prepare_cached(
-            "SELECT url,kind,created_at FROM space_review
-             WHERE space_id=?1 ORDER BY created_at,url",
-        )?
-        .query_map([id], |row| {
-            let url: String = row.get(0)?;
-            let kind: Option<ItemKind> = row.get(1)?;
-            let url = (!url.is_empty())
-                .then(|| match kind {
-                    Some(kind) => ItemRef::parse_kind(kind.into(), &url),
-                    None => url.parse::<ItemRef>(),
-                })
-                .transpose()
-                .map_err(|error| {
-                    rusqlite::Error::FromSqlConversionFailure(
-                        0,
-                        rusqlite::types::Type::Text,
-                        error.into(),
-                    )
-                })?;
-            Ok(ReviewMark {
-                kind,
-                url,
-                created_at: row.get(2)?,
-                warnings: Vec::new(),
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    records::list(db, id)
 }
 
 /// Unlinking an item withdraws its mark in the same transaction.
 pub fn forget(db: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
-    db.execute(
-        "DELETE FROM space_review WHERE space_id=?1
-         AND url IN (SELECT value FROM json_each(?2))",
-        params![id, serde_json::to_string(urls)?],
-    )?;
-    Ok(())
+    records::delete(db, id, urls)
 }
 
 impl Spaces {
@@ -216,21 +184,12 @@ impl Spaces {
                 // Linked-item marks replace a mark made while nothing was
                 // linked.
                 if items.iter().any(Option::is_some) {
-                    tx.execute(
-                        "DELETE FROM space_review WHERE space_id=?1 AND url=''",
-                        [&id],
-                    )?;
+                    records::delete(tx, &id, &[String::new()])?;
                 }
                 let mut marks = Vec::new();
                 for url in items {
                     let kind = url.as_ref().and_then(|url| url.kind().item());
-                    tx.execute(
-                        "INSERT INTO space_review(space_id,url,kind,created_at)
-                         VALUES (?1,?2,?3,?4)
-                         ON CONFLICT(space_id,url) DO UPDATE
-                         SET created_at=excluded.created_at",
-                        params![id, url.as_ref().map_or("", ItemRef::url), kind, created_at],
-                    )?;
+                    records::mark(tx, &id, url.as_ref(), kind, created_at)?;
                     marks.push(ReviewMark {
                         kind,
                         url,
@@ -329,15 +288,7 @@ impl Spaces {
             })
             .collect();
         self.store
-            .write(move |tx| {
-                for url in &urls {
-                    tx.execute(
-                        "DELETE FROM space_review WHERE space_id=?1 AND url=?2",
-                        params![id, url],
-                    )?;
-                }
-                Ok(())
-            })
+            .write(move |tx| records::delete(tx, &id, &urls))
             .await
     }
 }

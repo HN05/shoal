@@ -198,10 +198,7 @@ fn chat_events_reach_the_journal_under_the_chat() -> Result<()> {
     let mut chat = test_support::chat("c", Some("repo"), "chat", checkout);
     chat.name = "planner".into();
     seeds::chat(db, &chat)?;
-    db.execute(
-        "INSERT INTO space_review(space_id,url,kind) VALUES ('c','',NULL)",
-        [],
-    )?;
+    seeds::ready_mark(db, &SpaceId::from("c"))?;
     super::record_link(
         db,
         &SpaceId::from("c"),

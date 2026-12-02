@@ -40,10 +40,7 @@ async fn a_launch_in_a_child_ranks_with_its_ready_parent_ahead_of_earlier_launch
             let (parent, child) = &ids;
             seeds::parent(db, child, parent)?;
             // A ready mark makes the parent's work finishing.
-            db.execute(
-                "INSERT INTO space_review(space_id,url,kind) VALUES (?1,'',NULL)",
-                [parent],
-            )?;
+            seeds::ready_mark(db, parent)?;
             Ok(())
         })
         .await

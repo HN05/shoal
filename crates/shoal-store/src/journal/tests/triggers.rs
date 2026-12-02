@@ -254,21 +254,21 @@ fn cases() -> Vec<Case> {
         case(
             "space_review_ready",
             "",
-            "INSERT INTO space_review(space_id,url,kind)
-                VALUES ('work','https://forge.example/pulls/1','pr')",
+            r#"INSERT INTO space_review(space_id,url,kind,record)
+                VALUES ('work','https://forge.example/pulls/1','pr','{"created_at":1}')"#,
             vec![json!({"space_id": "work", "kind": "review_ready", "review": review})],
         ),
         case(
             "space_review_ready_again",
-            "INSERT INTO space_review(space_id,url,kind) VALUES ('work','',NULL)",
-            "UPDATE space_review SET created_at=2 WHERE space_id='work'",
+            r#"INSERT INTO space_review(space_id,url,kind,record) VALUES ('work','',NULL,'{"created_at":1}')"#,
+            r#"UPDATE space_review SET record='{"created_at":2}' WHERE space_id='work'"#,
             vec![json!({"space_id": "work", "kind": "review_ready",
                 "review": {"kind": null, "url": null}})],
         ),
         case(
             "space_review_cleared",
-            "INSERT INTO space_review(space_id,url,kind)
-                VALUES ('work','https://forge.example/pulls/1','pr')",
+            r#"INSERT INTO space_review(space_id,url,kind,record)
+                VALUES ('work','https://forge.example/pulls/1','pr','{"created_at":1}')"#,
             "DELETE FROM space_review WHERE space_id='work'",
             vec![json!({"space_id": "work", "kind": "review_cleared", "review": review})],
         ),
