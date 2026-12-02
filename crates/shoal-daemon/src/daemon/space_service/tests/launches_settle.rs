@@ -958,3 +958,36 @@ async fn a_scoped_creation_on_a_descendants_branch_settles() {
         .unwrap();
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
+
+/// A chat hosted in a workspace's worktree forks its own session from
+/// there: it sees the host workspace, which its scope does not reach.
+#[tokio::test]
+async fn a_hosted_chats_bare_fork_skips_its_host_workspace() {
+    let (temp, manager) = manager().await;
+    let repo = local_machine(&manager, &temp).await;
+    let host = manager.create_workspace(&repo.id, "host".into(), Some("main".into()), None, None);
+    let host = host.await.unwrap();
+    let chat = manager
+        .start_chat_in_workspace(
+            &SpaceSelector::id(&host.id),
+            "hosted".into(),
+            "claude".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    let launch = Launch {
+        fork_from: Some(SpaceChoice::Current),
+        mode: Some(ModeName::CHAT),
+        directory: Some(host.path.clone()),
+        ..Launch::default()
+    };
+    let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&chat.id));
+    let refused = (manager.spaces)
+        .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
+        .await
+        .unwrap_err();
+    // The chat runs no agent here, so forking it is refused by its name.
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("hosted"), "{refused}");
+}

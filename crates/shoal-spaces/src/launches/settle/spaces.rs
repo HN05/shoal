@@ -53,10 +53,17 @@ impl Spaces {
         purpose: SpacePurpose,
         caller: &Caller,
     ) -> Result<Option<SpaceId>> {
-        let visible = (daemon.coordination())
-            .visible_spaces(daemon.coordination_daemon(), caller)
-            .await?;
+        let coordination = daemon.coordination();
+        let visible = (coordination.visible_spaces(daemon.coordination_daemon(), caller)).await?;
+        // A chat sees the workspace it is hosted in, which its scope does
+        // not reach, so it starts in, copies and forks none of it.
+        let reached = (coordination.reached_spaces(daemon.coordination_daemon(), caller)).await?;
         let spaces: Vec<_> = (visible.into_iter())
+            .filter(|space| {
+                reached
+                    .as_ref()
+                    .is_none_or(|reached| reached.contains(&space.id))
+            })
             .map(|space| {
                 let id = space.id.clone();
                 let worktree = space
