@@ -20,6 +20,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+pub mod blocker_sections;
 pub mod blockers;
 mod clearing;
 pub mod dependencies;
@@ -215,6 +216,8 @@ fn write(
     for (kind, event) in events {
         super::events::record_blocker(tx, id, *kind, event)?;
     }
+    let sections = blocker_sections::changed_items(&before.blockers, &after.blockers);
+    blocker_sections::queue(tx, &sections)?;
     rows::write(tx, id, &after, now)?;
     let progress = after.progress(now);
     super::events::record_progress(tx, id, &progress)?;
@@ -253,8 +256,11 @@ pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<(b
     let events: Vec<_> = (removed.iter())
         .map(|stored| (EventKind::BlockerRemoved, before.event(stored, None)))
         .collect();
-    let (after, follow_ups) = settle(tx, id, &before, after)?;
+    let (after, mut follow_ups) = settle(tx, id, &before, after)?;
     let changed = write(tx, id, &before, after, &events, now)?.is_some();
+    if changed {
+        follow_ups = follow_ups.then(FollowUp::PublishSections);
+    }
     Ok((changed, follow_ups))
 }
 

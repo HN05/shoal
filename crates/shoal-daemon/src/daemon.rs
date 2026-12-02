@@ -323,6 +323,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "progress sections", |manager| {
         progress::run(manager.daemon())
     });
+    spawn_supervised(&mut background, &manager, "blocker sections", |manager| {
+        progress::blocker_sections::run(manager.daemon())
+    });
     spawn_supervised(&mut background, &manager, "agent assignees", |manager| {
         shoal_links::issue::agent_settles::run(manager.links.clone(), manager)
     });

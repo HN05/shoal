@@ -180,16 +180,17 @@ fn start_followed(
     Ok(started)
 }
 
-/// Whether Shoal is changing the assignees or dependencies of the item
-/// `url` on its own, as the poll or read recording it commits: a change
-/// that claims it later comes after the read, and one that released it was
-/// recorded first.
+/// Whether Shoal is changing the assignees, dependencies or blocker
+/// sections of the item `url` on its own, as the poll or read recording it
+/// commits: a change that claims it later comes after the read, and one
+/// that released it was recorded first.
 pub(super) fn shoal_changing(db: &Connection, url: &str) -> Result<bool> {
-    // Dependency changes claim the issue by its identity, which every URL
-    // of it shares.
+    // Dependency and section changes claim the item by its identity, which
+    // every URL of it shares.
     let identity = (url.parse::<ItemRef>()).map_or_else(|_| url.to_owned(), |item| item.identity());
     Ok(claims::records::held(db, ClaimKind::IssueAssignees, url)?
-        || claims::records::held(db, ClaimKind::IssueDependencies, &identity)?)
+        || claims::records::held(db, ClaimKind::IssueDependencies, &identity)?
+        || claims::records::held(db, ClaimKind::BlockerSections, &identity)?)
 }
 
 #[cfg(test)]

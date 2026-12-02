@@ -39,6 +39,9 @@ shoal_states::states! {
         /// Changing the dependencies that record blockers on an issue's
         /// forge, with what Shoal records of them, by the issue's URL.
         IssueDependencies => "issue_dependencies",
+        /// Changing the sections that list blockers in an issue's or PR's
+        /// body, with what Shoal records of them, by the item's identity.
+        BlockerSections => "blocker_sections",
         /// Reopening a removed space's record here against moving it to
         /// another machine, by space ID.
         RemovalRecord => "removal_record",

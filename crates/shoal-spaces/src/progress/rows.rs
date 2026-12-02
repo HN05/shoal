@@ -4,12 +4,13 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use super::Plan;
+use super::blocker_sections::Listed;
 use super::blockers::{StepRef, Stored};
 use super::dependencies::Pair;
 use crate::{state::BlockerKind, time::UnixTime};
@@ -177,6 +178,34 @@ fn dependencies(db: &Connection) -> Result<Vec<(Pair, DependencyState)>> {
             }
         })
         .collect())
+}
+
+/// The blockers of every space that a "Blocked by" section lists, each
+/// space's in order.
+pub(super) fn listed_blockers(db: &Connection) -> Result<Vec<Listed>> {
+    let rows = db
+        .prepare_cached(
+            "SELECT space_id,record,step_key,step_name FROM space_blockers
+             ORDER BY space_id,position",
+        )?
+        .query_map([], |row| {
+            Ok(Listed {
+                space: row.get("space_id")?,
+                stored: blocker(row)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((rows.into_iter())
+        .filter(|listed| listed.stored.section().is_some())
+        .collect())
+}
+
+/// The number of each space that has one.
+pub(super) fn space_numbers(db: &Connection) -> Result<HashMap<SpaceId, SpaceNumber>> {
+    Ok(db
+        .prepare_cached("SELECT id,number FROM spaces WHERE number IS NOT NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Record that the PRs show the plan the space's row keeps.

@@ -4,6 +4,7 @@
 mod absorb;
 mod agent_switch;
 mod blocker_dependencies;
+mod blocker_sections;
 mod carried_sessions;
 mod chat_marks;
 mod chats;

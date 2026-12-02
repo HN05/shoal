@@ -85,14 +85,46 @@ assigned issues names the one the blocker holds back with `--issue`, and
 - Removing the dependency on the forge, whoever wrote it, clears its blocker
   within a check, as [When a blocker clears](#when-a-blocker-clears) says.
 - A dependency added by hand on the forge never becomes a blocker.
-- A space or CI run blocker, and an issue or PR blocker the forge cannot
-  record, such as a PR on GitHub, is recorded for a line of the issue's
-  body.
+- A blocker no dependency can record goes in the issue's body instead, as
+  [Blockers in the issue's body](#blockers-in-the-issues-body) says.
 - Every blocker of a space without an assigned issue stays in Shoal only.
 - A write or removal the forge fails is tried again with each check.
 
 [`[issue] record_blockers = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)
 keeps every blocker in Shoal only.
+
+`shoal log` shows each added and removed blocker as a `blocker_added` or
+`blocker_removed` event. When a space becomes blocked, Shoal sends its
+coordinator a `space_blocked` alert. The alert names the
+space and what blocks it, and goes the way `shoal done`'s notice goes. A space
+alerts again only after it clears and becomes blocked again. Nothing else about
+blockers notifies.
+
+### Blockers in the issue's body
+
+A space or CI run blocker, and an issue or PR blocker the forge cannot
+record, such as a PR on GitHub, shows as a line of the "Blocked by" section
+Shoal keeps at the end of the assigned issue's body. A space blocker names
+the space by number and name. `--issue` picks the issue as it does for a
+dependency.
+
+```markdown
+<!-- shoal:blocked-by -->
+**Blocked by**, as Shoal records it. Deleting a line lifts its blocker.
+
+- https://github.com/acme/app/pull/5: Needs the API
+- Space 12 (Login fix): Needs its migration <!-- shoal:space 7caabcdc-… -->
+<!-- /shoal:blocked-by -->
+```
+
+- An issue or PR the section lists, of the assigned issue's repository,
+  shows a "Blocks" section at the end of its own body that names the
+  assigned issue. Editing it changes nothing.
+- Shoal removes a line when its blocker goes, and a section once it is
+  empty. The rest of the body stays as it was, byte for byte.
+- Shoal edits an issue or PR at most once a minute, as the agent account,
+  and always writes the latest sections in the end. Watches leave its edits
+  out. A failed edit is tried again a minute later.
 
 ### When a blocker clears
 

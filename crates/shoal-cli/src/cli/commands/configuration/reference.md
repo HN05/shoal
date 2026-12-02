@@ -1349,8 +1349,9 @@ record_blockers = true       # Default: true
   new workspaces whose issues share fewer areas with existing workspaces
   first. Unset, areas order nothing.
 - `record_blockers` records each issue or PR blocker of a space with an
-  assigned issue as a "blocked by" dependency of that issue on the forge.
-  `false` keeps every blocker in Shoal only. See
+  assigned issue as a "blocked by" dependency of that issue on the forge,
+  and lists the blockers no dependency records in a section of the issue's
+  body. `false` keeps every blocker in Shoal only. See
   [blockers on the forge](../../../../../../docs/reference/progress.md#blockers-on-the-forge).
 
 ```toml

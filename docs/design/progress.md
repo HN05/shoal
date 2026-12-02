@@ -116,8 +116,9 @@ People who follow work on the forge see why an issue stalls. So an issue or PR
 blocker of a space with an assigned issue also shows there, as a "blocked by"
 dependency of that issue, as
 [Blockers on the forge](../reference/progress.md#blockers-on-the-forge) says.
-Space and CI run blockers have no forge item to depend on, and a space without
-an assigned issue has no issue to hold back.
+Space and CI run blockers have no forge item to depend on, so they show in the
+issue's body instead, as [Blockers in bodies](#blockers-in-bodies) says. A
+space without an assigned issue has no issue to hold back.
 
 A blocker holds back one assigned issue. Most spaces have one, so the
 dependency goes there without asking. Where a space has several, Shoal cannot
@@ -169,6 +170,36 @@ blocker whose dependency is being written never clears as removed on the
 forge. A watch's poll reads the claim as Shoal's own change under way, and
 Shoal records each dependency it adds or removes as every space's own edit
 of the issue, so no watch reports it back.
+
+### Blockers in bodies
+
+Where no dependency can record a blocker, the assigned issue still shows it,
+and the user still lifts it there. Such a blocker is a space or a CI run, or
+an issue or PR the forge refuses, such as a PR on GitHub. It becomes a line
+of a "Blocked by" section that Shoal owns at the end of the issue's body, as
+it owns [the progress section of draft PRs](#the-section-belongs-to-shoal).
+Dependencies come first, since the forge shows them on both items and in its
+own views. A line names the item by its URL, which the forge links, or the
+space by number and name, with the agent's reason.
+
+The blocking issue or PR gets a "Blocks" section that names the assigned
+issue, since no dependency shows it there. Shoal writes it only on items of
+the assigned issue's repository, since agents change no other repository's
+items. The section is a notice: the blocked issue's section is the one that
+decides, so editing it lifts nothing. Shoal posts no comment, which would
+notify every watcher of the item on each change.
+
+A change of blockers queues the items whose sections it changes, in its own
+transaction, so a crash leaves no section stale. A background writer edits
+each item at most once a minute and writes its latest sections in the end,
+as for draft PRs. An item a change queues again while its write runs stays
+queued. A write holds the item's `blocker_sections`
+[claim](daemon.md#claims), which a watch's poll reads as Shoal's own change
+under way, and Shoal records each edit as every space's own.
+
+Each machine writes the lines of its own blockers, so a space of another
+machine of the hub that works the same issue rewrites the section with its
+own.
 
 ### When a blocker clears
 

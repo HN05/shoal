@@ -36,12 +36,21 @@ pub const INTERVAL: Duration = Duration::from_secs(60);
 pub struct Publications {
     requested: Mutex<HashSet<SpaceId>>,
     wake: Notify,
+    /// Wakes the writer of blocker sections, which reads the items queued
+    /// in the store.
+    pub(super) sections: Notify,
 }
 
 impl Publications {
+    /// A change of progress may queue blocker sections too.
     pub fn request(&self, id: &SpaceId) {
         self.lock().insert(id.clone());
         self.wake.notify_one();
+        self.request_sections();
+    }
+
+    pub fn request_sections(&self) {
+        self.sections.notify_one();
     }
 
     pub fn take(&self) -> Vec<SpaceId> {

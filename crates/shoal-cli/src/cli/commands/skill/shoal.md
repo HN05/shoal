@@ -348,7 +348,10 @@ An issue or PR blocker of a space with an assigned issue also shows on the
 forge, as a "blocked by" dependency of that issue; with several assigned
 issues, `--issue N` names the one it holds back. Removing the blocker removes
 the dependency Shoal wrote, and removing the dependency on the forge clears
-the blocker.
+the blocker. A blocker no dependency can record, such as a space, a CI run or
+a PR on GitHub, is a line of the "Blocked by" section Shoal keeps at the end
+of the issue's body, and deleting the line clears it. Keep that section when
+you edit the issue's body.
 
 A coordinator removes a blocker of a space below with `--space`.
 `shoal resume` restores a blocked agent at once. `shoal done` removes the

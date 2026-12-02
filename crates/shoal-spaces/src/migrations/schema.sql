@@ -129,4 +129,9 @@ CREATE TABLE "changed_on_both_sides" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE blocker_section_items (
+    item TEXT PRIMARY KEY,
+    pending INTEGER NOT NULL DEFAULT 1 CHECK(pending IN (0, 1))
+);
+
 CREATE INDEX checkpoints_expiry ON checkpoints(repository_id, expires_at);
