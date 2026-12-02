@@ -7,8 +7,6 @@
 [columns]
 agent_handoffs = ["agent"]
 agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
-app_entries = ["bytes", "content_type", "revision", "updated_at"]
-app_revisions = ["revision"]
 applied_reports = ["applied_at"]
 demo_viewers = ["port"]
 demos = ["started_at"]

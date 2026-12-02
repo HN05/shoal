@@ -3,8 +3,24 @@ use shoal_protocol::apps::{
     store::{Entry, Revision, Write},
 };
 
-use super::Holder;
-use crate::{Apps, refusal::Reason, stand_in::Fixture};
+use super::{Holder, LatestRevision, StoredEntry};
+use crate::{Apps, refusal::Reason, stand_in::Fixture, time::UnixTime};
+
+/// Entries as their rows keep them.
+pub(super) fn entries() -> Vec<StoredEntry> {
+    vec![StoredEntry {
+        content_type: "application/json".parse().unwrap(),
+        revision: Revision(7),
+        updated_at: UnixTime::from_seconds(1_795_721_037),
+    }]
+}
+
+/// The latest revision, as its row keeps it.
+pub(super) fn revisions() -> Vec<LatestRevision> {
+    vec![LatestRevision {
+        revision: Revision(41),
+    }]
+}
 
 fn quay() -> AppName {
     "quay".parse().unwrap()

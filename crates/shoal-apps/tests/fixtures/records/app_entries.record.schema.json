@@ -1,0 +1,35 @@
+{
+  "$defs": {
+    "ContentType": {
+      "type": "string"
+    },
+    "Revision": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "content_type": {
+      "$ref": "#/$defs/ContentType"
+    },
+    "revision": {
+      "$ref": "#/$defs/Revision"
+    },
+    "updated_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "content_type",
+    "revision",
+    "updated_at"
+  ],
+  "title": "StoredEntry",
+  "type": "object"
+}

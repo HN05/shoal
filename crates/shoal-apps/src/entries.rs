@@ -2,17 +2,46 @@
 //! revision its writer read.
 use anyhow::{Result, ensure};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_core::config::machine::AppStore;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::apps::{
     AppName,
-    store::{AppScope, Entry, EntryKey, KeyPrefix, Revision, Stored, Write},
+    store::{AppScope, ContentType, Entry, EntryKey, KeyPrefix, Revision, Stored, Write},
 };
+use shoal_store::records::Json;
 
 use crate::{
     refusal::{Reason, Refusal},
     time::UnixTime,
 };
+
+shoal_store::stored_record! {
+    /// What an entry's row keeps beside its key and its bytes.
+    EntryRecord(StoredEntry) in app_entries.record;
+    schema = crate::SCHEMA;
+    samples = tests::entries();
+}
+
+shoal_store::stored_record! {
+    /// The revision the daemon's latest change of its entries took.
+    RevisionRecord(LatestRevision) in app_revisions.record;
+    schema = crate::SCHEMA;
+    samples = tests::revisions();
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredEntry {
+    content_type: ContentType,
+    revision: Revision,
+    updated_at: UnixTime,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct LatestRevision {
+    revision: Revision,
+}
 
 /// Whose entries a request reads or changes on this daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -50,15 +79,20 @@ pub(crate) struct Entries<'a> {
     app: &'a AppName,
 }
 
-const ENTRY: &str = "key, content_type, revision, length(bytes) AS size, updated_at";
+const ENTRY: &str = "key, record, length(bytes) AS size";
 
 fn entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
+    let StoredEntry {
+        content_type,
+        revision,
+        updated_at,
+    } = row.get::<_, Json<EntryRecord>>("record")?.into_inner();
     Ok(Entry {
         key: row.get("key")?,
-        content_type: row.get("content_type")?,
-        revision: Revision(row.get::<_, i64>("revision")? as u64),
+        content_type,
+        revision,
         size: row.get::<_, i64>("size")? as u64,
-        updated_at: row.get("updated_at")?,
+        updated_at,
     })
 }
 
@@ -134,21 +168,23 @@ impl<'a> Entries<'a> {
     ) -> Result<Entry> {
         self.check_write(tx, write, bytes.len() as u64, limits)?;
         let (scope, device) = self.holder.columns();
-        let revision = next_revision(tx)?;
+        let record = StoredEntry {
+            content_type: write.content_type.clone(),
+            revision: next_revision(tx)?,
+            updated_at: UnixTime::now(),
+        };
         tx.execute(
-            "INSERT INTO app_entries(app, scope, device, key, content_type, bytes, revision, updated_at) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8) \
-             ON CONFLICT(app, scope, device, key) DO UPDATE SET content_type=excluded.content_type, \
-             bytes=excluded.bytes, revision=excluded.revision, updated_at=excluded.updated_at",
+            "INSERT INTO app_entries(app, scope, device, key, bytes, record) \
+             VALUES (?1,?2,?3,?4,?5,?6) \
+             ON CONFLICT(app, scope, device, key) DO UPDATE SET bytes=excluded.bytes, \
+             record=excluded.record",
             params![
                 self.app,
                 scope,
                 device,
                 write.key,
-                write.content_type,
                 bytes,
-                revision.0 as i64,
-                UnixTime::now()
+                Json::<EntryRecord>::new(record)
             ],
         )?;
         Ok(self
@@ -197,12 +233,15 @@ impl<'a> Entries<'a> {
 
 /// The revision the next change takes, which no change took before.
 fn next_revision(tx: &shoal_store::Write<'_>) -> Result<Revision> {
-    let revision: i64 = tx.query_row(
-        "UPDATE app_revisions SET revision = revision + 1 WHERE id = 1 RETURNING revision",
-        [],
-        |row| row.get(0),
+    let latest = tx.query_row("SELECT record FROM app_revisions WHERE id = 1", [], |row| {
+        row.get::<_, Json<RevisionRecord>>(0)
+    })?;
+    let revision = Revision(latest.into_inner().revision.0 + 1);
+    tx.execute(
+        "UPDATE app_revisions SET record = ?1 WHERE id = 1",
+        [Json::<RevisionRecord>::new(LatestRevision { revision })],
     )?;
-    Ok(Revision(revision as u64))
+    Ok(revision)
 }
 
 /// Refuse a change of the entry under `key`, now `current`, from a writer

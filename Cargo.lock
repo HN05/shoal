@@ -2941,6 +2941,8 @@ dependencies = [
  "anyhow",
  "futures-util",
  "rusqlite",
+ "schemars",
+ "serde",
  "serde_json",
  "shoal-core",
  "shoal-daemon-base",
