@@ -448,6 +448,24 @@ impl<'a> Opener<'a> {
 /// Record `new` under its space's next number; the thread's record ID.
 pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> {
     let number = item_numbers::next(tx, new.space_id)?;
+    let id = insert_thread_rows(tx, new, number)?;
+    if let Some(holder) = new.holder {
+        add_holder(tx, id, &holder.id)?;
+    }
+    if !new.held {
+        let subject = Subject {
+            space_id: new.space_id.clone(),
+            number: Some(number),
+            name: new.name.to_owned(),
+        };
+        journal::record(tx, &subject, journal::opened(&subject))?;
+    }
+    Ok(id)
+}
+
+/// Record the rows of `new` as thread `number`: its number in core and its
+/// state beside it; the thread's record ID.
+fn insert_thread_rows(tx: &Write<'_>, new: &NewThread<'_>, number: ItemNumber) -> Result<i64> {
     let opener = new.opener.space();
     tx.execute(
         "INSERT INTO threads(space_number,number) VALUES (?1,?2)",
@@ -480,17 +498,6 @@ pub(super) fn insert_thread(tx: &Write<'_>, new: &NewThread<'_>) -> Result<i64> 
             Json::<ThreadRecord>::new(stored)
         ],
     )?;
-    if let Some(holder) = new.holder {
-        add_holder(tx, id, &holder.id)?;
-    }
-    if !new.held {
-        let subject = Subject {
-            space_id: new.space_id.clone(),
-            number: Some(number),
-            name: new.name.to_owned(),
-        };
-        journal::record(tx, &subject, journal::opened(&subject))?;
-    }
     Ok(id)
 }
 
@@ -727,6 +734,19 @@ pub(super) fn set_resolution(
     id: i64,
     resolution: Option<&Resolution>,
 ) -> Result<()> {
+    let before = outcome_of(tx, id)?;
+    write_resolution(tx, id, resolution)?;
+    let after = resolution.map(|resolution| &resolution.outcome);
+    if before.as_ref() != after
+        && let Some((subject, false)) = subject(tx, id)?
+    {
+        journal::record(tx, &subject, journal::resolved(&subject, after))?;
+    }
+    Ok(())
+}
+
+/// Have the row of the thread `id` hold `resolution`, or none.
+fn write_resolution(tx: &Write<'_>, id: i64, resolution: Option<&Resolution>) -> Result<()> {
     let (outcome, details) = match resolution {
         Some(resolution) => {
             let (kind, details) = super::outcomes::columns(&resolution.outcome);
@@ -734,7 +754,6 @@ pub(super) fn set_resolution(
         }
         None => (None, None),
     };
-    let before = outcome_of(tx, id)?;
     let mut stored = stored::read(tx, id)?;
     stored.resolver_id = resolution.and_then(resolver_id);
     tx.execute(
@@ -750,12 +769,6 @@ pub(super) fn set_resolution(
             Json::<ThreadRecord>::new(stored)
         ],
     )?;
-    let after = resolution.map(|resolution| &resolution.outcome);
-    if before.as_ref() != after
-        && let Some((subject, false)) = subject(tx, id)?
-    {
-        journal::record(tx, &subject, journal::resolved(&subject, after))?;
-    }
     Ok(())
 }
 
