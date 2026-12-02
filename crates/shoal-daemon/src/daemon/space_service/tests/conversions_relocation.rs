@@ -984,3 +984,30 @@ async fn a_chat_being_given_back_whose_workspace_got_set_up_is_handed_over_after
     assert_eq!(conversion_step(&manager, &workspace.id).await, None);
     assert_eq!(resumed(&manager.paths), std::slice::from_ref(&workspace.id));
 }
+
+#[tokio::test]
+async fn a_chat_is_not_given_back_while_another_execution_of_its_workspace_runs() {
+    use crate::daemon::conversions::steps::{Step, ToWorkspaceState};
+    let (root, manager) = manager().await;
+    let (workspace, _process, _token, _issued) = converted(root.path(), &manager).await;
+    cancelled_as(&manager, &workspace, crate::state::WorkspaceState::Failed).await;
+    let setup = shoal_protocol::test_support::execution("setup", workspace.id.as_str());
+    (manager.store)
+        .write(move |tx| shoal_store::test_support::seeds::execution(tx, &setup, None))
+        .await
+        .unwrap();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
+    assert_eq!(conversion_step(&manager, &workspace.id).await, undoing);
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
+}

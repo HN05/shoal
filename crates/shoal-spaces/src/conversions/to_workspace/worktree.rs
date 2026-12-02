@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::git::existing_branch::BranchExt;
@@ -184,6 +185,8 @@ impl Spaces {
         let Pending::Workspace(to) = &conversion.pending else {
             return Ok(());
         };
+        self.ensure_only_chat_agent_runs(chat, &to.execution)
+            .await?;
         if let Ok(workspace) = self.workspace_by_id(chat).await {
             self.take_down_converted(daemon, &workspace).await?;
         }
@@ -192,6 +195,23 @@ impl Spaces {
             .write(move |tx| crate::conversions::record::restore_chat(tx, &*records, &id, &row))
             .await?;
         self.signals.agent_changed();
+        Ok(())
+    }
+
+    /// Refuses while the space records an execution besides the chat's
+    /// agent, which runs as `agent`, such as a setup whose processes a
+    /// cancel did not prove stopped: giving the chat back forgets those
+    /// records.
+    async fn ensure_only_chat_agent_runs(&self, id: &SpaceId, agent: &ExecutionId) -> Result<()> {
+        let others: Vec<String> = (self.workspace_executions(id).await?.into_iter())
+            .filter(|execution| execution.id != *agent)
+            .map(|execution| execution.id.to_string())
+            .collect();
+        anyhow::ensure!(
+            others.is_empty(),
+            "executions of the workspace still run: {}; the chat is given back once they end",
+            others.join(", ")
+        );
         Ok(())
     }
 
