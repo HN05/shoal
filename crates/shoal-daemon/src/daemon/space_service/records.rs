@@ -18,10 +18,12 @@ use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::ExecutionState;
 use shoal_spaces::daemon::{
-    AgentRecord, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords, NumberRecords,
-    QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
+    AgentRecord, AgentTurn, AlertRecords, Dropped, ExecutionRecords, LeaseRecords, LinkRecords,
+    NumberRecords, QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords,
+    WakeRecords,
 };
-use std::collections::HashMap;
+use shoal_store::among::Among;
+use std::collections::{HashMap, HashSet};
 
 use crate::daemon::{
     coordination_service::CoordinationRecords, executions, idle_wakes, messages, restarts,
@@ -120,12 +122,16 @@ impl LinkRecords for SpaceRecords {
         shoal_links::pr::relate_assigned(&crate::daemon::links::records::LinkRecords, tx, id)
     }
 
-    fn awaits_merge_runs(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
-        shoal_links::wait::merge_lookups::awaits_merge_runs(db, id)
+    fn with_assigned_issues(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(shoal_links::linked::with_assigned_issues(db, among)?)
     }
 
-    fn watches_prs(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
-        Ok(shoal_links::pr::registered(db, id)?)
+    fn awaiting_merge_runs(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+        shoal_links::wait::merge_lookups::awaiting_merge_runs(db, among)
+    }
+
+    fn watching_prs(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(shoal_links::pr::registered_among(db, among)?)
     }
 
     fn remove_issue_links(
@@ -160,6 +166,24 @@ impl TurnRecords for SpaceRecords {
             untracked: turn_state::untracked(db, id)?,
         })
     }
+
+    fn agent_turns(&self, db: &Connection, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>> {
+        let mut turns: HashMap<SpaceId, AgentTurn> = HashMap::new();
+        for (id, status) in turn_state::current_among(db, among)? {
+            turns.entry(id).or_default().turn = Some(status.state);
+        }
+        for id in restarts::record::restarting_among(db, among)? {
+            turns.entry(id).or_default().restarting = true;
+        }
+        for id in turn_state::untracked_among(db, among)? {
+            turns.entry(id).or_default().untracked = true;
+        }
+        let asleep = crate::daemon::agent_queue::asleep::among(db, among, self.readings())?;
+        for (id, asleep) in asleep {
+            turns.entry(id).or_default().asleep = Some(asleep);
+        }
+        Ok(turns)
+    }
 }
 
 impl WakeRecords for SpaceRecords {
@@ -187,8 +211,12 @@ impl ExecutionRecords for SpaceRecords {
         executions::running_agents(db, id)
     }
 
-    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
-        executions::agent_states(db, id)
+    fn agent_states(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
+        executions::agent_states(db, among)
     }
 
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -213,18 +241,30 @@ impl QueueRecords for SpaceRecords {
         shoal_agents::queue::store::launch_waits_to_open(db, id)
     }
 
-    fn pending_start(&self, db: &Connection, id: &SpaceId) -> Result<Option<PendingStart>> {
-        shoal_agents::queue::store::pending_start(db, id)
+    fn pending_starts(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, PendingStart>> {
+        shoal_agents::queue::store::pending_starts(db, among)
     }
 
-    fn has_queued_launch(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
-        shoal_agents::queue::store::has_queued_launch(db, id)
+    fn queued_launches(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+        shoal_agents::queue::store::queued_launches(db, among)
     }
 }
 
 impl SavedRecords for SpaceRecords {
     fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedFile>> {
         shoal_agents::saved_agents::rows::of_space(db, id)
+    }
+
+    fn of_spaces(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
+        shoal_agents::saved_agents::rows::of_spaces(db, among)
     }
 
     fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
@@ -275,8 +315,8 @@ impl LeaseRecords for SpaceRecords {
         shoal_leases::sim::interrupt_clean_requests(tx)
     }
 
-    fn held_leases(&self, db: &Connection, id: &SpaceId) -> Result<HeldLeases> {
-        shoal_leases::held::held(db, id)
+    fn held_leases(&self, db: &Connection, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>> {
+        shoal_leases::held::held_among(db, among)
     }
 }
 

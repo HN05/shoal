@@ -1,5 +1,7 @@
 //! The PRs a space assigns, as its PR watch record names them.
 use shoal_store::Write;
+use shoal_store::among::Among;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::{Links, daemon::Daemon, space::LinkSpace};
@@ -34,9 +36,16 @@ pub fn registration(db: &Connection, id: &SpaceId) -> anyhow::Result<Option<Regi
     stored(db, id)?.map(|text| record::read(&text)).transpose()
 }
 
-/// Whether the space `id` records a PR registration, readable or not.
-pub fn registered(db: &Connection, id: &SpaceId) -> rusqlite::Result<bool> {
-    Ok(stored(db, id)?.is_some())
+/// The spaces `among` covers that record a PR registration, readable or
+/// not.
+pub fn registered_among(db: &Connection, among: &Among) -> rusqlite::Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM pr_cleanup WHERE {}",
+        Among::condition("space_id")
+    );
+    db.prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect()
 }
 
 /// The PR registration of the space `id` as stored, which each reader

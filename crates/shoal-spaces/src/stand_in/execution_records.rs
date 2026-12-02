@@ -1,4 +1,6 @@
 //! The records of executions: those of the agents a test runs.
+use std::collections::HashMap;
+
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
@@ -6,6 +8,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::state::ExecutionState;
 use shoal_store::Write;
+use shoal_store::among::Among;
 
 use crate::daemon::ExecutionRecords;
 use crate::stand_in::Recorded;
@@ -32,9 +35,20 @@ impl ExecutionRecords for Recorded {
     }
 
     /// Every agent a test runs has reattached.
-    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
-        let running = ExecutionRecords::running_agents(self, db, id)?;
-        Ok(running.iter().map(|_| ExecutionState::Running).collect())
+    fn agent_states(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
+        let mut states = HashMap::new();
+        for id in among.ids() {
+            let running = ExecutionRecords::running_agents(self, db, id)?;
+            if !running.is_empty() {
+                let running = running.iter().map(|_| ExecutionState::Running).collect();
+                states.insert(id.clone(), running);
+            }
+        }
+        Ok(states)
     }
 
     fn forget_executions(&self, _: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -68,8 +82,12 @@ impl ExecutionRecords for Commandless {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
-    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
-        ExecutionRecords::agent_states(&self.0, db, id)
+    fn agent_states(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
+        ExecutionRecords::agent_states(&self.0, db, among)
     }
 
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -103,8 +121,12 @@ impl ExecutionRecords for Unforgettable {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
-    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
-        ExecutionRecords::agent_states(&self.0, db, id)
+    fn agent_states(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
+        ExecutionRecords::agent_states(&self.0, db, among)
     }
 
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
@@ -138,8 +160,12 @@ impl ExecutionRecords for Uninterrupted {
         ExecutionRecords::running_agents(&self.0, db, id)
     }
 
-    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>> {
-        ExecutionRecords::agent_states(&self.0, db, id)
+    fn agent_states(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>> {
+        ExecutionRecords::agent_states(&self.0, db, among)
     }
 
     fn forget_executions(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {

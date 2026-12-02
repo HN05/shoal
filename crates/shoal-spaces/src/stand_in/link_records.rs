@@ -1,10 +1,13 @@
 //! The records of spaces' links, for the tests whose spaces link nothing.
+use std::collections::HashSet;
+
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
+use shoal_store::among::Among;
 
 use crate::daemon::{Dropped, LinkRecords};
 
@@ -38,12 +41,16 @@ impl LinkRecords for NothingLinked {
         Ok(())
     }
 
-    fn awaits_merge_runs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
-        Ok(false)
+    fn with_assigned_issues(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
     }
 
-    fn watches_prs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
-        Ok(false)
+    fn awaiting_merge_runs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
+    }
+
+    fn watching_prs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
     }
 
     fn remove_issue_links(
@@ -111,12 +118,16 @@ impl LinkRecords for AssignedPull {
         Ok(())
     }
 
-    fn awaits_merge_runs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
-        Ok(false)
+    fn with_assigned_issues(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
     }
 
-    fn watches_prs(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
-        Ok(false)
+    fn awaiting_merge_runs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
+    }
+
+    fn watching_prs(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
     }
 
     fn remove_issue_links(

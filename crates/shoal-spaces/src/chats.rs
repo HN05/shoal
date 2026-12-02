@@ -8,6 +8,7 @@ use crate::daemon::Records;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
+use shoal_store::among::Among;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -322,11 +323,6 @@ impl Spaces {
             .await
     }
 
-    pub async fn chat_runs_in(&self, id: &SpaceId) -> Result<bool> {
-        let id = id.to_owned();
-        self.store.read(move |db| chat_runs_in(db, &id)).await
-    }
-
     pub async fn chat_repository(
         &self,
         daemon: &dyn Daemon,
@@ -632,22 +628,23 @@ fn recorded(
     .collect()
 }
 
-/// The chats that run in the worktree of the workspace `id`.
-pub fn chats_within(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceId>> {
-    Ok(db
-        .prepare_cached("SELECT id FROM spaces WHERE within_id=?1")?
-        .query_map([id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Whether a chat runs in the worktree of the workspace `id`.
-pub fn chat_runs_in(db: &Connection, id: &SpaceId) -> Result<bool> {
-    for chat in chats_within(db, id)? {
-        if crate::executions::execution_count(db, &chat, None)? > 0 {
-            return Ok(true);
-        }
+/// The chats that run in the worktree of each workspace `among` covers
+/// that has any.
+pub fn chats_within_among(
+    db: &Connection,
+    among: &Among,
+) -> Result<HashMap<SpaceId, Vec<SpaceId>>> {
+    let sql = format!(
+        "SELECT within_id,id FROM spaces WHERE {}",
+        Among::condition("within_id")
+    );
+    let mut chats: HashMap<SpaceId, Vec<SpaceId>> = HashMap::new();
+    let mut statement = db.prepare_cached(&sql)?;
+    for row in statement.query_map([among], |row| Ok((row.get(0)?, row.get(1)?)))? {
+        let (workspace, chat) = row?;
+        chats.entry(workspace).or_default().push(chat);
     }
-    Ok(false)
+    Ok(chats)
 }
 
 /// The chats, each with the position of its row, in the order they were

@@ -1,6 +1,7 @@
 //! Reading threads: listing and showing them, waiting for a reply,
 //! linking one to receive its new posts, and which threads wait.
 use crate::{Coordination, daemon::Daemon};
+use std::collections::HashSet;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, ensure};
@@ -9,6 +10,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     threads::{Listing, MAX_THREAD_BYTES, Thread, ThreadNumber, ThreadState},
 };
+use shoal_store::among::Among;
 
 use super::records;
 use crate::{item_numbers::ItemNumber, scope::Caller};
@@ -202,6 +204,21 @@ pub fn waiting_count(db: &rusqlite::Connection, id: &SpaceId) -> Result<usize> {
         [id],
     )?;
     Ok(opened.iter().filter(|thread| thread.is_waiting()).count())
+}
+
+/// The spaces `among` covers that opened a thread that waits for its
+/// holder.
+pub fn waiting_openers(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let filter = format!(
+        "WHERE {} AND {}",
+        Among::condition("t.opener_id"),
+        records::OPEN
+    );
+    let opened = records::query(db, &filter, [among])?.into_iter();
+    Ok(opened
+        .filter(Thread::is_waiting)
+        .filter_map(|thread| thread.opener_id().cloned())
+        .collect())
 }
 
 /// The newest open thread numbered in the space `id` whose turn is the

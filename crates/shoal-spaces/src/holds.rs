@@ -10,6 +10,8 @@ use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_store::Write;
+use shoal_store::among::Among;
+use std::collections::HashSet;
 
 use crate::{
     config::permissions::PermissionKey,
@@ -228,7 +230,9 @@ impl Spaces {
 
     pub async fn has_holds(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
-        self.store.read(move |db| held(db, &id)).await
+        (self.store)
+            .read(move |db| Ok(held_among(db, &Among::new([&id]))?.contains(&id)))
+            .await
     }
 }
 
@@ -300,12 +304,19 @@ pub fn place_approved(
     records::insert(tx, &request.space_id, name, reason, HoldPlacer::Agent)
 }
 
-/// By name.
-/// Whether anything holds the space `id`.
-pub fn held(db: &Connection, id: &SpaceId) -> Result<bool> {
-    store::exists(db, "SELECT 1 FROM space_holds WHERE space_id=?1", [id])
+/// The spaces `among` covers that anything holds.
+pub fn held_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM space_holds WHERE {}",
+        Among::condition("space_id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
+/// By name.
 pub fn list(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceHold>> {
     records::list(db, id)
 }

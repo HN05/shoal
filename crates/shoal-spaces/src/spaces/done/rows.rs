@@ -9,7 +9,9 @@ use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::model::HandedBack;
 use shoal_refs::CommitId;
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::records::Json;
+use std::collections::HashMap;
 
 use crate::model::{Completion, EventCause};
 
@@ -108,6 +110,33 @@ pub(crate) fn shown(id: &SpaceId, read: Result<Option<Completion>>) -> Option<Co
         crate::log!("completion of space {id} unreadable: {error:#}");
         None
     })
+}
+
+/// The completion of each space `among` covers that has one, as [`read`]
+/// reads it: an error for one that does not decode.
+pub(crate) fn read_among(
+    db: &Connection,
+    among: &Among,
+) -> Result<HashMap<SpaceId, Result<Completion>>> {
+    let sql = format!(
+        "SELECT space_id,{COLUMNS} FROM space_completion WHERE {}",
+        Among::condition("space_id")
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let rows = statement.query_map([among], |row| {
+        Ok((row.get::<_, SpaceId>(0)?, stored_row(row)))
+    })?;
+    let mut completions = HashMap::new();
+    for row in rows {
+        let (id, stored) = row?;
+        let read = match stored {
+            Ok(Some(stored)) => Ok(stored.completion.completion(stored.error)),
+            Ok(None) => continue,
+            Err(error) => Err(error.into()),
+        };
+        completions.insert(id, read);
+    }
+    Ok(completions)
 }
 
 pub(crate) fn read(db: &Connection, id: &SpaceId) -> Result<Option<Completion>> {

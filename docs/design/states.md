@@ -40,6 +40,12 @@ caller's transaction, through each subsystem's records interface for what
 that subsystem records, since a store-only reader could not reach the other
 schemas' tables.
 
+A listing derives the states of every space it lists in one read: each
+record is queried once for all of them, and their ancestors and the chats in
+their worktrees, which their snapshots read too. Background passes, such as
+the hub report and the agent queue, list every space often, and a read per
+space would make each pass's store work grow with the number of spaces.
+
 The state covers what the store records. Presence follows the worktree's
 state and the move that carries the space. The agent region has the spec's
 top-level stages, and a sleep keeps its cause as free text. Retention lists

@@ -4,6 +4,7 @@ use shoal_daemon_base::{claims::Claim, signals::Wake};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{agent_session_ids::AgentSessionId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::among::Among;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
@@ -47,11 +48,20 @@ pub fn get(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
 
 /// Whether an agent Shoal did not launch reports its turn in the space `id`.
 pub fn untracked(db: &Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM space_agent_state WHERE space_id=?1 AND execution_id IS NULL",
-        [id],
-    )
+    Ok(untracked_among(db, &Among::new([id]))?.contains(id))
+}
+
+/// The spaces `among` covers where an agent Shoal did not launch reports
+/// its turn.
+pub fn untracked_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM space_agent_state WHERE execution_id IS NULL AND {}",
+        Among::condition("space_id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The last reported state while an agent can still be in it: one reported
@@ -59,8 +69,15 @@ pub fn untracked(db: &Connection, id: &SpaceId) -> Result<bool> {
 /// execution may have died with its wrapper or may reattach after a daemon
 /// restart, so its state stays recorded and shows again once it runs.
 pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<AgentStatus>> {
-    let current = store::current(db, Some(id))?;
-    Ok(current.first().map(|(_, recorded)| status(recorded)))
+    Ok(current_among(db, &Among::new([id]))?.remove(id))
+}
+
+/// The states [`current`] reads, of each space `among` covers that has one.
+pub fn current_among(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, AgentStatus>> {
+    let current = store::current_among(db, among)?.into_iter();
+    Ok(current
+        .map(|(id, recorded)| (id, status(&recorded)))
+        .collect())
 }
 
 fn status(recorded: &Recorded) -> AgentStatus {

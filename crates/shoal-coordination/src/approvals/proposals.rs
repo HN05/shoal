@@ -6,7 +6,9 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::transitions::Transition;
+use std::collections::HashSet;
 use std::path::Path;
 
 use super::row::RequestLifecycle;
@@ -184,16 +186,37 @@ pub fn conclude(
 /// Whether a push request of the workspace waits for the user, which keeps
 /// the workspace from unattended removal.
 pub fn push_pending(db: &Connection, workspace: &SpaceId) -> Result<bool> {
-    Ok(list(db, Some(workspace))?
-        .iter()
-        .any(|r| r.target == Target::Push && r.active && r.status == DecisionStatus::Pending))
+    Ok(push_pending_among(db, &Among::new([workspace]))?.contains(workspace))
 }
 
-/// Whether the workspace's PR proposal waits for the user, which keeps the
-/// workspace from unattended removal.
-pub fn pull_pending(db: &Connection, workspace: &SpaceId) -> Result<bool> {
-    Ok(current(db, workspace, &Target::PrOpen, PR)?
-        .is_some_and(|request| request.status == DecisionStatus::Pending))
+/// The workspaces `among` covers for which [`push_pending`] holds.
+pub fn push_pending_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT COALESCE(space_id,proposer_id) FROM access_requests
+            WHERE ({} OR {}) AND target_key=?2 AND active=1 AND status=?3",
+        Among::condition("space_id"),
+        Among::condition("proposer_id"),
+    );
+    let params = params![among, Target::Push, DecisionStatus::Pending];
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map(params, |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// The workspaces `among` covers whose PR proposal waits for the user,
+/// which keeps the workspace from unattended removal.
+pub fn pull_pending_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM access_requests
+            WHERE {} AND target_key=?2 AND name=?3 AND active=1 AND status=?4",
+        Among::condition("space_id"),
+    );
+    let params = params![among, Target::PrOpen, PR, DecisionStatus::Pending];
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map(params, |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Point the pending proposals' copies below `source`, a repository

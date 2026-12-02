@@ -11,7 +11,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{agent::Agent, time::UnixTime};
 
 use shoal_daemon_base::signals::Wake;
-use shoal_store::{Write, records::Json};
+use shoal_store::{Write, among::Among, records::Json};
 
 use crate::follow_ups::FollowUps;
 
@@ -56,20 +56,29 @@ fn saved_file(row: &Row<'_>) -> rusqlite::Result<SavedFile> {
 
 /// The stopped agents and then the last sessions the space saved.
 pub fn of_space(db: &Connection, space: &SpaceId) -> Result<Vec<SavedFile>> {
-    let sql =
-        format!("SELECT execution_id,kind,record FROM saved_agents WHERE space_id=?1 {ORDER}");
-    Ok(db
-        .prepare(&sql)?
-        .query_map([space], saved_file)?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut saved = of_spaces(db, &Among::new([space]))?;
+    Ok(saved.remove(space).unwrap_or_default())
+}
+
+/// What each space `among` covers that saved anything saved, as
+/// [`of_space`] lists it.
+pub fn of_spaces(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
+    let condition = Among::condition("space_id");
+    let sql = format!(
+        "SELECT space_id,execution_id,kind,record FROM saved_agents WHERE {condition} {ORDER}"
+    );
+    grouped(db.prepare_cached(&sql)?.query([among])?)
 }
 
 /// What each space that saved anything saved, as [`of_space`] lists it.
 pub fn by_space(db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
     let sql = format!("SELECT space_id,execution_id,kind,record FROM saved_agents {ORDER}");
+    grouped(db.prepare_cached(&sql)?.query([])?)
+}
+
+/// The saved files `rows` hold, by space.
+fn grouped(mut rows: rusqlite::Rows<'_>) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
     let mut saved: HashMap<SpaceId, Vec<SavedFile>> = HashMap::new();
-    let mut statement = db.prepare(&sql)?;
-    let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let space: SpaceId = row.get("space_id")?;
         saved.entry(space).or_default().push(saved_file(row)?);

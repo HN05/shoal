@@ -46,10 +46,11 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_store;
 use shoal_store::StoredExecution;
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::lifecycle::Generation;
 use shoal_store::records::Json;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -1236,24 +1237,31 @@ pub fn agent_executions(db: &rusqlite::Connection) -> Result<Vec<Execution>> {
 /// The executions of the space `id` that run an agent, other than those
 /// whose restore waits in the queue, which run none yet.
 pub fn running_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<ExecutionId>> {
-    let agents = unrestored_agents(db, id)?.into_iter();
+    let agents = unrestored_agents(db, &Among::new([id]))?.into_iter();
     Ok(agents.map(|execution| execution.id).collect())
 }
 
-/// The states of the executions [`running_agents`] lists.
+/// The states of the executions [`running_agents`] lists, of each space
+/// `among` covers that has any.
 pub fn agent_states(
     db: &rusqlite::Connection,
-    id: &SpaceId,
-) -> Result<Vec<crate::state::ExecutionState>> {
-    let agents = unrestored_agents(db, id)?.into_iter();
-    Ok(agents.map(|execution| execution.state).collect())
+    among: &Among,
+) -> Result<HashMap<SpaceId, Vec<crate::state::ExecutionState>>> {
+    let mut states: HashMap<SpaceId, Vec<_>> = HashMap::new();
+    for execution in unrestored_agents(db, among)? {
+        states
+            .entry(execution.space_id)
+            .or_default()
+            .push(execution.state);
+    }
+    Ok(states)
 }
 
-/// The executions [`running_agents`] lists.
-fn unrestored_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<Execution>> {
+/// The executions [`running_agents`] lists, of the spaces `among` covers.
+fn unrestored_agents(db: &rusqlite::Connection, among: &Among) -> Result<Vec<Execution>> {
     use crate::state::{QueueKind, QueueState};
     let restoring: HashSet<ExecutionId> = db
-        .prepare(
+        .prepare_cached(
             "SELECT execution_id FROM agent_queue
              WHERE kind=?1 AND state=?2 AND execution_id IS NOT NULL",
         )?
@@ -1261,7 +1269,7 @@ fn unrestored_agents(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<Exec
             row.get(0)
         })?
         .collect::<rusqlite::Result<_>>()?;
-    Ok((shoal_store::executions(db, id)?.into_iter())
+    Ok((shoal_store::executions_among(db, among)?.into_iter())
         .filter(|execution| execution.agent.is_some() && !restoring.contains(&execution.id))
         .collect())
 }

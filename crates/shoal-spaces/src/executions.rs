@@ -21,12 +21,6 @@ pub fn execution_count(
     Ok(usize::try_from(count)?)
 }
 
-/// Whether a command Shoal tracks, rather than an agent, runs in the space.
-pub fn runs_commands(db: &Connection, space_id: &SpaceId) -> Result<bool> {
-    let executions = shoal_store::executions(db, space_id)?;
-    Ok(executions.iter().any(|execution| execution.agent.is_none()))
-}
-
 pub fn execution_state(
     db: &Connection,
     id: &ExecutionId,

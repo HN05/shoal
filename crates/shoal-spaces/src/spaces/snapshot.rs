@@ -1,18 +1,23 @@
-//! The snapshot of what the store records of a space, which its state
-//! derives from: read in the caller's transaction, through `Records` for
-//! what other subsystems record.
+//! The snapshots of what the store records of spaces, which their states
+//! derive from: read in the caller's transaction, through `Records` for
+//! what other subsystems record. A read of several spaces reads each record
+//! once for all of them, so a listing makes as many queries as a read of
+//! one space.
+use std::collections::{BTreeSet, HashMap, HashSet};
+
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
-use shoal_core::execution::recovery::SavedKind;
-use shoal_forge_types::items::link::ItemKind;
+use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_state::{
-    AgentRecords, ClaimRecords, CompletedAncestor, SpaceSnapshot, SpaceState,
-};
+use shoal_protocol::space_state::{ClaimRecords, CompletedAncestor, SpaceSnapshot, SpaceState};
+use shoal_protocol::transfer::MovePhase;
+use shoal_store::among::Among;
 
 use crate::daemon::Records;
 use crate::model::{Completion, SpaceRef};
 use crate::state::WorkspaceState;
+
+mod agents;
+mod claims;
 
 /// How a read takes a completion that does not decode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,133 +37,143 @@ pub fn state(
     id: &SpaceId,
     decoding: Decoding,
 ) -> Result<SpaceState> {
-    Ok(SpaceState::of(&read(db, records, id, decoding)?))
+    let found = Found::read(db, records, std::slice::from_ref(id), decoding)?;
+    Ok(SpaceState::of(&found.snapshot(id)))
 }
 
-/// What the store records of the space `id`.
-pub fn read(
+/// The state of each of the spaces `ids`, as the store records it.
+pub fn states(
     db: &Connection,
     records: &dyn Records,
-    id: &SpaceId,
+    ids: &[SpaceId],
     decoding: Decoding,
-) -> Result<SpaceSnapshot> {
-    let ancestors = shoal_store::tree::ancestors(db, id)?;
-    Ok(SpaceSnapshot {
-        worktree: worktree_state(db, id)?,
-        moving: super::export::records::carrying_phase(db, id)?,
-        agent: agent_records(db, records, id)?,
-        completion: completion(db, id, decoding)?,
-        blocked: (crate::progress::current(db, id)?).is_some_and(|progress| progress.blocked()),
-        claims: claim_records(db, records, id, &ancestors, decoding)?,
-    })
+) -> Result<HashMap<SpaceId, SpaceState>> {
+    let found = Found::read(db, records, ids, decoding)?;
+    Ok((ids.iter())
+        .map(|id| (id.clone(), SpaceState::of(&found.snapshot(id))))
+        .collect())
 }
 
-fn completion(db: &Connection, id: &SpaceId, decoding: Decoding) -> Result<Option<Completion>> {
-    let read = crate::spaces::done::rows::read(db, id);
-    match decoding {
-        Decoding::Strict => read,
-        Decoding::Shown => Ok(crate::spaces::done::rows::shown(id, read)),
+/// What a read of several spaces found, by space: of the spaces read, and
+/// of those their snapshots name, the spaces above them and the chats in
+/// their worktrees.
+struct Found {
+    ancestors: HashMap<SpaceId, Vec<SpaceRef>>,
+    chats: HashMap<SpaceId, Vec<SpaceId>>,
+    worktrees: HashMap<SpaceId, WorkspaceState>,
+    moving: HashMap<SpaceId, MovePhase>,
+    completions: HashMap<SpaceId, Completion>,
+    blocked: HashSet<SpaceId>,
+    agents: agents::Agents,
+    claims: claims::Claims,
+}
+
+impl Found {
+    fn read(
+        db: &Connection,
+        records: &dyn Records,
+        ids: &[SpaceId],
+        decoding: Decoding,
+    ) -> Result<Self> {
+        let among = Among::new(ids);
+        let ancestors = shoal_store::tree::ancestors_among(db, &among)?;
+        let chats = crate::chats::chats_within_among(db, &among)?;
+        let around = around(ids, &ancestors, &chats);
+        Ok(Self {
+            worktrees: worktree_states(db, &among)?,
+            moving: super::export::records::carrying_phases(db, &among)?,
+            completions: completions(db, &around, decoding)?,
+            blocked: crate::progress::blocked_among(db, &among)?,
+            agents: agents::Agents::read(db, records, &around)?,
+            claims: claims::Claims::read(db, records, &among, &around)?,
+            ancestors,
+            chats,
+        })
+    }
+
+    fn snapshot(&self, id: &SpaceId) -> SpaceSnapshot {
+        SpaceSnapshot {
+            worktree: self.worktrees.get(id).copied(),
+            moving: self.moving.get(id).copied(),
+            agent: self.agents.of(id),
+            completion: self.completions.get(id).cloned(),
+            blocked: self.blocked.contains(id),
+            claims: self.claim_records(id),
+        }
+    }
+
+    fn claim_records(&self, id: &SpaceId) -> ClaimRecords {
+        let ancestors = self.ancestors.get(id).map_or(&[][..], Vec::as_slice);
+        let mut chats = self.chats.get(id).into_iter().flatten();
+        ClaimRecords {
+            chat_running: chats.clone().any(|chat| self.claims.executes(chat)),
+            chat_recovery: chats.any(|chat| self.agents.recovers(chat)),
+            completed_ancestor: self.completed_ancestor(ancestors),
+            above: (ancestors.iter())
+                .map(|ancestor| self.agents.of(&ancestor.id))
+                .collect(),
+            ..self.claims.of(id)
+        }
+    }
+
+    /// The nearest of `ancestors` whose completion asked for cleanup.
+    /// Whether that completion stands at the space's HEAD is a live check.
+    fn completed_ancestor(&self, ancestors: &[SpaceRef]) -> Option<CompletedAncestor> {
+        let completed = (ancestors.iter()).find(|ancestor| {
+            (self.completions.get(&ancestor.id)).is_some_and(|completion| completion.cleanup)
+        })?;
+        Some(CompletedAncestor {
+            id: completed.id.clone(),
+            name: completed.name.clone(),
+        })
     }
 }
 
-/// None for a chat.
-fn worktree_state(db: &Connection, id: &SpaceId) -> Result<Option<WorkspaceState>> {
+/// The spaces `ids`, with the `ancestors` and `chats` their snapshots
+/// read the records of.
+fn around(
+    ids: &[SpaceId],
+    ancestors: &HashMap<SpaceId, Vec<SpaceRef>>,
+    chats: &HashMap<SpaceId, Vec<SpaceId>>,
+) -> Among {
+    let above = ancestors.values().flatten().map(|ancestor| &ancestor.id);
+    let spaces: BTreeSet<&SpaceId> = (ids.iter())
+        .chain(above)
+        .chain(chats.values().flatten())
+        .collect();
+    Among::new(spaces)
+}
+
+/// The completion of each space `among` covers that has one, taken as
+/// `decoding` says.
+fn completions(
+    db: &Connection,
+    among: &Among,
+    decoding: Decoding,
+) -> Result<HashMap<SpaceId, Completion>> {
+    let mut completions = HashMap::new();
+    for (id, read) in crate::spaces::done::rows::read_among(db, among)? {
+        let completion = match decoding {
+            Decoding::Strict => Some(read?),
+            Decoding::Shown => crate::spaces::done::rows::shown(&id, read.map(Some)),
+        };
+        if let Some(completion) = completion {
+            completions.insert(id, completion);
+        }
+    }
+    Ok(completions)
+}
+
+/// The worktree state of each workspace `among` covers.
+fn worktree_states(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, WorkspaceState>> {
+    let sql = format!(
+        "SELECT id,state FROM workspaces WHERE {}",
+        Among::condition("id")
+    );
     Ok(db
-        .prepare_cached("SELECT state FROM workspaces WHERE id=?1")?
-        .query_row([id], |row| row.get(0))
-        .optional()?)
-}
-
-fn agent_records(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<AgentRecords> {
-    let agent = records.turns().agent_record(db, id)?;
-    let saved = saved_kinds(db, records, id)?;
-    Ok(AgentRecords {
-        executions: records.executions().agent_states(db, id)?,
-        turn: agent.state.map(|status| status.state),
-        restarting: agent.restarting,
-        untracked: agent.untracked,
-        queued: records.queue().pending_start(db, id)?,
-        asleep: agent.asleep,
-        recovery: saved.contains(&SavedKind::Stopped),
-        last_session: saved.contains(&SavedKind::LastSession),
-    })
-}
-
-/// The kind of each agent the space `id` saved.
-fn saved_kinds(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<Vec<SavedKind>> {
-    let saved = records.saved().of_space(db, id)?;
-    Ok(saved.iter().map(|file| file.kind).collect())
-}
-
-fn claim_records(
-    db: &Connection,
-    records: &dyn Records,
-    id: &SpaceId,
-    ancestors: &[SpaceRef],
-    decoding: Decoding,
-) -> Result<ClaimRecords> {
-    let issues = records
-        .links()
-        .assigned_items(db, id, Some(ItemKind::Issue))?;
-    Ok(ClaimRecords {
-        task: crate::tasks::task(db, id)?.flatten().is_some(),
-        held: crate::holds::held(db, id)?,
-        waiting_thread: shoal_coordination::threads::waiting_count(db, id)? > 0,
-        pr_proposal: shoal_coordination::approvals::proposals::pull_pending(db, id)?,
-        push_request: shoal_coordination::approvals::proposals::push_pending(db, id)?,
-        chat_running: crate::chats::chat_runs_in(db, id)?,
-        chat_recovery: chat_recovery(db, records, id)?,
-        converting: crate::conversions::pending(db, id)?.is_some(),
-        merge_runs: records.links().awaits_merge_runs(db, id)?,
-        queued_launch: records.queue().has_queued_launch(db, id)?,
-        completed_ancestor: completed_ancestor(db, ancestors, decoding)?,
-        pr_watch: records.links().watches_prs(db, id)?,
-        issue: !issues.is_empty(),
-        above: above(db, records, ancestors)?,
-        running_commands: crate::executions::runs_commands(db, id)?,
-        leases: records.leases().held_leases(db, id)?,
-    })
-}
-
-/// Whether a chat in the worktree of the space `id` saved a stopped agent,
-/// which restores there.
-fn chat_recovery(db: &Connection, records: &dyn Records, id: &SpaceId) -> Result<bool> {
-    for chat in crate::chats::chats_within(db, id)? {
-        if saved_kinds(db, records, &chat)?.contains(&SavedKind::Stopped) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// The nearest of `ancestors` whose completion asked for cleanup. Whether
-/// that completion stands at the space's HEAD is a live check.
-fn completed_ancestor(
-    db: &Connection,
-    ancestors: &[SpaceRef],
-    decoding: Decoding,
-) -> Result<Option<CompletedAncestor>> {
-    for ancestor in ancestors {
-        let completion = completion(db, &ancestor.id, decoding)?;
-        if completion.is_some_and(|completion| completion.cleanup) {
-            return Ok(Some(CompletedAncestor {
-                id: ancestor.id.clone(),
-                name: ancestor.name.clone(),
-            }));
-        }
-    }
-    Ok(None)
-}
-
-/// The agent records of `ancestors`, in their order.
-fn above(
-    db: &Connection,
-    records: &dyn Records,
-    ancestors: &[SpaceRef],
-) -> Result<Vec<AgentRecords>> {
-    (ancestors.iter())
-        .map(|ancestor| agent_records(db, records, &ancestor.id))
-        .collect()
+        .prepare_cached(&sql)?
+        .query_map([among], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 #[cfg(test)]

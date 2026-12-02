@@ -1,6 +1,8 @@
 //! The spaces the daemon records for its own tasks, such as a waiting seed
 //! build, so each task has a number while it waits or runs, as
 //! [Task spaces](../../../docs/design/spaces.md#task-spaces) says.
+use std::collections::HashSet;
+
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use shoal_ids::{
@@ -8,6 +10,7 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::among::Among;
 use shoal_store::{Store, Write};
 
 use crate::{Spaces, log, model::SpaceTask, spaces::records, store};
@@ -144,6 +147,18 @@ pub(crate) fn task(db: &Connection, id: &SpaceId) -> Result<Option<Option<SpaceT
             row.get(0)
         })
         .optional()?)
+}
+
+/// The spaces `among` covers that are a task's.
+pub(crate) fn with_task_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT id FROM spaces WHERE task IS NOT NULL AND {}",
+        Among::condition("id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Every space with the task it has, if any.

@@ -1,11 +1,12 @@
 //! The rows of a space's progress: its plan's status and steps as JSON,
 //! and its blockers in a table of their own, which queries read.
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_store::Write;
+use shoal_store::among::Among;
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -97,24 +98,44 @@ impl From<Blocker> for RecordedBlocker {
 
 /// The plan with its blockers, and when it last changed.
 pub(super) fn stored(db: &Connection, id: &SpaceId) -> Result<Option<(Plan, UnixTime)>> {
-    let record: Option<Json<PlanRecord>> = db
-        .prepare_cached("SELECT record FROM space_progress WHERE space_id=?1")?
-        .query_row([id], |row| row.get(0))
-        .optional()?;
-    let Some(record) = record else {
-        return Ok(None);
-    };
-    let StoredPlan {
-        mut plan,
-        updated_at,
-    } = record.into_inner();
-    plan.blockers = db
-        .prepare_cached(
-            "SELECT record,step_key,step_name FROM space_blockers WHERE space_id=?1 ORDER BY position",
-        )?
-        .query_map([id], blocker)?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(Some((plan, updated_at)))
+    Ok(stored_among(db, &Among::new([id]))?.remove(id))
+}
+
+/// The plans [`stored`] reads, of each space `among` covers that has one.
+pub(super) fn stored_among(
+    db: &Connection,
+    among: &Among,
+) -> Result<HashMap<SpaceId, (Plan, UnixTime)>> {
+    let condition = Among::condition("space_id");
+    let sql = format!("SELECT space_id,record FROM space_progress WHERE {condition}");
+    let mut plans = HashMap::new();
+    let mut statement = db.prepare_cached(&sql)?;
+    let rows = statement.query_map([among], |row| {
+        Ok((
+            row.get::<_, SpaceId>(0)?,
+            row.get::<_, Json<PlanRecord>>(1)?,
+        ))
+    })?;
+    for row in rows {
+        let (space, record) = row?;
+        let StoredPlan { plan, updated_at } = record.into_inner();
+        plans.insert(space, (plan, updated_at));
+    }
+    let sql = format!(
+        "SELECT space_id,record,step_key,step_name FROM space_blockers WHERE {condition}
+            ORDER BY position"
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let rows = statement.query_map([among], |row| {
+        Ok((row.get::<_, SpaceId>(0)?, blocker(row)?))
+    })?;
+    for row in rows {
+        let (space, blocker) = row?;
+        if let Some((plan, _)) = plans.get_mut(&space) {
+            plan.blockers.push(blocker);
+        }
+    }
+    Ok(plans)
 }
 
 /// Replaces the plan, which changed at `now` and is yet to be published.

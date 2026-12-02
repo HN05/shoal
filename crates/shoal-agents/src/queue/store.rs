@@ -1,5 +1,5 @@
 //! The queue's rows.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -7,6 +7,7 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::transitions::Transition;
 
 pub mod plans;
@@ -395,42 +396,74 @@ pub fn launch_waits_to_open(db: &rusqlite::Connection, workspace: &SpaceId) -> R
     )
 }
 
-/// The first start of the agent of the space `id` that waits in the queue
-/// or starts, or else its failed launch.
-pub fn pending_start(db: &rusqlite::Connection, id: &SpaceId) -> Result<Option<PendingStart>> {
-    let queued = db
-        .query_row(
-            "SELECT kind,state FROM agent_queue WHERE space_id=?1 AND kind IN (?2,?3)
-                ORDER BY seq LIMIT 1",
-            params![id, StartKind::Launch, StartKind::Restore],
-            |row| {
-                Ok(PendingStart {
-                    kind: row.get(0)?,
-                    state: row.get(1)?,
-                })
-            },
-        )
-        .optional()?;
-    if queued.is_some() {
-        return Ok(queued);
-    }
-    let failed = shoal_store::exists(db, "SELECT 1 FROM failed_launches WHERE space_id=?1", [id])?;
-    Ok(failed.then_some(PendingStart {
+/// The first start of the agent of each space `among` covers that waits in
+/// the queue or starts, or else its failed launch.
+pub fn pending_starts(
+    db: &rusqlite::Connection,
+    among: &Among,
+) -> Result<HashMap<SpaceId, PendingStart>> {
+    let failed = PendingStart {
         kind: StartKind::Launch,
         state: QueueState::Failed,
-    }))
+    };
+    let mut pending: HashMap<SpaceId, PendingStart> = (failed_launches(db, among)?.into_iter())
+        .map(|space| (space, failed))
+        .collect();
+    let sql = format!(
+        "SELECT space_id,kind,state FROM agent_queue WHERE kind IN (?2,?3) AND {}
+            ORDER BY seq DESC",
+        Among::condition("space_id")
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let rows = statement.query_map(
+        params![among, StartKind::Launch, StartKind::Restore],
+        |row| {
+            let start = PendingStart {
+                kind: row.get(1)?,
+                state: row.get(2)?,
+            };
+            Ok((row.get::<_, SpaceId>(0)?, start))
+        },
+    )?;
+    // Newest first, so the first start of each space is the last it keeps.
+    for row in rows {
+        let (space, start) = row?;
+        pending.insert(space, start);
+    }
+    Ok(pending)
+}
+
+/// The spaces `among` covers whose launch failed.
+fn failed_launches(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM failed_launches WHERE {}",
+        Among::condition("space_id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// Whether an agent launch in the space `id`, or one of a chat its scoped
 /// process queued that has not recorded the chat, waits in the queue or
 /// starts.
 pub fn has_queued_launch(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool> {
-    shoal_store::exists(
-        db,
-        "SELECT 1 FROM agent_queue WHERE kind=?2 AND (space_id=?1
-            OR (scope_space_id=?1 AND space_id IS NULL))",
-        params![id, QueueKind::Launch],
-    )
+    Ok(queued_launches(db, &Among::new([id]))?.contains(id))
+}
+
+/// The spaces `among` covers for which [`has_queued_launch`] holds.
+pub fn queued_launches(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT COALESCE(space_id,scope_space_id) FROM agent_queue WHERE kind=?2
+            AND ({} OR (space_id IS NULL AND {}))",
+        Among::condition("space_id"),
+        Among::condition("scope_space_id"),
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map(params![among, QueueKind::Launch], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The agent the newest queue entry of the space `id` starts.

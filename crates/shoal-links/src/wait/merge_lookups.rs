@@ -1,7 +1,9 @@
 //! The stored lookups of the default branch's CI runs for the merges a
 //! space follows.
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::records::Json;
+use std::collections::HashSet;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -285,6 +287,25 @@ pub fn awaits_merge_runs(db: &rusqlite::Connection, id: &SpaceId) -> Result<bool
         }
     }
     Ok(false)
+}
+
+/// The spaces `among` covers for which [`awaits_merge_runs`] holds.
+pub fn awaiting_merge_runs(db: &rusqlite::Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT DISTINCT space_id FROM merge_runs WHERE NOT ended AND {}",
+        Among::condition("space_id")
+    );
+    let looking: Vec<SpaceId> = db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut awaiting = HashSet::new();
+    for id in looking {
+        if awaits_merge_runs(db, &id)? {
+            awaiting.insert(id);
+        }
+    }
+    Ok(awaiting)
 }
 
 /// The PRs the space `id` watches that neither the background poll's

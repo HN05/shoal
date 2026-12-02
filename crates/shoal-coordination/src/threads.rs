@@ -42,7 +42,7 @@ mod stored;
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
 pub use delivery::Elsewhere;
-pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces};
+pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers};
 pub use records::{forget_space, number_space, renumber_alert, thread_space};
 
 impl Coordination {

@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::config::permissions::PermissionChange;
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::records::Json;
+use std::collections::HashSet;
 
 use crate::follow_ups::FollowUps;
 use crate::model::AgentRestart;
@@ -241,6 +243,19 @@ pub fn find(db: &Connection, id: &SpaceId) -> Result<Option<Recorded>> {
     let query = format!("SELECT {COLUMNS} FROM agent_restarts WHERE space_id=?1");
     let found = db.prepare_cached(&query)?.query_row([id], row).optional()?;
     found.map(recorded).transpose()
+}
+
+/// The spaces `among` covers whose agent a restart the daemon began
+/// replaces.
+pub fn restarting_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM agent_restarts WHERE begun AND {}",
+        Among::condition("space_id")
+    );
+    Ok(db
+        .prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 const COLUMNS: &str = "space_id,execution,restart,asked_by,begun";

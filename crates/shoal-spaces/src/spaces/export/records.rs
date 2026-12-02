@@ -1,7 +1,8 @@
 //! The records of moves in progress, written before any agent stops, so a
 //! daemon restarted during a move finishes it from its record.
 use shoal_store::Write;
-use std::collections::HashSet;
+use shoal_store::among::Among;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -115,17 +116,19 @@ pub fn read(db: &Connection, space: &SpaceId) -> Result<Option<MoveRecord>> {
         .optional()?)
 }
 
-/// How far the move that carries the space got, while one does: its own,
-/// or that of a space above it.
-pub fn carrying_phase(db: &Connection, space: &SpaceId) -> Result<Option<MovePhase>> {
+/// How far the move that carries each space `among` covers got, of those
+/// a move carries: its own, or that of a space above it.
+pub fn carrying_phases(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, MovePhase>> {
+    let sql = format!(
+        "SELECT moving_spaces.space_id,space_moves.phase FROM moving_spaces
+            JOIN space_moves ON space_moves.space_id=moving_spaces.move_id
+            WHERE {}",
+        Among::condition("moving_spaces.space_id")
+    );
     Ok(db
-        .prepare_cached(
-            "SELECT space_moves.phase FROM moving_spaces
-                JOIN space_moves ON space_moves.space_id=moving_spaces.move_id
-                WHERE moving_spaces.space_id=?1",
-        )?
-        .query_row([space], |row| row.get(0))
-        .optional()?)
+        .prepare_cached(&sql)?
+        .query_map([among], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn all(db: &Connection) -> Result<Vec<MoveRecord>> {

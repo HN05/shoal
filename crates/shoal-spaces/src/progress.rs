@@ -8,6 +8,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::among::Among;
+use std::collections::HashSet;
 
 use super::notifications::AlertKind;
 use crate::follow_ups::{FollowUp, FollowUps};
@@ -154,9 +156,20 @@ impl Plan {
 
 /// None before the agent reported any, and once it cleared all of it.
 pub fn current(db: &Connection, id: &SpaceId) -> Result<Option<Progress>> {
-    Ok(stored(db, id)?
-        .filter(|(plan, _)| !plan.is_empty())
-        .map(|(plan, updated_at)| plan.progress(updated_at)))
+    Ok(stored(db, id)?.and_then(shown))
+}
+
+/// The spaces `among` covers whose [`current`] progress is blocked.
+pub fn blocked_among(db: &Connection, among: &Among) -> Result<HashSet<SpaceId>> {
+    let plans = rows::stored_among(db, among)?.into_iter();
+    Ok(plans
+        .filter_map(|(space, plan)| shown(plan)?.blocked().then_some(space))
+        .collect())
+}
+
+/// The progress `plan` shows, none for an empty one.
+fn shown((plan, updated_at): (Plan, UnixTime)) -> Option<Progress> {
+    (!plan.is_empty()).then(|| plan.progress(updated_at))
 }
 
 /// Records nothing when the plan changed after the PRs were written.

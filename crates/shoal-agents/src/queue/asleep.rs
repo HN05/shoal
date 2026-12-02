@@ -4,6 +4,8 @@
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_store::Write;
+use shoal_store::among::Among;
+use std::collections::{HashMap, HashSet};
 
 use super::stopped::{UNKNOWN_STOP, WAKES_IN_QUEUE};
 use super::store::QueuedRestore;
@@ -17,9 +19,22 @@ use shoal_ids::space_ids::SpaceId;
 /// restore Shoal queued on its own waits for it, with recovery's healthy
 /// `readings` on or off.
 pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<Asleep>> {
-    let Some(queued) = automatic_restore(db, id)? else {
-        return Ok(None);
-    };
+    Ok(among(db, &Among::new([id]), readings)?.remove(id))
+}
+
+/// What [`current`] says of each space `among` covers whose agent is asleep.
+pub fn among(db: &Connection, among: &Among, readings: bool) -> Result<HashMap<SpaceId, Asleep>> {
+    let mut asleep = HashMap::new();
+    for queued in automatic_restores(db, among)? {
+        let space = queued.space.clone();
+        asleep.insert(space, described(db, queued, readings)?);
+    }
+    Ok(asleep)
+}
+
+/// Why the agent `queued` restores is asleep and what wakes it, from the
+/// agent's recorded stop where the entry lacks them.
+fn described(db: &Connection, queued: QueuedRestore, readings: bool) -> Result<Asleep> {
     let entry = queued.restore.entry;
     let (reason, wakes_when) = (entry.stop_reason, entry.wakes_when);
     let stop = crate::control::stops::get(db, &queued.execution)?;
@@ -34,16 +49,27 @@ pub fn current(db: &Connection, id: &SpaceId, readings: bool) -> Result<Option<A
     // A kill the store did not count still names the OOM killer as the reason.
     let uncounted = (asleep.reason == crate::execution::recovery::OOM_REASON)
         .then(crate::oom_kills::OomKills::uncounted);
-    Ok(Some(match crate::oom_kills::get(db, id)?.or(uncounted) {
-        Some(kills) => kills.asleep(asleep, crate::time::UnixTime::now(), readings),
-        None => asleep,
-    }))
+    Ok(
+        match crate::oom_kills::get(db, &queued.space)?.or(uncounted) {
+            Some(kills) => kills.asleep(asleep, crate::time::UnixTime::now(), readings),
+            None => asleep,
+        },
+    )
 }
 
 /// The first restore of the space `id` that Shoal queued on its own.
 fn automatic_restore(db: &Connection, id: &SpaceId) -> Result<Option<QueuedRestore>> {
+    Ok(automatic_restores(db, &Among::new([id]))?
+        .into_iter()
+        .next())
+}
+
+/// The first restore Shoal queued on its own of each space `among` covers.
+fn automatic_restores(db: &Connection, among: &Among) -> Result<Vec<QueuedRestore>> {
+    let mut spaces: HashSet<&SpaceId> = among.ids().iter().collect();
     Ok((super::store::restores(db)?.into_iter())
-        .find(|queued| queued.space == *id && queued.restore.automatic))
+        .filter(|queued| queued.restore.automatic && spaces.remove(&queued.space))
+        .collect())
 }
 
 /// The entry of the restore [`current`] describes, with the execution it

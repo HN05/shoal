@@ -2,6 +2,7 @@
 //! capability of the subsystem that provides it.
 use shoal_core::execution::recovery::SavedFile;
 use shoal_store::Write;
+use shoal_store::among::Among;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -63,6 +64,7 @@ use shoal_protocol::sessions::Origin;
 use shoal_protocol::sim::Simulator;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
+use shoal_protocol::state::AgentState;
 use shoal_protocol::state::BlockerKind;
 use shoal_protocol::state::ExecutionState;
 use shoal_protocol::state::Sleep;
@@ -1175,12 +1177,16 @@ pub trait LinkRecords: Send + Sync {
     /// Links the PRs the space assigns as related instead.
     fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
-    /// Whether the space looks for the CI runs of a merge, or follows one
-    /// that has not finished.
-    fn awaits_merge_runs(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    /// The spaces `among` covers that are assigned an issue.
+    fn with_assigned_issues(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
 
-    /// Whether cleanup of the space waits for the PRs it watches.
-    fn watches_prs(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    /// The spaces `among` covers that look for the CI runs of a merge, or
+    /// follow one that has not finished.
+    fn awaiting_merge_runs(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
+
+    /// The spaces `among` covers whose cleanup waits for the PRs they
+    /// watch.
+    fn watching_prs(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
 
     /// Forgets the logins the removed space stood for on its issues, and its
     /// issue links, and returns them.
@@ -1197,6 +1203,10 @@ pub trait LinkRecords: Send + Sync {
 pub trait TurnRecords: Send + Sync {
     /// What the agents' records hold of the agent of the space `id`.
     fn agent_record(&self, db: &Connection, id: &SpaceId) -> Result<AgentRecord>;
+
+    /// What the agents' records hold of the turn of the agent of each space
+    /// `among` covers, of those that hold anything.
+    fn agent_turns(&self, db: &Connection, among: &Among) -> Result<HashMap<SpaceId, AgentTurn>>;
 }
 
 /// The wakes Shoal has set for spaces' agents: their timers and turn retries.
@@ -1222,8 +1232,13 @@ pub trait ExecutionRecords: Send + Sync {
     /// Leaves out those whose restore waits in the queue.
     fn running_agents(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionId>>;
 
-    /// The states of the executions [`Self::running_agents`] lists.
-    fn agent_states(&self, db: &Connection, id: &SpaceId) -> Result<Vec<ExecutionState>>;
+    /// The states of the executions [`Self::running_agents`] lists, of
+    /// each space `among` covers that has any.
+    fn agent_states(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<ExecutionState>>>;
 
     /// Forgets the queue entries that restore or opened them too, as the
     /// space's kind changes under it.
@@ -1244,14 +1259,18 @@ pub trait QueueRecords: Send + Sync {
 
     fn launch_waits_to_open(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
 
-    /// The first start of the space's agent that waits in the queue or
-    /// starts, or else its failed launch.
-    fn pending_start(&self, db: &Connection, id: &SpaceId) -> Result<Option<PendingStart>>;
+    /// The first start of the agent of each space `among` covers that waits
+    /// in the queue or starts, or else its failed launch.
+    fn pending_starts(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, PendingStart>>;
 
-    /// Whether an agent launch in the space, or one of a chat its scoped
-    /// process queued that has not recorded the chat, waits in the queue or
-    /// starts.
-    fn has_queued_launch(&self, db: &Connection, id: &SpaceId) -> Result<bool>;
+    /// The spaces `among` covers in which an agent launch, or one of a chat
+    /// its scoped process queued that has not recorded the chat, waits in
+    /// the queue or starts.
+    fn queued_launches(&self, db: &Connection, among: &Among) -> Result<HashSet<SpaceId>>;
 }
 
 /// The stopped agents and last sessions each space saved for `shoal resume`,
@@ -1260,6 +1279,11 @@ pub trait QueueRecords: Send + Sync {
 pub trait SavedRecords: Send + Sync {
     /// The stopped agents and then the last sessions the space saved.
     fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedFile>>;
+
+    /// What each space `among` covers that saved anything saved, as
+    /// [`Self::of_space`] lists it.
+    fn of_spaces(&self, db: &Connection, among: &Among)
+    -> Result<HashMap<SpaceId, Vec<SavedFile>>>;
 
     /// What each space that saved anything saved, as [`Self::of_space`]
     /// lists it.
@@ -1304,8 +1328,9 @@ pub trait LeaseRecords: Send + Sync {
     /// daemon stopped as interrupted.
     fn interrupt_clean_requests(&self, tx: &Write<'_>) -> Result<()>;
 
-    /// The leases the space holds that keep it.
-    fn held_leases(&self, db: &Connection, id: &SpaceId) -> Result<HeldLeases>;
+    /// The leases each space `among` covers holds that keep it, of those
+    /// that hold any.
+    fn held_leases(&self, db: &Connection, among: &Among) -> Result<HashMap<SpaceId, HeldLeases>>;
 }
 
 /// The numbers of spaces, which a hub's sequence gives.
@@ -1328,6 +1353,21 @@ pub struct AgentRecord {
     pub restarting: bool,
     /// Whether an agent Shoal did not launch reports its turn there.
     pub untracked: bool,
+}
+
+/// What the agents' records hold of the turn of a space's agent, which its
+/// state reads.
+#[derive(Debug, Clone, Default)]
+pub struct AgentTurn {
+    /// The turn state its agent last reported, while it can still be in it.
+    pub turn: Option<AgentState>,
+    /// Whether a restart the daemon began replaces its agent.
+    pub restarting: bool,
+    /// Whether an agent Shoal did not launch reports its turn there.
+    pub untracked: bool,
+    /// Why Shoal stopped its agent and what wakes it, while Shoal restores
+    /// that agent on its own.
+    pub asleep: Option<Asleep>,
 }
 
 /// The agent a request comes from, and the space it runs in.

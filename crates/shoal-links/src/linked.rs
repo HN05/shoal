@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use shoal_forge_types::items::link::ItemKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
+use shoal_store::among::Among;
 
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_protocol::model::{IssueAssignee, LinkedItem, Relation, SpaceLinks};
@@ -109,6 +110,17 @@ pub fn issues_in_work(db: &Connection) -> anyhow::Result<HashSet<ItemRef>> {
 pub fn assigned_urls(db: &Connection, id: &SpaceId) -> rusqlite::Result<Vec<ItemRef>> {
     let issues = assigned_issues(db, id)?.into_iter();
     Ok(issues.map(|issue| issue.url).collect())
+}
+
+/// The spaces `among` covers that are assigned an issue.
+pub fn with_assigned_issues(db: &Connection, among: &Among) -> rusqlite::Result<HashSet<SpaceId>> {
+    let sql = format!(
+        "SELECT space_id FROM space_issue WHERE {}",
+        Among::condition("space_id")
+    );
+    db.prepare_cached(&sql)?
+        .query_map([among], |row| row.get(0))?
+        .collect()
 }
 
 /// The workspace's assigned issues and PRs, of `kind` or every kind.

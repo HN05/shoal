@@ -1,10 +1,13 @@
 //! The records of the agent queue, for the tests that queue no agent.
+use std::collections::{HashMap, HashSet};
+
 use anyhow::Result;
 use rusqlite::Connection;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::space_state::PendingStart;
+use shoal_store::among::Among;
 
 use crate::daemon::QueueRecords;
 
@@ -20,11 +23,11 @@ impl QueueRecords for Unqueued {
         QueueRecords::launch_waits_to_open(&Absent, db, id)
     }
 
-    fn pending_start(&self, _: &Connection, _: &SpaceId) -> Result<Option<PendingStart>> {
-        Ok(None)
+    fn pending_starts(&self, _: &Connection, _: &Among) -> Result<HashMap<SpaceId, PendingStart>> {
+        Ok(HashMap::new())
     }
 
-    fn has_queued_launch(&self, _: &Connection, _: &SpaceId) -> Result<bool> {
-        Ok(false)
+    fn queued_launches(&self, _: &Connection, _: &Among) -> Result<HashSet<SpaceId>> {
+        Ok(HashSet::new())
     }
 }

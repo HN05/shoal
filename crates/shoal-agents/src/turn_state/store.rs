@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_store::Write;
+use shoal_store::among::Among;
 use shoal_store::records::Json;
 
 use crate::state::{AgentState, ExecutionState};
@@ -120,12 +121,25 @@ pub(crate) fn all(db: &Connection) -> Result<Vec<(SpaceId, Recorded)>> {
 /// can still be in: one reported from outside a tracked execution, or from
 /// one that runs.
 pub(crate) fn current(db: &Connection, id: Option<&SpaceId>) -> Result<Vec<(SpaceId, Recorded)>> {
-    let mut statement = db.prepare_cached(&format!(
-        "{SELECT} LEFT JOIN executions e ON e.id=s.execution_id
-         WHERE (?1 IS NULL OR s.space_id=?1) AND (s.execution_id IS NULL OR e.state=?2)"
-    ))?;
+    let mut statement = db.prepare_cached(&current_where("(?1 IS NULL OR s.space_id=?1)"))?;
     let rows = statement.query_map(params![id, ExecutionState::Running], recorded_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The states [`current`] reads, of the spaces `among` covers.
+pub(crate) fn current_among(db: &Connection, among: &Among) -> Result<Vec<(SpaceId, Recorded)>> {
+    let mut statement = db.prepare_cached(&current_where(&Among::condition("s.space_id")))?;
+    let rows = statement.query_map(params![among, ExecutionState::Running], recorded_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The last recorded states an agent can still be in where `condition`
+/// holds, with the running state bound as `?2`.
+fn current_where(condition: &str) -> String {
+    format!(
+        "{SELECT} LEFT JOIN executions e ON e.id=s.execution_id
+         WHERE (s.execution_id IS NULL OR e.state=?2) AND {condition}"
+    )
 }
 
 /// Record `recorded` as the space `id`'s last state.
