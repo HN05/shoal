@@ -9,7 +9,7 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::{Context, Result, bail, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use shoal_refs::{BranchName, CommitId};
 use std::path::Path;
 
@@ -598,20 +598,6 @@ fn delete_unowned_numbering(db: &Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Leaves a workspace's starting checkpoint. Also deletes checkpoints that
-/// neither a workspace nor a removal record owns.
-fn delete_expired(db: &Write<'_>, repository_id: &RepositoryId) -> Result<()> {
-    db.execute(
-        &format!(
-            "DELETE FROM checkpoints WHERE repository_id=?1
-                AND (NOT {KEPT} OR (workspace_id NOT IN (SELECT id FROM workspaces)
-                    AND workspace_id NOT IN (SELECT space_id FROM removed_spaces)))"
-        ),
-        [repository_id],
-    )?;
-    Ok(())
-}
-
 /// Read at once, so a pass over thousands of refs does not query the store
 /// for each.
 fn kept_commits(db: &Connection, repository_id: &RepositoryId) -> Result<HashSet<String>> {
@@ -623,46 +609,6 @@ fn kept_commits(db: &Connection, repository_id: &RepositoryId) -> Result<HashSet
     .map(|checkpoint| Ok(checkpoint?.commit.to_string()))
     .collect()
 }
-
-pub fn latest(db: &Connection, workspace_id: &SpaceId) -> Result<Option<Checkpoint>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {} FROM checkpoints WHERE workspace_id=?1 AND {KEPT}
-                    ORDER BY number DESC LIMIT 1",
-                rows::columns("checkpoints")
-            ),
-            [workspace_id],
-            rows::checkpoint,
-        )
-        .optional()?)
-}
-
-pub(super) fn find(
-    db: &Connection,
-    workspace_id: &SpaceId,
-    number: CheckpointNumber,
-) -> Result<Option<Checkpoint>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT {} FROM checkpoints WHERE workspace_id=?1 AND number=?2 AND {KEPT}",
-                rows::columns("checkpoints")
-            ),
-            params![workspace_id, number],
-            rows::checkpoint,
-        )
-        .optional()?)
-}
-
-/// A checkpoint is kept while it has not expired, while it is its
-/// workspace's starting checkpoint, which lasts as long as the workspace,
-/// and while it is the removal checkpoint a restore still creates the
-/// worktree from.
-const KEPT: &str = "(expires_at > unixepoch() OR EXISTS (SELECT 1 FROM workspaces
-    WHERE id=checkpoints.workspace_id AND starting_checkpoint=checkpoints.number)
-    OR EXISTS (SELECT 1 FROM workspaces WHERE id=checkpoints.workspace_id
-        AND pending_source='restore' AND pending_checkpoint=checkpoints.number))";
 
 /// Leaves room in a protocol frame for the envelope. [`NAME_LIMIT`] keeps
 /// one record well below it.
@@ -676,15 +622,13 @@ fn checkpoint_page(
     workspace_id: &SpaceId,
     after: CheckpointNumber,
 ) -> Result<Vec<Checkpoint>> {
-    let mut statement = db.prepare(&format!(
-        "SELECT {} FROM checkpoints WHERE workspace_id=?1 AND number > ?2 AND {KEPT}
-            ORDER BY number",
-        rows::columns("checkpoints")
-    ))?;
-    let mut checkpoints = statement.query(params![workspace_id, after])?;
+    page(retention::after(db, workspace_id, after)?)
+}
+
+/// The first of `checkpoints` that fit in [`PAGE_BYTES`], and at least one.
+fn page(checkpoints: Vec<Checkpoint>) -> Result<Vec<Checkpoint>> {
     let (mut page, mut bytes) = (Vec::new(), 0);
-    while let Some(row) = checkpoints.next()? {
-        let checkpoint = rows::checkpoint(row)?;
+    for checkpoint in checkpoints {
         bytes += serde_json::to_string(&checkpoint)?.len() + 1;
         if bytes > PAGE_BYTES && !page.is_empty() {
             break;
@@ -694,19 +638,13 @@ fn checkpoint_page(
     Ok(page)
 }
 
-/// Oldest first.
-pub fn workspace_checkpoints(db: &Connection, workspace_id: &SpaceId) -> Result<Vec<Checkpoint>> {
-    Ok(db
-        .prepare(&format!(
-            "SELECT {} FROM checkpoints WHERE workspace_id=?1 AND {KEPT} ORDER BY number",
-            rows::columns("checkpoints")
-        ))?
-        .query_map([workspace_id], rows::checkpoint)?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
 mod numbers;
+mod retention;
 pub(crate) mod rows;
+
+use retention::delete_expired;
+pub(super) use retention::find;
+pub use retention::{latest, workspace_checkpoints};
 
 pub struct RestoredFiles {
     pub head: CommitId,

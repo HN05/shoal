@@ -2,7 +2,7 @@
 //! kind of its source and the checkpoint the source names, which queries
 //! read, and the record of the rest.
 use anyhow::{Context as _, Result};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{checkpoint_numbers::CheckpointNumber, space_ids::SpaceId};
@@ -100,6 +100,18 @@ pub(super) fn read(db: &Connection, id: &SpaceId) -> Result<Option<PendingWorktr
         [id],
         plan,
     )?)
+}
+
+/// None for a workspace whose worktree exists, and for one that is gone.
+pub(super) fn read_if_any(db: &Connection, id: &SpaceId) -> Result<Option<PendingWorktree>> {
+    Ok(db
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM workspaces WHERE id=?1"),
+            [id],
+            plan,
+        )
+        .optional()?
+        .flatten())
 }
 
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {

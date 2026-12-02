@@ -530,3 +530,16 @@ fn carried_files(base: Option<&str>, files: Option<CommitId>) -> Result<Option<R
 }
 
 pub(super) mod rows;
+
+/// The removal checkpoint a pending restore of the workspace `id` creates
+/// its worktree from; none for any other workspace.
+pub(in crate::workspace) fn restored_checkpoint(
+    db: &Connection,
+    id: &SpaceId,
+) -> Result<Option<CheckpointNumber>> {
+    let plan = rows::read_if_any(db, id)?;
+    Ok(plan.and_then(|plan| match plan.source {
+        PendingSource::Restore { checkpoint, .. } => Some(checkpoint),
+        _ => None,
+    }))
+}

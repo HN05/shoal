@@ -838,5 +838,7 @@ pub async fn existing_base(repo: &crate::model::Repository, branch: &BranchName)
 mod columns;
 mod pending;
 
+pub(super) use pending::restored_checkpoint;
+
 #[cfg(test)]
 mod tests;
