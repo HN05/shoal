@@ -1,5 +1,6 @@
 //! Handing a space's open threads to the space that absorbs its work.
 use crate::daemon::Records;
+use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use shoal_store::Write;
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{Side, Thread, ThreadSpace};
 
 use super::{
-    delivery::{self, Delivered, Party, Texts},
+    delivery::{self, Party, Texts},
     post_files, records,
 };
 use crate::item_numbers::ItemNumber;
@@ -18,14 +19,14 @@ use crate::item_numbers::ItemNumber;
 /// Give the open threads of the space `from` to the space `to`, as the
 /// module says, pointing the posts `from` sent at the copies of their
 /// files, which `copies` maps each file's record ID to; the moved threads'
-/// numbers, as they are now, and what telling their other side delivered.
+/// numbers, as they are now, and what follows telling their other side.
 fn move_open(
     tx: &Write<'_>,
     outside: &dyn Records,
     from: &SpaceId,
     to: &SpaceId,
     copies: &HashMap<i64, i64>,
-) -> Result<(Vec<ItemNumber>, Delivered)> {
+) -> Result<(Vec<ItemNumber>, FollowUps)> {
     let open = records::query(
         tx,
         &format!(
@@ -37,7 +38,7 @@ fn move_open(
     )?;
     let (absorber, absorbed) = (records::label(tx, to)?, records::label(tx, from)?);
     let mut moved = Vec::new();
-    let mut delivered = Delivered::default();
+    let mut follow_ups = delivery::changed();
     for before in open {
         let numbered_here = &before.space_id == from;
         if numbered_here {
@@ -62,11 +63,11 @@ fn move_open(
             && after.posts.iter().any(|post| post.speaks())
         {
             let texts = Texts::notice(moved_text(&before, &after, &absorber, &absorbed));
-            delivery::deliver(tx, outside, &after, None, &party, texts, &mut delivered)?;
+            delivery::deliver(tx, outside, &after, None, &party, texts, &mut follow_ups)?;
         }
         moved.push(after.number);
     }
-    Ok((moved, delivered))
+    Ok((moved, follow_ups))
 }
 
 /// The posts `from` sent in the thread `id` name the copies of their files,
@@ -125,10 +126,13 @@ impl Coordination {
         copies: HashMap<i64, i64>,
     ) -> Result<Vec<ItemNumber>> {
         let (from, to, outside) = (from.clone(), to.clone(), self.records.clone());
-        let (moved, delivered) = (self.store)
+        let (moved, follow_ups) = (self.store)
             .write(move |tx| move_open(tx, &*outside, &from, &to, &copies))
             .await?;
-        self.announce_threads(daemon, delivered).await;
+        self.follow_up(daemon, follow_ups).await;
         Ok(moved)
     }
 }
+
+#[cfg(test)]
+mod tests;

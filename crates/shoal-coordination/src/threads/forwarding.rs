@@ -1,4 +1,5 @@
 //! Forwarding a thread's role to another party.
+use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +11,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{
-    delivery::{self, Delivered, Party, Texts},
+    delivery::{self, Party, Texts},
     ensure_open,
     posting::Poster,
     rechecks::{self, Seen},
@@ -47,7 +48,7 @@ impl Forward {
         tx: &Write<'_>,
         id: i64,
         outside: &dyn Records,
-    ) -> Result<(Thread, Delivered)> {
+    ) -> Result<(Thread, FollowUps)> {
         let before = records::reread(tx, id)?;
         ensure_open(&before)?;
         rechecks::ensure_side_kept(&before, self.side, &self.seen)?;
@@ -71,9 +72,9 @@ impl Forward {
         self.link_forwarder(tx, id)?;
         let thread = records::reread(tx, id)?;
         records::ensure_fits(&thread)?;
-        let mut delivered = Delivered::default();
-        self.tell(tx, outside, &before, &thread, &mut delivered)?;
-        Ok((thread, delivered))
+        let mut follow_ups = delivery::changed();
+        self.tell(tx, outside, &before, &thread, &mut follow_ups)?;
+        Ok((thread, follow_ups))
     }
 
     /// Give the forwarder's role in the thread, as it was `before`, to the
@@ -116,7 +117,7 @@ impl Forward {
         outside: &dyn Records,
         before: &Thread,
         thread: &Thread,
-        delivered: &mut Delivered,
+        follow_ups: &mut FollowUps,
     ) -> Result<()> {
         if !thread.posts.iter().any(Post::speaks) {
             return Ok(());
@@ -125,11 +126,11 @@ impl Forward {
         let mut reached: Vec<Party> = Party::sender(forward).into_iter().collect();
         if let Some(to) = Party::of(thread, self.side) {
             let texts = Texts::forwarded(thread, forward, self.side);
-            delivery::deliver(tx, outside, thread, Some(forward), &to, texts, delivered)?;
+            delivery::deliver(tx, outside, thread, Some(forward), &to, texts, follow_ups)?;
             reached.push(to);
         }
         if self.side == Side::Opener {
-            tell_reopened(tx, outside, before, thread, forward, &reached, delivered)?;
+            tell_reopened(tx, outside, before, thread, forward, &reached, follow_ups)?;
         }
         Ok(())
     }
@@ -145,7 +146,7 @@ fn tell_reopened(
     thread: &Thread,
     forward: &Post,
     reached: &[Party],
-    delivered: &mut Delivered,
+    follow_ups: &mut FollowUps,
 ) -> Result<()> {
     let text = reopened_text(before, thread, forward);
     let mut reached = reached.to_vec();
@@ -155,7 +156,7 @@ fn tell_reopened(
     for party in Party::of(thread, Side::Holder).into_iter().chain(linkers) {
         if !reached.contains(&party) {
             let texts = Texts::notice(text.clone());
-            delivery::deliver(tx, outside, thread, None, &party, texts, delivered)?;
+            delivery::deliver(tx, outside, thread, None, &party, texts, follow_ups)?;
             reached.push(party);
         }
     }
@@ -212,10 +213,10 @@ impl Coordination {
             seen: Seen::of(&thread),
         };
         let (id, outside) = (thread.id, self.records.clone());
-        let (thread, delivered) = (self.store)
+        let (thread, follow_ups) = (self.store)
             .write(move |tx| forward.record(tx, id, &*outside))
             .await?;
-        self.announce_threads(daemon, delivered).await;
+        self.follow_up(daemon, follow_ups).await;
         Ok(thread)
     }
 
@@ -330,3 +331,6 @@ fn here(located: Located) -> Result<ThreadSpace> {
         ),
     }
 }
+
+#[cfg(test)]
+mod tests;

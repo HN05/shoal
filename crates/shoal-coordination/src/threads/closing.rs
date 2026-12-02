@@ -1,6 +1,7 @@
 //! Closing a space's threads when it finishes or goes, and reopening them
 //! when that is undone.
 use crate::daemon::Records;
+use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use rusqlite::Connection;
@@ -12,20 +13,20 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use super::{
-    delivery::{self, Delivered, Party, Texts},
+    delivery::{self, Party, Texts},
     records::{self, Author, NewRecord},
 };
 use crate::item_numbers::ItemNumber;
 
 /// Close the open threads the space `space_id` is numbered in, opened or
 /// holds, for `cause`, telling their openers, but the space itself, that it
-/// finished or went; their numbers and what that delivered.
+/// finished or went; their numbers and what follows.
 pub fn close(
     tx: &Write<'_>,
     outside: &dyn Records,
     space_id: &SpaceId,
     cause: CloseCause,
-) -> Result<(Vec<ItemNumber>, Delivered)> {
+) -> Result<(Vec<ItemNumber>, FollowUps)> {
     let open = records::query(
         tx,
         &format!(
@@ -41,7 +42,7 @@ pub fn close(
         by_space: Some(space_id.clone()),
         resolved_at: crate::time::UnixTime::now(),
     };
-    let mut delivered = Delivered::default();
+    let mut follow_ups = delivery::changed();
     for thread in &open {
         records::set_resolution(tx, thread.id, Some(&resolution))?;
         let opener = Party::of(thread, Side::Opener);
@@ -55,9 +56,12 @@ pub fn close(
             }
             CloseCause::Removal => format!("{label} was removed, which closed the thread."),
         };
-        tell_opener(tx, outside, thread, text, &mut delivered)?;
+        tell_opener(tx, outside, thread, text, &mut follow_ups)?;
     }
-    Ok((open.iter().map(|thread| thread.number).collect(), delivered))
+    Ok((
+        open.iter().map(|thread| thread.number).collect(),
+        follow_ups,
+    ))
 }
 
 /// How Shoal's post about `thread` names the space `space_id` that closed
@@ -80,7 +84,7 @@ fn tell_opener(
     outside: &dyn Records,
     thread: &Thread,
     text: String,
-    delivered: &mut Delivered,
+    follow_ups: &mut FollowUps,
 ) -> Result<()> {
     let post = NewPost {
         text,
@@ -103,12 +107,12 @@ fn tell_opener(
         },
     )?;
     let thread = records::reread(tx, thread.id)?;
-    delivery::deliver_post(tx, outside, &thread, delivered)
+    delivery::deliver_post(tx, outside, &thread, follow_ups)
 }
 
 /// Reopen the threads closed for `cause` by the space `space_id`, without
 /// Shoal's posts that told their openers, and tell those openers; their
-/// numbers and what that delivered. A thread a removal closed reopens once
+/// numbers and what follows. A thread a removal closed reopens once
 /// every space it involves is back: the space it is numbered in, its
 /// holder and the space whose removal closed it, whichever of them
 /// `space_id` restores last.
@@ -117,7 +121,7 @@ pub fn reopen(
     outside: &dyn Records,
     space_id: &SpaceId,
     cause: CloseCause,
-) -> Result<(Vec<ItemNumber>, Delivered)> {
+) -> Result<(Vec<ItemNumber>, FollowUps)> {
     let closed = records::query(
         tx,
         "WHERE t.outcome=?1 AND n.space_number IS NOT NULL",
@@ -127,7 +131,7 @@ pub fn reopen(
     let closed: Vec<Thread> = (closed.into_iter())
         .filter(|thread| reopens(thread, space_id, cause, &gone))
         .collect();
-    let mut delivered = Delivered::default();
+    let mut follow_ups = delivery::changed();
     for thread in &closed {
         let closed_at = (thread.resolution.as_ref()).map(|resolution| resolution.resolved_at);
         let told = records::drop_shoal_posts_since(tx, thread.id, closed_at)?;
@@ -141,11 +145,19 @@ pub fn reopen(
         let reopened = records::reread(tx, thread.id)?;
         let label = party_label(tx, thread, space_id)?;
         let texts = Texts::resolved(&reopened, &label);
-        delivery::deliver(tx, outside, &reopened, None, &opener, texts, &mut delivered)?;
+        delivery::deliver(
+            tx,
+            outside,
+            &reopened,
+            None,
+            &opener,
+            texts,
+            &mut follow_ups,
+        )?;
     }
     Ok((
         closed.iter().map(|thread| thread.number).collect(),
-        delivered,
+        follow_ups,
     ))
 }
 
@@ -161,8 +173,8 @@ impl Coordination {
         let id = id.clone();
         let outside = self.records.clone();
         let reopened = (self.store).write(move |tx| reopen(tx, &*outside, &id, cause));
-        let (_, delivered) = reopened.await?;
-        self.announce_threads(daemon, delivered).await;
+        let (_, follow_ups) = reopened.await?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }

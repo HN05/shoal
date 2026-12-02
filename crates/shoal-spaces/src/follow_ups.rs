@@ -6,10 +6,7 @@ use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use crate::{
-    Spaces, daemon::Daemon, notifications::AlertKind, opened_elsewhere::Followed,
-    threads::ThreadsDelivered as Delivered,
-};
+use crate::{Spaces, daemon::Daemon, notifications::AlertKind, opened_elsewhere::Followed};
 
 /// The follow-ups of one or more changes, run in the order they were added,
 /// then the wakes.
@@ -25,8 +22,9 @@ pub struct FollowUps {
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
     StopDemos(SpaceId),
-    /// Announce what a change of threads delivered.
-    Announce(Delivered),
+    /// Run what a change of coordination's records, such as closing
+    /// threads, causes.
+    Coordination(shoal_coordination::follow_ups::FollowUps),
     TellOtherMachines(SpaceId, Followed),
     /// Publish the space's progress to its draft PRs.
     PublishProgress(SpaceId),
@@ -98,9 +96,9 @@ impl Spaces {
                 let stopped = daemon.demos().stop_demos(&selector, None).await;
                 return stopped.context("its demos did not stop; `shoal demo stop` stops them");
             }
-            FollowUp::Announce(delivered) => {
+            FollowUp::Coordination(follow_ups) => {
                 let coordination = daemon.coordination();
-                (coordination.announce_threads(daemon.coordination_daemon(), delivered)).await;
+                (coordination.follow_up(daemon.coordination_daemon(), follow_ups)).await;
             }
             FollowUp::TellOtherMachines(id, followed) => {
                 self.tell_other_machines(daemon, &id, followed).await;

@@ -286,7 +286,7 @@ impl Spaces {
             .await;
         daemon
             .coordination()
-            .announce_threads(daemon.coordination_daemon(), deleted.threads)
+            .follow_up(daemon.coordination_daemon(), deleted.threads)
             .await;
         if deleted.notification.is_some() {
             self.notifications.recorded();
@@ -382,7 +382,8 @@ struct Deleted {
     assignees: Vec<Dropped>,
     /// The assigned issues whose agent account the removal settles.
     issues: Vec<ItemRef>,
-    threads: threads::ThreadsDelivered,
+    /// What closing its threads causes.
+    threads: shoal_coordination::follow_ups::FollowUps,
     /// The forge work the dependencies of its blockers take.
     dependencies: FollowUps,
 }

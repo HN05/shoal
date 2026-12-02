@@ -1012,7 +1012,7 @@ async fn a_bare_number_names_a_thread_of_the_callers_own_space() {
 
 /// The thread of a finding of a review Shoal finished of `workspace`,
 /// which holds it.
-async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread {
+pub(crate) async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread {
     let id = workspace.id.clone();
     (fixture.store())
         .write(move |tx| {

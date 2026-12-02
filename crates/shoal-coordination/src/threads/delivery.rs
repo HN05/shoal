@@ -16,8 +16,10 @@ use shoal_protocol::{
 use crate::{
     alerts::{About, AlertKind, NewAlert},
     daemon::{PassedUp, Records},
+    follow_ups::{FollowUp, FollowUps},
     notifications,
 };
+use shoal_daemon_base::signals::Wake;
 
 /// Whom an alert about a thread goes to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,23 +50,11 @@ impl Party {
     }
 }
 
-/// What a change of a thread delivered in its transaction, which the
-/// daemon announces once it commits.
-#[derive(Debug, Default, PartialEq)]
-pub struct Delivered {
-    /// The alerts recorded for the user.
-    user: Vec<i64>,
-    /// Whether an alert was queued for a space's agent.
-    spaces: bool,
-    /// The alerts for spaces on other machines.
-    elsewhere: Vec<Elsewhere>,
-}
-
 /// An alert for a space on another machine, which goes up there from the
 /// space a thread is numbered in.
 #[derive(Debug, PartialEq)]
-struct Elsewhere {
-    to: SpaceId,
+pub struct Elsewhere {
+    pub(super) to: SpaceId,
     from: SpaceId,
     name: SpaceName,
     kind: AlertKind,
@@ -106,7 +96,7 @@ fn alert(thread: &Thread, post: Option<&Post>, kind: AlertKind, message: String)
 /// user in one line, in the caller's transaction; the alert's ID, none for
 /// a space on another machine or a thread that holds its posts. A space
 /// that takes no alert, as while it is being removed, is skipped and
-/// logged.
+/// logged. Adds what follows the alert to `follow_ups`.
 pub(super) fn deliver(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -114,7 +104,7 @@ pub(super) fn deliver(
     post: Option<&Post>,
     to: &Party,
     texts: Texts,
-    delivered: &mut Delivered,
+    follow_ups: &mut FollowUps,
 ) -> Result<Option<i64>> {
     if thread.held {
         return Ok(None);
@@ -124,13 +114,13 @@ pub(super) fn deliver(
             let alert = alert(thread, post, texts.kind, texts.user);
             let recorded = notifications::insert(tx, &alert)?;
             if recorded.new {
-                delivered.user.push(recorded.id);
+                follow_ups.alert_user();
             }
             Ok(Some(recorded.id))
         }
         Party::Space(id) if !here(tx, id)? => {
             let alert = alert(thread, post, texts.kind, texts.user);
-            delivered.elsewhere.push(Elsewhere {
+            follow_ups.add(FollowUp::PassUp(Elsewhere {
                 to: id.clone(),
                 from: thread.space_id.clone(),
                 name: thread.space.clone(),
@@ -138,14 +128,16 @@ pub(super) fn deliver(
                 message: alert.message,
                 agent: texts.agent,
                 files: post.map(|post| post.files.clone()).unwrap_or_default(),
-            });
+            }));
             Ok(None)
         }
         Party::Space(id) => {
             let alert = alert(thread, post, texts.kind, texts.agent);
             match outside.alerts().queue_alert_in(tx, id, &alert) {
                 Ok(queued) => {
-                    delivered.spaces |= queued.new;
+                    if queued.new {
+                        follow_ups.add_wake(Wake::Messages);
+                    }
                     Ok(Some(queued.id))
                 }
                 Err(error) => {
@@ -443,7 +435,7 @@ pub(super) fn deliver_post(
     tx: &Write<'_>,
     outside: &dyn Records,
     thread: &Thread,
-    delivered: &mut Delivered,
+    follow_ups: &mut FollowUps,
 ) -> Result<()> {
     let Some(post) = thread.posts.last() else {
         return Ok(());
@@ -461,7 +453,7 @@ pub(super) fn deliver_post(
             continue;
         }
         let texts = Texts::post(thread, post, side);
-        let alert = deliver(tx, outside, thread, Some(post), &party, texts, delivered)?;
+        let alert = deliver(tx, outside, thread, Some(post), &party, texts, follow_ups)?;
         if let Some(alert) = alert
             && post.side.map(Side::other) == Some(side)
         {
@@ -474,37 +466,33 @@ pub(super) fn deliver_post(
         let linker = Party::Space(linker);
         if !reached.contains(&linker) {
             let texts = Texts::linked(thread, post, &linker);
-            deliver(tx, outside, thread, Some(post), &linker, texts, delivered)?;
+            deliver(tx, outside, thread, Some(post), &linker, texts, follow_ups)?;
         }
     }
     Ok(())
 }
 
+/// The follow-ups of a change of threads, before what its alerts add: the
+/// waits for a post wake.
+pub(super) fn changed() -> FollowUps {
+    FollowUps::wake(Wake::Threads)
+}
+
 impl Coordination {
-    /// Wake what waits for the alerts `delivered` recorded, and pass those
-    /// for other machines up there.
-    pub async fn announce_threads(&self, daemon: &dyn Daemon, delivered: Delivered) {
-        if !delivered.user.is_empty() {
-            self.notifications.recorded();
+    /// Pass the thread's alert `elsewhere` up to its space's machine.
+    pub(crate) async fn pass_up_thread_alert(&self, daemon: &dyn Daemon, elsewhere: Elsewhere) {
+        let event = PassedUp {
+            name: &elsewhere.name,
+            space: &elsewhere.from,
+            kind: elsewhere.kind,
+            for_user: true,
+            message: elsewhere.message,
+            agent: Some(elsewhere.agent),
+            files: &elsewhere.files,
+        };
+        let passed = Box::pin(daemon.relay().pass_up(elsewhere.to, event)).await;
+        if let Err(error) = passed {
+            crate::log!("thread alert for another machine not sent: {error:#}");
         }
-        if delivered.spaces {
-            self.signals.message_queued();
-        }
-        for elsewhere in delivered.elsewhere {
-            let event = PassedUp {
-                name: &elsewhere.name,
-                space: &elsewhere.from,
-                kind: elsewhere.kind,
-                for_user: true,
-                message: elsewhere.message,
-                agent: Some(elsewhere.agent),
-                files: &elsewhere.files,
-            };
-            let passed = Box::pin(daemon.relay().pass_up(elsewhere.to, event)).await;
-            if let Err(error) = passed {
-                crate::log!("thread alert for another machine not sent: {error:#}");
-            }
-        }
-        self.signals.thread_changed();
     }
 }

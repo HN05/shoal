@@ -74,7 +74,7 @@ impl Spaces {
         cause: CloseCause,
     ) -> Result<()> {
         let (id, records) = (opener.clone(), self.records.clone());
-        let (_, delivered) = (self.store)
+        let (_, follow_ups) = (self.store)
             .write(move |tx| {
                 if cause == CloseCause::Removal {
                     records.reviews().drop_pending_reviews(tx, &id)?;
@@ -83,7 +83,7 @@ impl Spaces {
             })
             .await?;
         let coordination = daemon.coordination();
-        (coordination.announce_threads(daemon.coordination_daemon(), delivered)).await;
+        (coordination.follow_up(daemon.coordination_daemon(), follow_ups)).await;
         Ok(())
     }
 }

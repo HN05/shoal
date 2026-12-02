@@ -1,7 +1,9 @@
 use shoal_protocol::threads::{Holder, ThreadKind};
 
 use super::*;
+use crate::threads::tests::{caller, open, send, tree};
 use crate::time::UnixTime;
+use shoal_daemon_base::signals::Wake;
 
 /// A thread of `space` held by `holder`, closed for `cause` by `resolver`.
 fn closed(space: &str, holder: &str, resolver: &str, cause: CloseCause) -> Thread {
@@ -79,4 +81,26 @@ fn a_removal_reopens_a_thread_once_every_space_it_involves_is_back() {
         CloseCause::Removal,
         &worker_gone
     ));
+}
+
+#[tokio::test]
+async fn closing_and_reopening_a_space_s_threads_tell_their_openers() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let child = caller(&tree.child);
+    let thread = open(fixture, &child, None).await;
+    send(fixture, &child, &thread, "Which port?").await;
+    let told = || FollowUps::wake(Wake::Threads).and(FollowUps::wake(Wake::Messages));
+    let (parent, records) = (tree.parent.id.clone(), fixture.daemon.clone());
+    let (_, closed) = (fixture.store())
+        .write(move |tx| close(tx, &*records, &parent, CloseCause::Completion))
+        .await
+        .unwrap();
+    assert_eq!(closed, told());
+    let (parent, records) = (tree.parent.id.clone(), fixture.daemon.clone());
+    let (_, reopened) = (fixture.store())
+        .write(move |tx| reopen(tx, &*records, &parent, CloseCause::Completion))
+        .await
+        .unwrap();
+    assert_eq!(reopened, told());
 }

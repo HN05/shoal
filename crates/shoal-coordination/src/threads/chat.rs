@@ -2,6 +2,7 @@
 //! the thread (see [`crate::chat_marks`]). Shoal records a prompt the user
 //! submits there as the user's reply.
 use crate::daemon::Records;
+use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use rusqlite::Connection;
@@ -13,7 +14,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{
-    delivery::{self, Delivered, Party, Texts},
+    delivery::{self, Party, Texts},
     ensure_open,
     posting::{Attached, Poster, record_post},
     records,
@@ -90,16 +91,20 @@ fn answered_in_chat(tx: &Connection, space_id: &SpaceId) -> Result<Vec<(Thread, 
 /// Record the user's reply in the chat of the space `space_id`, `prompt`
 /// when the hook passed it, to each post it made there that its thread
 /// waits on. The party the post went to loses its unread alert of it, or
-/// hears of the reply once it read it.
+/// hears of the reply once it read it. Returns what follows.
 pub fn record_replies(
     tx: &Write<'_>,
     outside: &dyn Records,
     space_id: &SpaceId,
     prompt: Option<&str>,
-) -> Result<Delivered> {
+) -> Result<FollowUps> {
     let text = chat_text(prompt, REPLIED);
-    let mut delivered = Delivered::default();
-    for (thread, post) in answered_in_chat(tx, space_id)? {
+    let answered = answered_in_chat(tx, space_id)?;
+    let mut follow_ups = match answered.is_empty() {
+        true => FollowUps::default(),
+        false => delivery::changed(),
+    };
+    for (thread, post) in answered {
         // A post in a chat comes from a side, which only its parties take.
         let Some(side) = post.side.map(Side::other) else {
             continue;
@@ -151,11 +156,11 @@ pub fn record_replies(
                 None,
                 &party,
                 Texts::notice(text),
-                &mut delivered,
+                &mut follow_ups,
             )?;
         }
     }
-    Ok(delivered)
+    Ok(follow_ups)
 }
 
 impl Coordination {
@@ -193,7 +198,7 @@ impl Coordination {
         let post = in_chat(message.as_deref());
         let outside = self.records.clone();
         let space = space.clone();
-        let (delivered, answered) = self
+        let follow_ups = self
             .store
             .write(move |tx| {
                 let thread = records::reread(tx, id)?;
@@ -205,7 +210,7 @@ impl Coordination {
                         space.name,
                         thread.number
                     );
-                    return Ok((Delivered::default(), false));
+                    return Ok(FollowUps::default());
                 };
                 let poster = Poster {
                     side: Some(side),
@@ -213,15 +218,15 @@ impl Coordination {
                     space: Some(ThreadSpace::of(&space)),
                     seen: thread.holder.clone(),
                 };
-                let (thread, delivered) =
+                let (_, follow_ups) =
                     record_post(tx, id, &poster, &post, Attached::default(), true, &*outside)?;
-                Ok((delivered, super::findings::awaits_reviewer(&thread)))
+                Ok(follow_ups)
             })
             .await?;
-        self.announce_threads(daemon, delivered).await;
-        if answered {
-            daemon.reviews().answer_posts();
-        }
+        self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

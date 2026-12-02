@@ -288,8 +288,7 @@ fn apply_completion(
     let (replaced, recorded) = record_completion(tx, id, completion)?;
     let summarized = progress::record_status(tx, id, completion.summary.as_deref(), now)?;
     let (unblocked, dependencies) = progress::remove_blockers(tx, id, now)?;
-    let (closed, delivered) =
-        threads::close(tx, records.coordination(), id, CloseCause::Completion)?;
+    let (closed, closing) = threads::close(tx, records.coordination(), id, CloseCause::Completion)?;
     // Finished work leaves its failed turn alone, and has nothing left for
     // a timer to wake it for.
     records.wakes().cancel_wake(tx, id)?;
@@ -297,7 +296,7 @@ fn apply_completion(
         replaced,
         progressed: summarized | unblocked,
         closed,
-        follow_ups: (FollowUps::call(FollowUp::Announce(delivered)).and(recorded))
+        follow_ups: (FollowUps::call(FollowUp::Coordination(closing)).and(recorded))
             .and(dependencies),
     })
 }
@@ -306,8 +305,8 @@ fn apply_completion(
 /// openers.
 fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     let reopen = threads::reopen(tx, records.coordination(), id, CloseCause::Completion);
-    let (_, delivered) = reopen?;
-    Ok(FollowUps::call(FollowUp::Announce(delivered)))
+    let (_, reopening) = reopen?;
+    Ok(FollowUps::call(FollowUp::Coordination(reopening)))
 }
 
 /// Names the threads it closed and the files it handed back.

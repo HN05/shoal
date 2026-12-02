@@ -1,6 +1,7 @@
 //! Resolving a thread with a typed outcome, or reopening it, and telling
 //! the other side.
 use crate::daemon::Records;
+use crate::follow_ups::FollowUps;
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::threads::{
@@ -9,7 +10,7 @@ use shoal_protocol::threads::{
 use shoal_store::Write;
 
 use super::{
-    delivery::{self, Delivered, Party, Texts},
+    delivery::{self, Party, Texts},
     rechecks::{self, Seen},
     records,
 };
@@ -62,8 +63,8 @@ impl Coordination {
         if let (Err(_), Some(kept)) = (&recorded, kept) {
             kept.undo().await?;
         }
-        let (thread, delivered) = recorded?;
-        self.announce_threads(daemon, delivered).await;
+        let (thread, follow_ups) = recorded?;
+        self.follow_up(daemon, follow_ups).await;
         Ok(thread)
     }
 
@@ -77,14 +78,14 @@ impl Coordination {
         side: Side,
         resolution: Option<Resolution>,
         by: String,
-    ) -> Result<(Thread, Delivered)> {
+    ) -> Result<(Thread, FollowUps)> {
         let (id, outside, seen) = (thread.id, self.records.clone(), Seen::of(thread));
         self.store
             .write(move |tx| {
                 let current = records::reread(tx, id)?;
                 rechecks::ensure_side_kept(&current, side, &seen)?;
                 if resolution.is_none() && current.is_open() {
-                    return Ok((current, Delivered::default()));
+                    return Ok((current, FollowUps::default()));
                 }
                 records::set_resolution(tx, id, resolution.as_ref())?;
                 let thread = records::reread(tx, id)?;
@@ -93,8 +94,8 @@ impl Coordination {
                 if thread.is_waiting() && thread.opener == Sender::Space {
                     outside.spaces().require_taking_work(tx, &thread.space_id)?;
                 }
-                let delivered = tell_resolution(tx, &*outside, &thread, side, &by)?;
-                Ok((thread, delivered))
+                let follow_ups = tell_resolution(tx, &*outside, &thread, side, &by)?;
+                Ok((thread, follow_ups))
             })
             .await
     }
@@ -138,20 +139,20 @@ impl Coordination {
 /// Tell the side of `thread` across from `side`, which resolved or
 /// reopened it as `by`, unless it heard nothing of it yet. A withdrawal
 /// takes back that side's unread alerts instead, and tells it only when
-/// it read one already.
+/// it read one already. Returns what follows the resolution.
 fn tell_resolution(
     tx: &Write<'_>,
     outside: &dyn Records,
     thread: &Thread,
     side: Side,
     by: &str,
-) -> Result<Delivered> {
-    let mut delivered = Delivered::default();
+) -> Result<FollowUps> {
+    let mut follow_ups = delivery::changed();
     let Some(party) = Party::of(thread, side.other()) else {
-        return Ok(delivered);
+        return Ok(follow_ups);
     };
     if !thread.posts.iter().any(Post::speaks) {
-        return Ok(delivered);
+        return Ok(follow_ups);
     }
     let withdrawn = matches!(
         thread
@@ -161,9 +162,12 @@ fn tell_resolution(
         Some(OutcomeKind::Withdrawn)
     );
     if withdrawn && delivery::retract(tx, thread, &party)? {
-        return Ok(delivered);
+        return Ok(follow_ups);
     }
     let texts = Texts::resolved(thread, by);
-    delivery::deliver(tx, outside, thread, None, &party, texts, &mut delivered)?;
-    Ok(delivered)
+    delivery::deliver(tx, outside, thread, None, &party, texts, &mut follow_ups)?;
+    Ok(follow_ups)
 }
+
+#[cfg(test)]
+mod tests;

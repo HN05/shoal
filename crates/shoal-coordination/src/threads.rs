@@ -41,7 +41,7 @@ mod stored;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
-pub use delivery::Delivered as ThreadsDelivered;
+pub use delivery::Elsewhere;
 pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces};
 pub use records::{forget_space, number_space, renumber_alert, thread_space};
 
@@ -139,9 +139,6 @@ impl Coordination {
         let outside = self.records.clone();
         let (name, severity) = (opening.name.clone(), opening.severity);
         let opening = self.opening_post(daemon, caller, opening).await?;
-        let versioned = opening
-            .as_ref()
-            .map(|opening| crate::code::versioned(&opening.code));
         let recorded = self
             .store
             .write(move |tx| {
@@ -164,21 +161,15 @@ impl Coordination {
                 };
                 let id = records::insert_thread(tx, &new)?;
                 match &opening {
-                    Some(opening) => {
-                        let (thread, delivered) = opening.record(tx, id, &*outside)?;
-                        Ok(Some((thread, Some(delivered))))
-                    }
-                    None => Ok(Some((records::reread(tx, id)?, None))),
+                    Some(opening) => opening.record(tx, id, &*outside).map(Some),
+                    None => Ok(Some((records::reread(tx, id)?, delivery::changed()))),
                 }
             })
             .await?;
-        let Some((thread, delivered)) = recorded else {
+        let Some((thread, follow_ups)) = recorded else {
             return Ok(None);
         };
-        self.signals.thread_changed();
-        if let (Some(delivered), Some(versioned)) = (delivered, versioned) {
-            self.announce_post(daemon, delivered, versioned).await;
-        }
+        self.follow_up(daemon, follow_ups).await;
         Ok(Some(thread))
     }
 

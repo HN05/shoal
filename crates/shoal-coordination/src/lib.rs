@@ -26,6 +26,7 @@ pub mod changes;
 mod code;
 mod coordinators;
 pub mod daemon;
+pub mod follow_ups;
 mod migrations;
 pub mod permissions;
 pub mod queues;

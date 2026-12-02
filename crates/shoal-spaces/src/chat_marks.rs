@@ -205,7 +205,7 @@ impl Spaces {
         let space = self.space(selector).await?;
         let (turn, id) = (execution.cloned(), space.id.clone());
         let records = self.records.clone();
-        let (dropped, delivered) = self
+        let (dropped, follow_ups) = self
             .store
             .write(move |tx| {
                 let dropped = match &turn {
@@ -215,18 +215,18 @@ impl Spaces {
                 // The user's prompt here reads the alerts this chat sent them.
                 // Alerts are one-way, so the prompt is no reply to them.
                 shoal_daemon_base::alerts::mark_read_in_chat(tx, &id)?;
-                let delivered = crate::threads::record_chat_replies(
+                let follow_ups = crate::threads::record_chat_replies(
                     tx,
                     records.coordination(),
                     &id,
                     prompt.as_deref(),
                 )?;
-                Ok((dropped, delivered))
+                Ok((dropped, follow_ups))
             })
             .await?;
         daemon
             .coordination()
-            .announce_threads(daemon.coordination_daemon(), delivered)
+            .follow_up(daemon.coordination_daemon(), follow_ups)
             .await;
         // The prompt answers a post the turn marked; an alert goes unsent.
         if let Some((Mark::Alert(_), shown)) = dropped {

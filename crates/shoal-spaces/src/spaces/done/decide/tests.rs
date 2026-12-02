@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use shoal_coordination::follow_ups::FollowUps as CoordinationFollowUps;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::{assignments::Done, test_support, threads::CloseCause};
 
@@ -9,7 +10,6 @@ use crate::{
     model::{Completion, Space},
     notifications::AlertKind,
     opened_elsewhere::Followed,
-    threads::ThreadsDelivered,
 };
 
 fn space() -> Space {
@@ -191,12 +191,12 @@ fn undone_refuses_a_space_not_marked_done() {
 
 #[test]
 fn undone_reopens_elsewhere_after_announcing() {
-    let announced = FollowUps::call(FollowUp::Announce(ThreadsDelivered::default()));
+    let announced = FollowUps::call(FollowUp::Coordination(CoordinationFollowUps::default()));
 
     let (completion, follow_ups) =
         undone(&space(), Some((finished(), written())), announced).unwrap();
 
-    let reopened = FollowUps::call(FollowUp::Announce(ThreadsDelivered::default())).then(
+    let reopened = FollowUps::call(FollowUp::Coordination(CoordinationFollowUps::default())).then(
         FollowUp::TellOtherMachines(space().id, Followed::Reopened(CloseCause::Completion)),
     );
     assert_eq!(completion, finished());

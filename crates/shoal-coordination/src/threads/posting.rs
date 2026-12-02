@@ -1,10 +1,9 @@
 //! Posting in a thread.
 use crate::{Coordination, daemon::Daemon};
 use shoal_store::Write;
-use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result, ensure};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     changes::ChangeNumber,
     code::NewCodeRef,
@@ -16,8 +15,7 @@ use shoal_protocol::{
 };
 
 use super::{
-    delivery::{self, Delivered},
-    ensure_open,
+    delivery, ensure_open,
     rechecks::{self, Offer},
     records::{self, Author, NewRecord},
 };
@@ -25,6 +23,7 @@ use crate::{
     alerts::send_with_files,
     code::{self, NewCode},
     daemon::Records,
+    follow_ups::{FollowUp, FollowUps},
     model::Space,
     scope::Caller,
 };
@@ -179,13 +178,14 @@ pub(super) struct Opening {
 
 impl Opening {
     /// Record the post in the thread `id`, in the transaction that records
-    /// the thread, and deliver it; the thread as it is now.
+    /// the thread, and deliver it; the thread as it is now, and what
+    /// follows.
     pub(super) fn record(
         &self,
         tx: &Write<'_>,
         id: i64,
         outside: &dyn Records,
-    ) -> Result<(Thread, Delivered)> {
+    ) -> Result<(Thread, FollowUps)> {
         let post = NewPost {
             text: self.text.clone(),
             ..NewPost::default()
@@ -200,7 +200,8 @@ impl Opening {
 
 /// Record `post` with what it has `attached` from `poster` in the thread
 /// `id`, which must still be open, and deliver it; the thread as it is
-/// now. A post from the side of a space that opened the thread makes the
+/// now, and what follows: the versions of the code it points at are kept,
+/// and a post the reviewer answers wakes it. A post from the side of a space that opened the thread makes the
 /// thread wait, which keeps that space, so a space a removal reserved
 /// takes none. A participant's post links the thread for its space, which
 /// hears the replies.
@@ -212,7 +213,7 @@ pub fn record_post(
     attached: Attached<'_>,
     in_chat: bool,
     outside: &dyn Records,
-) -> Result<(Thread, Delivered)> {
+) -> Result<(Thread, FollowUps)> {
     let thread = records::reread(tx, id)?;
     ensure_open(&thread)?;
     if let (Some(side), Some(answer)) = (poster.side, &post.answer) {
@@ -249,9 +250,16 @@ pub fn record_post(
     crate::changes::records::point(tx, recorded, attached.changes)?;
     let thread = records::reread(tx, id)?;
     records::ensure_fits(&thread)?;
-    let mut delivered = Delivered::default();
-    delivery::deliver_post(tx, outside, &thread, &mut delivered)?;
-    Ok((records::reread(tx, id)?, delivered))
+    let mut follow_ups = delivery::changed();
+    delivery::deliver_post(tx, outside, &thread, &mut follow_ups)?;
+    for (repository, spaces) in code::versioned(attached.code) {
+        follow_ups.add(FollowUp::KeepCodeVersions(repository, spaces));
+    }
+    let thread = records::reread(tx, id)?;
+    if super::findings::awaits_reviewer(&thread) {
+        follow_ups.add(FollowUp::AnswerPosts);
+    }
+    Ok((thread, follow_ups))
 }
 
 impl Coordination {
@@ -287,8 +295,7 @@ impl Coordination {
         let files_space = self.files_space(daemon, &poster, &thread).await?;
         let text = post.text.clone();
         let (id, outside) = (thread.id, self.records.clone());
-        let versioned = code::versioned(&code);
-        let (thread, delivered) = send_with_files(
+        let (thread, follow_ups) = send_with_files(
             daemon,
             &files_space,
             FileSource::Thread,
@@ -307,26 +314,8 @@ impl Coordination {
             },
         )
         .await?;
-        self.announce_post(daemon, delivered, versioned).await;
-        if super::findings::awaits_reviewer(&thread) {
-            daemon.reviews().answer_posts();
-        }
+        self.follow_up(daemon, follow_ups).await;
         Ok(thread)
-    }
-
-    /// Announce what a post `delivered` once it committed, and keep the
-    /// versions of the code it points at, those of the spaces `versioned`
-    /// names by repository.
-    pub(super) async fn announce_post(
-        &self,
-        daemon: &dyn Daemon,
-        delivered: Delivered,
-        versioned: BTreeMap<RepositoryId, BTreeSet<SpaceId>>,
-    ) {
-        self.announce_threads(daemon, delivered).await;
-        for (repository, spaces) in versioned {
-            self.keep_code_versions(daemon, &repository, spaces).await;
-        }
     }
 
     /// The space whose attached files keep the files `poster` sends in
@@ -376,3 +365,6 @@ impl Coordination {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

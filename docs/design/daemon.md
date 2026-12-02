@@ -249,13 +249,15 @@ write path that makes the change goes through that writer, so its follow-ups
 are stated in one place. Each subsystem declares one `#[must_use]`
 `FollowUps` value, so clippy refuses a dropped one, and tests compare it. It
 holds the `Wakes` that `Signals::wake` wakes, a set over the closed set of
-waits the signals wake, and the subsystem's calls, such as announcing what a
-thread's change delivered. Decisions and operations pass follow-ups on, and
+waits the signals wake, and the subsystem's calls, such as passing a thread's
+alert to another machine. Decisions and operations pass follow-ups on, and
 never list them themselves. The operation returns them from its
 `store.write` and runs them after the commit through the one method of its
-service that runs a `FollowUps`. A follow-up that writes the store of another
-subsystem, such as an alert, is declared and run after the commit like the
-others.
+service that runs a `FollowUps`. A change that writes another
+subsystem's records in its transaction, as completion closes a space's
+threads, holds that subsystem's `FollowUps` among its own calls. A follow-up
+that writes the store of another subsystem, such as an alert, is declared and
+run after the commit like the others.
 
 A write decides from what it reads in its own transaction. A decision read in
 one store call and written in a later one, after an `await`, acts on state
