@@ -41,6 +41,19 @@ fn a_space_publishes_once_an_interval_and_then_its_latest_progress() {
     assert_eq!(schedule.take_due(later), ["a"]);
 }
 
+#[test]
+fn an_item_still_queued_after_its_write_is_written_again_an_interval_later() {
+    let start = Instant::now();
+    let mut schedule = Schedule::<String>::default();
+    schedule.request("issue".into(), start);
+    assert_eq!(schedule.take_due(start), ["issue"]);
+    // The failed write left it queued, which the writer reads again.
+    schedule.request("issue".into(), start);
+    assert_eq!(schedule.next(), Some(start + INTERVAL));
+    assert!(schedule.take_due(start).is_empty());
+    assert_eq!(schedule.take_due(start + INTERVAL), ["issue"]);
+}
+
 /// A GitHub on a loopback port that serves PR 12 of acme/widgets, open at
 /// `head`, with the body its edits leave and the draft state its GraphQL
 /// mutations set; the progress section is on.
