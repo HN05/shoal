@@ -81,16 +81,6 @@ CREATE TABLE "hub_dark_lags" (
     since INTEGER
 );
 
-CREATE TABLE hub_ci_job_reruns (
-    run_url TEXT NOT NULL,
-    job_id INTEGER NOT NULL,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    job_name TEXT NOT NULL,
-    cut_off_by TEXT NOT NULL,
-    stopped_at INTEGER NOT NULL,
-    PRIMARY KEY(run_url, job_id)
-);
-
 CREATE TABLE hub_value_fetches (
     requester TEXT NOT NULL REFERENCES hub_members(id),
     machine TEXT NOT NULL REFERENCES hub_members(id),
@@ -274,6 +264,14 @@ CREATE TABLE hub_pool (
 CREATE TABLE hub_pool_steps (
     space_id TEXT PRIMARY KEY,
     step TEXT NOT NULL CHECK(step IN ('claiming','claimed','returning','retired'))
+);
+
+CREATE TABLE "hub_ci_job_reruns" (
+    run_url TEXT NOT NULL,
+    job_id INTEGER NOT NULL,
+    member_id TEXT NOT NULL REFERENCES hub_members(id),
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    PRIMARY KEY(run_url, job_id)
 );
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);

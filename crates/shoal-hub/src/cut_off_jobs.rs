@@ -1,12 +1,9 @@
 //! The CI jobs a machine's sleep or shutdown cut off, which the hub keeps
 //! and reruns in its place.
-use rusqlite::Connection;
 use shoal_daemon_base::slow_record;
-use shoal_store::Write;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
-use rusqlite::params;
 use shoal_daemon_base::alerts::About;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
@@ -19,19 +16,13 @@ use shoal_protocol::{
 };
 
 use crate::{Hub, daemon::Daemon, log, membership, session::unexpected, time::UnixTime};
+use records::{Held, forget, held_jobs, keep};
 
 /// How often the hub tries the reruns of the jobs it keeps.
 const RERUN_EVERY: Duration = Duration::from_secs(60);
 
 /// How long after its stop a job waits for its run to allow its rerun.
 const PATIENCE: Duration = Duration::from_secs(24 * 60 * 60);
-
-/// A job the hub keeps to rerun, which the machine `member` cut off.
-#[derive(Debug)]
-struct Held {
-    job: CutOffJob,
-    member: MemberId,
-}
 
 /// What becomes of a job the hub keeps, once it tried its rerun.
 #[derive(Debug, PartialEq, Eq)]
@@ -244,52 +235,6 @@ fn outcome(job: &CutOffJob, rerun: Result<CutOffRerun>, now: UnixTime) -> Outcom
     Outcome::GivenUp(reason)
 }
 
-/// Keep `jobs`, which `member` cut off, beside those the hub keeps.
-fn keep(tx: &Write<'_>, member: &MemberId, jobs: &[CutOffJob]) -> Result<()> {
-    let mut insert = tx.prepare(
-        "INSERT OR REPLACE INTO hub_ci_job_reruns(run_url,job_id,member_id,job_name,cut_off_by,stopped_at)
-         VALUES (?1,?2,?3,?4,?5,?6)",
-    )?;
-    for job in jobs {
-        insert.execute(params![
-            job.run,
-            job.job,
-            member,
-            job.name,
-            job.cut_off_by,
-            job.stopped_at
-        ])?;
-    }
-    Ok(())
-}
-
-fn held_jobs(tx: &Connection) -> Result<Vec<Held>> {
-    let mut statement = tx.prepare(
-        "SELECT run_url,job_id,job_name,cut_off_by,stopped_at,member_id FROM hub_ci_job_reruns",
-    )?;
-    let rows = statement.query_map([], |row| {
-        Ok(Held {
-            job: CutOffJob {
-                run: row.get(0)?,
-                job: row.get(1)?,
-                name: row.get(2)?,
-                cut_off_by: row.get(3)?,
-                stopped_at: row.get(4)?,
-            },
-            member: row.get(5)?,
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Forget `job`, which needs no more tries.
-fn forget(tx: &Write<'_>, job: &CutOffJob) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_ci_job_reruns WHERE run_url=?1 AND job_id=?2",
-        params![job.run, job.job],
-    )?;
-    Ok(())
-}
-
+mod records;
 #[cfg(test)]
 mod tests;
