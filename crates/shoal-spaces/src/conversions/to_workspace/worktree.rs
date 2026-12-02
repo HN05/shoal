@@ -170,11 +170,11 @@ impl Spaces {
         }
     }
 
-    /// Removes what was made of the worktree once it is proven the
-    /// workspace's, then gives the chat its row back, which ends
-    /// `conversion`. Without that proof, or when a step fails, the
-    /// workspace stays and the conversion stays undoing. Call with the
-    /// hand-overs held and the conversion's undo step claimed.
+    /// Takes down what the workspace made, then gives the chat its row
+    /// back, which ends `conversion`. When a step fails, the workspace
+    /// stays with what it still owns, and the conversion stays undoing.
+    /// Call with the hand-overs held and the conversion's undo step
+    /// claimed.
     pub(in crate::conversions) async fn give_chat_back(
         &self,
         daemon: &dyn Daemon,
@@ -184,13 +184,8 @@ impl Spaces {
         let Pending::Workspace(to) = &conversion.pending else {
             return Ok(());
         };
-        if let Ok(workspace) = self.workspace_by_id(chat).await
-            && workspace.path.exists()
-        {
-            let selector = crate::repository::Selector::from(workspace.repository().clone());
-            let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
-            self.remove_converted_worktree(daemon, &repo, &workspace)
-                .await?;
+        if let Ok(workspace) = self.workspace_by_id(chat).await {
+            self.take_down_converted(daemon, &workspace).await?;
         }
         let (id, records, row) = (chat.clone(), self.records.clone(), to.chat.clone());
         self.store
@@ -198,6 +193,21 @@ impl Spaces {
             .await?;
         self.signals.agent_changed();
         Ok(())
+    }
+
+    /// Releases its containers and simulators, then removes its worktree,
+    /// as a removal does, since giving the chat back deletes the records
+    /// of what the workspace owns.
+    async fn take_down_converted(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
+        daemon.leases().remove_containers(workspace).await?;
+        daemon.leases().remove_simulators(&workspace.id).await?;
+        if !workspace.path.exists() {
+            return Ok(());
+        }
+        let selector = crate::repository::Selector::from(workspace.repository().clone());
+        let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
+        self.remove_converted_worktree(daemon, &repo, workspace)
+            .await
     }
 
     /// Removes the worktree once it is proven the workspace's.

@@ -351,3 +351,105 @@ async fn a_disposable_chat_takes_no_existing_branch() {
     let space = manager.spaces.space_by_id(&id).await.unwrap();
     assert!(space.worktree().is_none() && space.disposable);
 }
+
+/// A chat of `manager` that became a workspace on `fix-login`, whose
+/// conversion a cancel then moved to giving the chat back.
+async fn cancelled_conversion(manager: &Fixture) -> SpaceId {
+    let repo = manager.repository("repo").await;
+    let talk = manager.chat("talk", "worker", Some(&repo), None).await;
+    manager.run_agent(&talk.id).await;
+    let converting = Converting {
+        chat: talk.clone(),
+        mode: ModeName::DEFAULT,
+        carrying: Default::default(),
+    };
+    (manager.spaces)
+        .create_converted_workspace(
+            &**manager,
+            converting,
+            "fix-login".into(),
+            None,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let id = talk.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            let cancel = crate::conversions::decide::Event::Cancel;
+            crate::conversions::pending::change(tx, &id, &cancel).map(drop)
+        })
+        .await
+        .unwrap();
+    talk.id
+}
+
+/// A fixture whose chats can give back what a workspace recorded, leasing
+/// what `leases` holds.
+async fn giving_back(leases: fn() -> Box<dyn crate::daemon::Leases>) -> Fixture {
+    Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.execution_records = Box::new(crate::stand_in::execution_records::Commandless(
+            daemon.recorded.clone(),
+        ));
+        daemon.leases = leases();
+    })
+    .await
+}
+
+/// The step the conversion of `id` stands at, while it runs.
+async fn step(manager: &Fixture, id: &SpaceId) -> Option<crate::conversions::steps::Step> {
+    let id = id.clone();
+    let conversion = (manager.store)
+        .read(move |db| crate::conversions::pending::conversion(db, &id))
+        .await
+        .unwrap();
+    conversion.map(|conversion| conversion.step)
+}
+
+#[tokio::test]
+async fn a_cancelled_conversion_takes_the_workspace_down_and_gives_the_chat_back() {
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = cancelled_conversion(&manager).await;
+    let path = manager
+        .spaces
+        .workspace_by_id(&id)
+        .await
+        .unwrap()
+        .path
+        .clone();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    assert_eq!(step(&manager, &id).await, None);
+    assert!(!path.exists(), "{} kept", path.display());
+    let space = manager.spaces.find_space(&id).await.unwrap().unwrap();
+    assert!(space.worktree().is_none(), "{space:?}");
+}
+
+#[tokio::test]
+async fn a_workspace_whose_containers_stay_keeps_its_conversion_undoing() {
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::StuckContainers)).await;
+    let id = cancelled_conversion(&manager).await;
+
+    // The failure stays with this conversion: the pass itself goes on.
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    let undoing = Some(Step::ToWorkspace(ToWorkspaceState::Undoing));
+    assert_eq!(step(&manager, &id).await, undoing);
+    let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
+    assert!(
+        workspace.path.exists(),
+        "{} removed",
+        workspace.path.display()
+    );
+}

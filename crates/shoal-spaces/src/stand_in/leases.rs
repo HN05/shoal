@@ -60,3 +60,51 @@ impl Leases for Unheld {
         Leases::run_resource_release_hook(&Absent, workspace, lease, command)
     }
 }
+
+/// Spaces whose containers cannot be taken down, and that hold nothing
+/// else.
+pub(crate) struct StuckContainers;
+
+impl Leases for StuckContainers {
+    fn container_project<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<Option<ContainerProject>>> {
+        Unheld.container_project(id)
+    }
+
+    fn list_resources<'a>(
+        &'a self,
+        selector: Option<&'a SpaceSelector>,
+    ) -> BoxFuture<'a, Result<Vec<ResourceLease>>> {
+        Unheld.list_resources(selector)
+    }
+
+    fn list_simulators<'a>(
+        &'a self,
+        owner: Option<&'a SpaceId>,
+    ) -> BoxFuture<'a, Result<Vec<Simulator>>> {
+        Unheld.list_simulators(owner)
+    }
+
+    fn remove_containers<'a>(&'a self, _: &'a Workspace) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { anyhow::bail!("the containers did not stop") })
+    }
+
+    fn remove_simulators<'a>(&'a self, owner: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Unheld.remove_simulators(owner)
+    }
+
+    fn kept_leases<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<KeptLease>>> {
+        Unheld.kept_leases(id)
+    }
+
+    fn run_resource_release_hook<'a>(
+        &'a self,
+        workspace: &'a Workspace,
+        lease: &'a ResourceLease,
+        command: Option<&'a Path>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Unheld.run_resource_release_hook(workspace, lease, command)
+    }
+}
