@@ -209,7 +209,7 @@ impl MemoryWatch {
 async fn launcher(mode: &Mode) -> &'static [OsString] {
     let nested = std::env::var_os(crate::env::ADMITTED_RUN).is_some();
     match mode.is_work() && !nested {
-        true => shoal_core::service::work::launcher().await,
+        true => shoal_core::service::work::launch::launcher().await,
         false => &[],
     }
 }

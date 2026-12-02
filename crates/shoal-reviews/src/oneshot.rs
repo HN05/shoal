@@ -177,7 +177,7 @@ pub async fn run(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<En
 /// [`run`] for the command's own process group, in a scope of its own in
 /// the work slice where one can start, as an agent's.
 async fn run_group(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<Ended> {
-    let launcher = shoal_core::service::work::launcher().await;
+    let launcher = shoal_core::service::work::launch::launcher().await;
     let mut child = command(run, launcher)?.spawn().context("start the agent")?;
     let group = child.id().context("agent process ID unavailable")? as i32;
     // Dropping the run, as a daemon stop does, kills its whole group.
@@ -296,7 +296,7 @@ fn command(run: &Run, launcher: &[std::ffi::OsString]) -> Result<Command> {
     }
     command.env(env::ONESHOT_RUN, run.files);
     command.current_dir(run.directory);
-    let mut command = shoal_core::service::work::launched(command, launcher, None);
+    let mut command = shoal_core::service::work::launch::launched(command, launcher, None);
     command
         .stdin(Stdio::null())
         .stdout(fs::File::create(stdout(run.files))?)
