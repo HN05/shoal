@@ -160,3 +160,6 @@ pub fn clear(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 pub fn agent_token(db: &Connection, id: &SpaceId) -> Result<Option<ScopeToken>> {
     Ok(carried_by(tokens(db, id)?, true).next())
 }
+
+#[cfg(test)]
+mod tests;
