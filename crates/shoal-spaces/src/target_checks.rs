@@ -14,6 +14,8 @@ use crate::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetCheck {
+    /// Any space, a task's too, for a request that only reads it.
+    AnySpace,
     /// Any workspace or chat, running or stopped.
     Space,
     Workspace,
@@ -91,7 +93,8 @@ impl TargetCheck {
     /// only leaves out one without it, which its handler answers.
     pub(crate) fn refuses_before_handler(self) -> bool {
         match self {
-            Self::Space
+            Self::AnySpace
+            | Self::Space
             | Self::Workspace
             | Self::RunningSpace
             | Self::HeldSpace
@@ -112,9 +115,18 @@ impl TargetCheck {
         }
     }
 
+    /// Whether the request acts on a task's space, which has neither a
+    /// worktree nor an agent. Only a request that reads a space does.
+    pub fn takes_task(check: Option<Self>) -> bool {
+        check == Some(Self::AnySpace)
+    }
+
     pub fn judge(self, space: &Space, facts: &Facts) -> Verdict {
+        if let Some(task) = space.task().filter(|_| !Self::takes_task(Some(self))) {
+            return Verdict::Lacking(Some(crate::tasks::refusal(space.number, task)));
+        }
         match self {
-            Self::Space => Verdict::Accepted,
+            Self::AnySpace | Self::Space => Verdict::Accepted,
             Self::Workspace => workspace(space, |_| Verdict::Accepted),
             Self::ReadyWorkspace => workspace(space, |w| ready(space, w.state)),
             Self::ReadySpace => ready_space(space),

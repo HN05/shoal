@@ -7,11 +7,14 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::{Store, Write};
 
 use crate::{Spaces, log, model::SpaceTask, spaces::records, store};
 
 mod decide;
+
+pub use decide::refusal;
 
 impl Spaces {
     /// Record a space for `task` in `repository`, numbered as any space is.
@@ -63,6 +66,27 @@ impl Spaces {
                     remove(tx, &id)?;
                 }
                 Ok(())
+            })
+            .await
+    }
+
+    /// The task of the space `selector` names, with its number, while it is
+    /// a task's.
+    pub async fn task_of(
+        &self,
+        selector: &SpaceSelector,
+    ) -> Result<Option<(SpaceNumber, SpaceTask)>> {
+        let selector = selector.clone();
+        self.store
+            .read(move |db| {
+                let Some(id) = crate::spaces::selection::selected(db, &selector)? else {
+                    return Ok(None);
+                };
+                let (number, task): (SpaceNumber, Option<SpaceTask>) =
+                    db.query_row("SELECT number,task FROM spaces WHERE id=?1", [&id], |row| {
+                        Ok((row.get(0)?, row.get(1)?))
+                    })?;
+                Ok(task.map(|task| (number, task)))
             })
             .await
     }

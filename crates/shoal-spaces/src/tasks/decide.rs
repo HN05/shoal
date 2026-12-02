@@ -1,7 +1,7 @@
 //! The decisions over task spaces: pure functions over what their
 //! transactions read.
 use anyhow::{Result, bail, ensure};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceName;
 
 use crate::model::SpaceTask;
@@ -38,6 +38,15 @@ pub(super) fn leftovers(spaces: Vec<(SpaceId, Option<SpaceTask>)>) -> Vec<SpaceI
     (spaces.into_iter())
         .filter_map(|(id, task)| task.map(|_| id))
         .collect()
+}
+
+/// Why a request for a workspace or a chat refuses the space `number`,
+/// which `task` holds.
+pub fn refusal(number: SpaceNumber, task: SpaceTask) -> anyhow::Error {
+    anyhow::anyhow!(
+        "space {number} is a {}'s task space, which only shoal status, shoal log and shoal queue act on",
+        task.label()
+    )
 }
 
 #[cfg(test)]

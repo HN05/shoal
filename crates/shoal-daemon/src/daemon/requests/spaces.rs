@@ -167,11 +167,10 @@ impl Checked for SpaceMethod {
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
-            | Self::SpaceStatus { .. }
             | Self::SpaceSessions { .. }
             | Self::FollowSession { .. }
-            | Self::ReadSessionFile { .. }
-            | Self::SpaceLog { .. } => Some(TargetCheck::Space),
+            | Self::ReadSessionFile { .. } => Some(TargetCheck::Space),
+            Self::SpaceStatus { .. } | Self::SpaceLog { .. } => Some(TargetCheck::AnySpace),
             Self::AttachSession { .. } => Some(TargetCheck::SessionSpace),
             Self::EnterSpace { .. } => Some(TargetCheck::DirectorySpace),
             Self::ListSpaces

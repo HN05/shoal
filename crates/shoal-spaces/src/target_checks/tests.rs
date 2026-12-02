@@ -51,6 +51,23 @@ fn a_chat_lacks_the_worktree_a_workspace_request_acts_on() {
 }
 
 #[test]
+fn only_a_request_that_reads_a_space_takes_a_task_space() {
+    let mut task = chat();
+    task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
+    let verdict = TargetCheck::Space.judge_alone(&task);
+    let Verdict::Lacking(Some(refusal)) = verdict else {
+        panic!("a task space is not left out with a refusal: {verdict:?}");
+    };
+    let refusal = refusal.to_string();
+    assert!(refusal.contains("seed build"), "{refusal}");
+    let verdict = TargetCheck::AnySpace.judge_alone(&task);
+    assert!(matches!(verdict, Verdict::Accepted), "{verdict:?}");
+    // A chat, which has no task, passes either.
+    let verdict = TargetCheck::Space.judge_alone(&chat());
+    assert!(matches!(verdict, Verdict::Accepted), "{verdict:?}");
+}
+
+#[test]
 fn a_ready_request_refuses_a_workspace_in_another_state_as_not_ready() {
     let ready = TargetCheck::ReadyWorkspace;
     assert!(matches!(
