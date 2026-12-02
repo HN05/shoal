@@ -9,13 +9,28 @@ use std::sync::Arc;
 
 use super::Manager;
 
+/// The workers a daemon starts. A test daemon starts fake ones that tests
+/// drive, and discovers none of the machine's terminal hosts. Tests choose
+/// it as they open a daemon, rather than through the `test-support` feature,
+/// which a workspace test build gives the `shoal` binary too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Workers {
+    Real,
+    #[cfg(any(test, feature = "test-support"))]
+    Fake,
+}
+
 impl Manager {
     /// The manager of the daemon's state, for a daemon that inherited
     /// `inherited`, sending forge requests directly, for tests.
     #[cfg(any(test, feature = "test-support"))]
-    pub async fn open(paths: Paths, inherited: shoal_core::env::Environment) -> Result<Arc<Self>> {
+    pub async fn open(
+        paths: Paths,
+        inherited: shoal_core::env::Environment,
+        workers: Workers,
+    ) -> Result<Arc<Self>> {
         let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
-        Self::open_through(paths, inherited, http).await
+        Self::open_through(paths, inherited, http, workers).await
     }
 
     /// The manager of the daemon's state under `paths`, for a daemon that
@@ -24,6 +39,7 @@ impl Manager {
         paths: Paths,
         inherited: shoal_core::env::Environment,
         http: shoal_http::Client,
+        workers: Workers,
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
@@ -40,9 +56,10 @@ impl Manager {
             http,
         ));
         let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
-        #[cfg(any(test, feature = "test-support"))]
-        if super::fake_workers::faked() {
-            operations.fake_workers();
+        match workers {
+            Workers::Real => {}
+            #[cfg(any(test, feature = "test-support"))]
+            Workers::Fake => operations.fake_workers(),
         }
         let leases = shoal_leases::Leases::new(
             store.clone(),

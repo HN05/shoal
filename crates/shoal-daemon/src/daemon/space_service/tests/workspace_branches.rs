@@ -1385,9 +1385,13 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
         w.id
     );
     assert_eq!(f.manager.spaces.usage.activity(&w.id), 1);
-    let restored = Manager::open(Paths::for_test(f.root.path()), Default::default())
-        .await
-        .unwrap();
+    let restored = Manager::open(
+        Paths::for_test(f.root.path()),
+        Default::default(),
+        crate::daemon::Workers::Fake,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         restored
             .spaces

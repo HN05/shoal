@@ -137,7 +137,9 @@ async fn holds_are_idempotent_persistent_and_scoped() {
     let paths = manager.paths.clone();
     manager.store.shutdown().await;
     drop(manager);
-    let reopened = Manager::open(paths, Default::default()).await.unwrap();
+    let reopened = Manager::open(paths, Default::default(), crate::daemon::Workers::Fake)
+        .await
+        .unwrap();
     assert_eq!(
         reopened
             .spaces

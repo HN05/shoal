@@ -60,7 +60,9 @@ pub async fn manager() -> (tempfile::TempDir, Arc<Manager>) {
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let paths = Paths::for_test(root.path());
     write_global_config(&paths, "[cleanup]\ngrace_minutes = 0\n");
-    let manager = Manager::open(paths, Default::default()).await.unwrap();
+    let manager = Manager::open(paths, Default::default(), crate::daemon::Workers::Fake)
+        .await
+        .unwrap();
     (root, manager)
 }
 
@@ -73,7 +75,9 @@ pub async fn indexed_manager() -> (tempfile::TempDir, Arc<Manager>) {
         .unwrap();
     let paths = Paths::for_test(root.path());
     write_global_config(&paths, "[cleanup]\ngrace_minutes = 0\n");
-    let manager = Manager::open(paths, Default::default()).await.unwrap();
+    let manager = Manager::open(paths, Default::default(), crate::daemon::Workers::Fake)
+        .await
+        .unwrap();
     (root, manager)
 }
 

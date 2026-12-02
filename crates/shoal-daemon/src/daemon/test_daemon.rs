@@ -34,7 +34,6 @@ pub struct TestDaemon {
 
 impl TestDaemon {
     pub async fn start() -> Self {
-        super::fake_workers::fake();
         let (root, manager) = manager().await;
         let path = repository(root.path(), "repo");
         git(&path, &["config", "protocol.allow", "never"]);

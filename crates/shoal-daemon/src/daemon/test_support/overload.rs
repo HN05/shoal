@@ -87,8 +87,6 @@ pub async fn fixture() -> (
     })
     .await
     .unwrap();
-    // Restores start through the agent queue, which runs no worker here.
-    crate::daemon::fake_workers::fake();
     let (root, manager) = manager().await;
     configure_fixture(&manager, "[cleanup]\ngrace_minutes = 0").await;
     let repo = repository(root.path(), "repo");
@@ -354,9 +352,13 @@ pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate
 
 /// Open the state as a restarted daemon does before it serves.
 pub async fn restart(manager: &Manager) -> Arc<Manager> {
-    let reopened = Manager::open(manager.paths.clone(), Default::default())
-        .await
-        .unwrap();
+    let reopened = Manager::open(
+        manager.paths.clone(),
+        Default::default(),
+        crate::daemon::Workers::Fake,
+    )
+    .await
+    .unwrap();
     reopened.spaces.interrupted_operations().await.unwrap();
     reopened
 }

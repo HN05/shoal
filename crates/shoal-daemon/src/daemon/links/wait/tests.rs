@@ -2736,9 +2736,13 @@ async fn cursors_survive_restart_are_workspace_owned_and_clear_on_unwatch() {
             .len(),
         1
     );
-    let restarted = Manager::open(manager.paths.clone(), Default::default())
-        .await
-        .unwrap();
+    let restarted = Manager::open(
+        manager.paths.clone(),
+        Default::default(),
+        crate::daemon::Workers::Fake,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         restarted.pending_pr_activity(&workspace.id).await.unwrap(),
         first

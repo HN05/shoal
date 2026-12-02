@@ -2116,9 +2116,13 @@ async fn recovery_disconnect_closes_the_connection_without_forgetting_ownership(
     assert!(!workspace.path.join("restored").exists());
     // The restore keeps its place while the wrapper may reattach.
     assert!(!queue_is_empty(&manager).await);
-    let reopened = Manager::open(manager.paths.clone(), Default::default())
-        .await
-        .unwrap();
+    let reopened = Manager::open(
+        manager.paths.clone(),
+        Default::default(),
+        shoal_daemon::test_daemon::Workers::Fake,
+    )
+    .await
+    .unwrap();
     assert!(
         !reopened
             .agents

@@ -56,9 +56,13 @@ async fn completion_without_cleanup_blocks_idle_and_pr_cleanup_until_requested()
         )
         .await
         .unwrap();
-    let reopened = Manager::open(manager.paths.clone(), Default::default())
-        .await
-        .unwrap();
+    let reopened = Manager::open(
+        manager.paths.clone(),
+        Default::default(),
+        crate::daemon::Workers::Fake,
+    )
+    .await
+    .unwrap();
     assert!(
         reopened
             .spaces

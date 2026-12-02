@@ -46,14 +46,13 @@ pub(crate) mod disk;
 mod elsewhere;
 pub mod environment;
 mod exit_wait;
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) mod fake_workers;
 mod forge_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
 mod lease_service;
 pub mod links;
 pub mod manager;
+pub use manager::Workers;
 mod open_items;
 mod pause;
 mod protocol_mismatch;
@@ -448,7 +447,7 @@ async fn start(
     paths: &Paths,
     (inherited, http): (&shoal_core::env::Environment, shoal_http::Client),
 ) -> Result<Arc<Manager>> {
-    let opening = Manager::open_through(paths.clone(), inherited.clone(), http);
+    let opening = Manager::open_through(paths.clone(), inherited.clone(), http, Workers::Real);
     let manager = startup.step("opening the state database", opening).await?;
     startup.follow(manager.file_access.clone());
     let claims = manager.claims.release_earlier_runs();
