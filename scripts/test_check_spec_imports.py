@@ -1,15 +1,14 @@
 import unittest
 
 import check_spec_imports as check
-from test_affected_packages import WORKSPACE
+from check_crate_dependencies import declared_dependencies
+from test_affected_packages import PACKAGES, WORKSPACE
 
-ALLOWED = {
-    "cli": {"dependencies": ["core"]},
-    "daemon": {"dependencies": ["core"]},
-    "core": {"dependencies": ["time"]},
-    "time": {"dependencies": []},
-    "proxy": {"dependencies": [], "dev-dependencies": ["time"]},
-}
+DECLARED = declared_dependencies({
+    "workspace_root": "/work",
+    "workspace_members": [package["id"] for package in PACKAGES],
+    "packages": PACKAGES,
+})
 
 
 def importing(*targets):
@@ -29,14 +28,14 @@ class CheckSpecImportsTests(unittest.TestCase):
             "crates/core/specs/presence.qnt": importing("../../time/specs/clock"),
             "crates/time/specs/clock.qnt": "",
         }
-        self.assertEqual(check.problems(WORKSPACE, ALLOWED, files), [])
+        self.assertEqual(check.problems(WORKSPACE, DECLARED, files), [])
 
-    def test_importing_a_spec_of_a_package_beyond_the_entry_fails(self):
+    def test_importing_a_spec_of_a_package_it_does_not_depend_on_fails(self):
         files = {
             "crates/daemon/specs/spaces.qnt": importing("../../time/specs/clock"),
             "crates/time/specs/clock.qnt": "",
         }
-        self.assertEqual(paths(check.problems(WORKSPACE, ALLOWED, files)),
+        self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
                          ["crates/daemon/specs/spaces.qnt"])
 
     def test_a_dev_dependency_allows_no_import(self):
@@ -44,12 +43,12 @@ class CheckSpecImportsTests(unittest.TestCase):
             "crates/proxy/specs/relay.qnt": importing("../../time/specs/clock"),
             "crates/time/specs/clock.qnt": "",
         }
-        self.assertEqual(paths(check.problems(WORKSPACE, ALLOWED, files)),
+        self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
                          ["crates/proxy/specs/relay.qnt"])
 
     def test_importing_a_file_outside_a_packages_specs_fails(self):
         files = {"crates/daemon/specs/spaces.qnt": importing("../src/model")}
-        self.assertEqual(paths(check.problems(WORKSPACE, ALLOWED, files)),
+        self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
                          ["crates/daemon/specs/spaces.qnt"])
 
     def test_a_quint_file_outside_a_packages_specs_fails(self):
@@ -58,7 +57,7 @@ class CheckSpecImportsTests(unittest.TestCase):
             "crates/daemon/src/spaces.qnt": "",
             "crates/daemon/specs/nested/removal.qnt": "",
         }
-        self.assertEqual(paths(check.problems(WORKSPACE, ALLOWED, files)),
+        self.assertEqual(paths(check.problems(WORKSPACE, DECLARED, files)),
                          ["crates/daemon/src/spaces.qnt", "specs/spaces.qnt"])
 
     def test_reads_each_import_form_relative_to_the_importer(self):
