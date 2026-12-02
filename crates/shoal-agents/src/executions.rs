@@ -832,7 +832,11 @@ impl Agents {
                 })?;
                 records.demos().mark_demo_run(tx, &id)?;
                 // A restored agent takes over the slot its restore kept.
-                tx.execute("DELETE FROM agent_queue WHERE execution_id=?1", [&id])?;
+                crate::queue::store::delete_entries(
+                    tx,
+                    "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
+                    [&id],
+                )?;
                 Ok(())
             })
             .await
@@ -1213,8 +1217,14 @@ pub fn other_executions(
 /// Delete the executions of the space `id`, and the queue entries that
 /// restore or opened them, as its kind changes under it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM executions WHERE space_id=?1", [id])?;
-    tx.execute("DELETE FROM agent_queue WHERE space_id=?1", [id])?;
+    for execution in shoal_store::executions(tx, id)? {
+        lifecycle::forget(tx, &execution.id, None)?;
+    }
+    crate::queue::store::delete_entries(
+        tx,
+        "DELETE FROM agent_queue WHERE space_id=?1 RETURNING execution_id",
+        [id],
+    )?;
     Ok(())
 }
 
@@ -1222,7 +1232,7 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let commands = shoal_store::executions(tx, id)?.into_iter();
     for command in commands.filter(|execution| execution.agent.is_none()) {
-        tx.execute("DELETE FROM executions WHERE id=?1", [&command.id])?;
+        lifecycle::forget(tx, &command.id, None)?;
     }
     Ok(())
 }

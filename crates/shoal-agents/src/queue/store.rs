@@ -38,6 +38,24 @@ shoal_store::lifecycle! {
     }
 }
 
+/// Run `delete`, a `DELETE FROM agent_queue` that returns each deleted
+/// entry's `execution_id`, and drop the undelivered retries of the ended
+/// executions whose restores it deleted. Returns how many it deleted.
+pub(crate) fn delete_entries(
+    tx: &Write<'_>,
+    delete: &str,
+    params: impl rusqlite::Params,
+) -> Result<usize> {
+    let restored = tx
+        .prepare(delete)?
+        .query_map(params, |row| row.get::<_, Option<ExecutionId>>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for execution in restored.iter().flatten() {
+        crate::turn_retry::store::restore_ended(tx, execution)?;
+    }
+    Ok(restored.len())
+}
+
 /// A waiting row of the queue.
 pub struct QueuedRow {
     pub id: QueueEntryId,

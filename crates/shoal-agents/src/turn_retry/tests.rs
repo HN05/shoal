@@ -597,7 +597,7 @@ async fn end_execution(fixture: &Fixture, id: &ExecutionId) {
     let id = id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            db.execute("DELETE FROM executions WHERE id=?1", [id])?;
+            crate::executions::lifecycle::forget(db, &id, None)?;
             Ok(())
         })
         .await
@@ -776,6 +776,30 @@ async fn a_restore_that_leaves_the_queue_after_its_execution_drops_its_retry() {
     assert_eq!(retry(&fixture, &workspace).await, None);
     let waits = fixture.agents.waiting_turn_retry(&workspace.id).await;
     assert_eq!(waits.unwrap(), None);
+}
+
+/// A delivered retry stays when its restore leaves the queue, since the
+/// turn it started runs on in a new execution.
+#[test]
+fn a_restore_that_leaves_the_queue_keeps_a_delivered_retry() {
+    use shoal_store::test_support::{migrated_with, seeds, write};
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let id = seeds::ready_workspace(&db, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let tx = write(&mut db).unwrap();
+    let execution = ExecutionId::from("ended");
+    let pending = StoredRetry {
+        failure: TurnFailure::Overloaded,
+        attempt: 1,
+        due_at: UnixTime::from_seconds(1_000),
+        resets_at: None,
+    };
+    store::put(&tx, &id, &execution, pending).unwrap();
+    store::mark_delivered(&tx, &id).unwrap();
+    store::restore_ended(&tx, &execution).unwrap();
+    let kept = store::get(&tx, &id).unwrap();
+    assert!(kept.is_some_and(|kept| kept.delivered));
 }
 
 /// A pending retry held past a reset waits a margin past it, keeping a

@@ -390,11 +390,7 @@ fn forget_unknown_execution(
     id: &ExecutionId,
 ) -> Result<Option<Option<shoal_ids::space_ids::SpaceId>>> {
     let space = crate::executions::agent_execution_space(tx, id)?;
-    let deleted = tx.execute(
-        "DELETE FROM executions WHERE id=?1 AND state=?2",
-        rusqlite::params![id, ExecutionState::Unknown],
-    )? == 1;
-    if !deleted {
+    if !crate::executions::lifecycle::forget(tx, id, Some(ExecutionState::Unknown))? {
         return Ok(None);
     }
     if let Some(space) = &space {

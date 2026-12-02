@@ -1,6 +1,6 @@
 //! What a queue entry keeps in the agents schema: one record of the start it
 //! makes, a variant for each kind of entry, keyed on core's row, which keeps
-//! only what core's triggers and reads name.
+//! only what core's reads name.
 use std::collections::BTreeMap;
 
 use anyhow::{Result, ensure};

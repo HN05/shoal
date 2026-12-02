@@ -73,7 +73,11 @@ pub fn expire_starts(
                 _,
             ) => None,
         };
-        tx.execute("DELETE FROM agent_queue WHERE id=?1", [&id])?;
+        super::store::delete_entries(
+            tx,
+            "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
+            [&id],
+        )?;
         failures.extend(failure);
     }
     Ok((failures, follow_ups))

@@ -210,7 +210,7 @@ pub fn agent_execution_space(tx: &Connection, id: &ExecutionId) -> Result<Option
 /// reconciliation of stopped agents.
 fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
     if complete {
-        tx.execute("DELETE FROM executions WHERE id=?1", [id])?;
+        super::lifecycle::forget(tx, id, None)?;
     } else {
         super::lifecycle::mark_unknown(tx, id)?;
     }

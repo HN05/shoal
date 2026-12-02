@@ -90,7 +90,11 @@ fn end_launch(
         Some(space) => keep(tx, id, space, error)?,
         None => false,
     };
-    tx.execute("DELETE FROM agent_queue WHERE id=?1", [id])?;
+    super::store::delete_entries(
+        tx,
+        "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
+        [id],
+    )?;
     let failed = Failed { name, space, kept };
     Ok((Some(failed), FollowUps::wake_queue()))
 }

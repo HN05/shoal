@@ -1,7 +1,6 @@
 //! How the store keeps each space's turn retry: core's row holds the space,
-//! the execution it retries and whether it was delivered, which core's
-//! triggers read, and the agents schema keeps the rest in a record keyed on
-//! that row.
+//! the execution it retries and whether it was delivered, and the agents
+//! schema keeps the rest in a record keyed on that row.
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
@@ -153,6 +152,30 @@ pub fn delete(db: &Write<'_>, id: &SpaceId, delivered: Option<bool>) -> Result<(
     db.execute(
         "DELETE FROM space_turn_retries WHERE space_id=?1 AND (?2 IS NULL OR delivered=?2)",
         params![id, delivered],
+    )?;
+    Ok(())
+}
+
+/// Drop the retry of the failed turn of `execution`, which ended, unless a
+/// restore of it waits in the queue to deliver it.
+pub fn execution_ended(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
+    db.execute(
+        "DELETE FROM space_turn_retries WHERE execution_id=?1
+            AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=?1)",
+        [execution],
+    )?;
+    Ok(())
+}
+
+/// Drop the retry of the failed turn of `execution`, whose restore left the
+/// queue, while it is undelivered and the execution has ended. A delivered
+/// one stays until the turn it started ends, which a restore the daemon
+/// starts runs in a new execution.
+pub fn restore_ended(db: &Write<'_>, execution: &ExecutionId) -> Result<()> {
+    db.execute(
+        "DELETE FROM space_turn_retries WHERE execution_id=?1 AND delivered=0
+            AND NOT EXISTS (SELECT 1 FROM executions WHERE id=?1)",
+        [execution],
     )?;
     Ok(())
 }

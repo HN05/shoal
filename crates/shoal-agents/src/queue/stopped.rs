@@ -280,7 +280,11 @@ fn take_over(
     record: Option<&recovery::Record>,
 ) -> Result<()> {
     let Some(record) = record else {
-        db.execute("DELETE FROM agent_queue WHERE execution_id=?1", [execution])?;
+        super::store::delete_entries(
+            db,
+            "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
+            [execution],
+        )?;
         return Ok(());
     };
     let env = crate::terminal::detached_start_environment(record.origin.as_ref());
@@ -405,7 +409,11 @@ fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<()>
     let stopped = (restores(db)?.into_iter())
         .filter(|queued| queued.space == *workspace_id && queued.restore.env.is_some());
     for queued in stopped {
-        db.execute("DELETE FROM agent_queue WHERE id=?1", [queued.id])?;
+        super::store::delete_entries(
+            db,
+            "DELETE FROM agent_queue WHERE id=?1 RETURNING execution_id",
+            [queued.id],
+        )?;
     }
     Ok(())
 }
@@ -421,8 +429,9 @@ fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
 /// Delete the entries `ids` that still wait; a starting one belongs to its agent.
 fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     for id in ids {
-        db.execute(
-            "DELETE FROM agent_queue WHERE id=?1 AND state=?2",
+        super::store::delete_entries(
+            db,
+            "DELETE FROM agent_queue WHERE id=?1 AND state=?2 RETURNING execution_id",
             params![id, QueueState::Queued],
         )?;
     }

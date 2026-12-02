@@ -87,7 +87,11 @@ impl Agents {
         let removed = self
             .store
             .write(move |db| {
-                db.execute("DELETE FROM agent_queue WHERE execution_id=?1", [execution])?;
+                super::store::delete_entries(
+                    db,
+                    "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
+                    [execution],
+                )?;
                 Ok(())
             })
             .await;

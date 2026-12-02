@@ -366,8 +366,9 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
             |row| row.get(0),
         )
         .optional()?;
-    let deleted = db.execute(
-        "DELETE FROM agent_queue WHERE id=?1 AND state=?2",
+    let deleted = super::store::delete_entries(
+        db,
+        "DELETE FROM agent_queue WHERE id=?1 AND state=?2 RETURNING execution_id",
         params![id, QueueState::Queued],
     )?;
     if let (1, Some(workspace)) = (deleted, &opens) {

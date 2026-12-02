@@ -579,8 +579,10 @@ impl Agents {
                         |row| row.get(0),
                     )
                     .optional()?;
-                let deleted = tx.execute(
-                    "DELETE FROM agent_queue WHERE id=?1 AND space_id=?2 AND state=?3",
+                let deleted = super::store::delete_entries(
+                    tx,
+                    "DELETE FROM agent_queue WHERE id=?1 AND space_id=?2 AND state=?3
+                        RETURNING execution_id",
                     params![entry, workspace, QueueState::Starting],
                 )?;
                 let Some(record) = record.filter(|_| deleted == 1) else {
