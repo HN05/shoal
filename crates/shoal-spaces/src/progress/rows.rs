@@ -13,7 +13,7 @@ use super::Plan;
 use super::blockers::{StepRef, Stored};
 use super::dependencies::Pair;
 use crate::{state::BlockerKind, time::UnixTime};
-use shoal_protocol::progress::{RecordedBlocker, Recording};
+use shoal_protocol::progress::{DependencyState, RecordedBlocker, Recording};
 use shoal_store::records::Json;
 
 shoal_store::stored_record! {
@@ -131,6 +131,22 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) ->
 
 /// The dependencies that blockers of any space tie.
 pub(super) fn tied_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
+    Ok((dependencies(db)?.into_iter())
+        .map(|(pair, _)| pair)
+        .collect())
+}
+
+/// The dependencies that blockers of any space wait to be written.
+pub(super) fn waiting_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
+    Ok((dependencies(db)?.into_iter())
+        .filter(|(_, state)| *state == DependencyState::Writing)
+        .map(|(pair, _)| pair)
+        .collect())
+}
+
+/// Each blocker's dependency, of every space, with where Shoal's part in
+/// it stands.
+fn dependencies(db: &Connection) -> Result<Vec<(Pair, DependencyState)>> {
     let records = db
         .prepare_cached("SELECT record FROM space_blockers")?
         .query_map([], |row| row.get::<_, Json<BlockerRecord>>(0))?
@@ -138,7 +154,9 @@ pub(super) fn tied_dependencies(db: &Connection) -> Result<BTreeSet<Pair>> {
     Ok((records.into_iter())
         .map(Json::into_inner)
         .filter_map(|record| match record.recorded? {
-            Recording::Dependency { issue, .. } => Some(Pair::of(&issue, &record.target)),
+            Recording::Dependency { issue, state } => {
+                Some((Pair::of(&issue, &record.target), state))
+            }
             Recording::ShoalOnly { .. } => None,
         })
         .collect())

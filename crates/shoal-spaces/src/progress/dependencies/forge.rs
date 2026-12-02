@@ -46,6 +46,7 @@ impl Spaces {
     /// which a failed forge request or a crash left; the blocker check
     /// runs it.
     pub async fn sync_dependencies(&self, daemon: &dyn Daemon) -> Result<()> {
+        self.store.write(writes::abandon_orphans).await?;
         let blocked = self.store.read(blocked_plans).await?;
         let waiting = (blocked.into_iter()).filter(|blocked| {
             (blocked.plan.dependencies()).any(|(_, state)| state == DependencyState::Writing)

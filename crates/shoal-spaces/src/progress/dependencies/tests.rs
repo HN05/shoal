@@ -171,20 +171,25 @@ fn a_step_the_plan_drops_hands_its_dependency_to_a_blocker_that_ties_it() {
 }
 
 #[test]
-fn a_blocker_added_again_keeps_the_dependency_queued_for_removal() {
+fn a_blocker_added_again_writes_before_it_takes_a_queued_removal_over() {
     let before = plan(Vec::new());
     let after = plan(vec![(
         blocker(12, written_on(42, DependencyState::Writing)),
         None,
     )]);
     let queued = BTreeSet::from([pair(42, 12)]);
+    // The queued dependency may be one Shoal only tried to write.
     let (after, settled) = after.settled(&before, &queued);
-    assert_eq!(settled.kept, queued);
-    assert!(
-        settled.removals.is_empty() && !settled.writes,
-        "{settled:?}"
-    );
-    assert_eq!(states(&after), [written_on(42, DependencyState::Written)]);
+    assert!(settled.kept.is_empty() && settled.writes, "{settled:?}");
+    assert_eq!(states(&after), [written_on(42, DependencyState::Writing)]);
+}
+
+#[test]
+fn another_kind_of_url_for_the_same_item_ties_the_same_dependency() {
+    let issue = assigned(42);
+    let pull = Pair::of(&issue, "https://forge.example/team/app/pulls/12");
+    assert_eq!(pull, pair(42, 12));
+    assert_ne!(pull, pair(42, 13));
 }
 
 #[test]
@@ -345,4 +350,24 @@ fn a_blocker_that_goes_while_its_dependency_is_written_abandons_it() {
     assert_eq!(settled.abandoned, BTreeSet::from([pair(42, 12)]));
     let (_, settled) = before.clone().settled(&before, &BTreeSet::new());
     assert!(settled.abandoned.is_empty(), "{settled:?}");
+}
+
+#[test]
+fn an_attempt_no_blocker_waits_for_is_queued_for_removal() -> anyhow::Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let db = &shoal_store::test_support::write(&mut db).unwrap();
+    let id = shoal_ids::space_ids::SpaceId::from("space");
+    let waiting = plan(vec![(
+        blocker(12, written_on(42, DependencyState::Writing)),
+        None,
+    )]);
+    crate::progress::rows::write(db, &id, &waiting, crate::time::UnixTime::EPOCH)?;
+    writes::attempt(db, &pair(42, 12))?;
+    writes::attempt(db, &pair(42, 13))?;
+    let orphans = writes::abandon_orphans(db)?;
+    assert_eq!(orphans, BTreeSet::from([pair(42, 13)]));
+    assert_eq!(removals::queued(db)?, orphans);
+    assert!(writes::attempted(db, &pair(42, 12))?);
+    assert!(!writes::attempted(db, &pair(42, 13))?);
+    Ok(())
 }

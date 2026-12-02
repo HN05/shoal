@@ -9,6 +9,7 @@ use rusqlite::{Connection, params};
 use shoal_store::Write;
 
 use super::Pair;
+use crate::progress::rows;
 
 /// Whether Shoal asked the forge to write `pair` without recording its
 /// answer.
@@ -50,4 +51,23 @@ pub fn abandon(db: &Write<'_>, pairs: &BTreeSet<Pair>) -> Result<BTreeSet<Pair>>
     }
     forget(db, &asked)?;
     Ok(asked)
+}
+
+/// Forget the attempts no blocker of any space waits for any longer, as a
+/// blocker that went before its attempt was recorded leaves, and queue the
+/// removal of what they may have written.
+pub(super) fn abandon_orphans(db: &Write<'_>) -> Result<BTreeSet<Pair>> {
+    let attempts: BTreeSet<Pair> = db
+        .prepare_cached("SELECT issue,blocker FROM blocker_dependency_writes")?
+        .query_map([], |row| {
+            Ok(Pair {
+                issue: row.get(0)?,
+                blocker: row.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let orphans = &attempts - &rows::waiting_dependencies(db)?;
+    forget(db, &orphans)?;
+    super::removals::queue(db, &orphans)?;
+    Ok(orphans)
 }

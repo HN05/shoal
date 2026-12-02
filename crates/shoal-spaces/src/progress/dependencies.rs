@@ -23,9 +23,11 @@ pub use removals::{forget as forget_removals, queue as queue_removals, queued as
 pub use writes::abandon as abandon_writes;
 
 /// A dependency by the URLs of the issue it blocks, as the space links it
-/// and its watches and claims name it, and of its blocker, in one form for
-/// every way a space may have named it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// and its watches and claims name it, and of its blocker, as its target
+/// holds it for the forge's requests. Pairs compare by the item the
+/// blocker names, as the forge matches a listed dependency, so every way
+/// of naming one item ties the same dependency.
+#[derive(Debug, Clone)]
 pub struct Pair {
     pub issue: String,
     pub blocker: String,
@@ -36,26 +38,54 @@ impl Pair {
     pub fn of(issue: &ItemRef, blocker: &str) -> Self {
         Self {
             issue: issue.url().to_owned(),
-            blocker: identity(blocker),
+            blocker: blocker.to_owned(),
         }
+    }
+
+    fn key(&self) -> (&str, String) {
+        (&self.issue, item_key(&self.blocker))
     }
 }
 
-/// `url` in one form whatever letter case its host and repository path
-/// take, which forges match in any case: the item's URL rebuilt from them in
-/// lower case. A URL that names no item stays as it is.
-fn identity(url: &str) -> String {
-    let rebuilt = url.parse::<ItemRef>().and_then(|item| {
-        let repository = item.repository();
-        let lower = shoal_forge_types::ForgeRepo::on(
-            repository.kind(),
-            repository.host.to_ascii_lowercase(),
-            &repository.path.to_ascii_lowercase(),
-            repository.web_scheme(),
-        )?;
-        ItemRef::numbered(&lower, item.kind(), item.number().get())
-    });
-    rebuilt.map_or_else(|_| url.to_owned(), |item| item.url().to_owned())
+impl PartialEq for Pair {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for Pair {}
+
+impl PartialOrd for Pair {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Pair {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+
+impl std::hash::Hash for Pair {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key().hash(state);
+    }
+}
+
+/// The item `url` names, as forges match a dependency's blocker: its host
+/// and repository path in any letter case, and its number, whichever kind
+/// of item the URL routes to, since a forge that takes PRs as blockers
+/// numbers them with its issues. A URL that names no item is its own key.
+fn item_key(url: &str) -> String {
+    match url.parse::<ItemRef>() {
+        Ok(item) => {
+            let repository = item.repository();
+            let (host, path) = (&repository.host, &repository.path);
+            format!("{host}/{path}#{}", item.number().get()).to_ascii_lowercase()
+        }
+        Err(_) => url.to_owned(),
+    }
 }
 
 /// Where a new blocker of `kind` is recorded, in a space whose
@@ -182,7 +212,9 @@ impl Plan {
     /// Keep each dependency Shoal wrote, and is about to remove as
     /// `queued` holds, owned by one blocker of the plan, after the change
     /// from `before` to `self`. A blocker that ties a dependency Shoal
-    /// wrote, or is about to remove, owns it.
+    /// wrote, or is about to remove, owns it, except that one still waiting
+    /// for its own write leaves a queued removal alone: a queued dependency
+    /// may be one Shoal only tried to write, which its write settles.
     pub(super) fn settled(mut self, before: &Plan, queued: &BTreeSet<Pair>) -> (Self, Settled) {
         let owned = |plan: &Plan| -> BTreeSet<Pair> {
             (plan.dependencies())
@@ -190,17 +222,24 @@ impl Plan {
                 .map(|(pair, _)| pair)
                 .collect()
         };
-        let mut wanted: BTreeSet<Pair> = &owned(before) - &owned(&self);
+        let handed: BTreeSet<Pair> = &owned(before) - &owned(&self);
+        let mut wanted = handed.clone();
         wanted.extend(queued.iter().cloned());
         let mut settled = Settled::default();
         for stored in &mut self.blockers {
             let Some((pair, state)) = stored.dependency() else {
                 continue;
             };
-            if state != DependencyState::Written && wanted.remove(&pair) {
+            let takes = match state {
+                DependencyState::Written => false,
+                DependencyState::Writing => handed.contains(&pair),
+                DependencyState::Existing => true,
+            };
+            if takes && wanted.remove(&pair) {
                 stored.set_state(DependencyState::Written);
-                if queued.contains(&pair) {
-                    settled.kept.insert(pair);
+                // The queue's row names the blocker as it was queued.
+                if let Some(row) = queued.get(&pair) {
+                    settled.kept.insert(row.clone());
                 }
             }
         }
