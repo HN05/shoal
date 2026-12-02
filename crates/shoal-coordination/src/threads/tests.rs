@@ -1016,12 +1016,7 @@ async fn finding(fixture: &Fixture, workspace: &Workspace) -> Thread {
     let id = workspace.id.clone();
     (fixture.store())
         .write(move |tx| {
-            tx.execute(
-                "INSERT INTO reviews(workspace_id,target,opener,agent,state,created_at)
-                    VALUES (?1,'{\"kind\":\"workspace\"}','shoal','claude','finished',1)",
-                [&id],
-            )?;
-            let review = ReviewId(tx.last_insert_rowid());
+            let review = ReviewId(1);
             let thread = super::findings::open(
                 tx,
                 &super::findings::FindingThread {
@@ -1243,12 +1238,7 @@ async fn a_held_thread_reaches_its_space_s_log_only_once_released() {
                 shoal_daemon_base::events::newest_of(db, &id, &[EventKind::ThreadOpened])
                     .map(|event| event.is_some())
             };
-            tx.execute(
-                "INSERT INTO reviews(workspace_id,target,opener,agent,state,created_at)
-                    VALUES (?1,'{\"kind\":\"workspace\"}','shoal','claude','finished',1)",
-                [&id],
-            )?;
-            let review = ReviewId(tx.last_insert_rowid());
+            let review = ReviewId(1);
             super::findings::open(
                 tx,
                 &super::findings::FindingThread {

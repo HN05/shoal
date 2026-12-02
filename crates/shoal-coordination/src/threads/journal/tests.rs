@@ -1,6 +1,9 @@
 use serde_json::json;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::threads::{Holder, NewPost, Post, Side, ThreadKind};
+
+use crate::time::UnixTime;
 
 use super::*;
 
@@ -83,4 +86,68 @@ fn a_post_names_its_sender_and_a_forward_whom_it_went_to() {
     let event = shown(posted(&subject(true), &up));
     assert_eq!(event["thread"]["sender"], "the user");
     assert_eq!(event["thread"]["to"], "the user");
+}
+
+fn post_of(text: &str, forwarded_to: Option<Holder>) -> Post {
+    Post {
+        id: 1,
+        created_at: UnixTime::from_seconds(1),
+        side: Some(Side::Opener),
+        sender: Sender::User,
+        space: None,
+        post: NewPost {
+            text: text.into(),
+            ..NewPost::default()
+        },
+        files: Vec::new(),
+        code: Vec::new(),
+        changes: Vec::new(),
+        in_chat: false,
+        forwarded_to,
+        alert: None,
+    }
+}
+
+#[test]
+fn a_release_records_the_opening_then_each_held_post_that_forwards_nothing() {
+    let thread = Thread {
+        id: 1,
+        number: ItemNumber {
+            space: SpaceNumber::new(3),
+            item: 1,
+        },
+        space_id: SpaceId::from("work"),
+        space: "work".into(),
+        kind: ThreadKind::Review,
+        finding: None,
+        name: "Which database?".into(),
+        opener: Sender::Shoal,
+        opener_space: None,
+        holder: Holder::User,
+        created_at: UnixTime::from_seconds(1),
+        posts: vec![
+            post_of("Postgres?", None),
+            post_of("Over to you", Some(Holder::User)),
+            post_of("Or SQLite?", None),
+        ],
+        resolution: None,
+        working: false,
+        held: true,
+        changes: Vec::new(),
+    };
+    let events: Vec<_> = released(&subject(true), &thread)
+        .into_iter()
+        .map(|event| {
+            let shown = shown(Some(event));
+            (shown["kind"].clone(), shown["thread"]["text"].clone())
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            (json!("thread_opened"), json!(null)),
+            (json!("thread_posted"), json!("Postgres?")),
+            (json!("thread_posted"), json!("Or SQLite?")),
+        ]
+    );
 }
