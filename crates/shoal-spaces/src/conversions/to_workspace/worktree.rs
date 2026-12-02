@@ -7,6 +7,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::git::existing_branch::BranchExt;
+use crate::lifecycle::worktree::Registration;
 use crate::state::WorkspaceState;
 use crate::workspace::lifecycle::{self, Hold};
 use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
@@ -246,42 +247,42 @@ impl Spaces {
             .await
     }
 
-    /// Releases its resource permits through their hooks, its containers
-    /// and its simulators, then removes its worktree, as a removal does,
-    /// since giving the chat back deletes the records of what the
+    /// Releases its resource permits through their hooks, then its
+    /// containers, its simulators and its worktree through the removal's
+    /// own step, since giving the chat back deletes the records of what the
     /// workspace owns. Only its setup ran there, which has ended.
     async fn take_down_converted(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         self.run_resource_release_hooks(daemon, workspace).await?;
-        daemon.leases().remove_containers(workspace).await?;
-        daemon.leases().remove_simulators(&workspace.id).await?;
-        if !workspace.path.exists() {
-            return Ok(());
-        }
         let selector = crate::repository::Selector::from(workspace.repository().clone());
         let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
-        self.remove_converted_worktree(daemon, &repo, workspace)
+        let registration = self.converted_registration(daemon, &repo, workspace);
+        let registration = registration.await?;
+        let (files, branch) = (FileRemoval::Force, BranchRemoval::Keep);
+        (self.remove_worktree(daemon, &repo.path, workspace, files, branch, registration))
             .await
+            .with_context(|| format!("worktree of {} not removed", workspace.name))
+            .map(drop)
     }
 
-    /// Removes the worktree once it is proven the workspace's.
-    async fn remove_converted_worktree(
+    /// How Git holds the worktree, as a removal reads it: gone, disowned
+    /// with what an earlier attempt left, or listed once proven the
+    /// workspace's, with its directory's identity recorded so a deletion
+    /// that stops partway can be finished.
+    async fn converted_registration(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-    ) -> Result<()> {
+    ) -> Result<Registration> {
+        if !workspace.path.exists() {
+            return Ok(Registration::Unlisted);
+        }
+        if self.disowned(workspace, &repo.path).await? {
+            return Ok(Registration::Disowned);
+        }
         (self.prove_own_worktree(daemon, workspace).await)
             .with_context(|| format!("worktree of {} kept", workspace.name))?;
-        daemon.seeds().destroy_seed_outputs(workspace).await;
-        git::worktree::remove(
-            &repo.path,
-            &workspace.path,
-            FileRemoval::Force,
-            BranchRemoval::Keep,
-        )
-        .await
-        .with_context(|| format!("worktree of {} not removed", workspace.name))
-        .map(drop)
+        self.existing_registration(workspace, &repo.path).await
     }
 
     /// It must be registered with the repository and have the identity the

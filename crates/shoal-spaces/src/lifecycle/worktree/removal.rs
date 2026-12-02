@@ -41,7 +41,7 @@ struct PostRemoveHook {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum Registration {
+pub(crate) enum Registration {
     /// Git lists it, so Git removes it.
     Listed,
     /// Its directory stays though Git no longer lists it, so removal deletes
@@ -608,7 +608,7 @@ impl Spaces {
 
     /// Disowned, or listed once the identity of its directory is recorded,
     /// which proves what Git leaves there should the deletion stop partway.
-    async fn existing_registration(
+    pub(crate) async fn existing_registration(
         &self,
         workspace: &Workspace,
         repo: &Path,
@@ -644,7 +644,7 @@ impl Spaces {
     /// worktree. Failed cleanup keeps their ownership records so removal can
     /// be retried. Git cannot tell which branch a worktree it no longer
     /// lists was on, so the recorded one stays.
-    async fn remove_worktree(
+    pub(crate) async fn remove_worktree(
         &self,
         daemon: &dyn Daemon,
         repo: &Path,

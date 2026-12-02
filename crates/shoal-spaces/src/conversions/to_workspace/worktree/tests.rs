@@ -537,3 +537,27 @@ async fn a_chat_being_given_back_past_setup_waits_while_its_workspace_failed_aga
         workspace.path.display()
     );
 }
+
+#[tokio::test]
+async fn a_cancelled_conversion_takes_down_a_worktree_git_disowned() {
+    let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
+    let id = cancelled_in(&manager, WorkspaceState::Failed).await;
+    let path = manager
+        .spaces
+        .workspace_by_id(&id)
+        .await
+        .unwrap()
+        .path
+        .clone();
+    let admin_dir = git(&path, &["rev-parse", "--absolute-git-dir"]);
+    std::fs::remove_dir_all(admin_dir.trim_end()).unwrap();
+
+    manager
+        .spaces
+        .relocate_finished_turns(&*manager)
+        .await
+        .unwrap();
+
+    assert_eq!(step(&manager, &id).await, None);
+    assert!(!path.exists(), "{} kept", path.display());
+}

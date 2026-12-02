@@ -3,6 +3,7 @@
 mod candidacy;
 mod removal;
 
+pub(crate) use removal::Registration;
 pub use removal::WorktreeRemoval;
 pub use removal::WorktreeStage;
 #[cfg(any(test, feature = "test-support"))]
