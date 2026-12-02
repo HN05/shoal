@@ -42,6 +42,9 @@ shoal_states::states! {
         /// Changing the sections that list blockers in an issue's or PR's
         /// body, with what Shoal records of them, by the item's identity.
         BlockerSections => "blocker_sections",
+        /// Rewriting an issue's or PR's body, from its read to its write, so
+        /// no rewrite loses another's, by the item's identity.
+        ItemBody => "item_body",
         /// Reopening a removed space's record here against moving it to
         /// another machine, by space ID.
         RemovalRecord => "removal_record",
@@ -353,6 +356,12 @@ impl Claims {
         ids: impl IntoIterator<Item = S>,
     ) -> Result<Claim> {
         self.take(Wanted::exclusive(ClaimKind::SpaceItems, ids))
+            .await
+    }
+
+    /// Claim the body of the item whose identity is `item` for a rewrite.
+    pub async fn item_body(&self, item: &str) -> Result<Claim> {
+        self.take(Wanted::exclusive(ClaimKind::ItemBody, [item]))
             .await
     }
 

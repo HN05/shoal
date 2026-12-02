@@ -135,12 +135,24 @@ impl Links {
         // Held from before the change, so a poll that observes it records
         // it after the cursors that take it as the space's own know it.
         let _claim = self.claim_change_items(&space.id, &[]).await?;
+        let _body = self.claim_body(item, &action).await?;
         let target = Target { kind, number, url };
         let item = self
             .apply_own(daemon, &space.id, forge, &account, target, &action, caller)
             .await?;
         sync_after_merge(daemon, space.repository_id(), &action, &item);
         Ok(item)
+    }
+
+    /// The claim on the body of `item` while `action` rewrites it, which
+    /// Shoal's own sections of the body also do; none for another action.
+    async fn claim_body(&self, item: &ItemRef, action: &Action) -> Result<Option<Claim>> {
+        match action {
+            Action::Edit(edit) if edit.body.is_some() => {
+                Ok(Some(self.claims.item_body(&item.identity()).await?))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// Apply `action` to `item` with the user's own logins, from the
@@ -157,6 +169,7 @@ impl Links {
         action: Action,
     ) -> Result<Item> {
         let number = item.number().get();
+        let _body = self.claim_body(item, &action).await?;
         let changed = forge
             .apply(&self.forges.user_account(), kind, number, &action)
             .await

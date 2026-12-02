@@ -203,7 +203,9 @@ as for draft PRs. An item a change queues again while its write runs stays
 queued. A write and the check that reads a section hold the item's
 `blocker_sections` [claim](daemon.md#claims), so no write lands between the
 check's read and its clearing. A watch's poll reads the claim as Shoal's own
-change under way, and Shoal records each edit as every space's own.
+change under way, and Shoal records each edit as every space's own. Each
+rewrite of a body through Shoal, a section's or an agent's edit, holds the
+item's `item_body` claim from its read to its write, so none loses another's.
 
 Each machine writes the lines of its own blockers, so a space of another
 machine of the hub that works the same issue rewrites the section with its

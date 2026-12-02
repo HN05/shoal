@@ -36,6 +36,9 @@ impl Spaces {
     pub async fn write_item_sections(&self, daemon: &dyn Daemon, item: &str) -> Result<()> {
         let target: ItemRef = item.parse().context("read the item's URL")?;
         let identity = target.identity();
+        // The body's claim keeps other rewrites of it off the read, the
+        // sections' tells watches the change is Shoal's.
+        let _body = self.claims.item_body(&identity).await?;
         let _claim = self.claim_sections([identity.clone()]).await?;
         let starting = item.to_owned();
         let (listed, numbers) = (self.store)

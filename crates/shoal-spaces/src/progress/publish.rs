@@ -225,6 +225,9 @@ impl Spaces {
         let forge = daemon.items().space_forge(space).await?;
         let account = self.forges.agent_account();
         pull.belongs_to(&forge)?;
+        // Held from the read, so no other rewrite of the body lands before
+        // the write.
+        let _body = self.claims.item_body(&pull.identity()).await?;
         let (number, url) = (pull.pull()?, pull.to_string());
         let current = forge.read(&account, ItemKind::Pr, number.get()).await?;
         if current.item.state != ItemState::Open {
