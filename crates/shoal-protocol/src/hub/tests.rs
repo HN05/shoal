@@ -146,7 +146,7 @@ fn what_a_joiner_signs_names_its_key() {
 }
 
 #[test]
-fn a_stream_s_frames_and_call_keep_their_json() {
+fn a_stream_s_frames_and_call_keep_their_shape() {
     use super::{
         link::{Call, Frame},
         routing::{Forwarded, Vouched},
@@ -154,12 +154,12 @@ fn a_stream_s_frames_and_call_keep_their_json() {
     let frames = [
         Frame::Data {
             stream: 3,
-            data: "AQI".into(),
+            data: vec![1, 2],
             up: false,
         },
         Frame::Data {
             stream: 3,
-            data: "AQI".into(),
+            data: vec![1, 2],
             up: true,
         },
         Frame::End {
@@ -205,14 +205,15 @@ fn a_stream_s_frames_and_call_keep_their_json() {
             },
         },
     ];
+    // JSON shows the shape the frames' MessagePack holds.
     let json: Vec<_> = (frames.iter())
         .map(|frame| serde_json::to_string(frame).unwrap())
         .collect();
     assert_eq!(
         json,
         [
-            r#"{"data":{"stream":3,"data":"AQI"}}"#,
-            r#"{"data":{"stream":3,"data":"AQI","up":true}}"#,
+            r#"{"data":{"stream":3,"data":[1,2]}}"#,
+            r#"{"data":{"stream":3,"data":[1,2],"up":true}}"#,
             r#"{"end":{"stream":3}}"#,
             r#"{"end":{"stream":3,"error":"lost","up":true}}"#,
             r#"{"credit":{"stream":3,"bytes":131072}}"#,

@@ -18,7 +18,8 @@
 //! big-endian. HKDF-SHA256 derives its key from the X25519 shared secret,
 //! with the member's nonce then the hub's as salt and [`MEMBER_TO_HUB`] or
 //! [`HUB_TO_MEMBER`] as info. A message too large for one frame goes as
-//! [`Frame::Piece`]s of its JSON.
+//! [`Frame::Piece`]s of its MessagePack. Stream bytes and other byte fields
+//! go as MessagePack binary, through `serde_bytes`.
 //!
 //! The side that opens a byte stream names it by a number of its own and
 //! reads it. The writer sends [`Frame::Data`] and ends with [`Frame::End`].
@@ -193,19 +194,22 @@ pub enum Frame {
         reply: Reply,
     },
     /// A piece of a call or reply too large for one frame: the next run of
-    /// the message `id`'s JSON, which the pieces after it continue while
-    /// `more`.
+    /// the message `id`'s MessagePack, which the pieces after it continue
+    /// while `more`.
     Piece {
         id: u64,
-        data: String,
+        #[serde(with = "serde_bytes")]
+        #[schemars(with = "Vec<u8>")]
+        data: Vec<u8>,
         more: bool,
     },
-    /// The next bytes of the stream `stream`, in unpadded base64url, for
-    /// the side that opened it, or `up` from it, no more than its credit
-    /// allows.
+    /// The next bytes of the stream `stream`, for the side that opened it,
+    /// or `up` from it, no more than its credit allows.
     Data {
         stream: u64,
-        data: String,
+        #[serde(with = "serde_bytes")]
+        #[schemars(with = "Vec<u8>")]
+        data: Vec<u8>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         up: bool,
     },
@@ -618,13 +622,13 @@ pub enum Call {
     Expired { expired: Expired },
     /// A request of an app's entries, which the hub answers from its own
     /// app store, writing the frames its socket would answer with on the
-    /// stream `stream`. A write carries its bytes in `data`, in unpadded
-    /// base64url; one without them is only checked. Answered with
-    /// [`Reply::Streaming`].
+    /// stream `stream`. A write carries its bytes in `data`; one without
+    /// them is only checked. Answered with [`Reply::Streaming`].
     App {
         method: crate::protocol::AppMethod,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        data: Option<String>,
+        #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "Option<Vec<u8>>")]
+        data: Option<Vec<u8>>,
         stream: u64,
     },
     /// A machine's `edits` of one kind of shared item, which the hub keeps

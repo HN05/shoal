@@ -10,6 +10,10 @@ license.workspace = true
 [lints]
 workspace = true
 
+[package.metadata.shoal]
+# `#[serde(with = "serde_bytes")]` names it only in a string.
+unnamed-dependencies = ["serde_bytes"]
+
 [features]
 # Store typed names in SQLite columns.
 rusqlite = [
@@ -35,6 +39,7 @@ jsonschema.workspace = true
 fancy-regex = "0.20"
 pulldown-cmark = { version = "0.13", default-features = false }
 rmp-serde.workspace = true
+serde_bytes.workspace = true
 clap = { workspace = true, features = ["derive"], optional = true }
 rusqlite = { workspace = true, optional = true }
 schemars.workspace = true

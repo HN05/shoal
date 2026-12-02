@@ -67,3 +67,21 @@ fn a_struct_reads_as_a_map_of_its_named_fields() {
     let as_json: serde_json::Value = decode(&encode(&sample()).unwrap()).unwrap();
     assert_eq!(as_json, serde_json::to_value(sample()).unwrap());
 }
+
+#[test]
+fn stream_bytes_go_raw() {
+    let bytes = vec![0xff; 300];
+    let frame = crate::hub::link::Frame::Data {
+        stream: 1,
+        data: bytes.clone(),
+        up: false,
+    };
+    let encoded = encode(&frame).unwrap();
+    assert!(encoded.len() < bytes.len() + 32, "{} bytes", encoded.len());
+    assert!(encoded.windows(bytes.len()).any(|window| window == bytes));
+    let decoded: crate::hub::link::Frame = decode(&encoded).unwrap();
+    assert!(
+        matches!(&decoded, crate::hub::link::Frame::Data { data, .. } if *data == bytes),
+        "{decoded:?}"
+    );
+}

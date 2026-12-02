@@ -12,7 +12,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use shoal_protocol::hub::link::{Frame, STREAM_WINDOW};
 use tokio::sync::{Semaphore, mpsc};
 
@@ -76,7 +75,7 @@ impl Key {
     fn data(self, bytes: &[u8]) -> Frame {
         Frame::Data {
             stream: self.stream,
-            data: URL_SAFE_NO_PAD.encode(bytes),
+            data: bytes.to_vec(),
             up: self.up(true),
         }
     }
@@ -249,11 +248,8 @@ impl Streams {
 
     /// Pass the bytes `data` of the stream `key` to its reader, or tell
     /// the writer that no one reads it any longer.
-    fn received(&self, key: Key, data: &str) -> Result<()> {
+    fn received(&self, key: Key, bytes: &[u8]) -> Result<()> {
         let stream = key.stream;
-        let bytes = URL_SAFE_NO_PAD
-            .decode(data)
-            .map_err(|error| anyhow!("unreadable bytes of stream {stream}: {error}"))?;
         let mut state = lock(&self.state);
         let Some(reading) = state.reading.get_mut(&key) else {
             drop(state);
@@ -264,7 +260,7 @@ impl Streams {
             bail!("stream {stream} sent more than its credit");
         };
         reading.allowed = allowed;
-        let _ = reading.received.send(Received::Bytes(bytes));
+        let _ = reading.received.send(Received::Bytes(bytes.to_vec()));
         Ok(())
     }
 

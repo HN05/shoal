@@ -46,7 +46,8 @@ when it arrives sealed. A revocation never races an admission, as
 
 A frame is a binary WebSocket message, or a length-prefixed frame on a byte
 stream, of at most 16 MiB. It holds a message in MessagePack, which a sealed
-frame encrypts with its tag after it and wraps in nothing else. Each frame's nonce holds a channel number beside its sequence
+frame encrypts with its tag after it and wraps in nothing else. Stream bytes go
+in it raw. Each frame's nonce holds a channel number beside its sequence
 number, counted per channel. Every frame uses channel 0, so that a later
 carrier can give each stream a channel of its own without another break.
 

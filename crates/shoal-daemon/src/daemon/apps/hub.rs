@@ -3,8 +3,7 @@
 //! its own socket would write.
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use anyhow::Result;
 use shoal_apps::{Holder, Watched, Watcher, frames};
 use shoal_protocol::{
     apps::store::AppScope,
@@ -39,7 +38,7 @@ impl Manager {
         method: AppMethod,
         bytes: Option<&[u8]>,
     ) -> Result<Incoming> {
-        let data = bytes.map(|bytes| URL_SAFE_NO_PAD.encode(bytes));
+        let data = bytes.map(<[u8]>::to_vec);
         let opened = async {
             let calls = self.hub.hub_calls().await?;
             (calls.stream(|stream| Call::App {
@@ -109,7 +108,7 @@ impl Manager {
         self: &Arc<Self>,
         member: &Member,
         method: AppMethod,
-        data: Option<String>,
+        data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()> {
         let holder = match method.kept_in() {
@@ -117,11 +116,8 @@ impl Manager {
             Some(AppScope::Device) => Holder::Device(member.id.clone()),
             None => anyhow::bail!("an app reads its config from the machine it runs on"),
         };
-        let bytes = (data.map(|data| URL_SAFE_NO_PAD.decode(data)))
-            .transpose()
-            .context("a write's bytes are not base64url")?;
         let manager = self.clone();
-        tokio::spawn(async move { manager.answer_on_link(holder, method, bytes, out).await });
+        tokio::spawn(async move { manager.answer_on_link(holder, method, data, out).await });
         Ok(())
     }
 

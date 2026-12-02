@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     apps::store::{AppScope, Write},
@@ -42,7 +41,7 @@ async fn answered(
 ) -> Vec<Response> {
     let link = linked();
     let (mut incoming, out) = link.stream();
-    let data = bytes.map(|bytes| URL_SAFE_NO_PAD.encode(bytes));
+    let data = bytes.map(<[u8]>::to_vec);
     manager
         .serve_app_request(member, method, data, out)
         .unwrap();

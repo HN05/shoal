@@ -342,7 +342,7 @@ pub trait Apps: Send + Sync {
         self: Arc<Self>,
         member: &Member,
         method: AppMethod,
-        data: Option<String>,
+        data: Option<Vec<u8>>,
         out: Outgoing,
     ) -> Result<()>;
 }

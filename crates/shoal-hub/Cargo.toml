@@ -17,7 +17,6 @@ test-support = []
 
 [dependencies]
 anyhow.workspace = true
-base64.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "server"] }
@@ -43,6 +42,7 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["c
 webpki-roots = "1"
 
 [dev-dependencies]
+base64.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }

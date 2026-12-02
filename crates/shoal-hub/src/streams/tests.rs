@@ -128,10 +128,7 @@ async fn bytes_past_a_stream_s_credit_fail_the_link() {
     let (incoming, _outgoing) = link.stream();
     let past = Frame::Data {
         stream: incoming.number(),
-        data: base64::Engine::encode(
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-            vec![0; STREAM_WINDOW as usize + 1],
-        ),
+        data: vec![0; STREAM_WINDOW as usize + 1],
         up: false,
     };
     assert!(link.opener.streams().take(&past).is_err());
@@ -151,7 +148,7 @@ async fn saturate(channel: &Channel, theirs: &mut tokio::io::DuplexStream) -> u8
 fn data(stream: u64, bytes: &[u8]) -> Frame {
     Frame::Data {
         stream,
-        data: base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes),
+        data: bytes.to_vec(),
         up: false,
     }
 }
