@@ -202,3 +202,5 @@ fn undone_reopens_elsewhere_after_announcing() {
     assert_eq!(completion, finished());
     assert_eq!(follow_ups, reopened.and(written()));
 }
+
+mod properties;

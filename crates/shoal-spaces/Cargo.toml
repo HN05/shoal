@@ -42,10 +42,12 @@ tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "proce
 
 [dev-dependencies]
 libc.workspace = true
+proptest.workspace = true
 shoal-coordination = { workspace = true, features = ["test-support"] }
 shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
+shoal-refs = { workspace = true, features = ["test-support"] }
 shoal-store = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

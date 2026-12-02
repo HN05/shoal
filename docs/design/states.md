@@ -2,8 +2,9 @@
 
 This file covers the state of a space and its own agent taken as a whole: the
 regions it is made of, the events that move it, the rules that hold across
-them, and the Quint spec that checks those rules. Each subsystem's file says
-how its own records change.
+them, the Quint spec that checks those rules, and the property tests that
+check what the spec leaves out. Each subsystem's file says how its own records
+change.
 
 ## Regions
 
@@ -115,6 +116,32 @@ The simulator samples random traces, so it finds a deep violation only with
 some probability. A race the design names, such as a claim that appears
 during an unattended removal, therefore gets a scenario test as well, which
 fails on every run.
+
+## Specs and property tests
+
+Each kind of test checks where its kind of bug lies.
+
+A state machine whose bugs come from the order of its steps, across
+processes, machines or restarts, gets a Quint spec. Such a bug shows only in
+some orders of the steps, which an example rarely names and the simulator
+searches. The spec is the machine's one model. A second model in a Rust test
+would drift from it, and its tests would then check the wrong rules.
+
+A pure function over rich data, such as a decision, a derived state, a parser
+or a round-trip, gets property tests. The spec leaves such data out, such as a
+space's records and their text. Its bugs lie in corners of the input that
+nobody writes an example for. A property states a rule that holds for every
+input: a decision applied to the state it produced changes nothing, and a
+decision for an event its state refuses returns the refusal. Proptest searches
+the inputs and shrinks a failure to the smallest input that shows it. Examples
+stay for the cases that pin an outcome, which a rule only bounds. The
+completion decisions in `crates/shoal-spaces/src/spaces/done/decide.rs` are an
+example.
+
+A property test runs a fixed number of cases from a fixed seed, so a failure
+repeats on every run and every machine. A failing case found with another seed
+stays in a regression file beside the test, so it is never lost when the seed
+changes back.
 
 ## Proposals
 

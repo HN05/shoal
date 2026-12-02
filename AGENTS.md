@@ -424,6 +424,23 @@ covers.
 - A change that adds a case to a decision or a rendering, such as a variant, a
   branch or a field it prints, adds a test for that case.
 
+### Specs and property tests
+
+- A state machine whose bugs come from the order of its steps, across
+  processes, machines or restarts, gets a Quint spec. No Rust test keeps a
+  second model of it.
+- A pure function over rich data, such as a decision, a derived state, a
+  parser or a round-trip, gets property tests where a rule holds for every
+  input. Examples stay for the cases that pin an outcome.
+- A property test runs with `shoal-core`'s `test_support::properties::config`,
+  which fixes its cases and its seed. Commit the regression file a failure
+  writes beside the test.
+- A generator of a type other crates' tests use lives behind the
+  `test-support` feature of the crate that owns the type.
+
+[`docs/design/states.md`](docs/design/states.md#specs-and-property-tests)
+gives the reasons.
+
 ### What a test asserts
 
 A test exists to catch a behavior regression. Assert what the code computes or
