@@ -2,7 +2,7 @@
 //! terminal answers by picking what the daemon leaves open.
 //! `docs/design/spaces.md` (Settling a start) describes it.
 use anyhow::{Result, bail};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::launches::placing::Terminal;
 use shoal_protocol::launches::{
     Launch,
@@ -31,11 +31,12 @@ pub(in crate::cli::commands) enum Outcome {
 /// Settle `launch`, which takes each answer, as the daemon asks, and which
 /// the daemon places by what `terminal` reports. Without a terminal the
 /// caller answers nothing, so the daemon takes the defaults or refuses; one
-/// without a picker answers only prompts.
+/// without a picker answers only prompts. Placement chooses none of the
+/// `skipped` machines.
 pub(in crate::cli::commands) async fn settle(
     ctx: &Context,
     launch: &mut Launch,
-    starts: Starts,
+    (starts, skipped): (Starts, &[MemberId]),
     terminal: Terminal,
 ) -> Result<Outcome> {
     let answers = match (ui::can_pick(ctx), ctx.interactive()) {
@@ -47,6 +48,7 @@ pub(in crate::cli::commands) async fn settle(
         answers,
         starts,
         terminal,
+        skipped: skipped.to_vec(),
         ..Dialogue::default()
     };
     loop {

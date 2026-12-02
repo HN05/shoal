@@ -29,6 +29,7 @@ fn entry(space: &str, holder: &str, claimer: Option<&str>) -> PoolEntry {
                 lifetime: Lifetime::Lasting,
                 caller: member(holder),
                 parent: None,
+                skipped: Vec::new(),
             },
             pinned: None,
             priority: None,

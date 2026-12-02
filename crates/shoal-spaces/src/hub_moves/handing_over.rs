@@ -32,6 +32,7 @@ impl Spaces {
         let mode = space.mode.clone().unwrap_or(ModeName::DEFAULT);
         let mode = modes::defining(&mode, space.mode_space())?;
         Ok(Request {
+            skipped: Vec::new(),
             origin,
             base: None,
             agent: Some(AgentStart {

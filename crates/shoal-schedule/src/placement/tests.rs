@@ -17,6 +17,7 @@ fn snapshot(agents: &[&str]) -> Snapshot {
             lifetime: Lifetime::Lasting,
             caller: "hub".into(),
             parent: None,
+            skipped: Vec::new(),
         },
         machines: vec![Machine {
             id: "hub".into(),

@@ -4,8 +4,11 @@
 use crate::cli::commands::{resume::Resumes, settling, start::Starts};
 use crate::cli::context::CommandContext;
 use anyhow::{Result, bail};
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::launches::{Launch, settling::Starts as Settles};
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::launches::{
+    Launch,
+    settling::{Settled, Starts as Settles},
+};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::StartOptions;
@@ -37,12 +40,17 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
     mut launch: Launch,
     options: &StartOptions,
 ) -> Result<i32> {
-    match settled(ctx, &mut launch, options).await? {
-        settling::Outcome::Settled(settled) => {
-            super::place_settled(ctx, launch, *settled, options).await
-        }
-        settling::Outcome::Resume(workspace) => {
-            resume_agent(ctx, workspace, &launch, options).await
+    let mut skipped = Vec::new();
+    loop {
+        let settled = match settled(ctx, &mut launch, options, &skipped).await? {
+            settling::Outcome::Settled(settled) => settled,
+            settling::Outcome::Resume(workspace) => {
+                return resume_agent(ctx, workspace, &launch, options).await;
+            }
+        };
+        match send(ctx, &launch, *settled, options).await? {
+            Sent::Done(code) => return Ok(code),
+            Sent::DroppedOut(machine) => skipped.push(machine),
         }
     }
 }
@@ -54,22 +62,59 @@ pub(in crate::cli::commands) async fn settle_new<C: Starts>(
     mut launch: Launch,
     options: &StartOptions,
 ) -> Result<i32> {
-    match settled(ctx, &mut launch, options).await? {
-        settling::Outcome::Settled(settled) => {
-            super::place_settled(ctx, launch, *settled, options).await
+    let mut skipped = Vec::new();
+    loop {
+        let settled = match settled(ctx, &mut launch, options, &skipped).await? {
+            settling::Outcome::Settled(settled) => settled,
+            settling::Outcome::Resume(_) => {
+                bail!("a start that creates its space resumes no agent")
+            }
+        };
+        match send(ctx, &launch, *settled, options).await? {
+            Sent::Done(code) => return Ok(code),
+            Sent::DroppedOut(machine) => skipped.push(machine),
         }
-        settling::Outcome::Resume(_) => bail!("a start that creates its space resumes no agent"),
     }
 }
 
+/// How sending a settled start ended.
+enum Sent {
+    Done(i32),
+    /// The machine the hub's placement chose dropped out before the start
+    /// reached it, so the start settles again without it.
+    DroppedOut(MemberId),
+}
+
+async fn send<C: Starts>(
+    ctx: &CommandContext<C>,
+    launch: &Launch,
+    settled: Settled,
+    options: &StartOptions,
+) -> Result<Sent> {
+    let placed = (settled.machine.as_ref())
+        .filter(|machine| machine.placed)
+        .map(|machine| machine.id.clone());
+    match (
+        super::place_settled(ctx, launch.clone(), settled, options).await,
+        placed,
+    ) {
+        (Err(error), Some(machine)) if crate::client::connection::machine_unreachable(&error) => {
+            Ok(Sent::DroppedOut(machine))
+        }
+        (sent, _) => sent.map(Sent::Done),
+    }
+}
+
+/// `skipped` names the machines placed starts dropped out of.
 async fn settled<C>(
     ctx: &CommandContext<C>,
     launch: &mut Launch,
     options: &StartOptions,
+    skipped: &[MemberId],
 ) -> Result<settling::Outcome> {
     machine::settle(ctx, launch).await;
     let terminal = super::terminal(ctx, options);
-    settling::settle(ctx, launch, Settles::Agent, terminal).await
+    settling::settle(ctx, launch, (Settles::Agent, skipped), terminal).await
 }
 
 async fn resume_agent<C: Resumes>(

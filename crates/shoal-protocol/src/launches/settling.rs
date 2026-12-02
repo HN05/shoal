@@ -58,6 +58,10 @@ pub struct Dialogue {
     /// settles its later rounds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placed: Option<MemberId>,
+    /// The machines placed starts that dropped out before their launch,
+    /// which placement chooses no more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<MemberId>,
 }
 
 /// A branch a caller picked as a new workspace's source.
@@ -141,6 +145,7 @@ impl SettledMachine {
     /// Name the machine in the `launch` its caller sends.
     pub fn apply(&self, launch: &mut Launch) {
         launch.machine = Some(self.id.to_string());
+        launch.placed = self.placed;
     }
 }
 

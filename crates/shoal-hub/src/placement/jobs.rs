@@ -70,5 +70,6 @@ fn job_request(origin: String, caller: MemberId) -> Request {
         lifetime: Lifetime::Disposable,
         caller,
         parent: None,
+        skipped: Vec::new(),
     }
 }

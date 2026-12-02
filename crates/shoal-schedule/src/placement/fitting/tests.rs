@@ -59,6 +59,7 @@ fn request(start: AgentStart) -> Request {
         lifetime: Lifetime::Lasting,
         caller: "laptop".into(),
         parent: None,
+        skipped: Vec::new(),
     }
 }
 

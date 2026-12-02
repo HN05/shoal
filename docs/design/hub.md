@@ -905,6 +905,12 @@ launch records apart from whether its agent runs in the caller:
 Those starts stay, and so does one whose agent a space's process runs, since
 `shoal attach` refuses that process.
 
+A start the policy placed is settled on its machine, which may drop out
+before the start reaches it. Its caller then places it again without that
+machine and settles it again there, in the same dialogue: a terminal is
+asked again for any choice the new machine leaves open. A start that rules 1
+to 5 fixed is refused instead, naming the machine that dropped out.
+
 Placement is a policy in `shoal-schedule`, beside the queue's scheduler, under
 the same rule. It reads only a snapshot of the start and of each connected
 machine, never the hub's or a daemon's state. It ranks the machines with a

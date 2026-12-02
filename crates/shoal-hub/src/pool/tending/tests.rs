@@ -34,6 +34,7 @@ fn task(space: &str, priority: Option<Priority>, queued_at: i64) -> PooledTask {
             lifetime: Lifetime::Lasting,
             caller: member("laptop"),
             parent: None,
+            skipped: Vec::new(),
         },
         pinned: None,
         priority,

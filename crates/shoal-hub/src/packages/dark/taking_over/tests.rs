@@ -44,6 +44,7 @@ fn start(mode: &str) -> Request {
         lifetime: Lifetime::Lasting,
         caller: MemberId::from(String::new()),
         parent: None,
+        skipped: Vec::new(),
     }
 }
 

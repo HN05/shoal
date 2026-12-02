@@ -40,6 +40,7 @@ fn job() -> Request {
         lifetime: Lifetime::Disposable,
         caller: "laptop".into(),
         parent: None,
+        skipped: Vec::new(),
     }
 }
 

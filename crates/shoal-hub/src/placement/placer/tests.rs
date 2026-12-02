@@ -19,6 +19,7 @@ fn snapshot() -> Snapshot {
             lifetime: Lifetime::Lasting,
             caller: "laptop".into(),
             parent: None,
+            skipped: Vec::new(),
         },
         machines: Vec::new(),
     }

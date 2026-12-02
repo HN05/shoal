@@ -36,6 +36,7 @@ fn task(pinned: Option<&str>) -> PooledTask {
             lifetime: Lifetime::Lasting,
             caller: member("laptop"),
             parent: None,
+            skipped: Vec::new(),
         },
         pinned: pinned.map(member),
         priority: None,

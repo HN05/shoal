@@ -42,6 +42,7 @@ fn snapshot() -> Snapshot {
             lifetime: Lifetime::Lasting,
             caller: "laptop".into(),
             parent: None,
+            skipped: Vec::new(),
         },
         machines: vec![machine("laptop"), machine("server")],
     }

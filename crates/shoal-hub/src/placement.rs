@@ -186,7 +186,9 @@ impl Hub {
         daemon: &dyn Daemon,
         request: Request,
     ) -> Result<Option<Decision>> {
-        self.place_among(daemon, request, |_| true).await
+        let skipped = request.skipped.clone();
+        let eligible = |member: &Member| !skipped.contains(&member.id);
+        self.place_among(daemon, request, eligible).await
     }
 
     /// As the hub: where a start of `request` goes among the connected

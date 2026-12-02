@@ -18,6 +18,7 @@ use super::destination::{Destination, Machine};
 use super::pooling::PoolPlan;
 use crate::{
     log,
+    refusal::{Reason, Refusal},
     scope::Caller,
 };
 
@@ -70,6 +71,9 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Placed> {
         let unplaced = launch.clone();
+        if launch.placed {
+            self.ensure_still_placed(daemon, launch).await?;
+        }
         let (decision, pool) = match self.launch_destination(daemon, launch, caller).await? {
             Destination::Fixed(Machine::Here) => {
                 launch.machine = None;
@@ -108,12 +112,25 @@ impl Spaces {
                 warning: None,
                 pool: None,
             })),
+            Err(error) if unplaced.placed && daemon.relay().never_sent(&error) => {
+                Err(dropped_out(unplaced.machine.as_deref().unwrap_or_default()))
+            }
             Err(error) if placed_elsewhere && daemon.relay().never_sent(&error) => {
                 *launch = unplaced;
                 let why = format!("{error:#}");
                 Ok(Placed::Here(PlacedHere::instead(decision, &why)))
             }
             Err(error) => Err(error),
+        }
+    }
+
+    /// Refuses a start whose machine, which placement chose as it
+    /// settled, is no longer connected, so its caller places it again.
+    async fn ensure_still_placed(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<()> {
+        let machine = self.machine_elsewhere(daemon, launch).await?;
+        match machine {
+            Some(machine) if !machine.connected => Err(dropped_out(&machine.name)),
+            _ => Ok(()),
         }
     }
 
@@ -198,6 +215,7 @@ impl Spaces {
             lifetime: lifetime(launch.disposable),
             caller: this.clone(),
             parent: self.parent_machine(daemon, launch, caller, this).await?,
+            skipped: Vec::new(),
         }))
     }
 
@@ -302,6 +320,15 @@ fn without_repository(launch: &Launch) -> Result<PlacedIn> {
         true => PlacedIn::Here,
         false => PlacedIn::Outside,
     })
+}
+
+/// The refusal of a start placed on `machine` as it settled, which dropped
+/// out before the start reached it.
+fn dropped_out(machine: &str) -> anyhow::Error {
+    let message = format!(
+        "machine {machine}, where the hub placed the start, dropped out before the start reached it"
+    );
+    Refusal::new(Reason::MachineUnreachable, message).into()
 }
 
 /// Record why each machine `decision` skipped could not launch the start's

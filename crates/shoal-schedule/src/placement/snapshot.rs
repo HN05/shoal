@@ -40,6 +40,10 @@ pub struct Request {
     /// The machine of the space it goes below, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<MemberId>,
+    /// The machines it dropped out of before its launch, which it goes to
+    /// no more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<MemberId>,
 }
 
 /// The agent a start starts, as far as the start names it.

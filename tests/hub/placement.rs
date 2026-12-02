@@ -485,6 +485,18 @@ fn heavy_launch(machines: &Machines, branch: &str) -> Launch {
     }
 }
 
+fn round(
+    runtime: &tokio::runtime::Runtime,
+    machines: &Machines,
+    launch: Launch,
+    dialogue: Dialogue,
+) -> Settling {
+    let app = app(machines);
+    runtime
+        .block_on(launches::settle(&app, launch, dialogue))
+        .unwrap()
+}
+
 /// The server's daemon stops, and the hub lists it disconnected.
 fn server_drops_out(machines: &Machines) {
     machines.server.ok(&["daemon", "stop"]);
@@ -496,6 +508,50 @@ fn server_drops_out(machines: &Machines) {
             })
             .then_some(())
     });
+}
+
+#[test]
+fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
+    let machines = machines("machine.max_heavy_agents = 2\n");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let launch = Launch {
+        here: false,
+        ..heavy_launch(&machines, "moved")
+    };
+    let dialogue = Dialogue::default();
+    let Settling::Placed { machine } = round(&runtime, &machines, launch.clone(), dialogue.clone())
+    else {
+        panic!("not placed");
+    };
+    assert_eq!(machine.to_string(), machines.server_id);
+    let placed = Dialogue {
+        placed: Some(machine.clone()),
+        ..dialogue.clone()
+    };
+    let Settling::Settled(settled) = round(&runtime, &machines, launch.clone(), placed) else {
+        panic!("not settled");
+    };
+    let settled_on = settled.machine.clone().expect("settled on the server");
+    assert!(settled_on.placed, "{settled_on:?}");
+    server_drops_out(&machines);
+    let mut sent = launch.clone();
+    settled_on.apply(&mut sent);
+    let refused = runtime
+        .block_on(launches::launch(&app(&machines), sent))
+        .unwrap_err();
+    assert!(
+        shoal_client::connection::machine_unreachable(&refused),
+        "{refused:#}"
+    );
+    // Placed again without the server, it settles on the hub.
+    let again = Dialogue {
+        skipped: vec![machine],
+        ..dialogue
+    };
+    let Settling::Settled(settled) = round(&runtime, &machines, launch, again) else {
+        panic!("not settled again");
+    };
+    assert_eq!(settled.machine, None);
 }
 
 #[test]

@@ -65,7 +65,8 @@ impl Spaces {
                 if let Some(placed) = self.still_placed(daemon, dialogue).await? {
                     return Ok(placed);
                 }
-                self.place_settling(daemon, launch, chosen, caller).await
+                self.place_settling(daemon, launch, dialogue, chosen, caller)
+                    .await
             }
         }
     }
@@ -77,7 +78,9 @@ impl Spaces {
         daemon: &dyn Daemon,
         dialogue: &Dialogue,
     ) -> Result<Option<Settles>> {
-        let Some(placed) = dialogue.placed.as_ref() else {
+        let Some(placed) =
+            (dialogue.placed.as_ref()).filter(|placed| !dialogue.skipped.contains(placed))
+        else {
             return Ok(None);
         };
         let Ok((machine, own)) = daemon.machines().named_machine(placed.as_ref()).await else {
@@ -101,6 +104,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
+        dialogue: &Dialogue,
         chosen: Option<&Chosen>,
         caller: &Caller,
     ) -> Result<Settles> {
@@ -119,7 +123,10 @@ impl Spaces {
         }
         let request = self.placement_request(daemon, &mut placed, caller, &this.id);
         let decision = match request.await? {
-            Some(request) => daemon.machines().place_start(request).await.ok().flatten(),
+            Some(mut request) => {
+                request.skipped = dialogue.skipped.clone();
+                daemon.machines().place_start(request).await.ok().flatten()
+            }
             None => None,
         };
         let elsewhere = decision.filter(|decision| decision.machine != this.id && !decision.waits);
