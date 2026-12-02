@@ -8,7 +8,7 @@ use rusqlite::{Connection, params};
 use super::{Delivery, Queued, RecordCopies};
 use crate::daemon::Records;
 use shoal_daemon_base::{
-    alerts::{self, About, Alert, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Unread},
+    alerts::{self, Alert, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Unread},
     notifications,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -74,29 +74,10 @@ fn identical_unread(
     space_id: &SpaceId,
     alert: &NewAlert,
 ) -> Result<Option<(i64, bool)>> {
-    // Names repeat: an alert names the space its ID names, and is the same
-    // as another only when both name that space.
-    let about = &alert.about;
-    let candidates = tx
-        .prepare(
-            "SELECT id,wakes FROM alerts
-                WHERE recipient_id=?1 AND read=0 AND message=?2
-                    AND space IS ?3 AND space_id IS ?4 AND kind=?5 AND sender=?6
-                    AND relayed_files=?7 ORDER BY id",
-        )?
-        .query_map(
-            params![
-                space_id,
-                alert.message,
-                about.name,
-                about.id,
-                alert.kind,
-                alert.sender,
-                alert.relayed_column()
-            ],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let candidates = (alerts::unread_of(tx, Some(space_id))?.into_iter())
+        .filter(|kept| kept.says(alert))
+        .map(|kept| (kept.id, kept.wakes))
+        .collect();
     alerts::attaching_same(tx, alert, candidates)
 }
 
@@ -215,33 +196,13 @@ pub fn hand_to_user(tx: &Write<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
 /// The unread alerts of the space `space_id` that the user would have
 /// received without its agent, oldest first, as the user's alerts.
 fn for_user_unread(tx: &Connection, space_id: &SpaceId) -> Result<Vec<NewAlert>> {
-    let unread = tx
-        .prepare(
-            "SELECT id,kind,sender,space,space_id,message,relayed_files FROM alerts
-                WHERE recipient_id=?1 AND read=0 AND for_user=1 ORDER BY id",
-        )?
-        .query_map([space_id], |row| {
-            let alert = NewAlert {
-                kind: row.get("kind")?,
-                sender: row.get("sender")?,
-                about: About {
-                    name: row.get("space")?,
-                    id: row.get("space_id")?,
-                    subject: None,
-                },
-                message: row.get("message")?,
-                attachments: Vec::new(),
-                relayed: shoal_daemon_base::alerts::relayed::read(row)?,
-            };
-            Ok((row.get::<_, i64>("id")?, alert))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    unread
-        .into_iter()
-        .map(|(id, alert)| {
+    (alerts::unread_of(tx, Some(space_id))?.into_iter())
+        .filter(|kept| kept.for_user)
+        .map(|kept| {
+            let id = kept.id;
             Ok(NewAlert {
                 attachments: alerts::attachments(tx, id)?,
-                ..alert
+                ..kept.resent()
             })
         })
         .collect()

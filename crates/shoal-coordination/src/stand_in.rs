@@ -251,12 +251,12 @@ impl Fixture {
         let id = id.clone();
         self.store()
             .read(move |db| {
-                Ok(db
-                    .prepare(
-                        "SELECT message FROM alerts WHERE recipient_id=?1 AND read=0 ORDER BY seq",
-                    )?
-                    .query_map([&id], |row| row.get(0))?
-                    .collect::<rusqlite::Result<_>>()?)
+                let unread = shoal_daemon_base::alerts::select(
+                    db,
+                    "WHERE a.recipient_id=?1 AND a.read=0 ORDER BY a.seq",
+                    [&id],
+                )?;
+                Ok(unread.into_iter().map(|alert| alert.message).collect())
             })
             .await
             .unwrap()

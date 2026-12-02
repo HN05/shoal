@@ -3,7 +3,7 @@ use shoal_store::Write;
 use std::collections::HashSet;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 use shoal_daemon_base::alerts::numbering as numbers_here;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::alerts::{AlertNumbering, AlertRenumbering, AlertsReport};
@@ -165,14 +165,13 @@ fn renumber(
     records: &dyn Records,
     AlertRenumbering { from, to }: AlertRenumbering,
 ) -> Result<Option<Renumbered>> {
-    let unread_sent = tx
-        .query_row(
-            "SELECT space_id, message FROM alerts
-                WHERE id=?1 AND read=0 AND sender='space' AND space_id IS NOT NULL",
-            [from],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
+    let unread_sent = shoal_daemon_base::alerts::select(
+        tx,
+        "WHERE a.id=?1 AND a.read=0 AND a.sender='space' AND a.space_id IS NOT NULL",
+        [from],
+    )?;
+    let unread_sent =
+        (unread_sent.into_iter()).find_map(|alert| Some((alert.space_id?, alert.message)));
     let renumbered = records.alerts().renumber_alert(tx, from, to)?;
     if !shoal_daemon_base::alerts::exists(tx, from)? {
         numbers_here::confirm(tx, from)?;

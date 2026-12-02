@@ -91,26 +91,10 @@ pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
 
 /// The ID of an unread alert to the user identical to `alert`.
 fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
-    let about = &alert.about;
-    let candidates = tx
-        .prepare(&format!(
-            "SELECT id FROM alerts WHERE recipient_id='{USER}' AND read=0 AND space IS ?1
-                AND space_id IS ?2 AND subject IS ?3 AND kind=?4 AND message=?5
-                AND sender=?6 AND relayed_files=?7 ORDER BY id"
-        ))?
-        .query_map(
-            params![
-                about.name,
-                about.id,
-                about.subject,
-                alert.kind,
-                alert.message,
-                alert.sender,
-                alert.relayed_column()
-            ],
-            |row| Ok((row.get(0)?, ())),
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let candidates = (alerts::unread_of(tx, None)?.into_iter())
+        .filter(|kept| kept.says(alert) && kept.subject() == alert.about.subject.as_deref())
+        .map(|kept| (kept.id, ()))
+        .collect();
     let identical = alerts::attaching_same(tx, alert, candidates)?;
     Ok(identical.map(|(id, ())| id))
 }
@@ -119,26 +103,18 @@ fn identical_unread(tx: &Connection, alert: &NewAlert) -> Result<Option<i64>> {
 /// space `space_id`, so the user is not shown an event that no longer
 /// applies. Returns whether there was one.
 pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> Result<bool> {
-    let deleted = tx.execute(
-        &format!(
-            "DELETE FROM alerts
-                WHERE recipient_id='{USER}' AND read=0 AND space_id=?1 AND kind=?2 AND message=?3"
-        ),
-        params![space_id, kind, message],
-    )?;
-    Ok(deleted > 0)
+    let retracted = (alerts::unread_of(tx, None)?.into_iter()).filter(|kept| {
+        kept.space_id.as_ref() == Some(space_id) && kept.kind() == kind && kept.message() == message
+    });
+    alerts::delete(tx, retracted.map(|kept| kept.id))
 }
 
 /// Delete the unread notification of `kind` about the request `subject`.
 /// Returns whether there was one.
 pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<bool> {
-    let deleted = tx.execute(
-        &format!(
-            "DELETE FROM alerts WHERE recipient_id='{USER}' AND read=0 AND kind=?1 AND subject=?2"
-        ),
-        params![kind, subject],
-    )?;
-    Ok(deleted > 0)
+    let retracted = (alerts::unread_of(tx, None)?.into_iter())
+        .filter(|kept| kept.kind() == kind && kept.subject() == Some(subject));
+    alerts::delete(tx, retracted.map(|kept| kept.id))
 }
 
 /// What tells a space's coordinator, the nearest party above it with an

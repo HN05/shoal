@@ -10,7 +10,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 use shoal_states::states;
 
-states!(AlertKind {
+states!(AlertKind: Variants {
     ApprovalRequested => "approval_requested",
     /// A workspace's agent withdrew an approval request the user had been shown.
     ApprovalWithdrawn => "approval_withdrawn",

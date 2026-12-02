@@ -1,0 +1,555 @@
+[
+  {
+    "kind": "message",
+    "message": "Report attached",
+    "relayed_files": [
+      {
+        "id": 3,
+        "machine": "laptop",
+        "name": "report.md",
+        "space": "work",
+        "title": "Findings"
+      },
+      {
+        "id": 4,
+        "name": "chart.png",
+        "path": "/state/files/4",
+        "space": "work"
+      }
+    ],
+    "space": "work",
+    "subject": "3.1"
+  },
+  {
+    "kind": "approval_requested",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "approval_withdrawn",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "push_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "thread_posted",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "thread_forwarded",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "thread_resolved",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "resource_busy",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "port_conflict",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "agent_exited",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "agent_stopped",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "agent_resumed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "recovery_blocked",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "move_finished",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "space_moved",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "workspace_removed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "workspace_done",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "space_blocked",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "cleanup_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "removal_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "stop_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "hook_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "gate_unavailable",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "message",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "approval_decided",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "review_finished",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "ready_marked",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "gate_decided",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "idle_wake",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "wake_timer",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "turn_retried",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "chat_message_unsent",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "load_warning",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "blockers_changed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "space_absorbed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "base_changed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "branches_conflict",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "item_activity",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "queue_started",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "queue_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "start_warned",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "issue_shared",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "start_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "preparation_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "seed_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "caches_emptied",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "results_deleted",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "forge_limited",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "system_shutdown",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "daemon_stopped",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "handed_over",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "keep_awake_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "repository_removed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "trust_left",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "turn_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "state_report_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "environment_problem",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "sync_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "access_stalled",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "runner_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "jobs_rerun",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "config_ignored",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "unassign_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "release_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "lease_taken",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "hub_refused",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "space_conflict",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "space_renumbered",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "alert_renumbered",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "hub_expired",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "hub_package_refused",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "space_diverged",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "machine_unreachable",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "handover_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "spaces_taken_over",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "shared_file_kept",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  },
+  {
+    "kind": "shared_repository_failed",
+    "message": "Seen",
+    "relayed_files": [],
+    "space": null,
+    "subject": null
+  }
+]

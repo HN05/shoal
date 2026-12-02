@@ -6,16 +6,16 @@ use crate::stand_in::SuppliedRecords;
 fn numbered(db: &mut rusqlite::Connection, read: &[(i64, UnixTime)]) -> AlertsReport {
     let tx = shoal_store::test_support::write(db).unwrap();
     tx.execute_batch(
-        "INSERT INTO alerts(id,created_at,kind,sender,recipient_id,message)
-             VALUES (6,0,'message','user','00000000-0000-0000-0000-000000000000','hi');
+        "INSERT INTO alerts(id,created_at,sender,recipient_id,record)
+             VALUES (6,0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}');
          INSERT INTO hub_alert_numbering(id,record) VALUES (1,'{\"taken\":0,\"seen\":0}');
          INSERT INTO hub_unconfirmed_alerts(number) VALUES (6);",
     )
     .unwrap();
     for (id, at) in read {
         tx.execute(
-            "INSERT INTO alerts(id,created_at,kind,sender,recipient_id,message,read)
-                VALUES (?1,?2,'message','user','00000000-0000-0000-0000-000000000000','seen',1)",
+            "INSERT INTO alerts(id,created_at,sender,recipient_id,read,record)
+                VALUES (?1,?2,'user','00000000-0000-0000-0000-000000000000',1,'{\"kind\":\"message\",\"message\":\"seen\"}')",
             params![id, at],
         )
         .unwrap();
@@ -142,8 +142,8 @@ fn a_number_the_store_gave_while_the_first_report_was_on_its_way_is_not_a_spare(
     // Before the hub numbers this machine, an alert takes 1 from the store
     // and is withdrawn before the hub's first answer, which gives 1.
     tx.execute(
-        "INSERT INTO alerts(created_at,kind,sender,recipient_id,message)
-                VALUES (0,'message','user','00000000-0000-0000-0000-000000000000','hi')",
+        "INSERT INTO alerts(created_at,sender,recipient_id,record)
+                VALUES (0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}')",
         [],
     )
     .unwrap();
@@ -166,8 +166,8 @@ fn numbering_on_its_own_after_a_first_answer_passes_every_number_the_store_gave(
     // their alerts are withdrawn; the answer's spares are all among them.
     for _ in 0..3 {
         tx.execute(
-            "INSERT INTO alerts(created_at,kind,sender,recipient_id,message)
-                VALUES (0,'message','user','00000000-0000-0000-0000-000000000000','hi')",
+            "INSERT INTO alerts(created_at,sender,recipient_id,record)
+                VALUES (0,'user','00000000-0000-0000-0000-000000000000','{\"kind\":\"message\",\"message\":\"hi\"}')",
             [],
         )
         .unwrap();

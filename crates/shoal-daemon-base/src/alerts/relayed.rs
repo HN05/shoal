@@ -1,21 +1,13 @@
-//! How an alert's row keeps the records of its files another machine keeps,
-//! which relayed it.
-use rusqlite::Row;
+//! How an alert's record keeps the records of its files another machine
+//! keeps, which relayed it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::files::{KeptCopy, SentFile};
-use shoal_store::records::Json;
 
-shoal_store::stored_record! {
-    /// The records of an alert's files another machine keeps.
-    pub RelayedFiles(Vec<StoredFile>) in alerts.relayed_files;
-    samples = tests::files();
-}
-
-/// What an alert's row keeps of a [`SentFile`].
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct StoredFile {
+/// What an alert's record keeps of a [`SentFile`].
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub(super) struct StoredFile {
     id: i64,
     space: SpaceId,
     name: String,
@@ -25,8 +17,8 @@ pub struct StoredFile {
     copy: KeptCopy,
 }
 
-/// The column of `files`.
-pub fn column(files: &[SentFile]) -> Json<RelayedFiles> {
+/// What an alert's record keeps of `files`.
+pub(super) fn stored(files: &[SentFile]) -> Vec<StoredFile> {
     let stored = files.iter().cloned().map(|file| {
         let SentFile {
             id,
@@ -43,13 +35,12 @@ pub fn column(files: &[SentFile]) -> Json<RelayedFiles> {
             copy,
         }
     });
-    Json::new(stored.collect())
+    stored.collect()
 }
 
-/// The files the `relayed_files` column of `row` keeps.
-pub fn read(row: &Row<'_>) -> rusqlite::Result<Vec<SentFile>> {
-    let stored = row.get::<_, Json<RelayedFiles>>("relayed_files")?;
-    let files = stored.into_inner().into_iter().map(|file| {
+/// The files an alert's record keeps as `stored`.
+pub(super) fn sent(stored: &[StoredFile]) -> Vec<SentFile> {
+    let files = stored.iter().cloned().map(|file| {
         let StoredFile {
             id,
             space,
@@ -65,8 +56,5 @@ pub fn read(row: &Row<'_>) -> rusqlite::Result<Vec<SentFile>> {
             copy,
         }
     });
-    Ok(files.collect())
+    files.collect()
 }
-
-#[cfg(test)]
-mod tests;

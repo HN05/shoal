@@ -7,13 +7,13 @@ use shoal_store::test_support::{migrated_with, write};
 /// turn's final message.
 fn alerts(db: &Connection) -> Result<()> {
     db.execute_batch(
-        "INSERT INTO alerts(id,seq,created_at,kind,sender,recipient_id,space_id,message,wakes,in_chat)
-            VALUES (1,1,0,'message','user','a',NULL,'one',0,0),
-                (2,2,0,'message','user','a',NULL,'two',0,0),
-                (3,3,0,'message','user','b',NULL,'three',0,0),
-                (4,4,0,'message','space','00000000-0000-0000-0000-000000000000','a','four',0,1),
-                (5,5,0,'message','space','00000000-0000-0000-0000-000000000000','a','five',0,0),
-                (6,6,0,'message','space','00000000-0000-0000-0000-000000000000','b','six',0,1);",
+        "INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,in_chat,record)
+            VALUES (1,1,0,'user','a',NULL,0,0,'{\"kind\":\"message\",\"message\":\"one\"}'),
+                (2,2,0,'user','a',NULL,0,0,'{\"kind\":\"message\",\"message\":\"two\"}'),
+                (3,3,0,'user','b',NULL,0,0,'{\"kind\":\"message\",\"message\":\"three\"}'),
+                (4,4,0,'space','00000000-0000-0000-0000-000000000000','a',0,1,'{\"kind\":\"message\",\"message\":\"four\"}'),
+                (5,5,0,'space','00000000-0000-0000-0000-000000000000','a',0,0,'{\"kind\":\"message\",\"message\":\"five\"}'),
+                (6,6,0,'space','00000000-0000-0000-0000-000000000000','b',0,1,'{\"kind\":\"message\",\"message\":\"six\"}');",
     )?;
     Ok(())
 }

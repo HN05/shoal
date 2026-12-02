@@ -1,5 +1,7 @@
 use super::*;
+use crate::alerts::{About, AlertKind, NewAlert};
 use futures_util::future::BoxFuture;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::MarkedAlert;
 use shoal_store::test_support::seeds;
 use std::time::Duration;
@@ -49,10 +51,15 @@ async fn record(notifications: &Notifications, space: Option<&str>, message: &st
     notifications
         .store
         .write(move |db| {
+            let about = About {
+                id: space.map(SpaceId::from),
+                ..About::default()
+            };
+            let alert = NewAlert::shoal(AlertKind::SpaceRemoved, about, message);
+            let id = crate::alerts::insert(db, None, &alert, false, false)?;
             db.execute(
-                "INSERT INTO alerts(created_at,kind,sender,recipient_id,space_id,message)
-                    VALUES (unixepoch()-?1,'workspace_removed','shoal','00000000-0000-0000-0000-000000000000',?2,?3)",
-                params![days * DAY, space, message],
+                "UPDATE alerts SET created_at=unixepoch()-?1 WHERE id=?2",
+                params![days * DAY, id],
             )?;
             Ok(())
         })

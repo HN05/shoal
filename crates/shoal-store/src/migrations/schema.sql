@@ -30,13 +30,6 @@ CREATE TABLE applied_reports (
     applied_at INTEGER NOT NULL DEFAULT (unixepoch())
 ) WITHOUT ROWID;
 
-CREATE TABLE alert_attachments (
-    alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    position INTEGER NOT NULL,
-    path TEXT NOT NULL,
-    PRIMARY KEY(alert_id, position)
-);
-
 CREATE TABLE "agent_handoffs" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     space_id TEXT NOT NULL,
@@ -134,11 +127,6 @@ CREATE TABLE "workspaces" (
     CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
     CHECK (json_valid(record)));
 
-CREATE TABLE alert_sequence (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    last INTEGER NOT NULL
-);
-
 CREATE TABLE moving_spaces (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     move_id TEXT NOT NULL REFERENCES space_moves(space_id) ON DELETE CASCADE,
@@ -164,27 +152,6 @@ CREATE TABLE claims (
     kind TEXT NOT NULL,
     mode TEXT NOT NULL CHECK(mode IN ('shared', 'exclusive')),
     daemon_run TEXT NOT NULL
-);
-
-CREATE TABLE "alerts" (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    sender TEXT NOT NULL CHECK(sender IN ('user','space','shoal')),
-    recipient_id TEXT NOT NULL,
-    space TEXT,
-    space_id TEXT,
-    subject TEXT,
-    message TEXT NOT NULL,
-    wakes INTEGER NOT NULL DEFAULT 1 CHECK(wakes IN (0,1)),
-    for_user INTEGER NOT NULL DEFAULT 0 CHECK(for_user IN (0,1)),
-    read INTEGER NOT NULL DEFAULT 0 CHECK(read IN (0,1)),
-    in_chat INTEGER NOT NULL DEFAULT 0 CHECK(in_chat IN (0,1)),
-    relayed_files TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(relayed_files)),
-    seq INTEGER,
-    CHECK(sender <> 'space' OR space_id IS NOT NULL),
-    FOREIGN KEY(recipient_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE "access_requests" (
@@ -375,8 +342,6 @@ CREATE TABLE "agent_queue" (
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
 
-CREATE INDEX alert_attachments_path ON alert_attachments(path);
-
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -395,10 +360,6 @@ CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
 CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
-
-CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
-
-CREATE UNIQUE INDEX alerts_by_seq ON alerts(seq);
 
 CREATE UNIQUE INDEX access_request_name
     ON access_requests(space_id,target_key,name) WHERE active=1;
@@ -478,8 +439,6 @@ INSERT INTO "sqlite_sequence" VALUES ('space_operations', 0);
 INSERT INTO "sqlite_sequence" VALUES ('agent_queue', 0);
 
 INSERT INTO "journal_pruned" VALUES (0);
-
-INSERT INTO "alert_sequence" VALUES (1, 0);
 
 INSERT INTO "spaces" VALUES ('00000000-0000-0000-0000-000000000000', NULL, 0, NULL, NULL, NULL, 0, '{"name":"user","mode":"root","created_at":0}', NULL);
 
@@ -566,11 +525,6 @@ END;
 CREATE TRIGGER space_parent_cleared AFTER DELETE ON space_parents
 WHEN OLD.parent_id<>'00000000-0000-0000-0000-000000000000' BEGIN
     SELECT journal_append('parent_changed', OLD.space_id, json_object('parent_id', NULL));
-END;
-
-CREATE TRIGGER alert_places AFTER INSERT ON alerts BEGIN
-    UPDATE alert_sequence SET last=last+1;
-    UPDATE alerts SET seq=(SELECT last FROM alert_sequence) WHERE id=NEW.id;
 END;
 
 CREATE TRIGGER space_review_ready AFTER INSERT ON space_review BEGIN

@@ -813,6 +813,11 @@ const HANDED_OVER: &[HandedOver] = &[
         to: "demos",
         tables: &["demo_starts", "demo_viewers"],
     },
+    // Made by core's migrations up to 417.
+    HandedOver {
+        to: "daemon-base",
+        tables: &["alert_attachments", "alert_sequence", "alerts"],
+    },
 ];
 
 #[cfg(test)]

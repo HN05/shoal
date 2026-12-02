@@ -2,7 +2,6 @@
 //! space's agent. Files attached to an alert are Shoal's copies, which
 //! their space's attached files keep.
 use shoal_store::Write;
-use shoal_store::records::Json;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -16,10 +15,13 @@ use shoal_protocol::space_names::SpaceName;
 
 mod marks;
 pub mod numbering;
-pub mod relayed;
+mod places;
+mod record;
+mod relayed;
 mod retraction;
 
 pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
+pub use record::{Kept, delete, unread_of};
 pub use retraction::{retract_unread, retract_unread_about};
 
 /// A space's unread alerts.
@@ -106,19 +108,13 @@ impl NewAlert {
             ..self
         }
     }
-
-    /// The records of its files another machine keeps, as the
-    /// `relayed_files` column stores them.
-    pub fn relayed_column(&self) -> Json<relayed::RelayedFiles> {
-        relayed::column(&self.relayed)
-    }
 }
 
 /// The columns [`row`] reads, of `alerts a` joined with the spaces it is
 /// for (`r`) and names (`s`) as [`FROM`] joins them.
-const COLUMNS: &str = "a.id,a.seq,a.created_at,a.kind,a.sender,a.recipient_id,
-    r.number AS recipient_number,r.record AS recipient_record,a.space,a.space_id,
-    s.number AS number,a.message,a.read,a.relayed_files";
+const COLUMNS: &str = "a.id,a.seq,a.created_at,a.sender,a.recipient_id,
+    r.number AS recipient_number,r.record AS recipient_record,a.space_id,
+    s.number AS number,a.read,a.record";
 
 /// The alerts [`COLUMNS`] reads from.
 const FROM: &str = "alerts a LEFT JOIN spaces r ON r.id=a.recipient_id
@@ -148,19 +144,20 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Alert> {
         (Some(id), Some(number), Some(name)) => Some(Recipient { number, id, name }),
         _ => None,
     };
+    let record = record::read(row)?;
     Ok(Alert {
         id: row.get("id")?,
         seq: row.get("seq")?,
         created_at: row.get("created_at")?,
-        kind: row.get("kind")?,
+        kind: record.kind,
         sender: row.get("sender")?,
         recipient,
-        space: row.get("space")?,
+        space: record.space,
         space_id: row.get("space_id")?,
         number: row.get("number")?,
-        message: row.get("message")?,
+        message: record.message,
         read: row.get("read")?,
-        files: relayed::read(row)?,
+        files: relayed::sent(&record.relayed_files),
         machine: None,
     })
 }
@@ -229,7 +226,7 @@ pub fn insert(
 }
 
 /// Write the row of `alert` for `recipient`, numbered `number`, or by the
-/// table's own sequence without one. Returns its ID.
+/// table's own sequence without one, at the next place. Returns its ID.
 fn insert_row(
     tx: &Write<'_>,
     number: Option<i64>,
@@ -239,22 +236,18 @@ fn insert_row(
     for_user: bool,
 ) -> Result<i64> {
     tx.execute(
-        "INSERT INTO alerts(id,created_at,kind,sender,recipient_id,space,space_id,subject,message,
-                relayed_files,wakes,for_user)
-            VALUES (?12,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        "INSERT INTO alerts(id,seq,created_at,sender,recipient_id,space_id,wakes,for_user,record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
+            number,
+            places::next(tx)?,
             crate::time::UnixTime::now(),
-            alert.kind,
             alert.sender,
             SpaceId::or_root(recipient),
-            alert.about.name,
             alert.about.id,
-            alert.about.subject,
-            alert.message,
-            alert.relayed_column(),
             wakes,
             for_user,
-            number,
+            record::StoredAlert::of(alert),
         ],
     )?;
     Ok(tx.last_insert_rowid())
