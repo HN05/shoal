@@ -12,6 +12,8 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::{Policy, Reason, snapshot::Lifetime};
 
+use crate::queue::store::seeds;
+use crate::state::{QueueKind, QueueState};
 use crate::{stand_in::Fixture, state::AgentState};
 
 /// A fixture under `keep_awake = "handover"` on a machine joined to a hub,
@@ -82,13 +84,21 @@ async fn a_space_has_something_to_do_while_its_agent_works_or_waits_to_be_restor
     (fixture.agents.store)
         .write(move |db| {
             // A launch, whose agent never ran, has nothing to carry.
-            db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,
-                     execution_id,state,space_id,record) VALUES
-                 ('restore','restore','repo',NULL,'{}','execution','queued',?1,'{\"name\":\"restore\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}'),
-                 ('launch','launch','repo','{}','{}',NULL,'queued',?2,'{\"name\":\"launch\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}')",
-                rusqlite::params![idle_id, launching_id],
-            )?;
+            let restore = seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some(idle_id.clone()),
+                execution: Some("execution".into()),
+                ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Queued)
+            };
+            let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
+            seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
+            let launch = seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some(launching_id.clone()),
+                ..seeds::QueueEntry::new("launch", QueueKind::Launch, QueueState::Queued)
+            };
+            let entry = serde_json::json!({"name": "launch", "agent": "codex", "created_at": 0, "seen_at": 99});
+            seeds::queue_entry_with(db, &launch, serde_json::json!({"kind": "launch", "entry": entry, "plan": {"launch": {}}, "env": {}}))?;
             Ok(())
         })
         .await
@@ -340,12 +350,14 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
     let idle_id = idle.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,
-                     execution_id,state,space_id,record) VALUES
-                 ('restore','restore','repo',NULL,'{}','execution','starting',?1,'{\"name\":\"restore\",\"agent\":\"codex\",\"created_at\":0,\"seen_at\":99}')",
-                rusqlite::params![idle_id],
-            )?;
+            let restore = seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some(idle_id.clone()),
+                execution: Some("execution".into()),
+                ..seeds::QueueEntry::new("restore", QueueKind::Restore, QueueState::Starting)
+            };
+            let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
+            seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
             Ok(())
         })
         .await

@@ -108,7 +108,7 @@ fn pooled_start(db: &Connection, space: &SpaceId) -> Result<Option<PooledStart>>
 
 fn placeholders(db: &Connection) -> Result<Vec<(SpaceId, UnixTime)>> {
     let mut statement = db.prepare(
-        "SELECT q.space_id, q.record FROM agent_queue q
+        "SELECT q.space_id, (SELECT record FROM queue_entries WHERE entry_id=q.id) AS record FROM agent_queue q
             JOIN agent_queue_blockers b ON b.entry_id=q.id AND b.kind=?1",
     )?;
     let rows = statement.query_map([BlockerKind::Placement], |row| {

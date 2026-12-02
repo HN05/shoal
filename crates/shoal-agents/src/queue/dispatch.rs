@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::store::{LaunchEnv, QueueLifecycle};
+use super::store::QueueLifecycle;
 use super::{
     Grant, blockers,
     carrier::Carrier,
@@ -29,7 +29,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 use shoal_store::Write;
-use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 
 /// How long a starting entry keeps its slot without a holder: long enough for
@@ -645,16 +644,12 @@ fn mark_entry_starting(
         record.seen_at = Some(now);
         record.base_branch = base.clone();
     })?;
-    let (name, env): (SpaceName, Option<Json<LaunchEnv>>) = tx.query_row(
-        "SELECT record,env FROM agent_queue WHERE id=?1",
-        [&id],
-        |row| Ok((super::store::record::of(row)?.name, row.get(1)?)),
-    )?;
-    Ok(env.map(|env| Start {
-        id,
-        name,
-        env: env.into_inner(),
-    }))
+    let Some(queued) = super::store::record::get(tx, &id)? else {
+        return Ok(None);
+    };
+    let env = queued.env().cloned();
+    let name: SpaceName = queued.into_entry().name;
+    Ok(env.map(|env| Start { id, name, env }))
 }
 
 /// Mark the waiting entry `id` starting on `base` as

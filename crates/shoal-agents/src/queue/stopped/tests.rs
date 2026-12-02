@@ -23,16 +23,28 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
     };
     last.write(&fixture.agents.paths, &SpaceId::from("workspace"))
         .unwrap();
-    let state = if starting { "starting" } else { "queued" };
+    let state = if starting {
+        QueueState::Starting
+    } else {
+        QueueState::Queued
+    };
     let execution = execution.to_owned();
     (fixture.agents.store)
         .write(move |db| {
-            db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,execution_id,state,space_id,
-                     record)
-                 VALUES (?1,'restore','repo',NULL,'{}',?1,?2,'workspace','{\"name\":\"work\",\"agent\":\"claude\",\"created_at\":0,\"seen_at\":0}')",
-                params![execution, state],
-            )?;
+            let restore = crate::queue::store::seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some("workspace".into()),
+                execution: Some(execution.as_str().into()),
+                ..crate::queue::store::seeds::QueueEntry::new(
+                    &execution,
+                    QueueKind::Restore,
+                    state,
+                )
+            };
+            let entry =
+                serde_json::json!({"name": "work", "agent": "claude", "created_at": 0, "seen_at": 0});
+            let record = serde_json::json!({"kind": "restore", "entry": entry, "env": {}});
+            crate::queue::store::seeds::queue_entry_with(db, &restore, record)?;
             Ok(())
         })
         .await

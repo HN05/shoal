@@ -9,18 +9,18 @@ use shoal_ids::{
     space_ids::{SpaceId, SpaceNumber},
 };
 use shoal_store::Write;
-use shoal_store::records::Json;
 use std::{
     collections::{BTreeMap, HashSet},
     path::PathBuf,
 };
 
 use anyhow::{Context as _, Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
 use super::Start;
-use super::store::LaunchEnv;
 use super::store::record::StoredEntry;
+use super::store::record::{RestoreEntry, StoredQueued};
+use super::store::restores;
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery;
@@ -60,7 +60,7 @@ struct Restore {
     target: Target,
     agent: crate::agent::Agent,
     execution: ExecutionId,
-    env: Json<LaunchEnv>,
+    env: BTreeMap<String, String>,
     /// Why Shoal put the agent to sleep and what wakes it, when Shoal queued it
     /// on its own rather than `shoal resume`.
     asleep: Option<Asleep>,
@@ -81,7 +81,7 @@ impl Restore {
             target,
             agent: agent.to_owned(),
             execution: execution.to_owned(),
-            env: Json::new(env.clone()),
+            env: env.clone(),
             asleep,
             state: QueueState::Queued,
         })
@@ -148,23 +148,35 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
             now,
         )
     };
+    // A restore of the execution recorded already keeps its place, Shoal's
+    // own only while this one is too.
+    if let Some(queued) = record_restore_of(tx, &restore.execution)? {
+        let automatic = restore.automatic();
+        super::store::record::update_queued(tx, &queued, |queued| {
+            if let StoredQueued::Restore(kept) = queued {
+                kept.automatic &= automatic;
+            }
+        })?;
+        return Ok(());
+    }
     tx.execute(
-        "INSERT INTO agent_queue(id,kind,repository_id,env,execution_id,state,space_id,automatic,
-            record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
-         ON CONFLICT(execution_id) DO UPDATE SET automatic=automatic AND excluded.automatic",
+        "INSERT INTO agent_queue(id,kind,repository_id,execution_id,state,space_id)
+         VALUES (?1,?2,?3,?4,?5,?6)",
         params![
             restore.id,
             QueueKind::Restore,
             restore.target.repository,
-            restore.env,
             restore.execution,
             restore.state,
             restore.target.id,
-            restore.automatic(),
-            record.json(),
         ],
     )?;
+    let queued = StoredQueued::Restore(RestoreEntry {
+        entry: record,
+        env: Some(restore.env.clone()),
+        automatic: restore.automatic(),
+    });
+    super::store::record::put(tx, &restore.id, &queued)?;
     Ok(())
 }
 
@@ -172,12 +184,20 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
 /// in place, no longer automatic unless `restore` is, returning whether the
 /// wrapper has one.
 fn keep_wrapper_restore(db: &Write<'_>, restore: &Restore) -> Result<bool> {
-    let kept = db.execute(
-        "UPDATE agent_queue SET automatic=automatic AND ?2
-         WHERE execution_id=?1 AND kind=?3 AND env IS NULL",
-        params![restore.execution, restore.automatic(), QueueKind::Restore],
-    )?;
-    Ok(kept == 1)
+    let Some(id) = wrapper_restore(db, &restore.execution)? else {
+        return Ok(false);
+    };
+    let automatic = restore.automatic();
+    super::store::record::update_queued(db, &id, |queued| {
+        if let StoredQueued::Restore(kept) = queued {
+            kept.automatic &= automatic;
+        }
+    })
+}
+
+/// The entry of `execution`'s restore, while it is in the queue.
+fn record_restore_of(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
+    super::store::restore_of(db, execution)
 }
 
 /// The ready workspaces and the chats whose assignment is not done, where
@@ -211,10 +231,10 @@ fn restoring_workspaces(db: &Connection) -> Result<HashSet<SpaceId>> {
 }
 
 fn stopped_restores(db: &Connection) -> Result<HashSet<ExecutionId>> {
-    Ok(db
-        .prepare("SELECT execution_id FROM agent_queue WHERE kind=?1 AND env IS NOT NULL")?
-        .query_map([QueueKind::Restore], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((restores(db)?.into_iter())
+        .filter(|queued| queued.restore.env.is_some())
+        .map(|queued| queued.execution)
+        .collect())
 }
 
 /// The stopped agents of the space `id` whose restore is in the queue, with
@@ -231,28 +251,25 @@ fn space_restores(tx: &Connection, id: &SpaceId) -> Result<Vec<(ExecutionId, boo
 
 /// Each waiting restore the daemon starts: its ID, workspace and execution.
 fn waiting_restores(db: &Connection) -> Result<Vec<(QueueEntryId, SpaceId, ExecutionId)>> {
-    Ok(db
-        .prepare(
-            "SELECT id,space_id,execution_id FROM agent_queue
-             WHERE kind=?1 AND env IS NOT NULL AND state=?2",
-        )?
-        .query_map(params![QueueKind::Restore, QueueState::Queued], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((restores(db)?.into_iter())
+        .filter(|queued| queued.restore.env.is_some() && queued.state == QueueState::Queued)
+        .map(|queued| (queued.id, queued.space, queued.execution))
+        .collect())
 }
 
 /// Each restore whose waiting wrapper is gone, since its execution has
 /// ended and no wrapper can reattach to it: its space and execution.
 fn orphaned_restores(db: &Connection) -> Result<Vec<(SpaceId, ExecutionId)>> {
-    Ok(db
-        .prepare(
-            "SELECT space_id,execution_id FROM agent_queue q
-             WHERE kind=?1 AND env IS NULL AND space_id IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM executions e WHERE e.id=q.execution_id)",
-        )?
-        .query_map([QueueKind::Restore], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
+    let mut orphaned = Vec::new();
+    for queued in restores(db)?
+        .into_iter()
+        .filter(|queued| queued.restore.env.is_none())
+    {
+        if shoal_store::find_execution(db, &queued.execution)?.is_none() {
+            orphaned.push((queued.space, queued.execution));
+        }
+    }
+    Ok(orphaned)
 }
 
 /// Take over the restore of `execution`, whose waiting wrapper is gone, from
@@ -285,31 +302,22 @@ fn adopt(
     if !super::store::wait_again(db, &id)? {
         return Ok(());
     }
-    db.execute(
-        "UPDATE agent_queue SET env=?2 WHERE id=?1",
-        params![id, Json::<LaunchEnv>::new(env.clone())],
-    )?;
-    let automatic: bool = db.query_row(
-        "SELECT automatic FROM agent_queue WHERE id=?1",
-        [&id],
-        |row| row.get(0),
-    )?;
-    super::store::record::update(db, &id, |record| {
-        record.stop_reason = automatic.then(|| asleep.reason.clone());
-        record.wakes_when = automatic.then(|| asleep.wakes_when.clone());
+    super::store::record::update_queued(db, &id, |queued| {
+        if let StoredQueued::Restore(restore) = queued {
+            restore.env = Some(env.clone());
+            let automatic = restore.automatic;
+            restore.entry.stop_reason = automatic.then(|| asleep.reason.clone());
+            restore.entry.wakes_when = automatic.then(|| asleep.wakes_when.clone());
+        }
     })?;
     Ok(())
 }
 
 /// The entry of the restore a waiting wrapper carries out for `execution`.
 fn wrapper_restore(db: &Connection, execution: &ExecutionId) -> Result<Option<QueueEntryId>> {
-    Ok(db
-        .query_row(
-            "SELECT id FROM agent_queue WHERE execution_id=?1 AND env IS NULL",
-            [execution],
-            |row| row.get(0),
-        )
-        .optional()?)
+    Ok((restores(db)?.into_iter())
+        .find(|queued| queued.execution == *execution && queued.restore.env.is_none())
+        .map(|queued| queued.id))
 }
 
 /// A restore the daemon starts that Shoal queued on its own.
@@ -323,22 +331,18 @@ struct AutomaticRestore {
 
 /// Each restore the daemon starts that Shoal queued on its own, in `state`.
 fn automatic_restores(db: &Connection, state: QueueState) -> Result<Vec<AutomaticRestore>> {
-    Ok(db
-        .prepare(
-            "SELECT id,space_id,record,execution_id FROM agent_queue
-             WHERE kind=?1 AND env IS NOT NULL AND state=?2 AND automatic",
-        )?
-        .query_map(params![QueueKind::Restore, state], |row| {
-            let record = super::store::record::of(row)?;
-            Ok(AutomaticRestore {
-                id: row.get(0)?,
-                space: row.get(1)?,
-                name: record.name,
-                execution: row.get(3)?,
-                agent: record.agent,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((restores(db)?.into_iter())
+        .filter(|queued| {
+            queued.state == state && queued.restore.env.is_some() && queued.restore.automatic
+        })
+        .map(|queued| AutomaticRestore {
+            id: queued.id,
+            space: queued.space,
+            name: queued.restore.entry.name,
+            execution: queued.execution,
+            agent: queued.restore.entry.agent,
+        })
+        .collect())
 }
 
 /// The IDs of the `waiting` restores whose recovery record or last session
@@ -398,10 +402,11 @@ fn stopped_agent(
 
 /// Delete the restores the daemon starts of `workspace_id`'s stopped agents.
 fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
-    db.execute(
-        "DELETE FROM agent_queue WHERE space_id=?1 AND kind=?2 AND env IS NOT NULL",
-        params![workspace_id, QueueKind::Restore],
-    )?;
+    let stopped = (restores(db)?.into_iter())
+        .filter(|queued| queued.space == *workspace_id && queued.restore.env.is_some());
+    for queued in stopped {
+        db.execute("DELETE FROM agent_queue WHERE id=?1", [queued.id])?;
+    }
     Ok(())
 }
 
@@ -808,11 +813,9 @@ impl Agents {
         let id = id.to_owned();
         self.store
             .read(move |db| {
-                shoal_store::exists(
-                    db,
-                    "SELECT 1 FROM agent_queue WHERE id=?1 AND kind=?2 AND env IS NOT NULL",
-                    params![id, QueueKind::Restore],
-                )
+                let started = matches!(super::store::record::get(db, &id)?,
+                    Some(StoredQueued::Restore(restore)) if restore.env.is_some());
+                Ok(started)
             })
             .await
     }

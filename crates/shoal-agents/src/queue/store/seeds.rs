@@ -11,7 +11,11 @@ use shoal_protocol::state::{QueueKind, QueueState};
 use shoal_protocol::time::UnixTime;
 use shoal_store::jobs::JobColumns;
 
-use super::record::StoredEntry;
+use std::collections::BTreeMap;
+
+use shoal_store::records::Json;
+
+use super::record::{JobEntry, LaunchEntry, QueuedRecord, RestoreEntry, StoredEntry, StoredQueued};
 
 /// An entry of the agent queue a test records.
 pub struct QueueEntry {
@@ -53,17 +57,39 @@ impl QueueEntry {
 /// starts Claude Code, as a job's starts no agent.
 pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
     let job = (entry.job.as_ref()).map(JobColumns::of);
-    let (agent, plan) = match entry.kind {
-        QueueKind::Launch => ("claude", Some(r#"{"launch":{}}"#)),
-        QueueKind::Restore => ("claude", None),
-        QueueKind::Job => ("", None),
+    let claude = || {
+        StoredEntry::new(
+            entry.name.as_str().into(),
+            "claude".into(),
+            entry.created_at,
+        )
+    };
+    let queued = match entry.kind {
+        QueueKind::Launch => StoredQueued::Launch(Box::new(LaunchEntry {
+            entry: claude(),
+            plan: serde_json::from_value(serde_json::json!({"launch": {}}))?,
+            env: BTreeMap::new(),
+            narrowing: BTreeMap::new(),
+            issue_labels: Vec::new(),
+            source: None,
+            priority: None,
+        })),
+        QueueKind::Restore => StoredQueued::Restore(RestoreEntry {
+            entry: claude(),
+            env: None,
+            automatic: entry.automatic,
+        }),
+        QueueKind::Job => StoredQueued::Job(JobEntry {
+            entry: StoredEntry {
+                agent: "".into(),
+                ..claude()
+            },
+        }),
         QueueKind::Command | QueueKind::SeedBuild => bail!("the queue keeps these in memory"),
     };
-    let record = StoredEntry::new(entry.name.as_str().into(), agent.into(), entry.created_at);
     db.execute(
-        "INSERT INTO agent_queue(id,kind,state,repository_id,space_id,execution_id,job,
-            handle,automatic,plan,env,record)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+        "INSERT INTO agent_queue(id,kind,state,repository_id,space_id,execution_id,job,handle)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             entry.id,
             entry.kind,
@@ -73,11 +99,28 @@ pub fn queue_entry(db: &Connection, entry: &QueueEntry) -> Result<()> {
             entry.execution,
             job.as_ref().map(|job| &job.job),
             job.as_ref().map(|job| &job.handle),
-            entry.automatic,
-            plan,
-            plan.map(|_| "{}"),
-            record.json(),
         ],
+    )?;
+    db.execute(
+        "INSERT INTO queue_entries(entry_id,record) VALUES (?1,?2)",
+        params![entry.id, Json::<QueuedRecord>::new(queued)],
+    )?;
+    Ok(())
+}
+
+/// Record `entry` with `record`, the JSON of its record, in place of the
+/// one [`queue_entry`] gives it.
+pub fn queue_entry_with(
+    db: &Connection,
+    entry: &QueueEntry,
+    record: serde_json::Value,
+) -> Result<()> {
+    queue_entry(db, entry)?;
+    let queued: StoredQueued = serde_json::from_value(record)?;
+    anyhow::ensure!(queued.kind() == entry.kind, "the record is of another kind");
+    db.execute(
+        "UPDATE queue_entries SET record=?2 WHERE entry_id=?1",
+        params![entry.id, Json::<QueuedRecord>::new(queued)],
     )?;
     Ok(())
 }
@@ -90,7 +133,8 @@ pub fn chat_launches<T>(
 ) -> Result<Vec<T>> {
     Ok(db
         .prepare(
-            "SELECT q.* FROM agent_queue q JOIN spaces s ON s.id=q.space_id
+            "SELECT q.*,(SELECT record FROM queue_entries WHERE entry_id=q.id) AS record
+             FROM agent_queue q JOIN spaces s ON s.id=q.space_id
              WHERE q.kind='launch' AND s.id NOT IN (SELECT id FROM workspaces) ORDER BY q.seq",
         )?
         .query_map([], read)?
@@ -103,7 +147,12 @@ pub fn entry<T>(
     id: &str,
     read: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<T> {
-    Ok(db.query_row("SELECT * FROM agent_queue WHERE id=?1", [id], read)?)
+    Ok(db.query_row(
+        "SELECT *,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record
+         FROM agent_queue WHERE id=?1",
+        [id],
+        read,
+    )?)
 }
 
 /// How many entries the queue records.

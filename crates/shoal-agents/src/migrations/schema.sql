@@ -71,6 +71,11 @@ CREATE TABLE agent_states (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
+CREATE TABLE queue_entries (
+    entry_id TEXT PRIMARY KEY REFERENCES agent_queue(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
 CREATE TABLE saved_agents (
     space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     execution_id TEXT NOT NULL,

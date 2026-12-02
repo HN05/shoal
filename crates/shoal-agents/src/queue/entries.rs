@@ -282,10 +282,7 @@ impl Agents {
             .read(move |db| {
                 let (entry, start) = db
                     .query_row(
-                        &format!(
-                            "SELECT {ENTRY_COLUMNS},plan,issue_labels,source
-                             FROM agent_queue WHERE id=?1"
-                        ),
+                        &format!("SELECT {ENTRY_COLUMNS} FROM agent_queue WHERE id=?1"),
                         [&id],
                         |row| {
                             let entry = entry(row)?;
@@ -562,19 +559,22 @@ impl Agents {
         let consumed = self
             .store
             .write(move |tx| {
-                let source: Option<Option<String>> = tx
+                let record: Option<String> = tx
                     .query_row(
-                        "DELETE FROM agent_queue WHERE id=?1 AND space_id=?2 AND state=?3
-                         RETURNING source",
-                        params![entry, workspace, QueueState::Starting],
+                        "SELECT record FROM queue_entries WHERE entry_id=?1",
+                        [&entry],
                         |row| row.get(0),
                     )
                     .optional()?;
-                let Some(source) = source else {
+                let deleted = tx.execute(
+                    "DELETE FROM agent_queue WHERE id=?1 AND space_id=?2 AND state=?3",
+                    params![entry, workspace, QueueState::Starting],
+                )?;
+                let Some(record) = record.filter(|_| deleted == 1) else {
                     return Ok(None);
                 };
                 super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now())?;
-                Ok(source)
+                Ok(Some(record))
             })
             .await;
         let source = consumed.unwrap_or_else(|error| {
@@ -583,9 +583,10 @@ impl Agents {
         })?;
         // The entry is consumed whatever its source holds: one this build
         // cannot read is left out of the agent's start.
-        super::store::read_source(&source)
+        super::store::plans::read_source(&source)
             .inspect_err(|error| crate::log!("launch source of {id} not read: {error:#}"))
             .ok()
+            .flatten()
     }
 
     /// The issues the queue's launches start on.

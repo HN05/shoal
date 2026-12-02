@@ -268,6 +268,7 @@ mod place_origins;
 mod post_alert_places;
 mod post_alerts;
 mod post_files;
+mod queue_narrowing;
 mod queue_space;
 mod queued_plans;
 mod removed_space_columns;

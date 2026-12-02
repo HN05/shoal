@@ -39,7 +39,7 @@ fn asleep_agents(db: &Connection) -> Result<HashMap<SpaceId, UnixTime>> {
         .collect();
     let restores: Vec<(SpaceId, UnixTime)> = db
         .prepare(
-            "SELECT space_id,record FROM agent_queue
+            "SELECT space_id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record FROM agent_queue
              WHERE kind=?1 AND state=?2 AND space_id IS NOT NULL",
         )?
         .query_map(params![QueueKind::Restore, QueueState::Queued], |row| {

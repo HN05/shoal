@@ -1,6 +1,4 @@
-use rusqlite::params;
 use shoal_protocol::test_support;
-use shoal_store::queue_entries::StoredEntry;
 use shoal_store::test_support::seeds;
 
 use super::*;
@@ -16,16 +14,16 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
     let queued_after = (fixture.agents.store)
         .write(move |db| {
             let insert = |entry: &str| {
-                db.execute(
-                    "INSERT INTO agent_queue(id,kind,repository_id,plan,env,state,record)
-                     VALUES (?1,'launch',?2,'{}','{}','queued',?3)",
-                    params![
+                let launch = crate::queue::store::seeds::QueueEntry {
+                    repository: Some(id.clone()),
+                    created_at: UnixTime::from_seconds(10),
+                    ..crate::queue::store::seeds::QueueEntry::new(
                         entry,
-                        id,
-                        StoredEntry::new(entry.into(), "claude".into(), UnixTime::from_seconds(10))
-                            .json()
-                    ],
-                )
+                        QueueKind::Launch,
+                        QueueState::Queued,
+                    )
+                };
+                crate::queue::store::seeds::queue_entry(db, &launch)
             };
             insert("early")?;
             let queued_after = last_seq(db)?;
@@ -84,11 +82,19 @@ async fn a_queued_restore_reads_when_its_agents_prompt_cache_expires() {
                     interrupted: false,
                 },
             )?;
-            tx.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,state,space_id,execution_id,record)
-                 VALUES ('restore','restore','repo',?1,?2,'agent','{\"name\":\"stopped\",\"agent\":\"claude\",\"created_at\":1}')",
-                params![QueueState::Queued, id],
-            )?;
+            let restore = crate::queue::store::seeds::QueueEntry {
+                repository: Some("repo".into()),
+                space: Some(id.clone()),
+                execution: Some("agent".into()),
+                name: "stopped".into(),
+                created_at: UnixTime::from_seconds(1),
+                ..crate::queue::store::seeds::QueueEntry::new(
+                    "restore",
+                    QueueKind::Restore,
+                    QueueState::Queued,
+                )
+            };
+            crate::queue::store::seeds::queue_entry(tx, &restore)?;
             waiting(tx, &Default::default(), &|_| Ok(false), &[])
         })
         .await

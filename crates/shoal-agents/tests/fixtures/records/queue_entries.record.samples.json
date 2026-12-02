@@ -1,0 +1,197 @@
+[
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "launch",
+    "plan": {
+      "launch": {
+        "args": [
+          "--fast"
+        ],
+        "env": {
+          "TERM": "xterm"
+        },
+        "fork": "parent-session",
+        "here": true,
+        "issue": "https://forge.example/team/repo/issues/7",
+        "model": {
+          "effort": "high",
+          "model": "opus"
+        },
+        "now": true,
+        "prompt": "Fix the login",
+        "replace": true,
+        "run": "https://forge.example/team/repo/actions/runs/3"
+      },
+      "pr": "12"
+    }
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "launch",
+    "plan": {
+      "launch": {
+        "model": {
+          "model": "sonnet"
+        }
+      }
+    }
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "launch",
+    "plan": {
+      "launch": {
+        "model": {
+          "effort": "low"
+        }
+      }
+    }
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "launch",
+    "plan": {
+      "launch": {}
+    }
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "base_branch": "main",
+      "created_at": 1795721037,
+      "issue_title": "Fix the login",
+      "mode": "worker",
+      "name": "fix-login",
+      "seen_at": 1795721040,
+      "starts_at_once": true,
+      "stop_reason": "memory is low",
+      "wakes_when": "memory is free"
+    },
+    "env": {
+      "TERM": "xterm"
+    },
+    "issue_labels": [
+      "bug"
+    ],
+    "kind": "launch",
+    "narrowing": {
+      "merge": "direct"
+    },
+    "plan": {
+      "launch": {
+        "args": [
+          "--fast"
+        ],
+        "env": {
+          "TERM": "xterm"
+        },
+        "fork": "parent-session",
+        "here": true,
+        "issue": "https://forge.example/team/repo/issues/7",
+        "model": {
+          "effort": "high",
+          "model": "opus"
+        },
+        "now": true,
+        "prompt": "Fix the login",
+        "replace": true,
+        "run": "https://forge.example/team/repo/actions/runs/3"
+      },
+      "pr": "12"
+    },
+    "priority": 75,
+    "source": {
+      "kind": "trigger",
+      "name": "nightly"
+    }
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "launch",
+    "plan": {
+      "launch": {
+        "args": [
+          "--fast"
+        ],
+        "env": {
+          "TERM": "xterm"
+        },
+        "fork": "parent-session",
+        "here": true,
+        "issue": "https://forge.example/team/repo/issues/7",
+        "model": {
+          "effort": "high",
+          "model": "opus"
+        },
+        "now": true,
+        "prompt": "Fix the login",
+        "replace": true,
+        "run": "https://forge.example/team/repo/actions/runs/3"
+      },
+      "pr": "12"
+    },
+    "source": {
+      "kind": "manual"
+    }
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "base_branch": "main",
+      "created_at": 1795721037,
+      "issue_title": "Fix the login",
+      "mode": "worker",
+      "name": "fix-login",
+      "seen_at": 1795721040,
+      "starts_at_once": true,
+      "stop_reason": "memory is low",
+      "wakes_when": "memory is free"
+    },
+    "env": {
+      "TERM": "xterm"
+    },
+    "kind": "restore"
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "kind": "restore"
+  },
+  {
+    "entry": {
+      "agent": "claude",
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "kind": "job"
+  }
+]

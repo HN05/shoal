@@ -926,10 +926,16 @@ async fn a_source_this_build_cannot_read_leaves_the_entry_consumed() {
     let id = entry.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            let unknown = r#"{"kind":"webhook"}"#;
+            let record: String = db.query_row(
+                "SELECT record FROM queue_entries WHERE entry_id=?1",
+                [&id],
+                |row| row.get(0),
+            )?;
+            let mut record: serde_json::Value = serde_json::from_str(&record)?;
+            record["source"] = serde_json::json!({"kind": "webhook"});
             db.execute(
-                "UPDATE agent_queue SET source=?2 WHERE id=?1",
-                params![id, unknown],
+                "UPDATE queue_entries SET record=?2 WHERE entry_id=?1",
+                params![id, record.to_string()],
             )?;
             Ok(())
         })
@@ -1026,8 +1032,7 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
         let id = entry.id.clone();
         (fixture.agents.store)
             .write(move |db| {
-                let row = "SELECT * FROM agent_queue WHERE id=?1";
-                Ok(db.query_row(row, [id], super::store::queued_start)?)
+                super::store::seeds::entry(db, id.as_str(), super::store::queued_start)
             })
             .await
             .unwrap()

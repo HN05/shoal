@@ -58,23 +58,26 @@ fn queued(
 ) -> Result<Vec<(Arrived, Entry)>> {
     let rows = db
         .prepare(
-            "SELECT seq,id,kind,record,space_id,job,
-                priority,execution_id,repository_id,handle
-             FROM agent_queue q WHERE state=?1 ORDER BY seq",
+            "SELECT q.seq,q.id,q.kind,e.record,q.space_id,q.job,q.execution_id,q.repository_id,
+                q.handle
+             FROM agent_queue q JOIN queue_entries e ON e.entry_id=q.id
+             WHERE q.state=?1 ORDER BY q.seq",
         )?
         .query_map([QueueState::Queued], |row| {
-            let record = crate::queue::store::record::of(row)?;
+            let queued = crate::queue::store::record::queued(row)?;
+            let priority: Option<Priority> = queued.priority();
+            let record = queued.into_entry();
             Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, QueueEntryId>(1)?,
-                row.get::<_, QueueKind>(2)?,
+                row.get::<_, i64>("seq")?,
+                row.get::<_, QueueEntryId>("id")?,
+                row.get::<_, QueueKind>("kind")?,
                 record.name.to_string(),
                 record.created_at,
-                row.get::<_, Option<SpaceId>>(4)?,
+                row.get::<_, Option<SpaceId>>("space_id")?,
                 shoal_store::jobs::queued_job(row)?,
-                row.get::<_, Option<Priority>>(6)?,
-                row.get::<_, Option<ExecutionId>>(7)?,
-                row.get::<_, Option<RepositoryId>>(8)?,
+                priority,
+                row.get::<_, Option<ExecutionId>>("execution_id")?,
+                row.get::<_, Option<RepositoryId>>("repository_id")?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

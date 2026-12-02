@@ -55,7 +55,7 @@ impl Agents {
             .read(move |tx| {
                 let released = tx
                     .query_row(
-                        "SELECT record,NOT EXISTS (SELECT 1 FROM agent_queue_blockers b
+                        "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,NOT EXISTS (SELECT 1 FROM agent_queue_blockers b
                             WHERE b.entry_id=agent_queue.id)
                          FROM agent_queue WHERE id=?1 AND state=?2",
                         params![id, QueueState::Queued],

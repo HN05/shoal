@@ -21,6 +21,7 @@ shoal-agents = [
     "machine_pause",
     "owned_places",
     "place_watchers",
+    "queue_entries",
     "reply_times",
     "repository_agent_environments",
     "saved_agents",

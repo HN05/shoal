@@ -52,7 +52,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 415;
+pub const SCHEMA_VERSION: i64 = 416;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -585,11 +585,16 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         None,
     ),
     (415, include_str!("migrations/0415_space_tasks.sql"), None),
+    (
+        416,
+        include_str!("migrations/0416_queue_narrowing.sql"),
+        None,
+    ),
 ];
 
 /// The migrations that rebuild a table others reference.
 const REBUILDS: &[i64] = &[
-    341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409, 410, 413,
+    341, 344, 352, 353, 372, 383, 384, 386, 387, 401, 403, 406, 409, 410, 413, 416,
 ];
 
 /// The tables and views of other schemas that core's migrations make.
@@ -662,8 +667,9 @@ const HANDED_OVER: &[HandedOver] = &[
     },
     // Made by core's migrations up to 388, and space_turns,
     // execution_registrations, owned_places and failed_launches up to the
-    // migrations that keep their values in records, and turn_retries and
-    // agent_states up to those that narrow their core tables.
+    // migrations that keep their values in records, and turn_retries,
+    // agent_states and queue_entries up to those that narrow their core
+    // tables.
     HandedOver {
         to: "agents",
         tables: &[
@@ -683,6 +689,7 @@ const HANDED_OVER: &[HandedOver] = &[
             "owned_places",
             "place_watcher_env",
             "place_watchers",
+            "queue_entries",
             "reply_times",
             "repository_agent_environments",
             "session_cleanup",

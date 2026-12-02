@@ -16,7 +16,6 @@ use crate::daemon::Daemon;
 use crate::execution::recovery;
 use crate::model::HeldBy;
 use crate::oom_kills::OomKills;
-use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
@@ -44,20 +43,14 @@ struct RestoreRow {
 /// agent stopped between turns: one Shoal queued on its own, for a waiting
 /// wrapper or for the daemon to start.
 fn restore_rows(db: &Connection) -> Result<Vec<RestoreRow>> {
-    Ok(db
-        .prepare(
-            "SELECT id,space_id,execution_id FROM agent_queue
-             WHERE kind=?1 AND space_id IS NOT NULL AND execution_id IS NOT NULL
-                AND automatic",
-        )?
-        .query_map([QueueKind::Restore], |row| {
-            Ok(RestoreRow {
-                id: row.get(0)?,
-                workspace: row.get(1)?,
-                execution: row.get(2)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((super::store::restores(db)?.into_iter())
+        .filter(|queued| queued.restore.automatic)
+        .map(|queued| RestoreRow {
+            id: queued.id,
+            workspace: queued.space,
+            execution: queued.execution,
+        })
+        .collect())
 }
 
 /// A restore of the workspace that waits in the queue.
@@ -71,22 +64,14 @@ struct QueuedRestore {
 
 /// The workspace's restores that wait in the queue.
 fn queued_restores(db: &Connection, workspace_id: &SpaceId) -> Result<Vec<QueuedRestore>> {
-    Ok(db
-        .prepare(
-            "SELECT execution_id,env IS NOT NULL,automatic FROM agent_queue
-             WHERE kind=?1 AND space_id=?2 AND state=?3 AND execution_id IS NOT NULL",
-        )?
-        .query_map(
-            rusqlite::params![QueueKind::Restore, workspace_id, QueueState::Queued],
-            |row| {
-                Ok(QueuedRestore {
-                    execution: row.get(0)?,
-                    started_here: row.get(1)?,
-                    automatic: row.get(2)?,
-                })
-            },
-        )?
-        .collect::<rusqlite::Result<_>>()?)
+    Ok((super::store::restores(db)?.into_iter())
+        .filter(|queued| queued.space == *workspace_id && queued.state == QueueState::Queued)
+        .map(|queued| QueuedRestore {
+            execution: queued.execution,
+            started_here: queued.restore.env.is_some(),
+            automatic: queued.restore.automatic,
+        })
+        .collect())
 }
 
 /// Why Shoal stopped an agent, as its recovery record says, which decides

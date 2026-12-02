@@ -290,41 +290,6 @@ CREATE TABLE "executions" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "agent_queue" (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
-    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
-    plan TEXT CHECK (json_valid(plan)),
-    env TEXT CHECK (json_valid(env)),
-    execution_id TEXT UNIQUE,
-    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
-    space_id TEXT,
-    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
-    job TEXT CHECK (json_valid(job)),
-    handle TEXT,
-    narrowing TEXT CHECK (json_valid(narrowing)),
-    scope_space_id TEXT,
-    priority INTEGER CHECK(priority BETWEEN 0 AND 100),
-    issue_labels TEXT CHECK (json_valid(issue_labels)),
-    source TEXT CHECK (json_valid(source)),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
-        VIRTUAL,
-    CHECK(CASE kind
-        WHEN 'launch' THEN plan IS NOT NULL AND env IS NOT NULL AND execution_id IS NULL
-            AND job IS NULL AND handle IS NULL
-        WHEN 'restore' THEN plan IS NULL AND execution_id IS NOT NULL AND space_id IS NOT NULL
-            AND job IS NULL AND handle IS NULL
-        ELSE plan IS NULL AND env IS NULL AND execution_id IS NULL AND job IS NOT NULL
-            AND handle IS NOT NULL
-    END),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED,
-    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE threads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     space_number INTEGER,
@@ -381,6 +346,31 @@ CREATE TABLE "spaces" (
     disposable INTEGER NOT NULL DEFAULT 0 CHECK(disposable IN (0,1)),
     record TEXT NOT NULL CHECK (json_valid(record)), task TEXT CHECK(task IN ('seed_build')),
     CHECK(within_id IS NULL OR root_dir IS NULL)
+);
+
+CREATE TABLE "agent_queue" (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK(kind IN ('launch','restore','job')),
+    repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
+    execution_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('queued','starting')),
+    space_id TEXT,
+    job TEXT CHECK (json_valid(job)),
+    handle TEXT,
+    scope_space_id TEXT,
+    launch_scope_id TEXT GENERATED ALWAYS AS (iif(space_id IS NULL, scope_space_id, NULL))
+        VIRTUAL,
+    CHECK(CASE kind
+        WHEN 'launch' THEN execution_id IS NULL AND job IS NULL AND handle IS NULL
+        WHEN 'restore' THEN execution_id IS NOT NULL AND space_id IS NOT NULL
+            AND job IS NULL AND handle IS NULL
+        ELSE execution_id IS NULL AND job IS NOT NULL AND handle IS NOT NULL
+    END),
+    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED,
+    FOREIGN KEY(launch_scope_id) REFERENCES spaces(id) ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NULL;
@@ -448,13 +438,6 @@ CREATE INDEX log_by_age ON log(class, at);
 
 CREATE INDEX executions_space ON executions(space_id);
 
-CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
-    WHERE kind = 'job';
-
-CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
-
-CREATE INDEX agent_queue_space ON agent_queue(space_id);
-
 CREATE UNIQUE INDEX threads_number ON threads(space_number, number);
 
 CREATE INDEX space_turn_retries_execution ON space_turn_retries(execution_id);
@@ -464,6 +447,13 @@ CREATE INDEX space_agent_state_execution ON space_agent_state(execution_id);
 CREATE INDEX spaces_repository ON spaces(repository_id);
 
 CREATE INDEX spaces_within ON spaces(within_id);
+
+CREATE UNIQUE INDEX agent_queue_job_handles ON agent_queue(repository_id, handle)
+    WHERE kind = 'job';
+
+CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
+
+CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
@@ -619,12 +609,6 @@ CREATE TRIGGER space_turn_retry_execution_ended AFTER DELETE ON executions BEGIN
         AND NOT EXISTS (SELECT 1 FROM agent_queue WHERE execution_id=OLD.id);
 END;
 
-CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
-WHEN OLD.execution_id IS NOT NULL BEGIN
-    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
-        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
-END;
-
 CREATE TRIGGER space_agent_state_set AFTER INSERT ON space_agent_state BEGIN
     SELECT journal_append('agent_state', NEW.space_id, json_object('state', NEW.state));
 END;
@@ -661,4 +645,10 @@ END;
 CREATE TRIGGER workspace_setup_failed AFTER UPDATE OF state ON workspaces
 WHEN NEW.state='failed' AND OLD.state='preparing' BEGIN
     SELECT journal_append('setup_failed', NEW.id, json_object('record', json(NEW.record)));
+END;
+
+CREATE TRIGGER space_turn_retry_restore_ended AFTER DELETE ON agent_queue
+WHEN OLD.execution_id IS NOT NULL BEGIN
+    DELETE FROM space_turn_retries WHERE execution_id=OLD.execution_id AND delivered=0
+        AND NOT EXISTS (SELECT 1 FROM executions WHERE id=OLD.execution_id);
 END;

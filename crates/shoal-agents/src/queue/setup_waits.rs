@@ -3,14 +3,13 @@ use rusqlite::Connection;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::Write;
-use shoal_store::narrowings::NarrowingRecord;
-use shoal_store::records::Json;
 use std::collections::HashSet;
 
 use anyhow::{Result, ensure};
 use rusqlite::{OptionalExtension, params};
 
 use super::blockers;
+use super::store::record::StoredQueued;
 use super::store::{ENTRY_COLUMNS, copy_launch_waiting, entry};
 use crate::Agents;
 use crate::config::permissions::PermissionsConfig;
@@ -110,19 +109,30 @@ impl Agents {
         waiting: Vec<(QueueEntryId, PermissionsConfig)>,
         failed: Vec<(QueueEntryId, PermissionsConfig)>,
     ) -> Result<()> {
-        let (waiting, failed) = (given_columns(waiting), given_columns(failed));
+        let (waiting, failed) = (given_keys(waiting), given_keys(failed));
         self.store
             .write(move |tx| {
-                for (id, column) in waiting {
-                    let updated = tx.execute(
-                        "UPDATE agent_queue SET narrowing=?2
-                         WHERE id=?1 AND state=?3 AND space_id IN (SELECT id FROM workspaces)",
-                        params![id, column, QueueState::Queued],
+                for (id, given) in waiting {
+                    let opens = shoal_store::exists(
+                        tx,
+                        "SELECT 1 FROM agent_queue
+                         WHERE id=?1 AND state=?2 AND space_id IN (SELECT id FROM workspaces)",
+                        params![id, QueueState::Queued],
                     )?;
-                    ensure!(updated == 1, "{id} no longer waits to open its workspace");
+                    let mut given = Some(given);
+                    let updated = opens
+                        && super::store::record::update_queued(tx, &id, |queued| {
+                            if let StoredQueued::Launch(launch) = queued {
+                                launch.narrowing = given.take().unwrap_or_default();
+                            }
+                        })?;
+                    ensure!(
+                        updated && given.is_none(),
+                        "{id} no longer waits to open its workspace"
+                    );
                 }
-                for (id, column) in failed {
-                    super::failures::give(tx, &id, &column)?;
+                for (id, given) in failed {
+                    super::failures::give(tx, &id, given)?;
                 }
                 Ok(())
             })
@@ -130,13 +140,12 @@ impl Agents {
     }
 }
 
-/// The permissions `given` each launch, as its row's column records them.
-type GivenColumns = Vec<(QueueEntryId, Option<Json<NarrowingRecord>>)>;
-
-/// [`GivenColumns`] of the permissions `given` each launch.
-fn given_columns(given: Vec<(QueueEntryId, PermissionsConfig)>) -> GivenColumns {
+/// The keys and values of the permissions `given` each launch.
+fn given_keys(
+    given: Vec<(QueueEntryId, PermissionsConfig)>,
+) -> Vec<(QueueEntryId, std::collections::BTreeMap<String, String>)> {
     (given.into_iter())
-        .map(|(id, given)| (id, shoal_store::narrowing_column(&given)))
+        .map(|(id, given)| (id, shoal_store::narrowings::narrowing_keys(&given)))
         .collect()
 }
 
@@ -144,7 +153,7 @@ fn given_columns(given: Vec<(QueueEntryId, PermissionsConfig)>) -> GivenColumns 
 /// start at once and that nothing blocks any longer.
 fn released_at_once(db: &rusqlite::Connection, workspace: &SpaceId) -> Result<Vec<QueueEntryId>> {
     let query = format!(
-        "SELECT id,record {AWAITING_SETUP}
+        "SELECT id,(SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record {AWAITING_SETUP}
             AND NOT EXISTS (SELECT 1 FROM agent_queue_blockers b WHERE b.entry_id=agent_queue.id)"
     );
     let selection = params![workspace, QueueKind::Launch, QueueState::Queued];

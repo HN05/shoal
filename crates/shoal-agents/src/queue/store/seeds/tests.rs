@@ -1,11 +1,11 @@
 use anyhow::Result;
-use shoal_store::test_support::{migrated, seeds::ready_workspace};
+use shoal_store::test_support::{migrated_with, seeds::ready_workspace};
 
 use super::*;
 
 #[test]
 fn seeded_queue_entries_of_each_recorded_kind_meet_the_schema() -> Result<()> {
-    let db = migrated()?;
+    let db = migrated_with(crate::migrations::TESTED)?;
     let workspace = ready_workspace(&db, "repo", "work", "feature")?;
     let job = serde_json::from_value(serde_json::json!({
         "job": {"handle": "h", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},

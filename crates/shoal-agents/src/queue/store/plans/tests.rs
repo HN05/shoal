@@ -46,14 +46,16 @@ async fn stored(fixture: &Fixture, entry: &QueueEntry) -> (serde_json::Value, Qu
     let id = entry.id.clone();
     (fixture.agents.store)
         .write(move |db| {
-            let read = "SELECT * FROM agent_queue WHERE id=?1";
-            Ok(db.query_row(read, [id], |row| {
-                let plan: String = row.get("plan")?;
-                Ok((plan, crate::queue::store::queued_start(row)?))
-            })?)
+            crate::queue::store::seeds::entry(db, id.as_str(), |row| {
+                let record: String = row.get("record")?;
+                Ok((record, crate::queue::store::queued_start(row)?))
+            })
         })
         .await
-        .map(|(plan, start)| (serde_json::from_str(&plan).unwrap(), start))
+        .map(|(record, start)| {
+            let record: serde_json::Value = serde_json::from_str(&record).unwrap();
+            (record["plan"].clone(), start)
+        })
         .unwrap()
 }
 
@@ -78,7 +80,7 @@ async fn a_launch_row_gives_back_the_start_it_keeps_in_its_columns_and_plan() {
 }
 
 /// Plans as launches' rows keep them, which take every part of their shape.
-pub(super) fn plans() -> Vec<super::StoredStart> {
+pub(crate) fn plans() -> Vec<super::StoredStart> {
     let plans = serde_json::json!([
         {
             "launch": {

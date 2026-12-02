@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use anyhow::Result;
 use rusqlite::params;
 
-use super::store::record::StoredEntry;
+use super::store::record::{JOINED, StoredQueued};
 use crate::state::{QueueKind, QueueState};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
@@ -33,23 +33,26 @@ pub fn expire_starts(
     held: &HashSet<QueueEntryId>,
     cutoff: crate::time::UnixTime,
 ) -> Result<Vec<FailedStart>> {
-    type Starting = (QueueEntryId, StoredEntry, QueueKind, Option<SpaceId>);
+    type Starting = (QueueEntryId, StoredQueued, QueueKind, Option<SpaceId>);
     let starting = tx
-        .prepare(
-            "SELECT id,record,kind,space_id FROM agent_queue WHERE state=?1 AND env IS NOT NULL",
-        )?
+        .prepare(&format!(
+            "SELECT q.id,e.record,q.kind,q.space_id FROM {JOINED} WHERE q.state=?1"
+        ))?
         .query_map(params![QueueState::Starting], |row| {
             Ok((
                 row.get(0)?,
-                super::store::record::of(row)?,
+                super::store::record::queued(row)?,
                 row.get(2)?,
                 row.get(3)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<Starting>>>()?;
+    // A start the daemon makes carries its environment; a waiting wrapper's
+    // restore holds its own place.
     let stale = (starting.into_iter())
-        .filter(|(_, record, ..)| record.seen_at.is_some_and(|seen| seen < cutoff))
-        .map(|(id, record, kind, space)| (id, record.name, kind, space));
+        .filter(|(_, queued, ..)| queued.env().is_some())
+        .filter(|(_, queued, ..)| (queued.entry().seen_at).is_some_and(|seen| seen < cutoff))
+        .map(|(id, queued, kind, space)| (id, queued.into_entry().name, kind, space));
     let mut failures = Vec::new();
     for (id, name, kind, space) in stale {
         if held.contains(&id) {

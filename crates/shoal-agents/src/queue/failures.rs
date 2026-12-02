@@ -2,18 +2,20 @@
 //! `shoal resume` queues it again, a new launch replaces it or the space goes.
 use shoal_daemon_base::callers::Caller;
 use shoal_store::Write;
-use shoal_store::narrowings::NarrowingRecord;
 use shoal_store::records::Json;
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
 use rusqlite::{OptionalExtension, params};
-use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::protocol::RetryStart;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use super::store::{
-    Awaits, Launch, LaunchEnv, LaunchRequest, PlannedFields, insert_launch, planned_start, record,
+    Awaits, Launch, LaunchRequest, Planned, PlannedFields, insert_launch,
+    plans::{FailedEnv, FailedIssueLabels, FailedPlan, FailedSource},
+    record,
+    record::StoredQueued,
 };
 use crate::Agents;
 use crate::agent::Agent;
@@ -43,7 +45,7 @@ pub struct Failed {
 pub fn end_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<Option<Failed>> {
     let found: Option<(SpaceName, QueueState, Option<SpaceId>)> = tx
         .query_row(
-            "SELECT record,state,space_id FROM agent_queue WHERE id=?1",
+            "SELECT (SELECT record FROM queue_entries WHERE entry_id=agent_queue.id) AS record,state,space_id FROM agent_queue WHERE id=?1",
             [id],
             |row| Ok((record::of(row)?.name, row.get(1)?, row.get(2)?)),
         )
@@ -70,20 +72,29 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
     if shoal_store::spaces::facts(tx, space)?.is_none() {
         return Ok(false);
     }
-    let Some(entry) = record::get(tx, id)? else {
+    let Some(StoredQueued::Launch(launch)) = record::get(tx, id)? else {
         return Ok(false);
     };
-    let scope: Option<SpaceId> = tx.query_row(
-        "SELECT scope_space_id FROM agent_queue WHERE id=?1",
+    let (repository, scope): (Option<RepositoryId>, Option<SpaceId>) = tx.query_row(
+        "SELECT repository_id,scope_space_id FROM agent_queue WHERE id=?1",
         [id],
-        |row| row.get(0),
+        |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
+    let (env, priority) = (launch.env.clone(), launch.priority);
+    let (name, created_at) = (launch.entry.name.clone(), launch.entry.created_at);
+    let Planned {
+        fields,
+        plan,
+        narrowing,
+        issue_labels,
+        source,
+    } = launch.planned();
     let failure = StoredFailure {
-        name: entry.name,
-        agent: entry.agent,
-        created_at: entry.created_at,
-        mode: entry.mode,
-        issue_title: entry.issue_title,
+        name,
+        agent: fields.agent,
+        created_at,
+        mode: fields.mode,
+        issue_title: fields.issue_title,
         scope,
         error: error.to_owned(),
         failed_at: UnixTime::now(),
@@ -91,26 +102,31 @@ fn keep(tx: &Write<'_>, id: &QueueEntryId, space: &SpaceId, error: &str) -> Resu
     let kept = tx.execute(
         "INSERT OR REPLACE INTO failed_launches(id,space_id,repository_id,issue_labels,plan,env,
             narrowing,priority,source,record)
-         SELECT q.id,?3,q.repository_id,q.issue_labels,q.plan,q.env,q.narrowing,q.priority,
-            q.source,?4
-         FROM agent_queue q WHERE q.id=?1 AND q.kind=?2",
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         params![
             id,
-            QueueKind::Launch,
             space,
+            repository,
+            Json::<FailedIssueLabels>::new(issue_labels),
+            Json::<FailedPlan>::new(plan),
+            Json::<FailedEnv>::new(env),
+            (!narrowing.is_empty()).then(|| Json::<FailedNarrowing>::new(narrowing)),
+            priority,
+            source.map(Json::<FailedSource>::new),
             Json::<FailureRecord>::new(failure)
         ],
     )?;
     Ok(kept == 1)
 }
 
-/// Give the failed launch `id` the permissions its row's `column`
-/// records, refusing one no longer failed.
+/// Give the failed launch `id` the permissions whose keys `given` sets,
+/// refusing one no longer failed.
 pub fn give(
     tx: &Write<'_>,
     id: &QueueEntryId,
-    column: &Option<Json<NarrowingRecord>>,
+    given: std::collections::BTreeMap<String, String>,
 ) -> Result<()> {
+    let column = (!given.is_empty()).then(|| Json::<FailedNarrowing>::new(given));
     let updated = tx.execute(
         "UPDATE failed_launches SET narrowing=?2 WHERE id=?1",
         params![id, column],
@@ -268,12 +284,25 @@ fn requeue(
 /// The launch the failed launch `row` keeps, waiting in the queue again.
 fn failed_launch(row: &rusqlite::Row<'_>) -> rusqlite::Result<Launch> {
     let failure = row.get::<_, Json<FailureRecord>>("record")?.into_inner();
-    let request = LaunchRequest {
-        start: planned_start(row, failure.planned())?,
-        name: failure.name,
-        env: (row.get::<_, Option<Json<LaunchEnv>>>("env")?)
+    let planned = Planned {
+        fields: failure.planned(),
+        plan: row.get::<_, Json<FailedPlan>>("plan")?.into_inner(),
+        narrowing: (row.get::<_, Option<Json<FailedNarrowing>>>("narrowing")?)
             .map(Json::into_inner)
             .unwrap_or_default(),
+        issue_labels: (row.get::<_, Option<Json<FailedIssueLabels>>>("issue_labels")?)
+            .map(Json::into_inner)
+            .unwrap_or_default(),
+        source: (row.get::<_, Option<Json<FailedSource>>>("source")?).map(Json::into_inner),
+    };
+    let start = planned.start().map_err(|error| {
+        let index = row.as_ref().column_index("plan").unwrap_or_default();
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, error.into())
+    })?;
+    let request = LaunchRequest {
+        start,
+        name: failure.name,
+        env: row.get::<_, Json<FailedEnv>>("env")?.into_inner(),
         blockers: Vec::new(),
         priority: row.get("priority")?,
     };

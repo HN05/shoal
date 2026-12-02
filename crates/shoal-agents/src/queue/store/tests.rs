@@ -8,11 +8,11 @@ async fn the_last_sequence_number_holds_after_the_newest_entry_leaves() {
     let id = repo.id.clone();
     let (before, after) = (fixture.agents.store)
         .write(move |db| {
-            db.execute(
-                "INSERT INTO agent_queue(id,kind,repository_id,plan,env,state,record)
-                 VALUES ('gone','launch',?1,'{}','{}','queued','{\"name\":\"gone\",\"agent\":\"claude\",\"created_at\":10}')",
-                [&id],
-            )?;
+            let gone = super::seeds::QueueEntry {
+                repository: Some(id.clone()),
+                ..super::seeds::QueueEntry::new("gone", QueueKind::Launch, QueueState::Queued)
+            };
+            super::seeds::queue_entry(db, &gone)?;
             let before = last_seq(db)?;
             db.execute("DELETE FROM agent_queue WHERE id='gone'", [])?;
             Ok((before, last_seq(db)?))
