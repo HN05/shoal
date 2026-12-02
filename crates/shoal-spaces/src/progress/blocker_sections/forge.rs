@@ -121,7 +121,7 @@ impl Spaces {
     /// until it has cleared their blockers. An issue whose read fails
     /// counts as showing them all, and is logged. So does one a space of
     /// another machine of the hub works, whose section that machine
-    /// writes with its own lines.
+    /// writes with its own lines, and one the hub cannot tell of.
     pub(crate) async fn deleted_lines(
         &self,
         daemon: &dyn Daemon,
@@ -134,8 +134,14 @@ impl Spaces {
         let claim = self.claim_sections(by_issue.keys().cloned()).await?;
         let mut lines = DeletedLines::new();
         for (identity, (issue, targets)) in by_issue {
-            if worked_elsewhere(daemon, &issue).await? {
-                continue;
+            match worked_elsewhere(daemon, &issue).await {
+                Ok(false) => {}
+                Ok(true) => continue,
+                // The other blockers clear on, with this issue's lines.
+                Err(error) => {
+                    crate::log!("spaces working {issue} elsewhere unread: {error:#}");
+                    continue;
+                }
             }
             let body = match self.issue_body(&issue).await {
                 Ok(body) => body,
