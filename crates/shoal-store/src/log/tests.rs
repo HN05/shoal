@@ -321,3 +321,10 @@ fn a_dictionary_stays_while_an_entry_names_it() -> Result<()> {
     assert!(removed.is_err(), "{removed:?}");
     Ok(())
 }
+
+#[test]
+fn a_write_refuses_a_body_larger_than_a_read_accepts() {
+    assert!(bodies::ensure_storable(bodies::LARGEST).is_ok());
+    let refused = bodies::ensure_storable(bodies::LARGEST + 1).unwrap_err();
+    assert!(refused.to_string().contains("larger than"), "{refused:#}");
+}

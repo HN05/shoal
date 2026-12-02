@@ -10,9 +10,10 @@ use super::{EntryClass, Header, dictionaries};
 /// A body shorter than this is stored raw: compressing it saves little.
 pub(super) const COMPRESSED_FROM: usize = 256;
 
-/// The most a stored body decompresses to, so a damaged frame that claims
-/// more is refused rather than allocated.
-const LARGEST: u64 = 64 << 20;
+/// The most bytes a body holds. A write refuses a larger one, so every
+/// entry it keeps reads back, and a read refuses a damaged frame that
+/// claims more rather than allocate it.
+pub(super) const LARGEST: usize = 64 << 20;
 
 /// A body as the log stores it, with what its header says of it.
 pub(super) struct Stored {
@@ -35,6 +36,7 @@ impl Stored {
 /// class's dictionary, unless it is short or does not shrink.
 pub(super) fn encode<T: Serialize>(class: EntryClass, value: &T) -> Result<Stored> {
     let packed = rmp_serde::to_vec_named(value).context("encode a change log entry's body")?;
+    ensure_storable(packed.len())?;
     let Some(dictionary) = dictionaries::current(class) else {
         return Ok(Stored::raw(packed));
     };
@@ -50,6 +52,15 @@ pub(super) fn encode<T: Serialize>(class: EntryClass, value: &T) -> Result<Store
         compressed: true,
         bytes: compressed,
     })
+}
+
+/// Refuse a body of `length` bytes that a read would refuse.
+pub(super) fn ensure_storable(length: usize) -> Result<()> {
+    ensure!(
+        length <= LARGEST,
+        "a change log entry's body of {length} bytes is larger than {LARGEST}"
+    );
+    Ok(())
 }
 
 /// The MessagePack of the body `stored`, which the entry `header` names,
@@ -69,7 +80,7 @@ pub(super) fn decode(
         .flatten()
         .with_context(|| format!("entry {} holds no zstd frame size", header.sequence))?;
     ensure!(
-        size <= LARGEST,
+        size <= LARGEST as u64,
         "entry {} claims a body of {size} bytes",
         header.sequence
     );
