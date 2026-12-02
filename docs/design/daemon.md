@@ -564,6 +564,23 @@ other changes or not at all.
 A body is MessagePack with named fields, as the protocol settles for the wire.
 Named fields keep a body readable without its type.
 
+Each body is compressed on its own with zstd against its class's dictionary,
+so an entry decodes without its neighbours, and a small body still shrinks by
+the field names and values its class shares. A body under 256 bytes, or one
+that does not shrink, is stored raw, and its header says so.
+
+The `dictionaries` table keeps every dictionary by its ID, so the database
+describes itself. A release ships its dictionaries in the binary and inserts
+any that are missing when it opens the store. The newest of a class
+compresses that class's new bodies. A dictionary stays while an entry names
+it, so an ID is never reused, and a store that keeps another dictionary under
+a shipped ID refuses to open.
+
+`scripts/train_log_dictionaries.py` trains a dictionary from samples of
+today's shapes: the record pins, the journal's pins and the hunks of this
+repository's history. The samples are public, so no user's data ships in the
+binary.
+
 ## Journal
 
 The journal records every space's lifecycle events in a table of its own in

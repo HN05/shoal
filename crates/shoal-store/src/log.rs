@@ -1,7 +1,7 @@
 //! The store's change log: entries a write appends in its transaction, and
 //! the reads of them in order. `docs/design/daemon.md`, under Change log,
-//! says what it keeps.
-use anyhow::{Context, Result, ensure};
+//! says what it keeps and how it encodes their bodies.
+use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_ids::space_ids::SpaceId;
@@ -10,6 +10,9 @@ use shoal_protocol::time::UnixTime;
 pub use shoal_protocol::change_log::{EntryClass, Sequence};
 
 use crate::Write;
+
+mod bodies;
+pub(crate) mod dictionaries;
 
 /// What an entry records.
 pub enum Change<'a, T> {
@@ -65,22 +68,24 @@ pub struct NewEntry<'a, T> {
 /// Append `entry` in `tx`, so it commits with the transaction's other
 /// changes, and return its sequence number.
 pub fn append<T: Serialize>(tx: &Write<'_>, entry: &NewEntry<'_, T>) -> Result<Sequence> {
+    let class = entry.change.class();
     let (kind, key) = entry.change.record();
     let body = (entry.change.value())
-        .map(rmp_serde::to_vec_named)
-        .transpose()
-        .context("encode a change log entry's body")?;
+        .map(|value| bodies::encode(class, value))
+        .transpose()?;
     tx.execute(
-        "INSERT INTO log(at,class,kind,key,space,thread,compressed,body)
-            VALUES (?1,?2,?3,?4,?5,?6,0,?7)",
+        "INSERT INTO log(at,class,kind,key,space,thread,dictionary,compressed,body)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
         params![
             entry.at,
-            entry.change.class(),
+            class,
             kind,
             key,
             entry.space,
             entry.thread,
-            body,
+            body.as_ref().and_then(|body| body.dictionary),
+            body.as_ref().is_some_and(|body| body.compressed),
+            body.as_ref().map(|body| &body.bytes),
         ],
     )
     .context("append to the change log")?;
@@ -108,7 +113,8 @@ pub struct Entry {
     pub body: Option<Body>,
 }
 
-/// A body as its writer encoded it: MessagePack with named fields.
+/// A body as its writer encoded it, decompressed: MessagePack with named
+/// fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Body(Vec<u8>);
 
@@ -135,19 +141,18 @@ pub fn headers(db: &Connection, query: &Query) -> Result<Vec<Header>> {
     Ok(rows.into_iter().map(|(header, _)| header).collect())
 }
 
-/// The entries `query` returns, with their bodies.
+/// The entries `query` returns, with their bodies decompressed.
 pub fn entries(db: &Connection, query: &Query) -> Result<Vec<Entry>> {
+    let mut dictionaries = dictionaries::Loaded::default();
     let rows = select(db, query, Columns::Bodies)?;
     (rows.into_iter())
         .map(|(header, stored)| {
-            ensure!(
-                !header.compressed,
-                "entry {} holds a compressed body",
-                header.sequence
-            );
+            let body = (stored)
+                .map(|stored| bodies::decode(db, &header, stored, &mut dictionaries))
+                .transpose()?;
             Ok(Entry {
                 header,
-                body: stored.map(Body),
+                body: body.map(Body),
             })
         })
         .collect()

@@ -49,6 +49,8 @@ impl Store {
             .run(move |db| crate::schema::migrate::migrate(db, &all))
             .await
             .context("migrate Shoal state database")?;
+        (store.write(crate::log::dictionaries::insert_shipped).await)
+            .context("insert the change log's dictionaries")?;
         Ok(store)
     }
 

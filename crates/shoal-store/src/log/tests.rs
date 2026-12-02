@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serializer};
 
 use super::*;
 use crate::test_support;
@@ -46,6 +46,15 @@ fn sequences(entries: &[Entry]) -> Vec<i64> {
     (entries.iter())
         .map(|entry| entry.header.sequence.get())
         .collect()
+}
+
+/// The body of entry `sequence` as the log stores it.
+fn stored(db: &Connection, sequence: Sequence) -> Result<Vec<u8>> {
+    Ok(db.query_row(
+        "SELECT body FROM log WHERE sequence=?1",
+        [sequence],
+        |row| row.get(0),
+    )?)
 }
 
 #[test]
@@ -165,5 +174,150 @@ fn a_rolled_back_transaction_leaves_no_entry() -> Result<()> {
 
     assert_eq!(sequences(&entries(&db, &after(0))?), Vec::<i64>::new());
     assert_eq!(last_sequence(&db)?, Sequence::START);
+    Ok(())
+}
+
+#[test]
+fn a_long_body_is_compressed_against_its_class_dictionary() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    let value = record(40);
+    let tx = test_support::write(&mut db)?;
+    let sequence = append(
+        &tx,
+        &NewEntry {
+            change: Change::Edit(&value),
+            ..journal(None, &value)
+        },
+    )?;
+    tx.commit()?;
+
+    let entry = entries(&db, &after(0))?.remove(0);
+    let edits = dictionaries::current(EntryClass::Edit).unwrap().id;
+    assert_eq!(entry.header.dictionary, Some(edits));
+    assert!(entry.header.compressed, "{:?}", entry.header);
+    let packed = rmp_serde::to_vec_named(&value)?;
+    assert!(stored(&db, sequence)?.len() < packed.len());
+    assert_eq!(entry.body.unwrap().decode::<Record>()?, value);
+    Ok(())
+}
+
+#[test]
+fn a_short_body_is_stored_raw() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    let value = record(1);
+    let packed = rmp_serde::to_vec_named(&value)?;
+    assert!(packed.len() < bodies::COMPRESSED_FROM);
+    let tx = test_support::write(&mut db)?;
+    let sequence = append(&tx, &journal(None, &value))?;
+    tx.commit()?;
+
+    let entry = entries(&db, &after(0))?.remove(0);
+    assert_eq!(
+        (entry.header.dictionary, entry.header.compressed),
+        (None, false)
+    );
+    assert_eq!(stored(&db, sequence)?, packed);
+    Ok(())
+}
+
+/// Bytes that no compression shrinks, which MessagePack keeps as they are.
+struct Noise(Vec<u8>);
+
+impl Serialize for Noise {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
+
+/// `length` bytes of a xorshift generator's output.
+fn noise(length: usize) -> Noise {
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    let bytes = (0..length).map(|_| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state.to_le_bytes()[0]
+    });
+    Noise(bytes.collect())
+}
+
+#[test]
+fn a_body_that_does_not_shrink_is_stored_raw() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    let value = noise(2048);
+    let tx = test_support::write(&mut db)?;
+    let entry = NewEntry {
+        at: at(1),
+        space: None,
+        thread: None,
+        change: Change::Journal(&value),
+    };
+    let sequence = append(&tx, &entry)?;
+    tx.commit()?;
+
+    let header = headers(&db, &after(0))?.remove(0);
+    assert_eq!((header.dictionary, header.compressed), (None, false));
+    assert_eq!(stored(&db, sequence)?, rmp_serde::to_vec_named(&value)?);
+    Ok(())
+}
+
+/// The IDs of the dictionaries this release ships.
+const SHIPPED_IDS: [i64; 3] = [1, 2, 3];
+
+/// The IDs of the dictionaries `db` keeps.
+fn kept_dictionaries(db: &Connection) -> Result<Vec<i64>> {
+    let mut statement = db.prepare("SELECT id FROM dictionaries ORDER BY id")?;
+    let ids = statement.query_map([], |row| row.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The store at `path`, once a change to its dictionaries that `edit`
+/// makes, as an older or newer release might have left them.
+async fn reopened_after(path: &std::path::Path, edit: &'static str) -> Result<crate::Store> {
+    let store = crate::Store::open(path.to_owned(), &[]).await?;
+    store.write(|tx| Ok(tx.execute_batch(edit)?)).await?;
+    store.shutdown().await;
+    crate::Store::open(path.to_owned(), &[]).await
+}
+
+#[tokio::test]
+async fn opening_the_store_inserts_each_shipped_dictionary_it_lacks() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("state.db");
+    let shipped: Vec<i64> = SHIPPED_IDS.to_vec();
+
+    let reopened = reopened_after(&path, "DELETE FROM dictionaries WHERE id=2").await?;
+
+    assert_eq!(reopened.read(kept_dictionaries).await?, shipped);
+    Ok(())
+}
+
+#[tokio::test]
+async fn opening_the_store_refuses_a_kept_dictionary_unlike_the_shipped_one() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("state.db");
+
+    let edit = "UPDATE dictionaries SET content=x'00' WHERE id=1";
+    let refused = reopened_after(&path, edit).await.err().unwrap();
+
+    assert!(
+        format!("{refused:#}").contains("another dictionary 1"),
+        "{refused:#}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_dictionary_stays_while_an_entry_names_it() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    db.pragma_update(None, "foreign_keys", true)?;
+    let value = record(40);
+    let tx = test_support::write(&mut db)?;
+    append(&tx, &journal(None, &value))?;
+    tx.commit()?;
+    let journals = dictionaries::current(EntryClass::Journal).unwrap().id;
+
+    let removed = db.execute("DELETE FROM dictionaries WHERE id=?1", [journals]);
+    assert!(removed.is_err(), "{removed:?}");
     Ok(())
 }

@@ -1,0 +1,82 @@
+//! A body as the log stores it: MessagePack with named fields, compressed
+//! on its own against its class's dictionary when that pays.
+use anyhow::{Context, Result, ensure};
+use rusqlite::Connection;
+use serde::Serialize;
+use zstd::bulk::Decompressor;
+
+use super::{EntryClass, Header, dictionaries};
+
+/// A body shorter than this is stored raw: compressing it saves little.
+pub(super) const COMPRESSED_FROM: usize = 256;
+
+/// The most a stored body decompresses to, so a damaged frame that claims
+/// more is refused rather than allocated.
+const LARGEST: u64 = 64 << 20;
+
+/// A body as the log stores it, with what its header says of it.
+pub(super) struct Stored {
+    pub dictionary: Option<i64>,
+    pub compressed: bool,
+    pub bytes: Vec<u8>,
+}
+
+impl Stored {
+    fn raw(bytes: Vec<u8>) -> Self {
+        Self {
+            dictionary: None,
+            compressed: false,
+            bytes,
+        }
+    }
+}
+
+/// `value` as an entry of `class` stores it: compressed against the
+/// class's dictionary, unless it is short or does not shrink.
+pub(super) fn encode<T: Serialize>(class: EntryClass, value: &T) -> Result<Stored> {
+    let packed = rmp_serde::to_vec_named(value).context("encode a change log entry's body")?;
+    let Some(dictionary) = dictionaries::current(class) else {
+        return Ok(Stored::raw(packed));
+    };
+    if packed.len() < COMPRESSED_FROM {
+        return Ok(Stored::raw(packed));
+    }
+    let compressed = dictionary.compress(&packed)?;
+    if compressed.len() >= packed.len() {
+        return Ok(Stored::raw(packed));
+    }
+    Ok(Stored {
+        dictionary: Some(dictionary.id),
+        compressed: true,
+        bytes: compressed,
+    })
+}
+
+/// The MessagePack of the body `stored`, which the entry `header` names,
+/// decompressed against the dictionary it names, which `dictionaries`
+/// loads from `db`.
+pub(super) fn decode(
+    db: &Connection,
+    header: &Header,
+    stored: Vec<u8>,
+    dictionaries: &mut dictionaries::Loaded,
+) -> Result<Vec<u8>> {
+    if !header.compressed {
+        return Ok(stored);
+    }
+    let size = zstd::zstd_safe::get_frame_content_size(&stored)
+        .ok()
+        .flatten()
+        .with_context(|| format!("entry {} holds no zstd frame size", header.sequence))?;
+    ensure!(
+        size <= LARGEST,
+        "entry {} claims a body of {size} bytes",
+        header.sequence
+    );
+    let mut decompressor = match header.dictionary {
+        Some(id) => Decompressor::with_prepared_dictionary(dictionaries.get(db, id)?)?,
+        None => Decompressor::new()?,
+    };
+    (decompressor.decompress(&stored, size as usize))
+        .with_context(|| format!("decompress the body of entry {}", header.sequence))
+}

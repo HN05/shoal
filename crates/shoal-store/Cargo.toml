@@ -28,6 +28,7 @@ shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-refs = { workspace = true, features = ["rusqlite"] }
 tokio = { workspace = true, features = ["sync"] }
+zstd.workspace = true
 
 [dev-dependencies]
 shoal-core = { workspace = true, features = ["test-support"] }

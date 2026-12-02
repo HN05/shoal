@@ -35,10 +35,14 @@ pub fn migrated() -> Result<Connection> {
     migrated_with(&[])
 }
 
-/// A database in memory with the current core schema and `schemas`.
+/// A database in memory with the current core schema and `schemas`, and
+/// what opening the store adds.
 pub fn migrated_with(schemas: &[&'static Schema]) -> Result<Connection> {
     let mut db = Connection::open_in_memory()?;
     crate::schema::migrate::migrate(&mut db, &crate::schema::with_core(schemas))?;
+    let tx = write(&mut db)?;
+    crate::log::dictionaries::insert_shipped(&tx)?;
+    tx.commit()?;
     Ok(db)
 }
 
