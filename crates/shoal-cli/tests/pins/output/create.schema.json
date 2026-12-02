@@ -42,6 +42,144 @@
       },
       "type": "object"
     },
+    "AgentStage": {
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "none",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "start": {
+              "$ref": "#/$defs/StartKind"
+            },
+            "state": {
+              "const": "queued",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "start"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "start": {
+              "$ref": "#/$defs/StartKind"
+            },
+            "state": {
+              "const": "starting",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "start"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "running",
+              "type": "string"
+            },
+            "turn": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentState"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "restarting",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "state": {
+              "const": "asleep",
+              "type": "string"
+            },
+            "wakes_when": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "reason",
+            "wakes_when"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "stopped",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "AgentState": {
       "enum": [
         "working",
@@ -378,6 +516,9 @@
             }
           ]
         },
+        "space_state": {
+          "$ref": "#/$defs/SpaceState"
+        },
         "started_at": {
           "$ref": "#/$defs/UnixTime"
         },
@@ -411,9 +552,250 @@
         "disposable",
         "started_at",
         "parent",
-        "workdir"
+        "workdir",
+        "space_state"
       ],
       "type": "object"
+    },
+    "Claim": {
+      "oneOf": [
+        {
+          "properties": {
+            "claim": {
+              "const": "held",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "waiting_thread",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "pr_proposal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "push_request",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "chat_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "converting",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "merge_runs",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "queued_agent",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "agent_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "agent_saved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "ancestor_completed",
+              "type": "string"
+            },
+            "id": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "name": {
+              "$ref": "#/$defs/SpaceName"
+            }
+          },
+          "required": [
+            "claim",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "pr_watch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "completed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "issue",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "coordinator_running",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "running_commands",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "permits",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "simulators",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "const": "containers",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "CommitId": {
       "type": "string"
@@ -784,6 +1166,25 @@
         "execution_id",
         "pid",
         "log"
+      ],
+      "type": "object"
+    },
+    "Done": {
+      "properties": {
+        "cleanup": {
+          "type": "boolean"
+        },
+        "head": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "integrated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "head",
+        "cleanup",
+        "integrated"
       ],
       "type": "object"
     },
@@ -1240,6 +1641,14 @@
     "ModeName": {
       "type": "string"
     },
+    "MovePhase": {
+      "enum": [
+        "packing",
+        "delivering",
+        "delivered"
+      ],
+      "type": "string"
+    },
     "Opening": {
       "enum": [
         "propose",
@@ -1497,6 +1906,122 @@
           },
           "required": [
             "for"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Presence": {
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "preparing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "ready",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "stopping",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "updating",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "reconciling",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "restoring",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "removing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "phase": {
+              "$ref": "#/$defs/MovePhase"
+            },
+            "state": {
+              "const": "moving",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "phase"
           ],
           "type": "object"
         }
@@ -2266,6 +2791,9 @@
             }
           ]
         },
+        "space_state": {
+          "$ref": "#/$defs/SpaceState"
+        },
         "started_at": {
           "$ref": "#/$defs/UnixTime"
         },
@@ -2299,7 +2827,8 @@
         "disposable",
         "started_at",
         "parent",
-        "workdir"
+        "workdir",
+        "space_state"
       ],
       "type": "object"
     },
@@ -2427,6 +2956,39 @@
         "name"
       ],
       "type": "object"
+    },
+    "SpaceState": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentStage"
+        },
+        "presence": {
+          "$ref": "#/$defs/Presence"
+        },
+        "retention": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "type": "array"
+        },
+        "work": {
+          "$ref": "#/$defs/Work"
+        }
+      },
+      "required": [
+        "presence",
+        "agent",
+        "work",
+        "retention"
+      ],
+      "type": "object"
+    },
+    "StartKind": {
+      "enum": [
+        "launch",
+        "restore"
+      ],
+      "type": "string"
     },
     "Started": {
       "anyOf": [
@@ -2704,6 +3266,27 @@
         "run",
         "name",
         "labels"
+      ],
+      "type": "object"
+    },
+    "Work": {
+      "properties": {
+        "blocked": {
+          "type": "boolean"
+        },
+        "done": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Done"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "blocked"
       ],
       "type": "object"
     },

@@ -25,6 +25,33 @@ operation.
 Retention is derived from the other regions and the claims on the space, such
 as holds and waiting threads. No event moves it.
 
+## The derived state
+
+Every `Space` record carries its state as `space_state`, a `SpaceState` with
+one field per region. A pure function in `shoal-protocol` derives it from a
+`SpaceSnapshot`: the plain values that one read of the store gives of the
+space. It reads no clock, store or file, so its tests build snapshots
+without a store. The reader in `shoal-spaces` fills the snapshot in the
+caller's transaction, through each subsystem's records interface for what
+that subsystem records, since a store-only reader could not reach the other
+schemas' tables.
+
+The state covers what the store records. Presence follows the worktree's
+state and the move that carries the space. The agent region has the spec's
+top-level stages, and a sleep keeps its cause as free text. Retention lists
+each claim in the order cleanup checks it. A space without an agent of its
+own counts the agent of the nearest space above it here that has one.
+
+Live checks stay outside the state: a dirty or unpushed worktree, processes
+using its directory, a missing directory, idle settings, whether a completed
+ancestor's completion stands at its HEAD, and what the hub counts in memory,
+such as threads that wait on other machines. Cleanup runs them after the
+state's claims.
+
+The machine that runs a space derives its state. The hub's directory carries
+it on each space's summary, so other machines list the state its owner
+derived.
+
 ## Rules across regions
 
 The design files of the subsystems state rules that tie the regions together,
@@ -77,11 +104,11 @@ fails on every run.
 
 These are not decided yet:
 
-- One function in `shoal-store` derives a space's composite state from its
-  records. Lists, status, the inbox and cleanup's reasons read it, and each
-  writer derives it inside its own transaction, so no command acts on a stale
-  read, as [#3945](https://git.henriknordvik.com/HN05/shoal/issues/3945)
-  requires for single columns.
+- Lists, status, the inbox and cleanup's reasons read [the derived
+  state](#the-derived-state), and each writer derives it inside its own
+  transaction, so no command acts on a stale read, as
+  [#3945](https://git.henriknordvik.com/HN05/shoal/issues/3945) requires for
+  single columns.
 - The daemon's dispatch checks each request's event against the derived state
   and refuses it with the reason the event's table gives. `TargetCheck` in
   `shoal-spaces` already says which workspace states each request accepts,

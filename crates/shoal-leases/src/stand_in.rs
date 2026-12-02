@@ -223,6 +223,7 @@ fn workspace(path: PathBuf) -> Workspace {
         "number": 1,
         "name": "worker",
         "repository_id": "repo",
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "started_at": 0, "workdir": {
             "kind": "worktree",
             "workspace": {"id": "workspace", "name": "worker", "branch": "worker"},

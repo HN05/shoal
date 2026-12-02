@@ -716,6 +716,18 @@
             "running": true,
             "setup_skipped": true,
             "sleep": "turn",
+            "space_state": {
+              "agent": {
+                "state": "none"
+              },
+              "presence": {
+                "state": "ready"
+              },
+              "retention": [],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900000,
             "state": "preparing",
             "tmp_dir": "/tmp/shoal-space",
@@ -1278,6 +1290,23 @@
             "parent": null,
             "repository_id": null,
             "running": true,
+            "space_state": {
+              "agent": {
+                "state": "running",
+                "turn": "working"
+              },
+              "presence": {
+                "state": "ready"
+              },
+              "retention": [
+                {
+                  "claim": "agent_running"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900120,
             "workdir": {
               "kind": "root_dir",
@@ -1430,6 +1459,23 @@
             },
             "running": false,
             "sleep": "permanent",
+            "space_state": {
+              "agent": {
+                "start": "launch",
+                "state": "queued"
+              },
+              "presence": {
+                "state": "preparing"
+              },
+              "retention": [
+                {
+                  "claim": "queued_agent"
+                }
+              ],
+              "work": {
+                "blocked": true
+              }
+            },
             "started_at": 1795900180,
             "tmp_dir": "/home/user/src/repo-3/tmp_dir",
             "workdir": {
@@ -1677,6 +1723,23 @@
             },
             "running": true,
             "setup_skipped": true,
+            "space_state": {
+              "agent": {
+                "start": "restore",
+                "state": "starting"
+              },
+              "presence": {
+                "state": "stopping"
+              },
+              "retention": [
+                {
+                  "claim": "agent_saved"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "stacked_workspaces": [
               {
                 "branch": null,
@@ -1747,6 +1810,23 @@
               }
             },
             "running": false,
+            "space_state": {
+              "agent": {
+                "start": "restore",
+                "state": "queued"
+              },
+              "presence": {
+                "state": "updating"
+              },
+              "retention": [
+                {
+                  "claim": "agent_saved"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900300,
             "workdir": {
               "kind": "root_dir",
@@ -1807,6 +1887,23 @@
             "repository_id": null,
             "running": true,
             "setup_skipped": true,
+            "space_state": {
+              "agent": {
+                "start": "launch",
+                "state": "starting"
+              },
+              "presence": {
+                "state": "reconciling"
+              },
+              "retention": [
+                {
+                  "claim": "queued_agent"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900120,
             "state": "stopping",
             "usage": {
@@ -1892,6 +1989,18 @@
             "repository_id": null,
             "running": false,
             "setup_skipped": false,
+            "space_state": {
+              "agent": {
+                "state": "failed"
+              },
+              "presence": {
+                "state": "restoring"
+              },
+              "retention": [],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900180,
             "state": "removing",
             "tmp_dir": "/tmp/shoal-space",
@@ -1949,6 +2058,22 @@
             "repository_id": null,
             "running": true,
             "setup_skipped": true,
+            "space_state": {
+              "agent": {
+                "state": "running"
+              },
+              "presence": {
+                "state": "removing"
+              },
+              "retention": [
+                {
+                  "claim": "agent_running"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900240,
             "state": "reconciling",
             "workdir": {
@@ -1997,6 +2122,22 @@
             "repository_id": null,
             "running": false,
             "setup_skipped": false,
+            "space_state": {
+              "agent": {
+                "state": "restarting"
+              },
+              "presence": {
+                "state": "failed"
+              },
+              "retention": [
+                {
+                  "claim": "agent_running"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900300,
             "state": "restoring",
             "workdir": {
@@ -2059,6 +2200,23 @@
             "repository_id": null,
             "running": true,
             "setup_skipped": true,
+            "space_state": {
+              "agent": {
+                "state": "unknown"
+              },
+              "presence": {
+                "phase": "packing",
+                "state": "moving"
+              },
+              "retention": [
+                {
+                  "claim": "agent_running"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900360,
             "state": "updating",
             "tmp_dir": "/tmp/shoal-space",
@@ -2108,6 +2266,25 @@
             "repository_id": null,
             "running": false,
             "setup_skipped": false,
+            "space_state": {
+              "agent": {
+                "reason": "Memory pressure",
+                "state": "asleep",
+                "wakes_when": "memory frees"
+              },
+              "presence": {
+                "phase": "delivering",
+                "state": "moving"
+              },
+              "retention": [
+                {
+                  "claim": "agent_saved"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900420,
             "state": "failed",
             "workdir": {
@@ -2670,6 +2847,84 @@
             "running": true,
             "setup_skipped": true,
             "sleep": "turn",
+            "space_state": {
+              "agent": {
+                "state": "stopped"
+              },
+              "presence": {
+                "phase": "delivered",
+                "state": "moving"
+              },
+              "retention": [
+                {
+                  "claim": "held"
+                },
+                {
+                  "claim": "waiting_thread"
+                },
+                {
+                  "claim": "pr_proposal"
+                },
+                {
+                  "claim": "push_request"
+                },
+                {
+                  "claim": "chat_running"
+                },
+                {
+                  "claim": "converting"
+                },
+                {
+                  "claim": "merge_runs"
+                },
+                {
+                  "claim": "queued_agent"
+                },
+                {
+                  "claim": "agent_running"
+                },
+                {
+                  "claim": "agent_saved"
+                },
+                {
+                  "claim": "ancestor_completed",
+                  "id": "lead-id",
+                  "name": "lead"
+                },
+                {
+                  "claim": "pr_watch"
+                },
+                {
+                  "claim": "completed"
+                },
+                {
+                  "claim": "issue"
+                },
+                {
+                  "claim": "coordinator_running"
+                },
+                {
+                  "claim": "running_commands"
+                },
+                {
+                  "claim": "permits"
+                },
+                {
+                  "claim": "simulators"
+                },
+                {
+                  "claim": "containers"
+                }
+              ],
+              "work": {
+                "blocked": false,
+                "done": {
+                  "cleanup": true,
+                  "head": "abc123",
+                  "integrated": false
+                }
+              }
+            },
             "started_at": 1795900000,
             "state": "preparing",
             "tmp_dir": "/tmp/shoal-space",
@@ -3231,6 +3486,18 @@
             "parent": null,
             "repository_id": null,
             "running": true,
+            "space_state": {
+              "agent": {
+                "state": "none"
+              },
+              "presence": {
+                "state": "ready"
+              },
+              "retention": [],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900120,
             "workdir": {
               "kind": "root_dir",
@@ -3383,6 +3650,23 @@
             },
             "running": false,
             "sleep": "permanent",
+            "space_state": {
+              "agent": {
+                "state": "running",
+                "turn": "working"
+              },
+              "presence": {
+                "state": "ready"
+              },
+              "retention": [
+                {
+                  "claim": "agent_running"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900180,
             "tmp_dir": "/home/user/src/repo-3/tmp_dir",
             "workdir": {
@@ -3629,6 +3913,23 @@
             },
             "running": true,
             "setup_skipped": true,
+            "space_state": {
+              "agent": {
+                "start": "launch",
+                "state": "queued"
+              },
+              "presence": {
+                "state": "preparing"
+              },
+              "retention": [
+                {
+                  "claim": "queued_agent"
+                }
+              ],
+              "work": {
+                "blocked": true
+              }
+            },
             "stacked_workspaces": [
               {
                 "branch": null,
@@ -3699,6 +4000,23 @@
               }
             },
             "running": false,
+            "space_state": {
+              "agent": {
+                "start": "restore",
+                "state": "starting"
+              },
+              "presence": {
+                "state": "stopping"
+              },
+              "retention": [
+                {
+                  "claim": "agent_saved"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900300,
             "workdir": {
               "kind": "root_dir",
@@ -3759,6 +4077,23 @@
             "repository_id": null,
             "running": true,
             "setup_skipped": true,
+            "space_state": {
+              "agent": {
+                "start": "restore",
+                "state": "queued"
+              },
+              "presence": {
+                "state": "updating"
+              },
+              "retention": [
+                {
+                  "claim": "agent_saved"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900120,
             "state": "stopping",
             "usage": {
@@ -3844,6 +4179,23 @@
             "repository_id": null,
             "running": false,
             "setup_skipped": false,
+            "space_state": {
+              "agent": {
+                "start": "launch",
+                "state": "starting"
+              },
+              "presence": {
+                "state": "reconciling"
+              },
+              "retention": [
+                {
+                  "claim": "queued_agent"
+                }
+              ],
+              "work": {
+                "blocked": false
+              }
+            },
             "started_at": 1795900180,
             "state": "removing",
             "tmp_dir": "/tmp/shoal-space",

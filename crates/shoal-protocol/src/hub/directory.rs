@@ -49,6 +49,10 @@ pub struct SpaceSummary {
     pub mode: Option<ModeName>,
     /// What lists show it doing.
     pub status: ListStatus,
+    /// Its state, as its machine derived it; none in the tree a machine
+    /// last knew, which lists it while the hub cannot be reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space_state: Option<crate::space_state::SpaceState>,
     /// The turn state its running agent last reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_state: Option<AgentState>,
@@ -328,6 +332,7 @@ impl Listed {
                 parent: space.parent.clone(),
                 mode: space.mode.clone(),
                 status: space.status,
+                space_state: space.space_state.clone(),
                 agent_state: space.agent_state,
                 agent: space.agent,
                 running: space.running.clone(),

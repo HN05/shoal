@@ -1,6 +1,7 @@
 //! Workspace records and the commit, copy or branch they start from.
 use super::{QueuedJob, Space, SpaceLinks, Workdir};
 use crate::space_names::SpaceName;
+use crate::space_state::{SpaceSnapshot, SpaceState};
 use crate::state::WorkspaceState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -379,6 +380,7 @@ impl Workspace {
             parent: None,
             children: Vec::new(),
             workdir,
+            space_state: SpaceState::of(&SpaceSnapshot::workspace(state)),
             worktree: Worktree {
                 path,
                 head,

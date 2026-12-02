@@ -5,6 +5,7 @@ use crate::model::Repository;
 use crate::model::Space;
 use crate::model::Workspace;
 use crate::model::WorkspaceRef;
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 use crate::model::EventCause;
 use crate::paths::StateFiles;
@@ -163,6 +164,7 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
         running: false,
         children: vec![worker],
         agent: None,
+        space_state: SpaceState::of(&SpaceSnapshot::chat()),
         ..ending.clone()
     };
     assert_eq!(

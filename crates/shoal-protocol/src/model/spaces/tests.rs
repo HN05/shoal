@@ -14,6 +14,7 @@ fn workspace(id: &str) -> Workspace {
         "state": "ready",
         "started_at": 1,
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": format!("/admin/{id}")},
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "worktree", "path": format!("/{id}"),
                     "workspace": {"id": id, "name": id, "branch": id}},
     }))
@@ -25,6 +26,7 @@ fn chat(id: &str) -> Space {
     serde_json::from_value(serde_json::json!({
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
         "mode": "chat", "started_at": 1,
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "checkout", "path": "/repo"}, "kind": "chat",
     }))
     .unwrap()

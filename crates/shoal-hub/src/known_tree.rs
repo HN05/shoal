@@ -139,6 +139,7 @@ fn listed(space: KnownSpace) -> Listed {
             parent: space.parent,
             mode: None,
             status: space.unready.unwrap_or(ListStatus::Inactive),
+            space_state: None,
             agent_state: None,
             agent: false,
             running: None,

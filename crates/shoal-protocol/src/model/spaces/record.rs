@@ -8,6 +8,7 @@ use super::{ModeSpace, RefWorktree, SpaceKind, SpaceMode, SpaceRef};
 use crate::config::modes::ModeName;
 use crate::config::permissions::PermissionsConfig;
 use crate::space_names::SpaceName;
+use crate::space_state::SpaceState;
 use crate::state::AgentState;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -102,6 +103,9 @@ pub struct Space<W = Option<Worktree>> {
     pub children: Vec<SpaceRef>,
     /// Where its agent works.
     pub workdir: Workdir,
+    /// Its state by region, as the machine it runs on derived it from its
+    /// records. Its worktree's own state is `state`.
+    pub space_state: SpaceState,
     #[serde(flatten, with = "worktree_part")]
     #[schemars(with = "W::Schema")]
     pub worktree: W,
@@ -201,6 +205,7 @@ impl<W> Space<W> {
             parent,
             children,
             workdir,
+            space_state,
             worktree: own,
         } = self;
         let space = Space {
@@ -229,6 +234,7 @@ impl<W> Space<W> {
             parent,
             children,
             workdir,
+            space_state,
             worktree,
         };
         (space, own)

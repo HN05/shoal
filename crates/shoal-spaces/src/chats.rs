@@ -24,6 +24,7 @@ use crate::{
 use shoal_core::tmp_dirs;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
     /// A chat in `workspace` requires the workspace to be ready. Without a
@@ -157,6 +158,7 @@ impl Spaces {
             completion: None,
             disposable,
             coordinator_state: None,
+            space_state: SpaceState::of(&SpaceSnapshot::chat()),
             worktree: None,
         };
         self.record_chat(daemon, chat, home, parent, priority, origin)
@@ -608,6 +610,7 @@ fn recorded(
             completion,
             disposable: row.get("disposable")?,
             coordinator_state: None,
+            space_state: SpaceState::of(&SpaceSnapshot::chat()),
             worktree: None,
         })
     })?
@@ -618,6 +621,7 @@ fn recorded(
         chat.running = crate::executions::execution_count(db, &chat.id, None)? > 0;
         spaces::load_shared(db, &mut chat)?;
         spaces::load_recorded(db, records, &mut chat)?;
+        spaces::load_state(db, records, &mut chat)?;
         Ok(chat)
     })
     .collect()

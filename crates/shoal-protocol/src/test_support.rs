@@ -11,6 +11,7 @@ pub fn workspace(id: &str, repository: &str, branch: &str, path: &Path) -> Works
         "number": 1,
         "name": branch,
         "repository_id": repository,
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {
             "kind": "worktree",
             "workspace": {"id": id, "name": branch, "branch": branch},
@@ -56,6 +57,7 @@ pub fn chat(id: &str, repository: Option<&str>, mode: &str, path: &Path) -> crat
     };
     serde_json::from_value(serde_json::json!({
         "id": id,
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": workdir, "path": path},
         "number": 1,
         "name": id,

@@ -63,6 +63,7 @@ fn a_done_chat_that_is_stopped_is_finished() {
         serde_json::from_value(serde_json::json!({
             "id": "c", "name": "talk", "agent": "claude",
             "started_at": 0, "completion": completion,
+            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
             "workdir": {"kind": "root_dir", "path": "/root"}, "kind": "chat",
         }))
         .expect("a chat record")
@@ -167,6 +168,7 @@ fn a_working_agent_outranks_its_ready_mark_in_every_space() {
     workspace.review = vec![mark()];
     let mut chat: Space = serde_json::from_value(serde_json::json!({
         "id": "c", "name": "talk", "agent": "claude", "running": true, "started_at": 0,
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "root_dir", "path": "/root"}, "kind": "chat",
     }))
     .expect("a chat record");

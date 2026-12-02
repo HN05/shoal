@@ -212,6 +212,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let running = around.running.get(&space.id).cloned();
     let (mode, progress) = (space.mode.clone(), space.progress.clone());
     let agent_state = space.agent_state.map(|status| status.state);
+    let space_state = Some(space.space_state.clone());
     let stopped = around.stopped.contains(&id);
     let resumable = resumable(&space, around);
     // A done space works its issues no more.
@@ -248,6 +249,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         parent,
         mode,
         status,
+        space_state,
         agent_state,
         agent,
         running,

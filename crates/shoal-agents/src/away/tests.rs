@@ -261,6 +261,7 @@ async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
         "id": "chat",
         "name": "talk",
         "repository_id": "repo",
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {
             "kind": "worktree",
             "workspace": {"id": idle.id, "name": "idle", "branch": "idle"},

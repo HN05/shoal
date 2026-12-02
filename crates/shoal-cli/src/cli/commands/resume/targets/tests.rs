@@ -3,9 +3,11 @@ use crate::model::Space;
 use crate::model::Workspace;
 use crate::time::UnixTime;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 fn spaces() -> Spaces {
     let workspace: Workspace = serde_json::from_value(serde_json::json!({
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/worker", "workspace": {"id": "w1", "name": "worker", "branch": "worker"}},
         "id": "w1",
         "number": 3,
@@ -45,6 +47,7 @@ fn spaces() -> Spaces {
         completion: None,
         coordinator_state: None,
         disposable: false,
+        space_state: SpaceState::of(&SpaceSnapshot::chat()),
         worktree: None,
     };
     Spaces(vec![

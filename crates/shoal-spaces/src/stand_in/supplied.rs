@@ -4,9 +4,9 @@ use shoal_daemon_base::Absent;
 
 use super::{
     Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
-    hub, leases, link_records, links, machines, merges, number_records, queue, queue_records,
-    relay, repository_records, review_records, reviews, runner, saved_records, seeds, stops, syncs,
-    wake_records,
+    hub, lease_records, leases, link_records, links, machines, merges, number_records, queue,
+    queue_records, relay, repository_records, review_records, reviews, runner, saved_records,
+    seeds, stops, syncs, wake_records,
 };
 use crate::daemon::*;
 
@@ -163,6 +163,7 @@ impl Supplied {
         self.leases = Box::new(leases::Unheld);
         self.demos = Box::new(demos::Unrun);
         self.link_records = Box::new(link_records::NothingLinked);
+        self.lease_records = Box::new(lease_records::Unleased);
         self.wake_records = Box::new(wake_records::Unscheduled);
         self.queue_records = Box::new(queue_records::Unqueued);
         self.saved_records = Box::new(saved_records::Unsaved);

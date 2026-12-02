@@ -199,6 +199,7 @@ impl Fixture {
     pub(crate) fn record_chat_in(&self, workspace: &Workspace) -> Space {
         let chat: Space = serde_json::from_value(serde_json::json!({
             "id": SpaceId::generate(),
+            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
             "workdir": {
                 "kind": "worktree",
                 "workspace": {

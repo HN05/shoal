@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use crate::model::{KeptChat, RemovedSpace, Space, Workdir};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
     /// Stopped, in the place it ran, with its mode and permissions. Its
@@ -109,6 +110,7 @@ fn restored_record(removed: &RemovedSpace, kept: &KeptChat, workdir: Workdir) ->
         // A disposable space keeps no removal record to restore.
         disposable: false,
         coordinator_state: None,
+        space_state: SpaceState::of(&SpaceSnapshot::chat()),
         worktree: None,
     }
 }

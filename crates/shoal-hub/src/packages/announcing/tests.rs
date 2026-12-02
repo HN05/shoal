@@ -33,6 +33,7 @@ fn a_space_has_work_while_its_agent_works_is_queued_or_worked_before_a_stop() {
     let space = |id: &str, state: &str| -> Space {
         serde_json::from_value(serde_json::json!({
             "id": id, "name": id, "repository_id": "repo", "kind": "chat",
+            "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
             "workdir": {
                 "kind": "worktree",
                 "workspace": {"id": "fix", "name": "fix", "branch": "fix"},
@@ -54,6 +55,7 @@ fn a_space_has_work_while_its_agent_works_is_queued_or_worked_before_a_stop() {
 fn chat_in(id: &str, within: &str) -> Space {
     serde_json::from_value(serde_json::json!({
         "id": id, "name": id, "repository_id": "repo", "kind": "chat",
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {
             "kind": "worktree",
             "workspace": {"id": within, "name": within, "branch": within},

@@ -15,6 +15,8 @@ fn workspace(index: usize) -> Value {
         "name": format!("workspace-{index:02}"), "path": "/unused",
         "branch": "branch", "state": "ready",
         "checkout": {"state": "created", "base": {"commit": "abc"}, "git_dir": "/admin"},
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"},
+            "work": {"blocked": false}, "retention": []},
         "started_at": 0, "workdir": {"kind": "worktree", "path": "/unused", "workspace": {
             "id": index.to_string(), "name": format!("workspace-{index:02}"), "branch": "branch",
         }},

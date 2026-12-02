@@ -53,6 +53,18 @@ pub fn load_recorded<P>(
     Ok(())
 }
 
+/// Derives its state from a snapshot of its records, read through
+/// `records`.
+pub fn load_state<P>(
+    db: &rusqlite::Connection,
+    records: &dyn Records,
+    space: &mut Space<P>,
+) -> Result<()> {
+    let snapshot = snapshot::read(db, records, &space.id)?;
+    space.space_state = shoal_protocol::space_state::SpaceState::of(&snapshot);
+    Ok(())
+}
+
 /// Of every workspace when `repository` is `None`.
 pub fn workspace_ids(
     db: &rusqlite::Connection,

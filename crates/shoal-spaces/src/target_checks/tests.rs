@@ -25,6 +25,7 @@ fn chat() -> Space {
         "number": 2,
         "name": "notes",
         "repository_id": null,
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "root_dir", "path": "/root"},
         "kind": "chat",
         "started_at": 0,

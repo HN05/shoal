@@ -23,6 +23,7 @@ fn copied(name: &str, copy: &str) -> SpaceMoved {
     let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
         "id": "copy", "repository_id": "repo", "name": copy, "agent": "claude",
         "started_at": 0, "session": "session",
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
     }))
     .unwrap();

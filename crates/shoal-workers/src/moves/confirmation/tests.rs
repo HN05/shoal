@@ -23,6 +23,7 @@ fn chat(id: &str, parent: Option<&str>) -> Space {
         "id": id, "repository_id": "repo", "name": id, "agent": "claude",
         "started_at": 0, "session": "session",
         "parent": parent.map(|parent| reference(parent, SpaceKind::Workspace)),
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "kind": "chat", "workdir": {"kind": "checkout", "path": "/repo"},
     }))
     .unwrap();

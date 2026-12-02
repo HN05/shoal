@@ -5,6 +5,7 @@ use crate::{
     model::Space,
     protocol::{Operation, RemovalMethod},
 };
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 #[tokio::test(start_paused = true)]
 async fn live_lookups_keep_the_interactive_budget() {
@@ -75,6 +76,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         completion: None,
         coordinator_state: None,
         disposable: false,
+        space_state: SpaceState::of(&SpaceSnapshot::chat()),
         worktree: None,
     };
     let candidates = stopped_chat_candidates(vec![chat("talk", false), chat("running", true)]);

@@ -1,6 +1,7 @@
 use std::fs;
 
 use super::*;
+use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 /// The arguments that give a workspace's agent `name` its other working
 /// directories.
@@ -89,6 +90,7 @@ fn a_restored_agent_whose_mode_is_gone_gets_the_default_rules() {
 
 fn workspace() -> crate::model::Workspace {
     serde_json::from_value(serde_json::json!({
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "started_at": 0, "kind": "workspace", "workdir": {"kind": "worktree", "path": "/work/topic", "workspace": {"id": "id", "name": "topic", "branch": "topic"}},
         "id": "id", "repository_id": "repo", "name": "topic", "branch": "topic",
         "path": "/work/topic", "state": "ready", "created_at": 0, "updated_at": 0,
@@ -124,6 +126,7 @@ fn chat(
         workdir: crate::model::Workdir::Checkout {
             path: "/repo".into(),
         },
+        space_state: SpaceState::of(&SpaceSnapshot::chat()),
         agent: Some("codex".into()),
         started_at: crate::time::UnixTime::from_seconds(0),
         tmp_dir,

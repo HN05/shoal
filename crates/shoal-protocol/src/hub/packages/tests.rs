@@ -9,6 +9,7 @@ fn chat_in(within: &str) -> Space {
         "id": "chat",
         "name": "talk",
         "repository_id": "repo",
+        "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {
             "kind": "worktree",
             "workspace": {"id": within, "name": within, "branch": within},
