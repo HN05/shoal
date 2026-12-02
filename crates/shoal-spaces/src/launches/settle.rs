@@ -106,8 +106,8 @@ impl Spaces {
     }
 
     /// Where the launch goes before its steps read anything: the machine
-    /// its blockers run on, the space a new space goes below, which is the
-    /// caller's own unless it names another, its spaces by ID, and the
+    /// its destination fixes, the space a new space goes below, which is
+    /// the caller's own unless it names another, its spaces by ID, and the
     /// repository of a parent another machine runs, which this machine
     /// registers. Returns whether it goes to another machine, which settles
     /// the rest there.
@@ -117,7 +117,7 @@ impl Spaces {
         launch: &mut Launch,
         caller: &Caller,
     ) -> Result<bool> {
-        self.route_to_blockers(daemon, launch, caller).await?;
+        self.route_to_destination(daemon, launch, caller).await?;
         if self.launches_elsewhere(daemon, launch).await? {
             return Ok(true);
         }
@@ -136,7 +136,7 @@ impl Spaces {
     /// refuses the launch, before a picker opens for a space the start
     /// copies or forks, which leaves that repository's modes as they are.
     /// The workspace `--in` names defines its own, and the machine the
-    /// start's blockers run on its own.
+    /// start's destination fixes its own.
     async fn check_named_mode(
         &self,
         daemon: &dyn Daemon,
@@ -151,7 +151,7 @@ impl Spaces {
             return Ok(());
         };
         let mut routed = launch.clone();
-        self.route_to_blockers(daemon, &mut routed, caller).await?;
+        self.route_to_destination(daemon, &mut routed, caller).await?;
         let modes = self.launch_modes(daemon, &routed, caller).await?;
         decide::ensure_fits(launch, mode, &modes)
     }

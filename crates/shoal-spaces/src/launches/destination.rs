@@ -1,0 +1,271 @@
+//! The machine a start goes to, decided before anything machine-specific is
+//! read for it: the facts each rule reads, and [`decide::destination`]
+//! over them. `docs/design/hub.md` (Placement) states the rules.
+use crate::Spaces;
+use crate::daemon::Daemon;
+use anyhow::Result;
+use shoal_protocol::hub::{Member, directory::Listed};
+use shoal_protocol::forge::items::reference::ItemInput;
+use shoal_protocol::launches::{Launch, SpaceChoice};
+use shoal_protocol::progress::Blocker;
+use shoal_protocol::space_names::SpaceSelector;
+
+use crate::model::SpaceKind;
+use crate::scope::{Caller, Requester};
+use shoal_core::launches;
+
+pub(crate) mod decide;
+
+pub(crate) use decide::{Destination, Machine};
+use decide::{Facts, Located};
+
+impl Spaces {
+    /// Where `launch` goes. A launch another machine forwarded here, or one
+    /// of the hub's pool, starts here.
+    pub(in crate::launches) async fn launch_destination(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Destination> {
+        if launch.forwarded.is_some() || launch.pooled.is_some() {
+            return Ok(Destination::Fixed(Machine::Here));
+        }
+        let facts = Facts {
+            named: self.named_destination(daemon, launch).await?,
+            needs_here: needs_here(launch, caller),
+            in_workspace: self.located_in(daemon, launch, caller).await?,
+            reopened: self.located_reopen(daemon, launch, caller).await?,
+            blockers: self.located_blockers(daemon, launch, caller).await?,
+        };
+        decide::destination(&facts)
+    }
+
+    /// Names in `launch` the other machine its facts fix it on, which
+    /// settles and checks the rest there. A launch that placement sends
+    /// elsewhere stays as it is until it launches.
+    pub(in crate::launches) async fn route_to_destination(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        let destination = self.launch_destination(daemon, launch, caller).await?;
+        if let Destination::Fixed(Machine::Elsewhere(machine)) = destination {
+            fix_on(launch, &machine);
+        }
+        Ok(())
+    }
+
+    /// The machine `--machine` names.
+    async fn named_destination(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+    ) -> Result<Option<Machine>> {
+        let Some(named) = &launch.machine else {
+            return Ok(None);
+        };
+        let (machine, own) = daemon.machines().named_machine(named).await?;
+        Ok(Some(match own {
+            true => Machine::Here,
+            false => Machine::Elsewhere(Box::new(machine)),
+        }))
+    }
+
+    /// The workspace `--in` names, once it names one.
+    async fn located_in(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<Located>> {
+        let Some(SpaceChoice::Space(selector)) = &launch.in_workspace else {
+            return Ok(None);
+        };
+        self.space_located(daemon, selector, &selector.to_string(), caller)
+            .await
+    }
+
+    /// Each space or queued agent the launch waits for that runs here or,
+    /// as the hub lists it, on another machine.
+    async fn located_blockers(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Vec<Located>> {
+        let mut located = Vec::new();
+        for named in &launch.blockers {
+            let Ok(Blocker::Space(named)) = named.parse() else {
+                continue;
+            };
+            let Ok(selector) = SpaceSelector::parse(&named) else {
+                continue;
+            };
+            if let Some(found) = self.space_located(daemon, &selector, &named, caller).await? {
+                located.push(found);
+            }
+        }
+        Ok(located)
+    }
+
+    /// Where the space `selector` names runs, `named` so: here, else where
+    /// the hub lists it. A hub that cannot be asked lists none.
+    async fn space_located(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        named: &str,
+        caller: &Caller,
+    ) -> Result<Option<Located>> {
+        if let Some(id) = self.held_space_id(selector).await? {
+            let reached = (daemon.coordination())
+                .reaches(daemon.coordination_daemon(), caller, &id)
+                .await?;
+            return Ok(Some(Located {
+                space: named.to_owned(),
+                machine: Machine::Here,
+                reached,
+            }));
+        }
+        let Ok(Some((machine, listed))) = daemon.hub().machine_of(selector).await else {
+            return Ok(None);
+        };
+        let reached = (daemon.hub().reaches_elsewhere(caller, &listed.space.id)).await?;
+        Ok(Some(Located {
+            space: named.to_owned(),
+            machine: Machine::Elsewhere(Box::new(machine)),
+            reached,
+        }))
+    }
+
+    /// The workspace the launch would reopen, by the branch it names or its
+    /// issue: here, as this machine opens it, else one of another machine
+    /// that the caller's view of the hub lists.
+    async fn located_reopen(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<Located>> {
+        let issue = launches::named_issue(launch).ok().flatten();
+        if launch.branch.is_none() && issue.is_none() {
+            return Ok(None);
+        }
+        if let Some(here) = self.reopened_here(daemon, launch, caller).await? {
+            return Ok(Some(here));
+        }
+        let Some(origin) = self.launch_origin(daemon, launch, caller).await else {
+            return Ok(None);
+        };
+        let Some(view) = daemon.hub().hub_view(caller).await? else {
+            return Ok(None);
+        };
+        let issue = issue.map(|issue| match issue {
+            ItemInput::Number(number) => number,
+            ItemInput::Url(item) => item.number().get(),
+        });
+        let reopens = |listed: &&Listed| reopens(listed, &origin, launch.branch.as_deref(), issue);
+        let Some(listed) = view.directory.spaces.iter().find(reopens) else {
+            return Ok(None);
+        };
+        let machine = view.directory.machine(&listed.machine).cloned();
+        Ok(machine.map(|machine| Located {
+            space: listed.space.number.to_string(),
+            machine: Machine::Elsewhere(Box::new(machine)),
+            reached: true,
+        }))
+    }
+
+    /// The one this machine opens, where its modes start the launch in a
+    /// workspace. A launch this machine refuses reopens none here.
+    async fn reopened_here(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Option<Located>> {
+        let mut here = Launch {
+            machine: None,
+            ..launch.clone()
+        };
+        if self.select_launch_spaces(daemon, &mut here).await.is_err()
+            || self.settle_launch_run(daemon, &mut here, caller).await.is_err()
+        {
+            return Ok(None);
+        }
+        let shape = self.checked_shape(daemon, &here, caller).await;
+        if !matches!(shape, Ok(Some(shape)) if shape.kind == SpaceKind::Workspace) {
+            return Ok(None);
+        }
+        let Ok(Some(workspace)) = self.opened_workspace(daemon, &here, caller).await else {
+            return Ok(None);
+        };
+        let reached = (daemon.coordination())
+            .reaches(daemon.coordination_daemon(), caller, &workspace.id)
+            .await?;
+        Ok(Some(Located {
+            space: workspace.number.to_string(),
+            machine: Machine::Here,
+            reached,
+        }))
+    }
+
+    /// The key every machine matches the launch's repository by; none for
+    /// one this machine does not find, or without an origin.
+    async fn launch_origin(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Option<String> {
+        let found = self.found_repository(daemon, launch, caller).await.ok()??;
+        let url = crate::repository::remote_url_from_source(&found.source).await;
+        Some(shoal_protocol::repository::url_key(&url.ok()??))
+    }
+}
+
+/// Whether another machine's `listed` space is the workspace in the
+/// repository `origin` keys that has `branch`, or that works `issue`.
+fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u64>) -> bool {
+    let space = &listed.space;
+    let in_origin = (space.repository.as_ref())
+        .and_then(|repository| repository.origin.as_deref())
+        .is_some_and(|listed| shoal_protocol::repository::url_key(listed) == origin);
+    let Some(worktree) = space.worktree.as_ref().filter(|_| in_origin) else {
+        return false;
+    };
+    let on_branch = branch.is_some_and(|branch| {
+        (worktree.branch.as_ref()).is_some_and(|listed| listed.as_str() == branch)
+    });
+    let works = issue.is_some_and(|issue| (space.issues.iter()).any(|item| item.number().get() == issue));
+    on_branch || works
+}
+
+/// A launch a fact fixes on a machine other than the one its caller named
+/// starts its agent there detached, as placement's would.
+pub(super) fn fix_on(launch: &mut Launch, machine: &Member) {
+    if launch.machine.is_none() {
+        launch.here = false;
+    }
+    launch.machine = Some(machine.id.to_string());
+}
+
+/// What needs the caller's machine, as the launch records it.
+fn needs_here(launch: &Launch, caller: &Caller) -> Option<&'static str> {
+    if launch.needs_this_machine {
+        Some("the agent its caller runs")
+    } else if launch.here && !caller.attaches_elsewhere() {
+        Some("--here")
+    } else if launch.path.is_some() {
+        Some("--path")
+    } else if launch.setup.is_some() {
+        Some("a repository's setup")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests;

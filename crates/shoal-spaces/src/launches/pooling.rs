@@ -20,10 +20,11 @@ pub(super) struct PoolPlan {
 }
 
 /// Whether a start may wait unplaced: one that skips the queue goes to its
-/// machine at once. Placement already kept the starts that need this
-/// machine here.
+/// machine at once, and so does a copy or a fork, whose files and session
+/// only this machine has. Its destination already kept the starts that need
+/// this machine here.
 pub fn poolable(launch: &Launch) -> bool {
-    !launch.now
+    !launch.now && launch.copy.is_none() && launch.fork.is_none()
 }
 
 impl Spaces {

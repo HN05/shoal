@@ -1,12 +1,9 @@
-//! Placing a launch that names no machine on a machine of the hub. A launch
-//! stays here when it needs this machine (an agent its caller runs only
-//! here, an existing workspace, one it would reopen, a copy, a fork, a
-//! worktree path, a repository setup, blockers, or arguments that need a
-//! repository this machine has not registered or that has no origin, since
-//! placement never clones one), and when the hub cannot be asked. A launch that waits for spaces of
-//! another machine goes there instead. See `docs/design/hub.md`.
-mod blocking;
-
+//! Sending a launch to the machine its [destination](super::destination)
+//! names, or that the hub's placement policy chooses where no fact fixes
+//! one. A placed launch stays here where its arguments need a repository
+//! this machine has not registered or that has no origin, since placement
+//! never clones one, and when the hub cannot be asked. See
+//! `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -17,13 +14,11 @@ use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::Launched;
 use shoal_schedule::placement::snapshot::{AgentStart, Lifetime, Request};
 
+use super::destination::{Destination, Machine};
 use super::pooling::PoolPlan;
 use crate::{
-    model::SpaceKind,
-    {
-        log,
-        scope::{Caller, Requester},
-    },
+    log,
+    scope::Caller,
 };
 
 pub(super) enum Placed {
@@ -75,8 +70,17 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Placed> {
         let unplaced = launch.clone();
-        self.follow_blockers(daemon, launch, caller).await?;
-        let (decision, pool) = self.place_launch(daemon, launch, caller).await?;
+        let (decision, pool) = match self.launch_destination(daemon, launch, caller).await? {
+            Destination::Fixed(Machine::Here) => {
+                launch.machine = None;
+                (None, None)
+            }
+            Destination::Fixed(Machine::Elsewhere(machine)) => {
+                super::destination::fix_on(launch, &machine);
+                (None, None)
+            }
+            Destination::Placed => self.place_launch(daemon, launch, caller).await?,
+        };
         if pool.is_some() {
             launch.pooled = Some(super::pooling::waiting());
             // Its agent starts detached, on whichever machine claims it.
@@ -127,9 +131,6 @@ impl Spaces {
         launch: &mut Launch,
         caller: &Caller,
     ) -> Result<(Option<Decision>, Option<Box<PoolPlan>>)> {
-        if !placeable(launch, caller) {
-            return Ok((None, None));
-        }
         let Some(this) = daemon.machines().this_machine().await? else {
             return Ok((None, None));
         };
@@ -184,14 +185,6 @@ impl Spaces {
         this: &MemberId,
     ) -> Result<Option<Request>> {
         self.select_launch_spaces(daemon, launch).await?;
-        // A workspace it would reopen is this machine's, so this machine's
-        // modes decide whether it starts one.
-        let shape = self.launch_shape(daemon, launch, caller).await?;
-        if shape.kind == SpaceKind::Workspace
-            && self.opens_workspace_here(daemon, launch, caller).await
-        {
-            return Ok(None);
-        }
         let (repository, origin) = match self.placed_repository(daemon, launch, caller).await? {
             PlacedIn::Here => return Ok(None),
             PlacedIn::Outside => (None, None),
@@ -230,19 +223,6 @@ impl Spaces {
             labels: labels.unwrap_or_default(),
             fit: launches::fit::fit(launch)?.into(),
         })
-    }
-
-    /// The one on the branch it names, or the one its issue's earlier work
-    /// left, which it reopens. One that check refuses stays here too, where
-    /// its start says why.
-    async fn opens_workspace_here(
-        &self,
-        daemon: &dyn Daemon,
-        launch: &Launch,
-        caller: &Caller,
-    ) -> bool {
-        let opened = self.check_workspace_creation(daemon, launch, caller).await;
-        !matches!(opened, Ok(None))
     }
 
     /// The repository it finds here, which machines match by its origin.
@@ -321,24 +301,6 @@ fn log_missing_agents(decision: &Decision) {
     for (machine, why) in decision.missing_agents() {
         log!("the hub skipped machine {machine} for a start: {why}");
     }
-}
-
-/// It names no machine and needs nothing of this machine's, as blockers,
-/// which wait on its spaces and queue entries, do. Nor does a caller that
-/// runs its agent here: the user's terminal attaches to one on another
-/// machine, which a space's process cannot.
-pub fn placeable(launch: &Launch, caller: &Caller) -> bool {
-    launch.machine.is_none()
-        && launch.forwarded.is_none()
-        && !launch.needs_this_machine
-        && (!launch.here || caller.attaches_elsewhere())
-        && launch.in_workspace.is_none()
-        && launch.copy.is_none()
-        && launch.carried_copy.is_none()
-        && launch.fork.is_none()
-        && launch.path.is_none()
-        && launch.setup.is_none()
-        && launch.blockers.is_empty()
 }
 
 /// Disposable for a workspace that `disposable` marks, whose every removal

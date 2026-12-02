@@ -116,7 +116,7 @@ impl Spaces {
     }
 
     /// [`Self::launch_modes`] for a client's start, which reads those of the
-    /// machine its blockers send it to.
+    /// machine its destination fixes.
     pub async fn requested_launch_modes(
         &self,
         daemon: &dyn Daemon,
@@ -124,7 +124,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
-        self.route_to_blockers(daemon, &mut launch, caller).await?;
+        self.route_to_destination(daemon, &mut launch, caller).await?;
         self.launch_modes(daemon, &launch, caller).await
     }
 

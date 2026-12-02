@@ -1,0 +1,129 @@
+//! The decision of the machine a start goes to, over the facts read for it.
+//! `docs/design/hub.md` (Placement) states the rules.
+use anyhow::{Result, bail};
+use shoal_protocol::hub::Member;
+
+/// A machine of the hub that a fact of a start points to.
+#[derive(Debug, Clone)]
+pub(crate) enum Machine {
+    /// The caller's.
+    Here,
+    Elsewhere(Box<Member>),
+}
+
+impl Machine {
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Here, Self::Here) => true,
+            (Self::Elsewhere(one), Self::Elsewhere(other)) => one.id == other.id,
+            _ => false,
+        }
+    }
+
+    fn described(&self) -> String {
+        match self {
+            Self::Here => "this machine".to_owned(),
+            Self::Elsewhere(machine) => format!("machine {}", machine.name),
+        }
+    }
+}
+
+/// A space a start goes into, reopens or waits for, and where it runs.
+#[derive(Debug, Clone)]
+pub(crate) struct Located {
+    /// The space as the start names it, else its number.
+    pub space: String,
+    pub machine: Machine,
+    /// Whether the caller's scope reaches it. Only such a space counts, so
+    /// neither the start nor its refusal tells where any other runs.
+    pub reached: bool,
+}
+
+/// What the start's machine is decided from, a field for each rule.
+#[derive(Debug, Default)]
+pub(crate) struct Facts {
+    /// The machine `--machine` names.
+    pub named: Option<Machine>,
+    /// What needs the caller's machine, such as `--here`.
+    pub needs_here: Option<&'static str>,
+    /// The workspace `--in` names.
+    pub in_workspace: Option<Located>,
+    /// The workspace the start would reopen, by its branch or issue.
+    pub reopened: Option<Located>,
+    /// The spaces and queued agents the start waits for.
+    pub blockers: Vec<Located>,
+}
+
+/// Where a start goes.
+#[derive(Debug)]
+pub(crate) enum Destination {
+    /// The machine a fact fixes.
+    Fixed(Machine),
+    /// The machine the hub's placement policy chooses.
+    Placed,
+}
+
+/// The machine the first fact that applies points to, by the rules in
+/// their order, else placement. Refused where two facts point to different
+/// machines, or where the one they fix is not connected.
+pub(crate) fn destination(facts: &Facts) -> Result<Destination> {
+    let pointing = pointing(facts);
+    let Some((_, first)) = pointing.first() else {
+        return Ok(Destination::Placed);
+    };
+    if pointing.iter().any(|(_, machine)| !machine.same(first)) {
+        bail!(conflict(&pointing));
+    }
+    if let Machine::Elsewhere(machine) = first
+        && !machine.connected
+    {
+        let why = pointing[0].0.clone();
+        bail!(
+            "{why}, which is not connected; run this once it is back, or bring the spaces to a connected machine with shoal move <space> --machine <name>"
+        );
+    }
+    Ok(Destination::Fixed(first.clone()))
+}
+
+/// Each fact that points to a machine, in the order of the rules, with
+/// what it says.
+fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
+    let mut pointing = Vec::new();
+    if let Some(machine) = &facts.named {
+        pointing.push((format!("--machine names {}", machine.described()), machine.clone()));
+    }
+    if let Some(needs) = facts.needs_here {
+        pointing.push((format!("{needs} needs this machine"), Machine::Here));
+    }
+    let located = |located: &Located, said: String| {
+        let machine = &located.machine;
+        (format!("{said} runs on {}", machine.described()), machine.clone())
+    };
+    let reached = |located: &&Located| located.reached;
+    if let Some(workspace) = facts.in_workspace.as_ref().filter(reached) {
+        let said = format!("the workspace {} that --in names", workspace.space);
+        pointing.push(located(workspace, said));
+    }
+    if let Some(workspace) = facts.reopened.as_ref().filter(reached) {
+        let said = format!("the workspace {} it reopens", workspace.space);
+        pointing.push(located(workspace, said));
+    }
+    for blocker in facts.blockers.iter().filter(reached) {
+        pointing.push(located(blocker, format!("blocker {}", blocker.space)));
+    }
+    pointing
+}
+
+/// Names what each fact says, and what brings them to one machine.
+fn conflict(pointing: &[(String, Machine)]) -> String {
+    let said = (pointing.iter())
+        .map(|(said, _)| said.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
+    format!(
+        "the start cannot go to one machine: {said}. Start it on one of them with --machine <name>, or bring its spaces to one machine with shoal move <space> --machine <name>"
+    )
+}
+
+#[cfg(test)]
+mod tests;
