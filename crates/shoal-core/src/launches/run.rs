@@ -8,19 +8,19 @@ use shoal_protocol::launches::{ItemChoice, Launch, StartTarget};
 use shoal_protocol::space_names::SpaceName;
 
 use crate::forge::{
+    ForgeRepo,
     ci::run_action::Run,
     items::{
         link::LinkKind,
         reference::{ItemInput, ItemRef},
     },
-    numbers::PullNumber,
 };
 
 /// Where a run's start goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunStart {
     /// The workspace of the PR of its repository it ran for.
-    Pull(PullNumber),
+    Pull(ItemRef),
     /// The workspace of the branch it ran on.
     Branch(String),
     /// A chat: it ran on the default branch, a tag or no branch, which name
@@ -29,14 +29,16 @@ pub enum RunStart {
 }
 
 impl RunStart {
-    /// Where `run` starts, given `branch`, the one it ran on when that is
-    /// a branch of its repository other than the default branch.
-    pub fn of(run: &Run, branch: Option<String>) -> Self {
-        match (run.pull, branch) {
-            (Some(pull), _) => Self::Pull(pull),
+    /// Where `run`, of the repository `forge`, starts, given `branch`, the
+    /// one it ran on when that is a branch of its repository other than the
+    /// default branch. Its PR's URL takes the route of the forge the host
+    /// was resolved as, which the run's own link may not name.
+    pub fn of(forge: &ForgeRepo, run: &Run, branch: Option<String>) -> Result<Self> {
+        Ok(match (run.pull, branch) {
+            (Some(pull), _) => Self::Pull(ItemRef::numbered(forge, LinkKind::Pr, pull.get())?),
             (None, Some(branch)) => Self::Branch(branch),
             (None, None) => Self::Unbranched,
-        }
+        })
     }
 
     /// The ref `run`, which ran for no PR, ran on where it is not the
@@ -126,10 +128,7 @@ pub fn settle(
 ) -> Result<()> {
     launch.target = None;
     match start {
-        RunStart::Pull(pull) => {
-            let pull = ItemRef::numbered(url.repository(), LinkKind::Pr, pull.get())?;
-            launch.target = Some(StartTarget::Pull(pull));
-        }
+        RunStart::Pull(pull) => launch.target = Some(StartTarget::Pull(pull)),
         RunStart::Branch(branch) => launch.branch = Some(branch),
         RunStart::Unbranched => {
             let title = run.title(url.run()?);

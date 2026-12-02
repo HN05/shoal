@@ -48,7 +48,10 @@ impl Spaces {
         launches::workspace::ensure_link_in(&repo, Some(url.repository())).await?;
         let start = match self.mode_starts_chat(daemon, launch, caller).await? {
             true => RunStart::Unbranched,
-            false => RunStart::of(&run, pushed_branch(&repo, &run).await?),
+            false => {
+                let forge = self.forges.item_forge(&url).await?;
+                RunStart::of(&forge, &run, pushed_branch(&repo, &run).await?)?
+            }
         };
         launches::run::settle(launch, (url, &run), start, repo.id.to_string())
     }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::forge::{
+    backends::ForgeKind,
     ci::JobState,
     numbers::{PullNumber, RunId},
 };
@@ -41,16 +42,25 @@ fn a_run_starts_where_it_ran() {
     let other = |read: &Run| RunStart::other_ref(read, "main").map(str::to_owned);
     let pull = run(Some("fix"), Some(12));
     assert_eq!(other(&pull), None);
-    assert_eq!(
-        RunStart::of(&pull, None),
-        RunStart::Pull(PullNumber::new(12))
-    );
+    // The run's link reads as Forgejo, but its host resolved as GitHub.
+    let forge = ForgeRepo::on(
+        ForgeKind::GitHub,
+        "forge.example".into(),
+        "team/app",
+        "https",
+    )
+    .unwrap();
+    let RunStart::Pull(pull) = RunStart::of(&forge, &pull, None).unwrap() else {
+        panic!("a run for a PR starts on it");
+    };
+    assert_eq!(pull.url(), "https://forge.example/team/app/pull/12");
     let branch = run(Some("fix"), None);
     assert_eq!(other(&branch).as_deref(), Some("fix"));
-    let pushed = RunStart::of(&branch, other(&branch));
+    let pushed = RunStart::of(&forge, &branch, other(&branch)).unwrap();
     assert_eq!(pushed, RunStart::Branch("fix".into()));
     // A tag the forge reports as the branch is no branch of the repository.
-    assert_eq!(RunStart::of(&branch, None), RunStart::Unbranched);
+    let tagged = RunStart::of(&forge, &branch, None).unwrap();
+    assert_eq!(tagged, RunStart::Unbranched);
     for unbranched in [run(Some("main"), None), run(None, None)] {
         assert_eq!(other(&unbranched), None);
     }
@@ -122,7 +132,7 @@ fn a_settled_run_starts_on_its_pr_its_branch_or_nothing() {
     };
     let pull = settled(
         run(None, Some(12)),
-        RunStart::Pull(PullNumber::new(12)),
+        RunStart::Pull("https://forge.example/team/app/pulls/12".parse().unwrap()),
         None,
     );
     let Some(StartTarget::Pull(pull_url)) = &pull.target else {
