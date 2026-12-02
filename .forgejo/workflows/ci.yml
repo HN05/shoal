@@ -199,6 +199,11 @@ jobs:
       - name: Production code keeps no process-global state
         run: python3 scripts/check_process_globals.py
 
+      # Reads only the manifests and the Quint files, so it runs whatever the
+      # change affects.
+      - name: Specs import only the specs their crates may depend on
+        run: python3 scripts/check_spec_imports.py
+
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 
