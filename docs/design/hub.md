@@ -44,7 +44,31 @@ unauthenticated, so a member never takes it as final. A revocation counts only
 when it arrives sealed. A revocation never races an admission, as
 [Claims](#claims) says.
 
-A frame is a line or a WebSocket message of at most 16 MiB.
+A frame is a binary WebSocket message, or a length-prefixed frame on a byte
+stream, of at most 16 MiB. It holds a message in MessagePack, which a sealed
+frame encrypts with its tag after it and wraps in nothing else. Each frame's nonce holds a channel number beside its sequence
+number, counted per channel. Every frame uses channel 0, so that a later
+carrier can give each stream a channel of its own without another break.
+
+The link's opening, and a refusal the hub sends before it seals its side,
+stay JSON, as a text message or a line. They are the only messages two
+releases must both read, and a refusal's version drives a member's update. A
+refusal sent once the hub sealed its side goes sealed, as every other frame
+does.
+
+### Why MessagePack
+
+The link's messages are the protocol's serde types, and there are many.
+MessagePack encodes them as they are, with structs as maps of their named
+fields, so every serde attribute keeps working and any language decodes a
+message without a schema.
+
+- Protobuf, ASN.1 and SBE need a second schema for every type, and proto3's
+  open enums break the rule that a closed set rejects unknown values.
+- gRPC and HTTP/2 fit neither one long connection nor a hub that calls its
+  members as they call it.
+- QUIC would give each stream a channel of its own, but it runs over UDP,
+  which tunnels do not carry.
 
 ### Joining through a command
 
@@ -112,8 +136,9 @@ owns each installation.
 
 ### What the hub keeps as sent
 
-The hub and its machines keep some link messages as they were sent, in the
-release's wire shape:
+The hub and its machines keep some link messages as they were sent, as JSON
+of the release's message types, and encode them for the wire when they send
+them:
 
 - the calls a machine's outbox and the hub's queue hold;
 - the hub's copies of each machine's spaces, repositories and alerts to the

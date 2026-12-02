@@ -12,7 +12,7 @@ use crate::transport::Channel;
 async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let (read, write) = tokio::io::split(ours);
-    let channel = Channel::lines(BufReader::new(read), write);
+    let channel = Channel::stream(BufReader::new(read), write);
     let calls = Calls::new(channel.sender(), "the hub");
     let answer = |_: Call| async { (Reply::Left, ()) };
     let (end, call) = tokio::join!(
@@ -43,7 +43,7 @@ async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
 async fn a_call_its_caller_gives_up_on_waits_for_no_reply() {
     let (ours, _theirs) = tokio::io::duplex(1 << 16);
     let (read, write) = tokio::io::split(ours);
-    let channel = Channel::lines(BufReader::new(read), write);
+    let channel = Channel::stream(BufReader::new(read), write);
     let calls = Calls::new(channel.sender(), "the hub");
     let waited = std::time::Duration::from_secs(3);
     let given_up = tokio::time::timeout(waited, calls.call(Call::Members)).await;

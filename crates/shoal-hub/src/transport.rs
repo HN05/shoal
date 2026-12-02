@@ -1,19 +1,20 @@
-//! A link's transport: its frames as lines of a byte stream, or as
-//! WebSocket messages. Each direction runs in a task of its own, so waiting
-//! for a frame never holds up sending one.
+//! A link's transport: its frames as WebSocket messages, or as frames of a
+//! byte stream. Each direction runs in a task of its own, so waiting for a
+//! frame never holds up sending one.
+//!
+//! A frame is MessagePack, sealed once the channel is, and goes as binary.
+//! The frames a side of another release must read, the opening and a
+//! refusal before the link is sealed, go as JSON text instead. On a byte
+//! stream, a binary frame is its length in 4 bytes, big-endian, then its
+//! bytes, and a text frame is a line.
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
-use futures_util::{Sink, SinkExt as _, StreamExt as _};
 use serde::{Serialize, de::DeserializeOwned};
-use shoal_protocol::hub::link::{SILENCE, Sealed};
+use shoal_protocol::{encoding, hub::link::SILENCE};
 use tokio::{
-    io::{AsyncBufRead, AsyncBufReadExt as _, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _},
     sync::{mpsc, oneshot},
     task::{AbortHandle, JoinHandle},
 };
-use tokio_tungstenite::{
-    WebSocketStream,
-    tungstenite::{Message, protocol::WebSocketConfig},
-};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::sealing::{Keys, Opener, Sealer};
 
@@ -34,9 +35,48 @@ pub fn websocket_limits() -> WebSocketConfig {
         .max_frame_size(Some(MAX_FRAME))
 }
 
+/// A frame as the transport carries it.
+enum Payload {
+    /// JSON, which a side of any release reads.
+    Text(String),
+    /// MessagePack, sealed once the channel is.
+    Binary(Vec<u8>),
+}
+
+/// A frame as a sender queues it: its MessagePack, and its JSON when it
+/// goes as text until the channel is sealed.
+struct Encoded {
+    binary: Vec<u8>,
+    json: Option<String>,
+}
+
+impl Encoded {
+    fn binary(frame: &impl Serialize) -> Result<Self> {
+        let binary = encoding::encode(frame).context("write a hub link frame")?;
+        Ok(Self { binary, json: None })
+    }
+
+    fn readable(frame: &impl Serialize) -> Result<Self> {
+        Ok(Self {
+            json: Some(serde_json::to_string(frame)?),
+            ..Self::binary(frame)?
+        })
+    }
+
+    /// What the transport carries of this frame, sealed with `sealer` once
+    /// the channel is sealed.
+    fn payload(self, sealer: Option<&mut Sealer>) -> Payload {
+        match (sealer, self.json) {
+            (Some(sealer), _) => Payload::Binary(sealer.seal(self.binary)),
+            (None, Some(json)) => Payload::Text(json),
+            (None, None) => Payload::Binary(self.binary),
+        }
+    }
+}
+
 /// One side of an open transport.
 pub struct Channel {
-    incoming: mpsc::Receiver<Result<String>>,
+    incoming: mpsc::Receiver<Result<Payload>>,
     outgoing: mpsc::Sender<Out>,
     /// Opens the frames received once the channel is sealed.
     opener: Option<Opener>,
@@ -58,9 +98,9 @@ impl Drop for Writer {
 
 /// What the writer takes, in the order senders queued it.
 enum Out {
-    /// A frame's text, with whom to tell once it is written.
+    /// A frame, with whom to tell once it is written.
     Frame {
-        text: String,
+        frame: Encoded,
         written: Option<oneshot::Sender<()>>,
     },
     /// Seal every later frame with this.
@@ -83,15 +123,20 @@ pub struct Sender(mpsc::Sender<Out>);
 
 impl Sender {
     pub async fn send(&self, frame: &impl Serialize) -> Result<()> {
-        self.queue(frame, None).await
+        self.queue(Encoded::binary(frame)?, None).await
+    }
+
+    /// Send `frame` as JSON text, which a side of another release reads,
+    /// unless the channel is sealed by the time it goes.
+    pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
+        self.queue(Encoded::readable(frame)?, None).await
     }
 
     /// Queue `frame` unless the queue is full, as it stays once the other
     /// side stopped reading, so a loop that sends it never waits.
     pub fn try_send(&self, frame: &impl Serialize) -> Result<()> {
-        let text = serde_json::to_string(frame)?;
         let out = Out::Frame {
-            text,
+            frame: Encoded::binary(frame)?,
             written: None,
         };
         self.0.try_send(out).map_err(|error| match error {
@@ -106,7 +151,7 @@ impl Sender {
     pub async fn send_written(&self, frame: &impl Serialize) -> Result<()> {
         let written = async {
             let (written, wrote) = oneshot::channel();
-            self.queue(frame, Some(written)).await?;
+            self.queue(Encoded::binary(frame)?, Some(written)).await?;
             wrote
                 .await
                 .map_err(|_| anyhow!("the link closed before the frame went"))
@@ -117,65 +162,28 @@ impl Sender {
         }
     }
 
-    async fn queue(
-        &self,
-        frame: &impl Serialize,
-        written: Option<oneshot::Sender<()>>,
-    ) -> Result<()> {
-        let text = serde_json::to_string(frame)?;
-        let out = Out::Frame { text, written };
+    async fn queue(&self, frame: Encoded, written: Option<oneshot::Sender<()>>) -> Result<()> {
+        let out = Out::Frame { frame, written };
         (self.0.send(out).await).map_err(|_| anyhow!("the link closed"))
     }
 }
 
 impl Channel {
-    /// A channel over `reader` and `writer`, a frame per line.
-    pub fn lines(
-        reader: impl AsyncBufRead + Send + Unpin + 'static,
-        writer: impl AsyncWrite + Send + Unpin + 'static,
-    ) -> Self {
-        let (incoming, received) = mpsc::channel(QUEUED);
-        let (outgoing, to_send) = mpsc::channel(QUEUED);
-        Self {
-            incoming: received,
-            outgoing,
-            opener: None,
-            sealed_last: false,
-            _reader: Reader(tokio::spawn(read_lines(reader, incoming)).abort_handle()),
-            writer: Writer(tokio::spawn(write_frames(Lines(writer), to_send))),
-        }
-    }
-
-    /// A channel over `socket`, a frame per text message.
-    pub fn websocket<S>(socket: WebSocketStream<S>) -> Self
+    /// A channel whose frames `read` passes on as it receives them, and
+    /// `wire` writes.
+    fn new<F>(read: impl FnOnce(mpsc::Sender<Result<Payload>>) -> F, wire: impl Wire) -> Self
     where
-        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
+        F: Future<Output = ()> + Send + 'static,
     {
-        let (sink, mut stream) = socket.split();
         let (incoming, received) = mpsc::channel(QUEUED);
         let (outgoing, to_send) = mpsc::channel(QUEUED);
-        let reader = tokio::spawn(async move {
-            loop {
-                let message = match stream.next().await {
-                    None | Some(Ok(Message::Close(_))) => return,
-                    Some(Ok(Message::Text(text))) => Ok(text.as_str().to_owned()),
-                    Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => continue,
-                    Some(Ok(Message::Binary(_))) => Err(anyhow!("a binary message")),
-                    Some(Err(error)) => Err(error.into()),
-                };
-                let failed = message.is_err();
-                if incoming.send(message).await.is_err() || failed {
-                    return;
-                }
-            }
-        });
         Self {
             incoming: received,
             outgoing,
             opener: None,
             sealed_last: false,
-            _reader: Reader(reader.abort_handle()),
-            writer: Writer(tokio::spawn(write_frames(Messages(sink), to_send))),
+            _reader: Reader(tokio::spawn(read(incoming)).abort_handle()),
+            writer: Writer(tokio::spawn(write_frames(wire, to_send))),
         }
     }
 
@@ -187,6 +195,10 @@ impl Channel {
         self.sender().send(frame).await
     }
 
+    pub async fn send_json(&self, frame: &impl Serialize) -> Result<()> {
+        self.sender().send_json(frame).await
+    }
+
     /// Seal the frames sent after those already queued, and open those
     /// received from the next one on.
     pub async fn seal(&mut self, keys: Keys) -> Result<()> {
@@ -196,10 +208,10 @@ impl Channel {
             .map_err(|_| anyhow!("the link closed"))
     }
 
-    /// Send `frame`, then close the channel once it went, or the other side
-    /// stopped reading.
+    /// Send `frame` as [`Sender::send_json`] does, then close the channel
+    /// once it went, or the other side stopped reading.
     pub async fn close_with(self, frame: &impl Serialize) {
-        let _ = self.send(frame).await;
+        let _ = self.send_json(frame).await;
         let Self {
             outgoing,
             mut writer,
@@ -211,13 +223,10 @@ impl Channel {
 
     /// The next frame, none once the other side closed the link.
     pub async fn receive<T: DeserializeOwned>(&mut self) -> Result<Option<T>> {
-        let Some(text) = self.incoming.recv().await else {
+        let Some(payload) = self.incoming.recv().await else {
             return Ok(None);
         };
-        let text = self.open(text?)?;
-        let frame = serde_json::from_str(&text)
-            .with_context(|| format!("unreadable hub link frame: {}", excerpt(&text)))?;
-        Ok(Some(frame))
+        self.read(payload?).map(Some)
     }
 
     /// Whether the last frame received came sealed, so that the other side
@@ -226,26 +235,30 @@ impl Channel {
         self.sealed_last
     }
 
-    /// The frame `text` carries, opened once the channel is sealed. A
-    /// refusal before the first sealed frame comes as it is: the hub refuses
-    /// some links before it can seal them. Anyone between the sides could
-    /// send one, so [`Self::sealed_last`] tells it apart.
-    fn open(&mut self, text: String) -> Result<String> {
+    /// The frame `payload` carries, opened once the channel is sealed. A
+    /// refusal before the first sealed frame comes as JSON text: the hub
+    /// refuses some links before it can seal them. Anyone between the sides
+    /// could send one, so [`Self::sealed_last`] tells it apart.
+    fn read<T: DeserializeOwned>(&mut self, payload: Payload) -> Result<T> {
         self.sealed_last = false;
-        let Some(opener) = &mut self.opener else {
-            return Ok(text);
-        };
-        match serde_json::from_str::<Sealed>(&text) {
-            Ok(sealed) => {
-                let frame = opener.open(sealed)?;
+        match (payload, &mut self.opener) {
+            (Payload::Text(text), opener) => {
+                let taken =
+                    (opener.as_ref()).is_none_or(|opener| opener.fresh() && is_refusal(&text));
+                ensure!(
+                    taken,
+                    "an unsealed frame on a sealed hub link: {}",
+                    excerpt(&text)
+                );
+                serde_json::from_str(&text)
+                    .with_context(|| format!("unreadable hub link frame: {}", excerpt(&text)))
+            }
+            (Payload::Binary(bytes), None) => decode(&bytes),
+            (Payload::Binary(bytes), Some(opener)) => {
+                let frame = decode(&opener.open(bytes)?)?;
                 self.sealed_last = true;
                 Ok(frame)
             }
-            Err(_) if opener.fresh() && is_refusal(&text) => Ok(text),
-            Err(error) => Err(anyhow!(error).context(format!(
-                "an unsealed frame on a sealed hub link: {}",
-                excerpt(&text)
-            ))),
         }
     }
 
@@ -263,42 +276,11 @@ fn is_refusal(text: &str) -> bool {
         .is_ok_and(|frame| frame.get("refused").is_some())
 }
 
-/// Where a writer puts a frame's text.
-trait Wire {
-    /// Write `text` whole, failing once the transport is gone.
-    async fn write(&mut self, text: String) -> Result<()>;
-    async fn close(&mut self);
-}
-
-/// A byte stream that takes a frame per line.
-struct Lines<W>(W);
-
-impl<W: AsyncWrite + Send + Unpin> Wire for Lines<W> {
-    async fn write(&mut self, mut text: String) -> Result<()> {
-        text.push('\n');
-        self.0.write_all(text.as_bytes()).await?;
-        Ok(self.0.flush().await?)
-    }
-
-    async fn close(&mut self) {
-        let _ = self.0.shutdown().await;
-    }
-}
-
-/// A WebSocket that takes a frame per text message.
-struct Messages<S>(S);
-
-impl<S> Wire for Messages<S>
-where
-    S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Send + Unpin,
-{
-    async fn write(&mut self, text: String) -> Result<()> {
-        Ok(self.0.send(Message::text(text)).await?)
-    }
-
-    async fn close(&mut self) {
-        let _ = self.0.close().await;
-    }
+/// Where a writer puts a frame.
+trait Wire: Send + 'static {
+    /// Write `payload` whole, failing once the transport is gone.
+    fn write(&mut self, payload: Payload) -> impl Future<Output = Result<()>> + Send;
+    fn close(&mut self) -> impl Future<Output = ()> + Send;
 }
 
 /// Write each frame `to_send` passes to `wire`, until the channel closes or
@@ -307,21 +289,14 @@ where
 async fn write_frames(mut wire: impl Wire, mut to_send: mpsc::Receiver<Out>) {
     let mut sealer = None;
     while let Some(out) = to_send.recv().await {
-        let (text, written) = match out {
+        let (frame, written) = match out {
             Out::Seal(next) => {
                 sealer = Some(*next);
                 continue;
             }
-            Out::Frame { text, written } => (text, written),
+            Out::Frame { frame, written } => (frame, written),
         };
-        let text = match &mut sealer {
-            Some(sealer) => match serde_json::to_string(&sealer.seal(text)) {
-                Ok(text) => text,
-                Err(_) => return,
-            },
-            None => text,
-        };
-        if wire.write(text).await.is_err() {
+        if wire.write(frame.payload(sealer.as_mut())).await.is_err() {
             return;
         }
         if let Some(written) = written {
@@ -329,6 +304,12 @@ async fn write_frames(mut wire: impl Wire, mut to_send: mpsc::Receiver<Out>) {
         }
     }
     wire.close().await;
+}
+
+/// The frame whose MessagePack `bytes` holds.
+fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    encoding::decode(bytes)
+        .with_context(|| format!("unreadable hub link frame of {} bytes", bytes.len()))
 }
 
 /// The start of `text`, enough to tell what it is.
@@ -339,43 +320,8 @@ fn excerpt(text: &str) -> &str {
     &text[..end]
 }
 
-/// Pass each line of `reader` to `incoming`, until it ends or fails.
-async fn read_lines(
-    mut reader: impl AsyncBufRead + Send + Unpin,
-    incoming: mpsc::Sender<Result<String>>,
-) {
-    loop {
-        let line = read_line(&mut reader).await;
-        let ended = !matches!(line, Ok(Some(_)));
-        let Some(line) = line.transpose() else {
-            return;
-        };
-        if incoming.send(line).await.is_err() || ended {
-            return;
-        }
-    }
-}
-
-/// The next line of `reader`, none at its end.
-async fn read_line(reader: &mut (impl AsyncBufRead + Send + Unpin)) -> Result<Option<String>> {
-    let mut bytes = Vec::new();
-    (reader.take(MAX_FRAME as u64 + 1))
-        .read_until(b'\n', &mut bytes)
-        .await?;
-    if bytes.is_empty() {
-        return Ok(None);
-    }
-    ensure!(
-        bytes.len() <= MAX_FRAME,
-        "a hub link frame exceeds {MAX_FRAME} bytes"
-    );
-    ensure!(
-        bytes.last() == Some(&b'\n'),
-        "the link closed partway through a frame"
-    );
-    bytes.pop();
-    Ok(Some(String::from_utf8(bytes)?))
-}
+mod stream;
+mod websocket;
 
 #[cfg(test)]
 mod tests;

@@ -115,7 +115,7 @@ fn failing_link() -> (Arc<crate::session::Calls>, tokio::task::JoinHandle<()>) {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let side = |stream: tokio::io::DuplexStream| {
         let (read, write) = tokio::io::split(stream);
-        Channel::lines(tokio::io::BufReader::new(read), write)
+        Channel::stream(tokio::io::BufReader::new(read), write)
     };
     let (ours, theirs) = (side(ours), side(theirs));
     let calls = crate::session::Calls::new(ours.sender(), "desk");

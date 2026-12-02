@@ -129,7 +129,7 @@ impl Hub {
             updates,
             intent,
         };
-        channel.send(&opening(&hello)?).await?;
+        channel.send_json(&opening(&hello)?).await?;
         let (key, transcript) = match channel.expect::<Frame>().await? {
             Frame::Refused(refusal) => {
                 let hub_version = hub_version(&refusal, &hello.nonce, &expected);

@@ -266,7 +266,7 @@ pub async fn accept_socket_link(
     hello: serde_json::Value,
 ) {
     let (reader, writer) = stream.into_split();
-    let channel = transport::Channel::lines(tokio::io::BufReader::new(reader), writer);
+    let channel = transport::Channel::stream(tokio::io::BufReader::new(reader), writer);
     (hub.accept_member(&daemon, channel, protocol, hello, accept::Over::Socket)).await;
 }
 

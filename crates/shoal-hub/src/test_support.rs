@@ -39,7 +39,7 @@ pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Link
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     let side = |stream: tokio::io::DuplexStream, peer: &str, answer: Answer| {
         let (read, write) = tokio::io::split(stream);
-        let channel = Channel::lines(BufReader::new(read), write);
+        let channel = Channel::stream(BufReader::new(read), write);
         let calls = Calls::new(channel.sender(), peer);
         let served = calls.clone();
         let task = tokio::spawn(async move {

@@ -1,6 +1,5 @@
 //! Sealing a link, as [`shoal_protocol::hub::link`] describes.
-use anyhow::{Context as _, Result, anyhow, ensure};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use anyhow::{Result, anyhow};
 use ring::{
     aead,
     agreement::{self, EphemeralPrivateKey, UnparsedPublicKey, X25519},
@@ -9,7 +8,7 @@ use ring::{
 };
 use shoal_protocol::hub::{
     ExchangeKey,
-    link::{HUB_TO_MEMBER, MEMBER_TO_HUB, Sealed, Signer, Transcript},
+    link::{HUB_TO_MEMBER, MEMBER_TO_HUB, Signer, Transcript},
 };
 
 /// This side's ephemeral key for one link's exchange.
@@ -76,9 +75,15 @@ fn derive(secret: &hkdf::Prk, info: &[u8]) -> Result<aead::LessSafeKey> {
     Ok(aead::LessSafeKey::new(aead::UnboundKey::from(okm)))
 }
 
-/// The nonce of frame `seq`: 4 zero bytes, then the number.
-fn nonce(seq: u64) -> aead::Nonce {
+/// The channel every frame of a link goes on, until a carrier gives each
+/// stream a channel of its own.
+const CHANNEL: u32 = 0;
+
+/// The nonce of frame `seq` of `channel`: the channel, then the number,
+/// each big-endian.
+fn nonce(channel: u32, seq: u64) -> aead::Nonce {
     let mut nonce = [0; aead::NONCE_LEN];
+    nonce[..4].copy_from_slice(&channel.to_be_bytes());
     nonce[4..].copy_from_slice(&seq.to_be_bytes());
     aead::Nonce::assume_unique_for_key(nonce)
 }
@@ -90,45 +95,34 @@ pub struct Sealer {
 }
 
 impl Sealer {
-    pub fn seal(&mut self, frame: String) -> Sealed {
+    /// `frame` encrypted, with its tag after it.
+    pub fn seal(&mut self, mut frame: Vec<u8>) -> Vec<u8> {
         let seq = self.next;
         self.next += 1;
-        let mut data = frame.into_bytes();
         (self
             .key
-            .seal_in_place_append_tag(nonce(seq), aead::Aad::empty(), &mut data))
+            .seal_in_place_append_tag(nonce(CHANNEL, seq), aead::Aad::empty(), &mut frame))
         .expect("ChaCha20-Poly1305 seals any frame a link takes");
-        Sealed {
-            seq,
-            data: URL_SAFE_NO_PAD.encode(data),
-        }
+        frame
     }
 }
 
-/// Opens the frames one side receives, each once and in order.
+/// Opens the frames one side receives, each once and in order: a frame
+/// opens only with the number of the one after the last that opened.
 pub struct Opener {
     key: aead::LessSafeKey,
     next: u64,
 }
 
 impl Opener {
-    pub fn open(&mut self, sealed: Sealed) -> Result<String> {
-        let Sealed { seq, data } = sealed;
-        ensure!(
-            seq == self.next,
-            "a hub link frame came as number {seq}, not {}",
-            self.next
-        );
-        let mut data = URL_SAFE_NO_PAD
-            .decode(data)
-            .context("a hub link frame is not base64url")?;
-        let frame = (self
-            .key
-            .open_in_place(nonce(seq), aead::Aad::empty(), &mut data))
-        .map_err(|_| anyhow!("a hub link frame does not open with the link's key"))?;
-        let frame = String::from_utf8(frame.to_vec())?;
+    pub fn open(&mut self, mut sealed: Vec<u8>) -> Result<Vec<u8>> {
+        let opened = (self.key)
+            .open_in_place(nonce(CHANNEL, self.next), aead::Aad::empty(), &mut sealed)
+            .map_err(|_| anyhow!("a hub link frame does not open with the link's key"))?;
+        let length = opened.len();
+        sealed.truncate(length);
         self.next += 1;
-        Ok(frame)
+        Ok(sealed)
     }
 
     pub fn fresh(&self) -> bool {
@@ -137,4 +131,4 @@ impl Opener {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

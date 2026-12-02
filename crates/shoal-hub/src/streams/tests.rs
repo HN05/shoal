@@ -1,5 +1,5 @@
 use shoal_protocol::hub::link::{Call, Frame, Reply, STREAM_WINDOW};
-use tokio::io::BufReader;
+use tokio::io::{AsyncReadExt as _, BufReader};
 
 use super::{Incoming, Outgoing};
 use crate::{
@@ -139,14 +139,12 @@ async fn bytes_past_a_stream_s_credit_fail_the_link() {
 
 /// Fill `channel`'s send queue behind a frame its writer holds half
 /// written, once the other side, `theirs`, read the frame's first byte,
-/// which shows the writer took it.
-async fn saturate(channel: &Channel, theirs: &mut tokio::io::DuplexStream) {
+/// which shows the writer took it. Returns that byte.
+async fn saturate(channel: &Channel, theirs: &mut tokio::io::DuplexStream) -> u8 {
     channel.sender().send(&"x".repeat(4096)).await.unwrap();
-    let mut first = [0; 1];
-    tokio::io::AsyncReadExt::read_exact(theirs, &mut first)
-        .await
-        .unwrap();
+    let first = theirs.read_u8().await.unwrap();
     while channel.sender().try_send(&"x".repeat(4096)).is_ok() {}
+    first
 }
 
 /// The data frame of `bytes` on the stream `stream`.
@@ -162,7 +160,7 @@ fn data(stream: u64, bytes: &[u8]) -> Frame {
 async fn a_read_cancelled_while_the_link_is_saturated_loses_nothing() {
     let (ours, mut theirs) = tokio::io::duplex(64);
     let (read, write) = tokio::io::split(ours);
-    let channel = Channel::lines(BufReader::new(read), write);
+    let channel = Channel::stream(BufReader::new(read), write);
     let streams = super::Streams::new(channel.sender());
     let mut incoming = streams.open();
     let first = vec![1; STREAM_WINDOW as usize / 2];
@@ -185,16 +183,21 @@ async fn a_read_cancelled_while_the_link_is_saturated_loses_nothing() {
 async fn a_reader_dropped_while_the_link_is_saturated_still_closes_its_stream() {
     let (ours, mut theirs) = tokio::io::duplex(64);
     let (read, write) = tokio::io::split(ours);
-    let channel = Channel::lines(BufReader::new(read), write);
+    let channel = Channel::stream(BufReader::new(read), write);
     let streams = super::Streams::new(channel.sender());
     let incoming = streams.open();
     let stream = incoming.number();
-    saturate(&channel, &mut theirs).await;
+    let first = saturate(&channel, &mut theirs).await;
     drop(incoming);
-    let mut lines = tokio::io::AsyncBufReadExt::lines(BufReader::new(theirs));
-    let close = serde_json::to_string(&Frame::Close { stream, up: false }).unwrap();
-    while let Some(line) = lines.next_line().await.unwrap() {
-        if line == close {
+    let mut length = [first, 0, 0, 0];
+    theirs.read_exact(&mut length[1..]).await.unwrap();
+    let mut rest = vec![0; u32::from_be_bytes(length) as usize];
+    theirs.read_exact(&mut rest).await.unwrap();
+    let (read, write) = tokio::io::split(theirs);
+    let mut theirs = Channel::stream(BufReader::new(read), write);
+    let close = serde_json::to_value(Frame::Close { stream, up: false }).unwrap();
+    while let Some(frame) = theirs.receive::<serde_json::Value>().await.unwrap() {
+        if frame == close {
             return;
         }
     }

@@ -77,7 +77,7 @@ impl Transport {
             .spawn()
             .with_context(|| format!("could not run {program} to reach the hub"))?;
         let (input, output) = (child.stdin.take(), child.stdout.take());
-        let channel = Channel::lines(
+        let channel = Channel::stream(
             BufReader::new(output.expect("piped")),
             input.expect("piped"),
         );

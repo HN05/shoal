@@ -1,19 +1,24 @@
 //! The wire format of the link between a member and the hub. `docs/design/hub.md`
 //! says what the link does and why it is sealed.
 //!
-//! The member opens the link with a [`Hello`]; then each side sends
-//! [`Frame`]s, one per WebSocket message or line. The hub answers a hello
-//! with a [`Frame::Challenge`] or a [`Frame::Refused`], and a checked
+//! The member opens the link with a [`Hello`] in a JSON request; then each
+//! side sends [`Frame`]s, in MessagePack as `crate::encoding` writes it, one
+//! per binary WebSocket message or length-prefixed frame. The hub answers a
+//! hello with a [`Frame::Challenge`] or a [`Frame::Refused`], and a checked
 //! [`Frame::Proof`] with a [`Frame::Welcome`]. Both sides sign the
 //! [`Transcript`] of the handshake. A joiner's proof also carries the
-//! HMAC-SHA256 of what it signs, keyed with its pairing code's text.
+//! HMAC-SHA256 of what it signs, keyed with its pairing code's text. A
+//! refusal sent before the link is sealed goes as JSON text, which a member
+//! of any release reads.
 //!
-//! From the proof on, every frame is [`Sealed`]: numbered from 0 in each
-//! direction and encrypted with ChaCha20-Poly1305. Its 12-byte nonce is 4
-//! zero bytes, then the number, big-endian. HKDF-SHA256 derives its key from
-//! the X25519 shared secret, with the member's nonce then the hub's as salt
-//! and [`MEMBER_TO_HUB`] or [`HUB_TO_MEMBER`] as info. A message too large
-//! for one frame goes as [`Frame::Piece`]s of its JSON.
+//! From the proof on, every frame is sealed: encrypted with
+//! ChaCha20-Poly1305, its tag after it, and numbered from 0 in each
+//! direction on its channel, which is 0 for every frame. Its 12-byte nonce
+//! is the channel's number in 4 bytes, then the frame's in 8, each
+//! big-endian. HKDF-SHA256 derives its key from the X25519 shared secret,
+//! with the member's nonce then the hub's as salt and [`MEMBER_TO_HUB`] or
+//! [`HUB_TO_MEMBER`] as info. A message too large for one frame goes as
+//! [`Frame::Piece`]s of its JSON.
 //!
 //! The side that opens a byte stream names it by a number of its own and
 //! reads it. The writer sends [`Frame::Data`] and ends with [`Frame::End`].
@@ -780,14 +785,6 @@ pub enum Reply {
     Failed {
         message: String,
     },
-}
-
-/// A frame after the proof: its number in its direction, and its text
-/// encrypted with its tag, in unpadded base64url.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct Sealed {
-    pub seq: u64,
-    pub data: String,
 }
 
 /// The side of a link that signs.
