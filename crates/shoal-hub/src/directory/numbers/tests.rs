@@ -118,7 +118,10 @@ fn a_space_that_ends_frees_the_number_kept_for_it() {
     };
     let laptop = MemberId::from("laptop".to_owned());
     super::super::records::apply(&tx, &laptop, removed).unwrap();
-    assert_eq!(smallest_free(&tx).unwrap(), SpaceNumber::new(5));
+    assert_eq!(
+        Holders::read(&tx).unwrap().smallest_free(),
+        SpaceNumber::new(5)
+    );
     tx.commit().unwrap();
     let laptop = report(&mut db, "laptop", Vec::new());
     assert_eq!(laptop.renumbered, []);
@@ -268,5 +271,8 @@ fn a_reservation_that_ends_frees_the_number_kept_for_it() {
     let laptop = report_reserved(&mut db, "laptop", &[]);
     assert_eq!(laptop.reserved, []);
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    assert_eq!(smallest_free(&tx).unwrap(), SpaceNumber::new(5));
+    assert_eq!(
+        Holders::read(&tx).unwrap().smallest_free(),
+        SpaceNumber::new(5)
+    );
 }
