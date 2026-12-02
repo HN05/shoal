@@ -59,6 +59,17 @@ pub struct Notice {
     pub message: String,
 }
 
+impl Notice {
+    pub fn about(name: &SpaceName, id: &SpaceId, kind: AlertKind, message: String) -> Self {
+        Self {
+            name: name.clone(),
+            id: id.clone(),
+            kind,
+            message,
+        }
+    }
+}
+
 impl FollowUps {
     pub fn wake(wake: Wake) -> Self {
         Self {
@@ -110,6 +121,15 @@ impl Spaces {
         }
         self.signals.wake(wakes);
         failed
+    }
+
+    /// Sends `notice`, which follows an effect rather than a change of the
+    /// spaces' records, such as a hook's failure.
+    pub(crate) async fn notify(&self, daemon: &dyn Daemon, notice: Notice) {
+        let notified = self.follow_up(daemon, FollowUps::call(FollowUp::Notify(notice)));
+        if let Err(error) = notified.await {
+            crate::log!("notice not sent: {error:#}");
+        }
     }
 
     /// Returns what the changes the call made cause.

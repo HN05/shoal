@@ -4,6 +4,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
+use crate::follow_ups::Notice;
 use anyhow::Result;
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
@@ -114,17 +115,8 @@ impl Spaces {
             return;
         }
         let message = format!("starting {} warned: {}", space.name, warnings.join("; "));
-        let kind = AlertKind::StartWarned;
-        daemon
-            .coordination()
-            .notify_space(
-                daemon.coordination_daemon(),
-                &space.name,
-                &space.id,
-                kind,
-                message,
-            )
-            .await;
+        let notice = Notice::about(&space.name, &space.id, AlertKind::StartWarned, message);
+        self.notify(daemon, notice).await;
     }
 
     /// Nothing ran in it yet.

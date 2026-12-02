@@ -2,6 +2,7 @@
 use crate::Spaces;
 use crate::config::hooks::HookCommand;
 use crate::daemon::Daemon;
+use crate::follow_ups::Notice;
 use crate::forge::items::reference::ItemRef;
 use crate::model::Space;
 use shoal_daemon_base::workspace_heads::current_head;
@@ -154,15 +155,8 @@ impl Spaces {
         };
         if let Err(error) = result {
             let message = format!("marked ready for review; {error:#}");
-            let kind = AlertKind::HookFailed;
-            (daemon.coordination().notify_space(
-                daemon.coordination_daemon(),
-                &space.name,
-                &space.id,
-                kind,
-                message,
-            ))
-            .await;
+            let notice = Notice::about(&space.name, &space.id, AlertKind::HookFailed, message);
+            self.notify(daemon, notice).await;
         }
     }
 

@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Dropped;
 use crate::daemon::Records;
-use crate::follow_ups::{FollowUp, FollowUps};
+use crate::follow_ups::{FollowUp, FollowUps, Notice};
 use crate::forge::items::reference::ItemRef;
 use crate::paths::StateFiles;
 use anyhow::{Context as _, Result, ensure};
@@ -308,14 +308,7 @@ impl Spaces {
         }
         for warning in warnings {
             let kind = AlertKind::UnassignFailed;
-            (daemon.coordination().notify_space(
-                daemon.coordination_daemon(),
-                &space.name,
-                &space.id,
-                kind,
-                warning,
-            ))
-            .await;
+            (self.notify(daemon, Notice::about(&space.name, &space.id, kind, warning))).await;
         }
     }
 

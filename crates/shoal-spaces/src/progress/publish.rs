@@ -3,6 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Records;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::forge::items::reference::ItemRef;
 use crate::model::Space;
 use shoal_daemon_base::slow_record::{self, Unit};
@@ -110,9 +111,14 @@ impl<K: Clone + Eq + std::hash::Hash> Schedule<K> {
 /// Publishes what changed while the daemon was down first.
 pub async fn run(daemon: Arc<dyn Daemon>) {
     match daemon.spaces().unpublished_progress().await {
-        Ok(spaces) => spaces
-            .iter()
-            .for_each(|id| daemon.spaces().publications.request(id)),
+        Ok(spaces) => {
+            let publish = |id| FollowUp::PublishProgress(id);
+            let requests =
+                (spaces.into_iter().map(publish)).fold(FollowUps::default(), FollowUps::then);
+            if let Err(error) = daemon.spaces().follow_up(&*daemon, requests).await {
+                log!("progress sections: {error:#}");
+            }
+        }
         Err(error) => log!("progress sections: {error:#}"),
     }
     let mut schedule = Schedule::default();

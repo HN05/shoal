@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     config::Effective,
-    follow_ups::{FollowUp, FollowUps},
+    follow_ups::{FollowUp, FollowUps, Notice},
     hooks::{Hook, HookKind},
     model::{Completion, HandedBack, Space},
     time::UnixTime,
@@ -223,16 +223,9 @@ impl Spaces {
     ) {
         let hook = Hook::PostDone(completion);
         if let Err(error) = (self.run_space_hook(daemon, hook, space, settings, command)).await {
-            let kind = AlertKind::HookFailed;
             let message = format!("finished; {error:#}");
-            (daemon.coordination().notify_space(
-                daemon.coordination_daemon(),
-                &space.name,
-                &space.id,
-                kind,
-                message,
-            ))
-            .await;
+            let notice = Notice::about(&space.name, &space.id, AlertKind::HookFailed, message);
+            self.notify(daemon, notice).await;
         }
     }
 }

@@ -259,7 +259,8 @@ threads, holds that subsystem's `FollowUps` among its own calls. A follow-up
 that writes the store of another subsystem, such as an alert, is declared and
 run after the commit like the others. A follow-up whose own write has
 follow-ups, such as a dependency write that records progress, returns them to
-that method, which runs them next.
+that method, which runs them next. A wake or call that follows no write, such
+as a hook's failure notice, goes through the same method.
 
 A write decides from what it reads in its own transaction. A decision read in
 one store call and written in a later one, after an `await`, acts on state

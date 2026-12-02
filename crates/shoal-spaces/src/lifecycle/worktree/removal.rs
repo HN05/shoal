@@ -5,6 +5,7 @@ use super::super::{Removal, STOPPED_REMOVAL, Stage};
 use super::candidacy::Baseline;
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::follow_ups::Notice;
 use crate::jobs::JobStop;
 use crate::model::EventCause;
 use crate::space_processes::WorktreeTies;
@@ -524,16 +525,9 @@ impl Spaces {
         .await
         .err()?;
         let message = format!("workspace removed; {error:#}");
-        daemon
-            .coordination()
-            .notify_space(
-                daemon.coordination_daemon(),
-                &workspace.name,
-                &workspace.id,
-                crate::notifications::AlertKind::HookFailed,
-                &message,
-            )
-            .await;
+        let kind = crate::notifications::AlertKind::HookFailed;
+        let notice = Notice::about(&workspace.name, &workspace.id, kind, message.clone());
+        self.notify(daemon, notice).await;
         Some(message)
     }
 
