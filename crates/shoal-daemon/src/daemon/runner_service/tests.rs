@@ -1377,6 +1377,7 @@ async fn connect_runner(
             recover: false,
             reattach,
             job: true,
+            publish: false,
             queue_entry: None,
             demo: None,
             origin: None,

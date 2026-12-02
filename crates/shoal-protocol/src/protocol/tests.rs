@@ -393,6 +393,7 @@ fn tracked_execution_requests_require_a_known_kind() {
             recover: false,
             source: None,
             job: false,
+            publish: false,
             reattach: true,
             queue_entry: None,
             demo: None,

@@ -67,6 +67,8 @@ pub struct ExecutionPlan {
     /// elsewhere, such as a CI job's run on its forge.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports_signals: bool,
+    /// The tier the command runs in.
+    pub tier: crate::executions::Tier,
 }
 
 /// The space an execution runs in, a workspace or a chat, as its wrapper

@@ -11,6 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use shoal_protocol::executions::Tier;
 use tokio::{process::Command, sync::watch};
 
 use crate::{
@@ -175,9 +176,9 @@ pub async fn run(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<En
 }
 
 /// [`run`] for the command's own process group, in a scope of its own in
-/// the work slice where one can start, as an agent's.
+/// the agents' slice where one can start, as an agent's.
 async fn run_group(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<Ended> {
-    let launcher = shoal_core::service::work::launch::launcher().await;
+    let launcher = shoal_core::service::work::launch::launcher(Tier::Agent).await;
     let mut child = command(run, launcher)?.spawn().context("start the agent")?;
     let group = child.id().context("agent process ID unavailable")? as i32;
     // Dropping the run, as a daemon stop does, kills its whole group.

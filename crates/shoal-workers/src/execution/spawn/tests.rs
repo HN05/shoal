@@ -291,6 +291,7 @@ fn a_chats_agent_runs_with_its_chats_identity_and_scope() {
         merge: None,
         unmerge: None,
         reports_signals: false,
+        tier: shoal_protocol::executions::Tier::Work,
     };
     let mut command = Command::new("agent");
     configure_environment(&mut command, &paths, &plan);
@@ -330,6 +331,7 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
         merge: None,
         unmerge: None,
         reports_signals: false,
+        tier: shoal_protocol::executions::Tier::Work,
     };
     // A launcher that marks what it starts, then runs it in its place.
     let launcher = ["env".into(), "LAUNCHED_THROUGH=launcher".into()];

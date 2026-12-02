@@ -32,6 +32,7 @@ use crate::{
 };
 use shoal_core::execution::{DetachedLaunch, Terminal, exit_code, report_launch};
 use shoal_protocol::agent_ends::SignalTarget;
+use shoal_protocol::executions::Tier;
 use shoal_protocol::protocol::ScopeMemory;
 
 #[derive(Debug)]
@@ -156,7 +157,7 @@ pub(super) async fn supervise(
     saving: Saving<'_, impl Fn(&Halt)>,
 ) -> Result<(Outcome, Option<ScopeMemory>)> {
     let signals = ExecutionSignals::new(mode)?;
-    let launcher = launcher(mode).await;
+    let launcher = launcher(plan.tier).await;
     // Before the launch, so a kill before its scope is found still shows.
     let baseline = (!launcher.is_empty()).then(scope_memory::Baseline::read);
     let (mut child, group, _terminal, _scope) =
@@ -203,14 +204,13 @@ impl MemoryWatch {
     }
 }
 
-/// The command the child of `mode` starts through: Shoal's work runs in
-/// the work slice, where a scope can start, but a command inside an
-/// admitted one stays in that command's scope, whose reads count it.
-async fn launcher(mode: &Mode) -> &'static [OsString] {
-    let nested = std::env::var_os(crate::env::ADMITTED_RUN).is_some();
-    match mode.is_work() && !nested {
-        true => shoal_core::service::work::launch::launcher().await,
-        false => &[],
+/// The command a child of `tier` starts through: its tier's slice, where a
+/// scope can start, but a command inside an admitted one stays in that
+/// command's scope, whose reads count it.
+async fn launcher(tier: Tier) -> &'static [OsString] {
+    match std::env::var_os(crate::env::ADMITTED_RUN) {
+        Some(_) => &[],
+        None => shoal_core::service::work::launch::launcher(tier).await,
     }
 }
 

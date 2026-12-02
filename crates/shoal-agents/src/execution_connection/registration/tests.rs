@@ -18,6 +18,7 @@ fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> Execut
         recover: true,
         reattach: true,
         job: false,
+        publish: false,
         queue_entry: None,
         demo: None,
         origin: None,

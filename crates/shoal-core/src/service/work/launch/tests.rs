@@ -86,7 +86,7 @@ fn a_spaces_work_runs_in_a_scope_named_for_it() {
     let first = unit(&space).unwrap();
     let groups = |unit: &str| {
         format!(
-            "0::/user.slice/user-1000.slice/user@1000.service/shoal.slice/shoal-work.slice/{unit}\n"
+            "0::/user.slice/user-1000.slice/user@1000.service/shoal.slice/shoal-work.slice/shoal-work-task.slice/{unit}\n"
         )
     };
     assert_eq!(scope_space(&groups(&first)), Some(space.as_str()));

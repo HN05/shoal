@@ -1,8 +1,9 @@
-//! Starting Shoal's work in a scope of its own in the work slice: an
-//! execution wrapper starts the command of an agent, a CI job, a demo or a
-//! setup there, wherever the wrapper runs, such as in a terminal host's
-//! place, so the command keeps that terminal while the slice holds its
-//! memory. The daemon, places, workers and wrappers stay out of it.
+//! Starting Shoal's work in a scope of its own in its tier's slice of the
+//! work slice: an execution wrapper starts the command of an agent, a CI
+//! job, a demo or a setup there, wherever the wrapper runs, such as in a
+//! terminal host's place, so the command keeps that terminal while the
+//! slice holds its memory. The daemon, places, workers and wrappers stay
+//! out of it.
 //! A scope for a space's work is named for the space, so what its command
 //! leaves running there stays the space's once the command has ended.
 //! Where no scope can start, as without a user bus or before systemd 254,
@@ -11,23 +12,35 @@
 use std::ffi::OsString;
 
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::executions::Tier;
 use tokio::sync::OnceCell;
 
-use crate::process::work_slice::{SCOPE_PREFIX, SLICE};
+use crate::process::work_slice::{SCOPE_PREFIX, tier_slice};
 
-/// The launcher [`launcher`] found, unset until it first runs.
-static LAUNCHER: OnceCell<Vec<OsString>> = OnceCell::const_new();
+/// The launcher [`launcher`] found for the agents' tier, unset until it
+/// first runs for it.
+static AGENT_LAUNCHER: OnceCell<Vec<OsString>> = OnceCell::const_new();
 
-/// The command a work command starts through to run in a scope of its own
-/// in [`SLICE`]; empty, which starts it directly, where no scope can start.
-/// The first call in a process finds it, and later ones return the same.
-pub async fn launcher() -> &'static [OsString] {
-    LAUNCHER
+/// The launcher [`launcher`] found for the work's tier, unset until it
+/// first runs for it.
+static WORK_LAUNCHER: OnceCell<Vec<OsString>> = OnceCell::const_new();
+
+/// The command a command of `tier` starts through to run in a scope of its
+/// own in its tier's slice; empty, which starts it directly, for the
+/// daemon's tier and where no scope can start. The first call for a tier in
+/// a process finds it, and later ones return the same.
+pub async fn launcher(tier: Tier) -> &'static [OsString] {
+    let found = match tier {
+        Tier::Daemon => return &[],
+        Tier::Agent => &AGENT_LAUNCHER,
+        Tier::Work => &WORK_LAUNCHER,
+    };
+    found
         .get_or_init(|| async {
             if !crate::build::changes_user_files() {
                 return Vec::new();
             }
-            (crate::service::scope::launcher(Some(SLICE)).await).unwrap_or_default()
+            (crate::service::scope::launcher(tier_slice(tier)).await).unwrap_or_default()
         })
         .await
 }

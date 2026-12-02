@@ -5,6 +5,7 @@ pub mod homes;
 pub mod lifecycle;
 pub mod reregistration;
 pub mod stopping;
+pub(crate) mod tier;
 
 use crate::Agents;
 use crate::config::repo::Cache;
@@ -92,6 +93,8 @@ pub struct ExecutionRequest {
     /// Whether it runs a CI job the daemon's runner claimed, as the
     /// runner's wrapper says.
     pub job: bool,
+    /// Whether it pushes for the workspace, as Shoal's own Git operation.
+    pub publish: bool,
 }
 
 #[derive(Default)]
@@ -366,7 +369,14 @@ impl Agents {
             merge,
             agent,
             job,
+            publish,
         } = request;
+        let tier = tier::Runs {
+            kind,
+            agent,
+            publish,
+        }
+        .tier();
         // An agent's execution is its own, wherever the process that started
         // it runs.
         let agent_execution = match agent {
@@ -424,6 +434,7 @@ impl Agents {
                 unmerge,
                 // Only the runner the daemon launched, not a step's command.
                 reports_signals: job && daemon.jobs().runs_job(&space_id).await,
+                tier,
             },
             space: registered.space,
             stop: registered.stop,

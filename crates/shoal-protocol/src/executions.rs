@@ -32,6 +32,20 @@ states!(
     }
 );
 
+/// Which share of the machine's CPU and disk time a process Shoal starts
+/// gets, from the most to the least, as `docs/design/protection.md` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Tier {
+    /// The daemon and what it starts to serve it, such as Shoal's own Git
+    /// operations, which run as they were started.
+    Daemon,
+    /// The agents.
+    Agent,
+    /// The agents' work, such as builds, tests and CI jobs.
+    Work,
+}
+
 /// An agent a tracked wrapper runs, as its restores keep it.
 #[derive(Debug, Clone)]
 pub struct TrackedAgent {

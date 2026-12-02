@@ -7,7 +7,7 @@ use shoal_daemon_base::slow_record::{self, Unit};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::{SessionEnd, StopCause};
-use shoal_protocol::executions::TrackedAgent;
+use shoal_protocol::executions::{Tier, TrackedAgent};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::slow_units::UnitKind;
 use std::sync::Arc;
@@ -55,6 +55,8 @@ pub struct ExecutionContext {
     pub reattach: bool,
     /// It runs a CI job the daemon's runner claimed.
     pub job: bool,
+    /// It pushes for the workspace, as Shoal's own Git operation.
+    pub publish: bool,
     /// The starting queue entry whose slot this agent takes over.
     pub queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
     /// The demo the command runs.
@@ -71,6 +73,9 @@ pub struct ExecutionContext {
 pub struct Connected {
     id: ExecutionId,
     kind: ExecutionKind,
+    /// The tier its command runs in, which a plan it registers again for
+    /// keeps.
+    tier: Tier,
     space: Space,
     agent: Option<TrackedAgent>,
     recover: bool,
@@ -214,9 +219,17 @@ pub async fn reattach(
             return protocol::write(&mut stream, &Response::new(request_id, body)).await;
         }
     };
+    // Only an agent's wrapper registers again, and no push runs one.
+    let tier = crate::executions::tier::Runs {
+        kind: ExecutionKind::Command,
+        agent: request.agent.is_some(),
+        publish: false,
+    }
+    .tier();
     let execution = Connected {
         id: request.execution,
         kind: ExecutionKind::Command,
+        tier,
         space,
         agent: request.agent.map(|name| TrackedAgent {
             name,
@@ -411,6 +424,7 @@ async fn relay(
     let Connected {
         id: execution_id,
         kind,
+        tier,
         space,
         agent,
         recover,
@@ -562,7 +576,8 @@ async fn relay(
                     origin: *origin,
                     agent: agent.is_some(),
                 });
-                let control = register_again(agents, daemon, execution_id, &space.id, place).await;
+                let control =
+                    register_again(agents, daemon, execution_id, &space.id, *tier, place).await;
                 if let Some(cause) = refusal_cause(&control) {
                     sent_stop = true;
                     *stop_cause = Some(cause);
@@ -662,16 +677,17 @@ async fn relay(
 }
 
 /// The plan of execution `id` of the space `space_id`, whose wrapper
-/// registers again from `place`, or the stop that refuses it.
+/// registers again from `place` in `tier`, or the stop that refuses it.
 async fn register_again(
     agents: &Agents,
     daemon: &dyn Daemon,
     id: &ExecutionId,
     space_id: &SpaceId,
+    tier: Tier,
     place: Option<ExecutionPlace>,
 ) -> Control {
     match agents
-        .reregister_execution(daemon, id, space_id, place)
+        .reregister_execution(daemon, id, space_id, tier, place)
         .await
     {
         Ok(plan) => Control::Registered {

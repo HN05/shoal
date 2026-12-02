@@ -42,6 +42,7 @@ pub async fn register(
         recover,
         reattach,
         job,
+        publish,
         queue_entry,
         demo,
         origin,
@@ -100,6 +101,7 @@ pub async fn register(
         merge,
         agent: tracks_agent,
         job,
+        publish,
     };
     let begun = agents
         .begin_execution_placed(daemon, &space, Some(wrapper), kind, &caller, request)
@@ -154,6 +156,7 @@ pub async fn register(
     let execution = Connected {
         id: plan.id.clone(),
         kind,
+        tier: plan.tier,
         space,
         agent,
         recover,

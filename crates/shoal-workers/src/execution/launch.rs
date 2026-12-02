@@ -631,6 +631,7 @@ async fn open_execution(
         origin: place.map(Box::new),
         source: mode.source(),
         job: mode.runs_job(),
+        publish: mode.publishes(),
         merge: match mode {
             Mode::Merge { options, .. } => Some(Box::new(options.clone())),
             _ => None,

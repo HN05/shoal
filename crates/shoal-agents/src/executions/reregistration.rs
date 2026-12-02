@@ -16,13 +16,14 @@ use crate::places::ExecutionPlace;
 
 impl Agents {
     /// The plan of execution `id` of the space `space_id` for its wrapper,
-    /// which registers again where it runs now, at `place`. What the plan
-    /// takes from the space is read again, as for a new execution.
+    /// which registers again where it runs now, at `place`, in `tier`. What
+    /// the plan takes from the space is read again, as for a new execution.
     pub async fn reregister_execution(
         &self,
         daemon: &dyn Daemon,
         id: &ExecutionId,
         space_id: &SpaceId,
+        tier: shoal_protocol::executions::Tier,
         place: Option<ExecutionPlace>,
     ) -> Result<ExecutionPlan> {
         let home = self.execution_home(daemon, space_id).await?;
@@ -51,6 +52,7 @@ impl Agents {
             merge: None,
             unmerge: None,
             reports_signals: false,
+            tier,
         })
     }
 }

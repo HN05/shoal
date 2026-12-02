@@ -59,13 +59,10 @@ impl Mode {
         }
     }
 
-    /// Whether its command is Shoal's work, which runs in the work slice:
-    /// everything but Shoal's own Git operations.
-    pub(super) fn is_work(&self) -> bool {
-        !matches!(
-            self,
-            Self::Merge { .. } | Self::Unmerge { .. } | Self::Publish
-        )
+    /// Whether its command pushes for the workspace, as Shoal's own Git
+    /// operation.
+    pub(super) fn publishes(&self) -> bool {
+        matches!(self, Self::Publish)
     }
 
     pub(super) fn is_setup(&self) -> bool {

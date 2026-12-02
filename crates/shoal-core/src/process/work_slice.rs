@@ -1,15 +1,29 @@
-//! Where Shoal's work slice on Linux, [`SLICE`], and the scopes of its work
-//! sit in the control-group hierarchy, which processes run in them and
-//! what a space's scopes hold.
-//! Starting work there and capping the slice's memory belong to `service`.
+//! Where Shoal's work slice on Linux, [`SLICE`], its tiers' slices and the
+//! scopes of its work sit in the control-group hierarchy, which processes
+//! run in them and what a space's scopes hold.
+//! Starting work there and the slices' properties belong to `service`.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::executions::Tier;
 
-/// The slice of the user's service manager Shoal's work runs in, which
-/// systemd nests in `shoal.slice`.
+/// The slice of the user's service manager the agents and their work run
+/// in, which systemd nests in `shoal.slice`.
 pub(crate) const SLICE: &str = "shoal-work.slice";
+
+/// The slices of [`SLICE`] each tier but the daemon's runs in, which
+/// systemd nests in it by their names.
+pub(crate) const TIER_SLICES: [(Tier, &str); 2] = [
+    (Tier::Agent, "shoal-work-agent.slice"),
+    (Tier::Work, "shoal-work-task.slice"),
+];
+
+/// The slice the commands of `tier` run in; `None` for the daemon's tier,
+/// whose commands run where they were started.
+pub(crate) fn tier_slice(tier: Tier) -> Option<&'static str> {
+    (TIER_SLICES.iter()).find_map(|(of, slice)| (*of == tier).then_some(*slice))
+}
 
 /// What the name of a scope for a space's work starts with, before the
 /// space's ID.
@@ -21,7 +35,8 @@ pub(crate) const SCOPE_PREFIX: &str = "shoal-";
 pub(crate) fn scope_space(groups: &str) -> Option<&str> {
     let slice = format!("/shoal.slice/{SLICE}/");
     let path = (groups.lines()).find_map(|line| line.strip_prefix("0::"))?;
-    let unit = path.split_once(&slice)?.1.split('/').next()?;
+    let mut units = path.split_once(&slice)?.1.split('/');
+    let unit = units.find(|unit| !unit.ends_with(".slice"))?;
     unit_space(unit)
 }
 
@@ -41,17 +56,34 @@ pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
     working_set_in(&slice, space)
 }
 
-/// The working set of the scopes named for `space` in the slice's control
-/// group `slice`; a scope gone while it is read holds nothing.
+/// The working set of the scopes named for `space` in the tiers' slices of
+/// the slice's control group `slice`; a scope gone while it is read holds
+/// nothing.
 fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {
-    let entries = match std::fs::read_dir(slice) {
+    let tiers = TIER_SLICES.map(|(_, tier)| slice.join(tier));
+    // A wrapper of Shoal 0.24 or earlier starts its scopes in the slice
+    // itself; #4472 stops reading them there.
+    let groups = std::iter::once(slice.to_owned()).chain(tiers);
+    let mut total = None;
+    for group in groups {
+        if let Some(held) = scopes_working_set(&group, space)? {
+            total = Some(total.unwrap_or(0u64).saturating_add(held));
+        }
+    }
+    Ok(total)
+}
+
+/// The working set of the scopes named for `space` directly in the control
+/// group `group`; `None` without the group or such a scope in it.
+fn scopes_working_set(group: &Path, space: &SpaceId) -> Result<Option<u64>> {
+    let entries = match std::fs::read_dir(group) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error).with_context(|| format!("read {}", slice.display())),
+        Err(error) => return Err(error).with_context(|| format!("read {}", group.display())),
     };
     let mut total = None;
     for entry in entries {
-        let entry = entry.with_context(|| format!("read {}", slice.display()))?;
+        let entry = entry.with_context(|| format!("read {}", group.display()))?;
         let name = entry.file_name();
         if name.to_str().and_then(unit_space) != Some(space.as_str()) {
             continue;

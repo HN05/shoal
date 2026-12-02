@@ -25,6 +25,7 @@ fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMeth
         source,
         reattach: true,
         job: false,
+        publish: false,
         queue_entry: None,
         demo: None,
         origin: None,

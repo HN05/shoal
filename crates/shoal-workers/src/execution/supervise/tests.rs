@@ -571,6 +571,7 @@ async fn signal_report_child() {
     std::fs::create_dir_all(&paths.state).unwrap();
     let plan = ExecutionPlan {
         reports_signals: true,
+        tier: shoal_protocol::executions::Tier::Work,
         ..plan(&root)
     };
     let mode = Mode::Command { record: false };
@@ -742,6 +743,7 @@ fn plan(root: &Path) -> ExecutionPlan {
         merge: None,
         unmerge: None,
         reports_signals: false,
+        tier: shoal_protocol::executions::Tier::Work,
     }
 }
 
@@ -770,7 +772,7 @@ async fn a_command_inside_an_admitted_one_stays_in_its_scope() {
     // SAFETY: nextest runs each test in a process of its own, and a tokio
     // test runs on this thread alone.
     unsafe { std::env::set_var(crate::env::ADMITTED_RUN, "1") };
-    assert!(launcher(&Mode::Command { record: true }).await.is_empty());
+    assert!(launcher(Tier::Work).await.is_empty());
 }
 
 /// A wrapper's link to a stand-in daemon, without reattachment.
