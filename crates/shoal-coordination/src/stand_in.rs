@@ -417,15 +417,10 @@ impl Daemon for Supplied {
 }
 
 impl Coordinators for Supplied {
-    fn tell<'a>(
-        &'a self,
-        alert: NewAlert,
-        for_user: bool,
-        source: Source,
-    ) -> BoxFuture<'a, Option<Sent>> {
+    fn tell<'a>(&'a self, alert: NewAlert, for_user: bool, source: Source) -> BoxFuture<'a, Sent> {
         let coordination = self.coordination.get().cloned();
         Box::pin(async move {
-            let coordination = coordination?;
+            let coordination = coordination.expect("the fixture supplies its coordination");
             coordination
                 .tell_coordinator(self, alert, for_user, source)
                 .await

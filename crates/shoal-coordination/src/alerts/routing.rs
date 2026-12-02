@@ -31,9 +31,8 @@ pub enum Route<'a> {
 
 /// Whom an alert reaches.
 pub enum Recipients {
-    /// The user.
-    User,
-    /// The coordinator's space on this machine.
+    /// The coordinator on this machine: a space's agent, or space 0, which
+    /// stands for the user.
     Coordinator(SpaceId),
     /// The first space above on another machine, which passes it on to the
     /// coordinator there.
@@ -55,52 +54,84 @@ pub enum Reader {
 
 impl Coordination {
     /// Queue `alert` about the space it names for its coordinator: the
-    /// nearest space above it with an agent, which receives what arrived
-    /// once a queued restore starts it, or, once the tree goes on above
-    /// this machine, the nearest on the machines above, which the event
-    /// passes up to. `for_user` says the user would receive the event
-    /// without a coordinator, which the user then does if the coordinator's
-    /// space goes before its agent reads it. Returns where it went, or none
-    /// when the alert goes to the user, as [`Self::route`] decides, or its
-    /// coordinator's alerts are full; the user then receives the event
-    /// instead.
+    /// nearest party above it with an agent, which receives what arrived
+    /// once a queued restore starts it, or space 0, which ends every walk
+    /// up; or, once the tree goes on above this machine, the nearest on the
+    /// machines above, which the event passes up to. An alert that names no
+    /// space goes to space 0. `for_user` says space 0 takes it, which it then
+    /// also does if the coordinator's space goes before its agent reads it.
+    /// Space 0 takes what its coordinator could not, as when that
+    /// coordinator's alerts are full. Returns where it went.
     pub async fn tell_coordinator(
         &self,
         daemon: &dyn Daemon,
         alert: NewAlert,
         for_user: bool,
         source: Source,
-    ) -> Option<Sent> {
-        let (Some(name), Some(id)) = (alert.about.name.clone(), alert.about.id.clone()) else {
-            return None;
+    ) -> Sent {
+        let told = match alert.about.id.clone() {
+            Some(id) => (self.tell_above(daemon, &id, alert.clone(), for_user, source)).await,
+            None => (self.alert_party(daemon, &SpaceId::root(), alert.clone(), for_user)).await,
         };
-        let told = match self.route_up(daemon, &id, source).await {
-            Ok(Recipients::Coordinator(coordinator)) => {
-                let queued = daemon
-                    .messages()
-                    .queue_alert(&coordinator, alert, for_user)
-                    .await;
-                queued.map(|id| Sent {
-                    alerts: vec![id],
-                    ..Sent::default()
-                })
+        match told {
+            Ok(sent) => sent,
+            Err(error) => {
+                crate::log!("alert not sent up, so space 0 takes it: {error:#}");
+                let root = SpaceId::root();
+                match self.alert_party(daemon, &root, alert, for_user).await {
+                    Ok(sent) => sent,
+                    Err(error) => {
+                        crate::log!("notification not recorded: {error:#}");
+                        Sent::default()
+                    }
+                }
             }
-            Ok(Recipients::Above(above)) => {
-                (self.pass_up_alert(daemon, above, alert, for_user).await).map(|()| Sent {
+        }
+    }
+
+    /// Queue `alert` for the coordinator of the space `id`, as
+    /// [`Self::tell_coordinator`] does.
+    async fn tell_above(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+        source: Source,
+    ) -> Result<Sent> {
+        match self.route_up(daemon, id, source).await? {
+            Recipients::Coordinator(party) => {
+                self.alert_party(daemon, &party, alert, for_user).await
+            }
+            Recipients::Above(above) => {
+                (self.pass_up_alert(daemon, above, alert, for_user).await)?;
+                Ok(Sent {
                     passed_up: true,
                     ..Sent::default()
                 })
             }
-            Ok(Recipients::User | Recipients::Spaces(_)) => return None,
-            Err(error) => Err(error),
-        };
-        match told {
-            Ok(sent) => Some(sent),
-            Err(error) => {
-                crate::log!("message for the coordinator of {name}: {error:#}");
-                None
-            }
+            Recipients::Spaces(_) => bail!("an alert sent up reaches one party"),
         }
+    }
+
+    /// Queue `alert` for the party `party` here, as
+    /// [`crate::daemon::Messages::alert_party`] does; where it went.
+    async fn alert_party(
+        &self,
+        daemon: &dyn Daemon,
+        party: &SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> Result<Sent> {
+        let id = daemon
+            .messages()
+            .alert_party(party, alert, for_user)
+            .await?;
+        Ok(Sent {
+            user: party.is_root() && id.is_some(),
+            alerts: id.into_iter().collect(),
+            ..Sent::default()
+        })
     }
 
     /// Pass `alert`, about the space it names, up to the space `above`,
@@ -150,10 +181,11 @@ impl Coordination {
     }
 
     /// Whom an alert sent up from the space `from`, about an event from
-    /// `source`, reaches: the agent of the nearest space above with an
-    /// agent, here or on another machine, or else the user, as when the
-    /// event comes from an agent and the space has none of its own, since
-    /// the coordinator itself or the user acted there.
+    /// `source`, reaches: the nearest party above it with an agent, here or
+    /// on another machine, or else space 0, which stands for the user. An
+    /// agent's event in a space without an agent of its own comes from the
+    /// party that acts there, its coordinator, and goes on to the party
+    /// above that one.
     pub async fn route_up(
         &self,
         daemon: &dyn Daemon,
@@ -161,13 +193,21 @@ impl Coordination {
         source: Source,
     ) -> Result<Recipients> {
         let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
-        let receiver = (self.store)
-            .read(move |db| coordinator(db, &id, source, &agents))
+        let found = (self.store)
+            .read(move |db| receiver(db, &id, source, &agents))
             .await?;
-        Ok(match receiver {
-            Some(Receiver::Here(coordinator)) => Recipients::Coordinator(coordinator),
-            Some(Receiver::Elsewhere(above)) => Recipients::Above(above),
-            None => Recipients::User,
+        Ok(match found {
+            Found::Receiver(Receiver::Here(party)) => Recipients::Coordinator(party),
+            Found::Receiver(Receiver::Elsewhere(above)) => Recipients::Above(above),
+            Found::PastElsewhere => {
+                // The first space above with an agent on the machines above
+                // acts in it.
+                let above = daemon.hub().deciders_elsewhere(from, false).await;
+                match above.into_iter().nth(1) {
+                    Some(above) => Recipients::Above(above),
+                    None => Recipients::Coordinator(SpaceId::root()),
+                }
+            }
         })
     }
 
@@ -233,20 +273,31 @@ impl Coordination {
     }
 }
 
-/// The coordinator of the space `id` for an event from `source`: the
-/// nearest space above it with an agent, or the first one above on
-/// another machine.
-fn coordinator(
+/// Where an event sent up from a space goes, as the store finds it.
+enum Found {
+    /// To this receiver.
+    Receiver(Receiver),
+    /// Past the party that acts in the space, which runs on another machine.
+    PastElsewhere,
+}
+
+/// The coordinator of the space `id` for an event from `source`, as
+/// [`Coordination::route_up`] finds it.
+fn receiver(
     db: &Connection,
     id: &SpaceId,
     source: Source,
     agents: &tree::TrackedAgents,
-) -> Result<Option<Receiver>> {
-    if source == Source::Agent && !crate::coordinators::has_running_agent(db, id, agents)? {
-        return Ok(None);
+) -> Result<Found> {
+    let receiver = tree::receiver_above(db, id, agents)?;
+    if source == Source::Daemon || crate::coordinators::has_running_agent(db, id, agents)? {
+        return Ok(Found::Receiver(receiver));
     }
-    if let Some(coordinator) = tree::coordinator_of(db, id, agents)? {
-        return Ok(Some(Receiver::Here(coordinator)));
-    }
-    Ok(tree::first_absent_above(db, id)?.map(Receiver::Elsewhere))
+    Ok(match receiver {
+        Receiver::Here(acting) => Found::Receiver(tree::receiver_above(db, &acting, agents)?),
+        Receiver::Elsewhere(_) => Found::PastElsewhere,
+    })
 }
+
+#[cfg(test)]
+mod tests;

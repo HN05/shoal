@@ -191,8 +191,8 @@ Until its worktree exists, commands that read the workspace refuse it.
 
 A preparation can fail while it creates the worktree, or in setup or the
 post-setup hook. The workspace is then `failed`, and its agent keeps waiting.
-Shoal records a `preparation_failed` alert. The alert reaches the agent of the
-nearest space above with one as a message, or else the user. It names two
+Shoal records a `preparation_failed` alert. The alert reaches the workspace's
+[coordinator](create.md#coordinators). It names two
 commands:
 
 - `shoal setup <space>` retries the preparation. It creates the worktree first

@@ -27,8 +27,8 @@ use shoal_protocol::{
 
 /// Operations on the client type [`AlertKind`] that only the `shoal` command uses.
 trait AlertKindExt {
-    /// Whether the agent of an ancestor coordinating the workspace's work
-    /// receives this event instead of the user, and from whom.
+    /// Whether this event goes up the tree to the space's coordinator,
+    /// rather than to the user alone, and from whom.
     fn coordination(self) -> Option<Source>;
 
     /// Polled operations repeat identical events every retry or sweep, and
@@ -141,20 +141,14 @@ pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> Result<b
     Ok(deleted > 0)
 }
 
-/// What tells a space's coordinator, the agent of the nearest space above
-/// it with one, about an event that would otherwise reach the user.
+/// What tells a space's coordinator, the nearest party above it with an
+/// agent, which space 0, the user, ends, about an event.
 #[interface]
 pub trait Coordinators: Send + Sync {
     /// Queue `alert` for the coordinator of the space it names; `for_user`
-    /// says the user would receive it without one, which the user then does
-    /// if the coordinator's space goes before its agent reads it. Returns
-    /// where it went, or none when the user receives it instead.
-    fn tell<'a>(
-        &'a self,
-        alert: NewAlert,
-        for_user: bool,
-        source: Source,
-    ) -> BoxFuture<'a, Option<Sent>>;
+    /// says space 0 takes it, which it then also does if the coordinator's
+    /// space goes before its agent reads it. Returns where it went.
+    fn tell<'a>(&'a self, alert: NewAlert, for_user: bool, source: Source) -> BoxFuture<'a, Sent>;
 }
 
 /// What caused an event a coordinator may receive.
@@ -275,24 +269,24 @@ impl Notifications {
         elsewhere.alerts().cloned().collect()
     }
 
-    /// Tell the agent coordinating the space `alert` names about it, or
-    /// record it for the user. Failures are logged, never returned: an alert
-    /// of Shoal's must not fail the operation it describes.
+    /// Tell the coordinator of the space `alert` names about it. Failures
+    /// are logged, never returned: an alert of Shoal's must not fail the
+    /// operation it describes.
     pub async fn notify(&self, coordinators: &dyn Coordinators, alert: NewAlert) {
         if let Err(error) = self.record(coordinators, alert).await {
             log!("notification not recorded: {error:#}");
         }
     }
 
-    /// Tell the agent coordinating the space `alert` names about it, or
-    /// record it for the user; where it went. A coordinating agent receives
-    /// the files the space sent as the alert's attached files.
+    /// Tell the coordinator of the space `alert` names about it, when its
+    /// kind goes up the tree, or else record it for the user, whom space 0
+    /// stands for; where it went. A coordinating agent receives the files
+    /// the space sent as the alert's attached files.
     pub async fn record(&self, coordinators: &dyn Coordinators, alert: NewAlert) -> Result<Sent> {
         if let Some(source) = alert.kind.coordination()
             && alert.about.name.is_some()
-            && let Some(sent) = coordinators.tell(alert.clone(), true, source).await
         {
-            return Ok(sent);
+            return Ok(coordinators.tell(alert, true, source).await);
         }
         let id = self.record_for_user(alert).await?;
         Ok(Sent {
@@ -313,7 +307,7 @@ impl Notifications {
 
     /// Record `alert` for the user, wake watchers when it is new, and return
     /// its ID.
-    async fn record_for_user(&self, alert: NewAlert) -> Result<i64> {
+    pub async fn record_for_user(&self, alert: NewAlert) -> Result<i64> {
         let recorded = self.store.write(move |tx| insert(tx, &alert)).await?;
         if recorded.new {
             self.recorded();

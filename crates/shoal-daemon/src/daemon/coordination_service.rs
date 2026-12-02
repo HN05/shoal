@@ -114,7 +114,7 @@ impl Coordinators for Manager {
         alert: NewAlert,
         for_user: bool,
         source: Source,
-    ) -> BoxFuture<'a, Option<shoal_daemon_base::alerts::Sent>> {
+    ) -> BoxFuture<'a, shoal_daemon_base::alerts::Sent> {
         Box::pin(
             self.coordination
                 .tell_coordinator(self, alert, for_user, source),
@@ -260,6 +260,15 @@ impl Messages for Manager {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(self.agents.queue_alert(id, alert, for_user))
+    }
+
+    fn alert_party<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> BoxFuture<'a, Result<Option<i64>>> {
+        Box::pin(self.agents.alert_party(id, alert, for_user))
     }
 
     fn mark_messages_delivered<'a>(

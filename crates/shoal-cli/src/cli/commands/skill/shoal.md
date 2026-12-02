@@ -116,8 +116,7 @@ queue entry. The entry waits while the daemon creates the worktree and runs
 setup. Until the worktree exists, commands that read it refuse the workspace.
 `--wait` returns once preparation ends.
 
-When preparation fails, the agent of the nearest space above with an agent
-hears of it, or else the user.
+When preparation fails, the workspace's coordinator hears of it.
 `shoal setup <space>` retries it, and `shoal rm <space>` removes the space.
 When an agent fails to start, `shoal queue` and `shoal inbox` show its entry
 as `failed`, with its error. `shoal resume <space>` queues it again.
@@ -206,10 +205,11 @@ that is told where they are, then its mode's instructions and the text after
 
 ## Coordinate spaces below
 
-The agent of the nearest space above with an agent coordinates a space. It
-receives the space's agent's alerts, threads, completion, ready marks, and
-the stops and exits that need it, as alerts that name the space; the user does
-not. A stop Shoal undoes on its own, such as an idle stop while the space
+A space's coordinator is the nearest party above it with an agent: the agent
+of a space, or else the user, whom space 0, the root of the tree, stands for.
+It receives the space's agent's alerts, threads, completion, ready marks, and
+the stops and exits that need it, as alerts that name the space; no party
+above it does. A stop Shoal undoes on its own, such as an idle stop while the space
 waits on a PR, and an exit once the space is done, alert no one. It also receives the
 issue and PR activity of a space without an agent of its own. An agent started
 with `shoal start` receives its own issue and PR activity.
@@ -335,8 +335,8 @@ CI run by URL, or a space by its ID. Give it a one-line `--reason`. A step's
 blocker goes away with the step when the plan drops it.
 
 A space is blocked while it has a blocker of its own, or while every step not
-done has one. Lists show it as `blocked`, and its coordinator, or the user,
-hears of it once. Once a blocked agent's turn ends, Shoal stops it. Shoal
+done has one. Lists show it as `blocked`, and its coordinator hears of it
+once. Once a blocked agent's turn ends, Shoal stops it. Shoal
 restores it once nothing blocks the space, and its first message names what
 cleared. A blocker clears when its issue closes, its PR merges or closes, its
 space is done or removed, or its CI run passes. A CI run also clears when a
@@ -737,7 +737,7 @@ and `--draft` also returns the PR to draft.
 ## Alerts
 
 ```sh
-shoal send "<text>" [--attach FILE]   # Up: to your coordinator, else the user
+shoal send "<text>" [--attach FILE]   # Up: to your coordinator
 shoal send --space <child> "<text>"   # Down: to the agent of a space below
 shoal send --in-chat [--space S] [--attach FILE]  # Your turn's final message
 shoal alert list [--unread]           # Your space's alerts
@@ -747,8 +747,7 @@ shoal alert withdraw <number>         # Take back one you sent, until it is read
 An alert is a one-way notice. It tells someone something without asking, and
 affects neither completion nor cleanup.
 
-Without `--space`, `shoal send` goes up to your coordinator, or else the
-user, as one line. `--space`, `--all` and `--repo` send it down to the agents
+Without `--space`, `shoal send` goes up to your coordinator, as one line. `--space`, `--all` and `--repo` send it down to the agents
 below. `shoal send` prints each alert's number. Its sender withdraws it by
 that number until it is read. `--space` names the space it went to, which may
 be on another machine.
@@ -787,7 +786,7 @@ A thread is a conversation between its opener and its holder, the side asked
 now. Both sides post in it. A `question` asks for an answer. A `request` asks
 the holder to do something, such as implement the code it points at.
 
-`thread open` opens a thread with your coordinator, or else the user. With
+`thread open` opens a thread with your coordinator. With
 `--space`, it opens one with a space below you. From the user's terminal, it
 opens one with a space. With `--body` or `--code`, it posts at once: the
 opening post is the body, else the thread's name, with the references.
@@ -826,7 +825,7 @@ reference with the lines' snippet. Shoal follows the code as it changes:
 `changed` or `outdated`.
 
 The opener or the holder forwards its role in a thread, down to a space it
-reaches, or up to its coordinator or the user, never to the other side. The
+reaches, or up to its coordinator, never to the other side. The
 new party reads what came before and receives the posts from then on. You
 receive them too, unless `--unlink`. A new opener numbers the thread in its
 own space.
@@ -889,7 +888,7 @@ shoal done --attach report.md
 without telling its agents. `PATH#TITLE` gives a file a title. `files` lists
 the attached files, and `rm` deletes copies. A removed space's files outlive
 it for the retention period, and `shoal restore` gives them back. The
-coordinator, or else the user, reads them with `shoal files <space>`.
+coordinator reads them with `shoal files <space>`.
 
 ## Completion
 
@@ -901,7 +900,7 @@ shoal done --undo [space]
 
 `shoal done` records that the space's work is finished at its HEAD. Only
 `done` records completion; a closed issue or a merged PR does not. `done`
-notifies the coordinator, or else the user. It closes the space's open
+notifies the coordinator. It closes the space's open
 threads, and stops its demos unless `--keep-demos`. `--summary` ends the
 notice with one line, of at most 512 bytes, saying what the work found; it
 becomes the status line. `--attach` hands back anything longer.

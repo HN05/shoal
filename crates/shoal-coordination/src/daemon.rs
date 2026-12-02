@@ -182,6 +182,16 @@ pub trait Messages: Send + Sync {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>>;
 
+    /// Queue `alert`, sent up, for the party `id`: the agents of a space,
+    /// or space 0, which takes it as the user's alert when it is
+    /// `for_user`; its ID, none where the party took nothing.
+    fn alert_party<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> BoxFuture<'a, Result<Option<i64>>>;
+
     /// Mark `alerts` of the space `selector` names delivered to its agents.
     fn mark_messages_delivered<'a>(
         &'a self,

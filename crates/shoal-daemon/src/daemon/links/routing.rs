@@ -10,13 +10,13 @@ use shoal_store::tree::Receiver;
 use crate::daemon::Manager;
 
 impl Routing for Manager {
-    fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>> {
+    fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async move {
             Ok(
                 match self.coordination.route_up(self, id, Source::Daemon).await? {
-                    Recipients::Coordinator(coordinator) => Some(Receiver::Here(coordinator)),
-                    Recipients::Above(above) => Some(Receiver::Elsewhere(above)),
-                    Recipients::User | Recipients::Spaces(_) => None,
+                    Recipients::Coordinator(coordinator) => Receiver::Here(coordinator),
+                    Recipients::Above(above) => Receiver::Elsewhere(above),
+                    Recipients::Spaces(_) => anyhow::bail!("an event sent up reaches one party"),
                 },
             )
         })

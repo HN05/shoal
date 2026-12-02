@@ -388,22 +388,19 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         .await
         .unwrap();
     // Ready marks reach only a coordinator, never the user.
-    assert!(
-        (manager
-            .coordination
-            .tell_coordinator(
-                &*manager,
-                crate::daemon::alerts::NewAlert::shoal(
-                    AlertKind::ReadyMarked,
-                    crate::daemon::alerts::About::space(&worker.name, &worker.id),
-                    "marked ready".into(),
-                ),
-                false,
-                Source::Agent,
-            )
-            .await)
-            .is_some()
-    );
+    let sent = (manager.coordination)
+        .tell_coordinator(
+            &*manager,
+            crate::daemon::alerts::NewAlert::shoal(
+                AlertKind::ReadyMarked,
+                crate::daemon::alerts::About::space(&worker.name, &worker.id),
+                "marked ready".into(),
+            ),
+            false,
+            Source::Agent,
+        )
+        .await;
+    assert!(!sent.user && sent.alerts.len() == 1, "{sent:?}");
     assert_eq!(
         received(&manager, &chat).await,
         [

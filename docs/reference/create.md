@@ -177,23 +177,23 @@ parent's agent receives it.
 
 ## Coordinators
 
-A space's coordinator is the agent of its nearest space above that has one, a
-workspace's or a [chat](chats.md)'s.
+A space's coordinator is the nearest party above it with an agent: a
+workspace's or a [chat](chats.md)'s agent, or else the user, whom space 0, the
+root of the tree, stands for.
 
-The coordinator receives, as alerts naming the space, what would otherwise
-notify the user:
+The coordinator receives, as alerts naming the space:
 
 - the alerts the space's agent sends with `shoal send`, and the threads it
   opens;
 - its completion;
-- its ready marks, which never notify the user otherwise;
+- its ready marks, which reach a space's agent only;
 - the daemon's reports that its agent exited or was stopped.
 
-The user receives them instead when the space has no coordinator, or when the
-coordinator's unread alerts are full.
+The user also receives what an agent coordinator could not, as while its
+unread alerts are full.
 
 A space where no agent of its own runs is its coordinator's own work, so what
-a process does there reaches the user.
+a process does there reaches the party above the coordinator.
 
 A coordinator answers a thread opened below it with
 `shoal send <S.N> "<answer>"`, or passes it up with

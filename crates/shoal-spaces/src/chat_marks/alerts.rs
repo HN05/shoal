@@ -139,20 +139,20 @@ impl Spaces {
     }
 
     async fn recipient_up(&self, daemon: &dyn Daemon, space: &Space) -> Result<MarkedRecipients> {
-        Ok(
-            match daemon
+        let route =
+            daemon
                 .coordination()
-                .route_up(daemon.coordination_daemon(), &space.id, Source::Agent)
-                .await?
-            {
-                Recipients::User => MarkedRecipients::User,
-                Recipients::Coordinator(id) => MarkedRecipients::Coordinator {
+                .route_up(daemon.coordination_daemon(), &space.id, Source::Agent);
+        Ok(match route.await? {
+            Recipients::Coordinator(party) => match party.unless_root() {
+                Some(id) => MarkedRecipients::Coordinator {
                     space: recipient(&self.space(&SpaceSelector::id(&id)).await?),
                 },
-                Recipients::Above(_) => MarkedRecipients::Above,
-                Recipients::Spaces(_) => bail!("an alert sent up reaches one recipient"),
+                None => MarkedRecipients::User,
             },
-        )
+            Recipients::Above(_) => MarkedRecipients::Above,
+            Recipients::Spaces(_) => bail!("an alert sent up reaches one recipient"),
+        })
     }
 
     async fn repository_name(&self, daemon: &dyn Daemon, selector: &Selector) -> Result<String> {

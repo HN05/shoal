@@ -80,14 +80,24 @@ pub fn parent_links() -> String {
 /// only while `climb`, an SQL condition on `up.id`, holds. It ends below
 /// space 0, as [`parent_links`] says.
 pub fn up(climb: &str) -> String {
+    walk_up(&parent_links(), climb)
+}
+
+/// The walk up of a party: [`up`], going on to space 0, which ends every
+/// walk for a party above.
+pub fn up_to_root(climb: &str) -> String {
+    walk_up("space_parents", climb)
+}
+
+/// The walk up over `links`, a table or query of `space_id, parent_id`.
+fn walk_up(links: &str, climb: &str) -> String {
     format!(
         "WITH RECURSIVE up(id, depth) AS (
             SELECT ?1, 0
             UNION ALL SELECT link.parent_id, up.depth + 1 FROM up
-                JOIN {} AS link ON link.space_id=up.id
+                JOIN {links} AS link ON link.space_id=up.id
                 WHERE {climb}
-        )",
-        parent_links()
+        )"
     )
 }
 
@@ -190,11 +200,49 @@ pub fn spaces_above(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Re
 /// Where an event a space passes up goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Receiver {
-    /// To the agent of this machine's space.
+    /// To this machine's party: a space's agent, or space 0, which stands
+    /// for the user.
     Here(SpaceId),
     /// To the machine of the space, the first above that this machine has
     /// not, where the tree goes on.
     Elsewhere(SpaceId),
+}
+
+/// Where what the space `id` sends up goes: to the nearest party above it
+/// that takes it, a space with an agent or else space 0, or to the first
+/// space above that this machine has not, where the tree goes on first.
+pub fn receiver_above(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
+    receiver(db, id, agents, 1)
+}
+
+/// [`receiver_above`], counting the space `id` itself, one of this
+/// machine's, as the nearest party.
+pub fn receiver_from(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
+    receiver(db, id, agents, 0)
+}
+
+/// The receiver from the space `id` up, from the depth `from`. A space this
+/// machine no longer has leads nowhere but to space 0.
+fn receiver(db: &Connection, id: &SpaceId, agents: &TrackedAgents, from: u32) -> Result<Receiver> {
+    let found = db
+        .query_row(
+            &format!(
+                "{} SELECT up.id, spaces.id IS NOT NULL FROM up LEFT JOIN spaces USING(id)
+                    WHERE depth >= ?3 AND (up.id='{}' OR {} OR (depth > 0 AND spaces.id IS NULL))
+                    ORDER BY depth LIMIT 1",
+                up_to_root("true"),
+                SpaceId::ROOT,
+                has_agent("up.id")
+            ),
+            params![id, agents.parameter(), from],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(match found {
+        Some((id, true)) => Receiver::Here(id),
+        Some((id, false)) => Receiver::Elsewhere(id),
+        None => Receiver::Here(SpaceId::root()),
+    })
 }
 
 /// The coordinator of the space `id`: the nearest space above it with an
@@ -238,3 +286,6 @@ pub fn ancestors(db: &Connection, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         .query_map([id], space_ref)?
         .collect::<rusqlite::Result<_>>()?)
 }
+
+#[cfg(test)]
+mod tests;

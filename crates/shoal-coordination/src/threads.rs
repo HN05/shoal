@@ -200,18 +200,20 @@ impl Coordination {
         Ok(Some(Opening { poster, text, code }))
     }
 
-    /// The space whose agent coordinates the space `id`, here or on another
-    /// machine, or none for the user.
+    /// The party that coordinates the space `id`, here or on another
+    /// machine, as a thread names it: none for space 0, the user.
     async fn coordinator_of(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
     ) -> Result<Option<ThreadSpace>> {
-        Ok(match self.route_up(daemon, id, Source::Agent).await? {
-            Recipients::Coordinator(id) | Recipients::Above(id) => {
-                Some(self.named_space(daemon, id).await)
-            }
-            Recipients::User | Recipients::Spaces(_) => None,
+        let party = match self.route_up(daemon, id, Source::Agent).await? {
+            Recipients::Coordinator(id) | Recipients::Above(id) => id,
+            Recipients::Spaces(_) => bail!("a thread sent up reaches one party"),
+        };
+        Ok(match party.unless_root() {
+            Some(id) => Some(self.named_space(daemon, id).await),
+            None => None,
         })
     }
 }

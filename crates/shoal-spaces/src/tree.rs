@@ -18,7 +18,7 @@ pub use reads::{
 use reads::{taken, taken_first};
 use shoal_store::tree::space_ref;
 pub use shoal_store::tree::{
-    OwnAgents, Receiver, TrackedAgents, coordinator_of, first_absent_above, subtree,
+    OwnAgents, Receiver, TrackedAgents, coordinator_of, first_absent_above, receiver_above, subtree,
 };
 
 impl Spaces {

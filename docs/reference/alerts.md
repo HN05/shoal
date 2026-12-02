@@ -4,7 +4,7 @@ This file says what `shoal send` and the `alert` commands do, and how alerts
 reach agents.
 
 ```sh
-shoal send "Tests pass"                       # Up: to your coordinator, else the user
+shoal send "Tests pass"                       # Up: to your coordinator
 shoal send "Stop the dev server" --space S    # Down: to the agent of a space below
 shoal send --body-file plan.md --space S      # A file's text as one alert
 shoal send "Crash on launch" --attach shot.png  # Attach files; repeat --attach for more
@@ -39,9 +39,9 @@ Each alert records:
 ## Send up
 
 From a space, `shoal send` without `--space` sends the alert up. It goes to
-the agent of the nearest space above with an agent, the
-[coordinating agent](create.md#coordinators), on this machine or another
-[joined machine](hub.md). Without one, it goes to the user.
+the space's [coordinator](create.md#coordinators): the agent of the nearest
+space above with one, on this machine or another [joined machine](hub.md), or
+else the user.
 
 An alert sent up is one line of at most 512 bytes, without control
 characters.
@@ -176,8 +176,7 @@ you run.
 
 ### Agent stops and exits
 
-An agent's stop or exit alerts its coordinator, or the user without one, only
-when it needs them. The space's [log](log.md) records every stop and exit as
+An agent's stop or exit alerts its coordinator only when it needs it. The space's [log](log.md) records every stop and exit as
 `agent_stopped` or `agent_exited`, and `shoal list` shows an asleep agent with
 why and what wakes it.
 

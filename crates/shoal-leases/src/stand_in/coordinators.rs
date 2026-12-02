@@ -1,14 +1,27 @@
-//! A workspace with no coordinator above it, so the user receives every
-//! alert about it.
+//! No space above another with an agent, so space 0, the user, coordinates
+//! every space.
+use std::sync::Arc;
+
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::{NewAlert, Sent};
-use shoal_daemon_base::notifications::{Coordinators, Source};
+use shoal_daemon_base::notifications::{Coordinators, Notifications, Source};
 
-/// No space above the fixture's workspace has an agent.
-pub(super) struct Uncoordinated;
+/// No space above any other has an agent: what goes up reaches the
+/// user's `notifications`.
+pub(super) struct Uncoordinated(pub(super) Arc<Notifications>);
 
 impl Coordinators for Uncoordinated {
-    fn tell<'a>(&'a self, _: NewAlert, _: bool, _: Source) -> BoxFuture<'a, Option<Sent>> {
-        Box::pin(async { None })
+    fn tell<'a>(&'a self, alert: NewAlert, for_user: bool, _: Source) -> BoxFuture<'a, Sent> {
+        Box::pin(async move {
+            if !for_user {
+                return Sent::default();
+            }
+            let id = self.0.record_for_user(alert).await.unwrap();
+            Sent {
+                alerts: vec![id],
+                user: true,
+                ..Sent::default()
+            }
+        })
     }
 }

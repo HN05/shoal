@@ -18,9 +18,14 @@ and threads build on the same record.
 ### Routing
 
 One daemon operation decides whom an alert reaches. Without a target, an alert
-goes up, to the coordinator or else the user. With one, it goes down, to spaces
-the sender's scope reaches. Configurable routes can later replace that one
-operation.
+goes up, to the space's [coordinator](spaces.md#coordinators), which space 0,
+the user, ends. With one, it goes down, to spaces the sender's scope reaches.
+Configurable routes can later replace that one operation.
+
+An alert sent up says whether space 0 takes it. Most do, but some reach only
+an agent, such as a ready mark or a branch conflict: the user sees those
+elsewhere, and an alert would repeat them. One operation queues an alert for
+the party the walk ends at, a space's agent or space 0.
 
 Scoped processes read their own space's alerts. They send alerts down only to
 the agents of the spaces below their own, which they coordinate.
@@ -273,8 +278,8 @@ from a field of its own:
 
 ### Opening and posting
 
-A space opens a thread with its coordinator, else the user, or with a space
-below it. The user opens one with a space.
+A space opens a thread with its coordinator, which may be space 0, or with a
+space below it. The user opens one with a space.
 
 An empty thread notifies no one and keeps nothing, so `thread open` only
 reserves its number.
@@ -346,7 +351,7 @@ model's for the rest. It is the event an app's renderer would send.
 The current party of either side forwards its role. The holder forwards its
 own; a coordinator that takes over its child's question forwards the opener's.
 A role goes down, to a space the forwarder's scope reaches, or up, to its
-coordinator or the user. It never goes to the other side's party.
+coordinator, which may be space 0. It never goes to the other side's party.
 
 The new party reads what came before and receives the posts from then on.
 Earlier parties still post, but no longer forward or resolve.

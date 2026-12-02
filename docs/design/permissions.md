@@ -79,7 +79,7 @@ A scoped caller takes the actions that concern only its own space without
 approval. Examples are running setup and demos, linking and watching items,
 marking the space ready, taking checkpoints and completing its assignment.
 Holding its own space is the exception, as [Holds](cleanup.md#holds) says. It
-sends alerts and opens threads up, to its coordinator or the user.
+sends alerts and opens threads up, to its coordinator.
 
 It posts in the threads it takes part in, resolves those it opened and
 forwards those it holds. It reads and links the threads of any space its scope

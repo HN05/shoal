@@ -283,9 +283,9 @@ pub trait Relay: Send + Sync {
 #[interface]
 pub trait Routing: Send + Sync {
     /// Who hears of the daemon's events about the space `id`: its
-    /// coordinator here, the space above it on another machine, or else
-    /// the user, as none.
-    fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Receiver>>>;
+    /// coordinator here, which may be space 0, or the space above it on
+    /// another machine.
+    fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>>;
 }
 
 /// The spaces a scoped caller reaches.

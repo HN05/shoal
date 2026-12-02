@@ -70,7 +70,7 @@ is not done has one.
 
 `shoal log` shows each added and removed blocker as a `blocker_added` or
 `blocker_removed` event. When a space becomes blocked, Shoal sends its
-coordinator, or else the user, a `space_blocked` alert. The alert names the
+coordinator a `space_blocked` alert. The alert names the
 space and what blocks it, and goes the way `shoal done`'s notice goes. A space
 alerts again only after it clears and becomes blocked again. Nothing else about
 blockers notifies.

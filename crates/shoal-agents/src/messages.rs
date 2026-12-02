@@ -94,6 +94,23 @@ impl Agents {
         self.queue(id, alert, for_user, Delivery::Wake, None).await
     }
 
+    /// Queue `alert`, sent up, for the party `id`: a space's agent, as
+    /// [`Self::queue_alert`] does, or space 0, which records it as the
+    /// user's alert when it is `for_user` and takes nothing else. Returns
+    /// the alert's ID, none where the party took nothing.
+    pub async fn alert_party(
+        &self,
+        id: &SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> Result<Option<i64>> {
+        match (id.is_root(), for_user) {
+            (false, _) => self.queue_alert(id, alert, for_user).await.map(Some),
+            (true, true) => self.notifications.record_for_user(alert).await.map(Some),
+            (true, false) => Ok(None),
+        }
+    }
+
     /// Queue Shoal's alert of `kind`, about no other space, for the agent
     /// of the space `id`.
     pub async fn queue_agent_message(

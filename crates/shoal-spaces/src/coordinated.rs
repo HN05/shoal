@@ -9,7 +9,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 
-use super::tree::{self, OwnAgents, TrackedAgents};
+use super::tree::{self, OwnAgents, Receiver, TrackedAgents};
 use crate::{model::Space, state::AgentState};
 
 impl Spaces {
@@ -86,9 +86,11 @@ fn coordinator_state(
 
 enum Working {
     Own,
-    /// The nearest space above here with an agent.
+    /// The nearest party above here: a space with an agent, or space 0,
+    /// whose agent never runs.
     Here(SpaceId),
-    /// None here does; one above on another machine may.
+    /// The tree goes on on another machine first, where one above may
+    /// have an agent.
     Above,
 }
 
@@ -105,9 +107,9 @@ fn working_coordinator(
     {
         return Ok(Working::Own);
     }
-    Ok(match tree::coordinator_of(db, id, agents)? {
-        Some(coordinator) => Working::Here(coordinator),
-        None => Working::Above,
+    Ok(match tree::receiver_above(db, id, agents)? {
+        Receiver::Here(coordinator) => Working::Here(coordinator),
+        Receiver::Elsewhere(_) => Working::Above,
     })
 }
 

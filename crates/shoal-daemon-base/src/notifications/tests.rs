@@ -1,7 +1,7 @@
 use super::*;
 use crate::alerts::RETAINED;
 
-/// No space has a coordinator.
+/// Tells nobody: these tests' alerts name no space, so none goes up.
 struct Nobody;
 
 impl Coordinators for Nobody {
@@ -10,8 +10,8 @@ impl Coordinators for Nobody {
         _alert: NewAlert,
         _for_user: bool,
         _source: Source,
-    ) -> BoxFuture<'a, Option<Sent>> {
-        Box::pin(async { None })
+    ) -> BoxFuture<'a, Sent> {
+        panic!("an alert that names no space goes up")
     }
 }
 

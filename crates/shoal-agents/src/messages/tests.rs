@@ -158,3 +158,25 @@ async fn a_delivery_of_an_alert_whose_number_another_took_since_reads_neither() 
     let unread = fixture.agents.unread_messages(&workspace.id).await.unwrap();
     assert_eq!(unread.alerts.len(), 1);
 }
+
+#[tokio::test]
+async fn space_0_takes_what_is_for_the_user_as_the_users_alert() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("worker").await;
+    let alert = |text: &str| NewAlert::shoal(AlertKind::SpaceDone, Default::default(), text.into());
+    let (agents, root) = (&fixture.agents, shoal_ids::space_ids::SpaceId::root());
+    let marked = agents.alert_party(&root, alert("marked"), false).await;
+    assert_eq!(marked.unwrap(), None);
+    let done = agents.alert_party(&root, alert("done"), true).await;
+    assert!(done.unwrap().is_some());
+    let told = agents
+        .alert_party(&workspace.id, alert("told"), false)
+        .await;
+    assert!(told.unwrap().is_some());
+    let user = agents.notifications.list(false, 10).await.unwrap();
+    let user: Vec<_> = user.into_iter().map(|alert| alert.message).collect();
+    assert_eq!(user, ["done"]);
+    let unread = agents.unread_messages(&workspace.id).await.unwrap().alerts;
+    let unread: Vec<_> = unread.into_iter().map(|alert| alert.message).collect();
+    assert_eq!(unread, ["told"]);
+}

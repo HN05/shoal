@@ -25,9 +25,9 @@ substantial data of its runs behind. [Cleanup](cleanup.md) says how.
   spaces below it. A [master session](chats.md#master-session)'s scope reaches
   every space. Only the user's own terminal is unscoped.
   [Scope](permissions.md#scope) says how a scope is given and checked.
-- A space's **coordinator** is the agent of the nearest space above it that
-  has an agent. The space's alerts, threads and completion reach its
-  coordinator, or the user when it has none.
+- A space's **coordinator** is the nearest party above it with an agent. Space
+  0 always counts as having one: the user. The space's alerts, threads and
+  completion reach its coordinator.
 
 ## Boundaries
 

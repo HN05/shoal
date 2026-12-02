@@ -1,0 +1,64 @@
+use anyhow::Result;
+
+use super::*;
+use crate::test_support::{migrated, seeds};
+
+/// The spaces `child` below `parent`, which is below space 0.
+fn child_below_parent(db: &Connection) -> Result<(SpaceId, SpaceId)> {
+    let (parent, child) = (SpaceId::from("parent"), SpaceId::from("child"));
+    seeds::bare_space(db, &parent)?;
+    seeds::bare_space(db, &child)?;
+    seeds::parent(db, &child, &parent)?;
+    Ok((parent, child))
+}
+
+#[test]
+fn what_a_space_sends_up_reaches_the_nearest_agent_or_else_space_0() -> Result<()> {
+    let db = migrated()?;
+    let (parent, child) = child_below_parent(&db)?;
+    let none = TrackedAgents::default();
+    assert_eq!(
+        receiver_above(&db, &child, &none)?,
+        Receiver::Here(SpaceId::root())
+    );
+    let running = TrackedAgents::of(std::slice::from_ref(&parent));
+    assert_eq!(
+        receiver_above(&db, &child, &running)?,
+        Receiver::Here(parent.clone())
+    );
+    // From the space itself, its own agent comes first.
+    assert_eq!(
+        receiver_from(&db, &parent, &running)?,
+        Receiver::Here(parent)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_walk_up_stops_at_the_first_space_another_machine_runs() -> Result<()> {
+    let db = migrated()?;
+    let (parent, child) = child_below_parent(&db)?;
+    let elsewhere = SpaceId::from("elsewhere");
+    seeds::parent(&db, &parent, &elsewhere)?;
+    let none = TrackedAgents::default();
+    assert_eq!(
+        receiver_above(&db, &child, &none)?,
+        Receiver::Elsewhere(elsewhere)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_space_this_machine_no_longer_has_reaches_space_0() -> Result<()> {
+    let db = migrated()?;
+    let (gone, none) = (SpaceId::from("gone"), TrackedAgents::default());
+    assert_eq!(
+        receiver_above(&db, &gone, &none)?,
+        Receiver::Here(SpaceId::root())
+    );
+    assert_eq!(
+        receiver_from(&db, &gone, &none)?,
+        Receiver::Here(SpaceId::root())
+    );
+    Ok(())
+}

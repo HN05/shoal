@@ -80,7 +80,11 @@ of the root by name.
 Records still name the user as a party apart from the spaces. The daemon
 writes space 0's ID where a column names the user as a party, and reads it
 back as the user. The reads of a space's parent likewise give none for a
-top-level space, so every walk up the tree ends below space 0.
+top-level space.
+
+Everything a space sends up goes to the nearest party above it that takes
+it, and that walk ends at space 0. The user's inbox and alerts show what
+reaches space 0.
 
 Every space has one row in `spaces`, with what every space has. A
 `workspaces` row extends it with its worktree, as
@@ -95,7 +99,10 @@ with no branch on kind. The store offers both walks, as
 [Composition](daemon.md#composition) says.
 
 A walk up for a coordinator asks each space whether it has an agent that acts
-now: one that runs, or one whose restore waits in the queue.
+now: one that runs, or one whose restore waits in the queue. Space 0 always
+counts as having one, so the walk always ends at a party. A space that this
+machine does not have ends it too, and the event goes on to that space's
+machine, as [Hub](hub.md) says.
 
 ### An agent of its own
 
@@ -121,17 +128,17 @@ own space.
 
 ### Coordinators
 
-A space's coordinator is the agent of the nearest space above it that has one,
-whatever its kind. One operation queues a message for it.
+A space's coordinator is the nearest party above it with an agent, whatever
+its kind, or else space 0, the user. One operation queues a message for it.
 
-The events that would notify the user about the space become the
-coordinator's messages instead, as
-[Coordinators](../reference/create.md#coordinators) lists. They fall back to
-the user when the space has no coordinator or the coordinator's messages are
-full.
+The events about the space that go up become the coordinator's messages, as
+[Coordinators](../reference/create.md#coordinators) lists. Space 0 takes
+only those for the user, and takes what the coordinator could not, such as
+an event while its messages are full.
 
 Events that a process causes in a child without an agent of its own are the
-coordinator's own work, so they reach the user.
+coordinator's own work, since it acts there. They go on to the party above
+the coordinator.
 
 The coordinator answers the threads opened below it, or forwards them up. It
 may stop, restart, resume and convert the spaces below it and discard their
@@ -447,7 +454,7 @@ new chat's.
 ### Warnings and failed starts
 
 What linking a new space warns of, of either kind, goes to its coordinator,
-else to the user's alerts. It never goes only to a terminal that the agent then
+which may be space 0. It never goes only to a terminal that the agent then
 takes over.
 
 A start that fails fails its queue entry. A space whose place never starts its
@@ -481,10 +488,9 @@ number and its agent's entry without waiting for Git or setup. Until the
 worktree exists, what reads the workspace refuses it, and removal takes only
 its record and leases.
 
-A failed preparation reaches the agent of the nearest space above the
-workspace with one, or else the user, as other news does that the caller does
-not wait for. The message names `shoal setup`, which retries the preparation,
-and `shoal rm`.
+A failed preparation reaches the workspace's coordinator, as other news does
+that the caller does not wait for. The message names `shoal setup`, which
+retries the preparation, and `shoal rm`.
 
 The preparation is an [operation](daemon.md#operations), which a client
 follows by its ID.

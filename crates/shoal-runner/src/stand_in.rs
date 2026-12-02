@@ -116,10 +116,10 @@ impl Fixture {
             blocking: Mutex::default(),
             queued_issues: Mutex::default(),
         }));
-        let mut daemon = Supplied::recorded(&recorded);
+        let runner = runner(&root, &recorded).await;
+        let mut daemon = Supplied::recorded(&recorded, runner.notifications.clone());
         supply(&mut daemon);
         let daemon = Arc::new(daemon);
-        let runner = runner(&root, &recorded).await;
         let record = recorded.repository.clone();
         (runner.store)
             .write(move |tx| seeds::repository(tx, &record))
@@ -350,9 +350,10 @@ pub(crate) struct Supplied {
 impl Supplied {
     /// The fixture's records for the repository, its settings, the agent
     /// queue, the agents, their launches, the spaces, their issues and the
-    /// hub; the user
-    /// as every caller; no coordinator; and `Absent` for the rest.
-    fn recorded(recorded: &Recorded) -> Self {
+    /// hub; the user as every caller; space 0, whose alerts are
+    /// `notifications`, as every space's coordinator; and `Absent` for the
+    /// rest.
+    fn recorded(recorded: &Recorded, notifications: Arc<Notifications>) -> Self {
         Self {
             repositories: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
@@ -369,7 +370,7 @@ impl Supplied {
             workspaces: Box::new(Absent),
             leases: Box::new(Absent),
             hub: Box::new(recorded.clone()),
-            coordinators: Box::new(coordinators::Uncoordinated),
+            coordinators: Box::new(coordinators::Uncoordinated(notifications)),
         }
     }
 }

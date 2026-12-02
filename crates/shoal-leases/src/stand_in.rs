@@ -93,7 +93,7 @@ impl Fixture {
             gates,
             Arc::new(claims),
             config,
-            notifications,
+            notifications.clone(),
             records,
         );
         let recorded = Recorded(Arc::new(State {
@@ -114,7 +114,7 @@ impl Fixture {
             _root: root,
             leases,
             daemon: {
-                let mut daemon = Supplied::recorded(&recorded);
+                let mut daemon = Supplied::recorded(&recorded, notifications);
                 supply(&mut daemon);
                 daemon
             },
@@ -310,9 +310,10 @@ pub(crate) struct Supplied {
 
 impl Supplied {
     /// The fixture's records for the spaces, their hooks and settings, the
-    /// agents, the queue's ranking and the approvals, no coordinator above
-    /// the workspace, and `Absent` for the rest.
-    fn recorded(recorded: &Recorded) -> Self {
+    /// agents, the queue's ranking and the approvals, space 0, whose alerts
+    /// are `notifications`, as the workspace's coordinator, and `Absent` for
+    /// the rest.
+    fn recorded(recorded: &Recorded, notifications: Arc<Notifications>) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
             hooks: Box::new(recorded.clone()),
@@ -323,7 +324,7 @@ impl Supplied {
             demos: Box::new(Absent),
             messages: Box::new(recorded.clone()),
             approvals: Box::new(recorded.clone()),
-            coordinators: Box::new(coordinators::Uncoordinated),
+            coordinators: Box::new(coordinators::Uncoordinated(notifications)),
         }
     }
 }

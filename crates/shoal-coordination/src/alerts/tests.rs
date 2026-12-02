@@ -234,6 +234,15 @@ impl crate::daemon::Messages for LeftMeanwhile {
         self.0.queue_alert(id, alert, for_user)
     }
 
+    fn alert_party<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        alert: NewAlert,
+        for_user: bool,
+    ) -> futures_util::future::BoxFuture<'a, Result<Option<i64>>> {
+        self.0.alert_party(id, alert, for_user)
+    }
+
     fn mark_messages_delivered<'a>(
         &'a self,
         selector: &'a SpaceSelector,

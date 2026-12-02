@@ -44,7 +44,7 @@ replaces the configured `open` with a shell command.
 Starting a demo that runs already replaces it. The start returns once the demo
 runs and prints how to open it. When the demo's command never runs, the start
 fails with the last lines its place shows. A start from an agent also tells
-its coordinator, or else the user, how to open the demo.
+its coordinator how to open the demo.
 
 ## Open a demo
 

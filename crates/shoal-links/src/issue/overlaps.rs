@@ -18,7 +18,7 @@ use crate::{Links, daemon::Daemon};
 /// events: none for the user.
 struct Party {
     worker: Worker,
-    route: Option<Receiver>,
+    route: Receiver,
 }
 
 impl Sharing {

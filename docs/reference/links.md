@@ -108,7 +108,7 @@ cannot be reached, the command assigns the issue with a warning that it checked
 this machine's spaces only.
 
 When two spaces come to work one issue, on one machine or two, both spaces'
-agents hear of it, and so does each one's coordinator, or else the user.
+agents hear of it, and so does each one's coordinator.
 
 ### Assignees on the forge
 
