@@ -347,9 +347,10 @@ async fn service(
     recorded: &Recorded,
     hosts: Vec<Arc<dyn Host>>,
 ) -> Agents {
-    let store = shoal_store::test_support::unsynced_store(paths.database())
-        .await
-        .unwrap();
+    let store =
+        shoal_store::test_support::unsynced_store_with(paths.database(), crate::migrations::TESTED)
+            .await
+            .unwrap();
     let gates = Arc::new(Gates::default());
     let operations = shoal_daemon_base::operations::Operations::new(paths.clone(), gates.clone());
     // The queue's starts run no worker but note what they started.

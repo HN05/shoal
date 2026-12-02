@@ -19,6 +19,7 @@ shoal_store::stored_record! {
     /// How a space's agent restarts, as the restart the daemon took for
     /// later keeps it.
     RestartRecord(StoredRestart) in agent_restarts.restart;
+    schema = crate::SCHEMA;
     samples = tests::restarts();
 }
 

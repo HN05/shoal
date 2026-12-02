@@ -15,7 +15,7 @@ fn restores_back_off_as_kills_repeat() {
 
 #[test]
 fn a_finished_turn_forgets_the_kills() {
-    let mut db = shoal_store::test_support::migrated().unwrap();
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let db = &shoal_store::test_support::write(&mut db).unwrap();
     let id = SpaceId::from("space");
     let at = UnixTime::from_seconds(1_000_000);

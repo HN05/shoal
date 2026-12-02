@@ -1,4 +1,4 @@
-use shoal_store::test_support::{migrated, queue, seeds};
+use shoal_store::test_support::{migrated_with, queue, seeds};
 
 use super::*;
 
@@ -18,7 +18,7 @@ fn marks(db: &Write<'_>, id: &str) -> (Option<UnixTime>, Option<String>) {
 
 #[test]
 fn a_waiting_launch_starts_on_its_base() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch(&db, "a", QueueState::Queued);
     let now = UnixTime::now();
@@ -29,7 +29,7 @@ fn a_waiting_launch_starts_on_its_base() {
 
 #[test]
 fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch(&db, "a", QueueState::Starting);
     let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), Some("base".into()));
@@ -39,7 +39,7 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
 
 #[test]
 fn a_launch_that_left_the_queue_gives_no_start() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None);
     assert!(start.unwrap().is_none());
@@ -65,7 +65,7 @@ fn state(db: &Write<'_>, id: &str) -> QueueState {
 
 #[test]
 fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     launch_in_moving_chat(&db);
 
@@ -76,7 +76,7 @@ fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
 
 #[test]
 fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
-    let mut db = migrated().unwrap();
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write(&mut db).unwrap();
     let chat = launch_in_moving_chat(&db);
 

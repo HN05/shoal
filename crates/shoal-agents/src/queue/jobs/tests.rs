@@ -1,13 +1,13 @@
 use std::path::Path;
 
 use serde_json::json;
-use shoal_store::test_support::{migrated, seeds};
+use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
 
 /// A database with the repositories `a` and `b`.
 fn database() -> Connection {
-    let db = migrated().unwrap();
+    let db = migrated_with(crate::migrations::TESTED).unwrap();
     for id in ["a", "b"] {
         let repository = shoal_protocol::test_support::repository(id, &Path::new("/").join(id));
         seeds::repository(&db, &repository).unwrap();

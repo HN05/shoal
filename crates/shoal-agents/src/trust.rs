@@ -21,6 +21,7 @@ shoal_store::stored_record! {
     /// The environment an agent of a repository ran in, whose locations the
     /// daemon keeps trust entries in.
     AgentEnvironment(BTreeMap<String, String>) in repository_agent_environments.environment;
+    schema = crate::SCHEMA;
     samples = vec![[("CLAUDE_CONFIG_DIR".to_owned(), "/home/user/.claude-work".to_owned())].into()];
 }
 

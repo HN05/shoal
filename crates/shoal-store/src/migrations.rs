@@ -552,6 +552,31 @@ const HANDED_OVER: &[HandedOver] = &[
             "waiting_preparations",
         ],
     },
+    // Made by core's migrations up to 388.
+    HandedOver {
+        to: "agents",
+        tables: &[
+            "agent_oom_kills",
+            "agent_queue_blockers",
+            "agent_restarts",
+            "agent_stops",
+            "execution_subagent_requests",
+            "execution_subagents",
+            "execution_unretried_turns",
+            "execution_upstream_resets",
+            "machine_caffeine",
+            "machine_pause",
+            "place_watcher_env",
+            "place_watchers",
+            "reply_times",
+            "repository_agent_environments",
+            "session_cleanup",
+            "space_engagement",
+            "space_sleep",
+            "space_wake_timers",
+            "started_launches",
+        ],
+    },
 ];
 
 #[cfg(test)]

@@ -29,15 +29,6 @@ CREATE TABLE contribution_grace (
     claimed INTEGER NOT NULL CHECK(claimed IN (0, 1))
 );
 
-CREATE TABLE execution_upstream_resets (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    resets_at INTEGER NOT NULL
-);
-
-CREATE TABLE execution_unretried_turns (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE
-, failure TEXT NOT NULL DEFAULT 'other');
-
 CREATE TABLE ci_passed_jobs (
     repository_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
     handle TEXT NOT NULL,
@@ -60,18 +51,6 @@ CREATE TABLE "workspace_renames" (
     branch TEXT NOT NULL
 , kind TEXT NOT NULL DEFAULT 'rename'
     CHECK(kind IN ('rename','create','pull_head')));
-
-CREATE TABLE started_launches (
-    entry_id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL,
-    started_at INTEGER NOT NULL
-);
-
-CREATE TABLE agent_stops (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    reason TEXT NOT NULL,
-    resumes_when TEXT NOT NULL,
-    turn INTEGER);
 
 CREATE TABLE issue_assignments (
     url TEXT NOT NULL,
@@ -109,26 +88,6 @@ CREATE TABLE trigger_keys (
 );
 
 CREATE TABLE agent_assigned_issues (url TEXT PRIMARY KEY);
-
-CREATE TABLE execution_subagents (
-    execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
-    agent_id TEXT NOT NULL,
-    started_at INTEGER NOT NULL,
-    starts INTEGER NOT NULL DEFAULT 0,
-    stops INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (execution_id, agent_id)
-);
-
-CREATE TABLE execution_subagent_requests (
-    execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
-    at INTEGER NOT NULL
-);
-
-CREATE TABLE reply_times (
-    id INTEGER PRIMARY KEY,
-    space_id TEXT NOT NULL,
-    seconds INTEGER NOT NULL
-);
 
 CREATE TABLE app_entries (
     app TEXT NOT NULL,
@@ -238,11 +197,6 @@ CREATE TABLE hub_alert_numbering (
 );
 
 CREATE TABLE hub_unconfirmed_alerts (number INTEGER PRIMARY KEY);
-
-CREATE TABLE machine_pause (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    paused_at INTEGER NOT NULL
-);
 
 CREATE TABLE schema_versions (
     name TEXT PRIMARY KEY,
@@ -362,12 +316,6 @@ CREATE TABLE "removed_spaces" (
     record TEXT NOT NULL CHECK (json_valid(record))
 , chat_workspace_id TEXT, checkpoint_expires_at INTEGER);
 
-CREATE TABLE "repository_agent_environments" (
-    repository_id TEXT NOT NULL,
-    environment TEXT NOT NULL CHECK (json_valid(environment)),
-    PRIMARY KEY(repository_id, environment)
-);
-
 CREATE TABLE "repository_moves" (
     repository_id TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
     source TEXT NOT NULL,
@@ -398,13 +346,6 @@ CREATE TABLE "run_usage" (
     whole INTEGER NOT NULL CHECK(whole IN (0,1)),
     oom_killed INTEGER NOT NULL CHECK(oom_killed IN (0,1))
 , family TEXT CHECK (json_valid(family)));
-
-CREATE TABLE "session_cleanup" (
-    id TEXT PRIMARY KEY,
-    host TEXT NOT NULL,
-    name TEXT NOT NULL,
-    owner TEXT NOT NULL CHECK (json_valid(owner))
-, origin TEXT CHECK (json_valid(origin)));
 
 CREATE TABLE "simulator_clean_requests" (
     id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL UNIQUE,
@@ -535,13 +476,6 @@ CREATE TABLE alert_sequence (
     last INTEGER NOT NULL
 );
 
-CREATE TABLE machine_caffeine (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    since INTEGER NOT NULL,
-    level TEXT NOT NULL CHECK(level IN ('off','handover','finish','on')),
-    until INTEGER
-);
-
 CREATE TABLE "spaces" (
     id TEXT PRIMARY KEY,
     repository_id TEXT REFERENCES repositories(id) ON DELETE CASCADE,
@@ -554,30 +488,6 @@ CREATE TABLE "spaces" (
     root_dir TEXT, disposable INTEGER NOT NULL DEFAULT 0
     CHECK(disposable IN (0,1)),
     CHECK(within_id IS NULL OR root_dir IS NULL)
-);
-
-CREATE TABLE place_watchers (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    host TEXT NOT NULL,
-    server TEXT NOT NULL,
-    place TEXT NOT NULL,
-    instance TEXT,
-    kept_at TEXT,
-    watcher_pid INTEGER NOT NULL,
-    watcher_birth TEXT NOT NULL,
-    PRIMARY KEY (space_id, host, server, place)
-);
-
-CREATE TABLE place_watcher_env (
-    space_id TEXT NOT NULL,
-    host TEXT NOT NULL,
-    server TEXT NOT NULL,
-    place TEXT NOT NULL,
-    name TEXT NOT NULL,
-    value TEXT NOT NULL,
-    PRIMARY KEY (space_id, host, server, place, name),
-    FOREIGN KEY (space_id, host, server, place)
-        REFERENCES place_watchers(space_id, host, server, place) ON DELETE CASCADE
 );
 
 CREATE TABLE trigger_issues (
@@ -705,13 +615,6 @@ CREATE TABLE "space_turns" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_sleep" (
-    space_id TEXT PRIMARY KEY,
-    sleep TEXT NOT NULL CHECK(sleep IN ('turn','permanent')),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_pr_titles" (
     space_id TEXT NOT NULL,
     url TEXT NOT NULL,
@@ -809,32 +712,6 @@ CREATE TABLE "agent_queue" (
         DEFERRABLE INITIALLY DEFERRED
 );
 
-CREATE TABLE "space_wake_timers" (
-    space_id TEXT PRIMARY KEY,
-    due_at INTEGER NOT NULL,
-    message TEXT,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "space_engagement" (
-    space_id TEXT PRIMARY KEY,
-    interacted_at INTEGER,
-    turn_ended_at INTEGER,
-    previous_turn_ended_at INTEGER,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
-CREATE TABLE "agent_oom_kills" (
-    space_id TEXT PRIMARY KEY,
-    kills INTEGER NOT NULL CHECK(kills > 0),
-    killed_at INTEGER NOT NULL,
-    execution_id TEXT NOT NULL,
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-) WITHOUT ROWID;
-
 CREATE TABLE claims (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,
@@ -851,14 +728,6 @@ CREATE TABLE claim_subjects (
 CREATE TABLE review_answered_posts (
     post_id INTEGER PRIMARY KEY,
     thread_id INTEGER NOT NULL
-);
-
-CREATE TABLE "agent_queue_blockers" (
-    entry_id TEXT NOT NULL REFERENCES agent_queue(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL
-        CHECK(kind IN ('space','launch','issue','pr','ci_run','setup','placement')),
-    target TEXT NOT NULL,
-    PRIMARY KEY(entry_id, kind, target)
 );
 
 CREATE TABLE "alerts" (
@@ -999,18 +868,6 @@ CREATE TABLE "container_projects" (
     error TEXT
 );
 
-CREATE TABLE "agent_restarts" (
-    space_id TEXT PRIMARY KEY,
-    restart TEXT NOT NULL CHECK (json_valid(restart)),
-    asked_by TEXT NOT NULL,
-    recorded_at INTEGER NOT NULL,
-    generation TEXT NOT NULL,
-    execution TEXT NOT NULL,
-    begun INTEGER NOT NULL DEFAULT 0 CHECK(begun IN (0,1)),
-    FOREIGN KEY(space_id) REFERENCES spaces(id) ON DELETE CASCADE
-        DEFERRABLE INITIALLY DEFERRED
-);
-
 CREATE TABLE "space_files" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     space_id TEXT NOT NULL,
@@ -1042,8 +899,6 @@ CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NUL
 CREATE INDEX repository_resource_owner ON repository_resource_leases(repository_id);
 
 CREATE INDEX space_scopes_space ON space_scopes(space_id);
-
-CREATE INDEX reply_times_space ON reply_times(space_id, id);
 
 CREATE INDEX thread_code_post ON thread_code(post_id);
 
@@ -1112,8 +967,6 @@ CREATE INDEX agent_queue_scopes ON agent_queue(scope_space_id);
 CREATE INDEX agent_queue_space ON agent_queue(space_id);
 
 CREATE INDEX claim_subjects_by_subject ON claim_subjects(subject);
-
-CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);
 
 CREATE INDEX alerts_unread ON alerts(recipient_id, read, id);
 

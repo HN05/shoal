@@ -20,6 +20,8 @@ use shoal_forge_types as forge;
 use shoal_protocol::{agent, model, paths::Paths, protocol, state, time, validate};
 use shoal_store::Store;
 
+pub use migrations::SCHEMA;
+
 pub mod away;
 pub mod busy_cpu;
 pub mod caffeine;
@@ -36,6 +38,7 @@ pub mod lease_holders;
 pub mod lost_reports;
 pub mod machine_sleep;
 pub mod messages;
+mod migrations;
 pub mod oom_kills;
 #[cfg(target_os = "linux")]
 pub mod oom_scores;

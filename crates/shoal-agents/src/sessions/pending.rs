@@ -15,12 +15,14 @@ use shoal_core::sessions::{HostName, Origin, Owner};
 shoal_store::stored_record! {
     /// What a queued close's session must still be owned by.
     pub OwnerRecord(StoredOwner) in session_cleanup.owner;
+    schema = crate::SCHEMA;
     samples = vec![StoredOwner::Space("work".into()), StoredOwner::Demo("launch-1".into())];
 }
 
 shoal_store::stored_record! {
     /// The place a queued close closes.
     pub PlaceRecord(StoredPlace) in session_cleanup.origin;
+    schema = crate::SCHEMA;
     samples = tests::places();
 }
 
