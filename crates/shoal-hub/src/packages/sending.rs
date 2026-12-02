@@ -350,11 +350,12 @@ impl Hub {
 }
 
 /// Whether a package can hold `space`: a chat, or a workspace whose
-/// worktree is ready.
+/// worktree is ready. A task's space stays on its machine.
 pub(super) fn packageable(space: &Space) -> bool {
-    space
-        .worktree()
-        .is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
+    space.task().is_none()
+        && space
+            .worktree()
+            .is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
 }
 
 /// What a space that `recorded` holds of needs at `now` while its state is

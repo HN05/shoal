@@ -172,3 +172,12 @@ async fn a_space_s_next_upload_waits_for_the_one_under_way() {
     drop(tried.unwrap());
     assert!(recorded_of(&hub, &plan).await.tried_at.is_some());
 }
+
+#[test]
+fn a_task_space_stays_out_of_packages() {
+    let path = std::path::Path::new("/repo");
+    let mut space = shoal_protocol::test_support::chat("seed", Some("repo"), "chat", path);
+    assert!(packageable(&space));
+    space.instead.task = Some(shoal_protocol::model::SpaceTask::SeedBuild);
+    assert!(!packageable(&space));
+}
