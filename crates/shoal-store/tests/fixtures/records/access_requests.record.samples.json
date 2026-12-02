@@ -3,7 +3,8 @@
     "created_at": 1,
     "decided_at": 2,
     "gate": {
-      "error": "no agent"
+      "error": "no agent",
+      "state": "unapplied"
     },
     "lifetime": "lease",
     "reason": "keep it for review",
@@ -41,7 +42,8 @@
     "decided_at": null,
     "gate": {
       "reason": "a force push",
-      "rule": "pushes"
+      "rule": "pushes",
+      "state": "escalated"
     },
     "lifetime": "workspace",
     "reason": "keep it for review",
@@ -67,6 +69,9 @@
   {
     "created_at": 1,
     "decided_at": null,
+    "gate": {
+      "state": "deciding"
+    },
     "lifetime": "workspace",
     "reason": "keep it for review",
     "space": null,
@@ -92,6 +97,7 @@
     "created_at": 1,
     "decided_at": null,
     "lifetime": "workspace",
+    "operation": "push-1",
     "reason": "keep it for review",
     "space": "worker",
     "specification": {
@@ -107,6 +113,9 @@
   {
     "created_at": 1,
     "decided_at": null,
+    "gate": {
+      "state": "allowed"
+    },
     "lifetime": "workspace",
     "reason": "keep it for review",
     "space": "worker",
@@ -123,6 +132,10 @@
   {
     "created_at": 1,
     "decided_at": null,
+    "gate": {
+      "reason": "the space is gone",
+      "state": "unjudged"
+    },
     "lifetime": "workspace",
     "reason": "keep it for review",
     "space": "worker",

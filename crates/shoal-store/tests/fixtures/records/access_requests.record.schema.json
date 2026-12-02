@@ -213,29 +213,15 @@
       ],
       "type": "object"
     },
-    "GateDetails": {
-      "additionalProperties": false,
-      "properties": {
-        "error": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "rule": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "type": "object"
+    "GateState": {
+      "enum": [
+        "deciding",
+        "allowed",
+        "unapplied",
+        "unjudged",
+        "escalated"
+      ],
+      "type": "string"
     },
     "HoldSpecification": {
       "additionalProperties": false,
@@ -910,6 +896,36 @@
         }
       ]
     },
+    "StoredGate": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/GateState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -997,10 +1013,23 @@
       ]
     },
     "gate": {
-      "$ref": "#/$defs/GateDetails"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoredGate"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "lifetime": {
       "$ref": "#/$defs/Lifetime"
+    },
+    "operation": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "reason": {
       "type": "string"

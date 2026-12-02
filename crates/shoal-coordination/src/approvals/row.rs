@@ -20,8 +20,8 @@ mod undecodable;
 macro_rules! select {
     ($($filter:literal)?) => {
         concat!(
-            "SELECT id,space_id,proposer_id,repository_id,target_key,name,status,decider,gate,
-                operation,record,active,space_number,number,
+            "SELECT id,space_id,proposer_id,repository_id,target_key,name,status,decider,record,
+                active,space_number,number,
                 repository_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM spaces
                     WHERE spaces.number=access_requests.space_number) AS space_removed
             FROM access_requests "$(, $filter)?
@@ -41,8 +41,6 @@ pub struct Row {
     status: DecisionStatus,
     /// None for the user, whom space 0 stands for in the column.
     decider: Option<SpaceId>,
-    gate: Option<GateState>,
-    operation: Option<String>,
     record: String,
     active: bool,
     number: ItemNumber,
@@ -59,8 +57,6 @@ pub fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         name: row.get("name")?,
         status: row.get("status")?,
         decider: row.get::<_, SpaceId>("decider")?.unless_root(),
-        gate: row.get("gate")?,
-        operation: row.get("operation")?,
         record: row.get("record")?,
         active: row.get("active")?,
         number: ItemNumber {
@@ -103,15 +99,18 @@ struct Record {
     url: Option<ItemRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     warnings: Vec<String>,
-    #[serde(default, skip_serializing_if = "GateDetails::is_empty")]
-    gate: GateDetails,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    operation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gate: Option<StoredGate>,
 }
 
-/// What the gate's step says beside its state, which the `gate` column
-/// holds.
-#[derive(Default, Serialize, Deserialize, JsonSchema)]
+/// The gate's step as a request's record keeps it: its state, and what
+/// the step says beside it.
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct GateDetails {
+struct StoredGate {
+    state: GateState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,68 +119,58 @@ struct GateDetails {
     rule: Option<String>,
 }
 
-impl GateDetails {
-    fn is_empty(&self) -> bool {
-        matches!(
-            self,
-            Self {
-                error: None,
-                reason: None,
-                rule: None
-            }
-        )
-    }
-
+impl StoredGate {
     fn of(step: &GateStep) -> Self {
-        match step.clone() {
-            GateStep::Deciding | GateStep::Allowed => Self::default(),
-            GateStep::Unapplied { error } => Self {
-                error: Some(error),
-                ..Self::default()
-            },
-            GateStep::Unjudged { reason } => Self {
-                reason: Some(reason),
-                ..Self::default()
-            },
-            GateStep::Escalated { reason, rule } => Self {
-                reason: Some(reason),
-                rule: Some(rule),
-                ..Self::default()
-            },
+        let (error, reason, rule) = match step.clone() {
+            GateStep::Deciding | GateStep::Allowed => (None, None, None),
+            GateStep::Unapplied { error } => (Some(error), None, None),
+            GateStep::Unjudged { reason } => (None, Some(reason), None),
+            GateStep::Escalated { reason, rule } => (None, Some(reason), Some(rule)),
+        };
+        Self {
+            state: step.state(),
+            error,
+            reason,
+            rule,
         }
     }
 
-    /// The step at `state` that says this, refused when the state takes
-    /// other details.
-    fn step(self, state: GateState) -> Result<GateStep> {
-        Ok(match (state, self) {
-            (GateState::Deciding, details) if details.is_empty() => GateStep::Deciding,
-            (GateState::Allowed, details) if details.is_empty() => GateStep::Allowed,
-            (
-                GateState::Unapplied,
-                Self {
-                    error: Some(error),
-                    reason: None,
-                    rule: None,
-                },
-            ) => GateStep::Unapplied { error },
-            (
-                GateState::Unjudged,
-                Self {
-                    error: None,
-                    reason: Some(reason),
-                    rule: None,
-                },
-            ) => GateStep::Unjudged { reason },
-            (
-                GateState::Escalated,
-                Self {
-                    error: None,
-                    reason: Some(reason),
-                    rule: Some(rule),
-                },
-            ) => GateStep::Escalated { reason, rule },
-            (state, _) => bail!("the gate's step {state} does not take the details recorded"),
+    /// The step this says, refused when its state takes other details.
+    fn step(self) -> Result<GateStep> {
+        Ok(match self {
+            Self {
+                state: GateState::Deciding,
+                error: None,
+                reason: None,
+                rule: None,
+            } => GateStep::Deciding,
+            Self {
+                state: GateState::Allowed,
+                error: None,
+                reason: None,
+                rule: None,
+            } => GateStep::Allowed,
+            Self {
+                state: GateState::Unapplied,
+                error: Some(error),
+                reason: None,
+                rule: None,
+            } => GateStep::Unapplied { error },
+            Self {
+                state: GateState::Unjudged,
+                error: None,
+                reason: Some(reason),
+                rule: None,
+            } => GateStep::Unjudged { reason },
+            Self {
+                state: GateState::Escalated,
+                error: None,
+                reason: Some(reason),
+                rule: Some(rule),
+            } => GateStep::Escalated { reason, rule },
+            Self { state, .. } => {
+                bail!("the gate's step {state} does not take the details recorded")
+            }
         })
     }
 }
@@ -200,13 +189,13 @@ pub fn decode(row: Row) -> Result<ApprovalRequest> {
         routed,
         url,
         warnings,
+        operation,
         gate,
     } = Json::<RequestRecord>::decode(&row.record).with_context(invalid)?;
-    let gate = match row.gate {
-        Some(state) => Some(gate.step(state).with_context(invalid)?),
-        None if gate.is_empty() => None,
-        None => bail!("approval request {number} records the details of no gate's step"),
-    };
+    let gate = gate
+        .map(StoredGate::step)
+        .transpose()
+        .with_context(invalid)?;
     Ok(ApprovalRequest {
         number,
         key: row.key,
@@ -228,7 +217,7 @@ pub fn decode(row: Row) -> Result<ApprovalRequest> {
         decider: row.decider,
         url,
         warnings,
-        operation: row.operation,
+        operation,
         gate,
     })
 }
@@ -274,7 +263,7 @@ fn record(request: &ApprovalRequest) -> Json<RequestRecord> {
         decider: _,
         url,
         warnings,
-        operation: _,
+        operation,
         gate,
     } = request;
     Json::new(Record {
@@ -287,7 +276,8 @@ fn record(request: &ApprovalRequest) -> Json<RequestRecord> {
         routed: *routed,
         url: url.clone(),
         warnings: warnings.clone(),
-        gate: gate.as_ref().map(GateDetails::of).unwrap_or_default(),
+        operation: operation.clone(),
+        gate: gate.as_ref().map(StoredGate::of),
     })
 }
 
@@ -301,8 +291,8 @@ pub fn insert(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     };
     db.execute(
         "INSERT INTO access_requests(id,space_id,proposer_id,repository_id,target_key,name,
-                status,decider,gate,operation,record,active,space_number,number)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                status,decider,record,active,space_number,number)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
         params![
             request.key,
             owner,
@@ -312,8 +302,6 @@ pub fn insert(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
             request.name,
             request.status,
             SpaceId::or_root(request.decider.as_ref()),
-            request.gate.as_ref().map(GateStep::state),
-            request.operation,
             record(request),
             request.active,
             request.number.space,
@@ -328,13 +316,10 @@ pub fn insert(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
 /// through [`RequestLifecycle`].
 pub fn write(db: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
     db.execute(
-        "UPDATE access_requests SET decider=?2,gate=?3,operation=?4,record=?5,active=?6
-            WHERE id=?1",
+        "UPDATE access_requests SET decider=?2,record=?3,active=?4 WHERE id=?1",
         params![
             request.key,
             SpaceId::or_root(request.decider.as_ref()),
-            request.gate.as_ref().map(GateStep::state),
-            request.operation,
             record(request),
             request.active
         ],

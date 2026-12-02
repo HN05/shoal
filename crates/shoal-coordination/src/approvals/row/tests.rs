@@ -93,25 +93,26 @@ async fn a_request_its_repository_owns_names_its_space_as_the_proposer() -> Resu
         .await
 }
 
-#[tokio::test]
-async fn details_the_gate_s_state_does_not_take_are_refused() -> Result<()> {
-    let fixture = &Fixture::new().await;
-    fixture
-        .store()
-        .write(|db| {
-            seeds::ready_workspace(db, "repo", "owner", "worker")?;
-            let mut request = hold(&SpaceId::from("owner"));
-            request.gate = Some(GateStep::Unjudged {
-                reason: "the space is gone".into(),
-            });
-            insert(db, &request)?;
-            db.execute("UPDATE access_requests SET gate='allowed'", [])?;
-            assert!(store::by_key(db, "hold").is_err());
-            db.execute("UPDATE access_requests SET gate=NULL", [])?;
-            assert!(store::by_key(db, "hold").is_err());
-            Ok(())
+#[test]
+fn details_the_gate_s_state_does_not_take_are_refused() {
+    let unjudged = StoredGate::of(&GateStep::Unjudged {
+        reason: "the space is gone".into(),
+    });
+    assert!(matches!(unjudged.step(), Ok(GateStep::Unjudged { .. })));
+    let allowed = StoredGate {
+        state: GateState::Allowed,
+        ..StoredGate::of(&GateStep::Unjudged {
+            reason: "the space is gone".into(),
         })
-        .await
+    };
+    assert!(allowed.step().is_err());
+    let escalated = StoredGate {
+        state: GateState::Escalated,
+        ..StoredGate::of(&GateStep::Unjudged {
+            reason: "the space is gone".into(),
+        })
+    };
+    assert!(escalated.step().is_err());
 }
 
 /// Records as requests' rows keep them, which take every part of their
@@ -128,7 +129,8 @@ pub(super) fn records() -> Vec<Record> {
                     let extra = serde_json::json!({
                         "lifetime": "lease", "decided_at": 2, "routed": true,
                         "url": "https://forge.example/team/repo/issues/12",
-                        "warnings": ["The issue repeats #11"], "gate": {"error": "no agent"},
+                        "warnings": ["The issue repeats #11"],
+                        "gate": {"state": "unapplied", "error": "no agent"},
                     });
                     record
                         .as_object_mut()
@@ -136,9 +138,21 @@ pub(super) fn records() -> Vec<Record> {
                         .extend(extra.as_object().unwrap().clone());
                 }
                 1 => {
-                    record["gate"] = serde_json::json!({"reason": "a force push", "rule": "pushes"})
+                    record["gate"] = serde_json::json!({
+                        "state": "escalated", "reason": "a force push", "rule": "pushes",
+                    })
                 }
-                2 => record["space"] = serde_json::Value::Null,
+                2 => {
+                    record["space"] = serde_json::Value::Null;
+                    record["gate"] = serde_json::json!({"state": "deciding"});
+                }
+                3 => record["operation"] = "push-1".into(),
+                4 => record["gate"] = serde_json::json!({"state": "allowed"}),
+                5 => {
+                    record["gate"] = serde_json::json!({
+                        "state": "unjudged", "reason": "the space is gone",
+                    })
+                }
                 _ => {}
             }
             serde_json::from_value(record).unwrap()

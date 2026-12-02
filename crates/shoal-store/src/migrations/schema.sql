@@ -411,8 +411,6 @@ CREATE TABLE "access_requests" (
     name TEXT NOT NULL,
     status TEXT NOT NULL,
     decider TEXT NOT NULL,
-    gate TEXT,
-    operation TEXT,
     record TEXT NOT NULL CHECK (json_valid(record)),
     active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
     number INTEGER NOT NULL DEFAULT 0,

@@ -1,7 +1,6 @@
 //! The requests the gate decides.
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, params};
-use shoal_protocol::approvals::GateState;
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
@@ -28,24 +27,30 @@ pub fn give_gate(tx: &Write<'_>, key: &str) -> Result<bool> {
 
 /// The pending requests the gate is deciding, in the order they were made.
 pub fn deciding(db: &Connection) -> Result<Vec<ApprovalRequest>> {
-    pending_at(db, GateState::Deciding, "")
+    Ok(pending(db)?
+        .into_iter()
+        .filter(|request| request.gate == Some(GateStep::Deciding))
+        .collect())
 }
 
 /// The pending requests the gate allowed whose approval never started a
 /// push, as when the daemon stopped between the two, in the order they
 /// were made.
 pub fn stranded(db: &Connection) -> Result<Vec<ApprovalRequest>> {
-    pending_at(db, GateState::Allowed, "AND operation IS NULL")
+    Ok(pending(db)?.into_iter().filter(is_stranded).collect())
 }
 
-/// The pending requests at the gate's step `gate` that `filter` keeps, in
-/// the order they were made.
-fn pending_at(db: &Connection, gate: GateState, filter: &str) -> Result<Vec<ApprovalRequest>> {
+/// Whether the gate allowed `request` without its approval starting an
+/// operation.
+fn is_stranded(request: &ApprovalRequest) -> bool {
+    request.gate == Some(GateStep::Allowed) && request.operation.is_none()
+}
+
+/// The pending requests, in the order they were made.
+fn pending(db: &Connection) -> Result<Vec<ApprovalRequest>> {
     row::decode_each(
-        db.prepare(&format!(
-            "{COLUMNS} WHERE status=?1 AND gate=?2 {filter} ORDER BY rowid"
-        ))?
-        .query_map(params![DecisionStatus::Pending, gate], row::read)?,
+        db.prepare(&format!("{COLUMNS} WHERE status=?1 ORDER BY rowid"))?
+            .query_map(params![DecisionStatus::Pending], row::read)?,
     )
 }
 
@@ -140,3 +145,6 @@ pub fn escalate(tx: &Write<'_>, key: &str, reason: &str, rule: &str) -> Result<A
     row::write(tx, &request)?;
     Ok(request)
 }
+
+#[cfg(test)]
+mod tests;

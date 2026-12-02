@@ -5,7 +5,6 @@
 # shrinks, as each table's values move into its record.
 
 [columns]
-access_requests = ["gate", "operation"]
 agent_handoffs = ["agent"]
 agent_restarts = ["asked_by", "execution", "generation", "recorded_at"]
 alert_sequence = ["last"]
