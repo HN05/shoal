@@ -198,7 +198,7 @@ impl Signals for Manager {
 
 impl Scopes for Manager {
     fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(self.coordination.reach_root(caller))
+        Box::pin(self.coordination.reach_root(self, caller))
     }
 }
 

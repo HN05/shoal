@@ -270,13 +270,15 @@ a new chat.
 
 A chat may belong to no repository. A mode with `repository = false`, such as
 the built-in `orchestrate`, starts it in `root_dir` with the global config
-alone. Such a chat is a master session, whose scope reaches every space on the
-machine.
+alone. Such a chat is a master session. It is a space like any other: one the
+user starts is a child of space 0, and its scope is its own subtree.
 
 A master session lets the user hand coordination to a tracked, scoped agent. It
 starts work below itself in any repository. It receives what its subtree
-reports, as any parent does. It acts on other spaces as a coordinator acts on
-the spaces below it. What the scope keeps from every agent stays the user's.
+reports, as any parent does. `orchestrate` holds the
+[`any_space`](permissions.md#reaching-any-space) permission at `"direct"`, so
+its chat acts on every other space as a coordinator acts on the spaces below
+it. What the scope keeps from every agent stays the user's.
 
 ### Repositories
 

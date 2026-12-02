@@ -489,7 +489,9 @@ repository.
 
 ### What a master session reaches
 
-Its scope reaches every space on the machine, under the
+Its scope is its own subtree, as any space's. `orchestrate` holds the
+`any_space` [permission](modes.md#permitted-actions) at `"direct"`, so its
+scope reaches every space on the machine, under the
 [scoped workspace commands](modes.md#scoped-workspace-commands) rules. It:
 
 - lists and reads them,

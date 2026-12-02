@@ -48,6 +48,7 @@
       "path": "/work/fix",
       "permissions": {
         "admin": "deny",
+        "any_space": "propose",
         "api_writes": "direct",
         "ci_approve": "propose",
         "daemon": "deny",

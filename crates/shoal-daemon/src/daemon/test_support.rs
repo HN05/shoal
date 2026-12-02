@@ -90,6 +90,19 @@ pub async fn chat(
     repository: Option<&crate::model::Repository>,
     parent: Option<&SpaceId>,
 ) -> crate::model::Space {
+    let given = Default::default();
+    given_chat(manager, name, mode, repository, parent, given).await
+}
+
+/// [`chat`], whose agent `--permission` gives `given`.
+pub async fn given_chat(
+    manager: &Arc<Manager>,
+    name: &str,
+    mode: impl Into<crate::config::modes::ModeName>,
+    repository: Option<&crate::model::Repository>,
+    parent: Option<&SpaceId>,
+    given: crate::config::permissions::PermissionsConfig,
+) -> crate::model::Space {
     let new = crate::daemon::chats::NewChat {
         pooled: None,
         disposable: false,
@@ -97,7 +110,7 @@ pub async fn chat(
         name: name.into(),
         agent: "claude".into(),
         mode: mode.into(),
-        narrowing: Default::default(),
+        narrowing: given,
         origin: None,
         parent: parent.cloned(),
     };

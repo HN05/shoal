@@ -69,15 +69,19 @@ impl Spaces {
     /// What `priority` asks, or with none the default. A caller whose scope
     /// has a root of its own gives at most its own space's, as it gives only
     /// permissions it holds: asking for more is refused, and asking for none
-    /// gives its own when that is lower. The user and a master session give
-    /// any.
+    /// gives its own when that is lower. One whose scope reaches every space
+    /// gives any.
     pub async fn given_priority(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         priority: Option<Priority>,
     ) -> Result<Option<Priority>> {
-        let Some(root) = daemon.coordination().reach_root(caller).await? else {
+        let Some(root) = daemon
+            .coordination()
+            .reach_root(daemon.coordination_daemon(), caller)
+            .await?
+        else {
             return Ok(priority);
         };
         // Another machine vouches for its own space's, the root.

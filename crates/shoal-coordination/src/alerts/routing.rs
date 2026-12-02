@@ -183,7 +183,7 @@ impl Coordination {
                 Ok(Recipients::Spaces(vec![(space, reader)]))
             }
             Route::All { caller, repository } => {
-                let below = self.reach_root(caller).await?;
+                let below = self.reach_root(daemon, caller).await?;
                 let spaces = self
                     .agents_within(daemon, repository, below.as_ref(), Some(&caller.space_id))
                     .await?;

@@ -11,7 +11,7 @@ to you: their alerts, threads, completion, ready marks and exits arrive as
 Shoal alerts naming their space, and their approval requests come to you
 first. Spaces the user starts report to the user.
 
-You reach every space: `shoal list` shows them, `shoal status <space>`,
+Your `any_space` permission lets you reach every space: `shoal list` shows them, `shoal status <space>`,
 `shoal view --space <space>` and `shoal files <space>` show one, and
 `shoal thread list` and `shoal approvals` list what waits. For any space but your
 own you may write to its agent with `shoal send --space <space>`

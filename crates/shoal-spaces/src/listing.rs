@@ -67,7 +67,12 @@ impl Spaces {
         daemon: &dyn Daemon,
         caller: &Caller,
     ) -> Result<Option<Space>> {
-        if daemon.coordination().reach_root(caller).await?.is_some() {
+        if daemon
+            .coordination()
+            .reach_root(daemon.coordination_daemon(), caller)
+            .await?
+            .is_some()
+        {
             return Ok(None);
         }
         let (owner, records) = (self.root_dir_owner(), self.records.clone());

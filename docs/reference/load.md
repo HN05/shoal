@@ -873,8 +873,8 @@ restore it stays.
 ## Scoped processes
 
 A scoped process is a workspace's or a chat's agent. Its scope is its own space
-and the spaces below it, or every space for a
-[master session](chats.md#master-session). It stops, restarts and restores the
+and the spaces below it, or every space where its `any_space`
+[permission](modes.md#permitted-actions) is `"direct"`. It stops, restarts and restores the
 workspaces and chats its scope reaches, but not its own space:
 
 - It stops them with `shoal stop <space>` or `--all`, `--yes` included.

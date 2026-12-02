@@ -17,9 +17,11 @@ A space is a workspace or a chat. A workspace has its own worktree and branch;
 a chat has neither. Spaces form a tree, and each has at most one parent.
 
 An agent Shoal launches is scoped to its own space and the spaces below it.
+Its `any_space` [permission](#permitted-actions) at `direct` lets it act on
+the other spaces too.
 Only the user's own terminal is unscoped. A master session is a chat without a
-repository, which `shoal start --mode orchestrate` starts in `root_dir`. Its
-scope reaches every space.
+repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
+mode holds `any_space` at `direct`.
 
 Inside a space, a command without a target acts on that space. In a child
 workspace's directory, it acts on the child. Outside any space, it opens a
@@ -545,10 +547,11 @@ are the ones agents meet most:
 
 With `propose`, the command exits 2 with `approval_pending` and the request.
 The request goes to the space above whose own value is `direct`, or to the
-user. Once it is approved, the same command proceeds once. A master session
-holds every key at `direct`, except `daemon`, `triggers` and `api_writes`,
-which it proposes. Other modes propose `admin`, `limits`, `ci_approve`,
-`pr_review`, `triggers` and `user_holds`, and are denied the rest.
+user. Once it is approved, the same command proceeds once. The `orchestrate`
+mode holds every key at `direct`, except `daemon`, `triggers` and
+`api_writes`, which it proposes. Other modes propose `admin`, `limits`,
+`ci_approve`, `pr_review`, `triggers` and `user_holds`, and are denied the
+rest.
 
 ### Approval requests
 

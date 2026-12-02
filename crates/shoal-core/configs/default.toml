@@ -435,7 +435,7 @@
 # Pushes to the repository's remotes, by shoal pr open or git push: "direct",
 # "gate", "propose" or "deny". Unless "direct", a local shoal merge needs approval too.
 # push = "direct"
-# The keys below default per mode, and `orchestrate`, a master session, gets
+# The keys below default per mode, and `orchestrate` gets
 # more than the values shown, which are a worker's; a value set here applies
 # to every mode, over those defaults, and [modes.NAME.permissions] sets one
 # mode's.
@@ -473,6 +473,9 @@
 # pr_review = "propose"
 # Pausing, resuming and running triggers: "deny", "propose" or "direct".
 # triggers = "propose"
+# Acting on spaces outside the agent's own space and those below it, as on
+# those below it: "deny", "propose" or "direct".
+# any_space = "deny"
 
 # Run the repository's CI jobs on this machine: Shoal registers a runner for
 # it on its forge and runs each waiting job with these labels, plus

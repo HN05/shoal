@@ -295,7 +295,7 @@ impl Coordination {
     /// on the first one, and for a chat in a workspace's worktree that
     /// workspace too, last; every space for an unscoped caller.
     pub async fn visible_spaces(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Vec<Space>> {
-        let root = self.reach_root(caller).await?;
+        let root = self.reach_root(daemon, caller).await?;
         let mut spaces = daemon.spaces().spaces_within(root.as_ref()).await?;
         if let Some(root) = &root {
             if let Some(home) = daemon.spaces().chat_home(root).await? {

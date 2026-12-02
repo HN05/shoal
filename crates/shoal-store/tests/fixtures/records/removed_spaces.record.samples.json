@@ -24,6 +24,7 @@
           "moved": true,
           "narrowing": {
             "admin": "direct",
+            "any_space": "propose",
             "api_writes": "deny",
             "ci_approve": "direct",
             "daemon": "propose",

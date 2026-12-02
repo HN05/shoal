@@ -505,7 +505,7 @@ pub(super) fn context_selector(context: &mut ItemContext) -> Result<&mut SpaceSe
 }
 
 /// The space a change from `context` is made by, which [`context_selector`]
-/// names; a caller whose scope reaches every space, which has every
+/// names; a caller without a repository of its own, which has every
 /// registered repository for its own, changes the items of a registered
 /// checkout as its own space acting there, under its permissions in that
 /// repository's config.
@@ -515,7 +515,11 @@ pub(super) async fn change_context_space<'a>(
     context: &'a mut ItemContext,
 ) -> Result<&'a mut SpaceSelector> {
     if let ItemContext::Checkout(repository) = context
-        && manager.coordination.reach_root(caller).await?.is_none()
+        && manager
+            .coordination
+            .caller_repository(caller)
+            .await?
+            .is_none()
     {
         *context = ItemContext::Space {
             space: SpaceSelector::id(&caller.space_id),
@@ -544,7 +548,7 @@ pub(super) async fn reached_change_context(
 }
 
 /// The space a read from `context` runs in, which [`context_selector`]
-/// names; a caller whose scope reaches every space, which has every
+/// names; a caller without a repository of its own, which has every
 /// registered repository for its own, also reads from a registered
 /// checkout, which names none.
 pub(super) async fn read_context_space<'a>(
@@ -553,7 +557,11 @@ pub(super) async fn read_context_space<'a>(
     context: &'a mut ItemContext,
 ) -> Result<Option<&'a mut SpaceSelector>> {
     if let ItemContext::Checkout(_) = context
-        && manager.coordination.reach_root(caller).await?.is_none()
+        && manager
+            .coordination
+            .caller_repository(caller)
+            .await?
+            .is_none()
     {
         return Ok(None);
     }

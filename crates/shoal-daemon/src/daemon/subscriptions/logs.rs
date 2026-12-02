@@ -65,7 +65,7 @@ impl Manager {
         let id = self.log_space(selector).await?;
         let reached = match self.nearest_existing(&id).await? {
             Some(space) => self.coordination.reaches(self, caller, &space).await?,
-            None => self.coordination.reach_root(caller).await?.is_none(),
+            None => self.coordination.reach_root(self, caller).await?.is_none(),
         };
         ensure!(
             reached,

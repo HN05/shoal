@@ -12,6 +12,7 @@ fn every_permission() -> serde_json::Value {
         "merge": "direct", "push": "deny", "api_writes": "deny", "daemon": "propose",
         "admin": "direct", "limits": "deny", "user_holds": "propose", "notifications": "deny",
         "decide": "direct", "ci_approve": "direct", "pr_review": "propose", "triggers": "deny",
+        "any_space": "propose",
     })
 }
 

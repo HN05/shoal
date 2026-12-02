@@ -45,7 +45,7 @@ impl Coordination {
             AlertsFor::Every => self.store.read(move |db| listed(db, None, unread_only)),
         };
         let user = self.reads_users_alerts(daemon, caller).await;
-        let reached = match self.reach_root(caller).await? {
+        let reached = match self.reach_root(daemon, caller).await? {
             Some(root) => Some(daemon.spaces().spaces_within(Some(&root)).await?),
             None => None,
         };

@@ -613,7 +613,8 @@ it while queued.
 
 A space's agent sets the priority of its own space and those below, at most
 to its own space's. What it starts without `--priority` takes its own space's
-priority when that is below `normal`. You and a master session set any.
+priority when that is below `normal`. You, and an agent whose scope reaches
+every space, set any.
 
 ## Queue order
 

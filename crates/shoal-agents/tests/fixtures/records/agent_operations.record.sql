@@ -11,9 +11,9 @@ INSERT INTO spaces(id,record)
         ('space-7','{}'),
         ('space-8','{}');
 INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-0','restart','begun','{"execution":"run-0","restart":{"change":{"dropped":["issue_open","pr_open","issue_other_repositories","merge","push","api_writes","daemon","admin","limits","user_holds","notifications","decide","ci_approve","pr_review","triggers"]},"in_place":true,"sequential":true,"wait":true}}');
+    VALUES ('space-0','restart','begun','{"execution":"run-0","restart":{"change":{"dropped":["issue_open","pr_open","issue_other_repositories","merge","push","api_writes","daemon","admin","limits","user_holds","notifications","decide","ci_approve","pr_review","triggers","any_space"]},"in_place":true,"sequential":true,"wait":true}}');
 INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-1','restart','waiting','{"execution":"run-1","restart":{"change":{"set":{"admin":"deny","api_writes":"direct","ci_approve":"propose","daemon":"deny","decide":"deny","issue_open":"direct","issue_other_repositories":"deny","limits":"direct","merge":"gate","notifications":"direct","pr_open":"propose","pr_review":"propose","push":"deny","triggers":"deny","user_holds":"propose"}}}}');
+    VALUES ('space-1','restart','waiting','{"execution":"run-1","restart":{"change":{"set":{"admin":"deny","any_space":"propose","api_writes":"direct","ci_approve":"propose","daemon":"deny","decide":"deny","issue_open":"direct","issue_other_repositories":"deny","limits":"direct","merge":"gate","notifications":"direct","pr_open":"propose","pr_review":"propose","push":"deny","triggers":"deny","user_holds":"propose"}}}}');
 INSERT INTO agent_operations(subject,kind,state,record)
     VALUES ('space-2','restart','waiting','{"execution":"run-2","restart":{"change":{"set":{"admin":"direct","decide":"direct","issue_open":"gate","issue_other_repositories":"gate","merge":"propose","push":"gate"}}}}');
 INSERT INTO agent_operations(subject,kind,state,record)

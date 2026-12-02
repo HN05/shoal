@@ -219,7 +219,11 @@ async fn narrow_to_removed(
                 .reaches(manager, caller, parent)
                 .await?
         }
-        None => manager.coordination.reach_root(caller).await?.is_none(),
+        None => manager
+            .coordination
+            .reach_root(manager, caller)
+            .await?
+            .is_none(),
     };
     ensure!(below, "space {} is outside this space's scope", space.id);
     *workspace = SpaceSelector::id(&space.id);

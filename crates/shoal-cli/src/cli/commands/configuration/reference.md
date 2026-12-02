@@ -717,6 +717,7 @@ decide = "deny"                       # "deny" or "direct"
 ci_approve = "propose"                # "deny", "propose" or "direct"
 pr_review = "propose"                 # "deny", "propose" or "direct"
 triggers = "propose"                  # "deny", "propose" or "direct"
+any_space = "deny"                    # "deny", "propose" or "direct"
 ```
 
 Permissions say what agents may do. From widest to narrowest:
@@ -747,6 +748,8 @@ Each key governs these actions:
 - `pr_review`: approving and requesting changes on PRs, as the host's
   [`review_token`](#forges).
 - `triggers`: pausing, resuming and running [triggers](#triggers).
+- `any_space`: acting on spaces outside the agent's own space and those below
+  it, as on those below it.
 - `admin`: the rest of administering Shoal. That covers changing its config;
   registering, renaming and removing repositories, their local config and
   kept branches; `shoal cleanup`, `shoal setup --skip` and
@@ -770,8 +773,8 @@ The built-in modes change these defaults:
 - `chat`, `plan`, `coordinate` and `orchestrate` set
   `issue_other_repositories` to `"direct"`.
 - `orchestrate` sets `merge`, `admin`, `limits`, `user_holds`,
-  `notifications`, `decide`, `ci_approve` and `pr_review` to `"direct"`, and
-  `api_writes` and `daemon` to `"propose"`.
+  `notifications`, `decide`, `ci_approve`, `pr_review` and `any_space` to
+  `"direct"`, and `api_writes` and `daemon` to `"propose"`.
 
 See [mode permissions](../../../../../../docs/reference/modes.md#mode-permissions)
 for how a space's permissions follow from its mode's.

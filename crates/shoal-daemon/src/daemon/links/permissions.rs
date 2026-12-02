@@ -14,7 +14,7 @@ use crate::{
 
 impl Scope for Manager {
     fn reach_root<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Option<SpaceId>>> {
-        Box::pin(self.coordination.reach_root(caller))
+        Box::pin(self.coordination.reach_root(self, caller))
     }
 
     fn reaches<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {

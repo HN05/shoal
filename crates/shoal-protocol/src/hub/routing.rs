@@ -30,8 +30,8 @@ pub enum Vouched {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct VouchedSpace {
     pub space: SpaceId,
-    /// Whether its scope reaches every space, as a chat's without a
-    /// repository does.
+    /// Whether its scope reaches every space, as one's whose `any_space`
+    /// permission is `direct` does.
     pub everywhere: bool,
     /// Its effective permissions, as its machine computes them in its own
     /// repository, or for a chat without one in the global config.

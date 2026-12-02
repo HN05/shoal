@@ -23,8 +23,9 @@ substantial data of its runs behind. [Cleanup](cleanup.md) says how.
   repository's registered checkout, in a workspace's worktree, or without a
   repository, as [Chats](chats.md) says.
 - A caller's **scope** is the spaces it may act on: its own space and the
-  spaces below it. A [master session](chats.md#master-session)'s scope reaches
-  every space. Only the user's own terminal is unscoped.
+  spaces below it. The [`any_space`](permissions.md#reaching-any-space)
+  permission extends it to every space. Only the user's own terminal is
+  unscoped.
   [Scope](permissions.md#scope) says how a scope is given and checked.
 - A space's **coordinator** is the nearest party above it with an agent. Space
   0 always counts as having one: the user. The space's alerts, threads and

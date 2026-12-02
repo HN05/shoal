@@ -158,8 +158,8 @@ propose those a parent can judge and deny the rest. The user keeps an action
 by setting its key to `"propose"` or `"deny"`.
 
 Modes that coordinate open and decide their children's issues in other
-repositories, so they hold that key at `"direct"`. A master session does what
-the user would, so it holds most keys at `"direct"`. It still proposes the
+repositories, so they hold that key at `"direct"`. The `orchestrate` mode does
+what the user would, so it holds most keys at `"direct"`. It still proposes the
 actions that stop or bypass every agent. The
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
 lists each mode's defaults.
@@ -227,8 +227,21 @@ an hour at most, and ends with the daemon.
 Deciding is a key of its own, `decide`. A space that holds it decides any
 request of a space below as the user would, with or without a grant, even one
 routed to a space between them. It never decides its own requests. It approves
-an action only where it holds that action's key at `"direct"`. A key a master
-session proposes thus never passes through a child it starts.
+an action only where it holds that action's key at `"direct"`. A key an
+`orchestrate` chat proposes thus never passes through a child it starts.
+
+### Reaching any space
+
+Reaching spaces outside a space's own subtree is the key `any_space`, which any
+mode can hold. Scope is then no special case beside the tree: what a space
+reaches follows from its place and its permissions, never from its kind.
+
+- `"direct"` lets the space act on every space as it acts on those below it.
+- `"deny"`, the default, keeps it to its subtree.
+
+A parent caps it as it caps every key, so a child of a space that reaches only
+its subtree never reaches further. Space 0's `root` mode holds it at
+`"direct"`, and so does `orchestrate`.
 
 ### Where the checks run
 

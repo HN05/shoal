@@ -302,8 +302,8 @@ pub(crate) fn permission_layers(
 
 /// The permissions Shoal's mode `name` has where config sets none: a
 /// worker's are the keys' defaults, the modes that coordinate open and
-/// decide their children's issues elsewhere, and a master session does what
-/// the user would; a mode Shoal does not ship has none.
+/// decide their children's issues elsewhere, and `orchestrate` does what
+/// the user would and reaches every space; a mode Shoal does not ship has none.
 fn built_in_permissions(name: &ModeName) -> PermissionsConfig {
     match name {
         name if *name == ModeName::ORCHESTRATE => PermissionsConfig::ORCHESTRATING,
