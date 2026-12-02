@@ -808,3 +808,76 @@ fn a_retry_held_past_a_reset_keeps_the_later_times() {
     let held = later.held_past(reset);
     assert_eq!((held.due_at, held.resets_at), (at(5_000), Some(at(2_000))));
 }
+
+fn snapshot(delivered: bool, state: Option<(AgentState, &str)>, restored: bool) -> DueSnapshot {
+    DueSnapshot {
+        retry: store::Recorded {
+            space: "work".into(),
+            execution: "agent".into(),
+            delivered,
+            retry: StoredRetry {
+                failure: TurnFailure::Overloaded,
+                attempt: 2,
+                due_at: UnixTime::from_seconds(100),
+                resets_at: None,
+            },
+        },
+        state: state.map(|(state, execution)| (state, Some(execution.into()))),
+        restored,
+        work: Work::Unfinished,
+    }
+}
+
+/// A retry is due once its time has come and while it is not delivered.
+#[test]
+fn a_retry_is_due_from_its_time_until_it_is_delivered() {
+    let idle = Some((AgentState::Idle, "agent"));
+    assert_eq!(
+        due_of(&snapshot(false, idle, false), UnixTime::from_seconds(99)),
+        None
+    );
+    assert_eq!(
+        due_of(&snapshot(true, idle, false), UnixTime::from_seconds(100)),
+        None
+    );
+    let due = due_of(&snapshot(false, idle, false), UnixTime::from_seconds(100));
+    assert_eq!(
+        due,
+        Some(Due {
+            failure: TurnFailure::Overloaded,
+            attempt: 2,
+            deliverable: true,
+        })
+    );
+}
+
+/// A due retry may be delivered to the execution it retries while that
+/// runs the idle agent, or once its restore waits in the queue, and only
+/// while the space's work is unfinished.
+#[test]
+fn a_due_retry_is_deliverable_to_its_idle_execution_or_queued_restore() {
+    let at = UnixTime::from_seconds(100);
+    let deliverable =
+        |snapshot: DueSnapshot| due_of(&snapshot, at).is_some_and(|due| due.deliverable);
+    assert!(deliverable(snapshot(
+        false,
+        Some((AgentState::Idle, "agent")),
+        false
+    )));
+    assert!(!deliverable(snapshot(
+        false,
+        Some((AgentState::Working, "agent")),
+        false
+    )));
+    assert!(!deliverable(snapshot(
+        false,
+        Some((AgentState::Idle, "other")),
+        false
+    )));
+    assert!(deliverable(snapshot(false, None, true)));
+    let done = DueSnapshot {
+        work: Work::Done,
+        ..snapshot(false, Some((AgentState::Idle, "agent")), true)
+    };
+    assert!(!deliverable(done));
+}

@@ -247,6 +247,7 @@ pub fn cancel(db: &Write<'_>, space_id: &SpaceId) -> Result<()> {
 /// A due retry, with whether it may be delivered: the reporting execution
 /// still runs the idle agent, or a restore of it waits in the queue, which
 /// the message wakes, and the assignment is not finished.
+#[derive(Debug, PartialEq, Eq)]
 struct Due {
     failure: TurnFailure,
     attempt: u32,
@@ -261,22 +262,49 @@ fn due_spaces(db: &Connection, now: UnixTime) -> Result<Vec<SpaceId>> {
         .collect())
 }
 
+/// What decides whether a space's retry is due and may be delivered, as
+/// one transaction reads it.
+struct DueSnapshot {
+    retry: store::Recorded,
+    /// The space's last turn state and the execution that reported it.
+    state: Option<(AgentState, Option<ExecutionId>)>,
+    /// Whether a restore of the retry's execution waits in the queue.
+    restored: bool,
+    work: Work,
+}
+
 /// The space's retry when it is still due at `now`.
 fn due(db: &Write<'_>, space_id: &SpaceId, now: UnixTime) -> Result<Option<Due>> {
-    let Some(recorded) = store::get(db, space_id)?
-        .filter(|recorded| !recorded.delivered && recorded.retry.due_at <= now)
-    else {
+    let Some(retry) = store::get(db, space_id)? else {
         return Ok(None);
     };
-    let idle_in_it = crate::turn_state::store::recorded(db, space_id)?.is_some_and(|state| {
-        state.state == AgentState::Idle && state.execution.as_ref() == Some(&recorded.execution)
+    let state = crate::turn_state::store::recorded(db, space_id)?;
+    let snapshot = DueSnapshot {
+        state: state.map(|state| (state.state, state.execution)),
+        restored: crate::queue::store::restore_of(db, &retry.execution)?.is_some(),
+        work: spaces::work(db, space_id)?,
+        retry,
+    };
+    Ok(due_of(&snapshot, now))
+}
+
+/// The retry of `snapshot` when it is not delivered and due at `now`: it
+/// may be delivered while the execution it retries still runs the idle
+/// agent, or a restore of that execution waits in the queue, and the
+/// space's work is unfinished.
+fn due_of(snapshot: &DueSnapshot, now: UnixTime) -> Option<Due> {
+    let retry = &snapshot.retry;
+    if retry.delivered || retry.retry.due_at > now {
+        return None;
+    }
+    let idle_in_it = snapshot.state.as_ref().is_some_and(|(state, execution)| {
+        *state == AgentState::Idle && execution.as_ref() == Some(&retry.execution)
     });
-    let restored = crate::queue::store::restore_of(db, &recorded.execution)?.is_some();
-    Ok(Some(Due {
-        failure: recorded.retry.failure,
-        attempt: recorded.retry.attempt,
-        deliverable: (idle_in_it || restored) && spaces::work(db, space_id)? == Work::Unfinished,
-    }))
+    Some(Due {
+        failure: retry.retry.failure,
+        attempt: retry.retry.attempt,
+        deliverable: (idle_in_it || snapshot.restored) && snapshot.work == Work::Unfinished,
+    })
 }
 
 /// When the next retry not yet delivered is due.

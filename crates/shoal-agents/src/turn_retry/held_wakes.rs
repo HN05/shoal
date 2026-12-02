@@ -27,9 +27,16 @@ impl Agents {
 /// rate limit's known reset, until [`RESET_MARGIN`] past it; after that,
 /// the limit has lifted, and an update may start a turn as the retry would.
 fn waits_for_reset(db: &Connection, id: &SpaceId, now: UnixTime) -> Result<bool> {
-    let pending = super::store::get(db, id)?.filter(|recorded| !recorded.delivered);
-    Ok(pending.is_some_and(|recorded| {
-        recorded.retry.failure == TurnFailure::RateLimited
-            && (recorded.retry.resets_at).is_some_and(|reset| reset > now - RESET_MARGIN)
-    }))
+    Ok(super::store::get(db, id)?.is_some_and(|recorded| waits_past_reset(&recorded, now)))
 }
+
+/// Whether `recorded`, not delivered yet, waits at `now` for a rate limit's
+/// known reset, until [`RESET_MARGIN`] past it.
+fn waits_past_reset(recorded: &super::store::Recorded, now: UnixTime) -> bool {
+    !recorded.delivered
+        && recorded.retry.failure == TurnFailure::RateLimited
+        && (recorded.retry.resets_at).is_some_and(|reset| reset > now - RESET_MARGIN)
+}
+
+#[cfg(test)]
+mod tests;
