@@ -55,15 +55,25 @@ impl Publications {
     }
 }
 
-#[derive(Default)]
-pub struct Schedule {
-    due: HashMap<SpaceId, Instant>,
-    published: HashMap<SpaceId, Instant>,
+/// When each space's PRs, or each item, are next written: at once, or
+/// [`INTERVAL`] after the last write.
+pub struct Schedule<K> {
+    due: HashMap<K, Instant>,
+    published: HashMap<K, Instant>,
 }
 
-impl Schedule {
-    /// A space already due keeps its time, and publishes what it has then.
-    pub fn request(&mut self, id: SpaceId, now: Instant) {
+impl<K> Default for Schedule<K> {
+    fn default() -> Self {
+        Self {
+            due: HashMap::new(),
+            published: HashMap::new(),
+        }
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash> Schedule<K> {
+    /// A key already due keeps its time, and publishes what it has then.
+    pub fn request(&mut self, id: K, now: Instant) {
         let earliest =
             (self.published.get(&id)).map_or(now, |published| now.max(*published + INTERVAL));
         self.due.entry(id).or_insert(earliest);
@@ -73,8 +83,8 @@ impl Schedule {
         self.due.values().min().copied()
     }
 
-    pub fn take_due(&mut self, now: Instant) -> Vec<SpaceId> {
-        let due: Vec<SpaceId> = (self.due.iter())
+    pub fn take_due(&mut self, now: Instant) -> Vec<K> {
+        let due: Vec<K> = (self.due.iter())
             .filter(|(_, at)| **at <= now)
             .map(|(id, _)| id.clone())
             .collect();
@@ -212,7 +222,7 @@ impl Spaces {
             return Ok(());
         }
         let draft = current.item.pr.as_ref().is_some_and(|pr| pr.draft);
-        let body = section::with_section(&current.body, section.filter(|_| draft));
+        let body = section::PROGRESS.with_section(&current.body, section.filter(|_| draft));
         if body == current.body {
             return Ok(());
         }

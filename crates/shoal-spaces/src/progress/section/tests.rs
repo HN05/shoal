@@ -69,32 +69,32 @@ fn sections_are_added_replaced_and_removed_leaving_the_body_as_it_was() {
     let first = render(&progress(Some("Reproduced"), &[]));
     let second = render(&progress(Some("Fixed"), &[("Fix", true)]));
     for body in ["Closes #12\n", "Closes #12", "", "Closes #12\n\n\n"] {
-        let added = with_section(body, Some(&first));
+        let added = PROGRESS.with_section(body, Some(&first));
         assert!(
             added.starts_with(body) && added.ends_with(&first),
             "{added:?}"
         );
-        let replaced = with_section(&added, Some(&second));
-        assert_eq!(replaced, with_section(body, Some(&second)));
-        assert_eq!(with_section(&replaced, None), body);
+        let replaced = PROGRESS.with_section(&added, Some(&second));
+        assert_eq!(replaced, PROGRESS.with_section(body, Some(&second)));
+        assert_eq!(PROGRESS.with_section(&replaced, None), body);
     }
     // Manual edits inside the markers are replaced; text after them stays.
     let edited = "Intro\n\n<!-- shoal:progress -->\nmine\n<!-- /shoal:progress -->\nOutro\n";
     assert_eq!(
-        with_section(edited, Some(&first)),
+        PROGRESS.with_section(edited, Some(&first)),
         format!("Intro\n\n{first}\nOutro\n")
     );
-    assert_eq!(with_section(edited, None), "Intro\nOutro\n");
-    assert_eq!(with_section("No section", None), "No section");
+    assert_eq!(PROGRESS.with_section(edited, None), "Intro\nOutro\n");
+    assert_eq!(PROGRESS.with_section("No section", None), "No section");
 }
 
 #[test]
 fn markers_quoted_in_a_code_block_are_left_alone() {
     let section = render(&progress(Some("Reproduced"), &[]));
     let quoted = "Docs:\n\n```markdown\n<!-- shoal:progress -->\n**Status:** x\n<!-- /shoal:progress -->\n```\n";
-    let added = with_section(quoted, Some(&section));
+    let added = PROGRESS.with_section(quoted, Some(&section));
     assert_eq!(added, format!("{quoted}\n\n{section}"));
-    let replaced = with_section(&added, Some(&render(&progress(Some("Fixed"), &[]))));
+    let replaced = PROGRESS.with_section(&added, Some(&render(&progress(Some("Fixed"), &[]))));
     assert!(replaced.starts_with(quoted), "{replaced}");
-    assert_eq!(with_section(&replaced, None), quoted);
+    assert_eq!(PROGRESS.with_section(&replaced, None), quoted);
 }

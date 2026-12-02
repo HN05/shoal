@@ -22,7 +22,7 @@ use shoal_protocol::progress::{PlanStep, ProgressChange, StepState};
 fn a_space_publishes_once_an_interval_and_then_its_latest_progress() {
     let start = Instant::now();
     let second = |seconds| start + Duration::from_secs(seconds);
-    let mut schedule = Schedule::default();
+    let mut schedule = Schedule::<shoal_ids::space_ids::SpaceId>::default();
     schedule.request("a".into(), start);
     assert_eq!(schedule.take_due(start), ["a"]);
     // A change within the interval waits for its end, another space does not.
