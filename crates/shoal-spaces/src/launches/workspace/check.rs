@@ -119,14 +119,13 @@ impl Spaces {
         (self.check_launch_parent(daemon, launch, Some(&repo.id), caller)).await?;
         let repository: crate::repository::Selector = (&repo.id).into();
         let (branch, existing) = (creation.branch.as_deref(), creation.existing.as_deref());
-        (self.check_creation(
-            daemon,
-            &repository,
-            branch,
-            existing,
-            worktree_options(&creation),
-        ))
-        .await
+        let mut options = worktree_options(&creation);
+        // A base another machine settles the start for arrives only with
+        // its launch, which carries the commits that machine has alone.
+        if launch.forwarded.is_some() {
+            options.base = None;
+        }
+        (self.check_creation(daemon, &repository, branch, existing, options)).await
     }
 }
 

@@ -44,6 +44,7 @@ pub(in crate::cli::commands) async fn settle(
         (false, true) => Answers::Prompts,
         (false, false) => Answers::Nothing,
     };
+    let given = launch.clone();
     let mut dialogue = Dialogue {
         answers,
         starts,
@@ -57,6 +58,13 @@ pub(in crate::cli::commands) async fn settle(
             Settling::Settled(settled) => return Ok(Outcome::Settled(settled)),
             Settling::Open(open) => open,
             Settling::Placed { decision } => {
+                // A machine that dropped out since leaves its answers.
+                let moved = (dialogue.placed.as_ref())
+                    .is_some_and(|placed| placed.machine != decision.machine);
+                if moved {
+                    forget_settled_answers(launch, &given);
+                    dialogue.source = None;
+                }
                 dialogue.placed = Some(decision);
                 continue;
             }
@@ -206,3 +214,6 @@ fn stopped_agent(
         ui::StoppedAgentChoice::Cancel => bail!("start canceled"),
     }
 }
+
+#[cfg(test)]
+mod tests;

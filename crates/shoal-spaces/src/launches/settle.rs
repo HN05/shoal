@@ -433,7 +433,13 @@ impl Spaces {
             None if needs && round.carries_origin => {
                 self.register_carried(daemon, launch).await.map(Some)
             }
-            found => Ok(found),
+            found => {
+                // The mode reads the repository a forwarded launch carried.
+                if needs && launch.forwarded.is_some() {
+                    repository::name_carried(launch, found.as_ref());
+                }
+                Ok(found)
+            }
         }
     }
 

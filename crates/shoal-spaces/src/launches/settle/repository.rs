@@ -190,24 +190,19 @@ impl Spaces {
     }
 
     /// The repository a launch another machine forwarded here goes in: the
-    /// one of the origin it carries, where this machine registered it,
-    /// which the launch then names for the steps that read it, else as
-    /// this machine finds it.
+    /// one of the origin it carries, where this machine registered it, else
+    /// as this machine finds it.
     pub(super) async fn carried_repository(
         &self,
         daemon: &dyn Daemon,
-        launch: &mut Launch,
+        launch: &Launch,
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
         if let Some(origin) = carried_origin(launch) {
             let repositories = daemon.repositories().all().await?;
             let key = shoal_protocol::repository::url_key(origin);
             let found = crate::repository::with_origin(&repositories, &key).await;
-            let found = found.map(|repository| repository.id.clone());
-            if let Some(id) = &found {
-                launch.repository = Some(id.to_string());
-            }
-            return Ok(found);
+            return Ok(found.map(|repository| repository.id.clone()));
         }
         match self.settling_repository(daemon, launch, caller).await? {
             Found::Repository(found) => Ok(found),
@@ -231,11 +226,17 @@ impl Spaces {
         if carries && !self.carried_needed(daemon, launch, caller).await? {
             return Ok(None);
         }
-        let found = self.carried_repository(daemon, launch, caller).await?;
-        match (found, carries) {
-            (None, true) => self.register_carried(daemon, launch).await.map(Some),
-            (found, _) => Ok(found),
+        let found = match self.carried_repository(daemon, launch, caller).await? {
+            None if carries => Some(self.registered_origin(daemon, launch).await?),
+            found => found,
+        };
+        // A named mode's checks read it in the launch. A mode yet to be
+        // picked keeps the fit its arguments ask for, which a named
+        // repository would narrow to the modes with one.
+        if carries && launch.mode.is_some() {
+            name_carried(launch, found.as_ref());
         }
+        Ok(found)
     }
 
     /// Whether the start needs the repository it carries: it names no
@@ -261,11 +262,28 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &mut Launch,
     ) -> Result<RepositoryId> {
+        let id = self.registered_origin(daemon, launch).await?;
+        name_carried(launch, Some(&id));
+        Ok(id)
+    }
+
+    /// Registers the origin a forwarded launch carries as a URL clone.
+    async fn registered_origin(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+    ) -> Result<RepositoryId> {
         let origin = carried_origin(launch).context("the launch carries no origin")?;
         let repository = (daemon.repositories())
             .register_repository(origin.to_owned().into(), None, None)
             .await?;
-        launch.repository = Some(repository.id.to_string());
         Ok(repository.id)
+    }
+}
+
+/// Names the repository `found` in a forwarded launch that names none.
+pub(super) fn name_carried(launch: &mut Launch, found: Option<&RepositoryId>) {
+    if let (None, Some(id)) = (&launch.repository, found) {
+        launch.repository = Some(id.to_string());
     }
 }

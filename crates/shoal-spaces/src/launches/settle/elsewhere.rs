@@ -288,9 +288,6 @@ impl Spaces {
         self.forwarded_spaces(daemon, &mut launch, caller).await?;
         unname_repository(&mut launch);
         launch.machine = None;
-        // Only the launch carries a base there, with commits only this
-        // machine may have, which that machine fetches as it starts.
-        launch.base = None;
         launch.forwarded = Some(carried);
         let settle = LaunchMethod::Settle {
             launch: Box::new(launch),
