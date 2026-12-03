@@ -10,13 +10,14 @@ use crate::{
 };
 
 /// What the workers read of the process they run in: its paths, the
-/// environment it inherited, what its starter handed it for its launch,
-/// whether it prints JSON, and the place a host opened for it, when it runs
-/// in one.
+/// environment it inherited, its HTTP client, what its starter handed it
+/// for its launch, whether it prints JSON, and the place a host opened for
+/// it, when it runs in one.
 #[derive(Clone, Copy)]
 pub struct Caller<'a> {
     pub paths: &'a CommandPaths,
     pub env: &'a Environment,
+    pub http: &'a shoal_http::LazyClient,
     pub launch: &'a Launch,
     pub json: bool,
     pub place: Option<&'a Place>,
@@ -49,6 +50,7 @@ impl Caller<'static> {
         Self {
             paths: Box::leak(Box::new(CommandPaths::from(paths.clone()))),
             env: Box::leak(Box::default()),
+            http: Box::leak(Box::default()),
             launch: Box::leak(Box::default()),
             json: false,
             place: None,

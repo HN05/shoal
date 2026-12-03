@@ -13,6 +13,7 @@ use tokio::net::UnixListener;
 pub(super) struct Wrapper {
     paths: CommandPaths,
     env: Environment,
+    http: shoal_http::LazyClient,
     launch: Launch,
 }
 
@@ -28,6 +29,7 @@ impl Wrapper {
         Self {
             paths: CommandPaths::from(crate::paths::Paths::for_test(root)),
             env: Environment::default(),
+            http: Default::default(),
             launch: match queue_entry {
                 Some(entry) => launch.in_slot_of(entry),
                 None => launch,
@@ -44,6 +46,7 @@ impl Wrapper {
         Caller {
             paths: &self.paths,
             env: &self.env,
+            http: &self.http,
             launch: &self.launch,
             json: false,
             place: None,

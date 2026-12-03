@@ -22,6 +22,8 @@ pub struct Context {
     pub paths: CommandPaths,
     /// The environment the process read at startup.
     pub env: Environment,
+    /// The process's HTTP client, through the proxies `env` names.
+    pub http: shoal_http::LazyClient,
     /// What the process that started this one handed it for its launch.
     pub launch: Launch,
     /// The place a backend opened for this process, when it runs in one.
@@ -44,9 +46,11 @@ impl Context {
     }
 
     pub fn new(paths: Paths, env: Environment, json: bool) -> Self {
+        let proxies = shoal_http::Proxies::from_variables(|name| env.var(name).map(Into::into));
         Self {
             paths: paths.into(),
             launch: Launch::handed(&env),
+            http: shoal_http::LazyClient::new(proxies),
             env,
             json,
             place: None,
@@ -70,6 +74,7 @@ impl Context {
         Self {
             paths: self.paths.clone(),
             env: self.env.clone(),
+            http: self.http.clone(),
             launch: self.launch.clone(),
             json: self.json,
             place: None,
@@ -102,6 +107,7 @@ impl Context {
         Caller {
             paths: &self.paths,
             env: &self.env,
+            http: &self.http,
             launch: &self.launch,
             json: self.json,
             place: self.place.as_ref(),
