@@ -213,7 +213,7 @@ impl Spaces {
     }
 
     /// [`Self::carried_repository`], registering the origin it carries where
-    /// this machine has none and the start needs it, as the start's checks
+    /// this machine has none and a step needs it now, as the start's checks
     /// read the repository.
     pub(super) async fn carried_here(
         &self,
@@ -232,8 +232,11 @@ impl Spaces {
         if carries && !self.carried_needed(daemon, launch, caller).await? {
             return Ok(None);
         }
+        // A mode yet to be picked reads the config the start carries, so
+        // this machine clones the repository only once a step needs it.
+        let needed_now = named || launch.mode.is_some();
         let found = match self.carried_repository(daemon, launch, caller).await? {
-            None if carries => Some(self.registered_origin(daemon, launch).await?),
+            None if carries && needed_now => Some(self.registered_origin(daemon, launch).await?),
             found => found,
         };
         // A named mode's checks read it in the launch. A mode yet to be

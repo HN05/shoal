@@ -300,9 +300,18 @@ impl Spaces {
             launch: Box::new(launch),
             dialogue: dialogue.clone(),
         };
-        let body = (daemon.relay())
+        let asked = (daemon.relay())
             .ask_machine(machine, Operation::Launch(settle), caller)
-            .await?;
+            .await;
+        // A machine placement chose that dropped out before the round left
+        // is placed again, as one found gone before it.
+        let body = match asked {
+            Err(error) if elsewhere.placement.is_some() && daemon.relay().never_sent(&error) => {
+                let machine = machine.id.clone();
+                return Ok(Settling::DroppedOut { machine });
+            }
+            asked => asked?,
+        };
         let mut settling = Settling::try_from(body)?;
         if let Settling::Settled(settled) = &mut settling {
             settled.machine = Some(SettledMachine {
