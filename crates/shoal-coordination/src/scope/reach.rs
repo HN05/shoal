@@ -28,6 +28,25 @@ impl Coordination {
         Ok((!everywhere).then(|| caller.space_id.clone()))
     }
 
+    /// `caller` without the spaces an approval let its command reach once
+    /// its `any_space` permission no longer proposes, as a config change
+    /// may revoke an approval's actions while its command runs.
+    pub(super) async fn honoring_reach(
+        &self,
+        daemon: &dyn Daemon,
+        mut caller: Caller,
+    ) -> Result<Caller> {
+        if caller.granted_reach().is_empty()
+            || self.any_space(daemon, &caller).await? == Acting::Propose
+        {
+            return Ok(caller);
+        }
+        if let Some(grant) = &mut caller.granted {
+            grant.reach.clear();
+        }
+        Ok(caller)
+    }
+
     /// The value of `caller`'s `any_space` permission, which its mode
     /// resolves in the global config for a chat without a repository.
     pub async fn any_space(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Acting> {

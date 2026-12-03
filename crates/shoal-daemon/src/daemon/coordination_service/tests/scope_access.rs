@@ -511,3 +511,60 @@ async fn a_start_refuses_an_outside_copy_and_parent_together() {
     let refused = scope::authorize(&manager, Some(&"scope".into()), &mut start).await;
     assert_eq!(outside(refused.map(drop)), Some(outside_ids));
 }
+
+/// A config change that denies `any_space` revokes the reach an approval
+/// gave a command that still runs, as it revokes an approved action.
+#[tokio::test]
+async fn denying_any_space_revokes_a_granted_reach() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let top = (manager.create_workspace(&repo.id, "top".into(), None, None, None))
+        .await
+        .unwrap();
+    // The mode proposes, since a value given to the agent outlasts any
+    // config change.
+    let modes = |value: &str| format!("[modes.chat.permissions]\nany_space = '{value}'\n");
+    (manager.write_local_config(&repo.id, Some(modes("propose"))))
+        .await
+        .unwrap();
+    let lead = chat(&manager, "lead", "chat", Some(&repo), None).await;
+    let lead = caller(&lead.id);
+    let number = manager.spaces.space_by_id(&top.id).await.unwrap().number;
+    let target = [(top.id.clone(), number)];
+    let grant = async || {
+        (manager.coordination)
+            .grant_reach(&*manager, &lead, "shoal stop", &target)
+            .await
+    };
+    let request = undecided(grant().await);
+    (manager.coordination.decide_approval(
+        &*manager,
+        request.number,
+        true,
+        None,
+        Default::default(),
+        None,
+    ))
+    .await
+    .unwrap();
+    let token = grant()
+        .await
+        .unwrap()
+        .expect("a scope token for the command");
+    let reaches = async || {
+        let granted = scope::caller_of(&manager, &token).await.unwrap();
+        (manager.coordination.reaches(&*manager, &granted, &top.id))
+            .await
+            .unwrap()
+    };
+    assert!(reaches().await);
+    (manager.write_local_config(&repo.id, Some(modes("deny"))))
+        .await
+        .unwrap();
+    assert!(!reaches().await);
+}

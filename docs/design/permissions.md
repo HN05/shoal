@@ -246,9 +246,9 @@ spaces as ones to ask to reach, naming each by ID. The CLI then asks to reach
 them with its command line. Each approval binds that command and one space's
 ID, never its number, which may name another space later. A request that names
 several such spaces uses up no approval until each is approved, so a rerun
-never asks again for one of them. Together they grant a scope token whose requests reach those spaces and the
-spaces below them, on any machine, and the refused request goes again under
-it. Lists show only the subtree, since a list names no space to ask about.
+never asks again for one of them. Together they grant a scope token whose
+requests reach those spaces and the spaces below them, on any machine, while
+`any_space` still proposes, and the refused request goes again under it. Lists show only the subtree, since a list names no space to ask about.
 
 A parent caps it as it caps every key, so a child of a space that reaches only
 its subtree never reaches further. Space 0's `root` mode holds it at

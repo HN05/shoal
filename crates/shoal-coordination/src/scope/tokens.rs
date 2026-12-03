@@ -41,7 +41,7 @@ impl Coordination {
             return Ok(Some(caller));
         }
         if let Some(caller) = self.grants.caller(token) {
-            return Ok(Some(caller));
+            return Ok(Some(self.honoring_reach(daemon, caller).await?));
         }
         let token = token.to_owned();
         let space = self.store.read(move |db| space(db, &token)).await?;
