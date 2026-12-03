@@ -137,7 +137,7 @@ fn a_sources_failures_are_reported_once_per_interval() {
 }
 
 #[test]
-fn a_failure_that_repeats_is_reported_once_until_it_changes_or_passes() {
+fn a_failure_is_reported_once_until_it_changes_or_its_source_recovers() {
     let start = UnixTime::from_seconds(1000);
     let second = Duration::from_secs(1);
     let poll = |previous: &Snapshot, error: Option<&str>, now| {
@@ -156,27 +156,24 @@ fn a_failure_that_repeats_is_reported_once_until_it_changes_or_passes() {
     assert!(!reported);
     let (same, reported) = poll(&same, Some("timed out"), later);
     assert!(!reported);
-    let (_, reported) = poll(&same, Some("interrupted"), later);
+    // A source read between its failures has not recovered.
+    let (passed, _) = poll(&same, None, later + second);
+    let (flapped, reported) = poll(&passed, Some("timed out"), later + FAILURE_REPORT_INTERVAL);
+    assert!(!reported);
+    // One that has not failed for the interval has.
+    let recovery = later + FAILURE_REPORT_INTERVAL * 2;
+    let (recovered, _) = poll(&flapped, None, recovery);
+    let (_, reported) = poll(&recovered, Some("timed out"), recovery + second);
     assert!(reported);
-    let (passed, _) = poll(&same, None, later);
-    let (_, reported) = poll(&passed, Some("timed out"), later + second);
-    assert!(reported);
-    // An error that changed within the interval was never reported, so it
-    // is once the interval passes, though it no longer changes.
-    let (changed, reported) = poll(&first, Some("interrupted"), start + second);
+    // Another error is reported once the source has not failed with the
+    // reported one for the interval, though it no longer changes.
+    let (changed, reported) = poll(&same, Some("interrupted"), later + second);
     assert!(!reported);
     let (_, reported) = poll(
         &changed,
         Some("interrupted"),
-        start + FAILURE_REPORT_INTERVAL,
+        later + FAILURE_REPORT_INTERVAL,
     );
-    assert!(reported);
-    // A read within the interval leaves the same failure after it to be
-    // reported once the interval passes.
-    let (recovered, _) = poll(&first, None, start + second);
-    let (failed, reported) = poll(&recovered, Some("timed out"), start + second * 2);
-    assert!(!reported);
-    let (_, reported) = poll(&failed, Some("timed out"), start + FAILURE_REPORT_INTERVAL);
     assert!(reported);
 }
 

@@ -19,9 +19,10 @@ use shoal_forge_types::{
     updates::{SnapshotKind, SnapshotState, Update, UpdateKind},
 };
 
-/// How long after a source's failure was reported another is not, however its
-/// error changes or it passes in between, so a source failing intermittently
-/// cannot end a wait on every poll.
+/// How long a source's reported failure stands after the source last failed
+/// with its error, however the source's error changes or it passes in
+/// between, so a source failing intermittently cannot end a wait on every
+/// poll.
 const FAILURE_REPORT_INTERVAL: Duration = Duration::from_secs(600);
 
 /// The failed jobs a finished run's update names; `view ci` lists them all.
@@ -95,8 +96,8 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) finish: Option<String>,
     pub(crate) errors: BTreeMap<String, String>,
-    /// The failure last reported of each source that failed within the
-    /// report interval, or fails with that error still.
+    /// The failure last reported of each source that failed with it within
+    /// the report interval.
     #[serde(default)]
     pub(crate) reported: BTreeMap<String, ReportedFailure>,
     /// The rate limit a source's lookup ran into, which leaves the snapshot
@@ -109,13 +110,12 @@ pub struct Snapshot {
     pub(crate) unread: bool,
 }
 
-/// When a source's failure was reported, and its error until the source
-/// is read again.
+/// The error a source's failure was reported with, and when the source last
+/// failed with it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ReportedFailure {
     pub(crate) at: UnixTime,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<String>,
+    pub(crate) error: String,
 }
 
 /// A failed job of a run, with the step that failed where its log names one.
@@ -252,7 +252,7 @@ impl Snapshot {
             emit(kind, message, None);
         }
         for (source, error) in &next.errors {
-            if self.reported.get(source) != next.reported.get(source) {
+            if self.reported_error(source) != next.reported_error(source) {
                 emit(
                     UpdateKind::LookupFailed,
                     format!("{source} lookup failed: {error}"),
@@ -510,34 +510,38 @@ impl Snapshot {
         self.state = state;
     }
 
-    /// Keeps each source's reported failure while the source fails with that
-    /// error, or until the interval passes, and reports a failing source
-    /// without one at `now`; a source read meanwhile forgets the error, so
-    /// it keeps only the interval. So `changes` reports a failure that
-    /// repeats once, until its source is read or fails differently, since
-    /// each repeat would only wake an idle agent with nothing new, and a
-    /// source's failures at most once per interval.
+    /// Keeps each source's reported failure, moved to `now` while the
+    /// source fails with that error, until the source has not failed with
+    /// it for the interval, and reports a failing source without one at
+    /// `now`. So `changes` reports a failure once, until its source fails
+    /// with another error or recovers for the interval, since each repeat
+    /// would only wake an idle agent with nothing new; a source that passes
+    /// between failures, as one whose host resolves only at times, has not
+    /// recovered. A source's failures are reported at most once per
+    /// interval.
     fn schedule_failure_reports(&mut self, previous: &Self, now: UnixTime) {
         let errors = &self.errors;
         self.reported = (previous.reported.iter())
             .filter_map(|(source, reported)| {
-                let failing = errors.get(source);
-                let repeats = failing.is_some() && failing == reported.error.as_ref();
+                let mut reported = reported.clone();
+                if errors.get(source) == Some(&reported.error) {
+                    reported.at = now;
+                }
                 let recent = now.duration_since(reported.at) < FAILURE_REPORT_INTERVAL;
-                let error = reported.error.clone().filter(|_| failing.is_some());
-                let reported = ReportedFailure {
-                    at: reported.at,
-                    error,
-                };
-                (repeats || recent).then(|| (source.clone(), reported))
+                recent.then(|| (source.clone(), reported))
             })
             .collect();
         for (source, error) in &self.errors {
             (self.reported.entry(source.clone())).or_insert_with(|| ReportedFailure {
                 at: now,
-                error: Some(error.clone()),
+                error: error.clone(),
             });
         }
+    }
+
+    /// The error of `source`'s failure that stands reported.
+    fn reported_error(&self, source: &str) -> Option<&str> {
+        (self.reported.get(source)).map(|reported| reported.error.as_str())
     }
 
     /// Record each comment of `source` by its ID.

@@ -33,10 +33,7 @@ fn full_snapshot() -> Value {
         "failed_jobs": [{"name": "rust", "step": "cargo test"}, {"name": "docs"}],
         "finish": "attempt-2",
         "errors": {"checks": "the forge timed out"},
-        "reported": {
-            "checks": {"at": 5, "error": "the forge timed out"},
-            "reviews": {"at": 4},
-        },
+        "reported": {"checks": {"at": 5, "error": "the forge timed out"}},
     })
 }
 

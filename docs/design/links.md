@@ -382,8 +382,11 @@ mistyped item does not wait silently.
 A source's lookup failure reaches the agent at most once per report interval.
 An intermittent failure varies its error and passes between polls, so each
 failure would otherwise end a wait. A failure that repeats reaches the agent
-once, until its source is read or fails differently, since each repeat would
-start an idle agent's turn with nothing new.
+once, since each repeat would start an idle agent's turn with nothing new. It
+reaches the agent again once its source fails with another error, or recovers
+and fails anew. A source recovers once it has not failed with the reported
+error for the interval, so a read between failures, such as a forge host that
+resolves only at times, does not count.
 
 A forge's rate limit makes polls wait instead of reporting lookup failures, and
 the user gets one alert. A lookup failure would ask an agent to act on what only

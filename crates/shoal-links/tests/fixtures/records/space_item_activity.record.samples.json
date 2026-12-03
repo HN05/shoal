@@ -141,9 +141,6 @@
       "checks": {
         "at": 5,
         "error": "the forge timed out"
-      },
-      "reviews": {
-        "at": 4
       }
     },
     "reported_conflict": {

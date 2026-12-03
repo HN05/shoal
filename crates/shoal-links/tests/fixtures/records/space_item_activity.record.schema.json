@@ -160,14 +160,12 @@
           "$ref": "#/$defs/UnixTime"
         },
         "error": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         }
       },
       "required": [
-        "at"
+        "at",
+        "error"
       ],
       "type": "object"
     },
