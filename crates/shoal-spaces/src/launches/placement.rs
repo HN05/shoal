@@ -329,7 +329,7 @@ fn dropped_out(machine: &str) -> anyhow::Error {
     let message = format!(
         "machine {machine}, where the hub placed the start, dropped out before the start reached it"
     );
-    Refusal::new(Reason::MachineUnreachable, message).into()
+    Refusal::new(Reason::DroppedOut, message).into()
 }
 
 /// Record why each machine `decision` skipped could not launch the start's

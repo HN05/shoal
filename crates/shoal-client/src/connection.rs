@@ -803,6 +803,14 @@ pub fn machine_unreachable(error: &anyhow::Error) -> bool {
         .is_some_and(|remote| remote.code == protocol::ErrorCode::MachineUnreachable)
 }
 
+/// The daemon answered that the machine the hub placed a start on as it
+/// settled dropped out before the launch reached it.
+pub fn dropped_out(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<protocol::RemoteError>()
+        .is_some_and(|remote| remote.code == protocol::ErrorCode::DroppedOut)
+}
+
 /// The daemon answered that it is still starting.
 fn starting(error: &anyhow::Error) -> bool {
     error

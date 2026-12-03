@@ -32,6 +32,9 @@ pub enum Reason {
     /// The workspace a launch starts in has a stopped or asleep agent of its
     /// own, which the launch does not replace.
     StoppedAgent,
+    /// The machine the hub placed a start on as it settled dropped out
+    /// before the launch reached it.
+    DroppedOut,
 }
 
 #[derive(Debug)]
@@ -134,6 +137,7 @@ impl Reason {
             Self::MoveInProgress => ErrorCode::MoveInProgress,
             Self::IssueWorked => ErrorCode::IssueWorked,
             Self::StoppedAgent => ErrorCode::StoppedAgent,
+            Self::DroppedOut => ErrorCode::DroppedOut,
         }
     }
 

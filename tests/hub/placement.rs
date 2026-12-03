@@ -542,7 +542,7 @@ fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
         .block_on(launches::launch(&app(&machines), sent))
         .unwrap_err();
     assert!(
-        shoal_client::connection::machine_unreachable(&refused),
+        shoal_client::connection::dropped_out(&refused),
         "{refused:#}"
     );
     // Placed again without the server, it settles on the hub.

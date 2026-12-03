@@ -142,6 +142,9 @@ shoal_states::open_enum! {
         /// Another space works the issue the request assigns, which the
         /// caller confirms to share it.
         IssueWorked => "issue_worked",
+        /// The machine the hub placed a start on as it settled dropped out
+        /// before the launch reached it, so its caller places it again.
+        DroppedOut => "dropped_out",
     }
 }
 
@@ -166,7 +169,8 @@ impl ErrorCode {
             | Self::StaleRevision
             | Self::Unconfirmed
             | Self::MoveInProgress
-            | Self::IssueWorked => true,
+            | Self::IssueWorked
+            | Self::DroppedOut => true,
             Self::InvalidRequest
             | Self::ProtocolMismatch
             | Self::Updating

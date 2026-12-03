@@ -98,7 +98,7 @@ async fn send<C: Starts>(
         super::place_settled(ctx, launch.clone(), settled, options).await,
         placed,
     ) {
-        (Err(error), Some(machine)) if crate::client::connection::machine_unreachable(&error) => {
+        (Err(error), Some(machine)) if crate::client::connection::dropped_out(&error) => {
             Ok(Sent::DroppedOut(machine))
         }
         (sent, _) => sent.map(Sent::Done),
