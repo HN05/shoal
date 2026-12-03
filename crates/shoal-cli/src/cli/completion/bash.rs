@@ -1,13 +1,15 @@
-//! Bash's completion adapter: clap's, with a registration that completes a
-//! word readline splits at `COMP_WORDBREAKS`, such as `push=p`, whole.
+//! Bash's completion adapter: clap's, with a registration that passes the
+//! words readline splits at `COMP_WORDBREAKS`, such as `push=p`, whole.
 use std::{ffi::OsString, io::Write, path::Path};
 
 use clap_complete::env::EnvCompleter;
 
-/// clap's script, except where it rejoins the word under the cursor.
+/// clap's script, except that it rejoins the words readline split at
+/// `COMP_WORDBREAKS`, by whether whitespace separates them on the line.
 /// Readline splits `push=p` into `push`, `=` and `p`, and replaces only the
 /// `p`; the script passes `push=p` as one word and drops `push=` from each
-/// reply.
+/// reply. It passes clap's words unchanged when the line does not spell them
+/// out, such as after a quote.
 const REGISTRATION: &str = r#"
 _clap_complete_NAME() {
     local IFS=$'\013'
@@ -22,25 +24,38 @@ _clap_complete_NAME() {
     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
         words[COMP_CWORD]="$2"
     fi
-    local line=${COMP_LINE:0:COMP_POINT}
-    local whole=${line##*[[:space:]]}
-    local broken=
-    if [[ $whole != "$2" && $whole == *"$2" ]]; then
-        broken=${whole%"$2"}
-        local i=$COMP_CWORD joined=
-        if [[ -n $2 ]]; then
-            ((i--))
+    local rest=${COMP_LINE:0:COMP_POINT} joined=() parts=0 broken= i word spaced
+    for ((i = 0; i <= COMP_CWORD; i++)); do
+        spaced=${rest%%[![:space:]]*}
+        rest=${rest#"$spaced"}
+        word=${COMP_WORDS[i]}
+        if ((i == COMP_CWORD)); then
+            word=$rest
+        elif [[ $rest != "$word"* ]]; then
+            joined=()
+            break
         fi
-        while ((i > 0 && ${#joined} < ${#broken})); do
-            joined=${COMP_WORDS[i]}$joined
-            ((i--))
-        done
-        if [[ $joined == "$broken" ]]; then
-            words=("${COMP_WORDS[@]:0:i+1}" "$whole")
-            _CLAP_COMPLETE_INDEX=$((i + 1))
+        rest=${rest#"$word"}
+        if [[ -n $spaced || $i -eq 0 ]]; then
+            joined+=("$word")
+            parts=1
         else
-            broken=
+            joined[${#joined[@]}-1]+=$word
+            ((parts++))
         fi
+    done
+    local last=$((${#joined[@]} - 1))
+    if ((last >= 0 && parts > 1)) && [[ ${joined[last]} != *"$2" ]]; then
+        last=-1
+    fi
+    if ((last >= 0)); then
+        if ((parts > 1)); then
+            broken=${joined[last]%"$2"}
+        elif [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+            joined[last]="$2"
+        fi
+        _CLAP_COMPLETE_INDEX=$last
+        words=("${joined[@]}" "${COMP_WORDS[@]:COMP_CWORD+1}")
     fi
     COMPREPLY=( $( \
         _CLAP_IFS="$IFS" \

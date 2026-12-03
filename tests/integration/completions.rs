@@ -69,6 +69,8 @@ COMP_WORDS=(shoal restore --dis); COMP_CWORD=2; COMP_LINE='shoal restore --dis';
 _clap_complete_shoal "${COMP_WORDS[0]}" "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD-1]}"; printf '%s\n' "${COMPREPLY[@]}"
 COMP_WORDS=(shoal start --permission push = p); COMP_CWORD=5; COMP_LINE='shoal start --permission push=p'; COMP_POINT=${#COMP_LINE}
 _clap_complete_shoal shoal p =; printf '%s\n' "${COMPREPLY[@]}"
+COMP_WORDS=(shoal view --space = 3 i); COMP_CWORD=5; COMP_LINE='shoal view --space=3 i'; COMP_POINT=${#COMP_LINE}
+_clap_complete_shoal shoal i 3; printf '%s\n' "${COMPREPLY[@]}"
 "#, "completion-test"])
         .arg(&script).output().unwrap();
     assert!(
@@ -77,8 +79,16 @@ _clap_complete_shoal shoal p =; printf '%s\n' "${COMPREPLY[@]}"
         String::from_utf8_lossy(&output.stderr)
     );
     let output = String::from_utf8(output.stdout).unwrap();
-    // Readline replaces only what follows `push=`.
-    for expected in ["codex", "--app", "t3", "--discard-agent", "propose"] {
+    // Readline replaces only what follows `push=`, and `--space=3` before a
+    // word is one argument.
+    for expected in [
+        "codex",
+        "--app",
+        "t3",
+        "--discard-agent",
+        "propose",
+        "issue",
+    ] {
         assert!(
             output.lines().any(|line| line == expected),
             "missing {expected}: {output}"
