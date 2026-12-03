@@ -215,14 +215,6 @@ CREATE TABLE "hub_pool" (
     CHECK ((claimed_by IS NULL) = (claimed_at IS NULL))
 );
 
-CREATE TABLE "hub_packages" (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id),
-    start TEXT CHECK (json_valid(start)),
-    handed_over INTEGER NOT NULL DEFAULT 0 CHECK(handed_over IN (0,1)),
-    record TEXT NOT NULL CHECK (json_valid(record))
-);
-
 CREATE TABLE "hub_queue" (
     seq INTEGER PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -258,6 +250,16 @@ CREATE TABLE hub_member_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE TABLE hub_directory_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES hub_spaces(space_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
@@ -285,8 +287,6 @@ CREATE UNIQUE INDEX hub_shared_items_revision ON hub_shared_items(revision);
 
 CREATE INDEX hub_pool_claimed_by ON hub_pool(claimed_by);
 
-CREATE INDEX hub_packages_member ON hub_packages(member_id);
-
 CREATE INDEX hub_queue_member ON hub_queue(member_id, seq);
 
 CREATE INDEX hub_queue_expiry ON hub_queue(expires_at);
@@ -296,3 +296,7 @@ CREATE INDEX hub_spaces_member ON hub_spaces(member_id);
 CREATE INDEX hub_member_operations_subjects ON hub_member_operations(subject, kind);
 
 CREATE INDEX hub_member_operations_ages ON hub_member_operations(created_at);
+
+CREATE INDEX hub_directory_operations_subjects ON hub_directory_operations(subject, kind);
+
+CREATE INDEX hub_directory_operations_ages ON hub_directory_operations(created_at);

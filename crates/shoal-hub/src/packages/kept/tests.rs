@@ -1,0 +1,64 @@
+use super::*;
+
+fn space() -> SpaceId {
+    SpaceId::from("plan".to_owned())
+}
+
+fn package(of: &str, built_at: i64) -> KeptPackage {
+    KeptPackage {
+        member: MemberId::from(of.to_owned()),
+        built_at: UnixTime::from_seconds(built_at),
+        size: 1,
+        kept_at: UnixTime::from_seconds(built_at),
+        within: None,
+        start: None,
+    }
+}
+
+/// A database whose directory lists `plan` under `laptop`, with `desk`
+/// joined too.
+fn database() -> rusqlite::Connection {
+    let mut db = crate::test_support::with_machines(&["laptop", "desk"]);
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let fields = serde_json::json!({"name": "plan"});
+    crate::test_support::record_listed_space(&tx, "laptop", ("plan", 1), &fields).unwrap();
+    tx.commit().unwrap();
+    db
+}
+
+#[test]
+fn a_package_of_its_space_s_machine_is_kept_and_replaced_by_its_later_ones() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    keep(&tx, &space(), package("laptop", 1), false).unwrap();
+    keep(&tx, &space(), package("laptop", 2), true).unwrap();
+    let kept = of_space(&tx, &space()).unwrap().unwrap();
+    assert_eq!(
+        (kept.state, kept.package.built_at),
+        (KeptState::HandedOver, UnixTime::from_seconds(2))
+    );
+    assert!(keep(&tx, &space(), package("laptop", 1), false).is_err());
+    assert_eq!(all(&tx).unwrap().len(), 1);
+}
+
+#[test]
+fn a_package_goes_with_its_space_s_listing() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    keep(&tx, &space(), package("laptop", 1), false).unwrap();
+    tx.execute("DELETE FROM hub_spaces WHERE space_id='plan'", [])
+        .unwrap();
+    assert!(all(&tx).unwrap().is_empty());
+}
+
+#[test]
+fn a_listing_under_another_machine_drops_the_package_and_another_keeps_it() {
+    let mut db = database();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    keep(&tx, &space(), package("laptop", 1), false).unwrap();
+    let laptop = MemberId::from("laptop".to_owned());
+    assert!(!listed(&tx, &space(), Some(&laptop)).unwrap());
+    let desk = MemberId::from("desk".to_owned());
+    assert!(listed(&tx, &space(), Some(&desk)).unwrap());
+    assert!(of_space(&tx, &space()).unwrap().is_none());
+}

@@ -12,9 +12,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use rusqlite::{OptionalExtension as _, params};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_schedule::placement::snapshot::Request;
 use shoal_store::records::Json;
@@ -24,6 +21,7 @@ use shoal_core::fsutil::off_runtime;
 use shoal_daemon_base::notifications::About;
 use shoal_protocol::{alerts::AlertKind, hub::availability::Availability};
 
+use super::kept::{self, Change, KeptPackage, KeptState};
 use crate::{
     Hub,
     daemon::Daemon,
@@ -56,39 +54,6 @@ pub(crate) struct Sent {
     pub arrived_at: UnixTime,
     pub continuation: Continuation,
     pub handed_over: bool,
-}
-
-shoal_store::stored_record! {
-    /// What the hub keeps of a package beside its space, its machine, the
-    /// start that continues it and whether a hand-over sent it.
-    pub(crate) PackageRecord(StoredPackage) in hub_packages.record;
-    schema = crate::SCHEMA;
-    samples = vec![
-        StoredPackage {
-            built_at: UnixTime::from_seconds(1_700_000_000),
-            size: 4096,
-            kept_at: UnixTime::from_seconds(1_700_000_060),
-            within: None,
-        },
-        StoredPackage {
-            built_at: UnixTime::from_seconds(1_700_000_000),
-            size: 4096,
-            kept_at: UnixTime::from_seconds(1_700_000_060),
-            within: Some(SpaceId::from("space-0".to_owned())),
-        },
-    ];
-}
-
-/// What the hub keeps of a package in its record.
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub(crate) struct StoredPackage {
-    pub built_at: UnixTime,
-    /// Its size in bytes.
-    pub size: u64,
-    pub kept_at: UnixTime,
-    /// The workspace whose worktree the space, a chat, runs in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub within: Option<SpaceId>,
 }
 
 /// What continues a space from its package elsewhere: the start its agent
@@ -343,9 +308,7 @@ fn lists_under(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool>
 /// Record `member`'s package of the space `id`, built at `built_at`, of
 /// `size` bytes, in place of the one before. It records what continues the
 /// space from it too, and whether it came with a hand-over, while the
-/// directory lists the space under `member`. A package of a space a
-/// hand-over sent stays one, since the hub may still continue the space
-/// from it.
+/// directory lists the space under `member`.
 fn record(
     tx: &Write<'_>,
     (member, id): (&MemberId, &SpaceId),
@@ -359,49 +322,25 @@ fn record(
     let start = (continuation.start.as_ref())
         .map(crate::kept_messages::column)
         .transpose()?;
-    let stored = StoredPackage {
+    let package = KeptPackage {
+        member: member.clone(),
         built_at,
         size,
         kept_at: UnixTime::now(),
         within: continuation.within.clone(),
+        start: start.map(Json::into_inner),
     };
-    write_package(tx, (member, id), (start, handed_over), stored)
+    kept::keep(tx, id, package, handed_over)
 }
 
-/// Keep `member`'s package of the space `id`, with the start that continues
-/// it, whether a hand-over sent it and `stored`. A package of the same
-/// machine stays handed over once one was.
-fn write_package(
-    tx: &Write<'_>,
-    (member, id): (&MemberId, &SpaceId),
-    (start, handed_over): (Option<Json<crate::kept_messages::KeptMessage>>, bool),
-    stored: StoredPackage,
-) -> Result<()> {
-    tx.execute(
-        "INSERT INTO hub_packages(space_id, member_id, start, handed_over, record)
-         VALUES (?1,?2,?3,?4,?5)
-         ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
-            start=excluded.start, record=excluded.record,
-            handed_over=excluded.handed_over
-                OR (hub_packages.handed_over AND hub_packages.member_id=excluded.member_id)",
-        params![
-            id,
-            member,
-            start,
-            handed_over,
-            Json::<PackageRecord>::new(stored),
-        ],
-    )?;
-    Ok(())
-}
-
+/// The spaces the directory lists under `member` whose package of that
+/// machine the hub does not keep.
 fn lacking_of(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let mut statement = tx.prepare(
-        "SELECT space_id FROM hub_spaces WHERE member_id=?1
-         AND space_id NOT IN (SELECT space_id FROM hub_packages WHERE member_id=?1)",
-    )?;
-    let ids = statement.query_map([member], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+    let kept: HashSet<SpaceId> = (kept::of_member(tx, member)?.into_iter())
+        .map(|kept| kept.space)
+        .collect();
+    let listed = directory::listed_under(tx, member)?.into_iter();
+    Ok(listed.filter(|id| !kept.contains(id)).collect())
 }
 
 /// When `member` built the package the hub keeps of the space `id`, none
@@ -411,31 +350,23 @@ pub(crate) fn built_at_of(
     id: &SpaceId,
     member: &MemberId,
 ) -> Result<Option<UnixTime>> {
-    let stored: Option<Json<PackageRecord>> = tx
-        .query_row(
-            "SELECT record FROM hub_packages WHERE space_id=?1 AND member_id=?2",
-            params![id, member],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(stored.map(|stored| stored.into_inner().built_at))
+    let kept = kept::of_space(tx, id)?.filter(|kept| &kept.package.member == member);
+    Ok(kept.map(|kept| kept.package.built_at))
 }
 
 /// Whether the hub keeps any package `member` sent but with a hand-over.
 fn keeps_any(tx: &Connection, member: &MemberId) -> Result<bool> {
-    let kept = "SELECT EXISTS(SELECT 1 FROM hub_packages WHERE member_id=?1 AND NOT handed_over)";
-    Ok(tx.query_row(kept, [member], |row| row.get(0))?)
+    let mut kept = kept::of_member(tx, member)?.into_iter();
+    Ok(kept.any(|kept| kept.state == KeptState::Kept))
 }
 
-/// Forget every package `member` sent but with a hand-over, when it is an
-/// `always_on` machine that is not dark, returning how many it forgot.
+/// Drop the packages `member` sent that it keeps no longer once it reported
+/// that it is not at risk, returning how many it dropped.
 fn forget_out_of_risk(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
     let availability = crate::availability::of_member(tx, member, UnixTime::now())?;
     let dark = super::dark::dark_at(tx, member)?;
-    if !out_of_risk(availability.availability, dark) {
-        return Ok(0);
-    }
-    forget_sent(tx, member)
+    let out_of_risk = out_of_risk(availability.availability, dark);
+    kept::change_of(tx, member, Change::NotAtRisk { out_of_risk })
 }
 
 /// Whether a machine of `availability`, dark since `dark` if at all, is out
@@ -444,35 +375,14 @@ fn out_of_risk(availability: Availability, dark: Option<UnixTime>) -> bool {
     availability == Availability::AlwaysOn && dark.is_none()
 }
 
-/// Forget every package `member` sent but with a hand-over, returning how
-/// many it forgot.
-fn forget_sent(tx: &Write<'_>, member: &MemberId) -> Result<usize> {
-    Ok(tx.execute(
-        "DELETE FROM hub_packages WHERE member_id=?1 AND NOT handed_over",
-        [member],
-    )?)
-}
-
-/// Forget `member`'s package of the space `id`, which the directory no
-/// longer lists under it.
-pub(crate) fn forget_unlisted(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<()> {
-    tx.execute(
-        "DELETE FROM hub_packages WHERE space_id=?1 AND member_id=?2",
-        params![id, member],
-    )?;
-    Ok(())
-}
-
-/// Forget every package `member` sent, as once the hub revoked it.
-pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    tx.execute("DELETE FROM hub_packages WHERE member_id=?1", [member])?;
-    Ok(())
+/// Drop every package `member` sent, once the hub revoked it.
+pub(crate) fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
+    kept::change_of(tx, member, Change::Revoked).map(drop)
 }
 
 fn kept_spaces(tx: &Connection) -> Result<HashSet<String>> {
-    let mut statement = tx.prepare("SELECT space_id FROM hub_packages")?;
-    let ids = statement.query_map([], |row| row.get(0))?;
-    Ok(ids.collect::<rusqlite::Result<_>>()?)
+    let kept = kept::all(tx)?.into_iter();
+    Ok(kept.map(|kept| kept.space.to_string()).collect())
 }
 
 /// Delete the package files in `directory` whose spaces are not among

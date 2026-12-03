@@ -148,6 +148,13 @@ pub(crate) fn owner(tx: &Connection, id: &SpaceId) -> Result<Option<MemberId>> {
         .optional()?)
 }
 
+/// The spaces the directory lists under `member`.
+pub(crate) fn listed_under(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
+    let mut statement = tx.prepare("SELECT space_id FROM hub_spaces WHERE member_id=?1")?;
+    let ids = statement.query_map([member], |row| row.get(0))?;
+    Ok(ids.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The IDs of the spaces `member` reported, owned or copies.
 fn held(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
     let mut statement = tx.prepare(
@@ -278,16 +285,13 @@ fn write_listing(
     summary: &Json<KeptMessage>,
     listing: StoredListing,
 ) -> Result<()> {
-    if let Some(listed) = owner(tx, id)?.filter(|listed| listed != member) {
-        crate::packages::forget_unlisted(tx, id, &listed)?;
-    }
     tx.execute(
         "INSERT INTO hub_spaces(space_id, member_id, summary, record) VALUES (?1,?2,?3,?4)
          ON CONFLICT(space_id) DO UPDATE SET member_id=excluded.member_id,
             summary=excluded.summary, record=excluded.record",
         params![id, member, summary, Json::<ListingRecord>::new(listing)],
     )?;
-    Ok(())
+    crate::packages::listed(tx, id, Some(member)).map(drop)
 }
 
 /// Record that `member` claims the space `id`, which it imports, unless the
@@ -406,14 +410,15 @@ fn release(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
 /// Drop the space `id`, with `member`'s package of it, from the directory
 /// if `member` owns it, and whether it did.
 fn disown(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<bool> {
-    let owned = tx.execute(
+    if owner(tx, id)?.as_ref() != Some(member) {
+        return Ok(false);
+    }
+    crate::packages::listed(tx, id, None)?;
+    tx.execute(
         "DELETE FROM hub_spaces WHERE space_id=?1 AND member_id=?2",
         params![id, member],
-    )? > 0;
-    if owned {
-        crate::packages::forget_unlisted(tx, id, member)?;
-    }
-    Ok(owned)
+    )?;
+    Ok(true)
 }
 
 /// Drop `member`'s copy of the space `id`, if it kept one.

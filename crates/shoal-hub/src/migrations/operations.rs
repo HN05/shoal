@@ -11,3 +11,14 @@ pub(super) fn create_member(db: &Connection) -> Result<()> {
     ))?;
     Ok(())
 }
+
+/// Migration 20's: the operations the hub runs on the spaces its directory
+/// lists.
+pub(super) fn create_directory(db: &Connection) -> Result<()> {
+    db.execute_batch(shoal_store::operations_table!(
+        "hub_directory_operations",
+        "hub_spaces",
+        "space_id"
+    ))?;
+    Ok(())
+}

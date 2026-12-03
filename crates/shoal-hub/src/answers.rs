@@ -459,7 +459,7 @@ impl Hub {
                 super::queue::forget(tx, &member.id)?;
                 directory::takeovers::forget(tx, &member.id)?;
                 packages::forget_dark(tx, &member.id)?;
-                packages::forget(tx, &member.id)?;
+                packages::revoked(tx, &member.id)?;
                 super::pool::forget(tx, &member.id)?;
                 let fetched = super::value_fetches::of(tx, &member.id)?;
                 Ok(Revoked { member, fetched })
@@ -485,7 +485,7 @@ impl Hub {
                 super::queue::forget(tx, &member)?;
                 directory::takeovers::forget(tx, &member)?;
                 packages::forget_dark(tx, &member)?;
-                packages::forget(tx, &member)
+                packages::revoked(tx, &member)
             })
             .await?;
         self.alerts_dropped(id);

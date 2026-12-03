@@ -35,6 +35,22 @@ async fn a_package_goes_once_its_space_ends_on_its_machine() {
 }
 
 #[tokio::test]
+async fn a_package_goes_once_its_space_moves_to_another_machine() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    send(&hub, "laptop", "plan", b"plan").await.unwrap();
+    let (desk, plan) = (
+        MemberId::from("desk".to_owned()),
+        SpaceId::from("plan".to_owned()),
+    );
+    let claimed = move |tx: &Write<'_>| directory::claim_space(tx, &desk, &plan);
+    hub.store.write(claimed).await.unwrap();
+    report(&hub, "desk", &["plan"]).await;
+    assert_eq!(kept(&hub, "plan"), None);
+}
+
+#[tokio::test]
 async fn an_always_on_machine_keeps_packages_on_the_hub_only_while_at_risk_or_dark() {
     use shoal_protocol::hub::availability::{AvailabilitySetting, Description};
 

@@ -9,7 +9,7 @@ use shoal_store::records::Json;
 
 shoal_store::stored_record! {
     /// A link message the hub or a machine keeps as it was sent.
-    pub KeptMessage(Kept) in hub_outbox.call, hub_queue.call, hub_packages.start, hub_pool.task,
+    pub KeptMessage(Kept) in hub_outbox.call, hub_queue.call, hub_pool.task,
         hub_repositories.summary, hub_spaces.summary, hub_space_copies.summary,
         hub_user_alerts.alert;
     schema = crate::SCHEMA;
@@ -21,7 +21,7 @@ const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
 /// A link message's wire JSON, with the release that wrote it: none for a
 /// row written before releases were recorded.
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
     #[serde(default, skip_serializing_if = "Option::is_none")]

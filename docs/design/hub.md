@@ -684,10 +684,22 @@ It replaces a package only once the new one arrived whole, and refuses one its
 machine built before the one it keeps. A machine uploads one package of a space
 at a time, a hand-over's included, so a package it builds later, such as a
 shutdown's or a hand-over's final one, also arrives later, though both name the
-same second. It keeps the package until the space ends on its machine or the
-machine is revoked, or for an `always_on` machine's package that no hand-over
-sent, until the machine is out of risk. It refuses new packages while its disk
-is below the overload warning threshold.
+same second. It refuses new packages while its disk is below the overload
+warning threshold.
+
+The hub records each package it keeps as one state, an operation of its
+directory's operations table that goes with the space's listing: **kept**, or
+**handed over** for a package a hand-over sent and the later ones of the same
+machine. One decision drops a package, as its space or machine changes:
+
+- the directory lists the space under another machine or none, as once the
+  space ends on its machine, moves or is taken over;
+- its machine retires its copy of a space another machine took over;
+- the hub revokes its machine;
+- its machine reports that it is out of risk, unless a hand-over sent the
+  package.
+
+So no package outlives its space's listing on the machine that sent it.
 
 The hub's own machine sends no packages, since it has nowhere else to keep
 them. It counts as connected, so no other machine takes its spaces over from

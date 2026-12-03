@@ -14,6 +14,7 @@ use shoal_protocol::{
     model::Space,
 };
 
+use super::kept::{self, Change};
 use super::sending;
 use crate::{
     Hub,
@@ -168,7 +169,7 @@ fn forget_retired(tx: &Write<'_>, member: &MemberId, retired: &[SpaceId]) -> Res
             "DELETE FROM hub_takeovers WHERE space_id=?1 AND member_id=?2",
             params![space, member],
         )?;
-        super::forget_unlisted(tx, space, member)?;
+        kept::change(tx, space, Change::Retired(member))?;
     }
     Ok(())
 }

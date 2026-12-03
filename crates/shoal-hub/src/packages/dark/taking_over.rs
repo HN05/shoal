@@ -20,15 +20,9 @@ use shoal_protocol::{
 };
 use shoal_schedule::placement::snapshot::Request;
 
-use super::super::{Continuation, PackageRecord, drops};
+use super::super::{Continuation, drops};
 use super::LagRecord;
-use crate::{
-    Hub,
-    daemon::Daemon,
-    kept_messages::{self, KeptMessage},
-    log, members, queue,
-    time::UnixTime,
-};
+use crate::{Hub, daemon::Daemon, kept_messages, log, members, queue, time::UnixTime};
 use shoal_store::{Write, records::Json};
 
 /// How much older than the notice a space's oldest change its package
@@ -409,25 +403,19 @@ fn current_enough(machine: &DarkMachine, id: &SpaceId) -> bool {
 
 /// The start and workspace the hub keeps with each package `member` sent.
 fn kept_starts(tx: &Connection, member: &MemberId) -> Result<HashMap<SpaceId, Continuation>> {
-    let mut statement =
-        tx.prepare("SELECT space_id, start, record FROM hub_packages WHERE member_id=?1")?;
-    let rows = statement.query_map(params![member], |row| {
-        let start: Option<Json<KeptMessage>> = row.get(1)?;
-        let stored = row.get::<_, Json<PackageRecord>>(2)?.into_inner();
-        Ok((row.get(0)?, start, stored.within))
-    })?;
     let mut kept = HashMap::new();
-    for row in rows {
-        let (id, start, within): (SpaceId, _, _) = row?;
+    for recorded in super::super::kept::of_member(tx, member)? {
+        let (id, package) = (recorded.space, recorded.package);
         // A start this release no longer reads is lost: the space restarts
         // without one.
-        let start = start.and_then(|start| match kept_messages::read(start) {
+        let start = (package.start).and_then(|start| match kept_messages::read(Json::new(start)) {
             Ok(start) => Some(start),
             Err(error) => {
                 log!("hub: the start kept with the package of {id}: {error:#}");
                 None
             }
         });
+        let within = package.within;
         kept.insert(id, Continuation { start, within });
     }
     Ok(kept)

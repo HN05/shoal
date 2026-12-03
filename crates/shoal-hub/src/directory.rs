@@ -27,7 +27,7 @@ mod repositories;
 mod stored;
 pub(crate) mod takeovers;
 
-pub(super) use records::{forget, listed_spaces, owner};
+pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
 /// Record that `member` claims the space `id`, as for an import.
 pub(crate) fn claim_space(
