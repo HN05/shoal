@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "Import": {
+      "properties": {
+        "ticket": {
+          "$ref": "#/$defs/MoveTicket"
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "type": "object"
+    },
+    "MoveTicket": {
+      "type": "string"
+    },
+    "RecordMove": {
+      "properties": {
+        "machine": {
+          "type": "string"
+        },
+        "ticket": {
+          "$ref": "#/$defs/MoveTicket"
+        }
+      },
+      "required": [
+        "ticket",
+        "machine"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/RecordMove"
+    },
+    {
+      "$ref": "#/$defs/Import"
+    }
+  ],
+  "title": "RemovedOperation"
+}

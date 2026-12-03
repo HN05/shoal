@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Caller;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::repository::Selector;
 use shoal_protocol::transcripts::CarriedSessionFile;
 use shoal_refs::CommitId;
@@ -82,7 +82,9 @@ impl Spaces {
     /// The claim of a move through the hub, or of a takeover, makes the
     /// space this machine's, so one the hub refused forgets the record, and
     /// an import whose claim stood, or may have, keeps the record for `shoal
-    /// restore`.
+    /// restore`. A move's import records that it claims the space with the
+    /// record, so a claim whose answer never came stays recorded for the
+    /// restore to repeat.
     pub async fn record_import(
         &self,
         daemon: &dyn Daemon,
@@ -103,7 +105,10 @@ impl Spaces {
             Claim::Takeover => daemon.claims().claim_taken_over(&id).await,
         };
         match claimed {
-            Ok(()) => Ok(recorded),
+            Ok(()) => {
+                self.record_stays_here(&id).await?;
+                Ok(recorded)
+            }
             Err(ClaimFailure::Refused(error) | ClaimFailure::Unreachable(error)) => {
                 self.forget_unclaimed(&id).await;
                 let error = error.context("the hub took no claim of it");
@@ -115,9 +120,18 @@ impl Spaces {
         }
     }
 
+    /// The space whose record is here is this machine's, so the operations
+    /// a move left on the record end.
+    pub(crate) async fn record_stays_here(&self, id: &SpaceId) -> Result<()> {
+        let space = id.clone();
+        (self.store)
+            .write(move |tx| crate::removed_operations::finish(tx, &space))
+            .await
+    }
+
     /// Its checkpoint and kept session files expire with no record to own
     /// them.
-    async fn forget_unclaimed(&self, id: &SpaceId) {
+    pub(crate) async fn forget_unclaimed(&self, id: &SpaceId) {
         let space = id.clone();
         let forgotten = (self.store).write(move |tx| super::records::forget(tx, &space));
         if let Err(error) = forgotten.await {
@@ -173,7 +187,13 @@ impl Spaces {
             true => self.copied_record(repo, removed).await?,
             false => removed,
         };
-        let removed = (self.record_imported(daemon, removed, &import.session_files)).await?;
+        let ticket = match &import.claim {
+            Claim::Move(ticket) => Some(ticket),
+            Claim::Plain | Claim::Takeover => None,
+        };
+        let removed = self
+            .record_imported(daemon, removed, &import.session_files, ticket)
+            .await?;
         Ok((removed, warnings))
     }
 
@@ -429,20 +449,22 @@ impl Spaces {
     }
 
     /// Keeps the agents' `session_files` first, then records the space in
-    /// one transaction, as a removal would. A failure keeps neither. The
-    /// caller holds the checkpoint gate, and for a space of a repository its
-    /// Git gate.
+    /// one transaction, as a removal would, with the claim of the move
+    /// `ticket` names. A failure keeps neither. The caller holds the
+    /// checkpoint gate, and for a space of a repository its Git gate.
     async fn record_imported(
         &self,
         daemon: &dyn Daemon,
         removed: RemovedSpace,
         session_files: &[CarriedSessionFile],
+        ticket: Option<&MoveTicket>,
     ) -> Result<RemovedSpace> {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
             .await?;
-        let record = removed.clone();
-        if let Err(error) = self.store.write(move |tx| record_import(tx, record)).await {
+        let (record, ticket) = (removed.clone(), ticket.cloned());
+        let recording = move |tx: &Write<'_>| record_import(tx, record, ticket.as_ref());
+        if let Err(error) = self.store.write(recording).await {
             let _ = self.discard_imported_sessions(daemon, &removed).await;
             return Err(error);
         }
@@ -480,9 +502,14 @@ fn on_copied_base(removed: &mut RemovedSpace, parent: &SpaceRef, copy: &SpaceRef
 }
 
 /// A workspace's checkpoint goes under its next number, which the record
-/// names. Refuses while a space here has its ID or its repository is being
-/// removed.
-fn record_import(tx: &Write<'_>, mut removed: RemovedSpace) -> Result<()> {
+/// names. The import of a move through the hub records that it claims the
+/// space with `ticket`. Refuses while a space here has its ID or its
+/// repository is being removed.
+fn record_import(
+    tx: &Write<'_>,
+    mut removed: RemovedSpace,
+    ticket: Option<&MoveTicket>,
+) -> Result<()> {
     let id = &removed.space_id;
     ensure!(
         !crate::store::exists(tx, "SELECT 1 FROM spaces WHERE id=?1", [id])?,
@@ -498,5 +525,9 @@ fn record_import(tx: &Write<'_>, mut removed: RemovedSpace) -> Result<()> {
         let checkpoint = &mut kept.checkpoint;
         checkpoint.number = super::super::workspace::checkpoints::insert_numbered(tx, checkpoint)?;
     }
-    super::records::record(tx, &removed)
+    super::records::record(tx, &removed)?;
+    match ticket {
+        Some(ticket) => crate::removed_operations::claiming(tx, &removed.space_id, ticket),
+        None => Ok(()),
+    }
 }

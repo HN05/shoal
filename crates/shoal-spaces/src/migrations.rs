@@ -5,13 +5,14 @@
 use shoal_store::schema::{Floor, Migration, Schema, Step};
 
 mod blocking_items;
+mod removed_operations;
 
 /// The spaces schema, whose version 1 holds what core's migrations made of
 /// its tables.
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 15,
+    version: 16,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -80,6 +81,11 @@ const MIGRATIONS: &[Migration] = &[
         15,
         include_str!("migrations/0015_drop_removal_directories.sql"),
         None,
+    ),
+    (
+        16,
+        include_str!("migrations/0016_removed_space_operations.sql"),
+        Some(Step::Before(removed_operations::create)),
     ),
 ];
 

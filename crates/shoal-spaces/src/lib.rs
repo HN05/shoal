@@ -57,6 +57,7 @@ pub mod progress;
 pub mod quarantine;
 pub mod ready_marks;
 pub mod recovery;
+pub mod removed_operations;
 pub mod removing;
 pub mod restore;
 pub mod space_operations;
