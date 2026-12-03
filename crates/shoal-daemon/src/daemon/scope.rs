@@ -85,6 +85,9 @@ fn permitted(access: Access, method: &impl Scoped) -> Result<()> {
     }
 }
 
+/// Why a chat may not change the workspace it runs in, which it only reads.
+const CHAT_HOME_READS: &str = "a chat only reads the workspace it runs in; ask the user, or the workspace's agent, to change it";
+
 /// Refuse a `target` outside `caller`'s scope, except the workspace a chat
 /// runs in for a request that only `reads` it, and name it by ID. A
 /// caller's own space on another machine, which vouches for it, is its
@@ -102,17 +105,17 @@ pub(in crate::daemon) async fn confine_target(
     let id = space.id.to_owned();
     if !manager.coordination.reaches(manager, caller, &id).await? {
         let home = manager.spaces.chat_home(&caller.space_id).await?;
-        if home.as_ref() != Some(&id) {
-            let refusal = unreached(&space.label());
-            return Err((manager
+        let refusal = match (home.as_ref() == Some(&id), reads) {
+            (true, true) => None,
+            (true, false) => Some(CHAT_HOME_READS.to_owned()),
+            (false, _) => Some(unreached(&space.label())),
+        };
+        if let Some(refusal) = refusal {
+            let refused = manager
                 .coordination
-                .outside_scope(manager, caller, &id, refusal))
-            .await?);
+                .outside_scope(manager, caller, &id, refusal);
+            return Err(refused.await?);
         }
-        ensure!(
-            reads,
-            "a chat only reads the workspace it runs in; ask the user, or the workspace's agent, to change it"
-        );
     }
     *target = SpaceSelector::id(&id);
     Ok(())

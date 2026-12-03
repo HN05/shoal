@@ -11,8 +11,9 @@ use shoal_protocol::approvals::OutsideReach;
 
 impl Coordination {
     /// The space whose subtree `caller`'s scope reaches; none when it
-    /// reaches every space, as space 0's does, and one whose `any_space`
-    /// permission is `direct`.
+    /// reaches every space, as space 0's does, one whose `any_space`
+    /// permission is `direct`, and one whose command an approval let reach
+    /// space 0, whose subtree is every space.
     pub async fn reach_root(
         &self,
         daemon: &dyn Daemon,
@@ -21,8 +22,9 @@ impl Coordination {
         if let Some(vouched) = &caller.vouched {
             return Ok((!vouched.everywhere).then(|| caller.space_id.clone()));
         }
-        let everywhere =
-            caller.reaches_every_space() || self.any_space(daemon, caller).await? == Acting::Direct;
+        let everywhere = caller.reaches_every_space()
+            || caller.granted_reach().contains(&SpaceId::root())
+            || self.any_space(daemon, caller).await? == Acting::Direct;
         Ok((!everywhere).then(|| caller.space_id.clone()))
     }
 

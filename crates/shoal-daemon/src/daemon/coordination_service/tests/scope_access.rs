@@ -369,6 +369,102 @@ fn outside(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
     Some(error.downcast_ref::<OutsideReach>()?.spaces.clone())
 }
 
+/// A space named twice, by its number and by its ID, takes one approval,
+/// which lets the command through once approved.
+#[tokio::test]
+async fn a_space_named_twice_takes_one_approval() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let top = (manager.create_workspace(&repo.id, "top".into(), None, None, None))
+        .await
+        .unwrap();
+    let number = manager.spaces.space_by_id(&top.id).await.unwrap().number;
+    let given = any_space(Acting::Propose);
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    let lead = caller(&lead.id);
+    let twice = [(top.id.clone(), number), (top.id.clone(), number)];
+    let grant = async || {
+        (manager.coordination)
+            .grant_reach(&*manager, &lead, "shoal stop", &twice)
+            .await
+    };
+    let request = undecided(grant().await);
+    (manager.coordination.decide_approval(
+        &*manager,
+        request.number,
+        true,
+        None,
+        Default::default(),
+        None,
+    ))
+    .await
+    .unwrap();
+    assert!(grant().await.unwrap().is_some());
+}
+
+/// A command an approval let reach space 0 reaches every space, on every
+/// machine, since every space is below space 0.
+#[tokio::test]
+async fn a_grant_of_space_zero_reaches_every_space() {
+    let (_temp, manager) = manager().await;
+    let granted = Caller {
+        granted: Some(shoal_protocol::approvals::Grant {
+            key: None,
+            reach: vec![SpaceId::root()],
+        }),
+        ..caller(&SpaceId::from("lead".to_owned()))
+    };
+    let root = (manager.coordination.reach_root(&*manager, &granted))
+        .await
+        .unwrap();
+    assert_eq!(root, None);
+}
+
+/// Under `any_space = "propose"`, a chat that changes the workspace it runs
+/// in, which it only reads, is refused as one to ask to reach.
+#[tokio::test]
+async fn a_chat_changing_its_workspace_asks_to_reach_it() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let workspace = (manager.create_workspace(&repo.id, "audit".into(), None, None, None))
+        .await
+        .unwrap();
+    let new = crate::daemon::chats::NewChat {
+        pooled: None,
+        disposable: false,
+        priority: None,
+        name: "reader".into(),
+        agent: "claude".into(),
+        mode: "chat".into(),
+        narrowing: any_space(Acting::Propose),
+        origin: None,
+        parent: None,
+    };
+    let within = SpaceSelector::id(&workspace.id);
+    let chat = (manager
+        .spaces
+        .start_new_chat(&*manager, None, Some(&within), new))
+    .await
+    .unwrap();
+    let token = manager.spaces.chat_scope(&chat.id).await.unwrap();
+    let mut rename = crate::protocol::SpaceMethod::RenameSpace {
+        space: within,
+        name: "renamed".into(),
+    };
+    let refused = scope::authorize(&manager, Some(&token), &mut rename).await;
+    assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
+}
+
 /// The request `result` waits for.
 fn undecided<T>(result: anyhow::Result<T>) -> Box<crate::daemon::approvals::ApprovalRequest> {
     match result.map(drop).unwrap_err().downcast::<Undecided>() {

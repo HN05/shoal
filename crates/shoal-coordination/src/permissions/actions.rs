@@ -180,9 +180,13 @@ impl Coordination {
         command: &str,
         spaces: &[(SpaceId, SpaceNumber)],
     ) -> Result<Option<ScopeToken>> {
-        let mut actions = Vec::new();
+        let mut actions: Vec<Action> = Vec::new();
         for (space, number) in spaces {
-            if !self.reaches(daemon, caller, space).await? {
+            // A space named twice, by its number and its ID, is one approval.
+            let named = actions
+                .iter()
+                .any(|action| action.space.as_ref() == Some(space));
+            if !named && !self.reaches(daemon, caller, space).await? {
                 actions.push(Action {
                     space: Some(space.clone()),
                     ..Action::new(PermissionKey::AnySpace, reaching(command, space, *number))
