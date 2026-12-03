@@ -259,7 +259,9 @@ not:
 
 So `shoal daemon stop` and `restart` first wait until none of this runs. They
 print what they wait for each time that changes, and `--json` lists it in
-`waited_for`.
+`waited_for`. When only requests and background passes run, they give up
+after five minutes, since those may have hung, and name `--force`, which cuts
+them off.
 
 While they wait, the daemon starts no cleanup sweep, checkout sync, CI job or
 queued launch. These wait for the next daemon. The daemon refuses requests

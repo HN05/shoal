@@ -6,16 +6,24 @@ mod work;
 use std::time::Duration;
 
 use anyhow::Result;
-use tokio::{net::UnixStream, sync::OwnedRwLockWriteGuard};
+use tokio::{net::UnixStream, sync::OwnedRwLockWriteGuard, time::Instant};
 
 use super::{
     Manager, answer,
     gates::{ExitQuiescence, HeldBack},
 };
-use crate::protocol::{self, Body, Exit, ExitWhen, Response, Work};
+use crate::daemon::log;
+use crate::protocol::{self, Body, ErrorCode, Exit, ExitWhen, Response, Work};
 
 /// How often an exit that waits looks again at the work in progress.
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
+
+/// How long an exit waits when nothing but requests and background passes
+/// runs, before it refuses and names `--force`, so a command never waits
+/// forever on ones that hung, as on a claim nobody releases. The refusal
+/// cuts nothing off, so a pass that may run longer, such as a Git call
+/// within its own limit, needs no margin here.
+const HUNG_PASSES: Duration = Duration::from_secs(300);
 
 /// Background operations held off, when none is in progress and no
 /// connected execution would stop with the daemon. Admission is paused in
@@ -51,7 +59,8 @@ impl Quiet {
 /// sending the client of request `request_id` on `stream` the work that
 /// runs each time it changes. `None` once the client hung up, or once work
 /// other than requests and background passes runs and `when` refuses to
-/// wait for it.
+/// wait for it, or once requests and background passes alone have run for
+/// [`HUNG_PASSES`], which it tells the client as an error.
 pub(super) async fn wait(
     manager: &Manager,
     stream: &mut UnixStream,
@@ -60,7 +69,7 @@ pub(super) async fn wait(
     when: ExitWhen,
 ) -> Result<Option<Quiet>> {
     let held_back = manager.gates.hold_back(exit);
-    let mut reported = None;
+    let (mut reported, mut passes_alone) = (None, None);
     loop {
         if let Some(quiescence) = quiesce(manager) {
             return Ok(Some(Quiet {
@@ -69,6 +78,11 @@ pub(super) async fn wait(
             }));
         }
         let running = manager.work_an_exit_cuts_off().await?;
+        passes_alone = passes_alone_since(&running, passes_alone, Instant::now());
+        if passes_alone.is_some_and(|since| since.elapsed() >= HUNG_PASSES) {
+            refuse_for_hung_passes(stream, request_id, exit).await?;
+            return Ok(None);
+        }
         if reported.as_ref() != Some(&running) {
             let response = Response::new(request_id, Body::ExitWaits(running.clone()));
             protocol::write(stream, &response).await?;
@@ -82,6 +96,33 @@ pub(super) async fn wait(
             () = answer::hangup(stream) => return Ok(None),
         }
     }
+}
+
+/// Tell the client of request `request_id` that the exit stopped waiting
+/// for requests and background passes that may have hung, and how to cut
+/// them off.
+async fn refuse_for_hung_passes(
+    stream: &mut UnixStream,
+    request_id: u64,
+    exit: Exit,
+) -> Result<()> {
+    let waited = log::elapsed(HUNG_PASSES);
+    log!("exit refused: requests or background passes still running after {waited}");
+    let command = match exit {
+        Exit::Stop => "shoal daemon stop",
+        Exit::Restart => "shoal daemon restart",
+    };
+    let message = format!(
+        "requests or background passes have run for {waited} without ending and may hang; `{command} --force` cuts them off"
+    );
+    let body = Body::error(ErrorCode::OperationFailed, message);
+    protocol::write(stream, &Response::new(request_id, body)).await
+}
+
+/// Since when `running` has been requests and background passes alone,
+/// `since` when it already was, or `None` while other work runs.
+fn passes_alone_since(running: &[Work], since: Option<Instant>, now: Instant) -> Option<Instant> {
+    (running == [Work::Other]).then(|| since.unwrap_or(now))
 }
 
 #[cfg(test)]

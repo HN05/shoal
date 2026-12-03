@@ -750,6 +750,14 @@ running agents and other requests go on, so agents keep working through the
 wait. [Work the daemon runs itself](../reference/daemon.md#work-the-daemon-runs-itself)
 says what a command sees.
 
+Requests and background passes end on their own unless they hung, as on a
+claim that is never released. An exit waits five minutes while nothing else
+runs, then refuses with an error that names `--force`, so the command never
+waits forever on a wedged daemon. The refusal cuts nothing off, since a
+healthy pass, such as a Git call within its own limit, may run longer. Work
+the exit names, such as a workspace's removal, it waits for however long it
+takes.
+
 ### The service manager's stop
 
 A managed stop signals only the daemon, through its service manager. It waits

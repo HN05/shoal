@@ -202,6 +202,51 @@ async fn an_exit_that_does_not_wait_still_waits_for_requests_and_passes() {
     assert!(quiet.is_some());
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_exit_refuses_once_requests_and_passes_have_run_too_long() {
+    let (_root, manager) = manager().await;
+    let hung = manager.gates.owned_operation().await;
+    let started = tokio::time::Instant::now();
+    let (mut client, wait) = waiting(&manager, ExitWhen::Idle);
+    assert_eq!(waits(&mut client).await, [Work::Other]);
+
+    let (_stream, quiet) = wait.await.unwrap();
+
+    assert!(quiet.is_none());
+    assert!(started.elapsed() >= HUNG_PASSES);
+    let refusal = protocol::read::<Response>(&mut client).await.unwrap().body;
+    let Body::Error { code, message } = refusal else {
+        panic!("expected the exit's refusal, got {refusal:?}");
+    };
+    assert_eq!(code, ErrorCode::OperationFailed);
+    assert!(
+        message.contains("shoal daemon restart --force"),
+        "{message}"
+    );
+    // The request still runs, and new work starts again.
+    assert!(manager.gates.admit().is_ok());
+    drop(hung);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_exit_waits_past_that_limit_for_work_it_names() {
+    let (_root, manager) = manager().await;
+    let workspace = (manager.store)
+        .write(|db| seeds::ready_workspace(db, "repo", "workspace", "work"))
+        .await
+        .unwrap();
+    let executions = &manager.agents.executions();
+    executions.mark_unattachable(&ExecutionId::from("setup"), &workspace.id);
+    let (mut client, wait) = waiting(&manager, ExitWhen::Idle);
+    let named = waits(&mut client).await;
+    assert!(matches!(named[..], [Work::Command { .. }]), "{named:?}");
+
+    tokio::time::sleep(HUNG_PASSES * 2).await;
+
+    assert!(!wait.is_finished());
+    wait.abort();
+}
+
 #[tokio::test]
 async fn an_exit_whose_client_hangs_up_stops_holding_back_work() {
     let (_root, manager) = manager().await;
