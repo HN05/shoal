@@ -616,12 +616,6 @@ struct InputMode {
     canonical: bool,
 }
 
-/// Programs that are shells, by name; a shell that ran `exec` keeps its
-/// process but not its name.
-const SHELLS: &[&str] = &[
-    "sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh",
-];
-
 impl Processes {
     /// The shell is in the foreground when nothing but the program Rex
     /// started, such as `login`, stands between it and the terminal.
@@ -630,7 +624,7 @@ impl Processes {
             return false;
         };
         self.last_exit.is_none()
-            && SHELLS.contains(&foreground.name.trim_start_matches('-'))
+            && crate::shell::is_shell(&foreground.name)
             && self
                 .ancestors
                 .iter()

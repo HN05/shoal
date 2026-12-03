@@ -114,7 +114,8 @@ fn waits_at_prompt(shell: u32) -> bool {
 /// Whether `arguments` are those of the login shell the wrapper becomes:
 /// the user's shell with `-l` alone.
 fn is_login_shell(arguments: &[OsString]) -> bool {
-    matches!(arguments, [_, flag] if flag == "-l")
+    matches!(arguments, [program, flag]
+        if flag == "-l" && program.to_str().is_some_and(crate::shell::is_shell))
 }
 
 /// Leave the session to the user: Shoal no longer closes it as one it
