@@ -1,9 +1,6 @@
 //! A repository's open issues and PRs, which only the hub's machine reads
 //! for every machine joined to it.
-use std::{
-    fs,
-    io::{BufRead, BufReader},
-};
+use std::fs;
 
 use serde_json::{Value, json};
 
@@ -60,12 +57,8 @@ fn a_joined_machine_lists_the_open_items_the_hub_reads() {
         &stream,
         &json!({"protocol": protocol, "id": 1, "method": subscribe}),
     );
-    let mut frames = BufReader::new(&stream);
     let issue = loop {
-        let mut line = String::new();
-        frames.read_line(&mut line).unwrap();
-        assert!(!line.is_empty(), "the subscription ended");
-        let frame: Value = serde_json::from_str(&line).unwrap();
+        let frame = daemon_client::receive(&stream);
         let records = match frame["type"].as_str() {
             Some("records") => frame["data"].as_array().cloned().unwrap_or_default(),
             Some("record_changed") => vec![frame["data"].clone()],

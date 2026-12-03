@@ -1,8 +1,9 @@
-//! The client side of the daemon's newline-delimited JSON protocol, for requests
-//! the CLI cannot express. Fixtures build their own envelopes.
+//! The client side of the daemon's protocol, for requests the CLI cannot
+//! express. Fixtures build their own envelopes.
 use serde_json::{Value, json};
+use shoal_protocol::protocol;
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     os::unix::net::UnixStream,
     path::Path,
 };
@@ -14,18 +15,42 @@ pub fn connect(root: &Path) -> UnixStream {
 }
 
 pub fn send(mut stream: &UnixStream, request: &Value) {
-    writeln!(stream, "{request}").unwrap();
+    stream
+        .write_all(&protocol::frame(request).unwrap())
+        .unwrap();
 }
 
 /// Read and decode one response frame, naming what arrived when it is not one.
 pub fn receive(stream: &UnixStream) -> Value {
+    let payload = read_frame(stream).expect("daemon closed the connection without a response");
+    protocol::decode(&payload)
+        .unwrap_or_else(|error| panic!("daemon response {payload:?}: {error:#}"))
+}
+
+/// Send `opening` as a member's hub link opens, in JSON, which every release
+/// reads.
+pub fn send_line(mut stream: &UnixStream, opening: &Value) {
+    writeln!(stream, "{opening}").unwrap();
+}
+
+/// The next frame of a connection that opened in JSON, such as a hub link's.
+pub fn receive_line(stream: &UnixStream) -> Value {
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).unwrap();
-    assert!(
-        !line.is_empty(),
-        "daemon closed the connection without a response"
-    );
     serde_json::from_str(&line).unwrap_or_else(|error| panic!("daemon response {line:?}: {error}"))
+}
+
+/// The payload of the next frame on `stream`, or `None` once the peer closed
+/// it before one began.
+pub fn read_frame(mut stream: &UnixStream) -> Option<Vec<u8>> {
+    let mut length = [0; 4];
+    match stream.read_exact(&mut length) {
+        Err(error) if error.kind() == ErrorKind::UnexpectedEof => return None,
+        read => read.unwrap(),
+    }
+    let mut payload = vec![0; u32::from_be_bytes(length) as usize];
+    stream.read_exact(&mut payload).unwrap();
+    Some(payload)
 }
 
 /// Send `request` on its own connection and return the response.

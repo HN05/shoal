@@ -1,9 +1,6 @@
 //! Alerts across the hub's machines: one sequence of their numbers, and
 //! the user's alerts, which every machine shows.
-use std::{
-    collections::HashSet,
-    io::{BufRead, BufReader},
-};
+use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
@@ -100,9 +97,7 @@ fn every_machine_shows_the_user_s_alerts_naming_the_machine_that_keeps_them() {
         &follow,
         &json!({"protocol": protocol, "id": 1, "method": watch}),
     );
-    let mut followed = BufReader::new(&follow).lines();
-    let mut next =
-        || -> Value { serde_json::from_str(&followed.next().unwrap().unwrap()).unwrap() };
+    let next = || daemon_client::receive(&follow);
     assert_eq!(next()["type"], "ok");
     let from_laptop = send_up(&laptop, &on_laptop, "from the laptop");
     let from_hub = send_up(&hub, &on_hub, "from the hub");

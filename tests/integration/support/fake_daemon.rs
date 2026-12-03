@@ -1,12 +1,13 @@
 use serde_json::Value;
+use shoal_protocol::protocol;
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::Write,
     os::unix::net::{UnixListener, UnixStream},
     path::Path,
 };
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
-use super::HANG_GUARD;
+use super::{HANG_GUARD, daemon_client::read_frame};
 
 pub fn bind_fake_daemon(root: &Path) -> UnixListener {
     std::fs::create_dir_all(root.join("state")).unwrap();
@@ -29,21 +30,20 @@ pub fn try_accept(listener: &UnixListener) -> Option<UnixStream> {
     }
 }
 
-/// Return None for the empty connection used to stop a fixture's server loop.
+/// An empty frame, which a fixture sends to stop its server loop.
+pub const STOP: [u8; 4] = [0; 4];
+
+/// Return None for a connection that sends [`STOP`] or nothing.
 pub fn read_request(stream: &UnixStream) -> Option<Value> {
     stream.set_nonblocking(false).unwrap();
     stream.set_read_timeout(Some(HANG_GUARD)).unwrap();
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line).unwrap();
-    if line.trim().is_empty() {
-        return None;
-    }
-    Some(serde_json::from_str(&line).unwrap())
+    let payload = read_frame(stream).filter(|payload| !payload.is_empty())?;
+    Some(protocol::decode(&payload).unwrap())
 }
 
-/// Keep envelope fields and newline delimiting identical for every response,
+/// Keep envelope fields and framing identical for every response,
 /// including fixtures that deliberately write several frames together.
-pub fn frame(request: &Value, reply: Value) -> String {
+pub fn frame(request: &Value, reply: Value) -> Vec<u8> {
     frame_with_protocol(request, request["protocol"].clone(), reply)
 }
 
@@ -52,15 +52,15 @@ pub fn frame_with_protocol(
     request: &Value,
     protocol: impl Into<Value>,
     mut reply: Value,
-) -> String {
+) -> Vec<u8> {
     reply["protocol"] = protocol.into();
     reply["id"] = request["id"].clone();
-    format!("{reply}\n")
+    protocol::frame(&reply).unwrap()
 }
 
 pub fn write_reply(mut stream: &UnixStream, request: &Value, reply: Value) {
     stream.set_write_timeout(Some(HANG_GUARD)).unwrap();
-    stream.write_all(frame(request, reply).as_bytes()).unwrap();
+    stream.write_all(&frame(request, reply)).unwrap();
 }
 
 /// Answer a single connection and return its request for test assertions.
@@ -71,23 +71,15 @@ pub fn answer(stream: UnixStream, f: impl FnOnce(&Value) -> Value) -> Value {
 }
 
 pub async fn read_request_async(stream: &mut tokio::net::UnixStream) -> Value {
-    let mut line = String::new();
-    tokio::time::timeout(
-        HANG_GUARD,
-        tokio::io::BufReader::new(stream).read_line(&mut line),
-    )
-    .await
-    .expect("missing fake daemon request")
-    .unwrap();
-    serde_json::from_str(&line).unwrap()
+    tokio::time::timeout(HANG_GUARD, protocol::read(stream))
+        .await
+        .expect("missing fake daemon request")
+        .unwrap()
 }
 
 pub async fn write_reply_async(stream: &mut tokio::net::UnixStream, request: &Value, reply: Value) {
-    tokio::time::timeout(
-        HANG_GUARD,
-        stream.write_all(frame(request, reply).as_bytes()),
-    )
-    .await
-    .expect("fake daemon reply stalled")
-    .unwrap();
+    tokio::time::timeout(HANG_GUARD, stream.write_all(&frame(request, reply)))
+        .await
+        .expect("fake daemon reply stalled")
+        .unwrap();
 }

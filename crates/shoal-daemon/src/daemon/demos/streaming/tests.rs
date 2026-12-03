@@ -8,7 +8,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
+    io::{AsyncReadExt as _, AsyncWriteExt as _, BufReader},
     net::{TcpListener, UnixStream},
 };
 
@@ -77,9 +77,7 @@ async fn a_web_demo_s_stream_carries_one_connection_both_ways() {
     let relay = tokio::spawn(manager.clone().relay_demo(daemon, 7, (open, None), guard));
     let (mut served, _) = listener.accept().await.unwrap();
     let mut client = BufReader::new(client);
-    let mut answer = String::new();
-    client.read_line(&mut answer).await.unwrap();
-    let answer: Response = serde_json::from_str(&answer).unwrap();
+    let answer: Response = crate::protocol::read(&mut client).await.unwrap();
     assert_eq!(answer.id, 7);
     let demo = Box::<shoal_protocol::demos::Running>::try_from(answer.body).unwrap();
     assert_eq!(demo.launch.name, "site");

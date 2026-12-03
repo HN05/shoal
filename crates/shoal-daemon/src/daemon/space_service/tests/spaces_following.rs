@@ -30,12 +30,8 @@ async fn chunk_of_empty_file(seen: Option<ReadTo>) -> serde_json::Value {
     send_file_gained(&mut client, &emptied, file, &mut reads)
         .await
         .unwrap();
-    let mut line = String::new();
     let mut theirs = tokio::io::BufReader::new(theirs);
-    tokio::io::AsyncBufReadExt::read_line(&mut theirs, &mut line)
-        .await
-        .unwrap();
-    let frame: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let frame: serde_json::Value = crate::protocol::read(&mut theirs).await.unwrap();
     assert_eq!(frame["type"], "session_bytes", "{frame}");
     let chunk = &frame["data"];
     assert_eq!(

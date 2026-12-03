@@ -348,7 +348,7 @@ impl FakeDaemon {
     fn methods(self) -> Vec<String> {
         // Keep the sentinel peer alive while macOS sets its read timeout.
         let mut sentinel = UnixStream::connect(&self.socket).unwrap();
-        writeln!(sentinel).unwrap();
+        sentinel.write_all(&support::fake_daemon::STOP).unwrap();
         self.server.join().unwrap()
     }
 }

@@ -254,11 +254,11 @@ fn the_hub_refuses_another_protocol_and_alerts_the_user() {
     let protocol = daemon_client::protocol(hub.root.path());
     let stream = daemon_client::connect(hub.root.path());
     let hello = json!({"version": "0.1.0", "intent": {"join": {"name": "old-laptop"}}});
-    daemon_client::send(
+    daemon_client::send_line(
         &stream,
         &json!({"protocol": protocol + 1, "id": 1, "method": {"hub_link": hello}}),
     );
-    let refused = daemon_client::receive(&stream);
+    let refused = daemon_client::receive_line(&stream);
     assert_eq!(refused["refused"]["reason"], "version", "{refused}");
     let notifications = hub.json(&["alert", "list", "--unread"]);
     let alert = (notifications.as_array().unwrap().iter())

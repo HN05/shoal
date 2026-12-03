@@ -302,8 +302,9 @@ fn protocol_rejects_bad_clients_and_remains_available() {
     let mut stalled = daemon.socket();
     stalled.write_all(b"{\"protocol\":").unwrap();
     assert!(daemon.run(&["status"]).status.success());
+    // A frame longer than the limit is refused on its length alone.
     let mut oversized = daemon.socket();
-    oversized.write_all(&vec![b'x'; 65537]).unwrap();
+    oversized.write_all(&65537u32.to_be_bytes()).unwrap();
     assert_eq!(
         daemon_client::receive(&oversized)["data"]["code"],
         "invalid_request"
@@ -458,7 +459,7 @@ impl IncompatibleDaemon {
                     let newer = request["protocol"].as_u64().unwrap() + 1;
                     let frame =
                         support::fake_daemon::frame_with_protocol(&request, newer, response);
-                    stream.write_all(frame.as_bytes()).unwrap();
+                    stream.write_all(&frame).unwrap();
                 }
             }
         });
@@ -1025,15 +1026,15 @@ fn event_cli_preserves_adjacent_frames_and_finishes_an_empty_listing() {
             let response = |body| support::fake_daemon::frame(&request, body);
             let mut frames = response(json!({"type": "ok"}));
             for id in 1..=count {
-                frames.push_str(&response(json!({"type": "event_item", "data": {
+                frames.extend(response(json!({"type": "event_item", "data": {
                     "type": "event", "id": id, "created_at": 0, "kind": "ready",
                     "space_id": "w", "space_kind": "workspace", "repository_id": "r",
                     "name": "worker",
                     "path": "/work", "branch": "worker", "cause": null, "error": null
                 }})));
             }
-            frames.push_str(&response(json!({"type": "ok"})));
-            stream.write_all(frames.as_bytes()).unwrap();
+            frames.extend(response(json!({"type": "ok"})));
+            stream.write_all(&frames).unwrap();
         });
         let output = command(root.path())
             .args(["internal", "events", "--json", "--since", "0"])
@@ -1082,7 +1083,7 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
                     ]
                     .map(|reply| support::fake_daemon::frame(&request, reply))
                     .concat();
-                    (&stream).write_all(frames.as_bytes()).unwrap();
+                    (&stream).write_all(&frames).unwrap();
                     continue;
                 }
                 "list_threads" => {
@@ -1098,7 +1099,7 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
                     ]
                     .map(|reply| support::fake_daemon::frame(&request, reply))
                     .concat();
-                    (&stream).write_all(frames.as_bytes()).unwrap();
+                    (&stream).write_all(&frames).unwrap();
                     continue;
                 }
                 "untracked_worktrees" => {
@@ -1110,7 +1111,7 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
                     ]
                     .map(|reply| support::fake_daemon::frame(&request, reply))
                     .concat();
-                    (&stream).write_all(frames.as_bytes()).unwrap();
+                    (&stream).write_all(&frames).unwrap();
                     continue;
                 }
                 "status" => {
@@ -1136,7 +1137,7 @@ fn inbox_reads_untracked_worktrees_failing_syncs_over_several_frames_and_failing
                     ]
                     .map(|reply| support::fake_daemon::frame(&request, reply))
                     .concat();
-                    (&stream).write_all(frames.as_bytes()).unwrap();
+                    (&stream).write_all(&frames).unwrap();
                     break;
                 }
                 method => panic!("unexpected request {method}"),
@@ -1198,13 +1199,11 @@ fn commands_wait_for_an_older_daemon_only_while_it_restarts_with_the_update() {
                     "code": code,
                     "message": "the daemon speaks an older protocol"
                 }});
-                stream
-                    .write_all(reply(protocol - 1, refusal).as_bytes())
-                    .unwrap();
+                stream.write_all(&reply(protocol - 1, refusal)).unwrap();
                 continue;
             }
             let ok = reply(protocol, json!({"type": "ok"}));
-            stream.write_all(format!("{ok}{ok}").as_bytes()).unwrap();
+            stream.write_all(&[ok.clone(), ok].concat()).unwrap();
             return methods;
         }
     });
