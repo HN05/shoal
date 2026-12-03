@@ -173,6 +173,7 @@ RUN mkdir -p "$CARGO_HOME/registry" \
 
 # Sanity: the versions the jobs will run with, visible in `podman build` output.
 RUN rustc --version && cargo clippy --version && cargo fmt --version \
+ && rustup target list --installed \
  && git --version && lsof -v 2>&1 | head -1 && zsh --version && python3 --version && jq --version \
  && tmux -V && zellij --version \
  && zig version && cargo-zigbuild --version && rcodesign --version \

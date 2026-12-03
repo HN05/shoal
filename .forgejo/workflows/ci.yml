@@ -367,10 +367,15 @@ jobs:
             cargo-zigbuild check --locked --target "$musl_target" -p "$package"
           done
           # The crates a browser runs, such as agent-sessions and Quay's core.
-          # The image carries their target, so adding it does nothing there.
+          # The image carries their target: rustup would download it from the
+          # network, which a runner cannot always reach, and rustc's error
+          # suggests just that.
           wasm=$(python3 scripts/wasm_packages.py $packages)
           if [ -n "$wasm" ]; then
-            rustup target add wasm32-unknown-unknown
+            if ! rustup target list --installed | grep -x wasm32-unknown-unknown >/dev/null; then
+              echo "the CI image lacks the wasm32-unknown-unknown target: rebuild it with .forgejo/ci-image/build.sh" >&2
+              exit 1
+            fi
             for package in $wasm; do
               RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package"
             done
