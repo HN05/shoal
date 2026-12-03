@@ -663,3 +663,34 @@ fn sorted(mut ids: Vec<SpaceId>) -> Vec<SpaceId> {
     ids.sort();
     ids
 }
+
+/// A command asks to reach each outside space by its ID: an action of
+/// `any_space` as a whole is refused, and a grant of that key reaches
+/// nothing, so each space still asks for its own approval.
+#[tokio::test]
+async fn any_space_is_granted_by_space_never_by_key() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let lead = scope::caller_of(&manager, &"scope".into()).await.unwrap();
+    let whole =
+        shoal_daemon_base::permitted_actions::Action::new(PermissionKey::AnySpace, "shoal stop");
+    let refused = manager.coordination.grant_action(&*manager, &lead, whole);
+    assert!(refused.await.is_err());
+    let keyed = Caller {
+        granted: Some(shoal_protocol::approvals::Grant {
+            key: Some(PermissionKey::AnySpace),
+            reach: Vec::new(),
+        }),
+        ..lead
+    };
+    let number = manager
+        .spaces
+        .space_by_id(&outside[0])
+        .await
+        .unwrap()
+        .number;
+    let target = [(outside[0].clone(), number)];
+    let grant = manager
+        .coordination
+        .grant_reach(&*manager, &keyed, "shoal stop", &target);
+    undecided(grant.await);
+}

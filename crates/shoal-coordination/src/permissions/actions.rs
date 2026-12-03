@@ -2,7 +2,7 @@
 //! caller's subtree among them.
 use crate::approvals::ApprovalRequestExt;
 use crate::{Coordination, daemon::Daemon};
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::config::repo::Lifetime;
@@ -154,6 +154,10 @@ impl Coordination {
         caller: &Caller,
         action: Action,
     ) -> Result<Option<ScopeToken>> {
+        ensure!(
+            action.key != PermissionKey::AnySpace,
+            "a command asks to reach each space outside its subtree by ID, never for any_space as a whole"
+        );
         let grant = Grant {
             key: Some(action.key),
             reach: caller.granted_reach().to_vec(),

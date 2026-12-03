@@ -312,9 +312,10 @@ pub struct Grant {
 }
 
 impl Grant {
-    /// Whether it takes the actions `key` governs.
+    /// Whether it takes the actions `key` governs. A grant reaches a space
+    /// outside the subtree only by its ID in `reach`, never by `any_space`.
     pub fn takes(&self, key: PermissionKey) -> bool {
-        self.key == Some(key)
+        key != PermissionKey::AnySpace && self.key == Some(key)
     }
 }
 

@@ -294,3 +294,15 @@ fn a_check_alongside_others_keeps_its_value_or_joins_their_refusals() {
     let refused = OutsideReach::alongside(Ok(1), [outside(&[&b])]);
     assert_eq!(spaces(refused.map(drop)), Some(vec![b]));
 }
+
+/// A grant takes its key's actions, but never reach by `any_space`.
+#[test]
+fn a_grant_takes_its_key_but_never_any_space() {
+    let grant = |key| Grant {
+        key: Some(key),
+        reach: Vec::new(),
+    };
+    assert!(grant(PermissionKey::Merge).takes(PermissionKey::Merge));
+    assert!(!grant(PermissionKey::Merge).takes(PermissionKey::Admin));
+    assert!(!grant(PermissionKey::AnySpace).takes(PermissionKey::AnySpace));
+}
