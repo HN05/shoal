@@ -106,6 +106,10 @@ pub struct Spaces {
     /// The files each unfinished branch head changed, which conflicts
     /// between spaces read.
     pub changed_files: workspace::conflicts::between_spaces::ChangedFiles,
+    /// Held while a file another machine sends is received. Received files
+    /// come one at a time, since one file that comes twice at once would
+    /// come to one path.
+    receiving: tokio::sync::Mutex<()>,
     pub records: Arc<dyn daemon::Records>,
 }
 
@@ -153,6 +157,7 @@ impl Spaces {
             completed_owners: Default::default(),
             carried_holds: Default::default(),
             changed_files: Default::default(),
+            receiving: Default::default(),
             records,
         }
     }

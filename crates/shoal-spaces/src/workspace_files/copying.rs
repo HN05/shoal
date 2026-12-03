@@ -30,10 +30,6 @@ pub struct FilesOf<'a> {
 /// others send until they are attached.
 const RECEIVED: &str = "received";
 
-/// Received files come one at a time, since one file that comes twice at
-/// once would come to one path.
-static RECEIVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 /// A file `ReceiveFile` attaches, as the machine that sends it names it.
 pub struct Received {
     pub space: SpaceSelector,
@@ -100,7 +96,7 @@ impl Spaces {
         stream: &mut UnixStream,
         received: Received,
     ) -> Result<Vec<AttachedFile>> {
-        let _receiving = RECEIVING.lock().await;
+        let _receiving = self.receiving.lock().await;
         let staged = Staged::prepare(&self.paths.state, &received)?;
         receive_whole(stream, &staged.path, received.bytes).await?;
         let file = NewFile {
@@ -122,7 +118,7 @@ struct Staged {
 }
 
 impl Staged {
-    /// Callers hold [`RECEIVING`], so whatever else is in `state`'s received
+    /// Callers hold [`Spaces::receiving`], so whatever else is in `state`'s received
     /// files was left by a receiving that a crash ended, and goes.
     fn prepare(state: &Path, received: &Received) -> Result<Self> {
         let root = state.join(RECEIVED);

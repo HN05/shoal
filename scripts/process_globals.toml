@@ -65,7 +65,6 @@
     "crates/shoal-daemon-base/src/slow_record.rs RECORD",
     "crates/shoal-daemon-base/src/slow_record/units.rs ACTING_FOR",
     "crates/shoal-spaces/src/conversions/handovers.rs HELD",
-    "crates/shoal-spaces/src/workspace_files/copying.rs RECEIVING",
 ]
 # Move the remaining changing statics into values.
 4526 = [
