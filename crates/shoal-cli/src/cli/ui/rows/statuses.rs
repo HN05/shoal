@@ -14,15 +14,11 @@ impl Statuses {
         ListStatus::of_queued(space, &self.queued)
     }
 
-    /// Every status the row of `workspace` shows: its own, and those of the
+    /// Every status the row of `space` shows: its own, and those of the
     /// agents queued in it.
-    pub fn shown(&self, workspace: &Workspace) -> Vec<ListStatus> {
-        let mut shown = vec![self.of(workspace)];
-        for status in self
-            .entries(workspace)
-            .into_iter()
-            .map(ListStatus::of_entry)
-        {
+    pub fn shown<W: WorktreePart>(&self, space: &Space<W>) -> Vec<ListStatus> {
+        let mut shown = vec![self.of(space)];
+        for status in self.entries(space).into_iter().map(ListStatus::of_entry) {
             if !shown.contains(&status) {
                 shown.push(status);
             }

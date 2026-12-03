@@ -29,6 +29,24 @@ fn a_workspace_whose_agent_waits_in_the_queue_reports_queued() {
     assert_eq!(summary.status, ListStatus::Queued);
 }
 
+#[test]
+fn a_task_space_whose_seed_build_waits_in_the_queue_reports_queued() {
+    let mut task =
+        shoal_protocol::test_support::chat("task", Some("repo"), "chat", "/repo".as_ref());
+    (task.hidden, task.instead.task) = (true, Some(shoal_protocol::model::SpaceTask::SeedBuild));
+    let entry: QueueEntry = serde_json::from_value(serde_json::json!({
+        "id": "seed", "kind": "seed_build", "repository_id": "repo", "name": "seed build",
+        "agent": "", "state": "queued", "position": 1, "created_at": 0, "space_id": "task",
+    }))
+    .unwrap();
+    let around = Around {
+        queued: vec![entry],
+        ..around()
+    };
+    let summary = summary(task, None, &around);
+    assert_eq!(summary.status, ListStatus::Queued);
+}
+
 fn around() -> Around {
     Around {
         saved: HashSet::new(),

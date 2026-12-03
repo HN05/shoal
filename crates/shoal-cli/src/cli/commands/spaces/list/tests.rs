@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::cli::list_status::ListStatus;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::test_support;
 
@@ -40,4 +41,42 @@ fn a_list_leaves_space_0_out_unless_it_shows_hidden_spaces() {
         "{}",
         shown.join("\n")
     );
+}
+
+/// A waiting seed build's task space, `task`, and its queue entry.
+fn waiting_seed_build() -> (Space, QueueEntry) {
+    let mut task = test_support::chat("task", Some("repo"), "chat", Path::new("/repo"));
+    (task.number, task.name, task.hidden) = (9.into(), "seed build".into(), true);
+    let entry = serde_json::from_value(serde_json::json!({
+        "id": "seed", "kind": "seed_build", "repository_id": "repo", "name": "seed build",
+        "agent": "", "state": "queued", "position": 1, "created_at": 0, "space_id": "task",
+    }))
+    .unwrap();
+    (task, entry)
+}
+
+#[test]
+fn a_status_filter_keeps_a_space_by_the_entry_queued_in_it() {
+    let (task, entry) = waiting_seed_build();
+    let queued = listing::ListFilter::of_statuses(vec![ListStatus::Queued]);
+    let (_, kept, statuses) = kept_here((vec![], vec![task]), vec![entry], &queued, false);
+    let ids: Vec<_> = kept.iter().map(|space| space.id.to_string()).collect();
+    assert_eq!(ids, ["task"]);
+    assert_eq!(statuses.queued.len(), 1);
+}
+
+#[test]
+fn a_list_of_chats_keeps_only_the_entries_queued_in_its_spaces() {
+    let (task, entry) = waiting_seed_build();
+    let mut other = entry.clone();
+    (other.id, other.space_id) = ("other".into(), None);
+    let all = listing::ListFilter::of_statuses(vec![]);
+    let (_, kept, statuses) = kept_here((vec![], vec![task]), vec![entry, other], &all, true);
+    assert_eq!(kept.len(), 1);
+    let entries: Vec<_> = statuses
+        .queued
+        .iter()
+        .map(|entry| entry.id.clone())
+        .collect();
+    assert_eq!(entries, ["seed"]);
 }

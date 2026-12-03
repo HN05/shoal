@@ -5,13 +5,14 @@ use shoal_protocol::hub::directory::{HubView, Listed};
 
 use crate::cli::{
     commands::{listing, queued_agents},
-    context::Context,
     everywhere,
     output::{self, Palette},
     ui,
 };
 use crate::client::output::spaces::ListedSpace;
-use crate::model::{HiddenSpaces, Space, SpaceKind, Spaces, Workspace};
+use crate::model::{HiddenSpaces, QueueEntry, Space, SpaceKind, Spaces, Workspace};
+use shoal_ids::space_ids::SpaceId;
+use std::collections::HashSet;
 
 impl LeafCommand for ListArgs {
     const PATH: &'static [&'static str] = &["list"];
@@ -25,13 +26,9 @@ pub(in crate::cli::commands) async fn list(
     hidden: HiddenSpaces,
 ) -> Result<i32> {
     let everywhere = everywhere::spaces(ctx, hidden).await?;
-    let ((workspaces, without_worktree), view) =
-        (shown_here(everywhere.here, hidden), everywhere.elsewhere);
-    let kept_chats = kept_chats(without_worktree, filter);
-    let (workspaces, statuses) = match chats {
-        true => (Vec::new(), ui::Statuses::default()),
-        false => kept_workspaces(ctx, workspaces, filter).await?,
-    };
+    let (here, view) = (shown_here(everywhere.here, hidden), everywhere.elsewhere);
+    let queued = queued_agents::entries(ctx).await?;
+    let (workspaces, kept_chats, statuses) = kept_here(here, queued, filter, chats);
     let elsewhere = kept_elsewhere(view.as_ref(), filter, chats, hidden);
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let listing = ui::Listing {
@@ -71,9 +68,32 @@ fn shown_here(spaces: Spaces, hidden: HiddenSpaces) -> (Vec<Workspace>, Vec<Spac
     (spaces.into_workspaces(), without_worktree)
 }
 
-fn kept_chats(mut chats: Vec<Space>, filter: &listing::ListFilter) -> Vec<Space> {
-    chats.retain(|chat| filter.keeps_chat(chat));
-    chats
+/// The spaces of `here` and the `queued` entries the filters keep, each
+/// space by every status its row shows, an entry queued in it among them.
+/// Under `--chats`, only the spaces without a worktree and the entries in
+/// them.
+fn kept_here(
+    (workspaces, without_worktree): (Vec<Workspace>, Vec<Space>),
+    queued: Vec<QueueEntry>,
+    filter: &listing::ListFilter,
+    chats: bool,
+) -> (Vec<Workspace>, Vec<Space>, ui::Statuses) {
+    let mut statuses = ui::Statuses { queued };
+    let mut workspaces = match chats {
+        true => Vec::new(),
+        false => workspaces,
+    };
+    workspaces.retain(|workspace| filter.keeps_workspace(workspace, &statuses.shown(workspace)));
+    let mut kept = without_worktree;
+    kept.retain(|space| filter.keeps_chat(space, &statuses.shown(space)));
+    let listed: HashSet<SpaceId> = (workspaces.iter().map(|workspace| workspace.id.clone()))
+        .chain(kept.iter().map(|space| space.id.clone()))
+        .collect();
+    (statuses.queued).retain(|entry| match chats {
+        true => entry.space().is_some_and(|id| listed.contains(id)),
+        false => filter.keeps_listed_entry(entry, &listed),
+    });
+    (workspaces, kept, statuses)
 }
 
 fn kept_elsewhere<'a>(
@@ -89,19 +109,6 @@ fn kept_elsewhere<'a>(
         .filter(|remote| !chats || remote.space.kind() == SpaceKind::Chat)
         .filter(|remote| filter.keeps_remote(remote))
         .collect()
-}
-
-async fn kept_workspaces(
-    ctx: &Context,
-    mut workspaces: Vec<Workspace>,
-    filter: &listing::ListFilter,
-) -> Result<(Vec<Workspace>, ui::Statuses)> {
-    let mut statuses = ui::Statuses {
-        queued: queued_agents::entries(ctx).await?,
-    };
-    workspaces.retain(|workspace| filter.keeps_workspace(workspace, &statuses.shown(workspace)));
-    (statuses.queued).retain(|entry| filter.keeps_listed_entry(entry, &workspaces));
-    Ok((workspaces, statuses))
 }
 
 #[cfg(test)]

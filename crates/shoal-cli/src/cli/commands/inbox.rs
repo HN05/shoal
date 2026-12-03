@@ -81,7 +81,7 @@ impl Inbox {
         // Scoped processes see the chats of their own tree. A stopped chat
         // keeps its threads.
         let mut chats = spaces.into_chats();
-        chats.retain(|chat| filter.keeps_chat(chat));
+        chats.retain(|chat| filter.keeps_chat(chat, &[ListStatus::of(chat)]));
         let threads = crate::client::threads::for_user(&ctx.paths).await?.threads;
         let requests = crate::client::approvals::list(&ctx.paths, None).await?;
         let detached = |request: &ApprovalRequest| {

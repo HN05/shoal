@@ -3,6 +3,7 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::directory::{Listed, RepositoryOrigin};
+use std::collections::HashSet;
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
@@ -10,6 +11,7 @@ use crate::{
 };
 
 /// No statuses keeps every status.
+#[cfg_attr(test, derive(Default))]
 pub(super) struct ListFilter {
     repository: Option<RepositoryId>,
     /// The origin of the filter's repository, which tells it on the other
@@ -19,6 +21,15 @@ pub(super) struct ListFilter {
 }
 
 impl ListFilter {
+    /// A filter of `statuses` alone.
+    #[cfg(test)]
+    pub(super) fn of_statuses(statuses: Vec<ListStatus>) -> Self {
+        Self {
+            statuses,
+            ..Self::default()
+        }
+    }
+
     pub(super) async fn resolve(
         ctx: &Context,
         repository: Option<String>,
@@ -57,12 +68,11 @@ impl ListFilter {
             && self.keeps_status(ListStatus::of_entry(entry))
     }
 
-    /// An agent queued in one of the `listed` workspaces, whose row names it,
-    /// or one the filters keep by its own status, which lists in a row of its
+    /// An agent queued in one of the `listed` spaces, whose row names it, or
+    /// one the filters keep by its own status, which lists in a row of its
     /// own. Every caller sees every entry.
-    pub(super) fn keeps_listed_entry(&self, entry: &QueueEntry, listed: &[Workspace]) -> bool {
-        let in_listed = |workspace: &SpaceId| listed.iter().any(|w| &w.id == workspace);
-        entry.space().is_some_and(in_listed) || self.keeps_entry(entry)
+    pub(super) fn keeps_listed_entry(&self, entry: &QueueEntry, listed: &HashSet<SpaceId>) -> bool {
+        entry.space().is_some_and(|id| listed.contains(id)) || self.keeps_entry(entry)
     }
 
     /// Another machine's space, whose repository the filter matches by its
@@ -96,9 +106,11 @@ impl ListFilter {
 
     /// A chat without a repository is in none, which a repository filter
     /// leaves out.
-    pub(super) fn keeps_chat(&self, chat: &Space) -> bool {
+    /// `shown` are the statuses the chat's row shows, one of which the
+    /// status filter must keep.
+    pub(super) fn keeps_chat(&self, chat: &Space, shown: &[ListStatus]) -> bool {
         self.keeps_space_repository(chat.repository_id.as_ref())
-            && self.keeps_status(ListStatus::of(chat))
+            && shown.iter().any(|status| self.keeps_status(*status))
     }
 
     /// Whether the repository filter keeps a space of `repository`, or one

@@ -212,7 +212,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         .collect();
     let status = match space.into_workspace() {
         Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
-        Err(chat) => ListStatus::of(&chat),
+        Err(chat) => ListStatus::of_queued(&chat, &around.queued),
     };
     let threads = (around.threads.iter())
         .filter(|thread| thread.space_id == id)
