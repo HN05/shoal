@@ -1,5 +1,5 @@
-//! Migration 421: a demo keeps in core what its triggers journal, and its
-//! launch moves to the demos schema's demo_launches.
+//! Migrations 421 and 422: a demo keeps in core what its triggers journal,
+//! and its launch moves to the demos schema's demo_launches.
 use super::*;
 use serde_json::{Value, json};
 
@@ -22,7 +22,7 @@ fn a_demo_s_launch_moves_out_and_core_keeps_its_preset_and_environment() -> Resu
              VALUES ('tui','work','tui',8,'{"id":"launch-1","host":"zellij"}');"#,
     )?;
 
-    migrate_to(&mut db, 421)?;
+    migrate_to(&mut db, 422)?;
 
     let records = |table: &str, id: &str| -> Result<Value> {
         let text: String = db.query_row(

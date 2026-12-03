@@ -1,0 +1,2 @@
+-- Core's demo record drops the fields of the launch that demo_launches now
+-- keeps, which the migration's field step does before this.

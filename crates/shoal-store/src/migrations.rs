@@ -53,7 +53,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 421;
+pub const SCHEMA_VERSION: i64 = 422;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -608,6 +608,27 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0421_demo_narrowing.sql"),
         None,
     ),
+    (
+        422,
+        include_str!("migrations/0422_demo_launch_fields.sql"),
+        Some(Step::Fields(DEMO_LAUNCH_FIELDS)),
+    ),
+];
+
+/// The fields of a demo's launch that core's record drops once
+/// demo_launches keeps them: its own and those of the place it runs in.
+const DEMO_LAUNCH_FIELDS: &[FieldEdit] = &[
+    FieldEdit::drop("demos", "record", &["id"]),
+    FieldEdit::drop("demos", "record", &["open"]),
+    FieldEdit::drop("demos", "record", &["scheme"]),
+    FieldEdit::drop("demos", "record", &["viewer_command"]),
+    FieldEdit::drop("demos", "record", &["host"]),
+    FieldEdit::drop("demos", "record", &["group"]),
+    FieldEdit::drop("demos", "record", &["place"]),
+    FieldEdit::drop("demos", "record", &["data"]),
+    FieldEdit::drop("demos", "record", &["owned"]),
+    FieldEdit::drop("demos", "record", &["instance"]),
+    FieldEdit::drop("demos", "record", &["nested"]),
 ];
 
 /// The migrations that rebuild a table others reference.
