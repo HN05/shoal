@@ -133,12 +133,34 @@ pub(super) fn lacking(tx: &Write<'_>, ids: &[SpaceId], now: UnixTime) -> Result<
 }
 
 /// Record that this machine begins to send a package of the space `id` at
-/// `now`, which `claim` carries out, before its stream starts.
-pub(super) fn begin(tx: &Write<'_>, id: &SpaceId, now: UnixTime, claim: ClaimId) -> Result<()> {
+/// `now`, which `claim` carries out, before its stream starts. Returns the operation the send belongs to.
+pub(super) fn begin(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    now: UnixTime,
+    claim: ClaimId,
+) -> Result<OperationId> {
     let Some(operation) = record(tx, id, Event::Began { now })?.0 else {
         bail!("space {id} began a send it did not record");
     };
-    operations::claim::<MemberOperations>(tx, operation, &claim)
+    operations::claim::<MemberOperations>(tx, operation, &claim)?;
+    Ok(operation)
+}
+
+/// Record how the send that `operation` of the space `id` began ended, as
+/// `event` says. A space that left this machine meanwhile took that
+/// operation with it, and one that came back has another, which the send
+/// no longer speaks for.
+pub(super) fn end(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    operation: OperationId,
+    event: Event<'_>,
+) -> Result<()> {
+    if recorded(tx, id)?.is_some_and(|recorded| recorded.id == operation) {
+        change(tx, id, event)?;
+    }
+    Ok(())
 }
 
 /// [`change`], returning the operation too, none while nothing is

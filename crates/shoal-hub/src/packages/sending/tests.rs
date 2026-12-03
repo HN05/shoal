@@ -138,3 +138,21 @@ fn a_task_space_stays_out_of_packages() {
     space.instead.task = Some(shoal_protocol::model::SpaceTask::SeedBuild);
     assert!(!packageable(&space));
 }
+
+#[tokio::test]
+async fn a_send_ends_only_on_the_sends_it_began() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let plan = recorded_space(&hub, "plan").await;
+    let (upload, began) = hub.try_upload(&plan).await.unwrap();
+    upload.release().await.unwrap();
+    // The space left and came back while the send ran.
+    let (id, kept) = (plan.clone(), "a");
+    let came_back = move |tx: &Write<'_>| {
+        tx.execute("DELETE FROM spaces WHERE id=?1", [&id])?;
+        shoal_store::test_support::seeds::bare_space(tx, &id)?;
+        states::end(tx, &id, began, Event::Kept { state: kept })
+    };
+    hub.store.write(came_back).await.unwrap();
+    assert_eq!(recorded_of(&hub, &plan).await, Sends::default());
+}

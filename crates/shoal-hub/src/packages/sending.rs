@@ -3,7 +3,7 @@
 //! is at risk.
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
-use shoal_store::Write;
+use shoal_store::{Write, operations::OperationId};
 use std::{collections::HashMap, convert::Infallible, future::Future, time::Duration};
 
 use tokio::time::Instant;
@@ -244,7 +244,7 @@ impl Hub {
         state: &str,
         deliver: impl Future<Output = Result<T>>,
     ) -> Result<T> {
-        let _upload = self.try_upload(id).await?;
+        let (_upload, operation) = self.try_upload(id).await?;
         let delivered = deliver.await;
         let (id, state, kept) = (id.clone(), state.to_owned(), delivered.is_ok());
         let ended = self.store.write(move |tx| {
@@ -252,7 +252,7 @@ impl Hub {
                 true => Event::Kept { state: &state },
                 false => Event::Failed,
             };
-            states::change(tx, &id, event).map(drop)
+            states::end(tx, &id, operation, event)
         });
         let ended = ended.await;
         let delivered = delivered?;
@@ -264,13 +264,14 @@ impl Hub {
     /// upload of it runs, and record that this machine begins one now,
     /// which the claim carries out. A shutdown's or a hand-over's final
     /// package thus waits for an upload under way, so it arrives last
-    /// whatever the second its build time names.
-    async fn try_upload(&self, id: &SpaceId) -> Result<Claim> {
+    /// whatever the second its build time names. Returns the operation the
+    /// upload belongs to too.
+    async fn try_upload(&self, id: &SpaceId) -> Result<(Claim, OperationId)> {
         let upload = self.claim(ClaimKind::PackageUpload, id.as_str()).await?;
         let (id, claim, now) = (id.clone(), upload.id(), UnixTime::now());
         let began = move |tx: &Write<'_>| states::begin(tx, &id, now, claim);
-        self.store.write(began).await?;
-        Ok(upload)
+        let operation = self.store.write(began).await?;
+        Ok((upload, operation))
     }
 
     /// Build a package of `space` and write it up a stream of `calls`,

@@ -23,8 +23,9 @@ module packages {
   // hand-over sends it.
   type Upload = { from: str, copy: int, version: int, handedOver: bool }
 
-  // What a machine learns of its upload: kept whole, or failed.
-  type Reply = { machine: str, version: int, kept: bool }
+  // What a machine learns of its upload: kept whole, or failed, with the
+  // copy whose sends the upload began on.
+  type Reply = { machine: str, copy: int, version: int, kept: bool }
 
   // Each machine's copy of the space: whether it has one, how many copies
   // it gained, and its version.
@@ -110,12 +111,19 @@ module packages {
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
   }
 
-  // `Event::Kept` or `Event::Failed` as the reply arrives; the claim goes
-  // with the send.
+  // `Event::Kept` or `Event::Failed` as the reply arrives, on the copy
+  // whose sends began the upload (`states::end`). A copy that left the
+  // machine took its sends with it, and one that came back has others. The
+  // claim goes with the send.
   action replied(r: Reply): bool = all {
     replies.contains(r),
-    send' = send.set(r.machine, if (r.kept) Current else if (send.get(r.machine) == Sending) Retrying else send.get(r.machine)),
-    sent' = if (r.kept) sent.set(r.machine, r.version) else sent,
+    val own = copies.get(r.machine) and gained.get(r.machine) == r.copy
+    all {
+      send' = if (not(own)) send
+        else send.set(r.machine,
+          if (r.kept) Current else if (send.get(r.machine) == Sending) Retrying else send.get(r.machine)),
+      sent' = if (own and r.kept) sent.set(r.machine, r.version) else sent,
+    },
     claimed' = claimed.set(r.machine, false),
     replies' = replies.exclude(Set(r)),
     copies' = copies, gained' = gained, version' = version, uploads' = uploads,
@@ -127,7 +135,7 @@ module packages {
   action linkDrops(u: Upload): bool = all {
     uploads.contains(u),
     uploads' = uploads.exclude(Set(u)),
-    replies' = replies.union(Set({ machine: u.from, version: u.version, kept: false })),
+    replies' = replies.union(Set({ machine: u.from, copy: u.copy, version: u.version, kept: false })),
     copies' = copies, gained' = gained, version' = version, send' = send, sent' = sent, claimed' = claimed,
     listed' = listed, revoked' = revoked,
     keptBy' = keptBy, keptVersion' = keptVersion, keptState' = keptState,
@@ -180,7 +188,7 @@ module packages {
       keptVersion' = if (accepted) u.version else keptVersion,
       keptState' = if (accepted) arrivedState(keptBy, keptState, u) else keptState,
       uploads' = uploads.exclude(Set(u)),
-      replies' = replies.union(Set({ machine: u.from, version: u.version, kept: accepted })),
+      replies' = replies.union(Set({ machine: u.from, copy: u.copy, version: u.version, kept: accepted })),
     },
     copies' = copies, gained' = gained, version' = version, send' = send, sent' = sent, claimed' = claimed,
     listed' = listed, revoked' = revoked,
@@ -374,7 +382,7 @@ module packages {
       .expect(send.get("laptop") == Changed)
       .then(begin("laptop", false))
       .then(arrives({ from: "laptop", copy: 0, version: 1, handedOver: false }))
-      .then(replied({ machine: "laptop", version: 1, kept: true }))
+      .then(replied({ machine: "laptop", copy: 0, version: 1, kept: true }))
       .expect(send.get("laptop") == Current and sent.get("laptop") == 1)
 
   // A send whose link drops leaves its machine retrying, and a package
@@ -386,7 +394,7 @@ module packages {
       .then(look("laptop"))
       .then(begin("laptop", false))
       .then(linkDrops({ from: "laptop", copy: 0, version: 1, handedOver: false }))
-      .then(replied({ machine: "laptop", version: 1, kept: false }))
+      .then(replied({ machine: "laptop", copy: 0, version: 1, kept: false }))
       .expect(send.get("laptop") == Retrying)
       .then(begin("laptop", false))
       .then(moves("desk"))
@@ -406,7 +414,7 @@ module packages {
       .then(look("laptop"))
       .then(begin("laptop", false))
       .then(arrives({ from: "laptop", copy: 0, version: 1, handedOver: false }))
-      .then(replied({ machine: "laptop", version: 1, kept: true }))
+      .then(replied({ machine: "laptop", copy: 0, version: 1, kept: true }))
       .then(change("laptop"))
       .then(look("laptop"))
       .then(begin("laptop", false))
@@ -416,4 +424,23 @@ module packages {
       .then(retires("laptop"))
       .then(moves("laptop"))
       .expect(uploads == Set() and invariants)
+
+  // A send that began on a copy the takeover retired speaks no more for
+  // the copy that came back: its reply leaves the new copy's sends alone.
+  run aRetiredCopysSendLeavesTheCopyThatCameBackTest =
+    init
+      .then(change("laptop"))
+      .then(look("laptop"))
+      .then(begin("laptop", false))
+      .then(arrives({ from: "laptop", copy: 0, version: 1, handedOver: false }))
+      .then(replied({ machine: "laptop", copy: 0, version: 1, kept: true }))
+      .then(takesOver("desk"))
+      .then(change("laptop"))
+      .then(look("laptop"))
+      .then(begin("laptop", false))
+      .then(retires("laptop"))
+      .then(moves("laptop"))
+      .then(arrives({ from: "laptop", copy: 0, version: 2, handedOver: false }))
+      .then(replied({ machine: "laptop", copy: 0, version: 2, kept: true }))
+      .expect(sent.get("laptop") == UNSENT and send.get("laptop") == Changed and invariants)
 }
