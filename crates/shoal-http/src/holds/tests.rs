@@ -11,7 +11,7 @@ fn secs(seconds: u64) -> Duration {
 /// a hold.
 fn admitted(holds: &Holds, now: Instant) -> Option<bool> {
     let admission = holds.admit(HOST, now, BOUND).ok()?;
-    let probe = admission.probe;
+    let probe = admission.probe.is_some();
     // An admission dropped without an outcome frees the check for the next.
     Some(probe)
 }
@@ -36,9 +36,9 @@ fn each_further_failure_doubles_the_hold_up_to_five_minutes() {
     let (holds, mut now) = (Holds::default(), Instant::now());
     unreached(&holds, now);
     for length in [60, 120, 240, 300, 300] {
-        now += holds.lock()[HOST].length;
+        now += holds.lock().hosts[HOST].length;
         unreached(&holds, now);
-        assert_eq!(holds.lock()[HOST].length, secs(length));
+        assert_eq!(holds.lock().hosts[HOST].length, secs(length));
         assert!(holds.admit(HOST, now + secs(length - 1), BOUND).is_err());
     }
 }
@@ -48,7 +48,7 @@ fn others_fail_at_once_while_one_request_checks_the_host() {
     let (holds, start) = (Holds::default(), Instant::now());
     unreached(&holds, start);
     let probe = holds.admit(HOST, start + secs(30), BOUND).unwrap();
-    assert!(probe.probe);
+    assert!(probe.probe.is_some());
     assert!(holds.admit(HOST, start + secs(31), BOUND).is_err());
     probe.answered();
     assert_eq!(admitted(&holds, start + secs(32)), Some(false));
@@ -64,7 +64,7 @@ fn an_answer_resets_the_backoff() {
         .unwrap()
         .answered();
     unreached(&holds, start + secs(91));
-    assert_eq!(holds.lock()[HOST].length, FIRST_HOLD);
+    assert_eq!(holds.lock().hosts[HOST].length, FIRST_HOLD);
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn failures_of_requests_sent_before_the_hold_leave_it_as_it_is() {
     let earlier = holds.admit(HOST, start, BOUND).unwrap();
     unreached(&holds, start);
     earlier.unreached(start + secs(1));
-    assert_eq!(holds.lock()[HOST].until, start + FIRST_HOLD);
+    assert_eq!(holds.lock().hosts[HOST].until, start + FIRST_HOLD);
 }
 
 #[test]
@@ -91,4 +91,17 @@ fn a_check_that_outlasts_its_bound_lets_the_next_request_check() {
     let _hanging = holds.admit(HOST, start + secs(30), BOUND).unwrap();
     assert!(holds.admit(HOST, start + secs(59), BOUND).is_err());
     assert_eq!(admitted(&holds, start + secs(60)), Some(true));
+}
+
+#[test]
+fn a_check_that_outlasted_its_bound_never_frees_the_one_after_it() {
+    let (holds, start) = (Holds::default(), Instant::now());
+    unreached(&holds, start);
+    let outlasted = holds.admit(HOST, start + secs(30), BOUND).unwrap();
+    let later = holds.admit(HOST, start + secs(60), BOUND).unwrap();
+    assert!(later.probe.is_some());
+    drop(outlasted);
+    assert!(holds.admit(HOST, start + secs(61), BOUND).is_err());
+    drop(later);
+    assert_eq!(admitted(&holds, start + secs(62)), Some(true));
 }

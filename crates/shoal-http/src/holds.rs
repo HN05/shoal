@@ -17,15 +17,28 @@ const LONGEST_HOLD: Duration = Duration::from_secs(5 * 60);
 /// The hosts on hold, which every account's requests share, since the
 /// network fails alike for all of them.
 #[derive(Clone, Default)]
-pub(crate) struct Holds(Arc<Mutex<HashMap<String, Hold>>>);
+pub(crate) struct Holds(Arc<Mutex<State>>);
+
+#[derive(Default)]
+struct State {
+    hosts: HashMap<String, Hold>,
+    /// Counts the probes let through, which number them.
+    probes: u64,
+}
 
 struct Hold {
     until: Instant,
     /// How long the hold lasted, which the next failure doubles.
     length: Duration,
-    /// Until when the request that checks the host after the hold may
-    /// run, while one does.
-    probe: Option<Instant>,
+    /// The request that checks the host after the hold, while one does.
+    probe: Option<Probe>,
+}
+
+struct Probe {
+    number: u64,
+    /// Until when it may run before the next request checks the host
+    /// instead.
+    deadline: Instant,
 }
 
 /// A request to a host on hold, refused without touching the network.
@@ -53,7 +66,8 @@ impl std::error::Error for Unreachable {}
 pub(crate) struct Admission {
     holds: Holds,
     host: String,
-    probe: bool,
+    /// The number of the probe it is, if it checks the host after a hold.
+    probe: Option<u64>,
 }
 
 impl Holds {
@@ -67,12 +81,13 @@ impl Holds {
         bound: Duration,
     ) -> Result<Admission, Unreachable> {
         let host = host.to_ascii_lowercase();
-        let mut holds = self.lock();
-        let probe = match holds.get_mut(&host) {
-            None => false,
+        let mut state = self.lock();
+        let State { hosts, probes } = &mut *state;
+        let probe = match hosts.get_mut(&host) {
+            None => None,
             Some(hold) => {
-                let ends = match hold.probe {
-                    Some(probe) => probe.max(hold.until),
+                let ends = match &hold.probe {
+                    Some(probe) => probe.deadline.max(hold.until),
                     None => hold.until,
                 };
                 if now < ends {
@@ -81,11 +96,15 @@ impl Holds {
                         host,
                     });
                 }
-                hold.probe = Some(now + bound);
-                true
+                *probes += 1;
+                hold.probe = Some(Probe {
+                    number: *probes,
+                    deadline: now + bound,
+                });
+                Some(*probes)
             }
         };
-        drop(holds);
+        drop(state);
         Ok(Admission {
             holds: self.clone(),
             host,
@@ -93,7 +112,7 @@ impl Holds {
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Hold>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -101,15 +120,17 @@ impl Holds {
 impl Admission {
     /// The host answered: its hold ends and its backoff starts over.
     pub(crate) fn answered(self) {
-        self.holds.lock().remove(&self.host);
+        self.holds.lock().hosts.remove(&self.host);
     }
 
-    /// The network did not reach the host at `now`. A request let through
-    /// before the hold that started meanwhile leaves it as it is.
+    /// The network did not reach the host at `now`. A request that no
+    /// longer checks the host, such as one let through before the hold
+    /// that started meanwhile, leaves the hold as it is.
     pub(crate) fn unreached(self, now: Instant) {
-        let mut holds = self.holds.lock();
+        let mut state = self.holds.lock();
+        let holds = &mut state.hosts;
         let length = match holds.get(&self.host) {
-            Some(hold) if !self.probe && now < hold.until => return,
+            Some(hold) if !self.checks(hold) && now < hold.until => return,
             Some(hold) => (hold.length * 2).min(LONGEST_HOLD),
             None => FIRST_HOLD,
         };
@@ -122,12 +143,28 @@ impl Admission {
     }
 }
 
+impl Admission {
+    /// Whether it is the probe that checks the host after `hold`.
+    fn checks(&self, hold: &Hold) -> bool {
+        (self.probe).is_some_and(|number| {
+            hold.probe
+                .as_ref()
+                .is_some_and(|probe| probe.number == number)
+        })
+    }
+}
+
 impl Drop for Admission {
+    /// Free the check for the next request, unless a later probe took it
+    /// over once this one outlasted its deadline.
     fn drop(&mut self) {
-        if !self.probe {
+        if self.probe.is_none() {
             return;
         }
-        if let Some(hold) = self.holds.lock().get_mut(&self.host) {
+        let mut state = self.holds.lock();
+        if let Some(hold) = state.hosts.get_mut(&self.host)
+            && self.checks(hold)
+        {
             hold.probe = None;
         }
     }
