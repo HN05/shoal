@@ -180,8 +180,12 @@ fn a_space_moved_without_its_parent_stays_below_it() {
     let moved = laptop.ok(&["move", &child, "--machine", "desk"]);
 
     assert_eq!(moved["failed"], json!([]), "{moved}");
-    let listed = listed(&hub, &child, &desk_id);
-    assert_eq!(listed["parent"], work.as_str(), "{moved} {listed}");
+    // The hub's listing settles after the move returns; a lost parent still
+    // fails the wait.
+    wait_for("the moved space below its parent", || {
+        let listed = listed(&hub, &child, &desk_id);
+        (listed["parent"] == work.as_str()).then_some(())
+    });
     // Each machine reads the link to the other one's space.
     let status = desk.ok(&["status", &child]);
     assert_eq!(
