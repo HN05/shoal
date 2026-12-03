@@ -350,12 +350,31 @@ pub async fn update(
     installation: &Installation,
     target: &Target,
 ) -> Result<Option<String>> {
-    let release = Release::find(base, target, &installation.asset_suffix(&platform()?)).await?;
-    if !target.replaces(release.version(), env!("CARGO_PKG_VERSION"))? {
-        return Ok(None);
+    Release::of(base, installation, target)
+        .await?
+        .install_over(installation, target)
+        .await
+}
+
+impl Release {
+    /// The `target` release under `base` built for `installation`.
+    pub async fn of(base: &str, installation: &Installation, target: &Target) -> Result<Self> {
+        Self::find(base, target, &installation.asset_suffix(&platform()?)).await
     }
-    release.stage(installation).await?.install()?;
-    Ok(Some(release.version))
+
+    /// Install this release over `installation`, returning its version,
+    /// or none when `target` does not replace the running version.
+    pub async fn install_over(
+        self,
+        installation: &Installation,
+        target: &Target,
+    ) -> Result<Option<String>> {
+        if !target.replaces(self.version(), env!("CARGO_PKG_VERSION"))? {
+            return Ok(None);
+        }
+        self.stage(installation).await?.install()?;
+        Ok(Some(self.version))
+    }
 }
 
 fn curl() -> Command {
