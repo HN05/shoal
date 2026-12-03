@@ -411,5 +411,100 @@
     },
     "execution": "e8",
     "mode": "worker"
+  },
+  {
+    "carrying": "subtree",
+    "checkpoints": {
+      "work": 3
+    },
+    "destination": {
+      "host": "far",
+      "kind": "ssh",
+      "resume": true,
+      "shoal": "/opt/shoal/bin/shoal"
+    },
+    "saved_before": {
+      "work": [
+        "run-1"
+      ]
+    },
+    "ticket": "ticket-0",
+    "unsaved": {
+      "confirmed": {
+        "children": [
+          "child"
+        ],
+        "detached_head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "files": true,
+        "files_restorable": true
+      }
+    }
+  },
+  {
+    "carrying": {
+      "selected": [
+        "child",
+        "grandchild"
+      ]
+    },
+    "destination": {
+      "kind": "machine",
+      "machine": "laptop",
+      "resume": false
+    },
+    "ticket": "ticket-1",
+    "unsaved": {
+      "confirmed": {
+        "detached_head": null,
+        "files": false,
+        "files_restorable": false
+      }
+    }
+  },
+  {
+    "carrying": "subtree",
+    "destination": {
+      "kind": "held"
+    },
+    "held_until": 1800000000,
+    "ticket": "ticket-2",
+    "unsaved": "all"
+  },
+  {
+    "carrying": "subtree",
+    "destination": {
+      "kind": "file",
+      "path": "/backups/space.shoal"
+    },
+    "ticket": "ticket-3",
+    "unsaved": "all"
+  },
+  {
+    "carrying": "subtree",
+    "destination": {
+      "kind": "directory",
+      "path": "/backups"
+    },
+    "ticket": "ticket-4",
+    "unsaved": "all"
+  },
+  {
+    "carrying": "subtree",
+    "destination": {
+      "kind": "client",
+      "path": "/tmp/space.shoal"
+    },
+    "ticket": "ticket-5",
+    "unsaved": "all"
+  },
+  {
+    "carrying": "subtree",
+    "destination": {
+      "host": "user@near",
+      "kind": "ssh",
+      "resume": false
+    },
+    "ticket": "ticket-6",
+    "unsaved": "all"
   }
 ]

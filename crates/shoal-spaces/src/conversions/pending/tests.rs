@@ -175,7 +175,7 @@ async fn each_conversion_round_trips_through_its_operation_in_its_first_step() {
         ("a", Pending::Agent(to_agent())),
     ] {
         let expected = json(&pending);
-        let first = Step::first(pending.kind());
+        let first = Step::first(&pending);
         let read = stored_in(&manager.store, id, pending, |_, _| Ok(())).await;
         assert_eq!(json(&read.pending), expected);
         assert_eq!(read.step, first);

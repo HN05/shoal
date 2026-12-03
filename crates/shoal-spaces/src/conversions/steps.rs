@@ -3,6 +3,8 @@
 use shoal_protocol::state::SpaceOperationKind;
 use shoal_store::operations::OperationId;
 
+use super::pending::Pending;
+
 shoal_states::states! {
     /// Where a chat's conversion into a workspace stands.
     ToWorkspaceState {
@@ -76,12 +78,12 @@ pub enum Step {
 }
 
 impl Step {
-    /// Where a conversion of `kind` starts.
-    pub fn first(kind: SpaceOperationKind) -> Self {
-        match kind {
-            SpaceOperationKind::ToWorkspace => Self::ToWorkspace(ToWorkspaceState::Creating),
-            SpaceOperationKind::ToChat => Self::ToChat(HandoffState::Waiting),
-            SpaceOperationKind::ToAgent => Self::ToAgent(HandoffState::Waiting),
+    /// Where the conversion `pending` records starts.
+    pub fn first(pending: &Pending) -> Self {
+        match pending {
+            Pending::Workspace(_) => Self::ToWorkspace(ToWorkspaceState::Creating),
+            Pending::Chat(_) => Self::ToChat(HandoffState::Waiting),
+            Pending::Agent(_) => Self::ToAgent(HandoffState::Waiting),
         }
     }
 }

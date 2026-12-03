@@ -71,3 +71,26 @@ INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-21','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"blocker","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-22','to_workspace','creating','{"chat":{"id":"c","mode":"chat","space_completion":{"cause":"absorbed","record":{"cleanup":true,"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","integrated":false}}},"execution":"e8","mode":"worker"}');
+-- The moves, as migration 432 writes them, follow the conversions.
+INSERT INTO spaces(id,name)
+    VALUES ('space-23','space-23'),
+        ('space-24','space-24'),
+        ('space-25','space-25'),
+        ('space-26','space-26'),
+        ('space-27','space-27'),
+        ('space-28','space-28'),
+        ('space-29','space-29');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-23','move','packing','{"carrying":"subtree","checkpoints":{"work":3},"destination":{"host":"far","kind":"ssh","resume":true,"shoal":"/opt/shoal/bin/shoal"},"saved_before":{"work":["run-1"]},"ticket":"ticket-0","unsaved":{"confirmed":{"children":["child"],"detached_head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":true,"files_restorable":true}}}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-24','move','packing','{"carrying":{"selected":["child","grandchild"]},"destination":{"kind":"machine","machine":"laptop","resume":false},"ticket":"ticket-1","unsaved":{"confirmed":{"detached_head":null,"files":false,"files_restorable":false}}}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-25','move','packing','{"carrying":"subtree","destination":{"kind":"held"},"held_until":1800000000,"ticket":"ticket-2","unsaved":"all"}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-26','move','packing','{"carrying":"subtree","destination":{"kind":"file","path":"/backups/space.shoal"},"ticket":"ticket-3","unsaved":"all"}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-27','move','packing','{"carrying":"subtree","destination":{"kind":"directory","path":"/backups"},"ticket":"ticket-4","unsaved":"all"}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-28','move','packing','{"carrying":"subtree","destination":{"kind":"client","path":"/tmp/space.shoal"},"ticket":"ticket-5","unsaved":"all"}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-29','move','packing','{"carrying":"subtree","destination":{"host":"user@near","kind":"ssh","resume":false},"ticket":"ticket-6","unsaved":"all"}');

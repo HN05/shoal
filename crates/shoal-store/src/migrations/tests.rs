@@ -263,6 +263,7 @@ mod json_columns;
 mod known_machines;
 mod lease_acquirers;
 mod move_destination_kind;
+mod move_operations;
 mod moving_spaces;
 mod one_space_record;
 mod pending_plan_columns;

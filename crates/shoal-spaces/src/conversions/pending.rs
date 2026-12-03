@@ -16,7 +16,7 @@ use super::handoff::Taking;
 use super::record::ChatRow;
 use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
 use crate::follow_ups::FollowUps;
-use crate::space_operations::SpaceOperations;
+use crate::space_operations::{SpaceOperation, SpaceOperations};
 use crate::{
     agent::Agent,
     config::{modes::ModeName, permissions::PermissionsConfig},
@@ -135,9 +135,12 @@ impl Conversion {
             SpaceOperationKind::ToWorkspace => Step::ToWorkspace(operation.state()?),
             SpaceOperationKind::ToChat => Step::ToChat(operation.state()?),
             SpaceOperationKind::ToAgent => Step::ToAgent(operation.state()?),
+            SpaceOperationKind::Move => bail!("operation {} is no conversion", operation.id),
         };
         let (id, kind) = (operation.id, operation.kind);
-        let pending = operation.record;
+        let SpaceOperation::Conversion(pending) = operation.record else {
+            bail!("the record of the {kind} operation {id} is a move's");
+        };
         if pending.kind() != kind {
             bail!(
                 "the record of the {kind} operation {id} is a {}'s",
@@ -187,14 +190,16 @@ pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<Operati
         conversion(tx, id)?.is_none(),
         "the space is converting already; its agent restarts in the new place once its turn ends"
     );
-    let step = Step::first(pending.kind());
-    operations::start::<SpaceOperations>(tx, id, pending.kind(), &step, pending.clone())
+    let step = Step::first(pending);
+    let record = SpaceOperation::Conversion(pending.clone());
+    operations::start::<SpaceOperations>(tx, id, pending.kind(), &step, record)
 }
 
 /// The space's conversion, while it runs.
 pub fn conversion(db: &Connection, id: &SpaceId) -> Result<Option<Conversion>> {
-    let mut found = operations::of_subject::<SpaceOperations>(db, id)?.into_iter();
-    found.next().map(Conversion::read).transpose()
+    let found = operations::of_subject::<SpaceOperations>(db, id)?.into_iter();
+    let mut converting = found.filter(|operation| operation.kind.converts());
+    converting.next().map(Conversion::read).transpose()
 }
 
 /// One whose agent has yet to start in the new place.
@@ -205,6 +210,7 @@ pub fn pending(db: &Connection, id: &SpaceId) -> Result<Option<Pending>> {
 /// The spaces that convert, with their conversions, oldest first.
 pub fn all_conversions(db: &Connection) -> Result<Vec<(SpaceId, Conversion)>> {
     (operations::all::<SpaceOperations>(db)?.into_iter())
+        .filter(|operation| operation.kind.converts())
         .map(|operation| Ok((operation.subject.clone(), Conversion::read(operation)?)))
         .collect()
 }
@@ -230,7 +236,10 @@ pub fn apply(tx: &Write<'_>, conversion: &Conversion, decision: &Decision) -> Re
         Next::Move(to) => transition(tx, id, conversion.step, to)?,
     }
     match &decision.record {
-        Some(record) => operations::rewrite::<SpaceOperations>(tx, id, record.clone()),
+        Some(record) => {
+            let record = SpaceOperation::Conversion(record.clone());
+            operations::rewrite::<SpaceOperations>(tx, id, record)
+        }
         None => Ok(()),
     }
 }

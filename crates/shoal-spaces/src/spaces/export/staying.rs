@@ -132,7 +132,7 @@ fn attach_settled(tx: &Write<'_>) -> Result<()> {
     let detached: Vec<(SpaceId, SpaceId)> = tx
         .prepare(
             "SELECT space_id,parent_id FROM moved_parents
-                WHERE parent_id NOT IN (SELECT space_id FROM space_moves)",
+                WHERE parent_id NOT IN (SELECT subject FROM space_operations WHERE kind='move')",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;

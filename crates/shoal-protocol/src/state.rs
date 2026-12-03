@@ -89,6 +89,8 @@ states!(SpaceOperationKind {
     ToChat => "to_chat",
     /// Another agent tool takes the space's work over.
     ToAgent => "to_agent",
+    /// The space moves to another machine or a file.
+    Move => "move",
 });
 states!(RepositoryOperationKind {
     /// The repository's directory moves into another root.
@@ -96,6 +98,17 @@ states!(RepositoryOperationKind {
     /// The repository is removed, with its spaces and files.
     Removal => "removal",
 });
+
+impl SpaceOperationKind {
+    /// Whether it converts the space, into another kind of space or to
+    /// another agent tool.
+    pub fn converts(self) -> bool {
+        match self {
+            Self::ToWorkspace | Self::ToChat | Self::ToAgent => true,
+            Self::Move => false,
+        }
+    }
+}
 states!(BlockerKind {
     /// A space, by ID.
     Space => "space",

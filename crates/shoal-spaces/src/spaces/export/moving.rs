@@ -66,19 +66,7 @@ impl Spaces {
             .await?;
         let exported = self.write_prepared(daemon, prepared, file).await?;
         record.checkpoints = exported.manifest.checkpoints();
-        // A file holds the package once written. Another machine, or the
-        // command that copies it to its standard output, has it once it
-        // took it. The machine a held package waits for has nothing of it
-        // until it read the whole package.
-        record.phase = match destination {
-            MoveDestination::File { .. } | MoveDestination::Directory { .. } => {
-                MovePhase::Delivered
-            }
-            MoveDestination::Ssh(_)
-            | MoveDestination::Machine(_)
-            | MoveDestination::Client { .. } => MovePhase::Delivering,
-            MoveDestination::Held => MovePhase::Packing,
-        };
+        record.phase = records::decide::packed(destination);
         self.record_packed(&record).await?;
         if *destination == MoveDestination::Held {
             self.hold_for_reader(&record.space).await?;

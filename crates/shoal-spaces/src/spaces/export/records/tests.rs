@@ -24,20 +24,45 @@ fn phase(tx: &Write<'_>) -> Result<Option<MovePhase>> {
     Ok(read(tx, &"chat".into())?.map(|record| record.phase))
 }
 
+/// Moves as their operations keep them, which take every part of their
+/// shape.
+pub(crate) fn samples() -> Vec<StoredMove> {
+    serde_json::from_value(serde_json::json!([
+        {"destination": {"kind": "ssh", "host": "far", "shoal": "/opt/shoal/bin/shoal",
+            "resume": true},
+            "ticket": "ticket-0", "carrying": "subtree",
+            "unsaved": {"confirmed": {"files": true, "detached_head": "a".repeat(40),
+                "files_restorable": true, "children": ["child"]}},
+            "checkpoints": {"work": 3}, "saved_before": {"work": ["run-1"]}},
+        {"destination": {"kind": "machine", "machine": "laptop", "resume": false},
+            "ticket": "ticket-1", "carrying": {"selected": ["child", "grandchild"]},
+            "unsaved": {"confirmed": {"files": false, "detached_head": null,
+                "files_restorable": false}}},
+        {"destination": {"kind": "held"}, "ticket": "ticket-2", "carrying": "subtree",
+            "unsaved": "all", "held_until": 1800000000},
+        {"destination": {"kind": "file", "path": "/backups/space.shoal"},
+            "ticket": "ticket-3", "carrying": "subtree", "unsaved": "all"},
+        {"destination": {"kind": "directory", "path": "/backups"},
+            "ticket": "ticket-4", "carrying": "subtree", "unsaved": "all"},
+        {"destination": {"kind": "client", "path": "/tmp/space.shoal"},
+            "ticket": "ticket-5", "carrying": "subtree", "unsaved": "all"},
+        {"destination": {"kind": "ssh", "host": "user@near", "resume": false},
+            "ticket": "ticket-6", "carrying": "subtree", "unsaved": "all"},
+    ]))
+    .unwrap()
+}
+
 #[test]
-fn a_move_round_trips_through_its_columns_and_json() -> Result<()> {
+fn a_move_round_trips_through_its_operation() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Packing)?;
-    let (destination, kind): (String, String) = tx.query_row(
-        "SELECT destination,destination_kind FROM space_moves",
+    let (kind, state): (String, String) = tx.query_row(
+        "SELECT kind,state FROM space_operations WHERE subject='chat'",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    assert_eq!(
-        (destination.as_str(), kind.as_str()),
-        (r#"{"host":"far","resume":true}"#, "ssh")
-    );
+    assert_eq!((kind.as_str(), state.as_str()), ("move", "packing"));
     assert_eq!(read(&tx, &record.space)?, Some(record));
     Ok(())
 }

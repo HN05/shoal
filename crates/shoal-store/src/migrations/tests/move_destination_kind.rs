@@ -22,7 +22,7 @@ fn at_floor_with(destination: &str) -> Result<Connection> {
 #[test]
 fn a_move_s_destination_kind_moves_into_its_column() -> Result<()> {
     let mut db = at_floor_with(r#"{"kind":"ssh","host":"far","resume":true}"#)?;
-    migrate(&mut db)?;
+    migrate_to(&mut db, 336)?;
     let row: (String, String, Option<i64>) = db.query_row(
         "SELECT destination,destination_kind,held_until FROM space_moves",
         [],

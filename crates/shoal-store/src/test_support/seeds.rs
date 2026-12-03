@@ -236,15 +236,15 @@ pub fn parent(db: &Connection, child: &SpaceId, parent: &SpaceId) -> Result<()> 
 pub fn moving(db: &Connection, space: &SpaceId) -> Result<()> {
     in_savepoint(db, || {
         db.execute(
-            "INSERT INTO space_moves(space_id,destination,destination_kind,ticket,carrying,
-                    unsaved,phase,created_at)
-                VALUES (?1,'{\"path\":\"/moving.shoal\"}','file','ticket','\"subtree\"',
-                    '\"all\"','packing',0)",
+            "INSERT INTO space_operations(subject,kind,state,record)
+                VALUES (?1,'move','packing','{\"destination\":{\"kind\":\"file\",
+                    \"path\":\"/moving.shoal\"},\"ticket\":\"ticket\",
+                    \"carrying\":\"subtree\",\"unsaved\":\"all\"}')",
             [space],
         )?;
         db.execute(
-            "INSERT INTO moving_spaces(space_id,move_id) VALUES (?1,?1)",
-            [space],
+            "INSERT INTO moving_spaces(space_id,operation_id) VALUES (?1,?2)",
+            rusqlite::params![space, db.last_insert_rowid()],
         )?;
         Ok(())
     })

@@ -65,20 +65,6 @@ CREATE TABLE "space_events" (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE "space_moves" (
-    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
-    destination TEXT NOT NULL CHECK (json_valid(destination)),
-    destination_kind TEXT NOT NULL,
-    ticket TEXT NOT NULL,
-    carrying TEXT NOT NULL CHECK (json_valid(carrying)),
-    unsaved TEXT NOT NULL CHECK (json_valid(unsaved)),
-    phase TEXT NOT NULL CHECK(phase IN ('packing','delivering','delivered')),
-    checkpoints TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(checkpoints)),
-    saved_before TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(saved_before)),
-    created_at INTEGER NOT NULL,
-    held_until INTEGER
-);
-
 CREATE TABLE "workspaces" (
     id TEXT PRIMARY KEY
         REFERENCES spaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
@@ -99,12 +85,6 @@ CREATE TABLE "workspaces" (
         CHECK(base_ref IS NULL OR base_commit IS NOT NULL) CHECK (json_valid(pending_plan)), builds_on INTEGER
     CHECK(builds_on IS NULL OR branch IS NOT NULL), record TEXT NOT NULL DEFAULT '{}'
     CHECK (json_valid(record)));
-
-CREATE TABLE moving_spaces (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    move_id TEXT NOT NULL REFERENCES space_moves(space_id) ON DELETE CASCADE,
-    PRIMARY KEY(space_id, move_id)
-);
 
 CREATE TABLE "space_parents" (
     space_id TEXT PRIMARY KEY,
@@ -334,6 +314,12 @@ CREATE TABLE repository_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE TABLE "moving_spaces" (
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    operation_id INTEGER NOT NULL REFERENCES space_operations(id) ON DELETE CASCADE,
+    PRIMARY KEY(space_id, operation_id)
+);
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -348,8 +334,6 @@ CREATE INDEX space_events_agents ON space_events(created_at)
     WHERE kind IN ('agent_started','agent_stopped','agent_exited');
 
 CREATE INDEX workspaces_base ON workspaces(base_workspace_id);
-
-CREATE INDEX moving_spaces_move ON moving_spaces(move_id);
 
 CREATE INDEX space_parents_parent ON space_parents(parent_id);
 
@@ -413,6 +397,8 @@ CREATE UNIQUE INDEX repository_names ON repositories(name) WHERE name IS NOT NUL
 CREATE INDEX repository_operations_subjects ON repository_operations(subject, kind);
 
 CREATE INDEX repository_operations_ages ON repository_operations(created_at);
+
+CREATE INDEX moving_spaces_operation ON moving_spaces(operation_id);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

@@ -19,7 +19,7 @@ fn a_recorded_move_takes_its_space_and_those_it_saved_work_of() -> Result<()> {
                  'packing','{\"below\":[\"run\"],\"gone\":[]}',1);",
     )?;
 
-    migrate(&mut db)?;
+    migrate_to(&mut db, 367)?;
 
     let mut reading = db.prepare("SELECT space_id,move_id FROM moving_spaces ORDER BY space_id")?;
     let moving = reading

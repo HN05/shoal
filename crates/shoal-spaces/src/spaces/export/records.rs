@@ -1,66 +1,94 @@
-//! The records of moves in progress, written before any agent stops, so a
-//! daemon restarted during a move finishes it from its record.
+//! The records of moves in progress: each an operation of the spaces'
+//! operations table, written before any agent stops, so a daemon restarted
+//! during a move finishes it from its state. The spaces a move takes are
+//! its child rows in `moving_spaces`.
 use shoal_store::Write;
 use shoal_store::among::Among;
-use std::collections::{HashMap, HashSet};
+use shoal_store::operations::{self, Operation, OperationId};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use anyhow::{Context as _, Result, bail};
+use rusqlite::{Connection, params};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use shoal_ids::{checkpoint_numbers::CheckpointNumber, move_tickets::MoveTicket};
 
 use crate::refusal::{Reason, Refusal};
+use crate::removal::UnsavedWork;
+use crate::space_operations::{SpaceOperation, SpaceOperations};
+use crate::state::SpaceOperationKind;
 use crate::time::UnixTime;
-use crate::transfer::{MovePhase, MoveRecord};
+use crate::transfer::{Carrying, MoveDestination, MovePhase, MoveRecord, StoppedExecutions};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::records::Json;
 use shoal_store::transitions::Transition;
 
-mod stored;
+pub mod decide;
 
-use stored::{
-    CarryingRecord, CheckpointsRecord, DestinationKind, DestinationRecord, SavedBeforeRecord,
-    StoredDestination, UnsavedRecord,
-};
+use decide::{Event, Next};
 
 shoal_store::lifecycle! {
     /// How far a recorded move got.
-    pub(super) MoveLifecycle(MovePhase) in space_moves.phase by space_id: SpaceId {
+    pub(super) MoveSteps(MovePhase) in space_operations.state by id: OperationId
+    where kind = SpaceOperationKind::Move {
         Packing => Delivering, Delivered;
         Delivering => Packing, Delivered;
     }
 }
 
-const COLUMNS: &str =
-    "space_id,destination,destination_kind,ticket,carrying,unsaved,phase,checkpoints,saved_before";
+/// What a move's operation keeps besides its space and state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StoredMove {
+    pub destination: MoveDestination,
+    pub ticket: MoveTicket,
+    pub carrying: Carrying,
+    pub unsaved: UnsavedWork,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub checkpoints: BTreeMap<SpaceId, CheckpointNumber>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub saved_before: StoppedExecutions,
+    /// Until when the package waits for the joined machine that started
+    /// the move to read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_until: Option<UnixTime>,
+}
+
+impl StoredMove {
+    fn of(record: &MoveRecord) -> Self {
+        Self {
+            destination: record.destination.clone(),
+            ticket: record.ticket.clone(),
+            carrying: record.carrying.clone(),
+            unsaved: record.unsaved.clone(),
+            checkpoints: record.checkpoints.clone(),
+            saved_before: record.saved_before.clone(),
+            held_until: None,
+        }
+    }
+}
+
+/// A move as its operation holds it.
+struct Recorded {
+    id: OperationId,
+    phase: MovePhase,
+    stored: StoredMove,
+    record: MoveRecord,
+}
 
 /// Refuses a space another move already takes. The move takes its own
 /// space and every space whose stopped work it records, whose agents stay
 /// stopped here until it ends.
 pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
-    if read(tx, &record.space)?.is_some() {
+    if recorded(tx, &record.space)?.is_some() {
         let message = "another move of this space is recorded; Shoal finishes it first";
         return Err(Refusal::new(Reason::MoveInProgress, message).into());
     }
-    let (destination, kind) = StoredDestination::split(&record.destination);
-    tx.execute(
-        "INSERT INTO space_moves(space_id,destination,destination_kind,ticket,carrying,unsaved,
-            phase,checkpoints,saved_before,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        params![
-            record.space,
-            Json::<DestinationRecord>::new(destination),
-            kind,
-            record.ticket,
-            Json::<CarryingRecord>::new(record.carrying.clone().into()),
-            Json::<UnsavedRecord>::new(record.unsaved.clone().into()),
-            record.phase,
-            checkpoints(record),
-            Json::<SavedBeforeRecord>::new(record.saved_before.clone()),
-            UnixTime::now(),
-        ],
-    )?;
+    let stored = SpaceOperation::Move(Box::new(StoredMove::of(record)));
+    let kind = SpaceOperationKind::Move;
+    let id = operations::start::<SpaceOperations>(tx, &record.space, kind, &record.phase, stored)?;
     for space in std::iter::once(&record.space).chain(record.saved_before.keys()) {
         tx.execute(
-            "INSERT OR IGNORE INTO moving_spaces(space_id,move_id) VALUES (?1,?2)",
-            params![space, record.space],
+            "INSERT OR IGNORE INTO moving_spaces(space_id,operation_id) VALUES (?1,?2)",
+            params![space, id],
         )?;
     }
     Ok(())
@@ -69,59 +97,99 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
 /// Record that the move of `record`'s space wrote its package, moving on
 /// from packing to `record`'s phase with the checkpoints the package holds.
 pub(super) fn packed(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
-    let from = [MovePhase::Packing];
-    let moved = MoveLifecycle::transition(tx, &record.space, &from, record.phase)?;
-    advanced(moved)?;
-    tx.execute(
-        "UPDATE space_moves SET checkpoints=?2 WHERE space_id=?1",
-        params![record.space, checkpoints(record)],
-    )?;
-    Ok(())
+    let event = Event::Packed(record.phase);
+    let changed = change(tx, &record.space, &event, |stored| {
+        stored.checkpoints = record.checkpoints.clone();
+    })?;
+    ensure_changed(changed)
 }
 
 /// Record that the destination of the move of `space` has its package.
 pub(super) fn delivered(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    let from = [MovePhase::Packing, MovePhase::Delivering];
-    match MoveLifecycle::transition(tx, space, &from, MovePhase::Delivered)? {
-        // A delivery that ended part way recorded it already.
-        Transition::Stale(MovePhase::Delivered) => Ok(()),
-        other => advanced(other),
-    }
+    ensure_changed(change(tx, space, &Event::Delivered, |_| {})?)
 }
 
 /// Record that nothing of the package of the move of `space` left this
 /// machine, so the move ends as one that packed only.
 pub(super) fn unread(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    let from = [MovePhase::Packing, MovePhase::Delivering];
-    let moved = MoveLifecycle::transition(tx, space, &from, MovePhase::Packing)?;
-    advanced(moved)
+    ensure_changed(change(tx, space, &Event::Unread, |_| {})?)
+}
+
+/// Does nothing when that machine ended the space already. The move then
+/// waits for the machine until `until`.
+pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
+    change(tx, space, &Event::ReadWhole, |stored| {
+        stored.held_until = Some(until);
+    })?;
+    Ok(())
+}
+
+pub(crate) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
+    let Some(recorded) = recorded(tx, space)? else {
+        return Ok(());
+    };
+    let stored = StoredMove {
+        held_until: Some(until),
+        ..recorded.stored
+    };
+    operations::rewrite::<SpaceOperations>(tx, recorded.id, SpaceOperation::Move(Box::new(stored)))
+}
+
+pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    if let Some(recorded) = recorded(tx, space)? {
+        operations::finish::<SpaceOperations>(tx, recorded.id)?;
+    }
+    Ok(())
+}
+
+/// Moves the move of `space` on as the decision for `event` says, and
+/// changes its record with `edit` unless the decision refuses the event.
+/// Returns how that went: none when no move of the space is recorded, and
+/// the state that refused the event.
+fn change(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    event: &Event,
+    edit: impl FnOnce(&mut StoredMove),
+) -> Result<Option<Result<(), MovePhase>>> {
+    let Some(recorded) = recorded(tx, space)? else {
+        return Ok(None);
+    };
+    match decide::decide(recorded.phase, event) {
+        Next::Stay => {}
+        Next::Refuse => return Ok(Some(Err(recorded.phase))),
+        Next::Move(to) => match MoveSteps::transition(tx, &recorded.id, &[recorded.phase], to)? {
+            Transition::Moved => {}
+            Transition::Stale(phase) => return Ok(Some(Err(phase))),
+            Transition::Gone => return Ok(None),
+        },
+    }
+    let mut stored = recorded.stored;
+    edit(&mut stored);
+    let stored = SpaceOperation::Move(Box::new(stored));
+    operations::rewrite::<SpaceOperations>(tx, recorded.id, stored)?;
+    Ok(Some(Ok(())))
 }
 
 /// Refuse a move that another path moved on, or that ended.
-fn advanced(transition: Transition<MovePhase>) -> Result<()> {
-    match transition {
-        Transition::Moved => Ok(()),
-        Transition::Stale(phase) => bail!("the move of this space is {phase} already"),
-        Transition::Gone => bail!("the move of this space ended meanwhile"),
+fn ensure_changed(changed: Option<Result<(), MovePhase>>) -> Result<()> {
+    match changed {
+        Some(Ok(())) => Ok(()),
+        Some(Err(phase)) => bail!("the move of this space is {phase} already"),
+        None => bail!("the move of this space ended meanwhile"),
     }
 }
 
 pub fn read(db: &Connection, space: &SpaceId) -> Result<Option<MoveRecord>> {
-    Ok(db
-        .query_row(
-            &format!("SELECT {COLUMNS} FROM space_moves WHERE space_id=?1"),
-            [space],
-            record,
-        )
-        .optional()?)
+    Ok(recorded(db, space)?.map(|recorded| recorded.record))
 }
 
 /// How far the move that carries each space `among` covers got, of those
 /// a move carries: its own, or that of a space above it.
 pub fn carrying_phases(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, MovePhase>> {
     let sql = format!(
-        "SELECT moving_spaces.space_id,space_moves.phase FROM moving_spaces
-            JOIN space_moves ON space_moves.space_id=moving_spaces.move_id
+        "SELECT moving_spaces.space_id,space_operations.state FROM moving_spaces
+            JOIN space_operations ON space_operations.id=moving_spaces.operation_id
             WHERE {}",
         Among::condition("moving_spaces.space_id")
     );
@@ -132,78 +200,69 @@ pub fn carrying_phases(db: &Connection, among: &Among) -> Result<HashMap<SpaceId
 }
 
 pub fn all(db: &Connection) -> Result<Vec<MoveRecord>> {
-    Ok(db
-        .prepare(&format!("SELECT {COLUMNS} FROM space_moves"))?
-        .query_map([], record)?
-        .collect::<rusqlite::Result<_>>()?)
+    let moves = operations::of_kind::<SpaceOperations>(db, SpaceOperationKind::Move)?;
+    (moves.into_iter())
+        .map(|operation| Ok(read_operation(operation)?.record))
+        .collect()
 }
 
 /// Those whose move holds its package for the joined machine that started
 /// it and waits for that machine after `now`.
 pub(super) fn held_after(db: &Connection, now: UnixTime) -> Result<HashSet<SpaceId>> {
-    Ok(db
-        .prepare("SELECT space_id FROM space_moves WHERE destination_kind=?1 AND held_until>?2")?
-        .query_map(params![DestinationKind::Held, now], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-/// Does nothing when that machine ended the space already. The move then
-/// waits for the machine until `until`.
-pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
-    let from = [MovePhase::Packing];
-    match MoveLifecycle::transition(tx, space, &from, MovePhase::Delivering)? {
-        // An earlier read, or the end it led to, moved it on already.
-        Transition::Moved | Transition::Stale(_) => hold_until(tx, space, until),
-        Transition::Gone => Ok(()),
+    let moves = operations::of_kind::<SpaceOperations>(db, SpaceOperationKind::Move)?;
+    let mut held = HashSet::new();
+    for operation in moves {
+        let recorded = read_operation(operation)?;
+        if decide::waits_for_reader(
+            &recorded.record.destination,
+            recorded.stored.held_until,
+            now,
+        ) {
+            held.insert(recorded.record.space);
+        }
     }
+    Ok(held)
 }
 
-pub(super) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
-    tx.execute(
-        "UPDATE space_moves SET held_until=?2 WHERE space_id=?1",
-        params![space, until],
-    )?;
-    Ok(())
+/// The move of `space`, while one is recorded.
+fn recorded(db: &Connection, space: &SpaceId) -> Result<Option<Recorded>> {
+    let operations = operations::of_subject::<SpaceOperations>(db, space)?.into_iter();
+    let mut moves = operations.filter(|operation| operation.kind == SpaceOperationKind::Move);
+    moves.next().map(read_operation).transpose()
 }
 
-pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    tx.execute("DELETE FROM space_moves WHERE space_id=?1", [space])?;
-    Ok(())
-}
-
-fn record(row: &Row<'_>) -> rusqlite::Result<MoveRecord> {
-    let destination: Json<DestinationRecord> = row.get("destination")?;
-    let destination = (destination.into_inner())
-        .destination(row.get("destination_kind")?)
-        .map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, error.into())
-        })?;
-    Ok(MoveRecord {
-        space: row.get("space_id")?,
-        destination,
-        ticket: row.get("ticket")?,
-        carrying: row
-            .get::<_, Json<CarryingRecord>>("carrying")?
-            .into_inner()
-            .into(),
-        unsaved: row
-            .get::<_, Json<UnsavedRecord>>("unsaved")?
-            .into_inner()
-            .into(),
-        phase: row.get::<_, MovePhase>("phase")?,
-        checkpoints: row
-            .get::<_, Json<CheckpointsRecord>>("checkpoints")?
-            .into_inner(),
-        saved_before: row
-            .get::<_, Json<SavedBeforeRecord>>("saved_before")?
-            .into_inner(),
+/// Refuses a state a move lacks, and a record of another kind.
+fn read_operation(operation: Operation<SpaceOperations>) -> Result<Recorded> {
+    let phase: MovePhase = operation.state()?;
+    let id = operation.id;
+    let SpaceOperation::Move(stored) = operation.record else {
+        bail!("the record of move {id} is a conversion's");
+    };
+    let stored = *stored;
+    let record = MoveRecord {
+        space: operation.subject,
+        destination: stored.destination.clone(),
+        ticket: stored.ticket.clone(),
+        carrying: stored.carrying.clone(),
+        unsaved: stored.unsaved.clone(),
+        phase,
+        checkpoints: stored.checkpoints.clone(),
+        saved_before: stored.saved_before.clone(),
+    };
+    Ok(Recorded {
+        id,
+        phase,
+        stored,
+        record,
     })
 }
 
-/// The column value of the checkpoints `record`'s package holds.
-fn checkpoints(record: &MoveRecord) -> Json<CheckpointsRecord> {
-    Json::new(record.checkpoints.clone())
+/// The move of `space` as its operation, by its ID.
+pub fn operation_of(db: &Connection, space: &SpaceId) -> Result<OperationId> {
+    Ok(recorded(db, space)?
+        .with_context(|| format!("no move of space {space} is in progress"))?
+        .id)
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

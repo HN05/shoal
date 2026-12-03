@@ -33,8 +33,10 @@ async fn a_held_move_waits_for_its_reader_once_packed_until_its_time_is_up() {
     let held = manager.spaces.held_for_reader().await.unwrap();
     assert!(held.contains(&work.id), "{held:?}");
 
+    let expired = crate::time::UnixTime::from_seconds(0);
+    let id = work.id.clone();
     (manager.store)
-        .write(|tx| Ok(tx.execute("UPDATE space_moves SET held_until=0", [])?))
+        .write(move |tx| crate::spaces::export::records::hold_until(tx, &id, expired))
         .await
         .unwrap();
 
