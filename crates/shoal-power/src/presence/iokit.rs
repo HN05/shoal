@@ -265,7 +265,13 @@ struct Owned<'a> {
 impl<'a> Owned<'a> {
     /// `object`, from a Copy or Create function, none for null.
     fn new(functions: &'a Functions, object: CFTypeRef) -> Option<Self> {
-        (!object.is_null()).then_some(Self { object, functions })
+        // Never built for null: dropping one releases it, and `CFRelease`
+        // crashes on null.
+        if object.is_null() {
+            None
+        } else {
+            Some(Self { object, functions })
+        }
     }
 }
 
