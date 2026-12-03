@@ -34,15 +34,27 @@ impl WorkerSteps {
     pub(crate) async fn drained(&self, worker: &str) {
         let lock = self.lock().entry(worker.to_owned()).or_default().clone();
         drop(lock.write().await);
-        self.forget(worker);
+        self.lock().remove(worker);
     }
 
-    /// Forgets `worker`, which no longer runs.
-    pub(crate) fn forget(&self, worker: &str) {
-        self.lock().remove(worker);
+    /// Forgets `worker`, which no longer runs, unless a step of it still
+    /// runs or waits, or [`Self::drained`] waits for its steps: only
+    /// `drained` forgets those, once they ended.
+    pub(crate) fn forget_unheld(&self, worker: &str) {
+        let mut steps = self.lock();
+        // Each step, and each wait for one or for the drain, holds the lock.
+        if steps
+            .get(worker)
+            .is_some_and(|lock| Arc::strong_count(lock) == 1)
+        {
+            steps.remove(worker);
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<RwLock<()>>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
+
+#[cfg(test)]
+mod tests;

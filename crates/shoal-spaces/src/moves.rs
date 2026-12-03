@@ -155,7 +155,7 @@ impl Spaces {
         let step = self.move_steps.enter(worker).await;
         if !self.operations.runs(worker) {
             drop(step);
-            self.move_steps.forget(worker);
+            self.move_steps.forget_unheld(worker);
             let message = "no worker of this daemon carries the move; Shoal finishes it";
             return Err(Refusal::new(Reason::MoveInProgress, message).into());
         }
