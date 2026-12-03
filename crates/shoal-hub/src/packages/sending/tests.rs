@@ -73,11 +73,9 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
         let id = recorded_space(&hub, id).await;
         record_sent(&hub, &id, "a").await;
     }
-    let lacking = SpaceId::from("dropped".to_owned());
-    let lacks = move |tx: &Write<'_>| {
-        let now = UnixTime::now();
-        states::change(tx, &lacking, Event::Lacking { now }).map(drop)
-    };
+    // A space removed here while the link was down is lacking too.
+    let lacking = ["dropped", "removed"].map(|id| SpaceId::from(id.to_owned()));
+    let lacks = move |tx: &Write<'_>| states::lacking(tx, &lacking, UnixTime::now());
     hub.store.write(lacks).await.unwrap();
     let now = UnixTime::now();
     for (id, needs) in [("kept", Look::Current), ("dropped", Look::Send("a".into()))] {

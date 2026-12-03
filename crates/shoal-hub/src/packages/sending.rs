@@ -93,12 +93,9 @@ impl Hub {
             }
         };
         let now = UnixTime::now();
-        let forgotten = self.store.write(move |tx| {
-            for id in &lacking {
-                states::change(tx, id, Event::Lacking { now })?;
-            }
-            Ok(())
-        });
+        let forgotten = self
+            .store
+            .write(move |tx| states::lacking(tx, &lacking, now));
         match forgotten.await {
             Ok(()) => true,
             Err(error) => {

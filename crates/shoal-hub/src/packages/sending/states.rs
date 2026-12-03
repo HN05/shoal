@@ -119,6 +119,19 @@ pub(super) fn change(tx: &Write<'_>, id: &SpaceId, event: Event<'_>) -> Result<S
     Ok(record(tx, id, event)?.1)
 }
 
+/// Record that the hub keeps no package of each of the spaces `ids`, as
+/// this machine learned at `now`. A space with nothing recorded has no sent
+/// package to forget, and its first look sends it anyway; one removed here
+/// meanwhile has no row to record it on.
+pub(super) fn lacking(tx: &Write<'_>, ids: &[SpaceId], now: UnixTime) -> Result<()> {
+    for id in ids {
+        if recorded(tx, id)?.is_some() {
+            change(tx, id, Event::Lacking { now })?;
+        }
+    }
+    Ok(())
+}
+
 /// Record that this machine begins to send a package of the space `id` at
 /// `now`, which `claim` carries out, before its stream starts.
 pub(super) fn begin(tx: &Write<'_>, id: &SpaceId, now: UnixTime, claim: ClaimId) -> Result<()> {
