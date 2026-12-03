@@ -42,6 +42,7 @@ pub mod service;
 pub mod sessions;
 pub mod shell;
 pub mod shoal_dirs;
+pub mod skills;
 pub mod span;
 pub mod start_plan;
 pub mod subject;

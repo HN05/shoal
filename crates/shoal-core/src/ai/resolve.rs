@@ -9,7 +9,7 @@ use std::{
 use anyhow::Result;
 
 use super::{
-    Agent, Agents, Arguments, Environment, IntegrationKind,
+    Agent, Agents, Arguments, Environment, IntegrationKind, SkillDirectory,
     builtin::{self, Provider},
     validate::skill_dir,
 };
@@ -104,12 +104,21 @@ impl Tool {
             .unwrap_or(self.default_prompt_cache)
     }
 
+    /// Whether it receives skills: it runs as an agent, or the machine
+    /// gives it a skill directory.
+    pub(crate) fn receives_skills(&self) -> bool {
+        self.runs_as_agent || matches!(self.skill_dir, Some(SkillDir::Configured(_)))
+    }
+
     /// The tool's user-level skill directory for a launch from this process;
     /// `None` when it has none.
-    pub(crate) fn skill_dir(&self, home: &Path) -> Result<Option<PathBuf>> {
+    pub(crate) fn skill_dir(&self, home: &Path) -> Result<Option<SkillDirectory>> {
         match &self.skill_dir {
             None => Ok(None),
-            Some(SkillDir::Configured(directory)) => skill_dir(directory, home).map(Some),
+            Some(SkillDir::Configured(directory)) => Ok(Some(SkillDirectory {
+                path: skill_dir(directory, home)?,
+                homes: Vec::new(),
+            })),
             Some(SkillDir::Builtin(directory)) => {
                 let environment = self.launch.environment.values(home);
                 directory.path(&environment, home).map(Some)

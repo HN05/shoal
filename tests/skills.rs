@@ -16,7 +16,7 @@ fn cli(home: &Path) -> Command {
     command
 }
 
-const SKILL: &[u8] = include_bytes!("../crates/shoal-cli/src/cli/commands/skill/shoal.md");
+const SKILL: &[u8] = include_bytes!("../crates/shoal-core/src/skills/shoal.md");
 
 fn success(output: Output) -> Vec<u8> {
     assert!(output.status.success(), "{}", printed(&output));

@@ -1,13 +1,9 @@
 //! The AI tools Shoal ships, available without configuration.
-use std::{
-    collections::BTreeMap,
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::Result;
 
-use super::IntegrationKind;
+use super::{IntegrationKind, SkillDirectory};
 use crate::{
     named_commands::Commands,
     reviews::output::{self, ResultFormat},
@@ -49,8 +45,20 @@ pub struct Provider {
 pub(super) enum SkillDir {
     /// Claude's config directory, which `CLAUDE_CONFIG_DIR` moves.
     Claude,
-    Home(&'static str),
+    /// `skills`, under the home directory, which the tool reads once one of
+    /// its config `homes` there exists.
+    Home {
+        skills: &'static str,
+        homes: &'static [&'static str],
+    },
 }
+
+/// Where Codex, opencode and pi read skills, which `~/.codex` or
+/// `~/.agents` shows is in use.
+const AGENTS_SKILLS: SkillDir = SkillDir::Home {
+    skills: ".agents/skills",
+    homes: &[".codex", ".agents"],
+};
 
 impl SkillDir {
     /// The directory for a launch that adds `configured` to this process's
@@ -59,12 +67,20 @@ impl SkillDir {
         self,
         configured: &BTreeMap<String, OsString>,
         home: &Path,
-    ) -> Result<PathBuf> {
+    ) -> Result<SkillDirectory> {
         Ok(match self {
-            Self::Claude => crate::env::claude_config_dir_with(configured)?
-                .unwrap_or_else(|| home.join(".claude"))
-                .join("skills"),
-            Self::Home(relative) => home.join(relative),
+            Self::Claude => {
+                let config = crate::env::claude_config_dir_with(configured)?
+                    .unwrap_or_else(|| home.join(".claude"));
+                SkillDirectory {
+                    path: config.join("skills"),
+                    homes: vec![config],
+                }
+            }
+            Self::Home { skills, homes } => SkillDirectory {
+                path: home.join(skills),
+                homes: homes.iter().map(|relative| home.join(relative)).collect(),
+            },
         })
     }
 }
@@ -79,7 +95,7 @@ pub const PROVIDERS: &[Provider] = &[
         name: "codex",
         integration: IntegrationKind::Codex,
         command: &["codex", "{args}"],
-        skill_dir: SkillDir::Home(".agents/skills"),
+        skill_dir: AGENTS_SKILLS,
         instructions: Some(&["-c", "developer_instructions={instructions_toml}"]),
         resume: Some(&["resume", "{session}"]),
         // Codex's worktrees feature widens `--last` to every linked worktree
@@ -265,7 +281,7 @@ pub const PROVIDERS: &[Provider] = &[
         name: "opencode",
         integration: IntegrationKind::None,
         command: &["opencode", "--prompt", "{prompt}", "{args}"],
-        skill_dir: SkillDir::Home(".agents/skills"),
+        skill_dir: AGENTS_SKILLS,
         instructions: None,
         resume: None,
         resume_latest: None,
@@ -285,7 +301,7 @@ pub const PROVIDERS: &[Provider] = &[
         name: "pi",
         integration: IntegrationKind::None,
         command: &["pi"],
-        skill_dir: SkillDir::Home(".agents/skills"),
+        skill_dir: AGENTS_SKILLS,
         instructions: None,
         resume: None,
         resume_latest: None,
@@ -305,7 +321,10 @@ pub const PROVIDERS: &[Provider] = &[
         name: "grok",
         integration: IntegrationKind::None,
         command: &["grok"],
-        skill_dir: SkillDir::Home(".grok/skills"),
+        skill_dir: SkillDir::Home {
+            skills: ".grok/skills",
+            homes: &[".grok"],
+        },
         instructions: None,
         resume: None,
         resume_latest: None,

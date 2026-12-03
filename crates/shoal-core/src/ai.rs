@@ -1,11 +1,6 @@
 //! AI tools: the providers Shoal ships and the user's `[agents.<name>]`
 //! additions, each resolved into a [`Tool`].
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
-
-use anyhow::Result;
+use std::{collections::BTreeMap, path::PathBuf};
 
 mod builtin;
 mod launch;
@@ -57,13 +52,13 @@ pub fn agents(tools: &Tools) -> impl Iterator<Item = &str> {
         .map(|tool| tool.name.as_str())
 }
 
-/// Each tool's user-level skill directory for a launch from this process;
-/// `None` when it has none.
-pub fn skill_dirs(tools: &Tools, home: &Path) -> Result<BTreeMap<String, Option<PathBuf>>> {
-    tools
-        .iter()
-        .map(|(name, tool)| Ok((name.clone(), tool.skill_dir(home)?)))
-        .collect()
+/// Where an AI tool reads user-level skills on this machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillDirectory {
+    pub path: PathBuf,
+    /// The tool's config homes, one of which exists where the tool is in
+    /// use; none for a configured `skill_dir`, which says so by itself.
+    pub homes: Vec<PathBuf>,
 }
 
 #[cfg(test)]

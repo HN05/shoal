@@ -1,8 +1,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
+    path::{Path, PathBuf},
     time::Duration,
 };
+
+use anyhow::Result;
 
 use super::*;
 use crate::named_commands::Commands;
@@ -25,6 +28,17 @@ fn launch<'a>(tools: &'a Tools, name: &str) -> &'a LaunchProfile {
 
 fn arguments<'a>(tools: &'a Tools, name: &str) -> &'a Arguments {
     &launch(tools, name).arguments
+}
+
+/// Each tool's skill directory for a launch under `home`.
+fn skill_dirs(tools: &Tools, home: &Path) -> Result<BTreeMap<String, Option<PathBuf>>> {
+    tools
+        .iter()
+        .map(|(name, tool)| {
+            let directory = tool.skill_dir(home)?;
+            Ok((name.clone(), directory.map(|directory| directory.path)))
+        })
+        .collect()
 }
 
 fn runs_as_agent(tools: &Tools, name: &str) -> bool {

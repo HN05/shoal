@@ -1,6 +1,7 @@
 //! `shoal skill`, which prints Shoal's skill. It needs no daemon, repository
 //! or agent process.
 use anyhow::Result;
+use shoal_core::skills::SHOAL;
 
 use crate::{
     cli::{args::integration::SkillArgs, context::json_line, leaf::LeafCommand},
@@ -12,18 +13,15 @@ impl LeafCommand for SkillArgs {
     type Output = Skill;
 }
 
-/// What Shoal's commands do.
-const SKILL: (&str, &str) = ("shoal", include_str!("skill/shoal.md"));
-
 pub(super) fn run(json_output: bool) -> Result<i32> {
     if json_output {
         let skill = Skill {
-            name: SKILL.0.to_owned(),
-            skill: SKILL.1.to_owned(),
+            name: SHOAL.name.to_owned(),
+            skill: SHOAL.contents.to_owned(),
         };
         outln!("{}", json_line::<SkillArgs, _>(skill)?);
     } else {
-        out!("{}", SKILL.1);
+        out!("{}", SHOAL.contents);
     }
     Ok(0)
 }

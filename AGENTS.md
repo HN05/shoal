@@ -307,7 +307,7 @@ current.
   PR and audits the code. They point to the rules here and in `docs/design/`
   and state none of their own. A rule that reviews keep missing becomes
   clearer where it is stated, or a test or check.
-- The skill, `crates/shoal-cli/src/cli/commands/skill/shoal.md`, says what
+- The skill, `crates/shoal-core/src/skills/shoal.md`, says what
   Shoal's commands do. A practice for using them goes in a user rule. A rule
   about anything else, such as how to write code, goes in AGENTS.md.
 - Shoal ships rules and mode instructions under `crates/shoal-core/src/config/`,
