@@ -13,7 +13,7 @@ use shoal_store::Write;
 use shoal_store::operations::{self, Operation, OperationId};
 use shoal_store::transitions::Transition;
 
-use super::decide::{self, Decision, Event};
+use super::decide::{self, Decision, Event, Next};
 use super::steps::{RemovalState, RemovalSteps};
 use crate::operations::{RepositoryOperation, RepositoryOperations};
 
@@ -27,6 +27,10 @@ pub struct RemovalRecord {
     pub directory_id: Option<String>,
     /// The paths of the repository's workspaces, which the removal deletes.
     pub workspace_paths: Vec<PathBuf>,
+    /// Cleanup started it, as it removes a contribution nothing is left of,
+    /// rather than someone asking.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unattended: bool,
 }
 
 /// A repository's removal as its operation records it.
@@ -57,14 +61,26 @@ pub(super) fn recorded(db: &Connection, id: &RepositoryId) -> Result<Option<Remo
         .transpose()
 }
 
-/// The repositories whose removals began and have yet to finish.
-pub(super) fn pending(db: &Connection) -> Result<Vec<RepositoryId>> {
+/// A removal that began and has yet to finish.
+pub(super) struct Pending {
+    pub(super) repository: RepositoryId,
+    pub(super) unattended: bool,
+}
+
+/// The removals that began and have yet to finish.
+pub(super) fn pending(db: &Connection) -> Result<Vec<Pending>> {
     let kind = RepositoryOperationKind::Removal;
     let removals = operations::of_kind::<RepositoryOperations>(db, kind)?;
-    Ok(removals
-        .into_iter()
-        .map(|removal| removal.subject)
-        .collect())
+    (removals.into_iter())
+        .map(|operation| {
+            let repository = operation.subject.clone();
+            let unattended = Removal::read(operation)?.record.unattended;
+            Ok(Pending {
+                repository,
+                unattended,
+            })
+        })
+        .collect()
 }
 
 /// Record the removal of the repository `id` as `event` changes it, or
@@ -84,12 +100,15 @@ pub(super) fn record(
         let operation = operations::start::<RepositoryOperations>(tx, id, kind, &first, record)?;
         return operations::claim::<RepositoryOperations>(tx, operation, &claim);
     };
-    let decision = decide::decide(removal.state, event)?;
+    let decision = decide::decide(removal.state, &removal.record, event)?;
+    if decision.next == Next::Forget {
+        return operations::finish::<RepositoryOperations>(tx, removal.id);
+    }
     apply(tx, &removal, decision)?;
     operations::claim::<RepositoryOperations>(tx, removal.id, &claim)
 }
 
-/// Begin the removal of the repository `id`, whose checkout has
+/// Begin cleanup's removal of the repository `id`, whose checkout has
 /// `directory_id`, unless one began already.
 pub(crate) fn begin(
     tx: &Write<'_>,
@@ -103,14 +122,24 @@ pub(crate) fn begin(
     let checked = Event::Checked {
         directory_id,
         workspace_paths: &[],
+        unattended: true,
     };
     record(tx, id, &checked, claim)
+}
+
+/// Withdraw cleanup's removal of the repository `id`, which found something
+/// of it left, while it has deleted nothing yet.
+pub(crate) fn withdraw(tx: &Write<'_>, id: &RepositoryId, claim: ClaimId) -> Result<()> {
+    match recorded(tx, id)? {
+        Some(_) => record(tx, id, &Event::Withdrawn, claim),
+        None => Ok(()),
+    }
 }
 
 /// Records what `decision` changed of `removal`.
 fn apply(tx: &Write<'_>, removal: &Removal, decision: Decision) -> Result<()> {
     let id = removal.id;
-    if let Some(to) = decision.next {
+    if let Next::Move(to) = decision.next {
         let moved = RemovalSteps::transition(tx, &id, &[removal.state], to)?;
         ensure!(
             moved == Transition::Moved,

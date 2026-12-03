@@ -31,7 +31,11 @@ impl Repositories {
     /// does before it removes the repository's spaces.
     pub async fn begin_removal(&self, id: &RepositoryId) -> Result<()> {
         let registry = self.claims.registry().await?;
-        self.record_removal(id, None, &[], &registry).await
+        let run = crate::removal::RemovalRun {
+            registry: &registry,
+            unattended: false,
+        };
+        self.record_removal(id, None, &[], run).await
     }
 
     /// Tell the user about each sync that has failed long enough, as a

@@ -4,7 +4,7 @@ use shoal_daemon_base::ownership::paths::real_directory_identity;
 use std::fs;
 use std::path::PathBuf;
 
-use super::verify_directory;
+use super::{RemovalRun, verify_directory};
 use crate::stand_in::{self, Fixture};
 
 #[tokio::test]
@@ -133,7 +133,11 @@ async fn a_removal_a_stopped_daemon_left_finishes_when_it_resumes() -> Result<()
         .await?;
     let identity = real_directory_identity(&repo.path)?;
     let registry = repositories.claims.registry().await?;
-    (repositories.record_removal(&repo.id, identity.as_deref(), &[], &registry)).await?;
+    let run = RemovalRun {
+        registry: &registry,
+        unattended: false,
+    };
+    (repositories.record_removal(&repo.id, identity.as_deref(), &[], run)).await?;
     drop(registry);
 
     repositories.resume_removals(&*fixture.daemon).await;

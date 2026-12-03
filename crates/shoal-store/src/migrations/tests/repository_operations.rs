@@ -57,19 +57,20 @@ fn each_move_becomes_an_operation_in_the_state_it_reached() -> Result<()> {
 }
 
 #[test]
-fn each_removal_becomes_an_operation_in_the_state_it_reached() -> Result<()> {
+fn each_removal_becomes_an_operation_in_the_state_it_reached_and_by_whom() -> Result<()> {
     let mut db = at_floor()?;
     migrate_to(&mut db, 428)?;
-    for id in ["a", "b"] {
+    for (id, contribution) in [("a", false), ("b", false), ("c", true)] {
         db.execute(
-            "INSERT INTO repositories(id,path,record) VALUES (?1,?1,'{}')",
-            [id],
+            "INSERT INTO repositories(id,path,contribution,record) VALUES (?1,?1,?2,'{}')",
+            rusqlite::params![id, contribution],
         )?;
     }
     db.execute_batch(
         "INSERT INTO repository_removals(repository_id,directory_id,workspace_paths)
             VALUES ('a','1:2','[\"/work/fix\"]');
-        INSERT INTO repository_removals(repository_id,deleting_files) VALUES ('b',1);",
+        INSERT INTO repository_removals(repository_id,deleting_files) VALUES ('b',1);
+        INSERT INTO repository_removals(repository_id,directory_id) VALUES ('c','1:3');",
     )?;
     migrate_to(&mut db, 429)?;
     let mut statement =
@@ -95,6 +96,12 @@ fn each_removal_becomes_an_operation_in_the_state_it_reached() -> Result<()> {
             json!({"directory_id": "1:2", "workspace_paths": ["/work/fix"]}),
         ),
         ("b", "deleting_files", json!({"workspace_paths": []})),
+        // A contribution's removal resumes through cleanup's check.
+        (
+            "c",
+            "removing_spaces",
+            json!({"directory_id": "1:3", "workspace_paths": [], "unattended": true}),
+        ),
     ]
     .map(|(subject, state, record)| {
         (

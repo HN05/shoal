@@ -102,3 +102,40 @@ async fn a_restarted_daemon_keeps_contributions_while_their_holds_resume() {
     sweep(&fixture).await;
     assert!(!registered(&fixture, &repo).await);
 }
+
+/// Cleanup's removal of `repo` recorded, as a daemon that stopped right
+/// after cleanup began it leaves it.
+async fn removal_begun(fixture: &Fixture, repo: &Repository) {
+    let repositories = &fixture.repositories;
+    let registry = repositories.claims.registry().await.unwrap();
+    let begun = repositories.begin_contribution_removal(repo, &registry);
+    assert!(begun.await.unwrap());
+}
+
+#[tokio::test]
+async fn work_added_while_cleanup_s_removal_waits_keeps_the_contribution() {
+    let fixture = fixture().await;
+    let repo = contribution(&fixture).await;
+    removal_begun(&fixture, &repo).await;
+    std::fs::write(repo.path.join("draft.txt"), "unsaved work\n").unwrap();
+
+    fixture.repositories.resume_removals(&*fixture.daemon).await;
+    assert!(registered(&fixture, &repo).await);
+    assert!(repo.path.join("draft.txt").exists());
+    // The removal is withdrawn, so the contribution takes new work again.
+    fixture
+        .repositories
+        .ensure_available(&repo.id)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn cleanup_s_removal_finishes_when_the_daemon_resumes_it() {
+    let fixture = fixture().await;
+    let repo = contribution(&fixture).await;
+    removal_begun(&fixture, &repo).await;
+
+    fixture.repositories.resume_removals(&*fixture.daemon).await;
+    assert!(!registered(&fixture, &repo).await);
+}

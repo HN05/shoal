@@ -38,6 +38,9 @@
             "null"
           ]
         },
+        "unattended": {
+          "type": "boolean"
+        },
         "workspace_paths": {
           "items": {
             "type": "string"

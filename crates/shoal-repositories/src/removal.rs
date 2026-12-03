@@ -43,6 +43,14 @@ struct Progress {
     workspace_paths: Vec<PathBuf>,
 }
 
+/// One run of a removal: the registry claim that carries out its steps,
+/// and whether cleanup started it rather than someone asking.
+#[derive(Clone, Copy)]
+pub(crate) struct RemovalRun<'a> {
+    pub(crate) registry: &'a Claim,
+    pub(crate) unattended: bool,
+}
+
 /// What a removal holds: the registry claim, so registration cannot adopt
 /// or allocate a path meanwhile, the repository's fetch and Git gates, which
 /// also serialize it with workspace creation, branch refresh and
@@ -68,9 +76,11 @@ impl Repositories {
         // takes them before the Git gate.
         let removal = async {
             let (repo, held) = self.lock_for_removal(daemon, selector).await?;
-            self.remove_locked(daemon, repo, &held.registry)
-                .await
-                .map(Some)
+            let run = RemovalRun {
+                registry: &held.registry,
+                unattended: false,
+            };
+            self.remove_locked(daemon, repo, run).await.map(Some)
         };
         let removed = daemon.removals().hold_handovers(removal.boxed()).await?;
         removed.context("the repository's removal removed nothing")
@@ -84,10 +94,21 @@ impl Repositories {
             Ok(pending) => pending,
             Err(error) => return log!("interrupted repository removals not read: {error:#}"),
         };
-        for id in pending {
+        for removal in pending {
             // An exit waits for a removal under way rather than cut it off.
             let _pass = self.gates.background_pass().await;
-            if let Err(error) = self.remove(daemon, &id).await {
+            let id = &removal.repository;
+            // Cleanup's removal checks again whether anything of the
+            // repository is left, such as work added while the daemon was
+            // down.
+            let resumed = match removal.unattended {
+                true => self
+                    .remove_finished_contribution(daemon, id)
+                    .await
+                    .map(drop),
+                false => self.remove(daemon, id).await.map(drop),
+            };
+            if let Err(error) = resumed {
                 log!("removal of repository {id} not finished: {error:#}");
             }
         }
@@ -96,7 +117,8 @@ impl Repositories {
     /// Remove a contribution repository nothing of which is left, checked
     /// again under the gates workspace creation takes; `None` when something
     /// is, in its records or its checkout. The check of the records records
-    /// the removal, which refuses new work from then on.
+    /// the removal, which refuses new work from then on. One that began
+    /// deleting files finishes without a check.
     pub(crate) async fn remove_finished_contribution(
         &self,
         daemon: &dyn Daemon,
@@ -105,19 +127,46 @@ impl Repositories {
         // The hand-overs first, as [`Self::remove`] takes them.
         let removal = async {
             let (repo, held) = self.lock_for_removal(daemon, id.into()).await?;
-            if !repo.contribution
-                || self.checkout_has_work(&repo).await?
-                || !self
-                    .begin_contribution_removal(&repo, &held.registry)
-                    .await?
-            {
+            let run = RemovalRun {
+                registry: &held.registry,
+                unattended: true,
+            };
+            if !self.contribution_removal_due(&repo, run).await? {
                 return Ok(None);
             }
-            self.remove_locked(daemon, repo, &held.registry)
-                .await
-                .map(Some)
+            self.remove_locked(daemon, repo, run).await.map(Some)
         };
         daemon.removals().hold_handovers(removal.boxed()).await
+    }
+
+    /// Whether cleanup's removal of the contribution `repo` goes on: it began
+    /// deleting files, or nothing of the repository is left. A removal that
+    /// finds something left is withdrawn, so the repository takes new work
+    /// again.
+    async fn contribution_removal_due(
+        &self,
+        repo: &Repository,
+        run: RemovalRun<'_>,
+    ) -> Result<bool> {
+        if self.removal_progress(repo).await?.deleting_files {
+            return Ok(true);
+        }
+        let due = repo.contribution
+            && !self.checkout_has_work(repo).await?
+            && self.begin_contribution_removal(repo, run.registry).await?;
+        if !due {
+            self.withdraw_removal(&repo.id, run.registry).await?;
+        }
+        Ok(due)
+    }
+
+    /// Withdraw cleanup's removal of the repository `id`, while it has
+    /// deleted nothing.
+    async fn withdraw_removal(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
+        let (id, claim) = (id.clone(), registry.id());
+        self.store
+            .write(move |tx| operation::withdraw(tx, &id, claim))
+            .await
     }
 
     /// The repository `selector` names, with the gates its removal holds
@@ -159,13 +208,13 @@ impl Repositories {
         Ok(paused.stop().await)
     }
 
-    /// Remove the repository; the caller holds its Git gates and
-    /// `registry`.
+    /// Remove the repository; the caller holds its Git gates and the
+    /// registry claim of `run`.
     async fn remove_locked(
         &self,
         daemon: &dyn Daemon,
         repo: Repository,
-        registry: &Claim,
+        run: RemovalRun<'_>,
     ) -> Result<RepositoryRemoval> {
         self.ensure_no_move_or_borrower(&repo.id).await?;
         let workspaces = self.repository_workspaces(&repo.id).await?;
@@ -195,7 +244,7 @@ impl Repositories {
                 &workspaces,
                 identity,
                 &workspace_paths,
-                registry,
+                run,
             );
             removal.await?;
         }
@@ -263,7 +312,7 @@ impl Repositories {
         workspaces: &[Workspace],
         identity: Option<&str>,
         workspace_paths: &[PathBuf],
-        registry: &Claim,
+        run: RemovalRun<'_>,
     ) -> Result<()> {
         if identity.is_some() {
             check_checkout(repo, workspaces).await?;
@@ -280,7 +329,7 @@ impl Repositories {
                 .ensure_removable_workspace(workspace)
                 .await?;
         }
-        (self.record_removal(&repo.id, identity, workspace_paths, registry)).await?;
+        (self.record_removal(&repo.id, identity, workspace_paths, run)).await?;
         for id in self.spaces_deepest_first(&repo.id).await? {
             // Another removal took it meanwhile, or that of one before it.
             let Some(space) = daemon.spaces().find_space(&id).await? else {
@@ -303,7 +352,7 @@ impl Repositories {
             // External Git commands may have created a worktree during cleanup.
             check_checkout(repo, &[]).await?;
         }
-        self.record_files_deleting(&repo.id, registry).await
+        self.record_files_deleting(&repo.id, run.registry).await
     }
 
     /// The IDs of the spaces of the repository `id`, workspaces and chats,
@@ -404,7 +453,7 @@ impl Progress {
 }
 
 impl Repositories {
-    /// Record the removal of the repository `id` under `registry` with the
+    /// Record the removal of the repository `id` in `run` with the
     /// checkout's `identity` and the paths of its workspaces, unless another
     /// repository's workspace borrows its checkout.
     pub(crate) async fn record_removal(
@@ -412,7 +461,7 @@ impl Repositories {
         id: &RepositoryId,
         identity: Option<&str>,
         workspace_paths: &[PathBuf],
-        registry: &Claim,
+        run: RemovalRun<'_>,
     ) -> Result<()> {
         let (id, identity, workspace_paths, records) = (
             id.clone(),
@@ -420,13 +469,14 @@ impl Repositories {
             workspace_paths.to_vec(),
             self.records.clone(),
         );
-        let claim = registry.id();
+        let (claim, unattended) = (run.registry.id(), run.unattended);
         self.store
             .write(move |tx| {
                 records.leases().ensure_no_external_leases(tx, &id)?;
                 let checked = Event::Checked {
                     directory_id: identity.as_deref(),
                     workspace_paths: &workspace_paths,
+                    unattended,
                 };
                 operation::record(tx, &id, &checked, claim)
             })

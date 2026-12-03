@@ -179,6 +179,12 @@ The final check records the removal in the same transaction, under the gates
 that workspace creation takes. Queue and chat records refuse a repository
 being removed. So nothing new starts in it once the check passes.
 
+The removal records that cleanup started it. A daemon that resumes it, or
+a later sweep, checks again before it deletes anything, since work may have
+appeared while the daemon was down. A check that finds something left
+withdraws the removal, and the contribution takes new work again. Once the
+removal deletes files, it finishes.
+
 Removal never deletes the fork. Shoal does not record whether it created it.
 Deleting a forge repository cannot be undone, and the fork may hold the only
 copy of a PR's branch.

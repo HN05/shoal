@@ -10,6 +10,7 @@ pub(crate) fn samples() -> Vec<RepositoryOperation> {
         RepositoryOperation::Removal(RemovalRecord {
             directory_id: (n == 0).then(|| "1:2".to_owned()),
             workspace_paths,
+            unattended: n == 0,
         })
     });
     let moves = (states().into_iter().enumerate()).map(|(n, states)| {

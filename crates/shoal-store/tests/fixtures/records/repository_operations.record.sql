@@ -16,6 +16,6 @@ INSERT INTO repository_operations(subject,kind,state,record)
 INSERT INTO repositories(id,path,record) VALUES ('repo-4','/repo-4','{}');
 INSERT INTO repositories(id,path,record) VALUES ('repo-5','/repo-5','{}');
 INSERT INTO repository_operations(subject,kind,state,record)
-    VALUES ('repo-4','removal','removing_spaces','{"directory_id":"1:2","workspace_paths":["/work/fix","/work/docs"]}');
+    VALUES ('repo-4','removal','removing_spaces','{"directory_id":"1:2","workspace_paths":["/work/fix","/work/docs"],"unattended":true}');
 INSERT INTO repository_operations(subject,kind,state,record)
     VALUES ('repo-5','removal','deleting_files','{"workspace_paths":[]}');
