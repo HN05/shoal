@@ -301,6 +301,31 @@ fn config_keys_come_from_the_repository_repo_names() {
 }
 
 #[test]
+fn a_line_comment_completes_its_path_and_not_its_body() {
+    for flag in ["line", "old-line"] {
+        assert_eq!(
+            completion_for(&["pr", "review"], flag),
+            Some(Completion::PathThenText)
+        );
+    }
+    let second = |line: &str, id: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        Typed::of(&crate::cli::Cli::command(), &words, Default::default())
+            .completes_second_of_pair(id)
+    };
+    assert!(!second("shoal pr review --line src", "lines"));
+    assert!(second("shoal pr review --line src/lib.rs:10 C", "lines"));
+    assert!(!second(
+        "shoal pr review --line src/lib.rs:10 body --line src",
+        "lines"
+    ));
+    assert!(second(
+        "shoal pr review --line a.rs:1 body --old-line b.rs:2 C",
+        "old_lines"
+    ));
+}
+
+#[test]
 fn completion_within_a_line_reads_only_the_words_before_the_cursor() {
     let words: Vec<OsString> = "shoal config set cleanup.grace 5"
         .split(' ')
@@ -396,8 +421,6 @@ fn file_arguments_complete_paths() {
         (&["done"], "attach"),
         (&["files", "add"], "files"),
         (&["send"], "code"),
-        (&["pr", "review"], "line"),
-        (&["pr", "review"], "old-line"),
     ] {
         assert_eq!(
             argument(path, flag).get_value_hint(),

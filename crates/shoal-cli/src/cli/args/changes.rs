@@ -715,10 +715,10 @@ pub struct ReviewArgs {
     #[command(flatten)]
     pub body: BodyArgs,
     /// Comment on a line of the PR's version of a file; repeat for more.
-    #[arg(long = "line", num_args = 2, value_names = ["PATH:LINE", "BODY"], value_hint = clap::ValueHint::FilePath)]
+    #[arg(long = "line", num_args = 2, value_names = ["PATH:LINE", "BODY"])]
     pub lines: Vec<String>,
     /// Comment on a removed line, numbered in the base's version; repeat for more.
-    #[arg(long = "old-line", num_args = 2, value_names = ["PATH:LINE", "BODY"], value_hint = clap::ValueHint::FilePath)]
+    #[arg(long = "old-line", num_args = 2, value_names = ["PATH:LINE", "BODY"])]
     pub old_lines: Vec<String>,
     /// Read more line comments from a JSON array; `-` reads standard input.
     #[arg(long, value_name = "PATH")]

@@ -1,6 +1,7 @@
 //! What the line typed so far says about the value being completed, such as
 //! the workspace it names and the request its command sends.
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     path::PathBuf,
     sync::{Arc, OnceLock},
@@ -34,9 +35,9 @@ pub(super) struct Typed {
     pub(super) acting: Option<Acting>,
     /// The agent `--agent` names, whose tool's efforts complete.
     pub(super) agent: Option<String>,
-    /// How many of `config set`'s `KEY VALUE` words precede the one being
-    /// completed.
-    pub(super) assignments_before: usize,
+    /// How many values of each argument that takes them in pairs, such as
+    /// `config set`'s `KEY VALUE`, precede the word being completed.
+    pub(super) paired_before: BTreeMap<&'static str, usize>,
     pub(super) settings: OnceLock<Settings>,
 }
 
@@ -109,9 +110,12 @@ impl Typed {
             typed.repository = value(leaf, "repository");
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
                 .map(|agent| agent.name().to_owned());
-            // The word being completed is the last value.
-            typed.assignments_before = (leaf.try_get_many::<String>("assignments").ok().flatten())
-                .map_or(0, |words| words.count().saturating_sub(1));
+            // The word being completed is the last value of its argument.
+            for id in PAIRED {
+                let values = leaf.try_get_many::<String>(id).ok().flatten();
+                let before = values.map_or(0, |words| words.count().saturating_sub(1));
+                typed.paired_before.insert(id, before);
+            }
             typed.all = leaf.try_get_one::<bool>("all").ok().flatten() == Some(&true);
             if path == ["restore"] {
                 typed.restore = RestoreAction::of(leaf);
@@ -121,6 +125,18 @@ impl Typed {
         typed.state =
             (typed.state.take()).or_else(|| typed.env.var_os(env::STATE_DIR).map(PathBuf::from));
         Arc::new(typed)
+    }
+}
+
+/// The arguments that take their values in pairs: `config set`'s
+/// `KEY VALUE`, and `pr review`'s `PATH:LINE BODY`.
+const PAIRED: [&str; 3] = ["assignments", "lines", "old_lines"];
+
+impl Typed {
+    /// Whether the word being completed is the second of a pair of the
+    /// argument `id`'s values.
+    pub(super) fn completes_second_of_pair(&self, id: &str) -> bool {
+        (self.paired_before.get(id)).is_some_and(|before| !before.is_multiple_of(2))
     }
 }
 

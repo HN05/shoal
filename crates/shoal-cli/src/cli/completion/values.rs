@@ -53,7 +53,7 @@ impl Typed {
             Fixed::Priorities => Priority::names().map(str::to_owned).collect(),
             Fixed::Efforts => owned(ai::efforts(self.agent.as_deref())),
             Fixed::Permissions { drops } => permission_assignments(current, drops),
-            Fixed::ConfigAssignments if !self.assignments_before.is_multiple_of(2) => vec![],
+            Fixed::ConfigAssignments if self.completes_second_of_pair("assignments") => vec![],
             Fixed::ConfigKeys | Fixed::ConfigAssignments => self.settings().config_keys.clone(),
             Fixed::Reactions => AllowedReactions::github(true).names,
         }

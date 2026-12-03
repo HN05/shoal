@@ -3,7 +3,9 @@
 use std::{ffi::OsStr, sync::Arc};
 
 use clap::Command;
-use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
+use clap_complete::engine::{
+    ArgValueCompleter, CompletionCandidate, PathCompleter, ValueCompleter,
+};
 
 use super::{typed::Typed, values::Fixed};
 use crate::cli::ui;
@@ -57,6 +59,10 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
                 Some(Completion::Live(target)) => {
                     arg.add(live(target, offer_all && !typed.all, typed.clone()))
                 }
+                Some(Completion::PathThenText) => {
+                    let id = arg.get_id().to_string();
+                    arg.add(path_then_text(id, typed.clone()))
+                }
                 Some(Completion::Fixed(fixed)) => {
                     let typed = typed.clone();
                     arg.add(ArgValueCompleter::new(move |current: &OsStr| {
@@ -79,6 +85,8 @@ pub(super) enum Completion {
     /// Shoal's records or the repository's branches, looked up as typed.
     Live(Target),
     Fixed(Fixed),
+    /// A file's path then free text, such as a line comment's.
+    PathThenText,
 }
 
 /// The completer of `target`'s values, which offers `--all` first among
@@ -99,10 +107,24 @@ fn live(target: Target, offer_all: bool, typed: Arc<Typed>) -> ArgValueCompleter
     })
 }
 
+/// The completer of the argument `id`'s `PATH TEXT` pairs, which offers
+/// files for the path and nothing for the text.
+fn path_then_text(id: String, typed: Arc<Typed>) -> ArgValueCompleter {
+    ArgValueCompleter::new(
+        move |current: &OsStr| match typed.completes_second_of_pair(&id) {
+            true => vec![],
+            false => PathCompleter::file().complete(current),
+        },
+    )
+}
+
 /// How the argument `id` of the command `name`, below `parent`, completes.
 pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Completion> {
     if let Some(target) = target_of(id, parent, name) {
         return Some(Completion::Live(target));
+    }
+    if let ("lines" | "old_lines", "pr", "review") = (id, parent, name) {
+        return Some(Completion::PathThenText);
     }
     let fixed = match (id, parent, name) {
         ("mode", _, "start") => Fixed::Modes,
