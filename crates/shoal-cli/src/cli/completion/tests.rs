@@ -6,7 +6,7 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        agents, coordination, edits_space, leases, live, machines,
+        agents, coordination, current_space, edits_space, leases, live, machines,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -17,7 +17,7 @@ use super::{
 use crate::time::UnixTime;
 use crate::{
     config::{Config, repo::ConfigLayers},
-    model::Space,
+    model::{Space, SpaceRef, Spaces, Workspace},
     protocol::{Operation, RemovalMethod},
 };
 use crate::{scoping::Scoping, workspace_context::WorkspaceContext};
@@ -963,4 +963,37 @@ fn a_copys_checkpoint_completes_from_the_workspace_it_copies() {
     assert_eq!(copy("shoal start --copy 3 --checkpoint "), Some("3".into()));
     // A copy of the current workspace takes its own checkpoints.
     assert_eq!(copy("shoal create --copy --checkpoint "), None);
+}
+
+#[test]
+fn a_chats_records_complete_for_the_chat_not_the_workspace_it_runs_in() {
+    let root = std::path::Path::new("/work");
+    let host = shoal_protocol::test_support::workspace("host", "repo", "host", &root.join("host"));
+    let child =
+        shoal_protocol::test_support::workspace("child", "repo", "child", &root.join("child"));
+    let mut chat =
+        shoal_protocol::test_support::chat("chat", Some("repo"), "chat", &root.join("host"));
+    chat.children = vec![SpaceRef {
+        id: "child".into(),
+        name: "child".into(),
+        worktree: None,
+    }];
+    let spaces = Spaces(vec![
+        shoal_protocol::test_support::space(&host),
+        shoal_protocol::test_support::space(&child),
+        chat,
+    ]);
+    let current = |own_chat: Option<&str>, here: &Workspace| {
+        current_space(None, own_chat.map(SpaceId::from), &spaces, Some(here))
+            .map(|space| space.id.to_string())
+    };
+    assert_eq!(current(Some("chat"), &host), Some("chat".into()));
+    assert_eq!(current(Some("chat"), &child), Some("child".into()));
+    assert_eq!(current(None, &host), Some("host".into()));
+    let typed = SpaceSelector::id(&SpaceId::from("child"));
+    let named = current_space(Some(&typed), Some("chat".into()), &spaces, Some(&host));
+    assert_eq!(
+        named.map(|space| space.id.to_string()),
+        Some("child".into())
+    );
 }

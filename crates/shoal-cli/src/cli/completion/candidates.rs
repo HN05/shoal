@@ -143,17 +143,10 @@ impl Typed {
         }
     }
 
-    /// The explicitly typed space, else `workspace`, the current one, else
-    /// the chat the scoped agent runs in.
+    /// The space a command that acts on the current space acts on.
     fn space<'a>(&self, spaces: &'a Spaces, workspace: Option<&Workspace>) -> Option<&'a Space> {
-        let id = match (&self.workspace, workspace) {
-            (Some(selector), _) => {
-                return (spaces.iter()).find(|space| selector.selects(&space.id, space.number));
-            }
-            (None, Some(workspace)) => workspace.id.clone(),
-            (None, None) => crate::env::own_chat(&self.env)?,
-        };
-        (spaces.iter()).find(|space| space.id == id)
+        let own_chat = crate::env::own_chat(&self.env);
+        current_space(self.workspace.as_ref(), own_chat, spaces, workspace)
     }
 
     /// The explicitly typed workspace, else the one containing the current
@@ -165,6 +158,31 @@ impl Typed {
             ScopeOrder::AfterDirectory,
         )
     }
+}
+
+/// The space a command acts on when it names none, as
+/// `Fallback::CurrentDirectory` resolves it: `typed`, else in the caller's
+/// own chat the workspace `here` when it is below the chat, else the chat,
+/// and outside a chat the workspace `here`.
+pub(super) fn current_space<'a>(
+    typed: Option<&SpaceSelector>,
+    own_chat: Option<SpaceId>,
+    spaces: &'a Spaces,
+    here: Option<&Workspace>,
+) -> Option<&'a Space> {
+    if let Some(selector) = typed {
+        return (spaces.iter()).find(|space| selector.selects(&space.id, space.number));
+    }
+    let id = match own_chat {
+        // A chat in a workspace's worktree acts on itself, not on its host.
+        Some(chat) => {
+            let below = spaces.below(&chat);
+            let here = here.filter(|workspace| below.iter().any(|space| space.id == workspace.id));
+            here.map_or(chat, |workspace| workspace.id.clone())
+        }
+        None => here?.id.clone(),
+    };
+    (spaces.iter()).find(|space| space.id == id)
 }
 
 /// The space whose edits a bare number names, as the commands that take
