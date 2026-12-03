@@ -1,6 +1,6 @@
 //! Requests to the Docker Engine API that Docker and Podman both serve on a
 //! Unix socket, so reading what containers use starts no process.
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use http_body_util::{BodyExt, Empty};
@@ -14,25 +14,37 @@ use shoal_protocol::containers::ContainerRuntime;
 
 pub(super) mod sockets;
 
+/// How long a socket may take to answer before the runtime counts as
+/// serving no API there. A sample waits eight seconds for every runtime.
+const PING_LIMIT: Duration = Duration::from_secs(2);
+
 /// A runtime's API on the socket that answered.
 pub(super) struct Engine {
     socket: PathBuf,
 }
 
 impl Engine {
-    /// The API of `runtime` on the first of its sockets that accepts a
-    /// connection, or none when it serves none this machine reaches, such as
-    /// a remote host or a Podman without its service.
+    /// The API of `runtime` on the first of its sockets that answers, or
+    /// none when it serves none this machine reaches, such as a remote host
+    /// or a Podman without its service.
     pub(super) async fn reachable(
         runtime: ContainerRuntime,
         environment: &Environment,
     ) -> Option<Self> {
         for socket in sockets::candidates(runtime, environment).await {
-            if UnixStream::connect(&socket).await.is_ok() {
-                return Some(Self { socket });
+            let engine = Self { socket };
+            if engine.answers().await {
+                return Some(engine);
             }
         }
         None
+    }
+
+    /// Whether the API answers its ping within [`PING_LIMIT`], so a socket
+    /// that accepts but never answers leaves time to run the commands.
+    async fn answers(&self) -> bool {
+        let ping = tokio::time::timeout(PING_LIMIT, self.request("/_ping")).await;
+        matches!(ping, Ok(Ok((status, _))) if status.is_success())
     }
 
     /// The JSON answer to `GET path`, or none for a thing the runtime does

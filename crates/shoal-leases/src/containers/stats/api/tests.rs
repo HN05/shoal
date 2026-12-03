@@ -17,8 +17,8 @@ use super::*;
 use crate::env::Environment;
 
 /// An Engine API on a socket in a temporary directory, which answers each
-/// path with its status and body, else 404, after a delay, and keeps the
-/// paths it was asked.
+/// path with its status and body, a ping with `OK`, else 404, after a
+/// delay, and keeps the paths it was asked.
 struct StandIn {
     _dir: tempfile::TempDir,
     environment: Environment,
@@ -92,6 +92,7 @@ async fn answer(
     asked.lock().unwrap().push(path.clone());
     tokio::time::sleep(delay).await;
     let (status, body) = (answers.get(&path).cloned())
+        .or_else(|| (path == "/_ping").then(|| (200, "OK".to_owned())))
         .unwrap_or((404, r#"{"message": "no such container"}"#.into()));
     let response = format!(
         "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -180,6 +181,7 @@ async fn each_project_adds_up_the_samples_of_its_own_containers() {
     assert_eq!(
         engine.asked(),
         [
+            "/_ping",
             "/containers/a1/stats?stream=false",
             "/containers/a2/stats?stream=false",
             "/containers/b1/stats?stream=false",
@@ -250,4 +252,20 @@ async fn every_container_is_sampled_at_once() {
     assert_eq!(read, [("a".into(), Ok(usage(100.0, 100)))]);
     // The listing's second, then one for every sample together.
     assert!(took < Duration::from_secs(3), "the samples took {took:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_socket_that_accepts_but_never_answers_is_unreachable() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("podman.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    tokio::spawn(async move {
+        let mut accepted = Vec::new();
+        loop {
+            // Keep each connection open, unanswered.
+            accepted.push(listener.accept().await.unwrap().0);
+        }
+    });
+    let engine = Engine::reachable(ContainerRuntime::Podman, &podman_on(&socket)).await;
+    assert!(engine.is_none());
 }
