@@ -25,12 +25,13 @@ impl Received {
 pub type Reply = (u16, Vec<String>, Vec<u8>);
 
 /// A forge on a loopback port that answers each request with what `reply`
-/// returns for it, each connection on its own thread, and keeps every
-/// request it received.
+/// returns for it, each connection on its own thread and kept open for the
+/// next request, and keeps every request it received.
 pub struct Server {
     /// `127.0.0.1:<port>`.
     pub host: String,
     received: std::sync::Arc<std::sync::Mutex<Vec<Received>>>,
+    connections: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Server {
@@ -38,52 +39,75 @@ impl Server {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let host = listener.local_addr().unwrap().to_string();
         let received = std::sync::Arc::<std::sync::Mutex<Vec<Received>>>::default();
-        let log = received.clone();
+        let connections = std::sync::Arc::<std::sync::atomic::AtomicUsize>::default();
+        let (log, accepted) = (received.clone(), connections.clone());
         let reply = std::sync::Arc::new(reply);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { return };
+                accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let (log, reply) = (log.clone(), reply.clone());
                 std::thread::spawn(move || answer(stream, &*reply, &log));
             }
         });
-        Self { host, received }
+        Self {
+            host,
+            received,
+            connections,
+        }
     }
 
     /// Every request received so far.
     pub fn received(&self) -> Vec<Received> {
         self.received.lock().unwrap().clone()
     }
+
+    /// How many connections the server accepted so far.
+    pub fn connections(&self) -> usize {
+        self.connections.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
-/// Answer the request on `stream` with what `reply` returns, logging it.
+/// Answer each request on `stream` with what `reply` returns, logging it,
+/// until the client closes the connection.
 fn answer(
-    mut stream: std::net::TcpStream,
+    stream: std::net::TcpStream,
     reply: &(impl Fn(&Received) -> Reply + ?Sized),
     log: &std::sync::Mutex<Vec<Received>>,
 ) {
-    let Some(request) = read_request(&mut stream) else {
+    let Ok(mut writer) = stream.try_clone() else {
         return;
     };
-    let (status, headers, body) = reply(&request);
-    log.lock().unwrap().push(request);
+    let mut reader = std::io::BufReader::new(stream);
+    while let Some(request) = read_request(&mut reader) {
+        let answer = reply(&request);
+        log.lock().unwrap().push(request);
+        if write_reply(&mut writer, answer).is_err() {
+            return;
+        }
+    }
+}
+
+/// Write `reply` as a response that keeps the connection open.
+fn write_reply(writer: &mut impl std::io::Write, reply: Reply) -> std::io::Result<()> {
+    let (status, headers, body) = reply;
     let mut head = format!(
-        "HTTP/1.1 {status} Scripted\r\nContent-Length: {}\r\nConnection: close\r\n",
+        "HTTP/1.1 {status} Scripted\r\nContent-Length: {}\r\n",
         body.len()
     );
     for header in headers {
         head += &format!("{header}\r\n");
     }
-    let _ = stream
-        .write_all(format!("{head}\r\n").as_bytes())
-        .and_then(|()| stream.write_all(&body));
+    writer.write_all(format!("{head}\r\n").as_bytes())?;
+    writer.write_all(&body)
 }
 
-fn read_request(stream: &mut std::net::TcpStream) -> Option<Received> {
-    use std::io::{BufRead, BufReader, Read};
-    let mut reader = BufReader::new(stream);
+fn read_request(reader: &mut std::io::BufReader<std::net::TcpStream>) -> Option<Received> {
+    use std::io::{BufRead, Read};
     let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
+    if reader.read_line(&mut line).ok()? == 0 {
+        return None;
+    }
     let mut parts = line.split_whitespace();
     let line = format!("{} {}", parts.next()?, parts.next()?);
     let mut headers = Vec::new();
