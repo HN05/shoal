@@ -36,6 +36,7 @@ shoal-schedule.workspace = true
 shoal-store.workspace = true
 shoal-subprocess.workspace = true
 socket2 = "0.6"
+toml.workspace = true
 tokio = { workspace = true, features = ["net", "process", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
 
@@ -47,5 +48,4 @@ shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-protocol = { workspace = true, features = ["test-support"] }
 shoal-store = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-toml.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "rt-multi-thread", "test-util"] }

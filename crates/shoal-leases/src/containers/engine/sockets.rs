@@ -131,8 +131,13 @@ async fn podman(environment: &Environment) -> Vec<PathBuf> {
     podman_defaults(environment).await
 }
 
+/// This user's service, unless `containers.conf` puts the CLI in remote
+/// mode, or may.
 #[cfg(not(target_os = "macos"))]
 async fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
+    if remote::configured(environment).await != Some(false) {
+        return Vec::new();
+    }
     let runtime_dir = environment.var_os("XDG_RUNTIME_DIR");
     (runtime_dir.filter(|dir| !dir.is_empty()))
         .map(|dir| PathBuf::from(dir).join("podman/podman.sock"))
@@ -159,5 +164,7 @@ async fn read(path: PathBuf) -> Option<String> {
 
 #[cfg(any(target_os = "macos", test))]
 mod machine;
+#[cfg(any(not(target_os = "macos"), test))]
+mod remote;
 #[cfg(test)]
 mod tests;

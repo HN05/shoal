@@ -121,10 +121,21 @@ async fn podman_takes_its_host_unless_a_connection_names_one() {
 #[cfg(not(target_os = "macos"))]
 #[tokio::test]
 async fn podman_on_linux_serves_this_user_on_their_runtime_directory() {
-    let set = environment([("XDG_RUNTIME_DIR", "/run/user/1000")]);
+    let config = tempfile::tempdir().unwrap();
+    let file = config.path().join("containers.conf");
+    std::fs::write(&file, "[engine]\ncgroup_manager = \"systemd\"\n").unwrap();
+    let file = file.to_str().unwrap();
+    let set = environment([
+        ("XDG_RUNTIME_DIR", "/run/user/1000"),
+        ("CONTAINERS_CONF", file),
+    ]);
     assert_eq!(
         podman(&set).await,
         [PathBuf::from("/run/user/1000/podman/podman.sock")]
     );
-    assert_eq!(podman(&environment([])).await, Vec::<PathBuf>::new());
+    let unset = environment([("CONTAINERS_CONF", file)]);
+    assert_eq!(podman(&unset).await, Vec::<PathBuf>::new());
+    // In remote mode the CLI talks to its default connection.
+    std::fs::write(file, "[engine]\nremote = true\n").unwrap();
+    assert_eq!(podman(&set).await, Vec::<PathBuf>::new());
 }
