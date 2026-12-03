@@ -22,7 +22,7 @@ own allocator grows without bound in a process that spawns children from a
 multi-threaded runtime, as a place watcher does twice a second. mimalloc runs
 on normal pages there, since huge pages give each idle process megabytes it
 never uses. A test of the binary polls a host the way a watcher does and holds
-its memory under a fixed bound, and CI's `musl` job runs it on musl.
+its memory under a fixed bound, and CI's `crates` job runs it on musl.
 
 ## Package managers
 
@@ -92,7 +92,7 @@ interrupted release finishes without another version.
 ### Checks
 
 A release runs no tests of its own. Its version commit changes only versions,
-so the workflow accepts it once the `rust` and `musl` checks passed on the
+so the workflow accepts it once `ci.yml`'s required checks passed on the
 `main` commit below it. It checks the version change with fmt and Clippy before
 it opens the PR, and again only when the merge changed that tree. CI runs no
 checks on the release PR or on its version commit on `main`.

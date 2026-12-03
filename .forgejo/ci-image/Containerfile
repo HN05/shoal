@@ -99,7 +99,7 @@ RUN cargo install --locked cargo-nextest --version 0.9.151 \
  && rm -rf "$CARGO_HOME/registry"
 
 # release.yml cross-builds the release binaries with cargo-zigbuild, and
-# ci.yml's musl job checks the musl build with it. It links every target
+# ci.yml's crates job checks the musl build with it. It links every target
 # through Zig: static musl for Linux and, because Shoal links only libSystem
 # and no Apple frameworks, macOS without an Apple SDK.
 # The tarball is picked for this host's architecture from Zig's release index

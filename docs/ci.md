@@ -12,14 +12,14 @@ these jobs:
   profile and `cargo test --doc`.
 - `scripts` runs the Python scripts' tests and the checks below that read only
   the manifests and sources, whatever the change affects.
-- `musl` checks the build of the packages a change can affect for the host's
-  musl target with cargo-zigbuild. It runs the ownership module's tests there
-  when a change touches them, the dependencies or the workflow, and the
-  binary's tests when it touches the binary, the dependencies or the
-  workflow.
-- `crates` checks that each crate builds alone, and that each crate whose
-  manifest sets `wasm32 = true` under `[package.metadata.shoal]` builds for
-  `wasm32-unknown-unknown`, as a browser runs it.
+- `crates` checks that each package a change can affect builds alone for the
+  host's musl target, with cargo-zigbuild, which also checks the shipped code
+  against musl's libc types. It checks that each crate whose manifest sets
+  `wasm32 = true` under `[package.metadata.shoal]` builds for
+  `wasm32-unknown-unknown`, as a browser runs it. It runs the ownership
+  module's tests on musl when a change touches them, the dependencies or the
+  workflow, and the binary's tests when it touches the binary, the
+  dependencies or the workflow.
 
 `ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
 [space states](design/states.md#the-spec) describes, on the Docker runner,
@@ -76,12 +76,10 @@ every package's build reads. They run the tests of the packages
 `scripts/affected_packages.py` names: those the PR changes and the packages
 that depend on them.
 
-A push to `main` compares itself with the previous `main` head in the Docker
-jobs: `crates` checks the crates the push affects, and `musl` runs its tests
-when the push touches their paths. The `musl` check builds every package on
-`main`, since it guards the shipped binary, and `rust` runs everything there.
-A dispatch, a new or force-pushed branch, and a base a job cannot fetch run
-everything.
+On `main`, `crates` checks every package, since it guards the shipped binary,
+and `rust` runs everything. `crates` compares a push with the previous `main`
+head only to choose its musl tests. A dispatch, a new or force-pushed branch,
+and a base a job cannot fetch run everything.
 
 A draft PR runs no checks. Taking it out of draft starts one run: `shoal ready`
 does this by removing the `WIP:` title prefix.
@@ -118,8 +116,7 @@ did.
 
 Jobs that gain nothing from the seed build run on the Docker runner. Examples
 are jobs that only query the forge, build nothing, or build with feature sets
-the seed lacks.
-The `musl` job runs there too, since it needs the image's Zig and musl targets.
+the seed lacks. The `crates` job also needs the image's Zig and musl targets.
 
 The Docker jobs run in the image built from `.forgejo/ci-image/Containerfile`,
 `git.henriknordvik.com/hn05/ci-shoal:<rust version>`, so a run installs

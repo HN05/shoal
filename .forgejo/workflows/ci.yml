@@ -1,19 +1,19 @@
 # PR and main checks; the rust job, which runs on Shoal runners, and the
-# scripts, musl and crates jobs, on Docker, are intended as the required checks
-# on the `main` protection rule.
+# scripts and crates jobs, on Docker, are intended as the required checks on
+# the `main` protection rule.
 #
 # A PR builds, lints and tests only when it changes a package or a file every
 # package's build reads, and runs only the tests of the packages it can affect:
 # the ones it changes and those that depend on them
 # (scripts/affected_packages.py). Its jobs' steps skip themselves otherwise,
 # which still reports a status for the required checks.
-# The Docker jobs compare a push to main with the previous main head the same
-# way, except that the musl check stays whole: it guards the shipped
-# binary. The rust job runs everything on pushes to main. Dispatches, and a
+# On pushes to main, the crates job checks every package, since it guards the
+# shipped binary, and compares the push with the previous main head only to
+# choose its musl tests; the rust job runs everything there. Dispatches, and a
 # base a job cannot fetch, run everything.
 #
 # A release PR (`release/v*`) and its version commit on main run no checks:
-# release.py accepts that tree only once the rust, scripts, musl and crates
+# release.py accepts that tree only once the rust, scripts and crates
 # statuses below passed on the main commit it builds on, and names those
 # statuses; keep them in step with the job names.
 #
@@ -26,7 +26,7 @@
 # the case right after the PR leaves draft. Edits queue apart from other runs,
 # so they never cancel one.
 #
-# The rust, scripts, musl and crates jobs take their names from matrices that
+# The rust, scripts and crates jobs take their names from matrices that
 # wait on the gate's output. Forgejo posts no commit status for such a job
 # until the gate has finished, and none when the gate is skipped, so drafts and
 # other edits never post to the required checks. A skipped status there would
@@ -42,9 +42,8 @@
 # that change Cargo's fingerprints, such as a profile's debuginfo, would
 # rebuild everything instead. The undraft and gate jobs only query the forge,
 # the scripts job builds nothing, and the crates job builds each crate with
-# feature sets the seed lacks, so they gain nothing from a seeded workspace and
-# stay on Docker, as does the musl job, which needs the CI image's Zig and musl
-# targets.
+# feature sets the seed lacks and for musl, with the CI image's Zig and musl
+# targets, so they gain nothing from a seeded workspace and stay on Docker.
 
 name: ci
 
@@ -119,12 +118,11 @@ jobs:
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     outputs:
-      # Name the rust, scripts, musl and crates jobs through their matrices
-      # (see the top of the file).
+      # Name the rust, scripts and crates jobs through their matrices (see the
+      # top of the file).
       checks: fmt, clippy, test
       scripts_checks: checks, script tests
-      musl_checks: check, identity test
-      crates_checks: each crate alone
+      crates_checks: each crate alone on musl, musl tests
     steps:
       - name: Admit the checks
         run: echo "running the checks"
@@ -277,27 +275,32 @@ jobs:
       - name: Specs import only the specs their crates may depend on
         run: python3 scripts/check_spec_imports.py
 
-  # Distributed Linux binaries link musl, whose libc types differ from GNU's:
-  # the shipped code must compile against them. The CI image has Zig,
-  # cargo-zigbuild and the musl targets, so every PR gets this check of the
-  # packages it can affect, whichever machine takes the rust job, and it runs
-  # beside that job. The release workflow builds every target.
-  musl:
-    # Named `musl (check, identity test)` by its matrix, which waits on the
-    # gate (see the top of the file). A skipped gate skips this job without a
-    # status.
-    name: musl
+  # A workspace build unifies the dependencies' features over every package;
+  # each crate must also build alone. Distributed Linux binaries link musl,
+  # whose libc types differ from GNU's, so each crate builds alone for the
+  # host's musl target, which also checks the shipped code against them. The
+  # CI image has Zig, cargo-zigbuild and the musl targets, and each crate's own
+  # feature set misses the seed's builds of the dependencies, so this job runs
+  # on Docker beside the rust job, where its /ci-target slot keeps those builds
+  # warm. The release workflow builds every target.
+  crates:
+    # Named `crates (each crate alone on musl, musl tests)` by its matrix,
+    # which waits on the gate (see the top of the file). A skipped gate skips
+    # this job without a status.
+    name: crates
     needs: gate
     if: "!cancelled()"
     strategy:
       matrix:
-        checks: ["${{ needs.gate.outputs.musl_checks }}"]
+        checks: ["${{ needs.gate.outputs.crates_checks }}"]
     runs-on: docker
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
     env:
       # Runner-mounted volume; a plain directory when unmounted.
       CARGO_TARGET_DIR: /ci-target
+      # Applies to the musl target's units alone, not to the host's build
+      # scripts and proc macros.
       RUSTFLAGS: '-D warnings'
       # Linking the test binary with full debuginfo and incremental state
       # outgrows the runner LXC's memory and gets rustc killed. release.yml
@@ -326,7 +329,7 @@ jobs:
       # shell. The slot keeps its build, unlike cross-build.yml's: Cargo
       # fingerprints its units by content there (lock-target-dir.sh), so it
       # rebuilds only what this change's files alter.
-      - name: musl check and identity test (holding a /ci-target slot)
+      - name: cargo check of each crate alone for musl and wasm32, and the musl tests (holding a /ci-target slot)
         shell: bash
         env:
           # Empty without a base the checkout could fetch.
@@ -340,19 +343,28 @@ jobs:
           if [ "$PULL_REQUEST" = true ] && [ -n "$BASE" ]; then
             packages=$(python3 scripts/affected_packages.py "$BASE")
             if [ -z "$packages" ]; then
-              echo "the PR changes no package: skipping the musl check"
+              echo "the PR changes no package: skipping the checks"
               exit 0
             fi
           fi
           . .forgejo/scripts/lock-target-dir.sh
           musl_target="$(uname -m)-unknown-linux-musl"
-          # Cargo checks the libraries and binaries by default; `--lib` would
-          # refuse a selection without a library, such as the root package
-          # alone.
           if [ "$packages" = all ]; then
-            cargo-zigbuild check --locked --target "$musl_target"
-          else
-            cargo-zigbuild check --locked --target "$musl_target" $(printf -- '-p %s ' $packages)
+            packages=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[].name')
+          fi
+          # Cargo checks the libraries and binaries by default; `--lib` would
+          # refuse a package without a library, such as the root package.
+          for package in $packages; do
+            cargo-zigbuild check --locked --target "$musl_target" -p "$package"
+          done
+          # The crates a browser runs, such as agent-sessions and Quay's core.
+          # The image carries their target, so adding it does nothing there.
+          wasm=$(python3 scripts/wasm_packages.py $packages)
+          if [ -n "$wasm" ]; then
+            rustup target add wasm32-unknown-unknown
+            for package in $wasm; do
+              RUSTFLAGS= cargo check --locked --target wasm32-unknown-unknown -p "$package"
+            done
           fi
           # Whether the change since the base touches the paths given; true
           # without a base.
@@ -378,87 +390,6 @@ jobs:
             cargo-zigbuild test --locked --target "$musl_target" -p shoal --bin shoal
           else
             echo "the change leaves the binary and the dependencies alone: skipping the allocator test"
-          fi
-
-  # A workspace build unifies the dependencies' features over every package;
-  # each crate must also build alone. Each crate's own feature set misses the
-  # seed's builds of the dependencies, so this job gains nothing from a Shoal
-  # runner and runs on Docker beside the rust job, where its /ci-target slot
-  # keeps those builds warm.
-  crates:
-    # Named `crates (each crate alone)` by its matrix, which waits on the gate
-    # (see the top of the file). A skipped gate skips this job without a
-    # status.
-    name: crates
-    needs: gate
-    if: "!cancelled()"
-    strategy:
-      matrix:
-        checks: ["${{ needs.gate.outputs.crates_checks }}"]
-    runs-on: docker
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
-    env:
-      # The musl job's settings, so the host builds both keep in a slot, such
-      # as proc macros, serve both.
-      CARGO_TARGET_DIR: /ci-target
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-    steps:
-      # The checkout is shallow; the affected packages read the base, which it
-      # fetches too.
-      - name: Checkout
-        id: checkout
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          SHA: ${{ github.sha }}
-          TOKEN: ${{ github.token }}
-        run: |
-          git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
-          git checkout -q FETCH_HEAD
-          .forgejo/scripts/fetch-base.sh
-
-      # One step, because the /ci-target slot lasts as long as the step's
-      # shell; it keeps its build as in the musl job. Every crate
-      # without a base, else each crate the change can affect; then those of
-      # them marked for wasm32.
-      - name: cargo check of each crate alone, and of the crates a browser runs for wasm32 (holding a /ci-target slot)
-        shell: bash
-        env:
-          # Empty without a base the checkout could fetch.
-          BASE: ${{ steps.checkout.outputs.base }}
-        run: |
-          set -euo pipefail
-          packages=all
-          if [ -n "$BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$BASE")
-            if [ -z "$packages" ]; then
-              echo "the change affects no package: skipping the checks"
-              exit 0
-            fi
-          fi
-          . .forgejo/scripts/lock-target-dir.sh
-          if [ "$packages" = all ]; then
-            for manifest in crates/*/Cargo.toml; do
-              cargo check --locked --manifest-path "$manifest"
-            done
-          else
-            for package in $packages; do
-              cargo check --locked -p "$package"
-            done
-          fi
-          # The crates a browser runs, such as agent-sessions and Quay's core.
-          # The image carries their target, so adding it does nothing there.
-          wasm=$(python3 scripts/wasm_packages.py $packages)
-          if [ -n "$wasm" ]; then
-            rustup target add wasm32-unknown-unknown
-            for package in $wasm; do
-              cargo check --locked --target wasm32-unknown-unknown -p "$package"
-            done
           fi
 
   # Each crate's specs/ models its state in Quint (docs/design/states.md).

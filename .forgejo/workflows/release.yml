@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The musl job's build settings: it shares /ci-target's slots, so matching
-  # them keeps either from rebuilding the other's dependencies.
+  # The build settings of ci.yml's crates job: it shares /ci-target's slots,
+  # so matching them keeps either from rebuilding the other's dependencies.
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
