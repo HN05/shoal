@@ -1,10 +1,6 @@
 use super::*;
 
-const MACHINE_SOCKETS: [&str; 3] = [
-    "/var/folders/x/T/podman/podman-machine-default-api.sock",
-    "/Users/me/.local/share/containers/podman/machine/podman-machine-default/podman.sock",
-    "/Users/me/.local/share/containers/podman/machine/qemu/podman.sock",
-];
+const MACHINE_SOCKET: &str = "/var/folders/x/T/podman/podman-machine-default-api.sock";
 
 /// What Podman 5 writes, with `default` as the default connection.
 fn connections(default: &str) -> String {
@@ -41,23 +37,26 @@ async fn sockets_with(written: Option<&str>) -> Vec<PathBuf> {
 
 #[tokio::test]
 async fn the_default_machine_serves_while_the_cli_uses_it() {
-    let machine = MACHINE_SOCKETS.map(PathBuf::from);
-    assert_eq!(sockets_with(None).await, machine);
     let rootless = connections("podman-machine-default");
-    assert_eq!(sockets_with(Some(&rootless)).await, machine);
+    assert_eq!(
+        sockets_with(Some(&rootless)).await,
+        [Path::new(MACHINE_SOCKET)]
+    );
     let rootful = connections("podman-machine-default-root");
-    assert_eq!(sockets_with(Some(&rootful)).await, machine);
+    assert_eq!(
+        sockets_with(Some(&rootful)).await,
+        [Path::new(MACHINE_SOCKET)]
+    );
 }
 
 #[tokio::test]
-async fn another_default_connection_names_no_socket() {
-    let far = connections("far");
-    assert_eq!(sockets_with(Some(&far)).await, Vec::<PathBuf>::new());
-    assert_eq!(sockets_with(Some("not json")).await, Vec::<PathBuf>::new());
-}
-
-#[test]
-fn no_default_connection_leaves_the_default_machine() {
-    assert!(uses_default_machine(Some(&connections(""))));
-    assert!(uses_default_machine(Some(r#"{"Farm": {}}"#)));
+async fn a_host_only_the_cli_knows_names_no_socket() {
+    let none = Vec::<PathBuf>::new();
+    assert_eq!(sockets_with(Some(&connections("far"))).await, none);
+    assert_eq!(sockets_with(Some("not json")).await, none);
+    // Without a default here, `containers.conf` may name one, as Podman 4
+    // keeps every connection there.
+    assert_eq!(sockets_with(Some(&connections(""))).await, none);
+    assert_eq!(sockets_with(Some(r#"{"Farm": {}}"#)).await, none);
+    assert_eq!(sockets_with(None).await, none);
 }

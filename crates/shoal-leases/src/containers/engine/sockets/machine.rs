@@ -10,28 +10,21 @@ use crate::env::Environment;
 /// The machine `podman machine init` creates when given no name.
 const PODMAN_MACHINE: &str = "podman-machine-default";
 
-/// The sockets of the default machine's API, while the connection the CLI
-/// uses by default is that machine's: Podman 5's under the temporary
-/// directory, then Podman 4's under its data directory.
+/// The socket of the default machine's API, where Podman 5 serves it,
+/// while the CLI's default connection is that machine.
 pub(super) async fn sockets(environment: &Environment) -> Vec<PathBuf> {
     let connections = match config_dir(environment) {
         Some(dir) => read(dir.join("containers/podman-connections.json")).await,
         None => None,
     };
-    if !uses_default_machine(connections.as_deref()) {
-        return Vec::new();
+    let tmp = environment.var_os("TMPDIR").filter(|dir| !dir.is_empty());
+    match (connections, tmp) {
+        (Some(connections), Some(tmp)) if uses_default_machine(&connections) => {
+            let name = format!("{PODMAN_MACHINE}-api.sock");
+            vec![Path::new(tmp).join("podman").join(name)]
+        }
+        _ => Vec::new(),
     }
-    let mut sockets = Vec::new();
-    if let Some(tmp) = environment.var_os("TMPDIR").filter(|dir| !dir.is_empty()) {
-        let name = format!("{PODMAN_MACHINE}-api.sock");
-        sockets.push(Path::new(tmp).join("podman").join(name));
-    }
-    if let Ok(home) = environment.home() {
-        let machines = home.join(".local/share/containers/podman/machine");
-        sockets.push(machines.join(PODMAN_MACHINE).join("podman.sock"));
-        sockets.push(machines.join("qemu/podman.sock"));
-    }
-    sockets
 }
 
 /// Podman's config directory: `XDG_CONFIG_HOME`, else `~/.config`.
@@ -45,30 +38,26 @@ fn config_dir(environment: &Environment) -> Option<PathBuf> {
     }
 }
 
-/// Whether `connections`, the text of `podman-connections.json`, leaves
-/// the CLI on the default machine: it names no default, or the machine's
-/// rootless or rootful connection.
-fn uses_default_machine(connections: Option<&str>) -> bool {
+/// Whether `connections`, the text of `podman-connections.json`, names the
+/// default machine's rootless or rootful connection as the default. Any
+/// other default, or none, which leaves `containers.conf` to name one,
+/// names a host only the CLI knows.
+fn uses_default_machine(connections: &str) -> bool {
     #[derive(Deserialize)]
     struct Connections {
-        #[serde(rename = "Connection", default)]
+        #[serde(rename = "Connection")]
         connection: Defaults,
     }
-    #[derive(Default, Deserialize)]
+    #[derive(Deserialize)]
     struct Defaults {
-        #[serde(rename = "Default", default)]
+        #[serde(rename = "Default")]
         default: String,
     }
-    let Some(connections) = connections else {
-        return true;
-    };
     let Ok(connections) = serde_json::from_str::<Connections>(connections) else {
         return false;
     };
     let default = connections.connection.default;
-    default.is_empty()
-        || default == PODMAN_MACHINE
-        || default.strip_suffix("-root") == Some(PODMAN_MACHINE)
+    default == PODMAN_MACHINE || default.strip_suffix("-root") == Some(PODMAN_MACHINE)
 }
 
 #[cfg(test)]
