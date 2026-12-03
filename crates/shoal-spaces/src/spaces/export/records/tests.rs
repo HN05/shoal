@@ -89,7 +89,7 @@ fn packing_refuses_a_move_its_destination_took_meanwhile() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let mut record = recorded(&tx, MovePhase::Packing)?;
-    delivered(&tx, &record.space)?;
+    delivered(&tx, &record.space, &record.ticket)?;
     record.phase = MovePhase::Delivering;
     let error = packed(&tx, &record).unwrap_err();
     assert!(error.to_string().contains("delivered"), "{error:#}");
@@ -113,7 +113,7 @@ fn delivering_again_accepts_a_move_already_delivered() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
-    delivered(&tx, &record.space)?;
+    delivered(&tx, &record.space, &record.ticket)?;
     assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
     Ok(())
 }
@@ -135,7 +135,7 @@ fn a_move_that_ended_is_not_recorded_again() -> Result<()> {
     let record = recorded(&tx, MovePhase::Delivering)?;
     forget(&tx, &record.space, &record.ticket)?;
     read_whole(&tx, &record.space, UnixTime::now())?;
-    let error = delivered(&tx, &record.space).unwrap_err();
+    let error = delivered(&tx, &record.space, &record.ticket).unwrap_err();
     assert!(error.to_string().contains("ended"), "{error:#}");
     assert_eq!(phase(&tx)?, None);
     Ok(())
@@ -203,5 +203,17 @@ fn forgetting_an_earlier_move_leaves_a_later_one_of_the_space() -> Result<()> {
     assert_eq!(forget(&tx, &record.space, &earlier)?, None);
     assert_eq!(read(&tx, &record.space)?, Some(record.clone()));
     assert_eq!(forget(&tx, &record.space, &record.ticket)?, Some(false));
+    Ok(())
+}
+
+#[test]
+fn an_earlier_move_never_delivers_a_later_one_of_the_space() -> Result<()> {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
+    let tx = shoal_store::test_support::write(&mut db)?;
+    let record = recorded(&tx, MovePhase::Delivering)?;
+
+    let error = delivered(&tx, &record.space, &MoveTicket::generate()).unwrap_err();
+    assert!(error.to_string().contains("ended"), "{error:#}");
+    assert_eq!(phase(&tx)?, Some(MovePhase::Delivering));
     Ok(())
 }

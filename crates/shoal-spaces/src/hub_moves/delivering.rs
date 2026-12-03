@@ -59,9 +59,9 @@ impl Spaces {
         let space = self.space(selector).await?;
         let record = self.ticketed_move(&space.id, ticket).await?;
         let destination = machine_destination(&record)?;
-        let settling = space.id.clone();
+        let (settling, recorded) = (space.id.clone(), record.ticket.clone());
         (self.store)
-            .write(move |tx| crate::spaces::export::records::settling(tx, &settling))
+            .write(move |tx| crate::spaces::export::records::settling(tx, &settling, &recorded))
             .await?;
         let (machine, _) = daemon
             .machines()

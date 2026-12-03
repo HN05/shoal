@@ -128,21 +128,28 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
 /// from packing to `record`'s phase with the checkpoints the package holds.
 pub(super) fn packed(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
     let event = Event::Packed(record.phase);
-    let changed = change(tx, &record.space, &event, |stored| {
-        stored.checkpoints = record.checkpoints.clone();
-    })?;
+    let changed = change(
+        tx,
+        (&record.space, Some(&record.ticket)),
+        &event,
+        |stored| {
+            stored.checkpoints = record.checkpoints.clone();
+        },
+    )?;
     ensure_changed(changed)
 }
 
-/// Record that the destination of the move of `space` has its package.
-pub(super) fn delivered(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    ensure_changed(change(tx, space, &Event::Delivered, |_| {})?)
+/// Record that the destination of the move `ticket` of `space` has its
+/// package, refusing a later move of the space.
+pub(super) fn delivered(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+    let delivered = change(tx, (space, Some(ticket)), &Event::Delivered, |_| {})?;
+    ensure_changed(delivered)
 }
 
 /// Record that nothing of the package of the move of `space` left this
 /// machine, so the move ends as one that packed only.
 pub(super) fn unread(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    ensure_changed(change(tx, space, &Event::Unread, |_| {})?)
+    ensure_changed(change(tx, (space, None), &Event::Unread, |_| {})?)
 }
 
 /// Record that `claim`, which the worker of a move holds, carries the step
@@ -158,14 +165,15 @@ pub(crate) fn carried_by(tx: &Write<'_>, space: &SpaceId, claim: ClaimId) -> Res
 
 /// Record that whether the joined machine the move of `space` went to
 /// claimed it is unknown until the hub settles it.
-pub(crate) fn settling(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    ensure_changed(change(tx, space, &Event::ArrivalUnknown, |_| {})?)
+pub(crate) fn settling(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+    let settling = change(tx, (space, Some(ticket)), &Event::ArrivalUnknown, |_| {})?;
+    ensure_changed(settling)
 }
 
 /// Does nothing when that machine ended the space already. The move then
 /// waits for the machine until `until`.
 pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
-    change(tx, space, &Event::ReadWhole, |stored| {
+    change(tx, (space, None), &Event::ReadWhole, |stored| {
         stored.held_until = Some(until);
     })?;
     Ok(())
@@ -282,17 +290,21 @@ fn waiting(db: &Connection, mover: &SpaceId) -> Result<Option<(OperationId, Wait
 
 /// Moves the move of `space` on as the decision for `event` says, and
 /// changes its record with `edit` unless the decision refuses the event.
-/// Returns how that went: none when no move of the space is recorded, and
-/// the state that refused the event.
+/// With a `ticket`, only the move it names. Returns how that went: none
+/// when no such move of the space is recorded, and the state that refused
+/// the event.
 fn change(
     tx: &Write<'_>,
-    space: &SpaceId,
+    (space, ticket): (&SpaceId, Option<&MoveTicket>),
     event: &Event,
     edit: impl FnOnce(&mut StoredMove),
 ) -> Result<Option<Result<(), MovePhase>>> {
     let Some(recorded) = recorded(tx, space)? else {
         return Ok(None);
     };
+    if ticket.is_some_and(|ticket| *ticket != recorded.record.ticket) {
+        return Ok(None);
+    }
     match decide::decide(recorded.phase, event) {
         Next::Stay => {}
         Next::Refuse => return Ok(Some(Err(recorded.phase))),

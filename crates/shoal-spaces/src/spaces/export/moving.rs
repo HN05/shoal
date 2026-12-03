@@ -91,7 +91,7 @@ impl Spaces {
     ) -> Result<RemovalResult> {
         let space = self.space(selector).await?;
         let mut record = self.ticketed_move(&space.id, ticket).await?;
-        self.record_delivered(&space.id).await?;
+        self.record_delivered(&space.id, ticket).await?;
         record.phase = MovePhase::Delivered;
         let ended = self.end_delivered(daemon, &space, &record).await;
         let _ = self.forget_move(&record).await;
@@ -162,10 +162,12 @@ impl Spaces {
             .await
     }
 
-    async fn record_delivered(&self, space: &SpaceId) -> Result<()> {
-        let space = space.clone();
+    /// Refuses a later move of the space, which a step of an ended move
+    /// never ends.
+    async fn record_delivered(&self, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+        let (space, ticket) = (space.clone(), ticket.clone());
         (self.store)
-            .write(move |tx| records::delivered(tx, &space))
+            .write(move |tx| records::delivered(tx, &space, &ticket))
             .await
     }
 
