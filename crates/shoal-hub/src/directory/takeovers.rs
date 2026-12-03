@@ -118,20 +118,6 @@ pub(crate) fn taken_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Resu
     Ok(owner(tx, id)?.as_ref() == Some(member) || super::records::claimed_by(tx, id, member)?)
 }
 
-/// The machine other than `member` that claimed the space `id`, or that
-/// the directory lists it under once its claim's import reported it.
-pub(crate) fn taken_elsewhere(
-    tx: &Connection,
-    id: &SpaceId,
-    member: &MemberId,
-) -> Result<Option<MemberId>> {
-    let owner = owner(tx, id)?.filter(|owner| owner != member);
-    match owner {
-        Some(owner) => Ok(Some(owner)),
-        None => Ok(super::records::claimant(tx, id)?.filter(|claimant| claimant != member)),
-    }
-}
-
 /// Whether another machine took the space `id` over from `member`, which
 /// has yet to retire its copy.
 pub(crate) fn taken_over_from(tx: &Connection, id: &SpaceId, member: &MemberId) -> Result<bool> {

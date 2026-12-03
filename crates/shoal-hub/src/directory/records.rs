@@ -328,17 +328,6 @@ pub(super) fn claimed_by(tx: &Connection, id: &SpaceId, member: &MemberId) -> Re
     )?)
 }
 
-/// The machine that claims the space `id`, if one does.
-pub(super) fn claimant(tx: &Connection, id: &SpaceId) -> Result<Option<MemberId>> {
-    Ok(tx
-        .query_row(
-            "SELECT member_id FROM hub_space_claims WHERE space_id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
 /// Whether `member` claimed the space `id`, a claim this spends.
 fn take_claim(tx: &Write<'_>, id: &SpaceId, member: &MemberId) -> Result<bool> {
     let taken = tx.execute(

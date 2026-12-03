@@ -823,7 +823,9 @@ is the machine the space leaves:
 
 A chat in a workspace's worktree follows the workspace once the call that
 continued the workspace ended, since the import prepares the worktree after
-its claim. It goes to the machine that claimed the workspace. A claim whose
+its claim. It goes to the machine that claimed the workspace once the
+directory lists the workspace there, as the import reports once it reopened
+it. A claim whose
 answer was lost keeps the hand-over continuing, and the hub asks that machine
 again as the hand-overs next change, as once its link opens. A machine asked
 again for a space it already has answers once the space is prepared. A

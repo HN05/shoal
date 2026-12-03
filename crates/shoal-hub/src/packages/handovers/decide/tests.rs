@@ -181,4 +181,30 @@ fn a_release_never_confirmed_stays_its_machine_s_own_only_while_no_other_machine
     assert!(!super::unchosen(None, false));
 }
 
+#[test]
+fn a_chat_follows_its_workspace_once_the_machine_that_claimed_it_reopened_it() {
+    let laptop = member("laptop");
+    let went = |state: Option<HandoverState>, owner: Option<&str>| {
+        let standing = state.map(|state| standing(state, Some("desk")));
+        workspace_went(standing.as_ref(), owner.map(member), &laptop)
+    };
+    assert_eq!(
+        went(Some(HandoverState::Continuing), Some("laptop")),
+        Went::Pending
+    );
+    // Claimed, but the import has not reported it reopened yet.
+    assert_eq!(
+        went(Some(HandoverState::Claimed), Some("laptop")),
+        Went::Pending
+    );
+    assert_eq!(
+        went(Some(HandoverState::Claimed), Some("desk")),
+        Went::To(member("desk"))
+    );
+    // Once the hand-over ended, the directory says where it is.
+    assert_eq!(went(None, Some("desk")), Went::To(member("desk")));
+    assert_eq!(went(None, Some("laptop")), Went::Stayed);
+    assert_eq!(went(None, None), Went::Stayed);
+}
+
 mod properties;

@@ -158,6 +158,44 @@ pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
     }
 }
 
+/// Where the workspace a chat follows went, as the chat's continuation
+/// reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Went {
+    /// To this machine, which reopened it.
+    To(MemberId),
+    /// Nowhere: it stays on the machine it would have left.
+    Stayed,
+    /// Not yet known: its hand-over goes on, or the machine that claimed it
+    /// has not reopened it yet.
+    Pending,
+}
+
+/// Where the workspace a chat follows went, whose hand-over from `from`
+/// stands as `standing`, none once it ended, and which the directory lists
+/// under `owner`. A claimed workspace went once the directory lists it
+/// under its claimer, which reopened it, since the chat opens only in its
+/// worktree there.
+pub(crate) fn workspace_went(
+    standing: Option<&Standing>,
+    owner: Option<MemberId>,
+    from: &MemberId,
+) -> Went {
+    match standing {
+        Some(standing) if standing.state == HandoverState::Claimed => {
+            match (owner, standing.handover.to.as_ref()) {
+                (Some(owner), Some(to)) if &owner == to => Went::To(owner),
+                _ => Went::Pending,
+            }
+        }
+        Some(_) => Went::Pending,
+        None => match owner {
+            Some(owner) if &owner != from => Went::To(owner),
+            _ => Went::Stayed,
+        },
+    }
+}
+
 /// Why a claim does not take a space over.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ClaimRefused {

@@ -20,7 +20,7 @@ use shoal_schedule::placement::snapshot::Request;
 use shoal_store::records::Json;
 
 use super::{
-    decide::{Event, Step},
+    decide::{Event, Standing, Step, Went, workspace_went},
     records::{self, HandoverState, Recorded},
 };
 use crate::{
@@ -149,10 +149,11 @@ impl Hub {
     }
 
     /// The machine that the workspace a chat follows, which `recorded`
-    /// released, went to, once the call that continued it there ended: the
-    /// one its hand-over records it claimed, or once that hand-over ended,
-    /// the one that claimed it as the directory says. None once the
-    /// workspace stayed, and so does the chat.
+    /// released, went to, once that machine reopened it: the one whose
+    /// claim the workspace's hand-over records, once the directory lists the
+    /// workspace there, which the import reports once it reopened it; or,
+    /// once that hand-over ended, the one the directory lists it under.
+    /// None once the workspace stayed, and so does the chat.
     async fn where_workspace_went(
         &self,
         recorded: &Recorded,
@@ -161,34 +162,39 @@ impl Hub {
         let (from, space) = (&recorded.from, &recorded.standing.handover.space);
         let mut changes = self.handovers.watch();
         loop {
-            match self.handover(from, workspace).await {
-                Ok(Some(handed)) if handed.standing.state == HandoverState::Claimed => {
-                    return handed.standing.handover.to;
-                }
-                Ok(Some(_)) => {}
-                Ok(None) => break,
+            let (handed, owner) = match self.handover_and_owner(from, workspace).await {
+                Ok(read) => read,
                 Err(error) => {
-                    log!("hub: could not read the hand-over of workspace {workspace}: {error:#}");
+                    log!("hub: could not read where workspace {workspace} went: {error:#}");
                     return None;
                 }
-            }
-            changes.changed().await.ok()?;
-        }
-        let (id, member) = (workspace.clone(), from.clone());
-        let went = self
-            .store
-            .read(move |tx| directory::takeovers::taken_elsewhere(tx, &id, &member));
-        match went.await {
-            Ok(Some(went)) => Some(went),
-            Ok(None) => {
-                self.hear_handover(from, space, Event::Failed).await;
-                None
-            }
-            Err(error) => {
-                log!("hub: could not read where workspace {workspace} went: {error:#}");
-                None
+            };
+            match workspace_went(handed.as_ref(), owner, from) {
+                Went::To(to) => return Some(to),
+                Went::Stayed => {
+                    self.hear_handover(from, space, Event::Failed).await;
+                    return None;
+                }
+                Went::Pending => changes.changed().await.ok()?,
             }
         }
+    }
+
+    /// The hand-over of `workspace` from `from`, with the machine the
+    /// directory lists it under, read together.
+    async fn handover_and_owner(
+        &self,
+        from: &MemberId,
+        workspace: &SpaceId,
+    ) -> Result<(Option<Standing>, Option<MemberId>)> {
+        let (from, workspace) = (from.clone(), workspace.clone());
+        (self.store)
+            .read(move |tx| {
+                let handed = records::of_space(tx, &from, &workspace)?;
+                let owner = directory::owner(tx, &workspace)?;
+                Ok((handed.map(|handed| handed.standing), owner))
+            })
+            .await
     }
 
     /// The machine placement chooses for the space `recorded` released,
