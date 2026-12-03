@@ -68,7 +68,7 @@ pub enum ApprovalMethod {
     },
     /// Let the caller's command `action` reach the spaces `spaces`,
     /// outside the caller's subtree, with the spaces below each, as its
-    /// `any_space` permission allows. Once every one is approved, the
+    /// `control_any_space` permission allows. Once every one is approved, the
     /// approvals grant a scope token for the requests the command sends.
     AuthorizeReach {
         action: String,

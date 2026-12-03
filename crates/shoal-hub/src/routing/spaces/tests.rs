@@ -145,8 +145,8 @@ fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted(
     assert!(reported_to(&granted, 9).is_err());
 }
 
-/// Under `any_space = "propose"`, a space outside the scope on an offline
-/// machine is refused as one the command may ask to reach, by its ID.
+/// Under `control_any_space = "propose"`, a space outside the scope on an
+/// offline machine is refused as one the command may ask to reach, by its ID.
 #[test]
 fn an_offline_machine_s_report_outside_the_scope_is_one_to_ask_to_reach() {
     let Vouched::Space(mut space) = vouched("coordinator", false) else {
@@ -154,7 +154,7 @@ fn an_offline_machine_s_report_outside_the_scope_is_one_to_ask_to_reach() {
     };
     space.permissions = shoal_protocol::config::permissions::Permissions::of_mode(
         shoal_protocol::config::permissions::PermissionsConfig {
-            any_space: Some(Acting::Propose),
+            control_any_space: Some(Acting::Propose),
             ..shoal_protocol::config::permissions::PermissionsConfig::KEY_DEFAULTS
         },
     );

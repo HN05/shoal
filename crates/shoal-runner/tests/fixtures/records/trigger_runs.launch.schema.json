@@ -454,16 +454,6 @@
             }
           ]
         },
-        "any_space": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "api_writes": {
           "anyOf": [
             {
@@ -475,6 +465,16 @@
           ]
         },
         "ci_approve": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "control_any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

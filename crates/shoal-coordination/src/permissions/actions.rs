@@ -155,8 +155,8 @@ impl Coordination {
         action: Action,
     ) -> Result<Option<ScopeToken>> {
         ensure!(
-            action.key != PermissionKey::AnySpace,
-            "a command asks to reach each space outside its subtree by ID, never for any_space as a whole"
+            action.key != PermissionKey::ControlAnySpace,
+            "a command asks to reach each space outside its subtree by ID, never for control_any_space as a whole"
         );
         let grant = Grant {
             key: Some(action.key),
@@ -172,11 +172,11 @@ impl Coordination {
 
     /// Let `caller`'s command `command` reach `spaces`, each named with its
     /// number, outside its subtree, with the spaces below each, as its
-    /// `any_space` permission allows: at once, or with a scope token for the
-    /// command's requests once a decision approves the request it makes for
-    /// each, which binds the space by ID. Every one that waits asks before
-    /// any approval is used up, so a command that names several waits for
-    /// them all and asks for none of them again.
+    /// `control_any_space` permission allows: at once, or with a scope token
+    /// for the command's requests once a decision approves the request it makes
+    /// for each, which binds the space by ID. Every one that waits asks before
+    /// any approval is used up, so a command that names several waits for them
+    /// all and asks for none of them again.
     pub async fn grant_reach(
         &self,
         daemon: &dyn Daemon,
@@ -193,7 +193,10 @@ impl Coordination {
             if !named && !self.reaches(daemon, caller, space).await? {
                 actions.push(Action {
                     space: Some(space.clone()),
-                    ..Action::new(PermissionKey::AnySpace, reaching(command, space, *number))
+                    ..Action::new(
+                        PermissionKey::ControlAnySpace,
+                        reaching(command, space, *number),
+                    )
                 });
             }
         }

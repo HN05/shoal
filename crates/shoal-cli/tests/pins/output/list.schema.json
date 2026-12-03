@@ -3279,7 +3279,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
-        "any_space"
+        "control_any_space"
       ],
       "type": "string"
     },
@@ -3296,13 +3296,13 @@
         "admin": {
           "$ref": "#/$defs/Permission4"
         },
-        "any_space": {
-          "$ref": "#/$defs/Permission4"
-        },
         "api_writes": {
           "$ref": "#/$defs/Permission4"
         },
         "ci_approve": {
+          "$ref": "#/$defs/Permission4"
+        },
+        "control_any_space": {
           "$ref": "#/$defs/Permission4"
         },
         "daemon": {
@@ -3358,7 +3358,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
-        "any_space"
+        "control_any_space"
       ],
       "type": "object"
     },
@@ -3366,16 +3366,6 @@
       "additionalProperties": false,
       "properties": {
         "admin": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"
@@ -3396,6 +3386,16 @@
           ]
         },
         "ci_approve": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "control_any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

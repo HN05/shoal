@@ -479,7 +479,7 @@
 # triggers = "propose"
 # Acting on spaces outside the agent's own space and those below it, as on
 # those below it: "deny", "propose" or "direct".
-# any_space = "deny"
+# control_any_space = "deny"
 
 # Run the repository's CI jobs on this machine: Shoal registers a runner for
 # it on its forge and runs each waiting job with these labels, plus

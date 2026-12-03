@@ -476,9 +476,9 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
-          "any_space": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
+          "control_any_space": "propose",
           "daemon": "direct",
           "decide": "deny",
           "issue_open": "propose",
@@ -1055,7 +1055,7 @@
               "ci_approve",
               "pr_review",
               "triggers",
-              "any_space"
+              "control_any_space"
             ]
           }
         },
@@ -1635,9 +1635,9 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
-          "any_space": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
+          "control_any_space": "propose",
           "daemon": "direct",
           "decide": "deny",
           "issue_open": "propose",
@@ -2112,7 +2112,7 @@
               "ci_approve",
               "pr_review",
               "triggers",
-              "any_space"
+              "control_any_space"
             ]
           }
         },
@@ -2956,15 +2956,15 @@
             "from": "mode",
             "value": "direct"
           },
-          "any_space": {
-            "from": "parent",
-            "value": "direct"
-          },
           "api_writes": {
             "from": "given",
             "value": "direct"
           },
           "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
             "from": "parent",
             "value": "direct"
           },
@@ -5343,9 +5343,9 @@
         "name": "Plan",
         "narrowing": {
           "admin": "deny",
-          "any_space": "propose",
           "api_writes": "propose",
           "ci_approve": "direct",
+          "control_any_space": "propose",
           "daemon": "direct",
           "decide": "deny",
           "issue_open": "propose",
@@ -6112,15 +6112,15 @@
             "from": "mode",
             "value": "direct"
           },
-          "any_space": {
-            "from": "parent",
-            "value": "direct"
-          },
           "api_writes": {
             "from": "given",
             "value": "direct"
           },
           "ci_approve": {
+            "from": "parent",
+            "value": "direct"
+          },
+          "control_any_space": {
             "from": "parent",
             "value": "direct"
           },

@@ -175,8 +175,8 @@ discarded has none, until another starts there.
 
 A scope reaches its space and every space below it. Space 0's, the root's,
 reaches every space, and so does one whose
-[`any_space`](permissions.md#reaching-any-space) permission is `direct`. One
-operation names the spaces a scope reaches, for every check.
+[`control_any_space`](permissions.md#reaching-any-space) permission is
+`direct`. One operation names the spaces a scope reaches, for every check.
 
 The CLI resolves a scoped command, a workspace's or a chat's, to the workspace
 below whose directory it runs in, else to its own space. A chat's agent that

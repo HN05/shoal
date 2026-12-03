@@ -109,7 +109,7 @@ impl Spaces {
     ) -> Result<Option<anyhow::Error>> {
         let coordination = daemon.coordination();
         let at = daemon.coordination_daemon();
-        if coordination.any_space(at, caller).await? != Acting::Propose {
+        if coordination.control_any_space(at, caller).await? != Acting::Propose {
             return Ok(None);
         }
         let Ok(space) = self.space(selector).await else {
@@ -131,7 +131,7 @@ impl Spaces {
     ) -> Result<anyhow::Error> {
         let coordination = daemon.coordination();
         let at = daemon.coordination_daemon();
-        if coordination.any_space(at, caller).await? != Acting::Propose {
+        if coordination.control_any_space(at, caller).await? != Acting::Propose {
             return Ok(self.missing_space(selector).await);
         }
         let Ok(found) = self.space_anywhere(daemon, selector).await else {

@@ -707,7 +707,7 @@
       "decided_at": null,
       "item": 23,
       "lifetime": "lease",
-      "name": "action/any_space",
+      "name": "action/control_any_space",
       "number": "3.23",
       "reason": "Run the UI tests",
       "space": "Fix login",
@@ -718,7 +718,7 @@
         "space": "5bb0dedb-b9bf-41c0-9ceb-c03b635e0bca"
       },
       "status": "pending",
-      "target": "action/any_space"
+      "target": "action/control_any_space"
     }
   ]
 ]

@@ -2,7 +2,7 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{Floor, Migration, Schema, Step};
+use shoal_store::schema::{FieldEdit, Floor, Migration, Schema, Step};
 
 mod blocking_items;
 mod removed_operations;
@@ -12,7 +12,7 @@ mod removed_operations;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 18,
+    version: 19,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -96,6 +96,28 @@ const MIGRATIONS: &[Migration] = &[
         18,
         include_str!("migrations/0018_moved_parents_cascade.sql"),
         None,
+    ),
+    (
+        19,
+        include_str!("migrations/0019_control_any_space.sql"),
+        Some(Step::Fields(CONTROL_ANY_SPACE_FIELDS)),
+    ),
+];
+
+/// The narrowings of a waiting preparation's steps, whose `any_space`
+/// permission is `control_any_space`.
+const CONTROL_ANY_SPACE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::rename(
+        "waiting_preparations",
+        "steps",
+        &["agent", "narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "waiting_preparations",
+        "steps",
+        &["waiting", "narrowing", "any_space"],
+        "control_any_space",
     ),
 ];
 

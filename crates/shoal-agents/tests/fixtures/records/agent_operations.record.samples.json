@@ -19,7 +19,7 @@
           "ci_approve",
           "pr_review",
           "triggers",
-          "any_space"
+          "control_any_space"
         ]
       },
       "in_place": true,
@@ -33,9 +33,9 @@
       "change": {
         "set": {
           "admin": "deny",
-          "any_space": "propose",
           "api_writes": "direct",
           "ci_approve": "propose",
+          "control_any_space": "propose",
           "daemon": "deny",
           "decide": "deny",
           "issue_open": "direct",

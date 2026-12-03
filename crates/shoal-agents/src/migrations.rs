@@ -2,7 +2,7 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so
 //! that two changes that each add a migration conflict here.
-use shoal_store::schema::{Floor, Migration, Schema, Step};
+use shoal_store::schema::{FieldEdit, Floor, Migration, Schema, Step};
 
 mod operations;
 mod typed_end_causes;
@@ -12,7 +12,7 @@ mod typed_end_causes;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 10,
+    version: 11,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -52,6 +52,41 @@ const MIGRATIONS: &[Migration] = &[
         Some(Step::Before(typed_end_causes::type_causes)),
     ),
     (10, include_str!("migrations/0010_saved_work.sql"), None),
+    (
+        11,
+        include_str!("migrations/0011_control_any_space.sql"),
+        Some(Step::Fields(CONTROL_ANY_SPACE_FIELDS)),
+    ),
+];
+
+/// The narrowings and the restarts' permission changes of the agents
+/// schema's records, whose `any_space` permission is `control_any_space`.
+const CONTROL_ANY_SPACE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::rename(
+        "queue_entries",
+        "record",
+        &["narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "saved_work",
+        "record",
+        &["narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "agent_operations",
+        "record",
+        &["restart", "change", "set", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::value(
+        "agent_operations",
+        "record",
+        &["restart", "change", "dropped"],
+        "any_space",
+        "control_any_space",
+    ),
 ];
 
 #[cfg(test)]

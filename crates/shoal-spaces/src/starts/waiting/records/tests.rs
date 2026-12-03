@@ -15,7 +15,7 @@ pub(super) fn steps() -> Vec<StoredSteps> {
                     "api_writes": "deny", "daemon": "propose", "admin": "direct",
                     "limits": "deny", "user_holds": "propose", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
-                    "triggers": "deny", "any_space": "propose",
+                    "triggers": "deny", "control_any_space": "propose",
                 },
                 "model": {"model": "opus", "effort": "high"}, "args": ["--verbose"],
                 "fork": "s1",

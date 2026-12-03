@@ -2528,7 +2528,7 @@
         "ci_approve",
         "pr_review",
         "triggers",
-        "any_space"
+        "control_any_space"
       ],
       "type": "string"
     },
@@ -2536,16 +2536,6 @@
       "additionalProperties": false,
       "properties": {
         "admin": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"
@@ -2566,6 +2556,16 @@
           ]
         },
         "ci_approve": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "control_any_space": {
           "anyOf": [
             {
               "$ref": "#/$defs/Acting"

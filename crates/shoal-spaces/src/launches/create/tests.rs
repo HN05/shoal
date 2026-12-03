@@ -12,7 +12,7 @@ async fn machine(manager: &Fixture, temp: &tempfile::TempDir) -> crate::model::R
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
          [agent]\ndefault = 'claude'\n[agents.claude]\ncommand = ['sh']\n\
          [modes.solo]\nkind = 'chat'\nrepository = false\n\
-         [modes.solo.permissions]\nany_space = 'direct'\n",
+         [modes.solo.permissions]\ncontrol_any_space = 'direct'\n",
     ));
     let path = repository(temp.path(), "repo");
     let path = path.to_str().unwrap().into();
@@ -148,7 +148,7 @@ async fn an_agent_is_refused_space_zero_as_parent() {
 }
 
 /// A creation goes below its caller's space unless it names another: a
-/// chat whose `any_space` permission reaches space 0 creates a
+/// chat whose `control_any_space` permission reaches space 0 creates a
 /// top-level workspace with `--parent 0`.
 #[tokio::test]
 async fn a_creation_goes_below_its_caller_unless_it_names_space_zero() {

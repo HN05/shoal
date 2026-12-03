@@ -89,8 +89,8 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
 
-/// Under `any_space = "propose"`, a copy of a live workspace outside the
-/// caller's subtree, named by its number, is refused as one the command may
+/// Under `control_any_space = "propose"`, a copy of a live workspace outside
+/// the caller's subtree, named by its number, is refused as one the command may
 /// ask to reach, by its ID, not as missing.
 #[tokio::test]
 async fn a_copy_of_an_outside_workspace_asks_to_reach_it() {
@@ -164,7 +164,7 @@ async fn a_start_refuses_an_outside_workspace_and_parent_together() {
 async fn a_hosted_chat_s_copy_of_its_workspace_and_parent_are_refused_together() {
     let (manager, outside, _) = outside_of_proposing_chat(&["host", "parent"]).await;
     let given = crate::config::permissions::PermissionsConfig {
-        any_space: Some(crate::config::permissions::Acting::Propose),
+        control_any_space: Some(crate::config::permissions::Acting::Propose),
         ..Default::default()
     };
     let new = crate::chats::NewChat {
@@ -229,7 +229,7 @@ async fn outside_of_proposing_chat(
         outside.push((id, number));
     }
     let given = crate::config::permissions::PermissionsConfig {
-        any_space: Some(crate::config::permissions::Acting::Propose),
+        control_any_space: Some(crate::config::permissions::Acting::Propose),
         ..Default::default()
     };
     let lead = manager.given_chat("lead", Some(&repo), given).await;

@@ -14,7 +14,7 @@ pub struct Action {
     /// permission of a chat without one; none for an action outside any.
     pub repository: Option<RepositoryId>,
     /// The space outside the caller's subtree it reaches, which an
-    /// `any_space` approval binds by ID.
+    /// `control_any_space` approval binds by ID.
     pub space: Option<SpaceId>,
 }
 

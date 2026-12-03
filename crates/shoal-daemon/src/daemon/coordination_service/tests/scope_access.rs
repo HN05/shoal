@@ -78,10 +78,11 @@ async fn reached(manager: &Manager, caller: &Caller) -> Vec<String> {
     names
 }
 
-/// A scope reaches a launch through its workspace and a CI job, which has
-/// no space of its own, through its run's spaces. A scope whose `any_space`
-/// is `direct`, as an `orchestrate` chat's is, reaches every entry, those of
-/// top-level workspaces and default-branch jobs among them.
+/// A scope reaches a launch through its workspace and a CI job, which has no
+/// space of its own, through its run's spaces. A scope whose
+/// `control_any_space` is `direct`, as an `orchestrate` chat's is, reaches
+/// every entry, those of top-level workspaces and default-branch jobs among
+/// them.
 #[tokio::test]
 async fn a_scope_reaches_jobs_and_launches_through_their_spaces() {
     let (temp, manager) = manager().await;
@@ -152,18 +153,18 @@ async fn a_scope_stops_every_space_it_reaches_but_its_own() {
     );
 }
 
-/// The permissions that give `any_space` the value `value`.
-fn any_space(value: Acting) -> PermissionsConfig {
+/// The permissions that give `control_any_space` the value `value`.
+fn control_any_space(value: Acting) -> PermissionsConfig {
     PermissionsConfig {
-        any_space: Some(value),
+        control_any_space: Some(value),
         ..PermissionsConfig::default()
     }
 }
 
-/// A scope reaches beyond its subtree as its `any_space` permission says,
-/// whether its chat has a repository or not.
+/// A scope reaches beyond its subtree as its `control_any_space` permission
+/// says, whether its chat has a repository or not.
 #[tokio::test]
-async fn any_space_decides_whether_a_scope_reaches_beyond_its_subtree() {
+async fn control_any_space_decides_whether_a_scope_reaches_beyond_its_subtree() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -176,9 +177,9 @@ async fn any_space_decides_whether_a_scope_reaches_beyond_its_subtree() {
         .unwrap();
     let lead = chat(&manager, "lead", "chat", Some(&repo), None).await;
     let child = workspace_below(&manager, &repo, "child", &lead.id, None).await;
-    let given = any_space(Acting::Direct);
+    let given = control_any_space(Acting::Direct);
     let reaching = given_chat(&manager, "reaching", "chat", Some(&repo), None, given).await;
-    let given = any_space(Acting::Deny);
+    let given = control_any_space(Acting::Deny);
     let master = given_chat(&manager, "master", "orchestrate", None, None, given).await;
     let reaches = async |space: &SpaceId, target: &SpaceId| {
         (manager
@@ -194,11 +195,11 @@ async fn any_space_decides_whether_a_scope_reaches_beyond_its_subtree() {
     assert!(!reaches(&master.id, &top.id).await);
 }
 
-/// Under `any_space = "propose"`, a command asks to reach a space outside
-/// its subtree. Approval grants it a scope token that reaches that space,
-/// bound by ID, and no other; the next command asks again.
+/// Under `control_any_space = "propose"`, a command asks to reach a space
+/// outside its subtree. Approval grants it a scope token that reaches that
+/// space, bound by ID, and no other; the next command asks again.
 #[tokio::test]
-async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
+async fn proposing_control_any_space_grants_a_command_reach_to_the_approved_space() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -209,7 +210,7 @@ async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
     let create = |name: &str| manager.create_workspace(&repo.id, name.into(), None, None, None);
     let top = create("top").await.unwrap();
     let other = create("other").await.unwrap();
-    let given = any_space(Acting::Propose);
+    let given = control_any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let lead = caller(&lead.id);
     let number = manager.spaces.space_by_id(&top.id).await.unwrap().number;
@@ -220,7 +221,10 @@ async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
             .await
     };
     let request = undecided(grant().await);
-    assert_eq!(request.target, Target::Action(PermissionKey::AnySpace));
+    assert_eq!(
+        request.target,
+        Target::Action(PermissionKey::ControlAnySpace)
+    );
     let Specification::Action(bound) = &request.specification else {
         panic!("expected an action: {:?}", request.specification);
     };
@@ -270,7 +274,7 @@ async fn a_command_reaching_several_spaces_uses_no_approval_until_all_are_approv
         let number = manager.spaces.space_by_id(&id).await.unwrap().number;
         targets.push((id, number));
     }
-    let given = any_space(Acting::Propose);
+    let given = control_any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let lead = caller(&lead.id);
     let grant = async || {
@@ -312,11 +316,11 @@ async fn a_command_reaching_several_spaces_uses_no_approval_until_all_are_approv
     }
 }
 
-/// Under `any_space = "propose"`, a request or a lookup that names a space
-/// outside the subtree is refused as one the command may ask to reach,
+/// Under `control_any_space = "propose"`, a request or a lookup that names a
+/// space outside the subtree is refused as one the command may ask to reach,
 /// naming it by ID; under `deny`, a lookup finds no such space.
 #[tokio::test]
-async fn proposing_any_space_refuses_an_outside_space_as_one_to_reach() {
+async fn proposing_control_any_space_refuses_an_outside_space_as_one_to_reach() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -328,7 +332,7 @@ async fn proposing_any_space_refuses_an_outside_space_as_one_to_reach() {
         .await
         .unwrap();
     let top = manager.spaces.space_by_id(&top.id).await.unwrap();
-    let given = any_space(Acting::Propose);
+    let given = control_any_space(Acting::Propose);
     let proposing = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let denied = chat(&manager, "solo", "chat", Some(&repo), None).await;
     let executions = manager.agents.executions();
@@ -384,7 +388,7 @@ async fn a_space_named_twice_takes_one_approval() {
         .await
         .unwrap();
     let number = manager.spaces.space_by_id(&top.id).await.unwrap().number;
-    let given = any_space(Acting::Propose);
+    let given = control_any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let lead = caller(&lead.id);
     let twice = [(top.id.clone(), number), (top.id.clone(), number)];
@@ -425,8 +429,8 @@ async fn a_grant_of_space_zero_reaches_every_space() {
     assert_eq!(root, None);
 }
 
-/// Under `any_space = "propose"`, a chat that changes the workspace it runs
-/// in, which it only reads, is refused as one to ask to reach.
+/// Under `control_any_space = "propose"`, a chat that changes the workspace it
+/// runs in, which it only reads, is refused as one to ask to reach.
 #[tokio::test]
 async fn a_chat_changing_its_workspace_asks_to_reach_it() {
     let (temp, manager) = manager().await;
@@ -446,7 +450,7 @@ async fn a_chat_changing_its_workspace_asks_to_reach_it() {
         name: "reader".into(),
         agent: "claude".into(),
         mode: "chat".into(),
-        narrowing: any_space(Acting::Propose),
+        narrowing: control_any_space(Acting::Propose),
         origin: None,
         parent: None,
     };
@@ -496,11 +500,11 @@ async fn a_start_refuses_an_outside_copy_and_parent_together() {
     assert_eq!(outside(refused.map(drop)), Some(outside_ids));
 }
 
-/// A config change that denies `any_space` revokes the reach an approval
-/// gave a command that still runs, and the operations it started, as it
-/// revokes an approved action.
+/// A config change that denies `control_any_space` revokes the reach an
+/// approval gave a command that still runs, and the operations it started, as
+/// it revokes an approved action.
 #[tokio::test]
-async fn denying_any_space_revokes_a_granted_reach() {
+async fn denying_control_any_space_revokes_a_granted_reach() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -513,7 +517,7 @@ async fn denying_any_space_revokes_a_granted_reach() {
         .unwrap();
     // The mode proposes, since a value given to the agent outlasts any
     // config change.
-    let modes = |value: &str| format!("[modes.chat.permissions]\nany_space = '{value}'\n");
+    let modes = |value: &str| format!("[modes.chat.permissions]\ncontrol_any_space = '{value}'\n");
     (manager.write_local_config(&repo.id, Some(modes("propose"))))
         .await
         .unwrap();
@@ -631,8 +635,8 @@ async fn a_move_refuses_its_outside_spaces_together() {
     assert_eq!(outside_set(refused), Some(sorted(outside)));
 }
 
-/// Two workspaces outside the subtree of a chat whose `any_space` proposes,
-/// whose scope token is `scope`.
+/// Two workspaces outside the subtree of a chat whose `control_any_space`
+/// proposes, whose scope token is `scope`.
 async fn outside_of_proposing_lead() -> (tempfile::TempDir, std::sync::Arc<Manager>, Vec<SpaceId>) {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
@@ -646,7 +650,7 @@ async fn outside_of_proposing_lead() -> (tempfile::TempDir, std::sync::Arc<Manag
         let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
         outside.push(created.await.unwrap().id);
     }
-    let given = any_space(Acting::Propose);
+    let given = control_any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     (manager.agents.executions())
         .issue_scope("scope".into(), caller(&lead.id))
@@ -665,19 +669,21 @@ fn sorted(mut ids: Vec<SpaceId>) -> Vec<SpaceId> {
 }
 
 /// A command asks to reach each outside space by its ID: an action of
-/// `any_space` as a whole is refused, and a grant of that key reaches
+/// `control_any_space` as a whole is refused, and a grant of that key reaches
 /// nothing, so each space still asks for its own approval.
 #[tokio::test]
-async fn any_space_is_granted_by_space_never_by_key() {
+async fn control_any_space_is_granted_by_space_never_by_key() {
     let (_temp, manager, outside) = outside_of_proposing_lead().await;
     let lead = scope::caller_of(&manager, &"scope".into()).await.unwrap();
-    let whole =
-        shoal_daemon_base::permitted_actions::Action::new(PermissionKey::AnySpace, "shoal stop");
+    let whole = shoal_daemon_base::permitted_actions::Action::new(
+        PermissionKey::ControlAnySpace,
+        "shoal stop",
+    );
     let refused = manager.coordination.grant_action(&*manager, &lead, whole);
     assert!(refused.await.is_err());
     let keyed = Caller {
         granted: Some(shoal_protocol::approvals::Grant {
-            key: Some(PermissionKey::AnySpace),
+            key: Some(PermissionKey::ControlAnySpace),
             reach: Vec::new(),
         }),
         ..lead
@@ -695,7 +701,7 @@ async fn any_space_is_granted_by_space_never_by_key() {
     undecided(grant.await);
 }
 
-/// A scope that reaches every space by its `any_space` permission still
+/// A scope that reaches every space by its `control_any_space` permission still
 /// sees its own space first, which commands without a target act on.
 #[tokio::test]
 async fn a_scope_reaching_every_space_sees_its_own_first() {
@@ -710,7 +716,7 @@ async fn a_scope_reaching_every_space_sees_its_own_first() {
         let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
         created.await.unwrap();
     }
-    let given = any_space(Acting::Direct);
+    let given = control_any_space(Acting::Direct);
     let reaching = given_chat(&manager, "z-reaching", "chat", Some(&repo), None, given).await;
     let visible = (manager.coordination)
         .visible_spaces(&*manager, &caller(&reaching.id))

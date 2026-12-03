@@ -276,9 +276,9 @@ user starts is a child of space 0, and its scope is its own subtree.
 A master session lets the user hand coordination to a tracked, scoped agent. It
 starts work below itself in any repository. It receives what its subtree
 reports, as any parent does. `orchestrate` holds the
-[`any_space`](permissions.md#reaching-any-space) permission at `"direct"`, so
-its chat acts on every other space as a coordinator acts on the spaces below
-it. What the scope keeps from every agent stays the user's.
+[`control_any_space`](permissions.md#reaching-any-space) permission at
+`"direct"`, so its chat acts on every other space as a coordinator acts on the
+spaces below it. What the scope keeps from every agent stays the user's.
 
 ### Repositories
 

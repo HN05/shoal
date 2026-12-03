@@ -295,14 +295,14 @@ fn a_check_alongside_others_keeps_its_value_or_joins_their_refusals() {
     assert_eq!(spaces(refused.map(drop)), Some(vec![b]));
 }
 
-/// A grant takes its key's actions, but never reach by `any_space`.
+/// A grant takes its key's actions, but never reach by `control_any_space`.
 #[test]
-fn a_grant_takes_its_key_but_never_any_space() {
+fn a_grant_takes_its_key_but_never_control_any_space() {
     let grant = |key| Grant {
         key: Some(key),
         reach: Vec::new(),
     };
     assert!(grant(PermissionKey::Merge).takes(PermissionKey::Merge));
     assert!(!grant(PermissionKey::Merge).takes(PermissionKey::Admin));
-    assert!(!grant(PermissionKey::AnySpace).takes(PermissionKey::AnySpace));
+    assert!(!grant(PermissionKey::ControlAnySpace).takes(PermissionKey::ControlAnySpace));
 }

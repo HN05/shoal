@@ -15,7 +15,7 @@ async fn a_command_asks_to_reach_space_zero() {
     .await
     .unwrap();
     let given = PermissionsConfig {
-        any_space: Some(Acting::Propose),
+        control_any_space: Some(Acting::Propose),
         ..PermissionsConfig::default()
     };
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
@@ -30,7 +30,10 @@ async fn a_command_asks_to_reach_space_zero() {
     let Ok(Undecided(request)) = error.downcast::<Undecided>() else {
         panic!("expected an approval request");
     };
-    assert_eq!(request.target, Target::Action(PermissionKey::AnySpace));
+    assert_eq!(
+        request.target,
+        Target::Action(PermissionKey::ControlAnySpace)
+    );
     let Specification::Action(bound) = &request.specification else {
         panic!("expected an action: {:?}", request.specification);
     };

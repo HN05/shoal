@@ -266,8 +266,8 @@ apply only under a condition:
 
 - `pr_review` binds the PR's head commit and the review's text.
 - `triggers` binds the [trigger](triggers.md) and the action.
-- `any_space` binds the command and the ID of the space outside the agent's
-  subtree that it names. The approved command reaches that space and those
+- `control_any_space` binds the command and the ID of the space outside the
+  agent's subtree that it names. The approved command reaches that space and those
   below it, on any machine, without asking again. Lists show only the
   agent's subtree.
 - `limits` covers `--now`, `--focus`, `queue start` and the queue picker's

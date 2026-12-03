@@ -252,9 +252,9 @@
         {
           "given": {
             "admin": "deny",
-            "any_space": "propose",
             "api_writes": "propose",
             "ci_approve": "direct",
+            "control_any_space": "propose",
             "daemon": "deny",
             "decide": "deny",
             "issue_open": "propose",
@@ -319,16 +319,16 @@
           "from": "mode",
           "value": "deny"
         },
-        "any_space": {
-          "from": "mode",
-          "value": "deny"
-        },
         "api_writes": {
           "from": "given",
           "value": "deny"
         },
         "ci_approve": {
           "from": "parent",
+          "value": "deny"
+        },
+        "control_any_space": {
+          "from": "mode",
           "value": "deny"
         },
         "daemon": {
@@ -2237,9 +2237,9 @@
         {
           "given": {
             "admin": "deny",
-            "any_space": "propose",
             "api_writes": "propose",
             "ci_approve": "direct",
+            "control_any_space": "propose",
             "daemon": "deny",
             "decide": "deny",
             "issue_open": "propose",
@@ -2289,16 +2289,16 @@
           "from": "mode",
           "value": "deny"
         },
-        "any_space": {
-          "from": "mode",
-          "value": "deny"
-        },
         "api_writes": {
           "from": "given",
           "value": "deny"
         },
         "ci_approve": {
           "from": "parent",
+          "value": "deny"
+        },
+        "control_any_space": {
+          "from": "mode",
           "value": "deny"
         },
         "daemon": {
@@ -3892,7 +3892,7 @@
             "ci_approve",
             "pr_review",
             "triggers",
-            "any_space"
+            "control_any_space"
           ]
         }
       },

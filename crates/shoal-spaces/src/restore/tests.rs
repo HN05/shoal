@@ -1294,7 +1294,7 @@ async fn a_chats_outside_place_and_worktree_are_refused_together() {
     .unwrap();
     remove(&manager, &chat.id).await;
     let given = crate::config::permissions::PermissionsConfig {
-        any_space: Some(crate::config::permissions::Acting::Propose),
+        control_any_space: Some(crate::config::permissions::Acting::Propose),
         ..Default::default()
     };
     let lead = Caller::of_space(manager.given_chat("lead", Some(&repo), given).await.id);

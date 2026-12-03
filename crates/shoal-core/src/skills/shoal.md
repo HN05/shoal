@@ -17,12 +17,12 @@ A space is a workspace or a chat. A workspace has its own worktree and branch;
 a chat has neither. Spaces form a tree, and each has at most one parent.
 
 An agent Shoal launches is scoped to its own space and the spaces below it.
-Its `any_space` [permission](#permitted-actions) lets it act on the other
-spaces too: `direct` at once, `propose` once an approval of the command lets
-it reach the space it names.
+Its `control_any_space` [permission](#permitted-actions) lets it act on the
+other spaces too: `direct` at once, `propose` once an approval of the command
+lets it reach the space it names.
 Only the user's own terminal is unscoped. A master session is a chat without a
 repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
-mode holds `any_space` at `direct`.
+mode holds `control_any_space` at `direct`.
 
 Inside a space, a command without a target acts on that space. In a child
 workspace's directory, it acts on the child. Outside any space, it opens a

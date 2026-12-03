@@ -219,7 +219,7 @@ permission_keys! {
     triggers: Triggers => "triggers", Acting;
     /// Acting on spaces outside the space's own subtree as on those below
     /// it.
-    any_space: AnySpace => "any_space", Acting;
+    control_any_space: ControlAnySpace => "control_any_space", Acting;
 }
 
 /// Refuse `value` of `key` where it is wider than `held`.
@@ -255,7 +255,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Propose),
         pr_review: Some(Acting::Propose),
         triggers: Some(Acting::Propose),
-        any_space: Some(Acting::Deny),
+        control_any_space: Some(Acting::Deny),
     };
 
     /// The defaults of a mode that coordinates rather than edits: it opens
@@ -278,7 +278,7 @@ impl PermissionsConfig {
         decide: Some(Allowed::Direct),
         ci_approve: Some(Acting::Direct),
         pr_review: Some(Acting::Direct),
-        any_space: Some(Acting::Direct),
+        control_any_space: Some(Acting::Direct),
         ..Self::COORDINATING
     };
 
@@ -300,7 +300,7 @@ impl PermissionsConfig {
         ci_approve: Some(Acting::Direct),
         pr_review: Some(Acting::Direct),
         triggers: Some(Acting::Direct),
-        any_space: Some(Acting::Direct),
+        control_any_space: Some(Acting::Direct),
     };
 
     /// The narrowing that `--permission KEY=VALUE` `assignments` give. A

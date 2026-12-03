@@ -92,7 +92,7 @@ pub async fn authorize(
 }
 
 /// Let this process's command `action` reach the spaces `spaces`, outside
-/// its subtree, as its `any_space` permission allows: at once, after
+/// its subtree, as its `control_any_space` permission allows: at once, after
 /// approval of each, or not at all. While an approval is pending, it fails
 /// with a request. The approvals return a scope token for the process's
 /// later requests, which reach those spaces.

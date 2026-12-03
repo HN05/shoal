@@ -26,9 +26,9 @@
       "mode": "chat",
       "narrowing": {
         "admin": "direct",
-        "any_space": "propose",
         "api_writes": "deny",
         "ci_approve": "direct",
+        "control_any_space": "propose",
         "daemon": "propose",
         "decide": "direct",
         "issue_open": "propose",

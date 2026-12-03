@@ -127,9 +127,9 @@
     "name": "laptop",
     "narrowing": {
       "admin": "deny",
-      "any_space": "propose",
       "api_writes": "propose",
       "ci_approve": "direct",
+      "control_any_space": "propose",
       "daemon": "propose",
       "decide": "deny",
       "issue_open": "propose",

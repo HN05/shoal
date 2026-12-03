@@ -2,7 +2,7 @@
 //! tables reference, with the migrations that bring an older database to
 //! this build's version. They live apart from the rest of the store so that
 //! two changes that each add a migration conflict here.
-use crate::schema::{FieldEdit, Floor, HandedOver, Migration, Schema, Step};
+use crate::schema::{EACH, FieldEdit, Floor, HandedOver, Migration, Schema, Step};
 
 mod agent_modes;
 mod alert_attachments;
@@ -56,7 +56,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 432;
+pub const SCHEMA_VERSION: i64 = 433;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -666,6 +666,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0432_move_operations.sql"),
         None,
     ),
+    (
+        433,
+        include_str!("migrations/0433_control_any_space.sql"),
+        Some(Step::Fields(CONTROL_ANY_SPACE_FIELDS)),
+    ),
 ];
 
 /// The fields of a demo's launch that core's record drops once
@@ -682,6 +687,53 @@ const DEMO_LAUNCH_FIELDS: &[FieldEdit] = &[
     FieldEdit::drop("demos", "record", &["owned"]),
     FieldEdit::drop("demos", "record", &["instance"]),
     FieldEdit::drop("demos", "record", &["nested"]),
+];
+
+/// The narrowings of core's records, whose `any_space` permission is
+/// `control_any_space`.
+const CONTROL_ANY_SPACE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::rename(
+        "executions",
+        "record",
+        &["narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["chat", "narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["agents", EACH, "record", "narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "removed_spaces",
+        "record",
+        &["last_sessions", EACH, "narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "space_operations",
+        "record",
+        &["carrying", "taking", "narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "space_operations",
+        "record",
+        &["chat", "narrowing", "any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
+        "space_operations",
+        "record",
+        &["taking", "narrowing", "any_space"],
+        "control_any_space",
+    ),
 ];
 
 /// The migrations that rebuild a table others reference.

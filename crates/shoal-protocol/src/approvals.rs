@@ -291,8 +291,8 @@ pub struct ActionSpecification {
     /// space without a repository resolves the permissions of its decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryId>,
-    /// The space outside the requester's subtree the action reaches, by
-    /// ID, which an `any_space` approval binds: a number may name another
+    /// The space outside the requester's subtree the action reaches, by ID,
+    /// which a `control_any_space` approval binds: a number may name another
     /// space later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<SpaceId>,
@@ -305,17 +305,18 @@ pub struct Grant {
     /// The permission whose actions it takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<PermissionKey>,
-    /// The spaces outside the requester's subtree it reaches, with the
-    /// spaces below each, as an `any_space` approval bound to each lets it.
+    /// The spaces outside the requester's subtree it reaches, with the spaces
+    /// below each, as a `control_any_space` approval bound to each lets it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reach: Vec<SpaceId>,
 }
 
 impl Grant {
     /// Whether it takes the actions `key` governs. A grant reaches a space
-    /// outside the subtree only by its ID in `reach`, never by `any_space`.
+    /// outside the subtree only by its ID in `reach`, never by
+    /// `control_any_space`.
     pub fn takes(&self, key: PermissionKey) -> bool {
-        key != PermissionKey::AnySpace && self.key == Some(key)
+        key != PermissionKey::ControlAnySpace && self.key == Some(key)
     }
 }
 
@@ -871,9 +872,9 @@ impl fmt::Display for Undecided {
 
 impl std::error::Error for Undecided {}
 
-/// The refusal of the spaces outside the caller's subtree that a request
-/// names, which its `any_space` permission of `propose` lets its command
-/// ask to reach.
+/// The refusal of the spaces outside the caller's subtree that a request names,
+/// which its `control_any_space` permission of `propose` lets its command ask
+/// to reach.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OutsideReach {
     /// The spaces, by ID, each of which an approval binds.

@@ -172,9 +172,9 @@
     "name": "fix-login",
     "narrowing": {
       "admin": "deny",
-      "any_space": "propose",
       "api_writes": "propose",
       "ci_approve": "direct",
+      "control_any_space": "propose",
       "daemon": "deny",
       "decide": "deny",
       "issue_open": "propose",
@@ -588,9 +588,9 @@
     "name": "fix-login",
     "narrowing": {
       "admin": "deny",
-      "any_space": "propose",
       "api_writes": "propose",
       "ci_approve": "direct",
+      "control_any_space": "propose",
       "daemon": "deny",
       "decide": "deny",
       "issue_open": "propose",
@@ -1024,7 +1024,7 @@
           "ci_approve",
           "pr_review",
           "triggers",
-          "any_space"
+          "control_any_space"
         ]
       }
     },

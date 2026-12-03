@@ -2,14 +2,14 @@
 //! daemon use, with the migrations that bring an older database to this
 //! build's version. They live apart from the rest of the subsystem so that
 //! two changes that each add a migration conflict here.
-use shoal_store::schema::{Floor, Migration, Schema};
+use shoal_store::schema::{FieldEdit, Floor, Migration, Schema, Step};
 
 /// The runner's schema, whose version 1 holds what core's migrations made
 /// of its tables.
 pub static SCHEMA: Schema = Schema {
     name: "runner",
     package: "crates/shoal-runner",
-    version: 4,
+    version: 5,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -27,6 +27,16 @@ const MIGRATIONS: &[Migration] = &[
     (2, include_str!("migrations/0002_job_records.sql"), None),
     (3, include_str!("migrations/0003_trigger_records.sql"), None),
     (4, include_str!("migrations/0004_ci_job_claims.sql"), None),
+    (
+        5,
+        include_str!("migrations/0005_control_any_space.sql"),
+        Some(Step::Fields(&[FieldEdit::rename(
+            "trigger_runs",
+            "launch",
+            &["launch", "permissions", "any_space"],
+            "control_any_space",
+        )])),
+    ),
 ];
 
 #[cfg(test)]

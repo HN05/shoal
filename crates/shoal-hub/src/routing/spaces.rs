@@ -305,7 +305,7 @@ fn forwardable(
 /// `directory` lists it in `listed`. The scope of the space's process that
 /// `caller` vouches for must reach it, as the owning machine would check,
 /// which refuses it as one the command may ask to reach where its
-/// `any_space` permission is `propose`.
+/// `control_any_space` permission is `propose`.
 fn reported(
     directory: &Directory,
     listed: &Listed,
@@ -320,10 +320,12 @@ fn reported(
             .any(|granted| reaches_in(directory, granted, &listed.space.id))
     {
         let message = format!("space {space} is outside this space's scope");
-        if vouched.permissions.acting(PermissionKey::AnySpace) == Acting::Propose {
+        if vouched.permissions.acting(PermissionKey::ControlAnySpace) == Acting::Propose {
             return Ok(Body::OutsideReach(OutsideReach {
                 spaces: vec![listed.space.id.clone()],
-                message: format!("{message}; its any_space permission asks approval to reach it"),
+                message: format!(
+                    "{message}; its control_any_space permission asks approval to reach it"
+                ),
             }));
         }
         return Err(Refusal::new(Reason::NotFound, message).into());

@@ -1738,7 +1738,7 @@ fn a_scoped_start_runs_a_chat_here_as_its_own() {
 }
 
 #[test]
-fn any_space_opens_any_kind_of_child() {
+fn control_any_space_opens_any_kind_of_child() {
     let fixture = Fixture::with_config(Some(
         "[agents.claude]\ncommand = ['sh', './chat-agent.sh']\n",
     ));

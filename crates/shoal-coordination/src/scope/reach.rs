@@ -11,7 +11,7 @@ use shoal_protocol::approvals::OutsideReach;
 
 impl Coordination {
     /// The space whose subtree `caller`'s scope reaches; none when it
-    /// reaches every space, as space 0's does, one whose `any_space`
+    /// reaches every space, as space 0's does, one whose `control_any_space`
     /// permission is `direct`, and one whose command an approval let reach
     /// space 0, whose subtree is every space.
     pub async fn reach_root(
@@ -24,12 +24,12 @@ impl Coordination {
         }
         let everywhere = caller.reaches_every_space()
             || caller.granted_reach().contains(&SpaceId::root())
-            || self.any_space(daemon, caller).await? == Acting::Direct;
+            || self.control_any_space(daemon, caller).await? == Acting::Direct;
         Ok((!everywhere).then(|| caller.space_id.clone()))
     }
 
-    /// `caller` without the spaces an approval let its command reach once
-    /// its `any_space` permission no longer proposes, as a config change
+    /// `caller` without the spaces an approval let its command reach once its
+    /// `control_any_space` permission no longer proposes, as a config change
     /// may revoke an approval's actions while its command runs.
     pub(super) async fn honoring_reach(
         &self,
@@ -37,7 +37,7 @@ impl Coordination {
         mut caller: Caller,
     ) -> Result<Caller> {
         if caller.granted_reach().is_empty()
-            || self.any_space(daemon, &caller).await? == Acting::Propose
+            || self.control_any_space(daemon, &caller).await? == Acting::Propose
         {
             return Ok(caller);
         }
@@ -47,17 +47,17 @@ impl Coordination {
         Ok(caller)
     }
 
-    /// The value of `caller`'s `any_space` permission, which its mode
+    /// The value of `caller`'s `control_any_space` permission, which its mode
     /// resolves in the global config for a chat without a repository.
-    pub async fn any_space(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Acting> {
+    pub async fn control_any_space(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Acting> {
         let permissions = self.caller_permissions(daemon, caller, None).await?;
-        Ok(permissions.acting(PermissionKey::AnySpace))
+        Ok(permissions.acting(PermissionKey::ControlAnySpace))
     }
 
     /// Whether `caller`'s scope reaches the space `id`, through the spaces
     /// above it on other machines too: below its own space, below a space
     /// an approval of its command let it reach, or anywhere as its
-    /// `any_space` permission allows.
+    /// `control_any_space` permission allows.
     pub async fn reaches(
         &self,
         daemon: &dyn Daemon,
@@ -112,7 +112,7 @@ impl Coordination {
 
     /// Refuse `caller` what needs the space `id`, saying `message`, unless
     /// its scope reaches it: as one its command may ask to reach where its
-    /// `any_space` permission proposes.
+    /// `control_any_space` permission proposes.
     pub async fn ensure_reaches_named(
         &self,
         daemon: &dyn Daemon,
@@ -128,7 +128,7 @@ impl Coordination {
 
     /// The refusal, saying `message`, of what needs the space `id`, which
     /// `caller`'s scope does not reach: one its command may ask to reach,
-    /// naming the space by ID, where its `any_space` permission is
+    /// naming the space by ID, where its `control_any_space` permission is
     /// `propose`.
     pub async fn outside_scope(
         &self,
@@ -137,10 +137,12 @@ impl Coordination {
         id: &SpaceId,
         message: String,
     ) -> Result<anyhow::Error> {
-        Ok(match self.any_space(daemon, caller).await? {
+        Ok(match self.control_any_space(daemon, caller).await? {
             Acting::Propose => OutsideReach {
                 spaces: vec![id.clone()],
-                message: format!("{message}; its any_space permission asks approval to reach it"),
+                message: format!(
+                    "{message}; its control_any_space permission asks approval to reach it"
+                ),
             }
             .into(),
             Acting::Deny | Acting::Direct => anyhow::Error::msg(message),
