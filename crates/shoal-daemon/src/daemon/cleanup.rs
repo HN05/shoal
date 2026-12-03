@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
 use tokio::time::sleep;
 
 pub use shoal_spaces::cleanup::*;
@@ -107,7 +106,7 @@ pub async fn run(manager: Arc<Manager>) {
         {
             let _operation = manager.gates.background_pass().await;
             let swept = sweep_and_record(&manager, &mut timers, &mut logged);
-            slow_record::pass("cleanup", swept).await;
+            manager.slow_record.pass("cleanup", swept).await;
         }
         tokio::select! {
             _ = sleep(SWEEP_INTERVAL) => {},

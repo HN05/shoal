@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use shoal_daemon_base::slow_record::{self, Counted};
+use shoal_daemon_base::slow_record::Counted;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::permissions::{Permissions, PermissionsConfig};
 use shoal_protocol::hub::routing::{Vouched, VouchedSpace};
@@ -83,8 +83,8 @@ async fn kept_from(
             Source::Named("read")
         });
     };
-    slow_record::timed(unit, &None, slow).await;
-    let kept = (slow_record::record().newest_first().into_iter())
+    manager.slow_record.timed(unit, &None, slow).await;
+    let kept = (manager.slow_record.newest_first().into_iter())
         .find(|unit| unit.subject == subject)
         .expect("the request is kept");
     kept.space

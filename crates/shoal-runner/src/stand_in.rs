@@ -219,6 +219,7 @@ async fn runner(root: &tempfile::TempDir, recorded: &Recorded) -> Arc<Runner> {
     Arc::new(Runner::new(
         store.clone(),
         gates,
+        Default::default(),
         Arc::new(claims),
         recorded.config.clone(),
         Arc::new(Notifications::new(store)),

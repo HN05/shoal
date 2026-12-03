@@ -20,7 +20,7 @@ use super::{
 };
 use crate::protocol::{Body, ErrorCode, Response};
 use open_items::OpenItemFollows;
-use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{log::LogTopic, slow_units::UnitKind, subscriptions::records::Topic};
 use snapshot::{Records, Topics};
@@ -104,7 +104,11 @@ impl Subscriber {
                 return self.refuse(&mut writer, id, body).await;
             }
             let taken = snapshot::take(manager, &self.caller, &topics, &follows);
-            let current = match slow_record::timed(self.refresh_unit(), &None, taken).await {
+            let current = match manager
+                .slow_record
+                .timed(self.refresh_unit(), &None, taken)
+                .await
+            {
                 Ok(records) => records,
                 // The next change compares again.
                 Err(error) => {

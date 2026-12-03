@@ -2,6 +2,7 @@
 //! `docs/design/runner.md`.
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_daemon_base::slow_record::SlowRecord;
 use std::sync::Arc;
 
 use shoal_core::config;
@@ -26,6 +27,9 @@ pub mod test_support;
 pub struct Runner {
     store: Store,
     gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
@@ -44,6 +48,7 @@ impl Runner {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
@@ -54,6 +59,7 @@ impl Runner {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             config,
             notifications,

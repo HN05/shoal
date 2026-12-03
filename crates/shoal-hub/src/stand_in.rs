@@ -60,6 +60,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     Arc::new(Hub::new(
         store.clone(),
         Arc::new(Gates::default()),
+        Default::default(),
         Arc::new(Claims::new(store.clone(), signals)),
         Arc::new(ConfigState::new(config, Default::default())),
         Arc::new(Notifications::new(store)),

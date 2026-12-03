@@ -1,5 +1,4 @@
 //! A machine's reports of its alerts to the hub.
-use shoal_daemon_base::slow_record;
 use std::collections::BTreeMap;
 
 use anyhow::{Result, anyhow};
@@ -40,7 +39,7 @@ impl Hub {
             let users = UsersAlerts::Whole(current.users.values().cloned().collect());
             self.report_alerts_once(daemon, sink, current, users).await
         };
-        let mut sent = slow_record::pass("hub alert report", first).await?;
+        let mut sent = self.slow_record.pass("hub alert report", first).await?;
         let mut reported = Instant::now();
         loop {
             tokio::select! {
@@ -58,7 +57,7 @@ impl Hub {
                 }
                 anyhow::Ok(())
             };
-            slow_record::pass("hub alert report", reporting).await?;
+            self.slow_record.pass("hub alert report", reporting).await?;
         }
     }
 

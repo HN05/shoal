@@ -124,6 +124,7 @@ fn failing_link() -> (Arc<crate::session::Calls>, tokio::task::JoinHandle<()>) {
         serve(
             ours,
             &served,
+            &Default::default(),
             |_| async { (Reply::Left, ()) },
             std::future::pending(),
         )
@@ -135,7 +136,14 @@ fn failing_link() -> (Arc<crate::session::Calls>, tokio::task::JoinHandle<()>) {
             let message = "security exited with 44".to_owned();
             (Reply::Failed { message }, ())
         };
-        serve(theirs, &answering, failed, std::future::pending()).await;
+        serve(
+            theirs,
+            &answering,
+            &Default::default(),
+            failed,
+            std::future::pending(),
+        )
+        .await;
     });
     (calls, task)
 }

@@ -2,6 +2,7 @@
 //! describes them.
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_daemon_base::slow_record::SlowRecord;
 use std::sync::Arc;
 
 use shoal_core::{config, paths::Paths, process};
@@ -35,6 +36,9 @@ mod uses;
 pub struct Repositories {
     store: Store,
     gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
@@ -61,6 +65,7 @@ impl Repositories {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
@@ -73,6 +78,7 @@ impl Repositories {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             config,
             notifications,

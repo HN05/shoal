@@ -377,7 +377,7 @@ impl Hub {
             self.clone()
                 .answer_from_hub(daemon.clone(), call, calls.clone())
         };
-        let serving = session::serve(channel, &calls, answer, stop);
+        let serving = session::serve(channel, &calls, &self.slow_record, answer, stop);
         let reporting = async {
             // Kept for removals to go by while the link is down.
             if let Err(error) = self.hub_directory(&**daemon).await {

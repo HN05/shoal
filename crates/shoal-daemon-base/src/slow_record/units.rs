@@ -1,5 +1,5 @@
 //! Units of work: timing each, with the space it acts for, and keeping
-//! the slow ones in the daemon's record.
+//! the slow ones in the record.
 use std::sync::{Arc, OnceLock};
 
 use futures_util::future::BoxFuture;
@@ -10,7 +10,7 @@ use shoal_protocol::{
 };
 use tokio::time::Instant;
 
-use super::RECORD;
+use super::SlowRecord;
 
 /// A unit of work about to run.
 pub struct Unit {
@@ -89,29 +89,35 @@ impl Unit {
     }
 }
 
-/// Do `work` as `unit`, the work of `span`, and keep it in the daemon's
-/// record when it is slow.
-pub async fn timed<F: Future>(mut unit: Unit, span: &Option<Span>, work: F) -> F::Output {
-    let started = Instant::now();
-    // Boxed, so a unit holds a pointer instead of its work's state: units
-    // nest inside loops and connections whose futures would otherwise
-    // overflow a debug build's worker stack.
-    let work = Box::pin(work);
-    let (output, tally) = profile::within(span, work).await;
-    let space = unit.learned.get().or(unit.space.take());
-    let total = match unit.counted {
-        Counted::Elapsed => started.elapsed(),
-        Counted::OwnSteps => tally.own_work(),
-    };
-    let space = match (space, unit.owner.take()) {
-        (None, Some(owner)) if total > THRESHOLD => owner.await,
-        (space, _) => space,
-    };
-    RECORD.finish(unit, space, total, &tally);
-    output
-}
+impl SlowRecord {
+    /// Do `work` as `unit`, the work of `span`, and keep it when it is slow.
+    pub async fn timed<F: Future>(
+        &self,
+        mut unit: Unit,
+        span: &Option<Span>,
+        work: F,
+    ) -> F::Output {
+        let started = Instant::now();
+        // Boxed, so a unit holds a pointer instead of its work's state: units
+        // nest inside loops and connections whose futures would otherwise
+        // overflow a debug build's worker stack.
+        let work = Box::pin(work);
+        let (output, tally) = profile::within(span, work).await;
+        let space = unit.learned.get().or(unit.space.take());
+        let total = match unit.counted {
+            Counted::Elapsed => started.elapsed(),
+            Counted::OwnSteps => tally.own_work(),
+        };
+        let space = match (space, unit.owner.take()) {
+            (None, Some(owner)) if total > THRESHOLD => owner.await,
+            (space, _) => space,
+        };
+        self.finish(unit, space, total, &tally);
+        output
+    }
 
-/// [`timed`] for a pass of the background loop `name`, without a span.
-pub async fn pass<F: Future>(name: &str, work: F) -> F::Output {
-    timed(Unit::pass(name), &None, work).await
+    /// [`Self::timed`] for a pass of the background loop `name`, without a span.
+    pub async fn pass<F: Future>(&self, name: &str, work: F) -> F::Output {
+        self.timed(Unit::pass(name), &None, work).await
+    }
 }

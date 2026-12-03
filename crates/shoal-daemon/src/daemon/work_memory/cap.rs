@@ -2,7 +2,6 @@
 //! correcting a cap that differs from it.
 use super::{Manager, limit, log};
 use crate::service::work::memory::{self, Cap};
-use shoal_daemon_base::slow_record;
 
 /// How often the daemon checks the work slice's cap besides each reload, so
 /// it corrects a cap something else changed, such as another Shoal before
@@ -23,7 +22,10 @@ pub(in crate::daemon) async fn run(manager: std::sync::Arc<Manager>) {
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         let cap = limit(&config.borrow_and_update()).map(Cap::of);
-        let capped = slow_record::pass("work memory", memory::cap_memory(cap)).await;
+        let capped = manager
+            .slow_record
+            .pass("work memory", memory::cap_memory(cap))
+            .await;
         if let Some(line) = capping.observe(cap, capped) {
             log!("{line}");
         }

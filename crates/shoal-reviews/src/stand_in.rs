@@ -131,6 +131,7 @@ impl Fixture {
         let reviews = Reviews::new(
             store,
             gates,
+            Default::default(),
             Arc::new(claims),
             forges,
             operations,

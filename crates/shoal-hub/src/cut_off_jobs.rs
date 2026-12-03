@@ -1,6 +1,5 @@
 //! The CI jobs a machine's sleep or shutdown cut off, which the hub keeps
 //! and reruns in its place.
-use shoal_daemon_base::slow_record;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -89,7 +88,7 @@ impl Hub {
                 continue;
             }
             let rerun = self.rerun_cut_off_jobs(daemon, UnixTime::now());
-            if let Err(error) = slow_record::pass("hub job reruns", rerun).await {
+            if let Err(error) = self.slow_record.pass("hub job reruns", rerun).await {
                 log!("hub: could not rerun the CI jobs machines cut off: {error:#}");
             }
         }

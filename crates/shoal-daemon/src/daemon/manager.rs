@@ -48,6 +48,7 @@ impl Manager {
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
         let gates = Arc::new(super::gates::Gates::default());
         let inventories = crate::process::identity::Inventories::default();
+        let slow_record = Arc::new(shoal_daemon_base::slow_record::SlowRecord::default());
         let signals = Arc::new(super::signals::Signals::default());
         let claims = Arc::new(super::claims::Claims::new(store.clone(), signals.clone()));
         let forges = Arc::new(ForgeAccess::new(
@@ -73,6 +74,7 @@ impl Manager {
         let hub = Arc::new(shoal_hub::Hub::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             config_state.clone(),
             notifications.clone(),
@@ -82,6 +84,7 @@ impl Manager {
         let runner = Arc::new(shoal_runner::Runner::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             config_state.clone(),
             notifications.clone(),
@@ -101,6 +104,7 @@ impl Manager {
         let links = Arc::new(shoal_links::Links::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             config_state.clone(),
             notifications.clone(),
@@ -113,6 +117,7 @@ impl Manager {
         let repositories = Arc::new(shoal_repositories::Repositories::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             config_state.clone(),
             notifications.clone(),
@@ -127,6 +132,7 @@ impl Manager {
         let agents = Arc::new(shoal_agents::Agents::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             config_state.clone(),
             signals.clone(),
@@ -148,6 +154,7 @@ impl Manager {
         let reviews = Arc::new(shoal_reviews::Reviews::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             forges.clone(),
             operations.clone(),
@@ -185,6 +192,7 @@ impl Manager {
         let spaces = shoal_spaces::Spaces::new(
             store.clone(),
             gates.clone(),
+            slow_record.clone(),
             claims.clone(),
             config_state.clone(),
             notifications.clone(),
@@ -222,6 +230,7 @@ impl Manager {
             forges,
             open_items: Default::default(),
             inventories,
+            slow_record,
         }))
     }
 

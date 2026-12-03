@@ -1,6 +1,5 @@
 use std::{sync::Arc, time::Duration};
 
-use shoal_daemon_base::slow_record;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::routing::VouchedSpace,
@@ -10,8 +9,8 @@ use shoal_protocol::{
 
 use crate::daemon::{Manager, scope::Caller, test_daemon::TestDaemon, workspace::NewWorkspace};
 
-/// Keep a slow unit `subject` acting for `space` in the daemon's record.
-fn keep(subject: &str, space: Option<&SpaceId>) {
+/// Keep a slow unit `subject` acting for `space` in `manager`'s record.
+fn keep(manager: &Manager, subject: &str, space: Option<&SpaceId>) {
     let total = Duration::from_millis(500);
     let space = space.cloned();
     let unit = SlowUnit::new(
@@ -21,7 +20,7 @@ fn keep(subject: &str, space: Option<&SpaceId>) {
         total,
         &Tally::default(),
     );
-    slow_record::keep(unit);
+    manager.slow_record.keep(unit);
 }
 
 /// The subjects of `units` this test kept, newest first.
@@ -46,10 +45,10 @@ async fn two_workspaces_with_slow_units(daemon: &TestDaemon) -> [SpaceId; 2] {
             NewWorkspace::default(),
         );
         let id = created.await.unwrap().id;
-        keep(&format!("kept {name}"), Some(&id));
+        keep(manager, &format!("kept {name}"), Some(&id));
         ids.push(id);
     }
-    keep("kept daemon", None);
+    keep(manager, "kept daemon", None);
     ids.try_into().unwrap()
 }
 

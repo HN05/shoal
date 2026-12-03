@@ -10,7 +10,6 @@ use std::{
 };
 
 use anyhow::{Error, Result};
-use shoal_daemon_base::slow_record;
 use tokio::{
     sync::Notify,
     task::{self, JoinError, JoinSet},
@@ -284,7 +283,7 @@ impl Repositories {
             }
             self.notify_failing_syncs(daemon).await;
         };
-        slow_record::pass("checkout sync", synced).await;
+        self.slow_record.pass("checkout sync", synced).await;
     }
 
     /// Tell the user about each sync that has failed long enough, once.

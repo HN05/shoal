@@ -1,6 +1,5 @@
 //! The loop that fires timer triggers and launches the queued runs whose
 //! wait ended.
-use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -17,7 +16,7 @@ const MAX_SLEEP: Duration = Duration::from_secs(30);
 pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
     loop {
         let passed = runner.trigger_pass(&daemon, UnixTime::now());
-        let next = slow_record::pass("triggers", passed).await;
+        let next = runner.slow_record.pass("triggers", passed).await;
         let sleep = next.map_or(MAX_SLEEP, |next| next.duration_since(UnixTime::now()));
         tokio::select! {
             _ = tokio::time::sleep(sleep.clamp(Duration::from_secs(1), MAX_SLEEP)) => {}

@@ -1,7 +1,6 @@
 //! Passing a thread or approval request past a coordinator on a machine
 //! that is offline or lost its agent.
 use rusqlite::Connection;
-use shoal_daemon_base::slow_record;
 use shoal_store::Write;
 use std::{
     collections::{HashMap, HashSet},
@@ -48,8 +47,10 @@ impl Hub {
                     stored.borrow_and_update();
                 }
             }
-            if let Err(error) =
-                slow_record::pass("hub escalation", self.escalate_once(daemon)).await
+            if let Err(error) = self
+                .slow_record
+                .pass("hub escalation", self.escalate_once(daemon))
+                .await
             {
                 log!("hub: could not pass on what waits for an offline coordinator: {error:#}");
             }

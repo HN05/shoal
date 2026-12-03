@@ -8,7 +8,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_daemon_base::{signals::Wake, slow_record};
+use shoal_daemon_base::signals::Wake;
 use shoal_store::records::Json;
 
 use crate::time::UnixTime;
@@ -191,7 +191,10 @@ pub async fn run(agents: Arc<Agents>) {
     loop {
         let next = {
             let _operation = agents.gates.operation().await;
-            slow_record::pass("wake timers", agents.fire_wake_timers(UnixTime::now())).await
+            agents
+                .slow_record
+                .pass("wake timers", agents.fire_wake_timers(UnixTime::now()))
+                .await
         };
         let wait = match next {
             Ok(Some(due)) => due

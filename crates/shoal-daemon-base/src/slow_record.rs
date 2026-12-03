@@ -1,11 +1,7 @@
 //! The slow record: the daemon's last slow units of work, kept in memory,
 //! each also written to the log. `docs/design/daemon.md` says what it
 //! keeps and why.
-use std::{
-    collections::VecDeque,
-    sync::{LazyLock, Mutex},
-    time::Duration,
-};
+use std::{collections::VecDeque, sync::Mutex, time::Duration};
 
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -18,7 +14,7 @@ use tokio::time::Instant;
 use crate::log;
 use log_lines::LogLimit;
 
-pub use units::{ActsFor, Counted, Owner, Unit, pass, timed};
+pub use units::{ActsFor, Counted, Owner, Unit};
 
 mod log_lines;
 mod units;
@@ -26,21 +22,8 @@ mod units;
 /// How many slow units the record keeps, dropping the oldest.
 const KEPT: usize = 1000;
 
-/// The record of a daemon process, which runs one daemon.
-static RECORD: LazyLock<SlowRecord> = LazyLock::new(SlowRecord::default);
-
-/// The daemon's record.
-pub fn record() -> &'static SlowRecord {
-    &RECORD
-}
-
-/// Keep `unit` in the daemon's record, as a slow unit of work is kept.
-#[cfg(any(test, feature = "test-support"))]
-pub fn keep(unit: SlowUnit) {
-    RECORD.keep(unit);
-}
-
 /// The last slow units, oldest first, and how their log lines are limited.
+/// The daemon keeps one, which every service that times its work shares.
 #[derive(Default)]
 pub struct SlowRecord {
     units: Mutex<VecDeque<SlowUnit>>,
@@ -57,10 +40,16 @@ impl SlowRecord {
         if let Some(dropped) = self.lines.lock().unwrap().admit(Instant::now()) {
             log!("{}", log_lines::line(&slow, dropped));
         }
-        self.keep(slow);
+        self.push(slow);
     }
 
-    fn keep(&self, slow: SlowUnit) {
+    /// Keep `slow`, as a slow unit of work is kept.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn keep(&self, slow: SlowUnit) {
+        self.push(slow);
+    }
+
+    fn push(&self, slow: SlowUnit) {
         let mut units = self.units.lock().unwrap();
         if units.len() == KEPT {
             units.pop_front();

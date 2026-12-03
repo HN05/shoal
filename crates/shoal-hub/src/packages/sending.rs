@@ -2,10 +2,7 @@
 //! space that changed while the machine is intermittent, at once while it
 //! is at risk.
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::{
-    claims::{Claim, ClaimKind},
-    slow_record,
-};
+use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_store::Write;
 use std::{collections::HashMap, convert::Infallible, time::Duration};
 
@@ -70,11 +67,13 @@ impl Hub {
                 continue;
             }
             let resynced = synced != Some(changes)
-                && slow_record::pass(
-                    "hub package resync",
-                    self.forget_packages_the_hub_lacks(calls),
-                )
-                .await;
+                && self
+                    .slow_record
+                    .pass(
+                        "hub package resync",
+                        self.forget_packages_the_hub_lacks(calls),
+                    )
+                    .await;
             if resynced {
                 synced = Some(changes);
             }
@@ -82,7 +81,7 @@ impl Hub {
             let every_space = wakes.every_space(woke, at_risk, Instant::now()) || resynced;
             let looked = (every_space, !at_risk);
             let changed = self.package_changed(daemon, calls, looked, &mut turns);
-            let found = slow_record::pass("hub packages", changed).await;
+            let found = self.slow_record.pass("hub packages", changed).await;
             wakes.held_back(found.map(|wait| Instant::now() + wait), every_space);
         }
     }

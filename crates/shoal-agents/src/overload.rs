@@ -5,7 +5,6 @@ mod pressure_log;
 mod sampler;
 pub mod stops;
 
-use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -241,7 +240,7 @@ async fn stop_work(
                     if !protection_changed(&pressing.config, &agents.config.current()) =>
                 {
                     let stopping = agents.stop_for_overload(daemon, pressing.pressure);
-                    slow_record::pass("overload stop", stopping).await
+                    agents.slow_record.pass("overload stop", stopping).await
                 }
                 _ => false,
             }
@@ -263,7 +262,7 @@ async fn warn_agents(agents: &Agents, mut warnings: mpsc::Receiver<sampler::Warn
                 warned.warn(agents, now, signal, &warning).await;
             }
         };
-        slow_record::pass("overload warnings", warning).await;
+        agents.slow_record.pass("overload warnings", warning).await;
     }
 }
 

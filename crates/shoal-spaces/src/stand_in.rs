@@ -253,6 +253,7 @@ impl StandIn {
         let spaces = Arc::new(Spaces::new(
             store.clone(),
             gates.clone(),
+            Default::default(),
             claims,
             config.clone(),
             notifications,

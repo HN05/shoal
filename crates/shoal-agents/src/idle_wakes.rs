@@ -3,7 +3,6 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
 use shoal_store::{
     Write,
     spaces::{self, Work},
@@ -26,7 +25,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         tokio::time::sleep(SWEEP_INTERVAL).await;
         let _operation = agents.gates.operation().await;
         let woke = agents.wake_idle_agents(&*daemon, &mut woken, UnixTime::now());
-        if let Err(error) = slow_record::pass("idle wakes", woke).await {
+        if let Err(error) = agents.slow_record.pass("idle wakes", woke).await {
             log!("idle wakes: {error:#}");
         }
     }

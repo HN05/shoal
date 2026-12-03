@@ -1,6 +1,5 @@
 //! Acting on spaces once their agents' turns end: one loop carries out
 //! what Shoal recorded to happen only between turns.
-use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use crate::daemon::{Manager, log};
@@ -14,7 +13,10 @@ const RECHECK: Duration = Duration::from_secs(5);
 pub(crate) async fn run(manager: Arc<Manager>) {
     let mut agents = manager.signals.watch_agents();
     loop {
-        slow_record::pass("turn ends", manager.act_on_turn_ends()).await;
+        manager
+            .slow_record
+            .pass("turn ends", manager.act_on_turn_ends())
+            .await;
         tokio::select! {
             _ = agents.changed() => {}
             () = tokio::time::sleep(RECHECK) => {}

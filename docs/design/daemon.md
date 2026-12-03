@@ -106,7 +106,7 @@ says how many were left out. `shoal daemon slow` reads the record. The user
 reads every unit. A space's process reads the units for the spaces it sees and
 those for no space.
 
-A daemon process runs one daemon, so the record belongs to the process.
+The daemon owns the record, and every service that times its work shares it.
 
 `SHOAL_PROFILE=1` adds timing lines to stderr, which
 [profiling](../profiling.md) describes. It changes nothing the record keeps.

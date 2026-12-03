@@ -1,7 +1,6 @@
 //! The line sequential restarts take on this machine: one at a time, each
 //! at least the admission stagger after the previous start, in the order
 //! they joined it.
-use shoal_daemon_base::slow_record;
 use std::{collections::VecDeque, sync::Arc};
 
 use shoal_ids::space_ids::SpaceId;
@@ -49,7 +48,11 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         if let Some(previous) = previous {
             tokio::time::sleep_until(previous + STAGGER).await;
         }
-        if slow_record::pass("sequential restart", agents.act_on_restart(&*daemon, &id)).await {
+        if agents
+            .slow_record
+            .pass("sequential restart", agents.act_on_restart(&*daemon, &id))
+            .await
+        {
             previous = Some(Instant::now());
         }
     }

@@ -3,7 +3,7 @@
 //! child and completion; the daemon relays stop and recovery controls and
 //! records the outcome.
 use crate::control::ProtectionExt;
-use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::{SessionEnd, StopCause};
@@ -184,7 +184,7 @@ pub async fn execute(
         request_id,
     };
     let registering = keeping_alive(registration, replying);
-    let (registered, listening) = slow_record::timed(unit, &None, registering).await;
+    let (registered, listening) = agents.slow_record.timed(unit, &None, registering).await;
     let Registered {
         execution,
         plan,

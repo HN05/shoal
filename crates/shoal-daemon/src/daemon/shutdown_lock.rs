@@ -1,6 +1,5 @@
 //! Hold off a system shutdown with the login manager's delay lock until
 //! tracked work is saved and stopped, as `docs/design/power.md` describes.
-use shoal_daemon_base::slow_record;
 use std::sync::Arc;
 
 use shoal_power::shutdown::{LoginManager, connect};
@@ -24,7 +23,7 @@ async fn hold(manager: &Manager, mut login: impl LoginManager) {
         }
         let window = login.delay_limit().await;
         let stopping = (manager.agents).stop_for_system_shutdown(manager, window);
-        slow_record::pass("system shutdown", stopping).await;
+        manager.slow_record.pass("system shutdown", stopping).await;
         drop(lock);
         if !announced(&mut login, false).await {
             return;

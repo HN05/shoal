@@ -3,6 +3,7 @@
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
+use shoal_daemon_base::slow_record::SlowRecord;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -55,6 +56,9 @@ pub use run::run;
 pub struct Reviews {
     store: Store,
     gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
@@ -95,6 +99,7 @@ impl Reviews {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         forges: Arc<ForgeAccess>,
         operations: Arc<Operations>,
@@ -107,6 +112,7 @@ impl Reviews {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             forges,
             operations,

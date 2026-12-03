@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use shoal_core::{agents, config, process, refusal, repository};
 use shoal_daemon_base::alerts::NewAlert;
+use shoal_daemon_base::slow_record::SlowRecord;
 use shoal_daemon_base::{
     claims::{Claim, ClaimKind, Claims, Wanted},
     config_state::ConfigState,
@@ -95,6 +96,9 @@ pub use removal::BelowElsewhere;
 pub struct Hub {
     store: Store,
     gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
@@ -169,9 +173,14 @@ pub struct Hub {
 }
 
 impl Hub {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what the hub shares with the daemon's other subsystems"
+    )]
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
@@ -181,6 +190,7 @@ impl Hub {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             config,
             notifications,

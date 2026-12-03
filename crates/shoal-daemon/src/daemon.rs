@@ -159,6 +159,9 @@ pub struct Manager {
     /// What the inventories of this user's processes remember, which every
     /// subsystem's inventories share.
     pub inventories: crate::process::identity::Inventories,
+    /// The slow units of work the daemon keeps, which every service's
+    /// units join.
+    pub slow_record: Arc<slow_record::SlowRecord>,
 }
 
 const SIMULATOR_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
@@ -607,7 +610,7 @@ async fn expire_simulators(manager: Arc<Manager>) {
         }
         let _operation = manager.gates.background_pass().await;
         let expired = manager.leases.expire_simulators();
-        if let Err(error) = slow_record::pass("simulator expiry", expired).await {
+        if let Err(error) = manager.slow_record.pass("simulator expiry", expired).await {
             log!("simulator cleanup: {error:#}");
         }
     }
@@ -618,7 +621,10 @@ async fn poll_item_activity(manager: Arc<Manager>) {
     loop {
         interval.tick().await;
         let _operation = manager.gates.operation().await;
-        slow_record::pass("item activity", poll_items_once(&manager)).await;
+        manager
+            .slow_record
+            .pass("item activity", poll_items_once(&manager))
+            .await;
     }
 }
 
@@ -694,9 +700,10 @@ async fn serve_request(
     let unit = (request_units::of(&request, &name))
         .map(|unit| request_units::owned(unit, request.scope.as_ref(), &server.manager));
     let learned = unit.as_ref().map(|unit| unit.learned.clone());
+    let record = server.manager.slow_record.clone();
     let answered = answer_request(stream, server, request, &name, operation_guard, learned);
     match unit {
-        Some(unit) => slow_record::timed(unit, &span, answered).await,
+        Some(unit) => record.timed(unit, &span, answered).await,
         None => answered.await,
     }
 }

@@ -11,7 +11,7 @@ use shoal_store::{
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
-use shoal_daemon_base::{signals::Wake, slow_record};
+use shoal_daemon_base::signals::Wake;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
@@ -500,7 +500,7 @@ pub async fn run(agents: Arc<Agents>) {
         let next = {
             let _operation = agents.gates.operation().await;
             let delivered = agents.deliver_turn_retries(UnixTime::now());
-            slow_record::pass("turn retries", delivered).await
+            agents.slow_record.pass("turn retries", delivered).await
         };
         let wait = match next {
             Ok(Some(due)) => due

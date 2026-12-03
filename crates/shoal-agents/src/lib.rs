@@ -4,6 +4,7 @@
 //! need of the rest of the daemon.
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
+use shoal_daemon_base::slow_record::SlowRecord;
 use std::{collections::HashMap, sync::Arc};
 
 use shoal_ids::execution_ids::ExecutionId;
@@ -78,6 +79,9 @@ pub mod warnings;
 pub struct Agents {
     store: Store,
     gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
     signals: Arc<Signals>,
@@ -136,6 +140,7 @@ impl Agents {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         config: Arc<ConfigState>,
         signals: Arc<Signals>,
@@ -151,6 +156,7 @@ impl Agents {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             config,
             signals,

@@ -1,6 +1,5 @@
 //! Put idle agents to sleep within seconds of their wait for the user
 //! ending, which the cleanup sweep's pace would stretch.
-use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use super::{
@@ -18,7 +17,10 @@ pub(super) async fn run(manager: Arc<Manager>) {
     loop {
         tokio::time::sleep(SWEEP_INTERVAL).await;
         let _operation = manager.gates.background_pass().await;
-        slow_record::pass("idle sleep", sweep(&manager, &mut logged)).await;
+        manager
+            .slow_record
+            .pass("idle sleep", sweep(&manager, &mut logged))
+            .await;
     }
 }
 

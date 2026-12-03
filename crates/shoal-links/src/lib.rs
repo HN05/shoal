@@ -37,6 +37,7 @@ pub mod wait;
 
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
+use shoal_daemon_base::slow_record::SlowRecord;
 use std::sync::Arc;
 
 pub use migrations::SCHEMA;
@@ -50,6 +51,9 @@ use shoal_store::Store;
 pub struct Links {
     store: Store,
     gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
@@ -71,6 +75,7 @@ impl Links {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
@@ -83,6 +88,7 @@ impl Links {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             config,
             notifications,

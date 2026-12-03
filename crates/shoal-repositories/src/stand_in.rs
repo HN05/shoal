@@ -110,6 +110,7 @@ impl Fixture {
         let repositories = Repositories::new(
             store.clone(),
             gates,
+            Default::default(),
             Arc::new(claims),
             config.clone(),
             Arc::new(Notifications::new(store.clone())),

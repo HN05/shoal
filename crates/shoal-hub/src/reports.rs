@@ -1,5 +1,4 @@
 //! A machine's reports of its spaces, capacity and repositories to the hub.
-use shoal_daemon_base::slow_record;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -102,7 +101,7 @@ impl Hub {
             anyhow::Ok((sent, held, registered, medians))
         };
         let (mut sent, mut held, mut registered, mut medians) =
-            slow_record::pass("hub report", first).await?;
+            self.slow_record.pass("hub report", first).await?;
         // Counted from the last report, so changes that report nothing do
         // not put the next one off.
         let mut reported = Instant::now();
@@ -146,7 +145,7 @@ impl Hub {
                 }
                 anyhow::Ok((current, holds, registrations))
             };
-            (sent, held, registered) = slow_record::pass("hub report", reporting).await?;
+            (sent, held, registered) = self.slow_record.pass("hub report", reporting).await?;
         }
     }
 

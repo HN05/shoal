@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail};
-use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_daemon_base::slow_record::{SlowRecord, Unit};
 use shoal_protocol::hub::link::{Call, Frame, Reply, SILENCE};
 use shoal_protocol::profile::{self, Kind, Source};
 use shoal_protocol::slow_units::UnitKind;
@@ -199,13 +199,15 @@ pub enum End {
 }
 
 /// Serve `channel` until it ends or `stop` resolves, answering the other
-/// side's calls with `answer` and passing replies to `calls`. An answer
+/// side's calls with `answer`, each a unit of work in `record`, and passing
+/// replies to `calls`. An answer
 /// comes with what it holds until its reply is written. The daemon
 /// operation it holds keeps an update from exiting between a change and the
 /// reply that reports it.
 pub async fn serve<A, F, H>(
     channel: Channel,
     calls: &Calls,
+    record: &Arc<SlowRecord>,
     answer: A,
     stop: impl Future<Output = ()>,
 ) -> End
@@ -214,7 +216,7 @@ where
     F: Future<Output = (Reply, H)> + Send + 'static,
     H: Send + 'static,
 {
-    let end = exchange(channel, calls, answer, stop).await;
+    let end = exchange(channel, calls, record, answer, stop).await;
     calls.close();
     end
 }
@@ -223,6 +225,7 @@ where
 async fn exchange<A, F, H>(
     mut channel: Channel,
     calls: &Calls,
+    record: &Arc<SlowRecord>,
     answer: A,
     stop: impl Future<Output = ()>,
 ) -> End
@@ -277,10 +280,11 @@ where
                     Frame::Call { id, call } => {
                         let (unit, span) = answer_unit(&call);
                         let (answer, sender) = (answer(call), sender.clone());
+                        let record = record.clone();
                         // Detached: an answer that changes something finishes,
                         // and drops what it holds, even once the link ends.
                         tokio::spawn(async move {
-                            let (reply, held) = slow_record::timed(unit, &span, answer).await;
+                            let (reply, held) = record.timed(unit, &span, answer).await;
                             let reply = Frame::Reply { id, reply };
                             let _ = crate::pieces::send(&sender, &reply, true).await;
                             drop((held, span));

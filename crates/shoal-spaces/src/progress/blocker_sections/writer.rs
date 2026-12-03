@@ -3,7 +3,7 @@
 //! in the end, as the progress of draft PRs is written.
 use std::sync::Arc;
 
-use shoal_daemon_base::slow_record::{self, Unit};
+use shoal_daemon_base::slow_record::Unit;
 use tokio::time::Instant;
 
 use crate::daemon::Daemon;
@@ -21,7 +21,12 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
         for item in schedule.take_due(now) {
             let unit = Unit::pass("blocker sections");
             let written = daemon.spaces().write_item_sections(&*daemon, &item);
-            if let Err(error) = slow_record::timed(unit, &None, written).await {
+            if let Err(error) = daemon
+                .spaces()
+                .slow_record
+                .timed(unit, &None, written)
+                .await
+            {
                 log!("blocker sections of {item}: {error:#}");
             }
         }

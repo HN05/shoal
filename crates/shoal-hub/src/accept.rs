@@ -454,7 +454,8 @@ impl Hub {
                 (self.clone(), daemon.clone(), member.clone(), calls.clone());
             async move { hub.answer_member(&daemon, &member, call, &calls).await }
         };
-        let end = session::serve(channel, &calls, answer, registration.stopped()).await;
+        let stopped = registration.stopped();
+        let end = session::serve(channel, &calls, &self.slow_record, answer, stopped).await;
         drop(registration);
         self.member_seen(&member.id, &version).await;
         // A link that another of the same installation replaced did not drop.

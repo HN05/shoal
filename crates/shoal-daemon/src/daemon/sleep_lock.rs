@@ -1,6 +1,5 @@
 //! Tell the hub before the machine sleeps, within the time the platform
 //! waits for it. `docs/design/hub.md` says what a coming sleep stops.
-use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use tokio::time::Instant;
@@ -30,10 +29,13 @@ async fn follow(manager: &Arc<Manager>, mut events: impl PowerEvents) {
         match event {
             PowerEvent::Sleeping { hold, allowance } => {
                 let deadline = Instant::now() + allowance.saturating_sub(MARGIN.min(allowance / 5));
-                slow_record::pass("sleep", prepare_for_sleep(manager, deadline)).await;
+                manager
+                    .slow_record
+                    .pass("sleep", prepare_for_sleep(manager, deadline))
+                    .await;
                 drop(hold);
             }
-            PowerEvent::Woke => slow_record::pass("wake", woke(manager)).await,
+            PowerEvent::Woke => manager.slow_record.pass("wake", woke(manager)).await,
         }
     }
 }

@@ -17,7 +17,14 @@ async fn a_call_fails_once_its_session_ends_without_waiting_for_its_timeout() {
     let answer = |_: Call| async { (Reply::Left, ()) };
     let (end, call) = tokio::join!(
         async {
-            let ended = serve(channel, &calls, answer, std::future::pending()).await;
+            let ended = serve(
+                channel,
+                &calls,
+                &Default::default(),
+                answer,
+                std::future::pending(),
+            )
+            .await;
             assert!(matches!(ended, End::Closed));
         },
         async {

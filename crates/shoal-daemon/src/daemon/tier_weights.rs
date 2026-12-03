@@ -2,7 +2,6 @@
 //! correcting weights that differ from them.
 use super::{Manager, log};
 use crate::service::work::weights;
-use shoal_daemon_base::slow_record;
 
 /// How often the daemon checks the slices' weights, so it corrects weights
 /// something else changed, or ones it could not set.
@@ -10,7 +9,7 @@ const CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Keep the tiers' slices at their weights. A development build leaves the
 /// slices to the installed Shoal, as its wrappers do.
-pub(super) async fn run(_manager: std::sync::Arc<Manager>) {
+pub(super) async fn run(manager: std::sync::Arc<Manager>) {
     if !shoal_core::build::changes_user_files() {
         return;
     }
@@ -19,7 +18,10 @@ pub(super) async fn run(_manager: std::sync::Arc<Manager>) {
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         check.tick().await;
-        let weighed = slow_record::pass("tier weights", weights::weigh_tiers()).await;
+        let weighed = manager
+            .slow_record
+            .pass("tier weights", weights::weigh_tiers())
+            .await;
         if let Some(line) = weighing.observe(weighed) {
             log!("{line}");
         }

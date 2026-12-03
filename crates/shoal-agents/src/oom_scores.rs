@@ -5,7 +5,6 @@
 //! a command's also those below its child, short of each wrapper, which
 //! keeps Shoal's floor.
 //! `docs/design/protection.md` says why.
-use shoal_daemon_base::slow_record;
 use shoal_ids::execution_ids::ExecutionId;
 use std::{
     collections::{HashMap, HashSet},
@@ -43,7 +42,11 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     // Logged once until scoring works again.
     let mut failing = false;
     loop {
-        match slow_record::pass("OOM scores", agents.score_for_oom(&*daemon)).await {
+        match agents
+            .slow_record
+            .pass("OOM scores", agents.score_for_oom(&*daemon))
+            .await
+        {
             Ok(()) => failing = false,
             Err(error) if !std::mem::replace(&mut failing, true) => {
                 log!("OOM scores: {error:#}");

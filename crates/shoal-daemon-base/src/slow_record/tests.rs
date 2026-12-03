@@ -11,15 +11,16 @@ fn millis(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
 
-/// The kept units whose subject is `subject`, which no other test uses.
-fn kept(subject: &str) -> Vec<SlowUnit> {
-    (record().newest_first().into_iter())
+/// The units `record` keeps whose subject is `subject`.
+fn kept(record: &SlowRecord, subject: &str) -> Vec<SlowUnit> {
+    (record.newest_first().into_iter())
         .filter(|unit| unit.subject == subject)
         .collect()
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_slow_unit_is_kept_with_where_its_time_went() {
+    let record = SlowRecord::default();
     let unit = Unit::new(UnitKind::Request, "slow_request");
     let learned = unit.learned.clone();
     let work = async {
@@ -28,10 +29,10 @@ async fn a_slow_unit_is_kept_with_where_its_time_went() {
         sleep(millis(200)).await;
     };
 
-    timed(unit, &None, work).await;
+    record.timed(unit, &None, work).await;
 
-    let [unit] = &kept("slow_request")[..] else {
-        panic!("one slow unit: {:?}", kept("slow_request"));
+    let [unit] = &kept(&record, "slow_request")[..] else {
+        panic!("one slow unit: {:?}", kept(&record, "slow_request"));
     };
     assert_eq!(unit.kind, UnitKind::Request);
     assert_eq!(unit.space, Some(SpaceId::from("space")));
@@ -45,22 +46,26 @@ async fn a_slow_unit_is_kept_with_where_its_time_went() {
 
 #[tokio::test(start_paused = true)]
 async fn a_unit_within_the_threshold_is_not_kept() {
-    timed(Unit::pass("quick_pass"), &None, sleep(THRESHOLD)).await;
+    let record = SlowRecord::default();
+    record
+        .timed(Unit::pass("quick_pass"), &None, sleep(THRESHOLD))
+        .await;
 
-    assert_eq!(kept("quick_pass"), []);
+    assert_eq!(kept(&record, "quick_pass"), []);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_unit_that_keeps_its_connection_counts_only_its_steps() {
+    let record = SlowRecord::default();
     let unit = Unit::new(UnitKind::Request, "open_wait").counting(Counted::OwnSteps);
     let work = async {
         sleep(Duration::from_secs(600)).await;
         profile::step(Kind::StoreRun, millis(20), || Source::Named("read"));
     };
 
-    timed(unit, &None, work).await;
+    record.timed(unit, &None, work).await;
 
-    assert_eq!(kept("open_wait"), []);
+    assert_eq!(kept(&record, "open_wait"), []);
 }
 
 #[test]
@@ -156,27 +161,33 @@ fn a_reader_reads_back_only_as_far_as_since() {
 
 #[tokio::test(start_paused = true)]
 async fn a_slow_unit_nothing_attributed_acts_for_its_owner() {
+    let record = SlowRecord::default();
     let owner: Owner = Box::pin(async { Some(SpaceId::from("owner")) });
     let unit = Unit::new(UnitKind::Request, "owned").owned_by(owner);
 
-    timed(unit, &None, sleep(millis(200))).await;
+    record.timed(unit, &None, sleep(millis(200))).await;
 
-    let spaces: Vec<_> = kept("owned").into_iter().map(|unit| unit.space).collect();
+    let spaces: Vec<_> = kept(&record, "owned")
+        .into_iter()
+        .map(|unit| unit.space)
+        .collect();
     assert_eq!(spaces, [Some(SpaceId::from("owner"))]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_unit_within_the_threshold_never_reads_its_owner() {
+    let record = SlowRecord::default();
     let owner: Owner = Box::pin(async { panic!("a quick unit reads no owner") });
     let unit = Unit::new(UnitKind::Request, "quick owned").owned_by(owner);
 
-    timed(unit, &None, sleep(THRESHOLD)).await;
+    record.timed(unit, &None, sleep(THRESHOLD)).await;
 
-    assert_eq!(kept("quick owned"), []);
+    assert_eq!(kept(&record, "quick owned"), []);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_unit_attributed_while_it_ran_keeps_that_space_over_its_owner() {
+    let record = SlowRecord::default();
     let owner: Owner = Box::pin(async { panic!("an attributed unit reads no owner") });
     let unit = Unit::new(UnitKind::Request, "attributed").owned_by(owner);
     let learned = unit.learned.clone();
@@ -185,9 +196,9 @@ async fn a_unit_attributed_while_it_ran_keeps_that_space_over_its_owner() {
         sleep(millis(200)).await;
     };
 
-    timed(unit, &None, work).await;
+    record.timed(unit, &None, work).await;
 
-    let spaces: Vec<_> = kept("attributed")
+    let spaces: Vec<_> = kept(&record, "attributed")
         .into_iter()
         .map(|unit| unit.space)
         .collect();

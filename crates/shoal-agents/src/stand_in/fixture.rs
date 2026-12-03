@@ -365,6 +365,7 @@ async fn service(
     Agents::new(
         store.clone(),
         gates,
+        Default::default(),
         Arc::new(claims),
         config,
         signals,

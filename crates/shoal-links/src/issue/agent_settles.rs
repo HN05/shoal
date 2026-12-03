@@ -1,6 +1,5 @@
 //! Settling the agent account on a space's issues in the background, so
 //! that a slow forge holds back no agent's start or stop.
-use shoal_daemon_base::slow_record;
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex, PoisonError},
@@ -39,7 +38,10 @@ impl AgentSettles {
 /// Settle each requested space as it is requested.
 pub async fn run(links: Arc<Links>, daemon: Arc<dyn Daemon>) {
     loop {
-        slow_record::pass("agent assignees", links.settle_requested_agents(&*daemon)).await;
+        links
+            .slow_record
+            .pass("agent assignees", links.settle_requested_agents(&*daemon))
+            .await;
         links.agent_settles.wake.notified().await;
     }
 }

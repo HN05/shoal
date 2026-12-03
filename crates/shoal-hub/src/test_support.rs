@@ -47,7 +47,14 @@ pub fn answering(answer: impl Fn(Call) -> Reply + Send + Sync + 'static) -> Link
         let served = calls.clone();
         let task = tokio::spawn(async move {
             let answer = |call: Call| std::future::ready((answer(call), ()));
-            serve(channel, &served, answer, std::future::pending()).await;
+            serve(
+                channel,
+                &served,
+                &Default::default(),
+                answer,
+                std::future::pending(),
+            )
+            .await;
         });
         (calls, task)
     };

@@ -1,5 +1,4 @@
 //! Running queued reviews and the reviewer's answers in findings' threads.
-use shoal_daemon_base::slow_record;
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -34,7 +33,11 @@ pub async fn run(reviews: Arc<Reviews>, daemon: Arc<dyn Daemon>) {
         let queued = reviews.queued.notified();
         tokio::pin!(queued);
         queued.as_mut().enable();
-        match slow_record::pass("queued reviews", waiting(&reviews)).await {
+        match reviews
+            .slow_record
+            .pass("queued reviews", waiting(&reviews))
+            .await
+        {
             Ok(jobs) => {
                 for job in jobs.into_iter().filter(|job| started.insert(*job)) {
                     let (reviews, daemon) = (reviews.clone(), daemon.clone());

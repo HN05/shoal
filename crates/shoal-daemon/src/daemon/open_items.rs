@@ -6,10 +6,7 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_core::config::forges::Whose;
-use shoal_daemon_base::{
-    open_items::{Feed, Sink},
-    slow_record,
-};
+use shoal_daemon_base::open_items::{Feed, Sink};
 use shoal_forge::items::list::ListRequests as _;
 use shoal_protocol::{
     forge::items::{item::Item, link::ItemKind, list::Search},
@@ -49,7 +46,11 @@ impl Manager {
                     tokio::time::sleep(HUB_RETRY).await;
                 }
                 Ok(false) => {
-                    match slow_record::pass("open items", self.read_open_items(origin)).await {
+                    match self
+                        .slow_record
+                        .pass("open items", self.read_open_items(origin))
+                        .await
+                    {
                         Ok(items) => sink.read(items, UnixTime::now()),
                         Err(error) => sink.failed(format!("{error:#}")),
                     }

@@ -1,7 +1,6 @@
 //! Each machine's availability, which the hub works out and tells the
 //! machine.
 use rusqlite::Connection;
-use shoal_daemon_base::slow_record;
 use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
 
 use anyhow::{Result, anyhow};
@@ -149,7 +148,7 @@ impl Hub {
                 }
                 self.tell_changed_availability().await;
             };
-            slow_record::pass("hub presence", marked).await;
+            self.slow_record.pass("hub presence", marked).await;
         }
     }
 
@@ -259,7 +258,7 @@ impl Hub {
                 self.describe(calls, description.clone()).await?;
                 anyhow::Ok(description)
             };
-            let description = match slow_record::pass("hub description", described).await {
+            let description = match self.slow_record.pass("hub description", described).await {
                 Ok(description) => description,
                 Err(error) => {
                     log!("hub: could not describe this machine to the hub: {error:#}");

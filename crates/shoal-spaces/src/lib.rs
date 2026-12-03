@@ -4,6 +4,7 @@ use shoal_core::process::identity::Inventories;
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
+use shoal_daemon_base::slow_record::SlowRecord;
 use std::sync::Arc;
 
 use shoal_coordination::{alerts, approvals, changes, scope, threads};
@@ -78,6 +79,9 @@ mod stand_in;
 pub struct Spaces {
     pub store: Store,
     pub gates: Arc<Gates>,
+    /// The slow units of work the daemon keeps, which this service's
+    /// units join.
+    pub slow_record: Arc<SlowRecord>,
     pub claims: Arc<Claims>,
     pub config: Arc<ConfigState>,
     pub notifications: Arc<Notifications>,
@@ -121,6 +125,7 @@ impl Spaces {
     pub fn new(
         store: Store,
         gates: Arc<Gates>,
+        slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
@@ -136,6 +141,7 @@ impl Spaces {
         Self {
             store,
             gates,
+            slow_record,
             claims,
             config,
             notifications,

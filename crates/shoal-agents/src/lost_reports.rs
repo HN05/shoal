@@ -12,7 +12,6 @@ use std::{
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
 
 use crate::{
     Agents,
@@ -88,7 +87,10 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     loop {
         {
             let _operation = agents.gates.operation().await;
-            slow_record::pass("lost reports", agents.recover_lost_reports(&*daemon)).await;
+            agents
+                .slow_record
+                .pass("lost reports", agents.recover_lost_reports(&*daemon))
+                .await;
         }
         tokio::select! {
             () = agents.signals.lost_reports_woken() => {}

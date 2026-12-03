@@ -2,7 +2,6 @@
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
 use tokio::time::Instant;
 
 use super::INTERVAL;
@@ -20,7 +19,7 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
             // operation, and an exit that waits holds it back.
             let _operation = runner.gates.background_pass().await;
             let passed = reconcile_and_pass(&runner, &daemon, &mut reconciled);
-            slow_record::pass("runner", passed).await;
+            runner.slow_record.pass("runner", passed).await;
         }
         tokio::select! {
             _ = config.changed() => {
@@ -78,7 +77,10 @@ async fn claim_admitted_jobs(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> 
         let operation = runner.gates.owned_operation().await;
         tokio::spawn(async move {
             let _operation = operation;
-            slow_record::pass("job claim", runner.claim_job(&*daemon, &entry)).await;
+            runner
+                .slow_record
+                .pass("job claim", runner.claim_job(&*daemon, &entry))
+                .await;
             if let Err(error) = claiming.release().await {
                 log!("runner: {error:#}");
             }

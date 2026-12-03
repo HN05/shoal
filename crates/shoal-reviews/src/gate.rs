@@ -1,6 +1,5 @@
 //! The gate agent, which decides the approval requests a permission of
 //! `gate` governs, as `docs/design/reviews.md` describes it.
-use shoal_daemon_base::slow_record;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -75,7 +74,7 @@ pub async fn run(reviews: Arc<Reviews>, daemon: Arc<dyn Daemon>) {
         queued.as_mut().enable();
         let requests = reviews.requests.clone();
         let read = reviews.store.read(move |tx| requests.deciding(tx));
-        match slow_record::pass("gate requests", read).await {
+        match reviews.slow_record.pass("gate requests", read).await {
             Ok(deciding) => runs.start(&reviews, &daemon, deciding),
             Err(error) => log!("requests for the gate: {error:#}"),
         }

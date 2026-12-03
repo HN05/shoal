@@ -1,7 +1,7 @@
 //! What the hub holds for a joined machine while it is offline, delivered
 //! in order once it connects.
 use rusqlite::Connection;
-use shoal_daemon_base::{claims::ClaimKind, slow_record};
+use shoal_daemon_base::claims::ClaimKind;
 use shoal_store::Write;
 use shoal_store::records::Json;
 use std::{sync::Arc, time::Duration};
@@ -215,7 +215,11 @@ impl Hub {
             if !self.is_hub(daemon) {
                 continue;
             }
-            if let Err(error) = slow_record::pass("hub expiry", self.drop_expired(daemon)).await {
+            if let Err(error) = self
+                .slow_record
+                .pass("hub expiry", self.drop_expired(daemon))
+                .await
+            {
                 log!("hub: could not drop expired calls: {error:#}");
             }
         }

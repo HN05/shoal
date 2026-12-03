@@ -2,7 +2,6 @@
 //! preparations of new workspaces as what they wait for allows, and keeps
 //! starting entries' slots while their launch runs.
 use shoal_daemon_base::operations::Operations;
-use shoal_daemon_base::slow_record;
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -40,7 +39,10 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     loop {
         {
             let _operation = agents.gates.operation().await;
-            slow_record::pass("agent queue", dispatch(&agents, &daemon)).await;
+            agents
+                .slow_record
+                .pass("agent queue", dispatch(&agents, &daemon))
+                .await;
         }
         tokio::select! {
             _ = changed.changed() => {}

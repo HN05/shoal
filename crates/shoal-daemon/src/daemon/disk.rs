@@ -3,7 +3,6 @@
 //! gives.
 use crate::model::EventCause;
 use anyhow::Result;
-use shoal_daemon_base::slow_record;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
@@ -75,7 +74,7 @@ pub(super) async fn run(manager: Arc<Manager>) {
             Instant::now(),
             crate::fsutil::disk_space::available_bytes,
         );
-        if let Err(error) = slow_record::pass("disk space", checked).await {
+        if let Err(error) = manager.slow_record.pass("disk space", checked).await {
             manager.config_state.publish_disk_reading(None);
             log!("disk space monitor: {error:#}");
         }

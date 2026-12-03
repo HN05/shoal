@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use shoal_daemon_base::slow_record;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     protocol::{DaemonMethod, Operation},
@@ -47,7 +46,7 @@ impl Manager {
         caller: &Caller,
         since: Option<UnixTime>,
     ) -> Result<Vec<SlowUnit>> {
-        let record = slow_record::record();
+        let record = &self.slow_record;
         if caller.reaches_every_space() {
             return Ok(record.read(since, |_| true));
         }

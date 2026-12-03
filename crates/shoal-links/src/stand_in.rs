@@ -68,6 +68,7 @@ pub fn service_over(
     Arc::new(Links::new(
         store.clone(),
         gates.clone(),
+        Default::default(),
         Arc::new(claims),
         config,
         Arc::new(Notifications::new(store)),
