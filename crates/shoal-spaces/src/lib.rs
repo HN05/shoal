@@ -46,6 +46,7 @@ pub mod launches;
 pub mod leftovers;
 pub mod lifecycle;
 mod listing;
+mod machine_work;
 mod migrations;
 pub mod moves;
 pub mod opened_elsewhere;

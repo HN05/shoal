@@ -101,22 +101,27 @@ impl<'a> Listed<'a> {
         }
     }
 
-    /// The space it lists under: its parent, or for a CI job's workspace,
-    /// which has none, and a queued CI job, the first space its run is for.
-    fn parent(&self) -> Option<&'a SpaceId> {
+    /// The space it lists under, of the `listed` ones: its parent, or for
+    /// a CI job's workspace whose parent, the system space, is not listed,
+    /// and a queued CI job, the first space its run is for.
+    fn parent(&self, listed: &HashSet<&SpaceId>) -> Option<&'a SpaceId> {
         let parent = match self {
             Self::Workspace(workspace) => workspace.parent.as_ref(),
             Self::Chat(chat) => chat.parent.as_ref(),
             Self::Queued(_) => None,
             Self::Elsewhere(remote) => return remote.space.parent.as_ref(),
         };
+        let parent = parent.map(|parent| &parent.id);
         let job = match self {
             Self::Workspace(workspace) => workspace.job.as_ref(),
             Self::Queued(entry) => entry.job.as_ref(),
             Self::Chat(_) | Self::Elsewhere(_) => None,
         };
-        let linked = job.and_then(|job| job.space_ids.first());
-        parent.map(|parent| &parent.id).or(linked)
+        let Some(job) = job else {
+            return parent;
+        };
+        let linked = job.space_ids.first();
+        parent.filter(|parent| listed.contains(parent)).or(linked)
     }
 }
 
@@ -125,6 +130,8 @@ struct SpaceTree<'a> {
     /// queued agents, whose rows have no number, after the numbered spaces
     /// of their status.
     spaces: Vec<(Listed<'a>, ListStatus)>,
+    /// The IDs of the listed spaces.
+    ids: HashSet<&'a SpaceId>,
     statuses: &'a Statuses,
     repositories: &'a [(String, String)],
     /// Whether rows name their repository, as they do once the listed
@@ -174,6 +181,9 @@ impl<'a> SpaceTree<'a> {
             names_repositories: named.len() > 1,
             repositories,
             machines,
+            ids: (spaces.iter())
+                .filter_map(|(space, _)| space.id())
+                .collect(),
             spaces,
             statuses,
             palette,
@@ -194,11 +204,11 @@ impl<'a> SpaceTree<'a> {
     }
 
     fn roots(&self) -> Vec<(Listed<'a>, ListStatus)> {
-        let listed: HashSet<&SpaceId> = (self.spaces.iter())
-            .filter_map(|(space, _)| space.id())
-            .collect();
+        let listed = &self.ids;
         (self.spaces.iter().copied())
-            .filter(|(space, _)| space.parent().is_none_or(|parent| !listed.contains(parent)))
+            .filter(|(space, _)| {
+                (space.parent(listed)).is_none_or(|parent| !listed.contains(parent))
+            })
             .collect()
     }
 
@@ -227,7 +237,7 @@ impl<'a> SpaceTree<'a> {
             return;
         };
         let children = self.spaces.iter().copied();
-        for child in children.filter(|(child, _)| child.parent() == Some(id)) {
+        for child in children.filter(|(child, _)| child.parent(&self.ids) == Some(id)) {
             self.push(rows, child, depth + 1);
         }
     }

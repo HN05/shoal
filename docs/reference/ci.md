@@ -392,7 +392,9 @@ A job's steps get its workspace's environment, its scope token, `TMPDIR`,
 [`[env]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#environment)
 and the variables its [presets](setup.md#build-tool-presets) give jobs. They
 get no agent secrets and no forge login besides the token the forge gives the
-job.
+job. Its scope holds every [permission](modes.md#the-system-mode) at `deny`, so
+a step's `shoal pr open`, `shoal issue open` or `git push` through Shoal is
+refused, and nothing it does reaches your approvals.
 
 ### Write a job for the runner
 
@@ -431,8 +433,10 @@ run's PR, and for the workspace that owns its branch. It lists each job still
 waiting to start under `Waiting jobs`, with what holds it back, as
 `shoal queue` shows it.
 
-The job's workspace is a child of none of them, and no agent's scope there
-reaches it.
+The job's workspace is a child of the [system
+space](../design/spaces.md#the-system-space), not of any of them, and no
+agent's scope there reaches it. `shoal list --hidden` lists the system space,
+and shows the job's workspace below it instead.
 
 ### How a job ends
 

@@ -18,8 +18,9 @@ use crate::{Spaces, log, model::SpaceTask, spaces::records, store};
 mod decide;
 
 impl Spaces {
-    /// Record a space for `task` in `repository`, numbered as any space is.
-    /// The space lasts until the returned value drops.
+    /// Record a space for `task` in `repository`, numbered as any space is,
+    /// below the system space as the machine's own work. The space lasts
+    /// until the returned value drops.
     pub async fn record_task(
         &self,
         repository: &RepositoryId,
@@ -32,6 +33,9 @@ impl Spaces {
                 let removing = store::repository_removing(tx, &repository)?;
                 let name = decide::recording(task, removing)?;
                 let id = SpaceId::generate();
+                // Recorded first, so the space's creation names it.
+                let parent = crate::machine_work::MachineWork::from(task).parent();
+                crate::tree::set_parent(tx, &id, Some(&parent))?;
                 records::record(
                     tx,
                     &*records,

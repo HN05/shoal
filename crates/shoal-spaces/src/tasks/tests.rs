@@ -63,3 +63,19 @@ async fn a_task_space_is_recorded_hidden() {
     let read = manager.spaces.space_with_task(&selector).await.unwrap();
     assert!(read.hidden);
 }
+
+#[tokio::test]
+async fn a_task_space_is_recorded_below_the_system_space() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let task = (manager.spaces)
+        .record_task(&repo.id, SpaceTask::SeedBuild)
+        .await
+        .unwrap();
+    let id = task.id().clone();
+    let parent = (manager.spaces.store)
+        .read(move |db| crate::tree::parent_id(db, &id))
+        .await
+        .unwrap();
+    assert_eq!(parent, Some(SpaceId::system()));
+}

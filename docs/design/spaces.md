@@ -88,8 +88,8 @@ Only `shoal status` and `shoal log` act on a task space, and `shoal queue` on
 its entry. Every other request refuses it, naming its task, wherever it names
 the space: the selector resolver refuses a task's space, and only those two
 reads resolve through the one that takes it. No space takes it as its parent.
-The daemon records it [hidden](#hidden-spaces). It sits below space 0, so only
-the user's own scope reaches it.
+The daemon records it [hidden](#hidden-spaces). It sits below [the system
+space](#the-system-space), as the machine's own work.
 
 A task space stays on its machine and never enters the hub's pool. The hub
 numbers it as any space and lists it with its task.
@@ -116,6 +116,12 @@ space acts at space 0, and triggers start spaces as the user, so their spaces
 are top-level. `--parent 0` names space 0, so a caller whose scope reaches it
 creates a top-level space. A start that reopens an existing workspace leaves
 it where it is.
+
+The work the machine starts by itself, which no party asks for, goes below
+[the system space](#the-system-space) instead: a CI job's workspace and a
+seed build's task space. One placement function answers where such work goes.
+Trigger agents, local reviews and every start a user or agent asks for go
+where the rule above puts them.
 
 ### Space 0
 

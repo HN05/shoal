@@ -271,8 +271,9 @@ agent would feel.
 
 A build also takes admission in the agent queue at the memory its earlier
 builds used, as a `shoal run` command does. While it waits or runs, it has a
-[task space](spaces.md#task-spaces), whose number selects its entry. It reads its steps' process trees
-every second for its peak. Protection stops it before any agent. A stopped
+[task space](spaces.md#task-spaces) below [the system
+space](spaces.md#the-system-space), whose number selects its entry. It reads
+its steps' process trees every second for its peak. Protection stops it before any agent. A stopped
 build is no failure, and builds again once readings recover.
 
 ## Build tool presets

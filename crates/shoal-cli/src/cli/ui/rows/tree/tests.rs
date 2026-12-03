@@ -43,14 +43,18 @@ fn tree_rows_list_children_below_their_parent() {
     }
 }
 
-#[test]
-fn a_ci_jobs_workspace_lists_under_the_workspace_its_run_links() {
-    let plain = Palette::stdout(true);
-    let pull = workspace("a", "pull", "pull", WorkspaceState::Ready);
+/// A CI job's workspace below the system space, whose run is for the PR of
+/// `pull`.
+fn job_for(pull: &Workspace) -> Workspace {
     let mut job = workspace("a", "ci-rust-4", "unused", WorkspaceState::Ready);
     job.head = crate::model::Head::Commit(crate::model::StartingCommit {
         commit: "0123456789abcdef".into(),
         made_for: None,
+    });
+    job.parent = Some(crate::model::SpaceRef {
+        id: SpaceId::system(),
+        name: "system".into(),
+        worktree: None,
     });
     job.usage = Some(crate::model::WorkspaceUsage {
         cpu_percent: Some(250.0),
@@ -66,6 +70,14 @@ fn a_ci_jobs_workspace_lists_under_the_workspace_its_run_links() {
         }))
         .unwrap(),
     ));
+    job
+}
+
+#[test]
+fn a_ci_jobs_workspace_lists_under_the_workspace_its_run_links() {
+    let plain = Palette::stdout(true);
+    let pull = workspace("a", "pull", "pull", WorkspaceState::Ready);
+    let job = job_for(&pull);
     let rows = workspace_tree_rows(&[job, pull], &[], &Statuses::default(), &[], plain, None);
     assert_eq!(rows.len(), 2);
     assert!(rows[0].starts_with("○ 1  pull "), "{rows:?}");
@@ -75,6 +87,37 @@ fn a_ci_jobs_workspace_lists_under_the_workspace_its_run_links() {
         rows[1]
             .trim_end()
             .ends_with("CI job ci.yml / rust for PR #12"),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_ci_jobs_workspace_lists_under_the_system_space_where_that_is_listed() {
+    let plain = Palette::stdout(true);
+    let pull = workspace("a", "pull", "pull", WorkspaceState::Ready);
+    let job = job_for(&pull);
+    let mut system = shoal_protocol::test_support::chat(
+        SpaceId::SYSTEM,
+        None,
+        "system",
+        std::path::Path::new("/root"),
+    );
+    (system.name, system.number, system.hidden) = ("system".into(), 0.into(), true);
+    let rows = workspace_tree_rows(
+        &[job, pull],
+        &[system],
+        &Statuses::default(),
+        &[],
+        plain,
+        None,
+    );
+    // No number selects the system space.
+    let system = rows.iter().position(|row| row.starts_with("○    system "));
+    let job = rows.iter().position(|row| row.contains("└ ci-rust-4 "));
+    assert!(
+        system
+            .zip(job)
+            .is_some_and(|(system, job)| job == system + 1),
         "{rows:?}"
     );
 }

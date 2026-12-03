@@ -203,8 +203,8 @@ impl Spaces {
 
     /// Fetches `commit` under `reference` from `origin`, else by itself.
     /// The workspace is made for nothing, so no PR reuses it, and is
-    /// disposable, without setup. [`Self::check_out_job_workspace`] creates
-    /// its worktree.
+    /// disposable, without setup, below the system space as the machine's
+    /// own work. [`Self::check_out_job_workspace`] creates its worktree.
     pub async fn record_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -235,7 +235,10 @@ impl Spaces {
                 (directory, name),
                 (at, None),
                 (
-                    NewRecord::default(),
+                    NewRecord {
+                        id: None,
+                        parent: Some(crate::machine_work::MachineWork::CiJob.parent()),
+                    },
                     PendingWorktree::commit(commit.to_owned()),
                 ),
                 options,

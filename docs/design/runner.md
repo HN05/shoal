@@ -149,6 +149,11 @@ Each job runs as a tracked execution in a disposable workspace at its commit.
 The workspace goes once the forge's runner exits. The job runs at low CPU
 priority, so a build takes only the cores agents and the user leave idle.
 
+The workspace sits below [the system space](spaces.md#the-system-space), as
+the machine's own work. Its steps run a PR's code, a fork's included, so the
+system space's `system` mode denies them every permission: through Shoal they
+open no issue or PR, push nothing and ask the user for nothing.
+
 Claiming an admitted job records a [claim](daemon.md#claims) on its queue
 entry until its runner launches. The sweep of job directories keeps a
 directory that claim holds, and admission counts the job as starting. The
@@ -156,8 +161,8 @@ job's record keeps whether the forge said this machine's runner took it, so a
 daemon restart does not ask again.
 
 The spaces that link a run's PR, and the workspace that owns its branch, list
-the job in their status. None of them owns the job, lends it a build or reaches
-it with its scope.
+the job in their status. None of them is its parent, lends it a build or
+reaches it with its scope.
 
 ## How a job ends
 
