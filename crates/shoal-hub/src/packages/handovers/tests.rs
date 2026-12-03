@@ -360,7 +360,7 @@ async fn a_placement_after_the_machine_s_link_opened_again_sends_its_space_nowhe
 }
 
 #[tokio::test]
-async fn a_claim_whose_answer_was_lost_is_asked_again_once_its_machine_serves_calls() {
+async fn a_claim_whose_answer_was_lost_goes_through_once_its_machine_reports_the_space() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["plan"]).await;
@@ -372,16 +372,12 @@ async fn a_claim_whose_answer_was_lost_is_asked_again_once_its_machine_serves_ca
     (hub.record_space_claim(&desk, &plan, (None, true)))
         .await
         .unwrap();
-    keep_continuing(&hub);
+    let lost = hub.record_continued((&laptop, &plan), &desk, false).await;
+    assert_eq!(lost.unwrap(), Step::Unchanged);
     assert_eq!(state(&hub, "plan").await, Some(HandoverState::Continuing));
-    let link = crate::test_support::answering(|_| shoal_protocol::hub::link::Reply::Delivered);
-    let registration = hub.links.register(&desk, "desk").unwrap();
-    registration.serve_calls(link.opener.clone());
-    hub.handovers.changed();
-    let claimed = tokio::time::timeout(HANG, async {
-        while state(&hub, "plan").await != Some(HandoverState::Claimed) {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    });
-    claimed.await.unwrap();
+    // Its import reports the space once it reopened it there.
+    report(&hub, "desk", &["plan"]).await;
+    let reported = hub.record_continued((&laptop, &plan), &desk, false).await;
+    assert!(matches!(reported.unwrap(), Step::Record(_)));
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
 }

@@ -6,7 +6,7 @@ use shoal_protocol::state::WorkspaceState;
 use crate::stand_in::Fixture;
 
 #[tokio::test]
-async fn a_repeated_ask_answers_once_the_workspace_that_arrived_is_prepared() {
+async fn a_chat_waits_until_the_workspace_it_follows_is_prepared() {
     let fixture = Fixture::new().await;
     let path = repository(fixture.root.path(), "repo");
     let repo = (fixture.register_repository(path.to_str().unwrap().into(), None, None))
@@ -16,25 +16,21 @@ async fn a_repeated_ask_answers_once_the_workspace_that_arrived_is_prepared() {
         .await
         .unwrap();
     let spaces = &fixture.spaces;
-    // As the import's setup still runs.
+    // As the import or takeover that brought it still runs its setup.
     let setup = spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Preparing)
         .await
         .unwrap();
-    let daemon = fixture.daemon.clone();
-    let id = workspace.id.clone();
-    let asked = tokio::spawn({
+    let arrived = spaces.find_space(&workspace.id).await.unwrap().unwrap();
+    let waiting = tokio::spawn({
         let spaces = spaces.clone();
-        async move {
-            let departure = shoal_protocol::hub::packages::Departure::HandedOver;
-            (spaces.continue_handed_over(&*daemon, &id, "laptop", departure)).await
-        }
+        async move { spaces.wait_until_prepared(&arrived).await }
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(!asked.is_finished(), "the ask answered while setup ran");
+    assert!(!waiting.is_finished(), "the wait ended while setup ran");
     (spaces.finish_lifecycle(setup, WorkspaceState::Ready, None))
         .await
         .unwrap();
-    let answered = tokio::time::timeout(Duration::from_secs(60), asked).await;
-    answered.unwrap().unwrap().unwrap();
+    let prepared = tokio::time::timeout(Duration::from_secs(60), waiting).await;
+    prepared.unwrap().unwrap().unwrap();
 }
