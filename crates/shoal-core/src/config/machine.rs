@@ -48,6 +48,8 @@ pub struct Machine {
     pub hub: Hub,
     pub app_store: AppStore,
     pub containers: Containers,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sources: super::sources::Sources,
     /// The options of `[machine]` that take another's value.
     #[serde(skip)]
     pub(crate) same_as: same_as::References,
@@ -76,6 +78,7 @@ impl Default for Machine {
             hub: Default::default(),
             app_store: Default::default(),
             containers: Default::default(),
+            sources: Default::default(),
             same_as: Default::default(),
         }
     }

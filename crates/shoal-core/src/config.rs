@@ -21,6 +21,7 @@ pub mod repo;
 pub mod resolve;
 pub(crate) mod same_as;
 pub(crate) mod shared;
+pub mod sources;
 pub mod templates;
 #[cfg(test)]
 mod tests;
@@ -339,6 +340,7 @@ impl Config {
         machine.git_profiles.validate()?;
         machine.forges.validate()?;
         machine.app_store.validate()?;
+        sources::enabled(&machine.sources, &paths.home)?;
         let profiles = layers.map(|layer| [&layer.git_profile, &layer.agent.git_profile]);
         for name in profiles.into_iter().flatten().flatten() {
             machine.git_profiles.profile(name)?;

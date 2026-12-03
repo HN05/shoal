@@ -170,3 +170,19 @@ fn the_shared_files_are_the_config_and_its_mode_and_rule_files() {
         Config::path(&paths).with_file_name("shared/modes/review.md")
     );
 }
+
+#[test]
+fn a_machine_turns_a_shared_source_off_and_adds_its_own() {
+    let paths = Paths::for_test("/home/test");
+    let shared = Shared::parse(
+        "[machine.sources.team]\nurl = 'https://example.com/skills'\n[machine.sources.team.skills]\n",
+        &paths,
+    )
+    .unwrap();
+    let own = "[machine.sources.team]\nenabled = false\n\
+               [machine.sources.mine]\npath = '~/skills'\n[machine.sources.mine.skills]\n";
+    let config = Config::parse_over(own, &shared, &paths).unwrap();
+    let enabled = crate::config::sources::enabled(&config.machine.sources, &paths.home).unwrap();
+    let names: Vec<&str> = enabled.iter().map(|source| source.name.as_str()).collect();
+    assert_eq!(names, ["mine"]);
+}

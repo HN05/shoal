@@ -1,0 +1,195 @@
+//! `[machine.sources.<name>]`: the Git repositories and local directories
+//! Shoal takes content from, with a table for each kind of content a source
+//! supplies. `docs/design/modes.md` says why sources describe the machine.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Component, Path, PathBuf},
+    time::Duration,
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+use shoal_refs::BranchName;
+
+use crate::validate;
+
+pub type Sources = BTreeMap<String, Source>;
+
+/// A source as the config files write it, this machine's own over the
+/// shared config's, key by key.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Source {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fetch_minutes: Option<u64>,
+    enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skills: Option<SkillsTable>,
+}
+
+impl Default for Source {
+    fn default() -> Self {
+        Self {
+            url: None,
+            path: None,
+            branch: None,
+            fetch_minutes: None,
+            enabled: true,
+            skills: None,
+        }
+    }
+}
+
+/// `[machine.sources.<name>.skills]`: the source supplies skills.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+struct SkillsTable {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skills: Option<BTreeSet<String>>,
+}
+
+/// A source this machine uses: enabled, with its values checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnabledSource {
+    pub name: String,
+    pub location: Location,
+    pub skills: Option<SkillsKind>,
+}
+
+/// Where a source's content lives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Location {
+    /// A Git repository the daemon clones and fetches every `fetch_every`;
+    /// the remote's default branch without `branch`.
+    Git {
+        url: String,
+        branch: Option<BranchName>,
+        fetch_every: Duration,
+    },
+    /// A local directory, read in place.
+    Directory(PathBuf),
+}
+
+/// The skills a source supplies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillsKind {
+    /// The folder of skill folders, relative to the source's root.
+    pub path: PathBuf,
+    /// The skills to take; every skill found without it.
+    pub only: Option<BTreeSet<String>>,
+}
+
+const DEFAULT_FETCH_MINUTES: u64 = 10;
+
+/// The sources this machine uses, refusing any whose values are invalid.
+pub fn enabled(sources: &Sources, home: &Path) -> Result<Vec<EnabledSource>> {
+    let mut enabled = Vec::new();
+    for (name, source) in sources {
+        validate::name("source", name)?;
+        if source.enabled {
+            let checked = source
+                .check(name, home)
+                .with_context(|| format!("machine.sources.{name}"))?;
+            enabled.push(checked);
+        }
+    }
+    Ok(enabled)
+}
+
+impl Source {
+    fn check(&self, name: &str, home: &Path) -> Result<EnabledSource> {
+        let location = self.location(home)?;
+        let skills = self.skills.as_ref().map(SkillsTable::check).transpose()?;
+        // Each kind a source supplies is a table of its own, so a source
+        // without one would install nothing it was asked for.
+        ensure!(
+            skills.is_some(),
+            "a source needs a table for each kind of content it supplies, such as [machine.sources.{name}.skills]"
+        );
+        Ok(EnabledSource {
+            name: name.to_owned(),
+            location,
+            skills,
+        })
+    }
+
+    fn location(&self, home: &Path) -> Result<Location> {
+        match (&self.url, &self.path) {
+            (Some(url), None) => Ok(Location::Git {
+                url: url_value(url)?,
+                branch: self.branch.as_deref().map(branch_value).transpose()?,
+                fetch_every: fetch_every(self.fetch_minutes)?,
+            }),
+            (None, Some(path)) => {
+                ensure!(
+                    self.branch.is_none() && self.fetch_minutes.is_none(),
+                    "branch and fetch_minutes apply only to a source with a url"
+                );
+                Ok(Location::Directory(directory_value(path, home)?))
+            }
+            (Some(_), Some(_)) => bail!("a source has a url or a path, not both"),
+            (None, None) => bail!("a source needs a url or a path"),
+        }
+    }
+}
+
+impl SkillsTable {
+    fn check(&self) -> Result<SkillsKind> {
+        let path = self.path.clone().unwrap_or_default();
+        ensure!(
+            path.components()
+                .all(|part| matches!(part, Component::Normal(_))),
+            "skills.path {} must be relative to the source, without ..",
+            path.display()
+        );
+        for name in self.skills.iter().flatten() {
+            validate::name("skill", name)?;
+        }
+        Ok(SkillsKind {
+            path,
+            only: self.skills.clone(),
+        })
+    }
+}
+
+fn url_value(url: &str) -> Result<String> {
+    // Git would read a URL that starts with `-` as an option.
+    ensure!(
+        !url.is_empty() && !url.starts_with('-'),
+        "url {url:?} is not a Git URL"
+    );
+    Ok(url.to_owned())
+}
+
+fn branch_value(branch: &str) -> Result<BranchName> {
+    ensure!(branch != "HEAD", "branch must name a branch, not HEAD");
+    crate::git::check_branch_name(branch)?;
+    Ok(BranchName::from(branch))
+}
+
+fn fetch_every(minutes: Option<u64>) -> Result<Duration> {
+    let minutes = minutes.unwrap_or(DEFAULT_FETCH_MINUTES);
+    ensure!(minutes >= 1, "fetch_minutes must be at least 1");
+    Ok(Duration::from_secs(minutes.saturating_mul(60)))
+}
+
+fn directory_value(path: &Path, home: &Path) -> Result<PathBuf> {
+    let expanded = crate::fsutil::home::expand_home(path, home);
+    ensure!(
+        expanded.is_absolute(),
+        "path {} must be absolute or start with ~/",
+        path.display()
+    );
+    Ok(expanded)
+}
+
+#[cfg(test)]
+mod tests;
