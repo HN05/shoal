@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 
 use crate::env::Environment;
 
@@ -77,6 +77,7 @@ impl Paths {
 
     #[cfg(unix)]
     pub fn prepare(&self) -> Result<()> {
+        use anyhow::Context as _;
         use std::os::unix::fs::PermissionsExt as _;
         fs::create_dir_all(&self.state).context("create state directory")?;
         fs::set_permissions(&self.state, fs::Permissions::from_mode(0o700))?;
