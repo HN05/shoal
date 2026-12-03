@@ -31,6 +31,7 @@ mod post_alerts;
 mod post_files;
 mod post_surfaces;
 mod queued_plans;
+mod removal_directories;
 mod removed_space_columns;
 mod repository_operations;
 mod request_branches;
@@ -54,7 +55,7 @@ pub static CORE: Schema = Schema {
 };
 
 /// The version of the core schema this build writes.
-pub const SCHEMA_VERSION: i64 = 429;
+pub const SCHEMA_VERSION: i64 = 430;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -648,6 +649,11 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         429,
         include_str!("migrations/0429_repository_removal_operations.sql"),
         None,
+    ),
+    (
+        430,
+        include_str!("migrations/0430_removal_directory_records.sql"),
+        Some(Step::Before(removal_directories::carry)),
     ),
 ];
 

@@ -273,6 +273,7 @@ mod post_files;
 mod queue_narrowing;
 mod queue_space;
 mod queued_plans;
+mod removal_directories;
 mod removed_space_columns;
 mod repository_operations;
 mod request_branches;

@@ -1,0 +1,3 @@
+-- The identity each interrupted workspace removal recorded moves into the
+-- workspace's record, which the migration's preparation wrote. The spaces
+-- schema, which migrates after core, then drops `removal_directories`.
