@@ -25,6 +25,10 @@ pub(crate) struct Plan<'a> {
     /// Built-in skills that a local skill came to take the place of, which
     /// the user hears of once.
     pub(crate) shadowed: Vec<&'a str>,
+    /// The record while the changes run: every skill managed before or
+    /// after them, so a pass cut off midway plans them again instead of
+    /// taking a half-written skill for a local one.
+    pub(crate) claimed: Record,
     /// The record once the changes are made.
     pub(crate) record: Record,
 }
@@ -44,6 +48,7 @@ pub(crate) fn plan<'a>(
         install: Vec::new(),
         retire: Vec::new(),
         shadowed: Vec::new(),
+        claimed: Record::default(),
         record: Record::default(),
     };
     for skill in built_in {
@@ -66,6 +71,13 @@ pub(crate) fn plan<'a>(
         .filter(|name| !built_in(name))
         .cloned()
         .collect();
+    plan.claimed = Record {
+        managed: (record.managed.iter())
+            .chain(&plan.record.managed)
+            .cloned()
+            .collect(),
+        shadowed: plan.record.shadowed.clone(),
+    };
     plan
 }
 

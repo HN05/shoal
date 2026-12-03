@@ -25,14 +25,16 @@ pub(crate) fn install<'a>(directory: &Path, built_in: &'a [Skill]) -> Result<Vec
     let record = loaded.clone().unwrap_or_default();
     let found = observe(directory, &record, built_in)?;
     let plan = decide::plan(&record, built_in, &found);
+    if loaded.as_ref() != Some(&plan.claimed) {
+        plan.claimed.save(directory)?;
+    }
     for skill in &plan.install {
         write(directory, skill)?;
     }
     for name in &plan.retire {
         retire(&directory.join(name))?;
     }
-    // Saved last, so a change that failed is planned again.
-    if loaded.as_ref() != Some(&plan.record) {
+    if plan.record != plan.claimed {
         plan.record.save(directory)?;
     }
     Ok(plan.shadowed)

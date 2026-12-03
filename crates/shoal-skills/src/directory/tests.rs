@@ -98,3 +98,18 @@ fn a_retired_skill_goes_and_leaves_the_files_beside_it() {
     let record = Record::load(directory.path()).unwrap().unwrap();
     assert_eq!(record.managed, ["shoal".to_owned()].into());
 }
+
+#[test]
+fn a_pass_cut_off_after_claiming_a_skill_finishes_it_next_time() {
+    let directory = tempfile::tempdir().unwrap();
+    // What a pass leaves when it stops after its claim, midway through
+    // writing the skill.
+    fs::create_dir(directory.path().join("shoal")).unwrap();
+    let plan = decide::plan(&Record::default(), BUILT_IN, &BTreeMap::new());
+    plan.claimed.save(directory.path()).unwrap();
+    assert!(install(directory.path(), BUILT_IN).unwrap().is_empty());
+    assert_eq!(
+        read(&directory.path().join("shoal/SKILL.md")),
+        "this version"
+    );
+}

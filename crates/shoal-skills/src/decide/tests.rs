@@ -89,3 +89,11 @@ fn a_managed_skill_shoal_no_longer_builds_in_is_retired() {
     assert_eq!(plan.retire, ["old"]);
     assert!(!plan.record.managed.contains("old"), "{plan:?}");
 }
+
+#[test]
+fn the_changes_run_under_every_skill_managed_before_or_after_them() {
+    let entries = found(&[("old", Found::Other), ("shoal", Found::Other)]);
+    let plan = plan(&record(&["old"], &[]), BUILT_IN, &entries);
+    assert_eq!(plan.claimed, record(&["old", "review"], &["shoal"]));
+    assert_eq!(plan.record, record(&["review"], &["shoal"]));
+}
