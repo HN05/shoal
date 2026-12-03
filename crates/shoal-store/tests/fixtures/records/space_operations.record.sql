@@ -85,7 +85,7 @@ INSERT INTO space_operations(subject,kind,state,record)
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-24','move','packing','{"carrying":{"selected":["child","grandchild"]},"destination":{"kind":"machine","machine":"laptop","resume":false},"ticket":"ticket-1","unsaved":{"confirmed":{"detached_head":null,"files":false,"files_restorable":false}}}');
 INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-25','move','packing','{"carrying":"subtree","destination":{"kind":"held"},"held_until":1800000000,"ticket":"ticket-2","unsaved":"all"}');
+    VALUES ('space-25','move','packing','{"after_turn":true,"carrying":"subtree","destination":{"kind":"held"},"held_until":1800000000,"ticket":"ticket-2","unsaved":"all"}');
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-26','move','packing','{"carrying":"subtree","destination":{"kind":"file","path":"/backups/space.shoal"},"ticket":"ticket-3","unsaved":"all"}');
 INSERT INTO space_operations(subject,kind,state,record)
@@ -94,3 +94,14 @@ INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-28','move','packing','{"carrying":"subtree","destination":{"kind":"client","path":"/tmp/space.shoal"},"ticket":"ticket-5","unsaved":"all"}');
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-29','move','packing','{"carrying":"subtree","destination":{"host":"user@near","kind":"ssh","resume":false},"ticket":"ticket-6","unsaved":"all"}');
+-- The moves that wait for their agent's turn follow.
+INSERT INTO spaces(id,name)
+    VALUES ('space-30','space-30'),
+        ('space-31','space-31'),
+        ('space-32','space-32');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-30','move','waiting','{"order":{"check_only":true,"checkpoint":3,"consent":"any","destination":{"kind":"machine","machine":"laptop","resume":true},"keep":true,"recursive":true,"spaces":["work"]},"worker":"operation-1"}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-31','move','waiting','{"order":{"consent":{"answered":"Move chat planner to machine desk"},"destination":{"kind":"machine","machine":"desk","resume":false},"recursive":false,"spaces":["work"]}}');
+INSERT INTO space_operations(subject,kind,state,record)
+    VALUES ('space-32','move','waiting','{"order":{"destination":{"kind":"machine","machine":"desk","resume":true},"recursive":false,"spaces":["planner"]}}');

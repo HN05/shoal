@@ -6,8 +6,10 @@ use crate::transfer::MachineDestination;
 
 fn phases() -> impl Strategy<Value = MovePhase> {
     prop_oneof![
+        Just(MovePhase::Waiting),
         Just(MovePhase::Packing),
         Just(MovePhase::Delivering),
+        Just(MovePhase::Settling),
         Just(MovePhase::Delivered),
     ]
 }
@@ -18,6 +20,7 @@ fn events() -> impl Strategy<Value = Event> {
         Just(Event::ReadWhole),
         Just(Event::Delivered),
         Just(Event::Unread),
+        Just(Event::ArrivalUnknown),
     ]
 }
 
@@ -62,6 +65,28 @@ fn a_package_written_late_is_refused_once_the_move_moved_on() {
     );
     assert_eq!(decide(MovePhase::Delivered, &packed), Next::Refuse);
     assert_eq!(decide(MovePhase::Delivered, &Event::Unread), Next::Refuse);
+}
+
+#[test]
+fn an_unknown_arrival_settles_until_the_destination_has_the_package() {
+    use MovePhase::{Delivered, Delivering, Settling};
+    assert_eq!(
+        decide(Delivering, &Event::ArrivalUnknown),
+        Next::Move(Settling)
+    );
+    assert_eq!(decide(Settling, &Event::Delivered), Next::Move(Delivered));
+    assert_eq!(decide(Settling, &Event::Unread), Next::Refuse);
+}
+
+#[test]
+fn a_waiting_move_takes_no_event_of_a_move_under_way() {
+    for event in [Event::ReadWhole, Event::Delivered, Event::Unread] {
+        assert_eq!(
+            decide(MovePhase::Waiting, &event),
+            Next::Refuse,
+            "{event:?}"
+        );
+    }
 }
 
 #[test]

@@ -3091,5 +3091,157 @@
       "kind": "checkout",
       "path": "/home/user/src/repo-13/path"
     }
+  },
+  {
+    "agent": "agent 1",
+    "asleep": {
+      "cause": {
+        "kind": "restart"
+      },
+      "held_by": {
+        "reason": "reading"
+      }
+    },
+    "base_workspace": null,
+    "branch": "fix-login",
+    "checkout": {
+      "state": "pending"
+    },
+    "completion": {
+      "cleanup": false,
+      "error": "error 9",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "integrated": false,
+      "results": [
+        {
+          "id": 8,
+          "name": "Plan"
+        }
+      ],
+      "summary": "summary 9"
+    },
+    "coordinator_state": "working",
+    "disposable": true,
+    "error": "error 8",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+    "kind": "workspace",
+    "latest_review": {
+      "id": 11,
+      "state": "failed",
+      "status": "status 8",
+      "unresolved": 11
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "Plan",
+    "number": 11,
+    "parent": null,
+    "path": "/home/user/src/repo-8/path",
+    "repository_id": null,
+    "setup_skipped": true,
+    "space_state": {
+      "agent": {
+        "state": "unknown"
+      },
+      "presence": {
+        "phase": "waiting",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "agent_running"
+        }
+      ],
+      "work": {
+        "blocked": false
+      }
+    },
+    "started_at": 1795900360,
+    "state": "restoring",
+    "tmp_dir": "/tmp/shoal-space",
+    "workdir": {
+      "kind": "root_dir",
+      "path": "/home/user/src/repo-8/path"
+    }
+  },
+  {
+    "agent": "agent 1",
+    "asleep": {
+      "cause": {
+        "kind": "restart"
+      },
+      "held_by": {
+        "reason": "reading"
+      }
+    },
+    "base_workspace": null,
+    "branch": "fix-login",
+    "checkout": {
+      "state": "pending"
+    },
+    "completion": {
+      "cleanup": false,
+      "error": "error 9",
+      "head": "d023b987c29aee113b7b41b57045b1afe248c43f",
+      "integrated": false,
+      "results": [
+        {
+          "id": 8,
+          "name": "Plan"
+        }
+      ],
+      "summary": "summary 9"
+    },
+    "coordinator_state": "working",
+    "disposable": true,
+    "error": "error 8",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+    "kind": "workspace",
+    "latest_review": {
+      "id": 11,
+      "state": "failed",
+      "status": "status 8",
+      "unresolved": 11
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "Plan",
+    "number": 11,
+    "parent": null,
+    "path": "/home/user/src/repo-8/path",
+    "repository_id": null,
+    "setup_skipped": true,
+    "space_state": {
+      "agent": {
+        "state": "unknown"
+      },
+      "presence": {
+        "phase": "settling",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "agent_running"
+        }
+      ],
+      "work": {
+        "blocked": false
+      }
+    },
+    "started_at": 1795900360,
+    "state": "restoring",
+    "tmp_dir": "/tmp/shoal-space",
+    "workdir": {
+      "kind": "root_dir",
+      "path": "/home/user/src/repo-8/path"
+    }
   }
 ]

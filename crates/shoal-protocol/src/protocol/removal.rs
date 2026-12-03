@@ -160,10 +160,12 @@ pub enum RemovalMethod {
     EndMovedSpace {
         space: SpaceSelector,
     },
-    /// Forget the failed move of `space`, answering with the executions
-    /// whose work its spaces saved when the move stopped their agents.
+    /// Forget the failed move of `space`, which stays here for `reason`,
+    /// answering with the executions whose work its spaces saved when the
+    /// move stopped their agents.
     AbandonMove {
         space: SpaceSelector,
+        reason: String,
     },
     /// Import a package another Shoal exported. Once the whole package
     /// checks out, its spaces are recorded as removed here and its own space
@@ -365,7 +367,7 @@ impl RemovalMethod {
             | Self::CopySpace { space, .. }
             | Self::ExportMovingSpace { space, .. }
             | Self::EndMovedSpace { space }
-            | Self::AbandonMove { space }
+            | Self::AbandonMove { space, .. }
             | Self::DeliverMove { space }
             | Self::DeliverCopy { space, .. }
             | Self::ReleaseHeldMove { space }

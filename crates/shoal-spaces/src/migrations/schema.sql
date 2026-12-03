@@ -23,13 +23,6 @@ CREATE TABLE "checkpoints" (
     PRIMARY KEY(workspace_id, number)
 );
 
-CREATE TABLE "pending_moves" (
-    space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
-    move_order TEXT NOT NULL CHECK (json_valid(move_order)),
-    operation_id TEXT,
-    created_at INTEGER NOT NULL
-);
-
 CREATE TABLE "waiting_preparations" (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
     steps TEXT NOT NULL CHECK (json_valid(steps)),

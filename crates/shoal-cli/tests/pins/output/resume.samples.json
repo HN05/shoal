@@ -6256,5 +6256,115 @@
     "name": "fix-login",
     "policy": "local",
     "reason": "no_heavy_waiting"
+  },
+  {
+    "base_workspace": null,
+    "branch": "fix-login",
+    "checkout": {
+      "state": "pending"
+    },
+    "completion": {
+      "cleanup": true,
+      "error": null,
+      "head": "4083579493ce993013b9bfcee66789b25d020efb",
+      "integrated": false
+    },
+    "disposable": true,
+    "error": "error 8",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+    "kind": "workspace",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "Plan",
+    "number": 11,
+    "parent": null,
+    "path": "/home/user/src/repo-8/path",
+    "repository_id": null,
+    "setup_skipped": true,
+    "space_state": {
+      "agent": {
+        "cause": {
+          "kind": "making_room"
+        },
+        "state": "asleep"
+      },
+      "presence": {
+        "phase": "waiting",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "agent_saved"
+        }
+      ],
+      "work": {
+        "blocked": false
+      }
+    },
+    "started_at": 1795900480,
+    "state": "preparing",
+    "workdir": {
+      "kind": "root_dir",
+      "path": "/home/user/src/repo-8/path"
+    }
+  },
+  {
+    "base_workspace": null,
+    "branch": "fix-login",
+    "checkout": {
+      "state": "pending"
+    },
+    "completion": {
+      "cleanup": true,
+      "error": null,
+      "head": "4083579493ce993013b9bfcee66789b25d020efb",
+      "integrated": false
+    },
+    "disposable": true,
+    "error": "error 8",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+    "kind": "workspace",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "Plan",
+    "number": 11,
+    "parent": null,
+    "path": "/home/user/src/repo-8/path",
+    "repository_id": null,
+    "setup_skipped": true,
+    "space_state": {
+      "agent": {
+        "cause": {
+          "kind": "making_room"
+        },
+        "state": "asleep"
+      },
+      "presence": {
+        "phase": "settling",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "agent_saved"
+        }
+      ],
+      "work": {
+        "blocked": false
+      }
+    },
+    "started_at": 1795900480,
+    "state": "preparing",
+    "workdir": {
+      "kind": "root_dir",
+      "path": "/home/user/src/repo-8/path"
+    }
   }
 ]

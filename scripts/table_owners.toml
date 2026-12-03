@@ -175,7 +175,6 @@ shoal-spaces = [
     "merges",
     "moved_parents",
     "moving_spaces",
-    "pending_moves",
     "removed_space_files",
     "removed_space_operations",
     "removed_spaces",

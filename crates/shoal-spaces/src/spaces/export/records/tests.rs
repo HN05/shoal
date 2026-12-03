@@ -39,7 +39,7 @@ pub(crate) fn samples() -> Vec<StoredMove> {
             "unsaved": {"confirmed": {"files": false, "detached_head": null,
                 "files_restorable": false}}},
         {"destination": {"kind": "held"}, "ticket": "ticket-2", "carrying": "subtree",
-            "unsaved": "all", "held_until": 1800000000},
+            "unsaved": "all", "held_until": 1800000000, "after_turn": true},
         {"destination": {"kind": "file", "path": "/backups/space.shoal"},
             "ticket": "ticket-3", "carrying": "subtree", "unsaved": "all"},
         {"destination": {"kind": "directory", "path": "/backups"},
@@ -48,6 +48,23 @@ pub(crate) fn samples() -> Vec<StoredMove> {
             "ticket": "ticket-5", "carrying": "subtree", "unsaved": "all"},
         {"destination": {"kind": "ssh", "host": "user@near", "resume": false},
             "ticket": "ticket-6", "carrying": "subtree", "unsaved": "all"},
+    ]))
+    .unwrap()
+}
+
+/// Moves that wait for their agent's turn as their operations keep them,
+/// as the orders they wait to run.
+pub(crate) fn waiting() -> Vec<WaitingMove> {
+    serde_json::from_value(serde_json::json!([
+        {"order": {"spaces": ["work"], "recursive": true, "keep": true, "checkpoint": 3,
+            "consent": "any", "check_only": true,
+            "destination": {"kind": "machine", "machine": "laptop", "resume": true}},
+            "worker": "operation-1"},
+        {"order": {"spaces": ["work"], "recursive": false,
+            "consent": {"answered": "Move chat planner to machine desk"},
+            "destination": {"kind": "machine", "machine": "desk", "resume": false}}},
+        {"order": {"spaces": ["planner"], "recursive": false,
+            "destination": {"kind": "machine", "machine": "desk", "resume": true}}},
     ]))
     .unwrap()
 }

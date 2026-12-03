@@ -7,7 +7,7 @@ use shoal_store::among::Among;
 use shoal_store::operations::{self, Operation, OperationId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,9 @@ use crate::removal::UnsavedWork;
 use crate::space_operations::{SpaceOperation, SpaceOperations};
 use crate::state::SpaceOperationKind;
 use crate::time::UnixTime;
-use crate::transfer::{Carrying, MoveDestination, MovePhase, MoveRecord, StoppedExecutions};
+use crate::transfer::{
+    Carrying, MoveDestination, MoveOrder, MovePhase, MoveRecord, StoppedExecutions,
+};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::transitions::Transition;
 
@@ -30,8 +32,10 @@ shoal_store::lifecycle! {
     /// How far a recorded move got.
     pub(super) MoveSteps(MovePhase) in space_operations.state by id: OperationId
     where kind = SpaceOperationKind::Move {
+        Waiting => Packing;
         Packing => Delivering, Delivered;
-        Delivering => Packing, Delivered;
+        Delivering => Packing, Settling, Delivered;
+        Settling => Delivered;
     }
 }
 
@@ -50,6 +54,19 @@ pub struct StoredMove {
     /// the move to read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held_until: Option<UnixTime>,
+    /// The move waited for the turn of its space's agent, which asked for
+    /// it and hears why its space stays here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_turn: bool,
+}
+
+/// A move that waits for the turn of the agent of its space, which asked
+/// for it, with the worker that runs it once it started.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct WaitingMove {
+    pub order: MoveOrder,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
 }
 
 impl StoredMove {
@@ -62,6 +79,7 @@ impl StoredMove {
             checkpoints: record.checkpoints.clone(),
             saved_before: record.saved_before.clone(),
             held_until: None,
+            after_turn: false,
         }
     }
 }
@@ -74,7 +92,8 @@ struct Recorded {
     record: MoveRecord,
 }
 
-/// Refuses a space another move already takes. The move takes its own
+/// A move that waited for its agent's turn on the space goes on as this
+/// one. Refuses a space another move already takes. The move takes its own
 /// space and every space whose stopped work it records, whose agents stay
 /// stopped here until it ends.
 pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
@@ -82,9 +101,14 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
         let message = "another move of this space is recorded; Shoal finishes it first";
         return Err(Refusal::new(Reason::MoveInProgress, message).into());
     }
-    let stored = SpaceOperation::Move(Box::new(StoredMove::of(record)));
-    let kind = SpaceOperationKind::Move;
-    let id = operations::start::<SpaceOperations>(tx, &record.space, kind, &record.phase, stored)?;
+    let id = match waiting(tx, &record.space)? {
+        Some((id, _)) => take_waiting(tx, id, record)?,
+        None => {
+            let stored = SpaceOperation::Move(Box::new(StoredMove::of(record)));
+            let (space, kind) = (&record.space, SpaceOperationKind::Move);
+            operations::start::<SpaceOperations>(tx, space, kind, &record.phase, stored)?
+        }
+    };
     for space in std::iter::once(&record.space).chain(record.saved_before.keys()) {
         tx.execute(
             "INSERT OR IGNORE INTO moving_spaces(space_id,operation_id) VALUES (?1,?2)",
@@ -115,6 +139,12 @@ pub(super) fn unread(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     ensure_changed(change(tx, space, &Event::Unread, |_| {})?)
 }
 
+/// Record that whether the joined machine the move of `space` went to
+/// claimed it is unknown until the hub settles it.
+pub(crate) fn settling(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
+    ensure_changed(change(tx, space, &Event::ArrivalUnknown, |_| {})?)
+}
+
 /// Does nothing when that machine ended the space already. The move then
 /// waits for the machine until `until`.
 pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
@@ -135,11 +165,97 @@ pub(crate) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Re
     operations::rewrite::<SpaceOperations>(tx, recorded.id, SpaceOperation::Move(Box::new(stored)))
 }
 
-pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    if let Some(recorded) = recorded(tx, space)? {
-        operations::finish::<SpaceOperations>(tx, recorded.id)?;
+/// Returns whether the move waited for the turn of its space's agent.
+pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<bool> {
+    let Some(recorded) = recorded(tx, space)? else {
+        return Ok(false);
+    };
+    operations::finish::<SpaceOperations>(tx, recorded.id)?;
+    Ok(recorded.stored.after_turn)
+}
+
+/// The move `id` that waited goes on packing as `record` says.
+fn take_waiting(tx: &Write<'_>, id: OperationId, record: &MoveRecord) -> Result<OperationId> {
+    let from = [MovePhase::Waiting];
+    match MoveSteps::transition(tx, &id, &from, MovePhase::Packing)? {
+        Transition::Moved => {}
+        other => bail!("the waiting move of this space is {other:?}"),
     }
-    Ok(())
+    let stored = StoredMove {
+        after_turn: true,
+        ..StoredMove::of(record)
+    };
+    operations::rewrite::<SpaceOperations>(tx, id, SpaceOperation::Move(Box::new(stored)))?;
+    Ok(id)
+}
+
+/// Record that the agent of the space `mover` asked for the move `order`,
+/// which waits for its turn to end, in place of one it asked for before
+/// that has not started. Refuses a space whose move is under way.
+pub fn wait(tx: &Write<'_>, mover: &SpaceId, order: MoveOrder) -> Result<()> {
+    if recorded(tx, mover)?.is_some() {
+        let message = "a move of this space is under way; Shoal finishes it first";
+        return Err(Refusal::new(Reason::MoveInProgress, message).into());
+    }
+    let waiting_move = SpaceOperation::Waiting(Box::new(WaitingMove {
+        order,
+        worker: None,
+    }));
+    match waiting(tx, mover)? {
+        Some((id, _)) => operations::rewrite::<SpaceOperations>(tx, id, waiting_move),
+        None => {
+            let (kind, state) = (SpaceOperationKind::Move, MovePhase::Waiting);
+            operations::start::<SpaceOperations>(tx, mover, kind, &state, waiting_move)?;
+            Ok(())
+        }
+    }
+}
+
+/// Record that the worker `worker` runs the move that waits on the space
+/// `mover` until the worker takes the space, or with none that no worker
+/// runs it.
+pub fn started(tx: &Write<'_>, mover: &SpaceId, worker: Option<&str>) -> Result<()> {
+    let Some((id, mut waiting_move)) = waiting(tx, mover)? else {
+        bail!("no move of space {mover} waits");
+    };
+    waiting_move.worker = worker.map(str::to_owned);
+    let record = SpaceOperation::Waiting(Box::new(waiting_move));
+    operations::rewrite::<SpaceOperations>(tx, id, record)
+}
+
+/// The moves that wait, by the space of the agent that asked for each.
+pub fn all_waiting(db: &Connection) -> Result<Vec<(SpaceId, WaitingMove)>> {
+    let moves = operations::of_kind::<SpaceOperations>(db, SpaceOperationKind::Move)?;
+    let mut found = Vec::new();
+    for operation in moves {
+        if let SpaceOperation::Waiting(waiting_move) = operation.record {
+            found.push((operation.subject, *waiting_move));
+        }
+    }
+    Ok(found)
+}
+
+/// Forgets the move that waits on the space `mover` for the worker
+/// `worker`, which ended without taking the space, or with none, one that
+/// never started. Returns whether there was one.
+pub fn forget_untaken(tx: &Write<'_>, mover: &SpaceId, worker: Option<&str>) -> Result<bool> {
+    match waiting(tx, mover)? {
+        Some((id, waiting_move)) if waiting_move.worker.as_deref() == worker => {
+            operations::finish::<SpaceOperations>(tx, id)?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// The move that waits on the space `mover`, by its operation.
+fn waiting(db: &Connection, mover: &SpaceId) -> Result<Option<(OperationId, WaitingMove)>> {
+    for operation in operations::of_subject::<SpaceOperations>(db, mover)? {
+        if let SpaceOperation::Waiting(waiting_move) = operation.record {
+            return Ok(Some((operation.id, *waiting_move)));
+        }
+    }
+    Ok(None)
 }
 
 /// Moves the move of `space` on as the decision for `event` says, and
@@ -199,36 +315,41 @@ pub fn carrying_phases(db: &Connection, among: &Among) -> Result<HashMap<SpaceId
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// Those under way, which the moves that wait are not.
 pub fn all(db: &Connection) -> Result<Vec<MoveRecord>> {
-    let moves = operations::of_kind::<SpaceOperations>(db, SpaceOperationKind::Move)?;
-    (moves.into_iter())
-        .map(|operation| Ok(read_operation(operation)?.record))
-        .collect()
+    let under_way = under_way(db)?.into_iter();
+    Ok(under_way.map(|recorded| recorded.record).collect())
 }
 
 /// Those whose move holds its package for the joined machine that started
 /// it and waits for that machine after `now`.
 pub(super) fn held_after(db: &Connection, now: UnixTime) -> Result<HashSet<SpaceId>> {
-    let moves = operations::of_kind::<SpaceOperations>(db, SpaceOperationKind::Move)?;
     let mut held = HashSet::new();
-    for operation in moves {
-        let recorded = read_operation(operation)?;
-        if decide::waits_for_reader(
-            &recorded.record.destination,
-            recorded.stored.held_until,
-            now,
-        ) {
+    for recorded in under_way(db)? {
+        let (destination, until) = (&recorded.record.destination, recorded.stored.held_until);
+        if decide::waits_for_reader(destination, until, now) {
             held.insert(recorded.record.space);
         }
     }
     Ok(held)
 }
 
-/// The move of `space`, while one is recorded.
+fn under_way(db: &Connection) -> Result<Vec<Recorded>> {
+    let moves = operations::of_kind::<SpaceOperations>(db, SpaceOperationKind::Move)?;
+    let under_way = moves.into_iter().filter(|operation| !waits(operation));
+    under_way.map(read_operation).collect()
+}
+
+/// The move of `space` under way, while one is recorded.
 fn recorded(db: &Connection, space: &SpaceId) -> Result<Option<Recorded>> {
     let operations = operations::of_subject::<SpaceOperations>(db, space)?.into_iter();
-    let mut moves = operations.filter(|operation| operation.kind == SpaceOperationKind::Move);
+    let mut moves = operations
+        .filter(|operation| operation.kind == SpaceOperationKind::Move && !waits(operation));
     moves.next().map(read_operation).transpose()
+}
+
+fn waits(operation: &Operation<SpaceOperations>) -> bool {
+    matches!(operation.record, SpaceOperation::Waiting(_))
 }
 
 /// Refuses a state a move lacks, and a record of another kind.
@@ -236,7 +357,7 @@ fn read_operation(operation: Operation<SpaceOperations>) -> Result<Recorded> {
     let phase: MovePhase = operation.state()?;
     let id = operation.id;
     let SpaceOperation::Move(stored) = operation.record else {
-        bail!("the record of move {id} is a conversion's");
+        bail!("the record of move {id} is no move's under way");
     };
     let stored = *stored;
     let record = MoveRecord {
@@ -255,13 +376,6 @@ fn read_operation(operation: Operation<SpaceOperations>) -> Result<Recorded> {
         stored,
         record,
     })
-}
-
-/// The move of `space` as its operation, by its ID.
-pub fn operation_of(db: &Connection, space: &SpaceId) -> Result<OperationId> {
-    Ok(recorded(db, space)?
-        .with_context(|| format!("no move of space {space} is in progress"))?
-        .id)
 }
 
 #[cfg(test)]

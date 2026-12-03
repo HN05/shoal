@@ -46,8 +46,9 @@ impl Spaces {
     }
 
     /// For a move whose arrival the destination could not report: that
-    /// machine claimed the space, or now no longer can. Fails while the hub
-    /// cannot be asked.
+    /// machine claimed the space, or now no longer can. Records the move as
+    /// settling before it asks. Fails while the hub cannot be asked, which
+    /// leaves it settling.
     pub async fn settle_move(
         &self,
         daemon: &dyn Daemon,
@@ -56,6 +57,10 @@ impl Spaces {
         let space = self.space(selector).await?;
         let record = self.recorded_move(&space.id).await?;
         let destination = machine_destination(&record)?;
+        let settling = space.id.clone();
+        (self.store)
+            .write(move |tx| crate::spaces::export::records::settling(tx, &settling))
+            .await?;
         let (machine, _) = daemon
             .machines()
             .named_machine(&destination.machine)

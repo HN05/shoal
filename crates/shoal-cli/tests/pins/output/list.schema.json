@@ -2982,8 +2982,10 @@
     },
     "MovePhase": {
       "enum": [
+        "waiting",
         "packing",
         "delivering",
+        "settling",
         "delivered"
       ],
       "type": "string"

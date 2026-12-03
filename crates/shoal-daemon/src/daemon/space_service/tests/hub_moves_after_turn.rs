@@ -1,5 +1,5 @@
-use crate::daemon::hub_moves::after_turn::*;
 use crate::daemon::scope::Caller;
+use crate::daemon::spaces::export::records;
 use crate::protocol::operations::Ended;
 use crate::protocol::operations::Failure;
 use crate::transfer::MoveOrder;
@@ -90,7 +90,7 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
         .unwrap();
     let space = chat.id.clone();
     (manager.store)
-        .write(move |tx| started(tx, &space, "op"))
+        .write(move |tx| records::started(tx, &space, Some("op")))
         .await
         .unwrap();
     let question = "Move chat planner to machine desk".to_owned();
@@ -107,7 +107,7 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
     .await
     .unwrap();
     assert!(told[0].message.contains("--yes"), "{}", told[0].message);
-    let waiting = manager.store.read(waiting_moves).await.unwrap();
+    let waiting = manager.store.read(records::all_waiting).await.unwrap();
     assert!(waiting.is_empty());
     // A move that ran no recorded move tells no one.
     manager
@@ -123,7 +123,7 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
 }
 
 #[tokio::test]
-async fn a_move_whose_operation_a_restart_cut_off_is_forgotten_and_told() {
+async fn a_move_whose_worker_a_restart_cut_off_before_it_took_the_space_starts_again() {
     let (_root, manager) = manager().await;
     let chat = test_support::chat(&manager, "planner", "chat", None, None).await;
     let caller = Caller::of_space(chat.id.clone());
@@ -135,7 +135,7 @@ async fn a_move_whose_operation_a_restart_cut_off_is_forgotten_and_told() {
     let space = chat.id.clone();
     // As an operation of the daemon before a restart.
     (manager.store)
-        .write(move |tx| started(tx, &space, "before-restart"))
+        .write(move |tx| records::started(tx, &space, Some("before-restart")))
         .await
         .unwrap();
 
@@ -145,11 +145,9 @@ async fn a_move_whose_operation_a_restart_cut_off_is_forgotten_and_told() {
         .await
         .unwrap();
 
-    assert!(manager.store.read(started_moves).await.unwrap().is_empty());
-    let told = (manager
-        .agents
-        .agent_messages(&*manager, &SpaceSelector::id(&chat.id)))
-    .await
-    .unwrap();
-    assert_eq!(told.len(), 1);
+    let waiting = manager.store.read(records::all_waiting).await.unwrap();
+    let [(mover, waiting)] = waiting.as_slice() else {
+        panic!("{waiting:?}");
+    };
+    assert_eq!((mover, waiting.worker.as_deref()), (&chat.id, None));
 }

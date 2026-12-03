@@ -243,7 +243,8 @@ pub(super) async fn maybe_there(
     error: anyhow::Error,
 ) -> anyhow::Error {
     let space = SpaceSelector::id(id);
-    if let Err(abandoned) = crate::client::transfer::abandon_move(paths, space).await {
+    let reason = format!("{error:#}");
+    if let Err(abandoned) = crate::client::transfer::abandon_move(paths, space, reason).await {
         super::warn(&format!("warning: {abandoned:#}"));
     }
     let space = crate::client::spaces::shown(paths, id).await;
@@ -272,7 +273,8 @@ pub(super) async fn stays_here(
     error: anyhow::Error,
 ) -> anyhow::Error {
     let paths = caller.paths;
-    match crate::client::transfer::abandon_move(paths, SpaceSelector::id(id)).await {
+    let (space, reason) = (SpaceSelector::id(id), format!("{error:#}"));
+    match crate::client::transfer::abandon_move(paths, space, reason).await {
         Ok(stopped) => restore_here(caller, stopped).await,
         Err(abandoned) => super::warn(&format!("warning: {abandoned:#}")),
     }

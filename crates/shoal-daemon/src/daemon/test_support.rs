@@ -645,7 +645,11 @@ pub async fn move_to_file(
     let exported = match packing.await {
         Ok(exported) => exported,
         Err(error) => {
-            let _ = manager.spaces.abandon_move(manager, selector).await;
+            let reason = format!("{error:#}");
+            let _ = manager
+                .spaces
+                .abandon_move(manager, selector, &reason)
+                .await;
             return Err(error);
         }
     };

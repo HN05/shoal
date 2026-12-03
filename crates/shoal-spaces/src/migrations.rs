@@ -12,7 +12,7 @@ mod removed_operations;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 16,
+    version: 17,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -86,6 +86,11 @@ const MIGRATIONS: &[Migration] = &[
         16,
         include_str!("migrations/0016_removed_space_operations.sql"),
         Some(Step::Before(removed_operations::create)),
+    ),
+    (
+        17,
+        include_str!("migrations/0017_drop_pending_moves.sql"),
+        None,
     ),
 ];
 

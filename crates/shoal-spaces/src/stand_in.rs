@@ -611,7 +611,8 @@ impl StandIn {
         {
             Ok(exported) => exported,
             Err(error) => {
-                let _ = self.spaces.abandon_move(self, selector).await;
+                let reason = format!("{error:#}");
+                let _ = self.spaces.abandon_move(self, selector, &reason).await;
                 return Err(error);
             }
         };

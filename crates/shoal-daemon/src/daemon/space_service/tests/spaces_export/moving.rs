@@ -254,7 +254,7 @@ async fn an_abandoned_move_returns_the_agents_it_stopped_and_ends() {
 
     let stopped = manager
         .spaces
-        .abandon_move(&*manager, &selector)
+        .abandon_move(&*manager, &selector, "it stays here")
         .await
         .unwrap();
     let saved = manager
@@ -600,7 +600,7 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
     }
 
     (exporting.spaces)
-        .abandon_move(&*exporting, &selector)
+        .abandon_move(&*exporting, &selector, "it stays here")
         .await
         .unwrap();
     exporting.agents.dispatch_queue(&*exporting).await.unwrap();

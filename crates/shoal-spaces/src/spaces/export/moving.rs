@@ -89,24 +89,30 @@ impl Spaces {
         self.record_delivered(&space.id).await?;
         record.phase = MovePhase::Delivered;
         let ended = self.end_delivered(daemon, &space, &record).await;
-        self.forget_move(&record).await;
+        let _ = self.forget_move(&record).await;
         ended
     }
 
     /// Returns the executions whose stopped work its spaces saved once it
     /// stopped their agents, which the caller restores here when the
-    /// destination has nothing of them. Empty when nothing recorded it.
+    /// destination has nothing of them. Empty when nothing recorded it. The
+    /// agent that asked for a move after its turn hears that its space stays
+    /// here for `reason`.
     pub async fn abandon_move(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        reason: &str,
     ) -> Result<StoppedExecutions> {
         let id = self.moving_space_id(selector).await?;
         let Some(record) = self.move_record(&id).await? else {
             return Ok(StoppedExecutions::new());
         };
         let stopped = self.stopped_since(daemon, &record).await;
-        self.forget_move(&record).await;
+        if self.forget_move(&record).await {
+            let text = format!("Your space did not move: {reason}");
+            self.tell_mover(daemon, &record.space, text).await;
+        }
         Ok(stopped)
     }
 
@@ -283,18 +289,19 @@ impl Spaces {
     }
 
     /// Also deletes the package it delivers to another machine from here.
-    async fn forget_move(&self, record: &MoveRecord) {
+    /// Returns whether the move waited for the turn of its space's agent.
+    async fn forget_move(&self, record: &MoveRecord) -> bool {
         let space = record.space.clone();
-        if let Err(error) = (self.store)
-            .write(move |tx| records::forget(tx, &space))
-            .await
-        {
+        let forgotten = (self.store).write(move |tx| records::forget(tx, &space));
+        let after_turn = forgotten.await.unwrap_or_else(|error| {
             crate::log!("forget the move of {}: {error:#}", record.space);
-        }
+            false
+        });
         if record.destination.stages_package() {
             let name = crate::transfer::package_name(&record.space);
             let _ = std::fs::remove_file(self.paths.move_packages().join(name));
         }
+        after_turn
     }
 
     /// Creates the directory of packages delivered from here.

@@ -311,12 +311,18 @@ shoal_states::states!(
     /// How far a recorded move got, which tells a daemon restarted during
     /// it how to finish it.
     MovePhase {
+        /// The move waits for the turn of the agent that asked for it to
+        /// end; nothing has stopped.
+        Waiting => "waiting",
         /// The move stops the agents and writes the package; nothing has
         /// left this machine.
         Packing => "packing",
         /// The package is written and goes to another machine, which may
         /// have imported it.
         Delivering => "delivering",
+        /// Whether the joined machine it went to claimed the space is
+        /// unknown until the hub settles the move.
+        Settling => "settling",
         /// The destination has the package, so the spaces end here.
         Delivered => "delivered",
     }

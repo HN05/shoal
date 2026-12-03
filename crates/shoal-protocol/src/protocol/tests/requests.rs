@@ -110,7 +110,7 @@ const REQUESTS: &[&str] = &[
     r#"{"export_removed_space":{"space":"fix","file":"/work/fix.shoal","carrying":"subtree"}}"#,
     r#"{"export_moving_space":{"space":"fix","unsaved":"all","destination":{"kind":"ssh","host":"mini","resume":true},"carrying":{"selected":["split"]}}}"#,
     r#"{"end_moved_space":{"space":"fix"}}"#,
-    r#"{"abandon_move":{"space":"fix"}}"#,
+    r#"{"abandon_move":{"space":"fix","reason":"the import failed"}}"#,
     r#"{"deliver_move":{"space":"fix"}}"#,
     r#"{"deliver_copy":{"space":"fix","destination":{"machine":"desk","resume":true}}}"#,
     r#"{"settle_move":{"space":"fix"}}"#,

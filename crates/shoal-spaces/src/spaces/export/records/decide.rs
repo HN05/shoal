@@ -15,6 +15,9 @@ pub enum Event {
     Delivered,
     /// Nothing of its package left this machine.
     Unread,
+    /// The joined machine it went to may have claimed its space, which the
+    /// hub settles.
+    ArrivalUnknown,
 }
 
 /// Where a move goes.
@@ -31,18 +34,26 @@ pub enum Next {
 /// as after a request's answer went missing, stays where its first run
 /// left the move.
 pub fn decide(phase: MovePhase, event: &Event) -> Next {
-    use MovePhase::{Delivered, Delivering, Packing};
+    use MovePhase::{Delivered, Delivering, Packing, Settling, Waiting};
     match (phase, event) {
-        (Packing, Event::Packed(to)) if *to == Packing => Next::Stay,
-        (Packing, Event::Packed(to)) => Next::Move(*to),
-        (Delivering | Delivered, Event::Packed(_)) => Next::Refuse,
+        (Packing, Event::Packed(Packing)) => Next::Stay,
+        (Packing, Event::Packed(to @ (Delivering | Delivered))) => Next::Move(*to),
         (Packing, Event::ReadWhole) => Next::Move(Delivering),
         (Delivering | Delivered, Event::ReadWhole) => Next::Stay,
-        (Packing | Delivering, Event::Delivered) => Next::Move(Delivered),
+        (Packing | Delivering | Settling, Event::Delivered) => Next::Move(Delivered),
         (Delivered, Event::Delivered) => Next::Stay,
         (Packing, Event::Unread) => Next::Stay,
         (Delivering, Event::Unread) => Next::Move(Packing),
-        (Delivered, Event::Unread) => Next::Refuse,
+        (Delivering, Event::ArrivalUnknown) => Next::Move(Settling),
+        (Settling | Delivered, Event::ArrivalUnknown) => Next::Stay,
+        // Nothing of a waiting move has happened yet, and what left this
+        // machine cannot be packed or unread again.
+        (Waiting, _)
+        | (Packing, Event::Packed(Waiting | Settling))
+        | (Delivering | Settling | Delivered, Event::Packed(_))
+        | (Settling, Event::ReadWhole | Event::Unread)
+        | (Delivered, Event::Unread)
+        | (Packing, Event::ArrivalUnknown) => Next::Refuse,
     }
 }
 

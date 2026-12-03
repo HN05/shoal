@@ -462,6 +462,7 @@
     }
   },
   {
+    "after_turn": true,
     "carrying": "subtree",
     "destination": {
       "kind": "held"
@@ -506,5 +507,52 @@
     },
     "ticket": "ticket-6",
     "unsaved": "all"
+  },
+  {
+    "order": {
+      "check_only": true,
+      "checkpoint": 3,
+      "consent": "any",
+      "destination": {
+        "kind": "machine",
+        "machine": "laptop",
+        "resume": true
+      },
+      "keep": true,
+      "recursive": true,
+      "spaces": [
+        "work"
+      ]
+    },
+    "worker": "operation-1"
+  },
+  {
+    "order": {
+      "consent": {
+        "answered": "Move chat planner to machine desk"
+      },
+      "destination": {
+        "kind": "machine",
+        "machine": "desk",
+        "resume": false
+      },
+      "recursive": false,
+      "spaces": [
+        "work"
+      ]
+    }
+  },
+  {
+    "order": {
+      "destination": {
+        "kind": "machine",
+        "machine": "desk",
+        "resume": true
+      },
+      "recursive": false,
+      "spaces": [
+        "planner"
+      ]
+    }
   }
 ]

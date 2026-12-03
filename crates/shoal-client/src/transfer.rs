@@ -67,10 +67,15 @@ pub async fn end_moved(daemon: &impl Daemon, space: SpaceSelector) -> Result<Rem
     request(daemon, RemovalMethod::EndMovedSpace { space }).await
 }
 
-/// Forgets the failed move of `space`. Returns the executions whose work
-/// its spaces saved when the move stopped their agents.
-pub async fn abandon_move(daemon: &impl Daemon, space: SpaceSelector) -> Result<StoppedExecutions> {
-    request(daemon, RemovalMethod::AbandonMove { space }).await
+/// Forgets the failed move of `space`, which stays here for `reason`.
+/// Returns the executions whose work its spaces saved when the move
+/// stopped their agents.
+pub async fn abandon_move(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    reason: String,
+) -> Result<StoppedExecutions> {
+    request(daemon, RemovalMethod::AbandonMove { space, reason }).await
 }
 
 /// Writes into `into` the package of `space` that its machine holds for the

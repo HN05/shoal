@@ -6382,5 +6382,195 @@
         "unsent_since": 11
       }
     }
+  ],
+  [
+    {
+      "kind": "elsewhere",
+      "need": {
+        "status": "finished"
+      },
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "kind": "chat",
+        "machine": "Plan",
+        "name": "Plan",
+        "number": 8,
+        "reported_at": 1795900300,
+        "space_state": {
+          "agent": {
+            "state": "stopped"
+          },
+          "presence": {
+            "phase": "waiting",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "held"
+            },
+            {
+              "claim": "waiting_thread"
+            },
+            {
+              "claim": "pr_proposal"
+            },
+            {
+              "claim": "push_request"
+            },
+            {
+              "claim": "chat_running"
+            },
+            {
+              "claim": "converting"
+            },
+            {
+              "claim": "merge_runs"
+            },
+            {
+              "claim": "queued_agent"
+            },
+            {
+              "claim": "agent_running"
+            },
+            {
+              "claim": "agent_saved"
+            },
+            {
+              "claim": "ancestor_completed",
+              "id": "lead-id",
+              "name": "lead"
+            },
+            {
+              "claim": "pr_watch"
+            },
+            {
+              "claim": "completed"
+            },
+            {
+              "claim": "issue"
+            },
+            {
+              "claim": "coordinator_running"
+            },
+            {
+              "claim": "running_commands"
+            },
+            {
+              "claim": "permits"
+            },
+            {
+              "claim": "simulators"
+            },
+            {
+              "claim": "containers"
+            }
+          ],
+          "work": {
+            "blocked": false,
+            "done": {
+              "cleanup": true,
+              "head": "abc123",
+              "integrated": false
+            }
+          }
+        },
+        "status": "stopped"
+      }
+    }
+  ],
+  [
+    {
+      "kind": "elsewhere",
+      "need": {
+        "status": "finished"
+      },
+      "space": {
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+        "kind": "chat",
+        "machine": "Plan",
+        "name": "Plan",
+        "number": 8,
+        "reported_at": 1795900300,
+        "space_state": {
+          "agent": {
+            "state": "stopped"
+          },
+          "presence": {
+            "phase": "settling",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "held"
+            },
+            {
+              "claim": "waiting_thread"
+            },
+            {
+              "claim": "pr_proposal"
+            },
+            {
+              "claim": "push_request"
+            },
+            {
+              "claim": "chat_running"
+            },
+            {
+              "claim": "converting"
+            },
+            {
+              "claim": "merge_runs"
+            },
+            {
+              "claim": "queued_agent"
+            },
+            {
+              "claim": "agent_running"
+            },
+            {
+              "claim": "agent_saved"
+            },
+            {
+              "claim": "ancestor_completed",
+              "id": "lead-id",
+              "name": "lead"
+            },
+            {
+              "claim": "pr_watch"
+            },
+            {
+              "claim": "completed"
+            },
+            {
+              "claim": "issue"
+            },
+            {
+              "claim": "coordinator_running"
+            },
+            {
+              "claim": "running_commands"
+            },
+            {
+              "claim": "permits"
+            },
+            {
+              "claim": "simulators"
+            },
+            {
+              "claim": "containers"
+            }
+          ],
+          "work": {
+            "blocked": false,
+            "done": {
+              "cleanup": true,
+              "head": "abc123",
+              "integrated": false
+            }
+          }
+        },
+        "status": "stopped"
+      }
+    }
   ]
 ]

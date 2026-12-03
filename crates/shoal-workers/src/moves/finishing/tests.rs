@@ -70,7 +70,8 @@ async fn a_move_that_stopped_while_another_machine_imported_it_stays_stopped_her
     );
     assert!(path.exists());
     // The move ended, so nothing finishes it again.
-    let left = crate::client::transfer::abandon_move(&paths, SpaceSelector::id(&id));
+    let reason = "it stays here".to_owned();
+    let left = crate::client::transfer::abandon_move(&paths, SpaceSelector::id(&id), reason);
     assert!(left.await.unwrap().is_empty());
 }
 

@@ -62,7 +62,7 @@ async fn finish_locked(
             let error = anyhow!("the move stopped while {} imported it", destination.host);
             Err(moving::maybe_there(paths, &moving.id, &destination.host, error).await)
         }
-        (MovePhase::Delivering, MoveDestination::Machine(destination)) => {
+        (MovePhase::Delivering | MovePhase::Settling, MoveDestination::Machine(destination)) => {
             let machine = format!("machine {}", destination.machine);
             let error = anyhow!("the move stopped while {machine} imported it");
             super::joined::settle(caller, &moving.id, &machine, error, steps).await?;
@@ -74,9 +74,13 @@ async fn finish_locked(
             let holder = "what read its package";
             Err(moving::maybe_there(paths, &moving.id, holder, error).await)
         }
-        (MovePhase::Delivering | MovePhase::Delivered, _) => {
+        (MovePhase::Delivering | MovePhase::Settling | MovePhase::Delivered, _) => {
             let removal = moving::end(paths, moving, steps).await?;
             Ok(moving.moved(packed, removal, None))
+        }
+        (MovePhase::Waiting, _) => {
+            let error = anyhow!("the move never started");
+            Err(moving::stays_here(caller, &moving.id, error).await)
         }
         (MovePhase::Packing, MoveDestination::Client { .. } | MoveDestination::Held) => {
             let error = anyhow!("the command that would have taken its package went");

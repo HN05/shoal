@@ -1,26 +1,18 @@
 //! Moves to a joined machine that would stop the agent that asks for them,
-//! as one of its own space does: Shoal records the move and starts it once
-//! that agent's turn ends. See `docs/design/moves.md`.
+//! as one of its own space does: Shoal records the move as waiting and
+//! starts it once that agent's turn ends. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::RunningAgent;
 use anyhow::Result;
-use rusqlite::Connection;
-use rusqlite::{OptionalExtension as _, params};
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::Write;
-use shoal_store::records::Json;
 
+use crate::spaces::export::records;
 use crate::{
     protocol::operations::{Ended, Failure, OperationSpec, Outcome},
-    time::UnixTime,
     transfer::{DeferredMove, MoveOrder},
     {alerts::AlertKind, log, scope::Caller},
 };
-
-mod order;
-
-use order::OrderRecord;
 
 impl Spaces {
     /// The caller's space is among them, or goes with one of them. A copy
@@ -45,53 +37,41 @@ impl Spaces {
         Ok(false)
     }
 
-    /// Replaces a move it recorded before.
+    /// Replaces a move it recorded before that has not started.
     pub async fn move_after_turn(&self, caller: &Caller, order: MoveOrder) -> Result<DeferredMove> {
-        let (space, order) = (
-            caller.space_id.clone(),
-            Json::<OrderRecord>::new(order.into()),
-        );
-        let recorded = space.clone();
+        let space = caller.space_id.clone();
+        let mover = space.clone();
         (self.store)
-            .write(move |tx| {
-                tx.execute(
-                    "INSERT INTO pending_moves(space_id,move_order,created_at) VALUES (?1,?2,?3)
-                        ON CONFLICT(space_id) DO UPDATE SET move_order=excluded.move_order,
-                            operation_id=NULL,created_at=excluded.created_at",
-                    params![recorded, order, UnixTime::now()],
-                )?;
-                Ok(())
-            })
+            .write(move |tx| records::wait(tx, &mover, order))
             .await?;
         Ok(DeferredMove { space })
     }
 
     /// Acts with the scope of that agent's space.
     pub async fn start_moves_after_turns(&self, daemon: &dyn Daemon) -> Result<()> {
-        for (space, order) in self.store.read(waiting_moves).await? {
-            if !daemon
-                .executions()
-                .turn_ended(&space, &|agent: &RunningAgent| agent.space_id == space)
-                .await?
+        for (space, waiting) in self.store.read(records::all_waiting).await? {
+            if waiting.worker.is_some()
+                || !daemon
+                    .executions()
+                    .turn_ended(&space, &|agent: &RunningAgent| agent.space_id == space)
+                    .await?
             {
                 continue;
             }
             let caller = Caller::of_space(space.clone());
-            let first = order.spaces[0].clone();
+            let first = waiting.order.spaces[0].clone();
             let spec = OperationSpec::Move {
-                order: Box::new(order),
+                order: Box::new(waiting.order),
             };
             match self.operations.spawn(first, spec, None, &caller).await {
                 Ok(id) => {
-                    // The move runs: a record left waiting would start it
-                    // again.
+                    // The move runs: one left unstarted would start again.
                     if let Err(error) = self.record_started(daemon, &space, &id).await {
                         log!("the move of space {space} after its turn is untracked: {error:#}");
-                        self.forget_move_after_turn(&space).await;
                     }
                 }
                 Err(error) => {
-                    self.forget_move_after_turn(&space).await;
+                    self.forget_move_after_turn(&space, None).await;
                     let text = format!("The move of your space did not start: {error:#}");
                     self.tell_mover(daemon, &space, text).await;
                 }
@@ -100,11 +80,12 @@ impl Spaces {
         Ok(())
     }
 
-    /// Tells the agent how it went when it ended before this could.
+    /// Tells the agent how it went when the worker `id` ended before this
+    /// could.
     async fn record_started(&self, daemon: &dyn Daemon, space: &SpaceId, id: &str) -> Result<()> {
-        let (recorded, operation) = (space.clone(), id.to_owned());
+        let (mover, worker) = (space.clone(), id.to_owned());
         (self.store)
-            .write(move |tx| started(tx, &recorded, &operation))
+            .write(move |tx| records::started(tx, &mover, Some(&worker)))
             .await?;
         let ending = self.operations.ending_of(id).flatten();
         if let Some(ended) = ending {
@@ -113,54 +94,69 @@ impl Spaces {
         Ok(())
     }
 
-    /// Runs once the operation `ended` with the space still here.
+    /// Runs once the worker `id` ended. A move that still waits for it
+    /// never took its space, which stayed here, so its agent hears how the
+    /// worker ended. One the worker took tells its agent when it ends with
+    /// the space here.
     pub async fn tell_move_after_turn(&self, daemon: &dyn Daemon, id: &str, ended: &Ended) {
-        // Taken in one write, so only one of those who read the end tells.
-        let operation = id.to_owned();
-        let space = (self.store).write(move |tx| take_move_of_operation(tx, &operation));
-        let space = match space.await {
-            Ok(Some(space)) => space,
-            Ok(None) => return,
+        let waiting = match self.store.read(records::all_waiting).await {
+            Ok(waiting) => waiting,
             Err(error) => {
                 log!("the move of operation {id} is untold: {error:#}");
                 return;
             }
         };
-        self.tell_mover(daemon, &space, stayed_message(&space, ended))
-            .await;
+        let mut movers = waiting.into_iter();
+        let Some((space, _)) = movers.find(|(_, waiting)| waiting.worker.as_deref() == Some(id))
+        else {
+            return;
+        };
+        // Taken in one write, so only one of those who read the end tells.
+        if self.forget_move_after_turn(&space, Some(id)).await {
+            self.tell_mover(daemon, &space, stayed_message(&space, ended))
+                .await;
+        }
     }
 
-    /// One that ended without telling, as when its worker went without
-    /// reporting, tells its agent how it ended. One this daemon does not
-    /// know, as one a restart cut off, which Shoal finishes as it finishes
-    /// any interrupted move, tells its agent so.
-    pub async fn forget_moves_cut_off(&self, daemon: &dyn Daemon) -> Result<()> {
-        for (space, operation) in self.store.read(started_moves).await? {
-            if let Some(ending) = self.operations.ending_of(&operation) {
-                if let Some(ended) = ending {
-                    self.tell_move_after_turn(daemon, &operation, &ended).await;
-                }
+    /// One whose worker ended without telling, as when it went without
+    /// reporting, tells its agent how it ended. One whose worker this
+    /// daemon does not know, as one a restart cut off before the worker took
+    /// its space, waits to start again.
+    pub async fn restart_moves_cut_off(&self, daemon: &dyn Daemon) -> Result<()> {
+        for (space, waiting) in self.store.read(records::all_waiting).await? {
+            let Some(worker) = waiting.worker else {
                 continue;
+            };
+            match self.operations.ending_of(&worker) {
+                Some(Some(ended)) => self.tell_move_after_turn(daemon, &worker, &ended).await,
+                Some(None) => {}
+                None => {
+                    let mover = space.clone();
+                    (self.store)
+                        .write(move |tx| records::started(tx, &mover, None))
+                        .await?;
+                }
             }
-            self.forget_move_after_turn(&space).await;
-            let text = "Shoal restarted during the move of your space, which it finishes on its own; shoal status shows where your space is now";
-            self.tell_mover(daemon, &space, text.to_owned()).await;
         }
         Ok(())
     }
 
-    async fn forget_move_after_turn(&self, space: &SpaceId) {
-        let forgotten = space.clone();
-        let forgetting = (self.store).write(move |tx| {
-            tx.execute("DELETE FROM pending_moves WHERE space_id=?1", [&forgotten])?;
-            Ok(())
-        });
-        if let Err(error) = forgetting.await {
-            log!("forget the move of space {space} after its turn: {error:#}");
+    /// Returns whether it forgot it: a move of the space that waits for
+    /// `worker`, or with none, one that never started.
+    async fn forget_move_after_turn(&self, space: &SpaceId, worker: Option<&str>) -> bool {
+        let (mover, worker) = (space.clone(), worker.map(str::to_owned));
+        let forgetting =
+            (self.store).write(move |tx| records::forget_untaken(tx, &mover, worker.as_deref()));
+        match forgetting.await {
+            Ok(forgotten) => forgotten,
+            Err(error) => {
+                log!("forget the move of space {space} after its turn: {error:#}");
+                false
+            }
         }
     }
 
-    async fn tell_mover(&self, daemon: &dyn Daemon, space: &SpaceId, text: String) {
+    pub(crate) async fn tell_mover(&self, daemon: &dyn Daemon, space: &SpaceId, text: String) {
         let told = daemon
             .messages()
             .queue_agent_message(space, AlertKind::MoveFinished, text);
@@ -168,45 +164,6 @@ impl Spaces {
             log!("the move of space {space} is untold: {error:#}");
         }
     }
-}
-
-/// By the space of each agent.
-pub fn waiting_moves(db: &Connection) -> Result<Vec<(SpaceId, MoveOrder)>> {
-    let mut statement =
-        db.prepare("SELECT space_id,move_order FROM pending_moves WHERE operation_id IS NULL")?;
-    let rows = statement.query_map([], |row| {
-        let order: Json<OrderRecord> = row.get(1)?;
-        Ok((row.get(0)?, order.into_inner().into()))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Returns the space of its agent.
-fn take_move_of_operation(tx: &Write<'_>, id: &str) -> Result<Option<SpaceId>> {
-    Ok(tx
-        .query_row(
-            "DELETE FROM pending_moves WHERE operation_id=?1 RETURNING space_id",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-/// By the space of each agent, with the operation that runs each.
-pub fn started_moves(db: &Connection) -> Result<Vec<(SpaceId, String)>> {
-    let mut statement = db.prepare(
-        "SELECT space_id,operation_id FROM pending_moves WHERE operation_id IS NOT NULL",
-    )?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-pub fn started(tx: &Write<'_>, space: &SpaceId, id: &str) -> Result<()> {
-    tx.execute(
-        "UPDATE pending_moves SET operation_id=?2 WHERE space_id=?1",
-        params![space, id],
-    )?;
-    Ok(())
 }
 
 pub fn stayed_message(space: &SpaceId, ended: &Ended) -> String {

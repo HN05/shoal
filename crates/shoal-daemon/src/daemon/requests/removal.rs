@@ -256,9 +256,11 @@ pub(super) async fn handle(
         RemovalMethod::EndMovedSpace { space } => {
             Body::RemovalResult(manager.spaces.end_moved_space(&**manager, &space).await?)
         }
-        RemovalMethod::AbandonMove { space } => {
-            Body::MoveAbandoned(manager.spaces.abandon_move(&**manager, &space).await?)
-        }
+        RemovalMethod::AbandonMove { space, reason } => Body::MoveAbandoned(
+            (manager.spaces)
+                .abandon_move(&**manager, &space, &reason)
+                .await?,
+        ),
         RemovalMethod::DeliverMove { space } => {
             Body::ImportedMove(manager.spaces.deliver_move(&**manager, &space).await?)
         }
@@ -577,7 +579,7 @@ async fn moves_to_joined_machine(
             }
             Ok(joined)
         }
-        RemovalMethod::AbandonMove { space }
+        RemovalMethod::AbandonMove { space, .. }
         | RemovalMethod::DeliverMove { space }
         | RemovalMethod::SettleMove { space } => {
             manager.spaces.moves_to_joined_machine(space).await
@@ -685,7 +687,7 @@ fn administered(method: &mut RemovalMethod) -> Option<&mut SpaceSelector> {
         RemovalMethod::ExportMovingSpace { space, .. }
         | RemovalMethod::CopySpace { space, .. }
         | RemovalMethod::EndMovedSpace { space }
-        | RemovalMethod::AbandonMove { space }
+        | RemovalMethod::AbandonMove { space, .. }
         | RemovalMethod::DeliverMove { space }
         | RemovalMethod::DeliverCopy { space, .. }
         | RemovalMethod::SettleMove { space }

@@ -121,6 +121,26 @@
     "CommitId": {
       "type": "string"
     },
+    "Consent": {
+      "oneOf": [
+        {
+          "const": "any",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "answered": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "answered"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "ConvertedChat": {
       "properties": {
         "agent": {
@@ -350,6 +370,54 @@
           "type": "object"
         }
       ]
+    },
+    "MoveOrder": {
+      "properties": {
+        "check_only": {
+          "type": "boolean"
+        },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckpointNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "consent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Consent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destination": {
+          "$ref": "#/$defs/MoveDestination"
+        },
+        "keep": {
+          "type": "boolean"
+        },
+        "recursive": {
+          "type": "boolean"
+        },
+        "spaces": {
+          "items": {
+            "$ref": "#/$defs/SpaceId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "spaces",
+        "destination",
+        "recursive"
+      ],
+      "type": "object"
     },
     "MoveTicket": {
       "type": "string"
@@ -667,6 +735,9 @@
     },
     "StoredMove": {
       "properties": {
+        "after_turn": {
+          "type": "boolean"
+        },
         "carrying": {
           "$ref": "#/$defs/Carrying2"
         },
@@ -870,6 +941,23 @@
           "type": "string"
         }
       ]
+    },
+    "WaitingMove": {
+      "properties": {
+        "order": {
+          "$ref": "#/$defs/MoveOrder"
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "order"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -879,6 +967,9 @@
     },
     {
       "$ref": "#/$defs/StoredMove"
+    },
+    {
+      "$ref": "#/$defs/WaitingMove"
     }
   ],
   "title": "SpaceOperation"
