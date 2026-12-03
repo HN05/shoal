@@ -513,7 +513,8 @@ async fn a_start_refuses_an_outside_copy_and_parent_together() {
 }
 
 /// A config change that denies `any_space` revokes the reach an approval
-/// gave a command that still runs, as it revokes an approved action.
+/// gave a command that still runs, and the operations it started, as it
+/// revokes an approved action.
 #[tokio::test]
 async fn denying_any_space_revokes_a_granted_reach() {
     let (temp, manager) = manager().await;
@@ -556,15 +557,19 @@ async fn denying_any_space_revokes_a_granted_reach() {
         .await
         .unwrap()
         .expect("a scope token for the command");
-    let reaches = async || {
-        let granted = scope::caller_of(&manager, &token).await.unwrap();
+    // An operation the command starts keeps its grant.
+    let granted = scope::caller_of(&manager, &token).await.unwrap();
+    let operation = manager.operations.issue(&granted);
+    let reaches = async |token| {
+        let granted = scope::caller_of(&manager, token).await.unwrap();
         (manager.coordination.reaches(&*manager, &granted, &top.id))
             .await
             .unwrap()
     };
-    assert!(reaches().await);
+    assert!(reaches(&token).await && reaches(&operation).await);
     (manager.write_local_config(&repo.id, Some(modes("deny"))))
         .await
         .unwrap();
-    assert!(!reaches().await);
+    assert!(!reaches(&token).await);
+    assert!(!reaches(&operation).await);
 }

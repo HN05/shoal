@@ -37,10 +37,10 @@ impl Coordination {
         if let Some(caller) = daemon.callers().execution_caller(token).await {
             return Ok(Some(caller));
         }
-        if let Some(caller) = self.operations.caller(token) {
-            return Ok(Some(caller));
-        }
-        if let Some(caller) = self.grants.caller(token) {
+        // An operation keeps its starter's grant, which a grant's command
+        // holds too: the reach either took may have been revoked since.
+        let granted = (self.operations.caller(token)).or_else(|| self.grants.caller(token));
+        if let Some(caller) = granted {
             return Ok(Some(self.honoring_reach(daemon, caller).await?));
         }
         let token = token.to_owned();
