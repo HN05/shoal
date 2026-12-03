@@ -6,12 +6,38 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
 
 use super::decide::{self, ForkSource, Step};
 use crate::scope::Caller;
 
 impl Spaces {
+    /// Refuses together the spaces outside `caller`'s scope that the start
+    /// names to copy and to go below, so that its command asks to reach both
+    /// at once. Any other refusal waits for the step that settles its space.
+    pub(super) async fn refuse_named_outsiders(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        let copied = match launch.copy.as_ref().and_then(SpaceChoice::named) {
+            Some(_) => self.launch_copy(daemon, launch, caller).await.map(drop),
+            None => Ok(()),
+        };
+        let mut parent = launch.parent.clone();
+        let placed = match (&launch.in_workspace, &parent) {
+            (None, Some(_)) => {
+                let coordination = daemon.coordination();
+                let at = daemon.coordination_daemon();
+                coordination.parent_below(at, caller, &mut parent).await
+            }
+            _ => Ok(()),
+        };
+        OutsideReach::together(outside_only(copied), outside_only(placed))
+    }
+
     /// Puts the spaces in `launch` by name, with the session and agent a
     /// fork starts from and the space it goes below. `picks` says whether
     /// the caller picks a space the start's directory does not give.
@@ -153,5 +179,13 @@ impl Spaces {
             launch.parent = Some(space);
         }
         Ok(Step::Settled(()))
+    }
+}
+
+/// `result`'s refusal of spaces outside the scope, and nothing of any other.
+fn outside_only(result: Result<()>) -> Result<()> {
+    match result {
+        Err(error) if error.is::<OutsideReach>() => Err(error),
+        _ => Ok(()),
     }
 }

@@ -1,7 +1,9 @@
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::{global_config, repository};
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, SpaceChoice, StartTarget};
+use shoal_protocol::space_names::SpaceSelector;
 
 /// A registered repository whose remote is a forge's, which Shoal never
 /// reaches, and an agent that starts without limits.
@@ -110,37 +112,66 @@ async fn a_checkpoint_copy_of_an_outside_workspace_asks_to_reach_it() {
 async fn copy_of_an_outside_workspace(
     checkpoint: Option<shoal_ids::checkpoint_numbers::CheckpointNumber>,
 ) {
+    let (manager, outside, lead) = outside_of_proposing_chat(&["source"]).await;
+    let launch = Launch {
+        copy: Some(SpaceChoice::Space(SpaceSelector::Number(outside[0].1))),
+        checkpoint,
+        ..Launch::default()
+    };
+    let copied = manager.spaces.launch_copy(&*manager, &launch, &lead).await;
+    assert_eq!(outside_spaces(copied.map(drop)), vec![outside[0].0.clone()]);
+}
+
+/// A start that copies one workspace outside the caller's subtree and goes
+/// below another is refused naming both as it settles, so that its command
+/// asks to reach them together.
+#[tokio::test]
+async fn settling_refuses_an_outside_copy_and_parent_together() {
+    let (manager, outside, lead) = outside_of_proposing_chat(&["source", "parent"]).await;
+    let launch = Launch {
+        copy: Some(SpaceChoice::Space(SpaceSelector::Number(outside[0].1))),
+        parent: Some(SpaceSelector::Number(outside[1].1)),
+        ..Launch::default()
+    };
+    let dialogue = Default::default();
+    let settling = manager
+        .spaces
+        .settle_launch(&*manager, launch, &dialogue, &lead);
+    let ids: Vec<_> = outside.into_iter().map(|(id, _)| id).collect();
+    assert_eq!(outside_spaces(settling.await.map(drop)), ids);
+}
+
+/// Workspaces of `names`, by ID and number, and a chat that proposes to
+/// reach any space, whose subtree holds none of them.
+async fn outside_of_proposing_chat(
+    names: &[&str],
+) -> (Fixture, Vec<(SpaceId, SpaceNumber)>, Caller) {
     let manager = Fixture::new().await;
     // A repository without a remote, whose workspaces start from its own
     // branch.
     let path = repository(manager.root.path(), "repo");
     let path = path.to_str().unwrap().into();
     let repo = manager.register_repository(path, None, None).await.unwrap();
-    let source = manager
-        .create_workspace(&repo.id, "source".into(), None, None, None)
-        .await
-        .unwrap();
-    let number = manager.spaces.space_by_id(&source.id).await.unwrap().number;
+    let mut outside = Vec::new();
+    for name in names {
+        let created = manager.create_workspace(&repo.id, (*name).into(), None, None, None);
+        let id = created.await.unwrap().id;
+        let number = manager.spaces.space_by_id(&id).await.unwrap().number;
+        outside.push((id, number));
+    }
     let given = crate::config::permissions::PermissionsConfig {
         any_space: Some(crate::config::permissions::Acting::Propose),
         ..Default::default()
     };
     let lead = manager.given_chat("lead", Some(&repo), given).await;
-    let launch = Launch {
-        copy: Some(SpaceChoice::Space(
-            shoal_protocol::space_names::SpaceSelector::Number(number),
-        )),
-        checkpoint,
-        ..launch_on_issue(&repo, None)
-    };
-    let copied = manager
-        .spaces
-        .launch_copy(&*manager, &launch, &Caller::of_space(lead.id))
-        .await;
-    let Err(refused) = copied.map(drop) else {
-        panic!("expected a refusal");
-    };
-    let outside = refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>();
-    let spaces = outside.map(|outside| outside.spaces.clone());
-    assert_eq!(spaces, Some(vec![source.id]), "{refused:#}");
+    (manager, outside, Caller::of_space(lead.id))
+}
+
+/// The spaces `result` refuses as ones to ask to reach.
+fn outside_spaces(result: anyhow::Result<()>) -> Vec<SpaceId> {
+    let refused = result.expect_err("expected a refusal");
+    match refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>() {
+        Some(outside) => outside.spaces.clone(),
+        None => panic!("expected a refusal to ask to reach: {refused:#}"),
+    }
 }
