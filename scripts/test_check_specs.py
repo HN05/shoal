@@ -34,6 +34,7 @@ class CheckSpecsTests(unittest.TestCase):
             '  import removal(Removal) as r from "./removal"',
             '  import clock.*',
             '    from "../../time/specs/clock"',
+            '  import queue(NAME = "from", URL = "http://x") as q from "./queue"',
             '  // import ignored.* from "ignored"',
             '  /* import hidden.*',
             '     from "hidden" */',
@@ -41,7 +42,7 @@ class CheckSpecsTests(unittest.TestCase):
         ])
         self.assertEqual(check.imports("crates/daemon/specs/spaces.qnt", text),
                          ["crates/core/specs/presence.qnt", "crates/daemon/specs/removal.qnt",
-                          "crates/time/specs/clock.qnt"])
+                          "crates/time/specs/clock.qnt", "crates/daemon/specs/queue.qnt"])
 
     def test_a_spec_with_tests_and_invariants_is_tested_and_simulated(self):
         text = "module spaces {\n  val invariants = true\n  run startsTest = init\n}\n"

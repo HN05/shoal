@@ -16,11 +16,9 @@ from affected_packages import changed_paths
 TESTS = re.compile(r"^\s*run\s+\w+Test\b", re.MULTILINE)
 INVARIANTS = re.compile(r"^\s*val\s+invariants\b", re.MULTILINE)
 SIMULATION = ["--max-steps", "40", "--max-samples", "20000"]
-# `import M.* from "path"`, `import M(x) as N from "path"` and the like,
-# across lines as Quint allows; the path is relative to the importing file and
-# has no extension.
-IMPORT = re.compile(r'\bimport\s(?:(?!\bimport\b)[^"])*?\bfrom\s+"([^"]+)"')
-COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+# Quint's strings, comments, words and other characters, strings first so
+# that a comment marker inside a string stays part of it.
+TOKEN = re.compile(r'"[^"]*"|//[^\n]*|/\*.*?\*/|\w+|\S', re.DOTALL)
 # What checks every spec when it changes: the workflow pins the CI image and
 # so Quint's version, and this script decides what the check runs.
 CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py")
@@ -37,10 +35,28 @@ def quint_files():
 
 def imports(path, text):
     """The repository paths of the files *text*, the Quint file at *path*,
-    imports."""
+    imports: each `import ... from "path"`, whatever its arguments and line
+    breaks. The path is relative to the importing file and has no
+    extension."""
     directory = posixpath.dirname(path)
     return [posixpath.normpath(posixpath.join(directory, f"{target}.qnt"))
-            for target in IMPORT.findall(COMMENT.sub("", text))]
+            for target in import_sources(text)]
+
+
+def import_sources(text):
+    """The string after the `from` that ends each import of *text*."""
+    tokens = [token for token in TOKEN.findall(text) if not token.startswith(("//", "/*"))]
+    sources = []
+    for start, token in enumerate(tokens):
+        if token != "import":
+            continue
+        for position in range(start + 1, len(tokens) - 1):
+            if tokens[position] == "import":
+                break
+            if tokens[position] == "from" and tokens[position + 1].startswith('"'):
+                sources.append(tokens[position + 1].strip('"'))
+                break
+    return sources
 
 
 def reads(path, files):
