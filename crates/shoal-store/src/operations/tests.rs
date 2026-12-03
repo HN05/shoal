@@ -24,17 +24,24 @@ impl OperationsTable for Tested {
 /// A database with the table, two subjects and the claims the table
 /// references.
 fn database() -> Connection {
-    let db = Connection::open_in_memory().unwrap();
-    db.pragma_update(None, "foreign_keys", true).unwrap();
-    db.execute_batch(
-        "CREATE TABLE subjects(id TEXT PRIMARY KEY);
-         INSERT INTO subjects VALUES ('a'), ('b');
-         CREATE TABLE claims(id INTEGER PRIMARY KEY);
-         INSERT INTO claims VALUES (7);",
-    )
-    .unwrap();
+    let db = with_subjects("id");
     db.execute_batch(crate::operations_table!("tested_operations", "subjects"))
         .unwrap();
+    db
+}
+
+/// A database with two subjects, keyed by the column `key`, and the claims
+/// an operations table references.
+fn with_subjects(key: &str) -> Connection {
+    let db = Connection::open_in_memory().unwrap();
+    db.pragma_update(None, "foreign_keys", true).unwrap();
+    db.execute_batch(&format!(
+        "CREATE TABLE subjects({key} TEXT PRIMARY KEY);
+         INSERT INTO subjects VALUES ('a'), ('b');
+         CREATE TABLE claims(id INTEGER PRIMARY KEY);
+         INSERT INTO claims VALUES (7);"
+    ))
+    .unwrap();
     db
 }
 
@@ -102,5 +109,21 @@ fn an_operation_goes_with_its_subject() {
     let tx = crate::test_support::write(&mut db).unwrap();
     started(&tx, "a", QueueState::Queued);
     tx.execute("DELETE FROM subjects WHERE id='a'", []).unwrap();
+    assert!(all::<Tested>(&tx).unwrap().is_empty());
+}
+
+#[test]
+fn an_operation_goes_with_a_subject_named_by_its_key_column() {
+    let mut db = with_subjects("space_id");
+    db.execute_batch(crate::operations_table!(
+        "tested_operations",
+        "subjects",
+        "space_id"
+    ))
+    .unwrap();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    started(&tx, "a", QueueState::Queued);
+    tx.execute("DELETE FROM subjects WHERE space_id='a'", [])
+        .unwrap();
     assert!(all::<Tested>(&tx).unwrap().is_empty());
 }

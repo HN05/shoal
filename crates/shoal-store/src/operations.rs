@@ -14,12 +14,16 @@ use crate::Write;
 use crate::records::{Json, StoredRecord};
 
 /// The SQL that creates the operations table `$table`, whose subjects are
-/// rows of the core table `$subjects`. A subsystem's migration takes its
+/// rows of the table `$subjects`, of core or of the subsystem's schema, by
+/// their `id` or the key column `$key`. A subsystem's migration takes its
 /// table from it. A new kind or state is a value of the columns, so it
 /// needs no migration.
 #[macro_export]
 macro_rules! operations_table {
     ($table:literal, $subjects:literal) => {
+        $crate::operations_table!($table, $subjects, "id")
+    };
+    ($table:literal, $subjects:literal, $key:literal) => {
         concat!(
             "CREATE TABLE ",
             $table,
@@ -27,7 +31,9 @@ macro_rules! operations_table {
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     subject TEXT NOT NULL REFERENCES ",
             $subjects,
-            "(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+            "(",
+            $key,
+            ") ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
     kind TEXT NOT NULL,
     state TEXT NOT NULL,
     claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
