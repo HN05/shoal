@@ -2,12 +2,14 @@ use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::FieldEdit;
+use super::{EACH, FieldEdit};
 use crate::schema::{Floor, Schema, Step, migrate, versions};
 
 const EDITS: &[FieldEdit] = &[
     FieldEdit::rename("notes", "record", &["source", "url"], "link"),
     FieldEdit::drop("notes", "record", &["legacy"]),
+    FieldEdit::rename("notes", "record", &["parts", EACH, "size"], "bytes"),
+    FieldEdit::value("notes", "record", &["kinds"], "old", "new"),
 ];
 
 /// A schema whose second version renames and drops fields of its records.
@@ -98,5 +100,43 @@ fn a_rename_onto_a_field_the_record_holds_fails_the_migration() -> Result<()> {
     assert!(error.contains("both url and link"), "{error}");
     assert_eq!(records(&db)?, [held]);
     assert_eq!(versions::recorded(&db)?.get(FIELDED.name), Some(&1));
+    Ok(())
+}
+
+#[test]
+fn a_path_through_an_array_edits_the_field_of_each_item() -> Result<()> {
+    let mut db = at_first_version(&[
+        json!({"parts": [{"size": 1}, {"name": "a"}, "plain", {"size": 2}]}),
+        json!({"parts": {"size": 3}}),
+    ])?;
+    migrate::migrate_registered(&mut db, &[&FIELDED])?;
+    assert_eq!(
+        records(&db)?,
+        [
+            json!({"parts": [{"bytes": 1}, {"name": "a"}, "plain", {"bytes": 2}]}),
+            json!({"parts": {"size": 3}}),
+        ]
+    );
+    assert_eq!(updated(&db)?, [0]);
+    Ok(())
+}
+
+#[test]
+fn a_value_rename_changes_the_value_and_the_items_that_match() -> Result<()> {
+    let mut db = at_first_version(&[
+        json!({"kinds": "old"}),
+        json!({"kinds": ["new", "old", "other", 1]}),
+        json!({"kinds": ["other"], "old": "old"}),
+    ])?;
+    migrate::migrate_registered(&mut db, &[&FIELDED])?;
+    assert_eq!(
+        records(&db)?,
+        [
+            json!({"kinds": "new"}),
+            json!({"kinds": ["new", "new", "other", 1]}),
+            json!({"kinds": ["other"], "old": "old"}),
+        ]
+    );
+    assert_eq!(updated(&db)?, [0, 1]);
     Ok(())
 }

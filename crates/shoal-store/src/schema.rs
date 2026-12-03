@@ -8,7 +8,7 @@ mod fields;
 pub(crate) mod migrate;
 pub(crate) mod versions;
 
-pub use fields::{FieldChange, FieldEdit};
+pub use fields::{EACH, FieldChange, FieldEdit};
 
 /// The release whose state the migrations of every schema start from: the
 /// version it recorded of each is that schema's [`Floor`].
