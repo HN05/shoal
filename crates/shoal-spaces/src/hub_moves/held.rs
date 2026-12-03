@@ -28,7 +28,7 @@ use crate::{
     log,
     protocol::operations::OperationSpec,
     spaces::HELD_FOR_READER,
-    transfer::{MoveDestination, MovePhase, MoveRecord, held_copies, package_name},
+    transfer::{MovePhase, MoveRecord, held_copies, package_name},
 };
 
 /// Open, with its size and what keeps it until it is read.
@@ -136,7 +136,7 @@ impl Spaces {
         let space = self.space(selector).await?;
         let record = self.move_record(&space.id).await?;
         match record {
-            Some(record) if record.destination == MoveDestination::Held => Ok(record),
+            Some(record) if record.destination.read_by_its_starter() => Ok(record),
             _ => bail!("no move of space {selector} holds its package for what reads it"),
         }
     }
@@ -145,7 +145,7 @@ impl Spaces {
         let space = self.space(selector).await?;
         let record = self.move_record(&space.id).await?;
         match record {
-            Some(record) if record.destination == MoveDestination::Held => Ok(record),
+            Some(record) if record.destination.read_by_its_starter() => Ok(record),
             _ => bail!("no move of space {selector} holds its package for another machine"),
         }
     }

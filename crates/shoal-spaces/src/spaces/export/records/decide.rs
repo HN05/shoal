@@ -80,11 +80,7 @@ pub fn waits_for_reader(
     held_until: Option<UnixTime>,
     now: UnixTime,
 ) -> bool {
-    let read = matches!(
-        destination,
-        MoveDestination::Held | MoveDestination::Client { .. }
-    );
-    read && held_until.is_some_and(|until| until > now)
+    destination.read_by_its_starter() && held_until.is_some_and(|until| until > now)
 }
 
 #[cfg(test)]

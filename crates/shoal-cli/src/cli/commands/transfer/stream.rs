@@ -1,12 +1,13 @@
 //! A move to standard output, which needs this command until it copied the
-//! package. It holds the move's lock until then, so a command that goes before
-//! leaves the space to the daemon to finish.
+//! package. The daemon holds a move's package for it, and claims the move
+//! while the command reads it, so a command that goes before leaves the space
+//! to the daemon to finish.
 use std::{
     io::Write as _,
     path::{Path, PathBuf},
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 
 use crate::cli::context::Context;
 use crate::transfer::{MoveDestination, MoveOrder, MoveReport, SpaceMoved};
@@ -15,6 +16,10 @@ use shoal_workers::moves::{self, Planned};
 
 pub(super) struct Streaming {
     package: PathBuf,
+    /// The daemon holds a move of the space here, through which the package
+    /// is read; a copy, a removed space's record and another machine's space
+    /// leave only the file.
+    moved_here: bool,
 }
 
 impl Streaming {
@@ -25,7 +30,14 @@ impl Streaming {
         };
         ensure_survives(ctx, order).await?;
         let package = path.clone();
-        Ok(Some(Self { package }))
+        let space = order.spaces.first().context("a move takes a space")?;
+        let moved_here = !order.keep
+            && !moves::runs_elsewhere(&ctx.paths, order).await?
+            && !moves::takes_record(&ctx.paths, space).await;
+        Ok(Some(Self {
+            package,
+            moved_here,
+        }))
     }
 
     pub(super) async fn deliver(
@@ -38,7 +50,10 @@ impl Streaming {
             let failed = report.failed.first().map(|failed| failed.error.as_str());
             anyhow::bail!("{}", failed.unwrap_or("the move wrote no package"));
         };
-        copy_to_stdout(&self.package)?;
+        match self.moved_here {
+            true => read_to_stdout(ctx, moved).await?,
+            false => copy_to_stdout(&self.package)?,
+        }
         if !order.keep {
             end_moved_space(ctx, moved).await?;
         }
@@ -54,6 +69,43 @@ fn copy_to_stdout(path: &Path) -> Result<()> {
         stdout.flush()
     })?;
     Ok(())
+}
+
+/// Through the daemon, under the move's claim, so it never finishes the move
+/// while this command still copies it.
+async fn read_to_stdout(ctx: &Context, moved: &SpaceMoved) -> Result<()> {
+    let space = SpaceSelector::id(&moved.id);
+    let mut stdout = Stdout;
+    let read = crate::client::transfer::read_held_package(&ctx.paths, space, false, &mut stdout);
+    match read.await {
+        Ok(()) => crate::stdout::flush(),
+        // A reader that went ends the command as a closed standard output
+        // does wherever it prints.
+        Err(error) if stdout_closed(&error) => Err(crate::stdout::StdoutClosed.into()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether `error` is standard output's reader going away.
+fn stdout_closed(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::BrokenPipe)
+    })
+}
+
+/// Standard output, which a package read writes into as it arrives.
+struct Stdout;
+
+impl std::io::Write for Stdout {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        std::io::stdout().lock().write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::stdout().lock().flush()
+    }
 }
 
 /// A removed space's record stays where it is kept.

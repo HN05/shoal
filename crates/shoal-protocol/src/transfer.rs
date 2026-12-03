@@ -283,6 +283,13 @@ impl MoveDestination {
         }
     }
 
+    /// Whether what started the move reads its package and ends the space
+    /// once it has it: the joined machine a held package waits for, or the
+    /// command that copies it to its standard output.
+    pub fn read_by_its_starter(&self) -> bool {
+        matches!(self, Self::Held | Self::Client { .. })
+    }
+
     /// The other machine the package goes to, by its SSH host or as the
     /// move names the joined machine; none for a file.
     pub fn machine(&self) -> Option<&str> {

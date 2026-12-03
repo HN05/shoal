@@ -69,7 +69,7 @@ impl Spaces {
         record.phase = records::decide::packed(destination);
         self.record_packed(&record).await?;
         // What reads the package ends the space once it read it.
-        if let MoveDestination::Held | MoveDestination::Client { .. } = destination {
+        if destination.read_by_its_starter() {
             self.hold_for_reader(&record.space).await?;
         }
         Ok(exported)
