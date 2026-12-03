@@ -94,6 +94,20 @@ fn an_exempt_host_goes_direct_whatever_its_proxy() {
 }
 
 #[test]
+fn a_proxy_of_a_scheme_reqwest_cannot_use_is_unreadable() {
+    for url in ["ftp://proxy.lan:3128", "http://[bad"] {
+        assert!(!usable(url), "{url}");
+    }
+    for url in [
+        "proxy.lan:3128",
+        "https://proxy.lan",
+        "socks5h://proxy.lan:1080",
+    ] {
+        assert!(usable(url), "{url}");
+    }
+}
+
+#[test]
 fn a_proxy_without_a_scheme_names_its_host() {
     assert_eq!(proxy_host("Proxy.lan:3128").as_deref(), Some("proxy.lan"));
     assert_eq!(

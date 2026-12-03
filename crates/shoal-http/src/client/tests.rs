@@ -137,15 +137,17 @@ async fn a_refused_proxy_is_looked_up_again() {
 
 #[tokio::test]
 async fn a_request_an_unreadable_proxy_would_carry_fails_without_sending() {
-    let proxies = Proxies {
-        https: Some("http://[bad".into()),
-        ..Proxies::default()
-    };
-    let (recorded, client) = client_through(&proxies, true);
-    let failed = get(&client, "https://forge.test/").await.unwrap_err();
-    assert!(
-        matches!(&failed, Failure::Other(message) if message.contains("https_proxy")),
-        "{failed:?}"
-    );
-    assert!(recorded.hosts().is_empty());
+    for unreadable in ["http://[bad", "ftp://proxy.test:3128"] {
+        let proxies = Proxies {
+            https: Some(unreadable.into()),
+            ..Proxies::default()
+        };
+        let (recorded, client) = client_through(&proxies, true);
+        let failed = get(&client, "https://forge.test/").await.unwrap_err();
+        assert!(
+            matches!(&failed, Failure::Other(message) if message.contains("https_proxy")),
+            "{unreadable}: {failed:?}"
+        );
+        assert!(recorded.hosts().is_empty(), "{unreadable}");
+    }
 }

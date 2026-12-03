@@ -76,12 +76,12 @@ impl Proxies {
         // reqwest takes the first proxy that carries a request.
         for (variable, url, proxy) in proxies {
             let Some(url) = url else { continue };
-            match proxy(url) {
-                Ok(proxy) => {
+            match proxy(url).ok().filter(|_| usable(url)) {
+                Some(proxy) => {
                     builder = builder.proxy(proxy.no_proxy(exempt.clone()));
                     hosts.extend(proxy_host(url));
                 }
-                Err(_) => unreadable.push(variable),
+                None => unreadable.push(variable),
             }
         }
         let broken = |scheme| {
@@ -128,6 +128,14 @@ impl Broken {
         let destination = destination.parse::<http::Uri>().ok()?;
         self.proxied.intercept(&destination).map(|_| carrier)
     }
+}
+
+/// Whether reqwest's matcher takes the proxy at `url`; it drops one whose
+/// scheme it cannot use, such as `ftp`, which would send requests direct.
+fn usable(url: &str) -> bool {
+    let matcher = Matcher::builder().all(url).build();
+    let anywhere = http::Uri::from_static("https://forge.invalid/");
+    matcher.intercept(&anywhere).is_some()
 }
 
 /// The host of the proxy at `url`, which may leave out its scheme.
