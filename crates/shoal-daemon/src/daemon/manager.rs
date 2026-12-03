@@ -22,7 +22,7 @@ pub enum Workers {
 
 impl Manager {
     /// The manager of the daemon's state, for a daemon that inherited
-    /// `inherited`, sending forge requests directly, for tests.
+    /// `inherited`, sending HTTP requests directly, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open(
         paths: Paths,
@@ -34,7 +34,7 @@ impl Manager {
     }
 
     /// The manager of the daemon's state under `paths`, for a daemon that
-    /// inherited `inherited`, sending forge requests through `http`.
+    /// inherited `inherited`, sending its HTTP requests through `http`.
     pub async fn open_through(
         paths: Paths,
         inherited: shoal_core::env::Environment,
@@ -55,7 +55,7 @@ impl Manager {
             store.clone(),
             gates.clone(),
             config_state.clone(),
-            http,
+            http.clone(),
         ));
         let operations = Arc::new(Operations::new(paths.clone(), gates.clone()));
         match workers {
@@ -80,6 +80,7 @@ impl Manager {
             notifications.clone(),
             paths.clone(),
             Arc::new(super::hub_service::HubRecords),
+            http,
         ));
         let runner = Arc::new(shoal_runner::Runner::new(
             store.clone(),

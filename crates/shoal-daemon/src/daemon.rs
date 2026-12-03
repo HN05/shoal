@@ -46,7 +46,7 @@ pub(crate) mod disk;
 mod elsewhere;
 pub mod environment;
 mod exit_wait;
-mod forge_client;
+mod http_client;
 pub(crate) mod hub_service;
 mod idle_sleep;
 mod latest_release;
@@ -209,8 +209,8 @@ pub async fn run(
     // Before it starts any place or worker, which keep its score.
     #[cfg(target_os = "linux")]
     oom_scores::lower_own_score(&inherited);
-    let http = forge_client::from_environment(&inherited)?;
-    let manager = start(&startup, &paths, (&inherited, http)).await?;
+    let http = http_client::from_environment(&inherited)?;
+    let manager = start(&startup, &paths, (&inherited, http.clone())).await?;
     if managed {
         crate::service::apart::start_apart_from_service(&inherited).await;
         manager.refresh_service_definition().await;
@@ -376,7 +376,7 @@ pub async fn run(
         &mut background,
         &manager,
         "latest release",
-        move |manager| latest_release::run(manager, executable.clone()),
+        move |manager| latest_release::run(manager, executable.clone(), http.clone()),
     );
     // A foreground daemon never restarts on a replaced binary.
     let restarts_on_update = update.is_some();

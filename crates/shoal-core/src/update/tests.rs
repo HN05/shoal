@@ -1,4 +1,6 @@
 use super::*;
+use shoal_forge::test_support::Server;
+
 use crate::test_support::install_test_script;
 
 const CHECKSUMS: &str = "\
@@ -79,10 +81,10 @@ fn an_app_bundle_executable_updates_the_whole_bundle() {
     );
 }
 
-/// A release directory served through `file://` whose asset, named with
-/// `suffix`, is a bare binary reporting `version`, or with `bundle` an
-/// archive holding `Shoal.app` with that binary.
-fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<String> {
+/// Publish into `root` a release whose asset, named with `suffix`, is a
+/// bare binary reporting `version`, or with `bundle` an archive holding
+/// `Shoal.app` with that binary, and make it the latest.
+fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<()> {
     let build = root.join("build");
     let script = match bundle {
         true => build.join("Shoal.app/Contents/MacOS/shoal"),
@@ -109,12 +111,33 @@ fn publish(root: &Path, version: &str, suffix: &str, bundle: bool) -> Result<Str
     }
     let digest = Sha256::digest(fs::read(assets.join(&asset))?);
     let sha256: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    let checksums = format!("{sha256}  {asset}\n");
-    fs::write(assets.join("SHA256SUMS"), &checksums)?;
-    let latest = root.join("releases/latest/download");
-    fs::create_dir_all(&latest)?;
-    fs::write(latest.join("SHA256SUMS"), checksums)?;
-    Ok(format!("file://{}", root.join("releases").display()))
+    fs::write(assets.join("SHA256SUMS"), format!("{sha256}  {asset}\n"))?;
+    fs::write(root.join("releases/latest"), version)?;
+    Ok(())
+}
+
+/// The base URL of the releases under `root`, served on a loopback port
+/// the way GitHub serves them: `latest/download/` redirects to the latest
+/// release's own files.
+fn serve(root: &Path) -> String {
+    let root = root.to_owned();
+    let server = Server::start(move |request| {
+        let path = request.line.trim_start_matches("GET /");
+        if let Some(file) = path.strip_prefix("releases/latest/download/") {
+            let latest = fs::read_to_string(root.join("releases/latest")).unwrap_or_default();
+            let location = format!("Location: /releases/download/v{latest}/{file}");
+            return (302, vec![location], Vec::new());
+        }
+        match fs::read(root.join(path)) {
+            Ok(body) => (200, Vec::new(), body),
+            Err(_) => (404, Vec::new(), Vec::new()),
+        }
+    });
+    format!("http://{}/releases", server.host)
+}
+
+fn http() -> Client {
+    Client::new(&shoal_http::Proxies::default()).expect("a client without proxies builds")
 }
 
 const SUFFIX: &str = "-linux-arm64";
@@ -122,12 +145,16 @@ const SUFFIX: &str = "-linux-arm64";
 #[tokio::test]
 async fn install_replaces_the_binary_with_the_verified_release() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let base = publish(root.path(), "9.9.9", SUFFIX, false)?;
+    publish(root.path(), "9.9.9", SUFFIX, false)?;
+    let base = serve(root.path());
     let target = root.path().join("bin/shoal");
     fs::create_dir_all(target.parent().context("parent")?)?;
     fs::write(&target, "old")?;
-    let release = Release::find(&base, &Target::Latest, SUFFIX).await?;
-    release.stage(&Installation::of(&target)).await?.install()?;
+    let release = Release::find(&http(), &base, &Target::Latest, SUFFIX).await?;
+    release
+        .stage(&http(), &Installation::of(&target))
+        .await?
+        .install()?;
     let output = std::process::Command::new(&target)
         .arg("--version")
         .output()?;
@@ -140,14 +167,19 @@ async fn install_replaces_the_binary_with_the_verified_release() -> Result<()> {
 #[tokio::test]
 async fn install_refuses_an_asset_that_does_not_match_its_checksum() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let base = publish(root.path(), "9.9.9", SUFFIX, false)?;
+    publish(root.path(), "9.9.9", SUFFIX, false)?;
+    let base = serve(root.path());
     let target = root.path().join("bin/shoal");
     fs::create_dir_all(target.parent().context("parent")?)?;
     fs::write(&target, "old")?;
-    let mut release = Release::find(&base, &Target::Latest, SUFFIX).await?;
+    let mut release = Release::find(&http(), &base, &Target::Latest, SUFFIX).await?;
     release.sha256 = "0".repeat(64);
     let installation = Installation::of(&target);
-    let error = release.stage(&installation).await.err().context("staged")?;
+    let error = release
+        .stage(&http(), &installation)
+        .await
+        .err()
+        .context("staged")?;
     assert!(format!("{error:#}").contains("checksum"), "{error:#}");
     assert_eq!(fs::read_to_string(&target)?, "old");
     Ok(())
@@ -162,12 +194,13 @@ async fn install_swaps_in_the_verified_app_bundle() -> Result<()> {
     let bundle = apps.join("Shoal.app");
     let installation = Installation::of(&bundle.join(executable));
     let suffix = installation.asset_suffix("macos-arm64");
-    let base = publish(root.path(), "9.9.9", &suffix, true)?;
+    publish(root.path(), "9.9.9", &suffix, true)?;
+    let base = serve(root.path());
     fs::create_dir_all(bundle.join("Contents/MacOS"))?;
     fs::write(bundle.join(executable), "old")?;
     fs::write(bundle.join("Contents/stale"), "old")?;
-    let release = Release::find(&base, &Target::Latest, &suffix).await?;
-    release.stage(&installation).await?.install()?;
+    let release = Release::find(&http(), &base, &Target::Latest, &suffix).await?;
+    release.stage(&http(), &installation).await?.install()?;
     let output = std::process::Command::new(bundle.join(executable))
         .arg("--version")
         .output()?;
@@ -182,17 +215,21 @@ async fn install_swaps_in_the_verified_app_bundle() -> Result<()> {
 async fn an_exact_release_installs_from_its_own_checksums() -> Result<()> {
     let root = tempfile::tempdir()?;
     publish(root.path(), "0.1.0", SUFFIX, false)?;
-    let base = publish(root.path(), "9.9.9", SUFFIX, false)?;
+    publish(root.path(), "9.9.9", SUFFIX, false)?;
+    let base = serve(root.path());
     let target = root.path().join("bin/shoal");
     fs::create_dir_all(target.parent().context("parent")?)?;
     fs::write(&target, "old")?;
-    let release = Release::find(&base, &Target::Exact("0.1.0".into()), SUFFIX).await?;
-    release.stage(&Installation::of(&target)).await?.install()?;
+    let release = Release::find(&http(), &base, &Target::Exact("0.1.0".into()), SUFFIX).await?;
+    release
+        .stage(&http(), &Installation::of(&target))
+        .await?
+        .install()?;
     let output = std::process::Command::new(&target)
         .arg("--version")
         .output()?;
     assert_eq!(String::from_utf8(output.stdout)?, "shoal 0.1.0\n");
-    let missing = Release::find(&base, &Target::Exact("0.2.0".into()), SUFFIX).await;
+    let missing = Release::find(&http(), &base, &Target::Exact("0.2.0".into()), SUFFIX).await;
     assert!(missing.is_err());
     Ok(())
 }

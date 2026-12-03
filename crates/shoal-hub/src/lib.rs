@@ -105,6 +105,9 @@ pub struct Hub {
     notifications: Arc<Notifications>,
     paths: Paths,
     records: Arc<dyn daemon::Records>,
+    /// The daemon's HTTP client, which downloads the releases the hub
+    /// installs.
+    http: shoal_http::Client,
     identity: tokio::sync::OnceCell<Arc<identity::Identity>>,
     /// As the hub: the pairing codes it issued.
     codes: pairing::Codes,
@@ -187,6 +190,7 @@ impl Hub {
         notifications: Arc<Notifications>,
         paths: Paths,
         records: Arc<dyn daemon::Records>,
+        http: shoal_http::Client,
     ) -> Self {
         Self {
             store,
@@ -197,6 +201,7 @@ impl Hub {
             notifications,
             paths,
             records,
+            http,
             identity: Default::default(),
             codes: Default::default(),
             links: Default::default(),

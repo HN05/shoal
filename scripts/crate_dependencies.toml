@@ -89,6 +89,7 @@ dependencies = [
 dependencies = [
     "shoal-forge",
     "shoal-forge-types",
+    "shoal-http",
     "shoal-ids",
     "shoal-protocol",
     "shoal-proxy",
@@ -176,6 +177,7 @@ dependencies = ["shoal-time"]
 dependencies = [
     "shoal-core",
     "shoal-daemon-base",
+    "shoal-http",
     "shoal-ids",
     "shoal-interface-derive",
     "shoal-protocol",

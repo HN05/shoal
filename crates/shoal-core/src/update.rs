@@ -1,5 +1,7 @@
 //! Replace a downloaded Shoal binary or app bundle with a GitHub release,
 //! the latest or an exact one. Homebrew updates its own installations.
+mod fetch;
+
 use std::{
     fs, io,
     os::unix::fs::PermissionsExt as _,
@@ -9,6 +11,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail, ensure};
 use sha2::{Digest as _, Sha256};
+use shoal_http::Client;
 use shoal_subprocess::Run;
 use tokio::process::Command;
 
@@ -209,8 +212,9 @@ pub struct Release {
 
 impl Release {
     /// The asset of the `target` release published under `base` whose
-    /// name ends with `suffix`, named by the release's checksum list.
-    pub async fn find(base: &str, target: &Target, suffix: &str) -> Result<Self> {
+    /// name ends with `suffix`, named by the release's checksum list, which
+    /// `http` fetches.
+    pub async fn find(http: &Client, base: &str, target: &Target, suffix: &str) -> Result<Self> {
         let (checksums, which) = match target {
             Target::Latest => (format!("{base}/latest/download/SHA256SUMS"), "the latest"),
             Target::Exact(wanted) => {
@@ -218,12 +222,7 @@ impl Release {
                 (format!("{base}/download/v{wanted}/SHA256SUMS"), "the")
             }
         };
-        let mut curl = curl();
-        curl.arg(checksums);
-        let checksums = Run::new(curl)
-            .timeout(DOWNLOAD_TIMEOUT)
-            .output_limit(MAX_CHECKSUMS_BYTES)
-            .output()
+        let checksums = fetch::text(http, &checksums, DOWNLOAD_TIMEOUT, MAX_CHECKSUMS_BYTES)
             .await
             .with_context(|| format!("fetch {which} release's checksums"))?;
         let release = Self::from_checksums(base, suffix, &checksums)?;
@@ -257,12 +256,17 @@ impl Release {
         &self.version
     }
 
-    /// Download, verify and unpack the asset beside `installation`, refusing
-    /// a replacement that does not run here or reports another version.
-    pub async fn stage<'a>(&self, installation: &'a Installation) -> Result<StagedRelease<'a>> {
+    /// Download the asset through `http`, verify and unpack it beside
+    /// `installation`, refusing a replacement that does not run here or
+    /// reports another version.
+    pub async fn stage<'a>(
+        &self,
+        http: &Client,
+        installation: &'a Installation,
+    ) -> Result<StagedRelease<'a>> {
         let staging = staging_directory(installation.path())?;
         let asset = staging.path().join(&self.asset);
-        self.download(&asset).await?;
+        self.download(http, &asset).await?;
         self.verify(&asset)?;
         let unpacked = installation.unpack(&asset, staging.path()).await?;
         self.check_version(&installation.executable(&unpacked))
@@ -274,18 +278,11 @@ impl Release {
         })
     }
 
-    async fn download(&self, destination: &Path) -> Result<()> {
-        let mut curl = curl();
-        curl.arg("-o").arg(destination).arg(format!(
-            "{}/download/v{}/{}",
-            self.base, self.version, self.asset
-        ));
-        Run::new(curl)
-            .timeout(DOWNLOAD_TIMEOUT)
-            .checked()
+    async fn download(&self, http: &Client, destination: &Path) -> Result<()> {
+        let url = format!("{}/download/v{}/{}", self.base, self.version, self.asset);
+        fetch::file(http, &url, destination, DOWNLOAD_TIMEOUT)
             .await
-            .with_context(|| format!("download {}", self.asset))?;
-        Ok(())
+            .with_context(|| format!("download {}", self.asset))
     }
 
     fn verify(&self, asset: &Path) -> Result<()> {
@@ -343,15 +340,16 @@ impl StagedRelease<'_> {
 }
 
 /// The version of the `target` release under `base` that replaces
-/// `installation`, once installed over it, or none when `target` does not
-/// replace the running version.
+/// `installation`, once `http` downloaded it and it is installed over it,
+/// or none when `target` does not replace the running version.
 pub async fn update(
+    http: &Client,
     base: &str,
     installation: &Installation,
     target: &Target,
 ) -> Result<Option<String>> {
-    let release = Release::of(base, installation, target).await?;
-    let Some(staged) = release.stage_replacing(installation, target).await? else {
+    let release = Release::of(http, base, installation, target).await?;
+    let Some(staged) = release.stage_replacing(http, installation, target).await? else {
         return Ok(None);
     };
     staged.install()?;
@@ -359,37 +357,31 @@ pub async fn update(
 }
 
 impl Release {
-    /// The `target` release under `base` built for `installation`.
-    pub async fn of(base: &str, installation: &Installation, target: &Target) -> Result<Self> {
-        Self::find(base, target, &installation.asset_suffix(&platform()?)).await
+    /// The `target` release under `base` built for `installation`, whose
+    /// checksums `http` fetches.
+    pub async fn of(
+        http: &Client,
+        base: &str,
+        installation: &Installation,
+        target: &Target,
+    ) -> Result<Self> {
+        Self::find(http, base, target, &installation.asset_suffix(&platform()?)).await
     }
 
-    /// This release staged beside `installation`, or none when `target`
-    /// does not replace the running version.
+    /// This release, downloaded through `http` and staged beside
+    /// `installation`, or none when `target` does not replace the running
+    /// version.
     pub async fn stage_replacing<'a>(
         &self,
+        http: &Client,
         installation: &'a Installation,
         target: &Target,
     ) -> Result<Option<StagedRelease<'a>>> {
         if !target.replaces(self.version(), env!("CARGO_PKG_VERSION"))? {
             return Ok(None);
         }
-        self.stage(installation).await.map(Some)
+        self.stage(http, installation).await.map(Some)
     }
-}
-
-fn curl() -> Command {
-    let mut curl = Command::new(Tool::Curl.program());
-    crate::env::hand_down(curl.as_std_mut());
-    curl.args([
-        "-q",
-        "-fsSL",
-        "--proto",
-        "=https,file",
-        "--proto-redir",
-        "=https",
-    ]);
-    curl
 }
 
 /// A private directory beside `target`, so its replacement renames over it

@@ -152,7 +152,7 @@ impl Hub {
     async fn install_hub_version(&self, installation: &Installation, version: &str) -> Result<()> {
         log!("hub: installing Shoal {version}, the hub's version");
         let target = Target::Exact(version.to_owned());
-        update::update(RELEASES, installation, &target).await?;
+        update::update(&self.http, RELEASES, installation, &target).await?;
         self.member.followed.installed(version);
         log!("hub: installed Shoal {version}, the hub's version");
         Ok(())

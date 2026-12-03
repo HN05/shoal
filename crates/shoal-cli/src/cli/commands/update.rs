@@ -18,10 +18,11 @@ pub(super) async fn run(ctx: &CommandContext<UpdateArgs>, version: Option<String
     let current = env!("CARGO_PKG_VERSION");
     let wanted = version.map_or(Target::Latest, Target::Exact);
     let suffix = installation.asset_suffix(&platform()?);
+    let http = ctx.http.get()?;
     let release = ctx
         .progress(
             "Checking for the release",
-            Release::find(RELEASES, &wanted, &suffix),
+            Release::find(http, RELEASES, &wanted, &suffix),
         )
         .await?;
     if !wanted.replaces(release.version(), current)? {
@@ -40,7 +41,7 @@ pub(super) async fn run(ctx: &CommandContext<UpdateArgs>, version: Option<String
     let staged = ctx
         .progress(
             &format!("Installing Shoal {}", release.version()),
-            release.stage(&installation),
+            release.stage(http, &installation),
         )
         .await?;
     staged.install()?;

@@ -17,9 +17,14 @@ use super::{Manager, auto_update::Executable, log, notifications::AlertKind};
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// Look for the latest release now and every [`INTERVAL`] after, and
-/// install it when it is newer. `executable` is the one a managed daemon
-/// restarts from once it is replaced; none in a foreground daemon.
-pub(super) async fn run(manager: Arc<Manager>, executable: Option<Arc<Executable>>) {
+/// install it through `http` when it is newer. `executable` is the one a
+/// managed daemon restarts from once it is replaced; none in a foreground
+/// daemon.
+pub(super) async fn run(
+    manager: Arc<Manager>,
+    executable: Option<Arc<Executable>>,
+    http: shoal_http::Client,
+) {
     let mut alerted = Alerted::default();
     let mut checks = tokio::time::interval(INTERVAL);
     checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -29,7 +34,7 @@ pub(super) async fn run(manager: Arc<Manager>, executable: Option<Arc<Executable
             continue;
         };
         match manager
-            .install_latest(&installation, executable.as_deref())
+            .install_latest(&http, &installation, executable.as_deref())
             .await
         {
             Ok(Some(version)) => log!(
@@ -92,21 +97,25 @@ impl Manager {
         target(way, situation)
     }
 
-    /// Install the latest release over `installation` when it is newer than
-    /// the running one, the way `shoal update` does, returning its version.
+    /// Install the latest release, which `http` downloads, over
+    /// `installation` when it is newer than the running one, the way
+    /// `shoal update` does, returning its version.
     async fn install_latest(
         &self,
+        http: &shoal_http::Client,
         installation: &Installation,
         executable: Option<&Executable>,
     ) -> Result<Option<String>, Failure> {
-        let release =
-            (Release::of(RELEASES, installation, &Target::Latest).await).map_err(Failure::Check)?;
+        let release = (Release::of(http, RELEASES, installation, &Target::Latest).await)
+            .map_err(Failure::Check)?;
         let failed = |error| Failure::Install {
             version: release.version().to_owned(),
             error,
         };
-        let staged =
-            (release.stage_replacing(installation, &Target::Latest).await).map_err(failed)?;
+        let staged = (release
+            .stage_replacing(http, installation, &Target::Latest)
+            .await)
+            .map_err(failed)?;
         let Some(staged) = staged else {
             return Ok(None);
         };

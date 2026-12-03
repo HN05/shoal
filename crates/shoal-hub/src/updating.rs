@@ -51,7 +51,8 @@ impl Hub {
             }
             Installed::Downloaded(installation) => installation,
         };
-        let installed = update::update(RELEASES, &installation, &Target::Latest).await?;
+        let installed =
+            update::update(&self.http, RELEASES, &installation, &Target::Latest).await?;
         if let Some(version) = &installed {
             log!("hub: installed Shoal {version}");
         }

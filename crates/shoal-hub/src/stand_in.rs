@@ -70,6 +70,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
         Arc::new(Notifications::new(store)),
         Paths::for_test(root.path()),
         Arc::new(SuppliedRecords),
+        shoal_http::Client::new(&Default::default()).unwrap(),
     ))
 }
 
