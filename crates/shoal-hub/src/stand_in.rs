@@ -208,7 +208,7 @@ impl StandIn {
     /// requests fail to read with `error`.
     pub(crate) fn unreadable_approvals(error: &str) -> Self {
         Self {
-            signals: Box::new(signals::Quiet),
+            signals: Box::new(signals::Quiet::default()),
             saved: Box::new(saved::NothingSaved),
             threads: Box::new(threads::NoThreads),
             approvals: Box::new(approvals::Unreadable(error.to_owned())),
@@ -218,11 +218,14 @@ impl StandIn {
     }
 
     /// A stand-in on a machine with nothing to report but its
-    /// registrations, which counts each measurement of its capacity in
-    /// `measured`.
-    pub(crate) fn reporting(measured: tokio::sync::watch::Sender<usize>) -> Self {
+    /// registrations, whose agents start or end as `agents` says, and which
+    /// counts each measurement of its capacity in `measured`.
+    pub(crate) fn reporting(
+        agents: tokio::sync::watch::Receiver<u64>,
+        measured: tokio::sync::watch::Sender<usize>,
+    ) -> Self {
         Self {
-            signals: Box::new(signals::Quiet),
+            signals: Box::new(signals::Watched(agents)),
             agents: Box::new(agents::NoAgents),
             links: Box::new(links::FollowsNothing),
             queue_view: Box::new(queue_view::EmptyQueue),

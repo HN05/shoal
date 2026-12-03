@@ -1,12 +1,19 @@
 //! A machine where no agent starts or ends.
 use crate::daemon::Signals;
 
-/// No agent here starts or ends.
-pub(super) struct Quiet;
+/// No agent here starts or ends. It keeps its sender, since a closed
+/// channel ends the waits on it rather than keeping them waiting.
+pub(super) struct Quiet(tokio::sync::watch::Sender<u64>);
+
+impl Default for Quiet {
+    fn default() -> Self {
+        Self(tokio::sync::watch::Sender::new(0))
+    }
+}
 
 impl Signals for Quiet {
     fn watch_agents(&self) -> tokio::sync::watch::Receiver<u64> {
-        tokio::sync::watch::channel(0).1
+        self.0.subscribe()
     }
 }
 

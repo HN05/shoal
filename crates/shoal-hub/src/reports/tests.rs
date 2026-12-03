@@ -83,7 +83,8 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     let hub = stand_in::hub(&root, Config::default()).await;
     let own = hub.own_member().await.unwrap();
     let (counted, _) = watch::channel(0);
-    let daemon = std::sync::Arc::new(StandIn::reporting(counted));
+    let (agents, watched) = watch::channel(0);
+    let daemon = std::sync::Arc::new(StandIn::reporting(watched, counted));
     let mut reported = hub.reported.0.subscribe();
     let (_measuring, measured) = watch::channel(Measured::default());
     let reporting = tokio::spawn({
@@ -110,8 +111,9 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
         },
         local_config: None,
     });
-    // A store write, as registering makes, wakes the report.
-    hub.hub_identity().await.unwrap();
+    // Wake the report after registering, as the store write registering
+    // makes does: a wake before it may read the registrations without it.
+    agents.send_modify(|started| *started += 1);
     tokio::time::timeout(HANG, hub.remeasure.notified())
         .await
         .unwrap();
