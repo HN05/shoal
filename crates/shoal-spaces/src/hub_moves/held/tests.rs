@@ -152,6 +152,52 @@ async fn a_read_or_release_of_a_held_package_never_takes_a_later_move_s() {
     assert!(manager.spaces.held_package(&selector, &of).await.is_ok());
 }
 
+#[tokio::test]
+async fn a_held_move_given_back_goes_on_under_the_claim_its_release_took() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let path = repository(root.path(), "repo");
+    let repo = (manager.register_repository(path.to_str().unwrap().into(), None, None))
+        .await
+        .unwrap();
+    let work = (manager.create_workspace(&repo.id, "work".into(), None, None, None))
+        .await
+        .unwrap();
+    let ticket = MoveTicket::from("ticket");
+    let packing = MovePacking {
+        unsaved: UnsavedWork::All,
+        destination: MoveDestination::Held,
+        carrying: Default::default(),
+        again: false,
+        ticket: ticket.clone(),
+    };
+    let selector = SpaceSelector::id(&work.id);
+    (manager.spaces)
+        .export_moving_space(&*manager, &selector, packing)
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .release_held_move(&selector, &ticket)
+        .await
+        .unwrap();
+
+    // The finisher holds the claim the release took, which no other step
+    // took meanwhile.
+    let wanted = Wanted::exclusive(ClaimKind::OperationStep, [work.id.as_str()]);
+    assert!(
+        manager
+            .spaces
+            .claims
+            .try_take(wanted)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let record = manager.spaces.move_record(&work.id).await.unwrap().unwrap();
+    assert_eq!(record.phase, crate::transfer::MovePhase::Packing);
+}
+
 #[test]
 fn only_copies_written_before_their_reader_s_time_ran_out_go() {
     let directory = tempfile::tempdir().unwrap();

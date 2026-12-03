@@ -103,7 +103,7 @@ impl Spaces {
     /// Starts the worker of `spec`, which moves `spaces`, under `claim`, a
     /// claim of the move's step on them, which it holds until the worker
     /// ends.
-    async fn spawn_under(
+    pub(crate) async fn spawn_under(
         &self,
         claim: Claim,
         spaces: &[SpaceId],

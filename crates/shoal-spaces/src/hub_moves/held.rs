@@ -153,12 +153,13 @@ impl Spaces {
         let (claim, mut record) = self.claim_held_move(selector, ticket).await?;
         self.record_unread_move(&record.space, ticket).await?;
         record.phase = MovePhase::Packing;
-        claim.release().await?;
         let spaces = [record.space.clone()];
         let spec = OperationSpec::FinishMove {
             record: Box::new(record),
         };
-        let started = self.spawn_claiming(&spaces, spec, None, Caller::root());
+        // The finisher takes the claim over, so no step moves the move on
+        // between this and its start.
+        let started = self.spawn_under(claim, &spaces, spec, (None, Caller::root()));
         started.await.map(drop)
     }
 
