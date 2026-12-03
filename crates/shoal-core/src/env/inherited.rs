@@ -88,7 +88,8 @@ pub fn without_shoal_variables(command: &mut std::process::Command, env: &Enviro
 
 /// `env` for work another process does on this one's behalf: without the
 /// secrets an enclosing agent launch exported, or their launchers on the
-/// PATH, so no secret travels through the daemon. Values that are not
+/// PATH, so no secret travels through the daemon, and without what this
+/// process may not [hand down](super::hands_down). Values that are not
 /// UTF-8 stay behind.
 pub fn without_secrets(env: &Environment) -> BTreeMap<String, String> {
     let secrets = inherited_secret_exports(env);
@@ -102,6 +103,7 @@ pub fn without_secrets(env: &Environment) -> BTreeMap<String, String> {
             Some((name.to_str()?.to_owned(), value.to_str()?.to_owned()))
         })
         .filter(|(name, _)| !secrets.contains(name) && name != SECRET_ENV && name != SECRET_TOOLS)
+        .filter(|(name, _)| super::hands_down(name))
         .collect()
 }
 

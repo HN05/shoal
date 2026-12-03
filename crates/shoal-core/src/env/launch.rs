@@ -72,6 +72,17 @@ pub fn hand_down(command: &mut std::process::Command) {
     command.envs(crate::git::system_config_variable());
 }
 
+/// Whether a process this one starts may inherit variable `name`: none of
+/// what this process received for itself alone, or a Git hook's
+/// repository, as [`hand_down`] leaves them out.
+pub fn hands_down(name: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    if name == super::RESPONSIBILITY_CLAIMED {
+        return false;
+    }
+    !OWN.contains(&name) && !crate::git::REPOSITORY_ENV.contains(&name)
+}
+
 /// Keep out of `command` what this process received for itself alone, and
 /// nothing else: for a command that must still work in the repository Git
 /// names, such as a remote helper's Git, or one that finds the system

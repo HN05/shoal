@@ -45,6 +45,21 @@ fn work_for_another_process_goes_without_the_inherited_secrets() {
 }
 
 #[test]
+fn work_for_another_process_goes_without_what_this_one_was_handed() {
+    let env = Environment::from_iter([
+        (crate::env::QUEUE_ENTRY, "entry"),
+        (crate::env::PLACE_PLAN, "{}"),
+        (crate::env::RELEASE_LOCKS, "3"),
+        ("GIT_DIR", "/hook/.git"),
+        ("HOME", "/home/user"),
+    ]);
+    assert_eq!(
+        without_secrets(&env),
+        BTreeMap::from([("HOME".to_owned(), "/home/user".to_owned())])
+    );
+}
+
+#[test]
 fn only_a_space_without_a_worktree_is_a_chat() {
     let chat = Environment::from_iter([(SPACE, "chat")]);
     assert_eq!(own_chat(&chat), Some(SpaceId::from("chat".to_owned())));

@@ -22,7 +22,7 @@ pub use inherited::{
     path_without_secret_tools, without_inherited_secrets, without_secrets, without_shoal_variables,
     workspace_scope,
 };
-pub use launch::{Launch, hand_down, without_own};
+pub use launch::{Launch, hand_down, hands_down, without_own};
 pub use shoal_protocol::env::*;
 
 mod inherited;
