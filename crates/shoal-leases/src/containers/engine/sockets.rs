@@ -1,9 +1,6 @@
 //! The Unix sockets on which a container runtime may serve its API to this
 //! machine, found as its CLI finds the host it talks to.
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashMap, path::PathBuf};
 
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
@@ -17,10 +14,6 @@ const DOCKER_SOCKET: &str = "/var/run/docker.sock";
 /// The Docker context that stands for `DOCKER_HOST`, else [`DOCKER_SOCKET`].
 const DEFAULT_CONTEXT: &str = "default";
 
-/// The machine `podman machine init` creates when given no name.
-#[cfg(target_os = "macos")]
-const PODMAN_MACHINE: &str = "podman-machine-default";
-
 /// The sockets of `runtime`, in the order to try them, given the daemon's
 /// `environment`. None where the CLI talks to a host only it reaches, such
 /// as one over SSH or TCP.
@@ -30,7 +23,7 @@ pub(super) async fn candidates(
 ) -> Vec<PathBuf> {
     match runtime {
         ContainerRuntime::Docker => docker(environment).await.into_iter().collect(),
-        ContainerRuntime::Podman => podman(environment),
+        ContainerRuntime::Podman => podman(environment).await,
     }
 }
 
@@ -128,40 +121,28 @@ fn context_host(meta: &str) -> Option<String> {
 /// The sockets Podman's API may be on: `CONTAINER_HOST`, else its service's
 /// for this user on Linux, or its default machine's on macOS. None where
 /// `CONTAINER_CONNECTION` names a connection, which only the CLI reads.
-fn podman(environment: &Environment) -> Vec<PathBuf> {
+async fn podman(environment: &Environment) -> Vec<PathBuf> {
     if let Some(host) = environment.nonempty("CONTAINER_HOST") {
         return unix_socket(host).into_iter().collect();
     }
     if environment.is_nonempty("CONTAINER_CONNECTION") {
         return Vec::new();
     }
-    podman_defaults(environment)
+    podman_defaults(environment).await
 }
 
 #[cfg(not(target_os = "macos"))]
-fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
+async fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
     let runtime_dir = environment.var_os("XDG_RUNTIME_DIR");
     (runtime_dir.filter(|dir| !dir.is_empty()))
-        .map(|dir| Path::new(dir).join("podman/podman.sock"))
+        .map(|dir| PathBuf::from(dir).join("podman/podman.sock"))
         .into_iter()
         .collect()
 }
 
-/// Podman 5 serves a machine's API under the temporary directory, and
-/// Podman 4 under its data directory.
 #[cfg(target_os = "macos")]
-fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
-    let mut sockets = Vec::new();
-    if let Some(tmp) = environment.var_os("TMPDIR").filter(|dir| !dir.is_empty()) {
-        let name = format!("{PODMAN_MACHINE}-api.sock");
-        sockets.push(Path::new(tmp).join("podman").join(name));
-    }
-    if let Ok(home) = environment.home() {
-        let machines = home.join(".local/share/containers/podman/machine");
-        sockets.push(machines.join(PODMAN_MACHINE).join("podman.sock"));
-        sockets.push(machines.join("qemu/podman.sock"));
-    }
-    sockets
+async fn podman_defaults(environment: &Environment) -> Vec<PathBuf> {
+    machine::sockets(environment).await
 }
 
 /// The socket a host URL names, where it is `unix://<path>`.
@@ -176,5 +157,7 @@ async fn read(path: PathBuf) -> Option<String> {
     off_runtime::run(read).await.ok().flatten()
 }
 
+#[cfg(any(target_os = "macos", test))]
+mod machine;
 #[cfg(test)]
 mod tests;

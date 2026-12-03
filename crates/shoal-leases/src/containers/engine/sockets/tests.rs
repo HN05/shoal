@@ -105,42 +105,26 @@ async fn a_context_without_its_meta_file_names_no_socket() {
     );
 }
 
-#[test]
-fn podman_takes_its_host_unless_a_connection_names_one() {
+#[tokio::test]
+async fn podman_takes_its_host_unless_a_connection_names_one() {
     let host = environment([("CONTAINER_HOST", "unix:///tmp/podman.sock")]);
-    assert_eq!(podman(&host), [PathBuf::from("/tmp/podman.sock")]);
+    assert_eq!(podman(&host).await, [PathBuf::from("/tmp/podman.sock")]);
     let remote = environment([("CONTAINER_HOST", "ssh://core@localhost:2222")]);
-    assert_eq!(podman(&remote), Vec::<PathBuf>::new());
+    assert_eq!(podman(&remote).await, Vec::<PathBuf>::new());
     let connection = environment([
         ("CONTAINER_CONNECTION", "work"),
         ("XDG_RUNTIME_DIR", "/run/user/1000"),
     ]);
-    assert_eq!(podman(&connection), Vec::<PathBuf>::new());
+    assert_eq!(podman(&connection).await, Vec::<PathBuf>::new());
 }
 
 #[cfg(not(target_os = "macos"))]
-#[test]
-fn podman_on_linux_serves_this_user_on_their_runtime_directory() {
+#[tokio::test]
+async fn podman_on_linux_serves_this_user_on_their_runtime_directory() {
     let set = environment([("XDG_RUNTIME_DIR", "/run/user/1000")]);
     assert_eq!(
-        podman(&set),
+        podman(&set).await,
         [PathBuf::from("/run/user/1000/podman/podman.sock")]
     );
-    assert_eq!(podman(&environment([])), Vec::<PathBuf>::new());
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn podman_on_macos_serves_its_default_machine() {
-    let set = environment([("TMPDIR", "/var/folders/x/T/"), ("HOME", "/Users/me")]);
-    assert_eq!(
-        podman(&set),
-        [
-            PathBuf::from("/var/folders/x/T/podman/podman-machine-default-api.sock"),
-            PathBuf::from(
-                "/Users/me/.local/share/containers/podman/machine/podman-machine-default/podman.sock"
-            ),
-            PathBuf::from("/Users/me/.local/share/containers/podman/machine/qemu/podman.sock"),
-        ]
-    );
+    assert_eq!(podman(&environment([])).await, Vec::<PathBuf>::new());
 }
