@@ -10,7 +10,7 @@ mod operations;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 20,
+    version: 21,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -103,6 +103,11 @@ const MIGRATIONS: &[Migration] = &[
         20,
         include_str!("migrations/0020_kept_package_operations.sql"),
         Some(Step::Before(operations::create_directory)),
+    ),
+    (
+        21,
+        include_str!("migrations/0021_ticket_operations.sql"),
+        Some(Step::Before(operations::create_machine)),
     ),
 ];
 

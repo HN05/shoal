@@ -1,0 +1,6 @@
+-- Rows as migration 21, which made the table, would write them: the
+-- outcome of each of a machine's move tickets.
+INSERT INTO hub_members(id,kind,public_key,record) VALUES ('laptop','machine','key-laptop','{"name":"laptop","joined_at":1}');
+INSERT INTO hub_machine_operations(subject,kind,state,record)
+    VALUES ('laptop','move_ticket','claimed','{"space":"space-0","ticket":"ticket-0"}'),
+        ('laptop','move_ticket','fenced','{"space":"space-1","ticket":"ticket-1"}');

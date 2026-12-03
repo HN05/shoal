@@ -17,7 +17,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
-mod fences;
 mod numbers;
 mod overlaps;
 mod records;
@@ -26,6 +25,7 @@ pub(crate) use records::seed_listed;
 mod repositories;
 mod stored;
 pub(crate) mod takeovers;
+mod tickets;
 
 pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
@@ -126,7 +126,7 @@ impl Hub {
         self.store
             .write(move |tx| {
                 if let Some(ticket) = &ticket {
-                    fences::ensure_unsettled(tx, ticket)?;
+                    tickets::record_claim(tx, &member, &id, ticket)?;
                 }
                 if takeover {
                     takeovers::record_takeover(tx, &id, &member, (&connected, handed))?;
@@ -148,7 +148,7 @@ impl Hub {
     ) -> Result<bool> {
         let (id, member, ticket) = (id.clone(), member.clone(), ticket.clone());
         (self.store)
-            .write(move |tx| fences::settle(tx, &id, &member, &ticket))
+            .write(move |tx| tickets::settle(tx, &id, &member, &ticket))
             .await
     }
 

@@ -1,11 +1,12 @@
 //! The hub's operations tables, which record where each operation across
 //! machines stands, so that it resumes after a restart: a machine's on its
-//! own spaces, and the hub's on the spaces its directory lists.
+//! own spaces, the hub's on the spaces its directory lists, and the hub's
+//! of each machine, such as the outcome of a move's ticket.
 //! [`docs/design/daemon.md`](../../../docs/design/daemon.md#operations-recorded-in-the-store)
 //! says when a workflow keeps one.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_store::operations::OperationsTable;
 
 use crate::packages::{KeptPackage, Sends};
@@ -79,4 +80,53 @@ shoal_store::stored_record! {
 #[serde(untagged)]
 pub(crate) enum DirectoryOperation {
     Package(KeptPackage),
+}
+
+shoal_states::states! {
+    /// The kinds of operation the hub records of a machine.
+    MachineOperationKind {
+        /// The outcome of a move's ticket, whose subject is the machine the
+        /// move goes to.
+        MoveTicket => "move_ticket",
+    }
+}
+
+/// The operations the hub records of each machine, which go with the
+/// machine's membership. A ticket's outcome outlives the listing of the
+/// space it moves, as a removed space's record has none.
+pub(crate) enum MachineOperations {}
+
+impl OperationsTable for MachineOperations {
+    const TABLE: &'static str = "hub_machine_operations";
+    type Subject = MemberId;
+    type Kind = MachineOperationKind;
+    type Record = MachineOperationRecord;
+}
+
+shoal_store::stored_record! {
+    /// The record of an operation the hub records of a machine, one
+    /// variant by kind.
+    pub(crate) MachineOperationRecord(MachineOperation) in hub_machine_operations.record;
+    schema = crate::SCHEMA;
+    samples = (0..2)
+        .map(|n| MachineOperation::MoveTicket(Ticket {
+            ticket: format!("ticket-{n}").into(),
+            space: format!("space-{n}").into(),
+        }))
+        .collect();
+}
+
+/// An operation's record. Its kind is a column, and its fields tell the
+/// kinds apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub(crate) enum MachineOperation {
+    MoveTicket(Ticket),
+}
+
+/// A move's ticket, and the space the move takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct Ticket {
+    pub ticket: MoveTicket,
+    pub space: SpaceId,
 }

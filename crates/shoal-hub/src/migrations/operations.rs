@@ -22,3 +22,13 @@ pub(super) fn create_directory(db: &Connection) -> Result<()> {
     ))?;
     Ok(())
 }
+
+/// Migration 21's: the operations the hub records of each machine, such as
+/// the outcome of a move's ticket.
+pub(super) fn create_machine(db: &Connection) -> Result<()> {
+    db.execute_batch(shoal_store::operations_table!(
+        "hub_machine_operations",
+        "hub_members"
+    ))?;
+    Ok(())
+}

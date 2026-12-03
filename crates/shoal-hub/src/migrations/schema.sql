@@ -42,11 +42,6 @@ CREATE TABLE hub_presence (
     PRIMARY KEY(member_id, started_at)
 );
 
-CREATE TABLE hub_move_fences (
-    ticket TEXT PRIMARY KEY,
-    settled_at INTEGER NOT NULL
-);
-
 CREATE TABLE hub_takeovers (
     space_id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES hub_members(id));
@@ -260,6 +255,16 @@ CREATE TABLE hub_directory_operations (
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
+CREATE TABLE hub_machine_operations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL REFERENCES hub_members(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record)),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
 
 CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
@@ -272,8 +277,6 @@ CREATE UNIQUE INDEX hub_numbers_reserved ON hub_numbers(member_id, reserved)
     WHERE reserved IS NOT NULL;
 
 CREATE INDEX hub_forward_nonces_expiry ON hub_forward_nonces(expires_at);
-
-CREATE INDEX hub_move_fences_settled ON hub_move_fences(settled_at);
 
 CREATE INDEX hub_presence_ended ON hub_presence(ended_at);
 
@@ -300,3 +303,7 @@ CREATE INDEX hub_member_operations_ages ON hub_member_operations(created_at);
 CREATE INDEX hub_directory_operations_subjects ON hub_directory_operations(subject, kind);
 
 CREATE INDEX hub_directory_operations_ages ON hub_directory_operations(created_at);
+
+CREATE INDEX hub_machine_operations_subjects ON hub_machine_operations(subject, kind);
+
+CREATE INDEX hub_machine_operations_ages ON hub_machine_operations(created_at);

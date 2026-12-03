@@ -27,25 +27,59 @@ fn ids() -> (SpaceId, MemberId) {
 }
 
 #[test]
+fn a_claim_records_its_ticket_once_and_refuses_a_fenced_one() {
+    assert_eq!(claimed(None).unwrap(), Some(TicketOutcome::Claimed));
+    assert_eq!(claimed(Some(TicketOutcome::Claimed)).unwrap(), None);
+    let refused = claimed(Some(TicketOutcome::Fenced)).unwrap_err();
+    assert!(
+        refused.to_string().contains("gave the move up"),
+        "{refused:#}"
+    );
+}
+
+#[test]
+fn a_settle_keeps_a_recorded_outcome_and_else_records_what_the_destination_holds() {
+    use TicketOutcome::{Claimed, Fenced};
+    assert_eq!(settled(Some(Claimed), false), (true, None));
+    assert_eq!(settled(Some(Fenced), true), (false, None));
+    assert_eq!(settled(None, true), (true, Some(Claimed)));
+    assert_eq!(settled(None, false), (false, Some(Fenced)));
+}
+
+#[test]
 fn a_move_settled_unclaimed_refuses_the_later_claims_of_its_ticket_alone() {
     let mut db = database();
     let (space, laptop) = ids();
     let (settled, next) = (MoveTicket::generate(), MoveTicket::generate());
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     assert!(!settle(&tx, &space, &laptop, &settled).unwrap());
-    assert!(ensure_unsettled(&tx, &settled).is_err());
-    assert!(ensure_unsettled(&tx, &next).is_ok());
+    assert!(record_claim(&tx, &laptop, &space, &settled).is_err());
+    record_claim(&tx, &laptop, &space, &next).unwrap();
 }
 
 #[test]
-fn a_move_settles_as_arrived_once_its_destination_claimed_the_space() {
+fn a_move_settles_as_arrived_once_its_destination_claimed_with_the_ticket() {
     let mut db = database();
     let (space, laptop) = ids();
     let ticket = MoveTicket::generate();
     let tx = shoal_store::test_support::write(&mut db).unwrap();
-    records::claim(&tx, &laptop, &space).unwrap();
+    record_claim(&tx, &laptop, &space, &ticket).unwrap();
+    // A claim repeated after its answer went missing still stands.
+    record_claim(&tx, &laptop, &space, &ticket).unwrap();
     assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
-    assert!(ensure_unsettled(&tx, &ticket).is_ok());
+    assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
+}
+
+#[test]
+fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
+    let mut db = database();
+    let (space, laptop) = ids();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    records::claim(&tx, &laptop, &space).unwrap();
+    let ticket = MoveTicket::generate();
+    assert!(settle(&tx, &space, &laptop, &ticket).unwrap());
+    // Its outcome is recorded, so the ticket's claim stands.
+    record_claim(&tx, &laptop, &space, &ticket).unwrap();
     tx.commit().unwrap();
     // Its report spends the claim, and it owns the space from then on.
     report(&mut db, "laptop", "a");

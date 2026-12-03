@@ -1,0 +1,32 @@
+{
+  "$defs": {
+    "MoveTicket": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Ticket": {
+      "properties": {
+        "space": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "ticket": {
+          "$ref": "#/$defs/MoveTicket"
+        }
+      },
+      "required": [
+        "ticket",
+        "space"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Ticket"
+    }
+  ],
+  "title": "MachineOperation"
+}
