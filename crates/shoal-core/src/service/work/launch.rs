@@ -74,6 +74,7 @@ pub fn launched(
     let restore = crate::service::scope::restore_bus(&launcher, set);
     let mut argv = launcher.iter().chain(&restore);
     let mut through = tokio::process::Command::new(argv.next().expect("a launcher has a program"));
+    crate::env::hand_down(through.as_std_mut());
     through
         .args(argv)
         .arg(own.get_program())

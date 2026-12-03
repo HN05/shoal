@@ -68,7 +68,9 @@ impl Transport {
         let (program, args) = command
             .split_first()
             .context("[machine.hub] connect names no command")?;
-        let mut child = tokio::process::Command::new(program)
+        let mut command = tokio::process::Command::new(program);
+        shoal_core::env::hand_down(command.as_std_mut());
+        let mut child = command
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

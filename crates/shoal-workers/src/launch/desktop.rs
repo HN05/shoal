@@ -163,7 +163,9 @@ pub fn ensure_opens(app: &App, args: &[OsString]) -> Result<()> {
 /// short-lived command is not the agent session and must not own/kill the
 /// app's process group.
 async fn run_launcher(app: &App, directory: &Path, args: Vec<OsString>) -> Result<i32> {
-    let status = tokio::process::Command::new(app.program)
+    let mut launcher = tokio::process::Command::new(app.program);
+    env::hand_down(launcher.as_std_mut());
+    let status = launcher
         .args(args)
         .current_dir(directory)
         .env_remove(env::SHELL_DIRECTIVE)

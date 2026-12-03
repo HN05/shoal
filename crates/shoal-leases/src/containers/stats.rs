@@ -88,6 +88,7 @@ async fn read_runtime(
 /// The IDs of the running containers Compose labelled with `project`.
 async fn running_containers(program: &str, project: &str) -> Result<Vec<String>> {
     let mut list = Command::new(program);
+    shoal_core::env::hand_down(list.as_std_mut());
     let label = format!("label={PROJECT_LABEL}={project}");
     list.args(["ps", "--quiet", "--no-trunc", "--filter", &label]);
     let listed = run(list).await?;
@@ -100,6 +101,7 @@ async fn read_stats(program: &str, containers: &[&String]) -> Result<Vec<Reading
         return Ok(Vec::new());
     }
     let mut stats = Command::new(program);
+    shoal_core::env::hand_down(stats.as_std_mut());
     stats.args(["stats", "--no-stream", "--format", "json"]);
     stats.args(containers);
     parse_stats(&run(stats).await?).with_context(|| format!("{program} stats"))

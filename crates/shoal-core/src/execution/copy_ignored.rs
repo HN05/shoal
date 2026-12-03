@@ -31,7 +31,8 @@ pub async fn copy_ignored_worker(exclude: &[String], setup_cmd: Option<PathBuf>)
 
 /// Replace this process with `setup_cmd`; returns only the error when that fails.
 fn become_setup(setup_cmd: &Path) -> anyhow::Error {
-    let error =
-        std::os::unix::process::CommandExt::exec(&mut std::process::Command::new(setup_cmd));
+    let mut setup = std::process::Command::new(setup_cmd);
+    crate::env::hand_down(&mut setup);
+    let error = std::os::unix::process::CommandExt::exec(&mut setup);
     anyhow::Error::new(error).context(format!("run {}", setup_cmd.display()))
 }

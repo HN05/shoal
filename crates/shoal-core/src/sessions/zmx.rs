@@ -53,6 +53,7 @@ pub(crate) async fn ensure_supported() -> Result<()> {
 /// What `zmx version` prints: one tab-separated value per line.
 async fn version() -> Result<String> {
     let mut command = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(command.as_std_mut());
     command.arg("version");
     let output = Run::new(command).timeout(TIMEOUT).checked().await?;
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
@@ -90,6 +91,7 @@ fn reported<'a>(version: &'a str, key: &str) -> Option<&'a str> {
 /// End `session` with everything running in it.
 pub(crate) async fn kill(session: &str) -> Result<()> {
     let mut kill = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(kill.as_std_mut());
     kill.args(["kill", session]);
     let result = Run::new(kill).timeout(TIMEOUT).checked().await;
     // The session's shell or a place watcher may have closed it first.
@@ -108,6 +110,7 @@ pub(crate) type Fields = Vec<(String, String)>;
 
 pub(crate) async fn list() -> Result<Vec<(String, Fields)>> {
     let mut command = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(command.as_std_mut());
     command.arg("list");
     let output = Run::new(command)
         .timeout(TIMEOUT)

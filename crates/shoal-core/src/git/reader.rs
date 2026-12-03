@@ -231,6 +231,7 @@ fn ask_system_config() -> Option<PathBuf> {
 
 fn ask_system_config_of(git: &Path) -> Option<PathBuf> {
     let mut command = std::process::Command::new(git);
+    crate::env::hand_down(&mut command);
     command
         .args(["--no-optional-locks", "var", "GIT_CONFIG_SYSTEM"])
         .env_remove("GIT_CONFIG_SYSTEM")

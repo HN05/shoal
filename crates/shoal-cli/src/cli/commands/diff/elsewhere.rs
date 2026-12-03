@@ -69,6 +69,7 @@ impl Output {
             return Ok(Self::Stdout(std::io::stdout()));
         };
         let mut command = Command::new("sh");
+        shoal_core::env::hand_down(command.as_std_mut());
         command.args(["-c", &pager]).stdin(Stdio::piped());
         for (variable, default) in [("LESS", "FRX"), ("LV", "-c")] {
             if !env.is_set(variable) {

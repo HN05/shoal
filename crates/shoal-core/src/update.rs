@@ -303,6 +303,7 @@ impl Release {
     /// Refuse a binary that does not run here or reports another version.
     async fn check_version(&self, binary: &Path) -> Result<()> {
         let mut command = Command::new(binary);
+        crate::env::hand_down(command.as_std_mut());
         command.arg("--version");
         let output = Run::new(command)
             .timeout(Duration::from_secs(30))
@@ -357,6 +358,7 @@ pub async fn update(
 
 fn curl() -> Command {
     let mut curl = Command::new(Tool::Curl.program());
+    crate::env::hand_down(curl.as_std_mut());
     curl.args([
         "-q",
         "-fsSL",
@@ -384,6 +386,7 @@ fn staging_directory(target: &Path) -> Result<tempfile::TempDir> {
 async fn unpack_bundle(archive: &Path, directory: &Path) -> Result<PathBuf> {
     const BUNDLE: &str = "Shoal.app";
     let mut tar = Command::new(Tool::Tar.program());
+    crate::env::hand_down(tar.as_std_mut());
     tar.arg("-xzf")
         .arg(archive)
         .arg("-C")

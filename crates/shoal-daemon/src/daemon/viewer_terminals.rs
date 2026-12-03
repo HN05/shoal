@@ -275,6 +275,7 @@ fn worker_command(
     reported: Option<i32>,
 ) -> Result<tokio::process::Command> {
     let mut command = tokio::process::Command::new(&argv[0]);
+    shoal_core::env::hand_down(command.as_std_mut());
     command
         .args(&argv[1..])
         .env("TERM", term.unwrap_or("xterm-256color"))

@@ -194,6 +194,7 @@ pub fn run(file: &Path) -> Result<i32> {
         .split_first()
         .context("the launch file names no command")?;
     let mut command = std::process::Command::new(program);
+    crate::env::hand_down(&mut command);
     command.args(args);
     for name in &launch.clear {
         command.env_remove(name);

@@ -24,10 +24,9 @@ pub(super) fn failure(status: ExitStatus) -> anyhow::Error {
 }
 
 fn installed_version() -> Option<String> {
-    let output = Command::new(Tool::Fzf.program())
-        .arg("--version")
-        .output()
-        .ok()?;
+    let mut fzf = Command::new(Tool::Fzf.program());
+    crate::env::hand_down(&mut fzf);
+    let output = fzf.arg("--version").output().ok()?;
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 

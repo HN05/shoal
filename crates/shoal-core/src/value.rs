@@ -80,6 +80,7 @@ pub async fn bounded_output(command: &[String]) -> Result<String> {
         .split_first()
         .context("the command names no program")?;
     let mut process = tokio::process::Command::new(program);
+    crate::env::hand_down(process.as_std_mut());
     process.args(args);
     let mut output = shoal_subprocess::Run::new(process)
         .timeout(BOUNDED_TIMEOUT)
@@ -119,6 +120,7 @@ pub(crate) async fn command_output(command: &[String], path: Option<&OsStr>) -> 
     use std::os::unix::ffi::OsStringExt;
     let program = &command[0];
     let mut process = tokio::process::Command::new(program);
+    crate::env::hand_down(process.as_std_mut());
     if let Some(path) = path {
         process.env("PATH", path);
     }

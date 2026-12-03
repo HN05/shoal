@@ -91,6 +91,7 @@ async fn run_opener(ctx: &Context, demo: &Running, open: &[String]) -> Result<()
         crate::client::workspaces::verify(&ctx.paths, SpaceSelector::id(&demo.workspace_id), false)
             .await?;
     let mut command = tokio::process::Command::new(&open[0]);
+    shoal_core::env::hand_down(command.as_std_mut());
     command
         .args(&open[1..])
         .current_dir(&workspace.path)

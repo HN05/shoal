@@ -276,6 +276,7 @@ pub(super) fn fzf_output(
 ) -> Result<String> {
     require_interactive(ctx, prompt)?;
     let mut command = Command::new(Tool::Fzf.program());
+    shoal_core::env::hand_down(&mut command);
     if current_directory()?.is_none() {
         command.current_dir("/");
     }

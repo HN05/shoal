@@ -51,7 +51,9 @@ pub(in crate::cli::commands) async fn diff(
 /// A chat reads a workspace without running anything there as the workspace's,
 /// so no tracked execution counts the diff as its use.
 fn diff_untracked(path: &Path, command: &[OsString]) -> Result<i32> {
-    let status = std::process::Command::new(&command[0])
+    let mut diff = std::process::Command::new(&command[0]);
+    crate::env::hand_down(&mut diff);
+    let status = diff
         .args(&command[1..])
         .current_dir(path)
         .status()

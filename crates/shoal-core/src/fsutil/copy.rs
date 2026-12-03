@@ -122,6 +122,7 @@ async fn reflink_tree(source: &Path, destination: &Path) -> anyhow::Result<()> {
     #[cfg(not(target_os = "macos"))]
     {
         let mut command = tokio::process::Command::new("cp");
+        crate::env::hand_down(command.as_std_mut());
         command
             .args([
                 "--reflink=always",
@@ -345,6 +346,7 @@ async fn copy_keeping_attributes(
     destination: &Path,
 ) -> anyhow::Result<()> {
     let mut command = tokio::process::Command::new("cp");
+    crate::env::hand_down(command.as_std_mut());
     command.args(["-pPR", "--"]).args(sources).arg(destination);
     crate::subprocess::output(command).await.map(drop)
 }

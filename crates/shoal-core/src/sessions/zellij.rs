@@ -223,6 +223,7 @@ impl Zellij {
     /// queued from no terminal carries, is unset.
     fn command(&self) -> Command {
         let mut command = Command::new(Tool::Zellij.program());
+        crate::env::hand_down(command.as_std_mut());
         command.stdin(std::process::Stdio::null());
         for name in PLACE_VARS.iter().chain(SERVER_VARS) {
             command.env_remove(name);

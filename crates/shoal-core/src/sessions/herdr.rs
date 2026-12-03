@@ -34,6 +34,7 @@ fn server(data: &BTreeMap<String, String>) -> String {
 /// them reaches Herdr's default server rather than this process's.
 pub(crate) fn command(data: &BTreeMap<String, String>) -> Command {
     let mut command = Command::new(named_program(data).unwrap_or("herdr"));
+    crate::env::hand_down(command.as_std_mut());
     for name in SERVER_VARS {
         command.env_remove(name);
     }

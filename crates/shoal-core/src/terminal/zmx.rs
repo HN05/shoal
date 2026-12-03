@@ -273,6 +273,7 @@ async fn run(start: &Start<'_>, owner: Owner<'_>, agent: &crate::agent::Agent) -
     ensure_zmx(agent.name()).await?;
     let name = unused_name(start.label).await?;
     let mut zmx = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(zmx.as_std_mut());
     zmx.arg("attach").arg("--labels").arg(format!(
         "{} {CREATED} {}",
         owner_label(owner),
@@ -448,6 +449,7 @@ fn worker_words(argv: &[OsString]) -> Result<Vec<&str>> {
 
 async fn create_session(name: &str, cwd: &Path, launch: &NewSession<'_>) -> Result<()> {
     let mut create = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(create.as_std_mut());
     create
         .args(["run", name, "-d", "true"])
         .current_dir(cwd)
@@ -478,6 +480,7 @@ async fn label_session(name: &str, labels: &[String]) -> Result<()> {
         return Ok(());
     }
     let mut set = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(set.as_std_mut());
     set.args(["set", name]).args(labels);
     Run::new(set)
         .checked()
@@ -488,6 +491,7 @@ async fn label_session(name: &str, labels: &[String]) -> Result<()> {
 
 async fn send_session_worker(name: &str, words: &[&str], launch: &NewSession<'_>) -> Result<()> {
     let mut send = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(send.as_std_mut());
     send.args(["send", name])
         .arg(session_command(words, launch));
     Run::new(send)
@@ -525,6 +529,7 @@ async fn stalled_start(session: &str) -> Option<String> {
         "its zmx session {session} stays open: `zmx attach {session}` opens it and `zmx history {session}` shows its output"
     );
     let mut history = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(history.as_std_mut());
     history.args(["history", session, "--screen"]);
     let screen = Run::new(history).checked().await.ok();
     let lines = screen.map(|output| last_lines(&String::from_utf8_lossy(&output.stdout)));
@@ -550,6 +555,7 @@ fn last_lines(screen: &str) -> String {
 /// The session's scrollback as plain text.
 async fn demo_screen(session: &str) -> Result<String> {
     let mut history = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(history.as_std_mut());
     history.args(["history", session]);
     let output = Run::new(history)
         .checked()
@@ -561,6 +567,7 @@ async fn demo_screen(session: &str) -> Result<String> {
 /// Type `keys` into the session as they are, control characters included.
 async fn send_keys(session: &str, keys: &str) -> Result<()> {
     let mut send = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(send.as_std_mut());
     send.args(["send", session, keys])
         .stdin(std::process::Stdio::null());
     Run::new(send)
@@ -579,6 +586,7 @@ async fn label_current(state: &Path, owner: Owner<'_>, env: &Environment) -> Res
     };
     let _server = crate::sessions::zmx::ownership_lock(env).await?;
     let mut set = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(set.as_std_mut());
     set.arg("set")
         .arg(session)
         .args(replacement_labels(owner).split(' '))
@@ -593,7 +601,9 @@ async fn label_current(state: &Path, owner: Owner<'_>, env: &Environment) -> Res
 /// Attach this terminal to `session` until the user detaches or it ends.
 async fn attach(session: &str, env: &Environment) -> Result<()> {
     ensure_program("attach", Tool::Zmx.program())?;
-    let status = Command::new(Tool::Zmx.program())
+    let mut zmx = Command::new(Tool::Zmx.program());
+    crate::env::hand_down(zmx.as_std_mut());
+    let status = zmx
         .args(["attach", session])
         .status()
         .await

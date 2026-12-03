@@ -72,7 +72,9 @@ impl Inhibitor {
     /// its lock, so a lock it replaces may end then.
     pub(super) async fn start(argv: &[&str]) -> Result<Self> {
         let (program, args) = argv.split_first().context("empty inhibitor command")?;
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        shoal_core::env::hand_down(command.as_std_mut());
+        let mut child = command
             .args(args)
             .args(HOLDING)
             .stdin(Stdio::piped())

@@ -138,7 +138,9 @@ async fn relay(
     let Ok(argv) = crate::workers::internal_command(paths, true, worker) else {
         return false;
     };
-    tokio::process::Command::new(installed)
+    let mut relay = tokio::process::Command::new(installed);
+    crate::env::hand_down(relay.as_std_mut());
+    relay
         .args(&argv[1..])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

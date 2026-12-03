@@ -145,6 +145,7 @@ impl<'a> Compose<'a> {
     /// it has the file.
     fn command(&self, with_file: bool) -> Command {
         let mut command = Command::new(tool(self.runtime).program());
+        shoal_core::env::hand_down(command.as_std_mut());
         command.args(["compose", "--project-name", self.project]);
         if let Some((worktree, file)) = self.file.filter(|_| with_file) {
             command.current_dir(worktree).args(["-f", file]);

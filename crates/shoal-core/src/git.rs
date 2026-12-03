@@ -285,7 +285,7 @@ pub async fn pushed_commit(
 pub(crate) fn command(repo: &Path) -> Command {
     let mut command = Command::new(PROGRAM);
     command.arg("--no-optional-locks").arg("-C").arg(repo);
-    without_inherited_repository(&mut command);
+    crate::env::hand_down(command.as_std_mut());
     command
 }
 
@@ -308,12 +308,6 @@ pub(crate) const REPOSITORY_ENV: [&str; 12] = [
     "GIT_REPLACE_REF_BASE",
     "GIT_PREFIX",
 ];
-
-fn without_inherited_repository(command: &mut Command) {
-    for name in REPOSITORY_ENV {
-        command.env_remove(name);
-    }
-}
 
 /// Git for daemon-driven ref updates with repository hooks, Git credential
 /// prompts, and SSH askpass disabled.
@@ -474,7 +468,7 @@ pub async fn clone(source: &str, destination: &Path, fork: Option<&str>) -> Resu
 
 fn clone_command(source: &str, destination: &Path, fork: Option<&str>) -> Command {
     let mut command = Command::new(PROGRAM);
-    without_inherited_repository(&mut command);
+    crate::env::hand_down(command.as_std_mut());
     command.args(["--no-optional-locks", "clone"]);
     if let Some(url) = fork {
         for setting in [

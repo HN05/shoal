@@ -39,6 +39,7 @@ pub(super) async fn query(tool: Tool, args: &[&str]) -> Result<String> {
 async fn run(tool: Tool, args: &[&str], check: bool, limit: Duration) -> Result<Output> {
     let program = tool.program();
     let mut command = Command::new(program);
+    crate::env::hand_down(command.as_std_mut());
     command.args(args);
     let run = crate::subprocess::Run::new(command).timeout(limit);
     let output = match check {

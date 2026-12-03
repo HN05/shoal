@@ -50,6 +50,7 @@ impl Adopter {
 /// Orphan a process, read which process adopted it, and stop it.
 async fn probe() -> Result<Adopter> {
     let mut command = tokio::process::Command::new("sh");
+    crate::env::hand_down(command.as_std_mut());
     command
         .args(["-c", "sleep 60 >/dev/null 2>&1 & echo $!"])
         .current_dir("/");

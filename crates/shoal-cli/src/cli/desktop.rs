@@ -19,7 +19,9 @@ pub(in crate::cli) fn open(target: impl AsRef<OsStr>) -> Result<()> {
     } else {
         "xdg-open"
     };
-    let mut child = Command::new(opener)
+    let mut command = Command::new(opener);
+    crate::env::hand_down(&mut command);
+    let mut child = command
         .arg(target)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

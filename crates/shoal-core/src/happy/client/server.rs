@@ -37,6 +37,7 @@ impl Server {
         body: Option<&Value>,
     ) -> Result<Value> {
         let mut curl = Command::new(Tool::Curl.program());
+        crate::env::hand_down(curl.as_std_mut());
         curl.args([
             "-sS",
             "-f",

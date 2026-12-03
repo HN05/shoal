@@ -38,6 +38,7 @@ pub(crate) async fn checked_output(
 
 async fn installed() -> Option<Release> {
     let mut command = Command::new(super::PROGRAM);
+    crate::env::hand_down(command.as_std_mut());
     command.args(["--no-optional-locks", "--version"]);
     parse(&super::output(command).await.ok()?)
 }

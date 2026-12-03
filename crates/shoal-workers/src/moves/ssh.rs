@@ -114,6 +114,7 @@ impl<'a> Remote<'a> {
         let mut words = vec![shoal, "--json"];
         words.extend(args);
         let mut command = tokio::process::Command::new("ssh");
+        shoal_core::env::hand_down(command.as_std_mut());
         command
             .args(["-o", "BatchMode=yes", "--"])
             .arg(self.host())

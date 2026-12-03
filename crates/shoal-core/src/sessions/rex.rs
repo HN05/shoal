@@ -114,6 +114,7 @@ impl Rex {
     /// at [`TIMEOUT`].
     fn command(&self, args: &[&str]) -> Run {
         let mut command = Command::new(&self.program);
+        crate::env::hand_down(command.as_std_mut());
         command
             .arg("--autostart=false")
             .stdin(std::process::Stdio::null());

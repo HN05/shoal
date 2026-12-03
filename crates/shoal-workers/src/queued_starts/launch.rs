@@ -62,7 +62,9 @@ async fn run_place_worker(paths: &CommandPaths, plan: &PlacePlan) -> Result<()> 
         focused: false,
     };
     let argv = internal_command(paths, false, worker)?;
-    let status = tokio::process::Command::new(&argv[0])
+    let mut worker = tokio::process::Command::new(&argv[0]);
+    env::hand_down(worker.as_std_mut());
+    let status = worker
         .args(&argv[1..])
         .env(env::PLACE_PLAN, serde_json::to_string(plan)?)
         .stdin(Stdio::null())

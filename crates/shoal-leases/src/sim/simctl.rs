@@ -83,6 +83,7 @@ impl Inventory {
 async fn run(args: &[&str]) -> Result<String> {
     ensure!(cfg!(target_os = "macos"), "Xcode simulators require macOS");
     let mut command = Command::new(Tool::Xcrun.program());
+    shoal_core::env::hand_down(command.as_std_mut());
     command.arg("simctl").args(args);
     let output = crate::subprocess::Run::new(command)
         .timeout(Duration::from_secs(180))
@@ -121,6 +122,7 @@ pub async fn inventory() -> Result<Inventory> {
 pub async fn user_app_count(udid: &str) -> Result<usize> {
     let apps = run(&["listapps", udid]).await?;
     let mut convert = Command::new(Tool::Plutil.program());
+    shoal_core::env::hand_down(convert.as_std_mut());
     convert.args(["-convert", "json", "-o", "-", "--", "-"]);
     let output = crate::subprocess::Run::new(convert)
         .input(apps.into_bytes())

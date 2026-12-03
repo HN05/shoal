@@ -170,6 +170,7 @@ fn exec_with(
 ) -> Result<i32> {
     use std::os::unix::process::CommandExt;
     let mut command = std::process::Command::new(program);
+    shoal_core::env::hand_down(&mut command);
     command.args(args);
     command.env(
         env::SECRET_ENV,

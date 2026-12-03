@@ -57,8 +57,9 @@ fn show_simulator(launch: &Launch) -> Result<()> {
         .environment
         .get(SIM_UDID)
         .with_context(|| format!("demo {} has no simulator", launch.name))?;
-    std::process::Command::new("open")
-        .args(["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid])
+    let mut open = std::process::Command::new("open");
+    crate::env::hand_down(&mut open);
+    open.args(["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid])
         .status()
         .context("open Simulator")?;
     Ok(())

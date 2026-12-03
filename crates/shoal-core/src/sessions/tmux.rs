@@ -118,6 +118,7 @@ impl Tmux {
     /// A `tmux` command for this server.
     fn command(&self) -> Command {
         let mut command = Command::new(Tool::Tmux.program());
+        crate::env::hand_down(command.as_std_mut());
         command.stdin(std::process::Stdio::null());
         if let Some(socket) = &self.socket {
             command.arg("-S").arg(socket);
