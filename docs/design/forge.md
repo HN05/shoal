@@ -31,7 +31,9 @@ system's trust store. Tokens stay in the daemon's memory, never in a command
 line, a file or the environment. The client goes through the proxies that
 `https_proxy`, `http_proxy`, `all_proxy` and `no_proxy`, in either case, name
 when the daemon starts. A request whose proxy setting cannot be read fails
-rather than going around the proxy.
+rather than going around the proxy. A debug build sends every request to a remote host to
+the scripted forge that `SHOAL_TEST_FORGE` names instead, so tests reach no
+real forge.
 
 A home network's resolver may limit how many queries a client sends a minute,
 as Pi-hole does, and may serve a local record with a TTL of 0. A lookup for

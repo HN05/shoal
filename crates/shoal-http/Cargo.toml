@@ -21,6 +21,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-platform-verifier = "0.7"
 shoal-time.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+url = "2"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }

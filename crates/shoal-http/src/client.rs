@@ -3,11 +3,12 @@
 use std::{error::Error as _, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
-use reqwest::{Method, Request, RequestBuilder, Response, redirect::Policy};
+use reqwest::{Method, Request, RequestBuilder, Response, Url, redirect::Policy};
 use rustls_platform_verifier::BuilderVerifierExt as _;
 use tokio::time::Instant;
 
 use crate::{
+    diversion::Diversion,
     holds::{Admission, Holds, Unreachable},
     proxies::{Broken, Proxies},
     resolver::{Lookup, LookupFailed, Resolver, Shared, SystemLookup},
@@ -30,6 +31,7 @@ pub struct Client {
     /// The hosts of the proxies the client sends through.
     proxies: Arc<[String]>,
     broken: Broken,
+    diversion: Option<Diversion>,
 }
 
 /// Why a request got no response.
@@ -88,7 +90,17 @@ impl Client {
             holds: Holds::default(),
             proxies: routes.hosts.into(),
             broken: routes.broken,
+            diversion: None,
         })
+    }
+
+    /// This client, sending every request to a host other than loopback to
+    /// `server` instead, which a test runs to stand in for every forge.
+    pub fn diverting(self, server: Url) -> Self {
+        Self {
+            diversion: Some(Diversion::to(server)),
+            ..self
+        }
     }
 
     /// A request to build and pass to [`Self::send`].
@@ -99,7 +111,7 @@ impl Client {
     /// The response to `request`, refused at once while its host is on
     /// hold or its proxy cannot be read. A failure to reach the host puts
     /// it on hold and has the next connection look it up again.
-    pub async fn send(&self, request: Request) -> Result<Response, Failure> {
+    pub async fn send(&self, mut request: Request) -> Result<Response, Failure> {
         let host = (request.url().host_str())
             .ok_or_else(|| Failure::Other(format!("{} names no host", request.url())))?
             .to_owned();
@@ -107,6 +119,9 @@ impl Client {
             return Err(Failure::Other(format!(
                 "{variable} is not a valid proxy URL"
             )));
+        }
+        if let Some(diversion) = &self.diversion {
+            diversion.apply(&mut request);
         }
         let bound = request.timeout().copied().unwrap_or(DEFAULT_BOUND);
         let admission =
