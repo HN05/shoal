@@ -473,6 +473,7 @@ fn apps_read_forge_items_through_the_daemon() {
     let app = Connector {
         paths: Paths {
             home: fixture.root.path().into(),
+            config_home: fixture.root.path().join(".config"),
             socket: state.join("daemon.sock"),
             state,
         },

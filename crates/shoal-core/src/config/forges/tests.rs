@@ -81,7 +81,7 @@ async fn tokens_fetch_their_value_and_name_the_setting_when_they_fail() {
     let configured = |value| Configured {
         setting: "machine.forges.\"git.example.com\".agent_token".into(),
         value,
-        values: Default::default(),
+        values: std::sync::Arc::new(super::super::values::Values::new(Default::default())),
     };
     let written = configured(Value::Written("abc".into()));
     assert_eq!(written.fetch().await.unwrap(), "abc");

@@ -303,7 +303,7 @@ async fn pull_request(
                 launch,
                 below: None,
             };
-            let env = crate::env::without_secrets();
+            let env = crate::env::without_secrets(&ctx.env);
             let preparing = crate::client::preparation::create(&ctx.paths, creation, env);
             if super::super::create::set_up(ctx, preparing.await?)
                 .await?
@@ -347,7 +347,7 @@ async fn fork_pull_workspace(
         head: crate::launches::workspace::fork_head(repo, pull).await?,
     };
     let new = NewWorkspace {
-        parent: crate::cli::ui::current_chat(&None)
+        parent: crate::cli::ui::current_chat(ctx, &None)
             .as_ref()
             .map(SpaceSelector::id),
         options: CreationOptions {
@@ -358,7 +358,7 @@ async fn fork_pull_workspace(
         pr: Some(pull.url.clone().into()),
         ..NewWorkspace::new((&repo.id).into(), start)
     };
-    let env = crate::env::without_secrets();
+    let env = crate::env::without_secrets(&ctx.env);
     let preparing = preparation::create(&ctx.paths, new, env).await?;
     // Reopening runs no hooks; only a new workspace is prepared.
     let Some(workspace) = super::super::create::set_up(ctx, preparing).await? else {

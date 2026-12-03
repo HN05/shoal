@@ -313,12 +313,16 @@ pub fn agent_off(settings: &Effective, name: &Agent) -> Option<&'static str> {
     }
 }
 
-/// How updates reach an agent with `integration` launched under `settings`:
-/// pushed when it wakes for them.
-pub(crate) fn delivery(integration: &dyn Integration, settings: &Effective) -> templates::Delivery {
+/// How updates reach an agent with `integration` launched under `settings`
+/// by the process that inherited `env`: pushed when it wakes for them.
+pub(crate) fn delivery(
+    integration: &dyn Integration,
+    settings: &Effective,
+    env: &crate::env::Environment,
+) -> templates::Delivery {
     match integration.wakes() {
         Wake::Hook => templates::Delivery::Pushed,
-        Wake::Prompt if crate::terminal::agents_can_be_prompted(settings) => {
+        Wake::Prompt if crate::terminal::agents_can_be_prompted(settings, env) => {
             templates::Delivery::Pushed
         }
         Wake::Prompt | Wake::Never => templates::Delivery::Watched,

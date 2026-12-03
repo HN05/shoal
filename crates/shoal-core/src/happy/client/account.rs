@@ -21,8 +21,10 @@ pub(super) struct Account {
 }
 
 impl Account {
-    pub(crate) fn load(paths: &Paths) -> Result<Self> {
-        let home = crate::happy::home(&paths.home);
+    /// The account of Happy's home under `paths` as `env`, this process's
+    /// environment, names it.
+    pub(crate) fn load(paths: &Paths, env: &crate::env::Environment) -> Result<Self> {
+        let home = crate::happy::home(&paths.home, env);
         let credentials = read_credentials(&home)?;
         let settings = read_settings(&home);
         let machine_id = machine_id(&settings)?;
@@ -31,7 +33,7 @@ impl Account {
             machine_id,
             encryption: credentials.encryption,
             server: Server::new(
-                server_url(&settings),
+                server_url(&settings, env),
                 credentials.token,
                 paths.state.clone(),
             ),
@@ -103,11 +105,9 @@ fn read_settings(happy_home: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// happy-cli's precedence: environment, then settings, then the default.
-fn server_url(settings: &Value) -> String {
-    std::env::var(SERVER_URL_ENV)
-        .ok()
-        .filter(|url| !url.is_empty())
+/// happy-cli's precedence: `env`, then settings, then the default.
+fn server_url(settings: &Value, env: &crate::env::Environment) -> String {
+    (env.nonempty(SERVER_URL_ENV).map(str::to_owned))
         .or_else(|| settings["serverUrl"].as_str().map(str::to_owned))
         .unwrap_or_else(|| DEFAULT_SERVER_URL.to_owned())
         .trim_end_matches('/')

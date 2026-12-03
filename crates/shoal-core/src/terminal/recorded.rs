@@ -8,6 +8,7 @@ use anyhow::Result;
 
 use crate::{
     config::Effective,
+    env::Environment,
     model::{Execution, Protection, RunningAgent},
     sessions::{HostName, Origin, OriginExt as _},
     terminal::{Elsewhere, Host, Places, Session, Sessions, enabled_host, named},
@@ -344,14 +345,15 @@ fn enabled_places<'a>(
         .collect()
 }
 
-/// Show `session` in this terminal through the host that keeps it, then
-/// say how to return to it with `shoal attach <space>` when it outlives the
-/// attach. Returns whether its place still has a session once shown.
-pub async fn attach(space: &str, session: &Session) -> Result<bool> {
-    let itself = shown_itself_here(&session.place);
+/// Show `session` in the terminal of the process that inherited `env`
+/// through the host that keeps it, then say how to return to it with `shoal
+/// attach <space>` when it outlives the attach. Returns whether its place
+/// still has a session once shown.
+pub async fn attach(space: &str, session: &Session, env: &Environment) -> Result<bool> {
+    let itself = shown_itself_here(&session.place, env);
     let (place, name) = shown(session, shown_place(&session.place, itself));
     let (places, sessions) = keeping(place)?;
-    places.show(place, name).await?;
+    places.show(place, name, env).await?;
     report_detach(sessions, space, name).await?;
     Ok(still_open(sessions, place).await)
 }
@@ -381,12 +383,12 @@ fn shown<'a>(session: &'a Session, shown: &'a Origin) -> (&'a Origin, &'a str) {
     }
 }
 
-/// What shows `place`, a place recorded for work Shoal runs, on this
-/// terminal: the place itself where its host serves the terminal and it
-/// still shows the session nested in it, otherwise that session, which any
-/// terminal attaches to.
-pub async fn shown_here(place: &Origin) -> &Origin {
-    let itself = shown_itself_here(place) && shows_nested(place).await;
+/// What shows `place`, a place recorded for work Shoal runs, on the
+/// terminal of the process that inherited `env`: the place itself where its
+/// host serves the terminal and it still shows the session nested in it,
+/// otherwise that session, which any terminal attaches to.
+pub async fn shown_here<'a>(place: &'a Origin, env: &Environment) -> &'a Origin {
+    let itself = shown_itself_here(place, env) && shows_nested(place).await;
     shown_place(place, itself)
 }
 
@@ -398,10 +400,10 @@ pub(crate) async fn shown_elsewhere<'a>(place: &'a Origin, viewer: &Elsewhere<'_
     shown_place(place, itself)
 }
 
-/// Whether this terminal shows a place of `place`'s host itself: where the
-/// host serves it.
-fn shown_itself_here(place: &Origin) -> bool {
-    named(place.host).serves()
+/// Whether the terminal of the process that inherited `env` shows a place
+/// of `place`'s host itself: where the host serves it.
+fn shown_itself_here(place: &Origin, env: &Environment) -> bool {
+    named(place.host).serves(env)
 }
 
 /// Whether `viewer` sees a place itself: where their app for its host

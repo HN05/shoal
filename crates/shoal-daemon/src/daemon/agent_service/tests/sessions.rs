@@ -58,7 +58,7 @@ impl Host for FakeHost {
     fn name(&self) -> HostName {
         self.name.unwrap_or(HostName::Zmx)
     }
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _: &crate::env::Environment) -> Result<()> {
         Ok(())
     }
     fn sessions<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Result<Vec<Session>>> {
@@ -85,6 +85,7 @@ impl Host for FakeHost {
         _: &'a Path,
         place: &'a Origin,
         owner: &'a crate::sessions::Owner,
+        _: &'a crate::env::Environment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let name = place.id();
@@ -511,7 +512,7 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         let paths = manager.paths.clone();
         manager.store.shutdown().await;
         drop(manager);
-        let mut reopened = Manager::open(paths).await?;
+        let mut reopened = Manager::open(paths, Default::default()).await?;
         Arc::get_mut(
             &mut Arc::get_mut(&mut reopened)
                 .context("reopened manager is shared")?

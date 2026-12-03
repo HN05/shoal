@@ -42,14 +42,14 @@ pub(super) async fn execute_command(
         .clone()
         .context("select a workspace to execute in")?;
     let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::Space(target)).await?;
-    let search_path = std::env::var_os("PATH").unwrap_or_default();
+    let search_path = crate::env::inherited_path();
     let agents = agents::names(&settings)
         .into_iter()
-        .filter(|name| agents::installed(name, &settings.launchers, &search_path))
+        .filter(|name| agents::installed(name, &settings.launchers, search_path))
         .map(|agent| (ExecuteChoice::Agent(agent.clone()), agent.into()));
     let apps = APPS
         .into_iter()
-        .filter(|(_, app)| agents::app(*app).available(&search_path))
+        .filter(|(_, app)| agents::app(*app).available(search_path))
         .map(|(label, app)| (ExecuteChoice::App(app), label.to_owned()));
     let choices: Vec<_> = agents
         .chain(apps)

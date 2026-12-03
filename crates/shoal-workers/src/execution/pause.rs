@@ -17,8 +17,9 @@ use super::{
     takeover,
 };
 use crate::{
-    client::connection::CommandPaths,
+    caller::Caller,
     config::permissions::PermissionsConfig,
+    env::Environment,
     model::{ExecutionPlan, PortReservation, Protection},
     paths::Paths,
     process,
@@ -64,20 +65,21 @@ pub(super) struct Restores<'a> {
 /// it, wait for the daemon to restore it as `restores` says.
 pub(super) async fn pause_agent(
     link: &mut Link,
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     plan: &ExecutionPlan,
     mode: &Mode,
     restores: Restores<'_>,
     stop: &Halt,
     memory: Option<ScopeMemory>,
 ) -> Result<AfterPause> {
+    let paths = caller.paths;
     let recovery = restores.recovery;
     let oom_killed = stop.killed_for_memory(memory);
     let stop = oom_killed.as_ref().unwrap_or(stop);
     let automatic = recovery.automatic && stop.recovers();
-    let restorer = restorer(recovery, stop, automatic);
+    let restorer = restorer(recovery, stop, automatic, caller.env);
     let queued = matches!(restorer, Restorer::Queue(_));
-    let saved = save_paused_agent(paths, plan, mode, recovery, stop, restorer);
+    let saved = save_paused_agent((paths, caller.env), plan, mode, recovery, stop, restorer);
     match &saved {
         // The terminal may have closed with the session.
         Ok(_) if queued => {
@@ -105,14 +107,14 @@ pub(super) async fn pause_agent(
         return Ok(AfterPause::Finish);
     };
     let place = Place::show(&protection);
-    await_restore(link, paths, plan, restores, stop, saved, place).await
+    await_restore(link, caller, plan, restores, stop, saved, place).await
 }
 
 /// Wait in `place` for the daemon to restore an agent protection stopped,
 /// restarting it from its saved `record` when it resumes.
 async fn await_restore(
     link: &mut Link,
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     plan: &ExecutionPlan,
     restores: Restores<'_>,
     stop: &Halt,
@@ -143,7 +145,7 @@ async fn await_restore(
                 record: record.as_deref(),
                 first_launch: restores.first_launch,
             };
-            let (command, proxy) = super::restore::restore_command(restored, paths).await;
+            let (command, proxy) = super::restore::restore_command(restored, caller).await;
             Ok(AfterPause::Restart {
                 command,
                 proxy,
@@ -153,7 +155,7 @@ async fn await_restore(
             })
         }
         Waited::Ended(ended) => {
-            leave_to_queue(paths, plan, ended, record.is_ok());
+            leave_to_queue(caller, plan, ended, record.is_ok());
             Ok(AfterPause::Finish)
         }
         Waited::Cancelled { reason, removed } => {
@@ -175,11 +177,12 @@ async fn await_restore(
 /// `ended`, to the agent queue. The queue starts it in a new place once
 /// this execution has ended, as for an agent whose session ends while it
 /// runs. Without a `saved` record there is nothing to restore.
-fn leave_to_queue(paths: &CommandPaths, plan: &ExecutionPlan, ended: Halt, saved: bool) {
+fn leave_to_queue(caller: Caller<'_>, plan: &ExecutionPlan, ended: Halt, saved: bool) {
+    let paths = caller.paths;
     if !saved {
         return;
     }
-    let env = crate::terminal::start_environment();
+    let env = crate::terminal::start_environment(caller.env);
     let requested = recovery::request_restore(paths, &plan.space.id, &plan.id, &env);
     // The terminal may have closed with the session.
     let _ = match requested {
@@ -198,14 +201,20 @@ fn leave_to_queue(paths: &CommandPaths, plan: &ExecutionPlan, ended: Halt, saved
 /// What restores the paused agent besides `shoal resume`. This wrapper does
 /// when protection stopped the agent to restore it `automatic`ally. The
 /// agent queue does when a signal ended its session or the system shut
-/// down, and its restore needs no user. Otherwise nothing does.
-fn restorer(recovery: &recovery::Recovery, stop: &Halt, automatic: bool) -> Restorer {
+/// down, and its restore needs no user, starting it as a start from the
+/// terminal of this wrapper, which inherited `env`. Otherwise nothing does.
+fn restorer(
+    recovery: &recovery::Recovery,
+    stop: &Halt,
+    automatic: bool,
+    env: &Environment,
+) -> Restorer {
     if automatic {
         return this_wrapper().map_or(Restorer::User, Restorer::Wrapper);
     }
     match stop {
         Halt::Ended { .. } | Halt::Shutdown { .. } if recovery.automatic => {
-            Restorer::Queue(crate::terminal::start_environment())
+            Restorer::Queue(crate::terminal::start_environment(env))
         }
         _ => Restorer::User,
     }
@@ -214,7 +223,7 @@ fn restorer(recovery: &recovery::Recovery, stop: &Halt, automatic: bool) -> Rest
 /// The recovery record of a paused agent, naming where it ran and what
 /// restores it.
 fn save_paused_agent(
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     plan: &ExecutionPlan,
     mode: &Mode,
     recovery: &recovery::Recovery,
@@ -226,7 +235,7 @@ fn save_paused_agent(
         &plan.space.id,
         &plan.id,
         stop.saved_reason(),
-        agent_place(mode),
+        agent_place(mode, env),
         restorer,
     )
 }
@@ -236,7 +245,7 @@ fn save_paused_agent(
 /// either may kill this wrapper before the agent exits. Pausing the stopped
 /// agent completes the record.
 pub(super) fn save_ending_agent(
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     plan: &ExecutionPlan,
     mode: &Mode,
     recovery: Option<&recovery::Recovery>,
@@ -250,8 +259,8 @@ pub(super) fn save_ending_agent(
         &plan.space.id,
         &plan.id,
         stop.saved_reason(),
-        agent_place(mode),
-        restorer(recovery, stop, recovery.automatic && stop.recovers()),
+        agent_place(mode, env),
+        restorer(recovery, stop, recovery.automatic && stop.recovers(), env),
     );
     if let Err(error) = saved {
         // The terminal may have closed with the session.
@@ -262,11 +271,12 @@ pub(super) fn save_ending_agent(
     }
 }
 
-/// Where the agent runs, as its terminal host names it. A detached agent
-/// never ran in the launching terminal.
-fn agent_place(mode: &Mode) -> Option<crate::sessions::Origin> {
+/// Where the agent runs, as the terminal host of this wrapper, which
+/// inherited `env`, names it. A detached agent never ran in the launching
+/// terminal.
+fn agent_place(mode: &Mode, env: &Environment) -> Option<crate::sessions::Origin> {
     (!matches!(mode, Mode::Detached { .. }))
-        .then(crate::terminal::current_origin)
+        .then(|| crate::terminal::current_origin(env))
         .flatten()
 }
 

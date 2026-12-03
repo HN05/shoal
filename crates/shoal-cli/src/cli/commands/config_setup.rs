@@ -41,7 +41,7 @@ pub(super) async fn start(
         prompt: Some(subject(&config)),
         task: start::launch_args(args.args)?,
         directory: ui::current_directory()?,
-        env: Some(crate::terminal::start_environment()),
+        env: Some(crate::terminal::start_environment(&ctx.env)),
         ..Launch::default()
     };
     let options = start::StartOptions {

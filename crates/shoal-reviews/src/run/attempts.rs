@@ -81,6 +81,8 @@ pub(super) struct Run<'a> {
     task: Task,
     daemon: &'a dyn Daemon,
     runs: &'a oneshot::Runs,
+    /// The environment the daemon inherited.
+    inherited: &'a shoal_core::env::Environment,
     /// The reviewed workspace, whose scope the reviewer holds.
     workspace: &'a Workspace,
     settings: &'a Effective,
@@ -133,6 +135,7 @@ impl Reviews {
         let run = Run {
             task: *task,
             runs: &self.runs,
+            inherited: &self.inherited,
             daemon,
             workspace,
             settings,
@@ -350,6 +353,7 @@ pub(super) fn reviewer_for<'a>(
     let Run {
         task,
         runs,
+        inherited,
         settings,
         configured,
         instructions,
@@ -386,6 +390,7 @@ pub(super) fn reviewer_for<'a>(
     let home = &paths.home;
     Ok(Reviewer {
         runs,
+        inherited,
         command: oneshot::agent_command(settings, agent, model, args, &environment, home)?,
         files,
         timeout: reviewer::TIMEOUT,

@@ -9,16 +9,18 @@ use super::{added, agent_integration, agent_off, detached, launch_proxy, model_a
 use crate::{
     agent::{Agent, ModelChoice},
     config::Effective,
+    env::Environment,
     model::ModeSpace,
     named_commands::Commands,
     protocol::operations::{LaunchRequest, QueuedLaunch},
     tools::ensure_program,
 };
 
-/// Refuse an agent that cannot run under `settings` before anything starts.
-pub fn ensure_available(name: &Agent, settings: &Effective) -> Result<()> {
+/// Refuse an agent that cannot run under `settings` before anything starts,
+/// from the process that inherited `env`.
+pub fn ensure_available(name: &Agent, settings: &Effective, env: &Environment) -> Result<()> {
     ensure_known(name, settings)?;
-    ensure_installed(name, settings)
+    ensure_installed(name, settings, env)
 }
 
 /// Refuse an agent that cannot run under `settings` wherever it runs: one
@@ -57,9 +59,10 @@ fn unknown(name: &Agent) -> String {
 }
 
 /// Refuse an agent whose executables are missing, the session host a launch
-/// here under `settings` starts it in among them.
-fn ensure_installed(name: &Agent, settings: &Effective) -> Result<()> {
-    let launcher = crate::terminal::launcher_program(settings);
+/// here, by the process that inherited `env`, under `settings` starts it in
+/// among them.
+fn ensure_installed(name: &Agent, settings: &Effective, env: &Environment) -> Result<()> {
+    let launcher = crate::terminal::launcher_program(settings, env);
     let programs = programs(name, &settings.launchers, launcher).with_context(|| unknown(name))?;
     for program in programs {
         ensure_program(name.name(), program)?;
@@ -130,16 +133,16 @@ pub fn check_model(settings: &Effective, name: &Agent, model: &ModelChoice) -> R
 /// Refuse `launch` when it cannot run under `settings` in the space `space`
 /// describes: a mode that does not start there, an agent that is off or
 /// missing, a fork it cannot start from, or a model its launch cannot pass
-/// on.
+/// on, from the process that inherited `env`.
 pub fn check_queued_launch(
     launch: &QueuedLaunch,
-    settings: &Effective,
+    (settings, env): (&Effective, &Environment),
     space: ModeSpace,
 ) -> Result<()> {
     let mode = (launch.mode.clone()).unwrap_or(crate::config::modes::ModeName::DEFAULT);
     crate::config::modes::resolve(&settings.modes, &mode, space)?;
     let agent = &launch.agent;
-    ensure_available(agent, settings)?;
+    ensure_available(agent, settings, env)?;
     if launch.fork.is_some() {
         ensure_forks(settings, agent)?;
     }
@@ -156,23 +159,28 @@ fn named_or_default(settings: &Effective, agent: Option<Agent>) -> Option<Agent>
 }
 
 /// The agent `agent` names, else `agent.default`, refused when it cannot
-/// run under `settings`; `None` when neither names one.
-pub(crate) fn named_agent(settings: &Effective, agent: Option<Agent>) -> Result<Option<Agent>> {
+/// run under `settings` from the process that inherited `env`; `None` when
+/// neither names one.
+pub(crate) fn named_agent(
+    settings: &Effective,
+    agent: Option<Agent>,
+    env: &Environment,
+) -> Result<Option<Agent>> {
     let Some(agent) = named_or_default(settings, agent) else {
         return Ok(None);
     };
-    ensure_available(&agent, settings)?;
+    ensure_available(&agent, settings, env)?;
     Ok(Some(agent))
 }
 
 /// [`named_agent`], refused with a requested `model` its launch cannot
 /// pass on.
 pub fn checked_agent(
-    settings: &Effective,
+    (settings, env): (&Effective, &Environment),
     agent: Option<Agent>,
     model: &ModelChoice,
 ) -> Result<Option<Agent>> {
-    let agent = named_agent(settings, agent)?;
+    let agent = named_agent(settings, agent, env)?;
     if let Some(agent) = &agent {
         check_model(
             settings,
@@ -188,12 +196,12 @@ pub fn checked_agent(
 /// [`check_queued_launch`] refuses it.
 pub fn resolve_launch(
     request: LaunchRequest,
-    settings: &Effective,
+    (settings, env): (&Effective, &Environment),
     space: ModeSpace,
 ) -> Result<QueuedLaunch> {
     let agent = named_or_default(settings, request.agent.clone()).context(NO_AGENT)?;
     let launch = request.run_by(agent);
-    check_queued_launch(&launch, settings, space)?;
+    check_queued_launch(&launch, (settings, env), space)?;
     Ok(launch)
 }
 

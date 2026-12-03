@@ -22,6 +22,7 @@ fn statuses_report_each_ref_as_git_push_did() {
 #[test]
 fn options_accept_what_a_push_passes_on_and_refuse_a_dry_run() {
     let mut session = Session {
+        env: Default::default(),
         remote: "origin".into(),
         url: "git@forge:o/r.git".into(),
         listed: BTreeMap::new(),

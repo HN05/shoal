@@ -28,19 +28,26 @@ pub struct ConfigState {
 }
 
 impl ConfigState {
-    pub fn new(config: Config) -> Self {
+    /// The state of `config`, whose values name variables of `inherited`,
+    /// the daemon's environment.
+    pub fn new(config: Config, inherited: shoal_core::env::Environment) -> Self {
         Self {
             config: watch::channel(Arc::new(config)).0,
             reload: Mutex::new(()),
             generation: AtomicU64::new(0),
             disk_recovered_in: AtomicU64::new(0),
-            values: Arc::default(),
+            values: Arc::new(Values::new(inherited)),
         }
     }
 
     /// How the daemon reads settings' values.
     pub fn values(&self) -> &Arc<Values> {
         &self.values
+    }
+
+    /// The environment the daemon inherited.
+    pub fn inherited(&self) -> &shoal_core::env::Environment {
+        self.values.inherited()
     }
 
     /// The config as last loaded. Take one snapshot per operation so a

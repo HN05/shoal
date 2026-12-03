@@ -6,7 +6,7 @@ use super::{
     hosts::keeps_agents_in_sessions,
     named,
 };
-use crate::{config::Effective, sessions::Origin};
+use crate::{config::Effective, env::Environment, sessions::Origin};
 
 /// What an agent's wrapper submits to wake the agent with new updates,
 /// which the prompt's hook supplies.
@@ -36,10 +36,11 @@ pub async fn send_keys(place: &Origin, keys: &str) -> Result<()> {
     types.send_keys(place, keys).await
 }
 
-/// Whether an agent launched here runs in a session its wrapper can type a
-/// prompt into: a new one, or the session this process already runs in.
-pub(crate) fn agents_can_be_prompted(settings: &Effective) -> bool {
-    keeps_agents_in_sessions(settings) || PromptSession::current().is_some()
+/// Whether an agent launched here, by the process that inherited `env`,
+/// runs in a session its wrapper can type a prompt into: a new one, or the
+/// session the process already runs in.
+pub(crate) fn agents_can_be_prompted(settings: &Effective, env: &Environment) -> bool {
+    keeps_agents_in_sessions(settings, env) || PromptSession::current(env).is_some()
 }
 
 /// The session this process runs in, where an agent's wrapper can type a
@@ -52,18 +53,19 @@ pub struct PromptSession {
 }
 
 impl PromptSession {
-    pub fn current() -> Option<Self> {
-        let place = current_origin().filter(|place| place.place.is_some())?;
+    /// The session the process that inherited `env` runs in.
+    pub fn current(env: &Environment) -> Option<Self> {
+        let place = current_origin(env).filter(|place| place.place.is_some())?;
         let place = place.into_typed();
         named(place.host).types()?;
         Some(Self { place })
     }
 
     /// The session with what tells its place apart from a later place under
-    /// its ID, read while this process still runs in it, so its prompts
-    /// never reach a place a restarted host gave the ID.
-    pub async fn pinned(mut self) -> Result<Self> {
-        self.place = with_instance(named(self.place.host), self.place).await?;
+    /// its ID, read while this process, which inherited `env`, still runs in
+    /// it, so its prompts never reach a place a restarted host gave the ID.
+    pub async fn pinned(mut self, env: &Environment) -> Result<Self> {
+        self.place = with_instance(named(self.place.host), self.place, env).await?;
         Ok(self)
     }
 

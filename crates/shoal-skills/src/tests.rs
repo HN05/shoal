@@ -27,9 +27,10 @@ async fn fixture(text: &str) -> Fixture {
             .await
             .unwrap();
     let notifications = Arc::new(Notifications::new(store));
-    let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
-        text,
-    )));
+    let config = Arc::new(ConfigState::new(
+        shoal_core::test_support::global_config(text),
+        Default::default(),
+    ));
     let skills = Arc::new(Skills::new(
         config.clone(),
         notifications.clone(),

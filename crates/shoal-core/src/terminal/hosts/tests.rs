@@ -1,4 +1,5 @@
 use super::*;
+use crate::env::Environment;
 
 #[test]
 fn only_a_start_from_the_callers_place_splits_it_where_config_asks() {
@@ -128,21 +129,18 @@ fn only_a_place_its_host_serves_nests_agent_sessions() {
             .resolve(&crate::config::repo::ConfigLayers::default())
             .unwrap()
     };
+    let in_tmux = Environment::from_iter([
+        ("TMUX", "/tmp/tmux-1000/default,4242,0"),
+        ("TMUX_PANE", "%3"),
+    ]);
     let session_hosts = |settings, name| -> Vec<HostName> {
         Configured::named(settings, name)
-            .session_hosts()
+            .session_hosts(&in_tmux)
             .map(Host::name)
             .collect()
     };
     let nested = resolved("[terminal]\nnested_zmx = true\n[terminal.tmux]\nenabled = true\n");
     let in_place = resolved("[terminal.tmux]\nenabled = true\n");
-    // SAFETY: nextest runs each test in a process of its own, whose other
-    // threads leave the environment alone.
-    unsafe {
-        forget_inherited_places();
-        std::env::set_var("TMUX", "/tmp/tmux-1000/default,4242,0");
-        std::env::set_var("TMUX_PANE", "%3");
-    }
     assert_eq!(
         session_hosts(&nested, HostName::Tmux),
         [HostName::Tmux, HostName::Zmx]

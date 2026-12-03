@@ -57,7 +57,7 @@ impl Host for FakeHost {
     fn name(&self) -> HostName {
         self.name.unwrap_or(HostName::Zmx)
     }
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _: &shoal_core::env::Environment) -> Result<()> {
         Ok(())
     }
     fn sessions<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Result<Vec<Session>>> {
@@ -81,6 +81,7 @@ impl Host for FakeHost {
         _: &'a Path,
         place: &'a Origin,
         owner: &'a Owner,
+        _: &'a shoal_core::env::Environment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let name = place.id();

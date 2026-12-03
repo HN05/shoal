@@ -122,6 +122,7 @@ fn protected_directories_reject_ancestors_and_resolve_aliases() -> Result<()> {
     let alias = root.join("alias");
     symlink(&home, &alias)?;
     let paths = Paths {
+        config_home: alias.join(".config"),
         home: alias,
         state: state.clone(),
         socket: state.join("daemon.sock"),

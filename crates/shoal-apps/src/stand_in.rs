@@ -28,7 +28,7 @@ impl Fixture {
         let store = shoal_store::test_support::unsynced_store_with(path, TESTED)
             .await
             .unwrap();
-        let config = Arc::new(ConfigState::new(Config::default()));
+        let config = Arc::new(ConfigState::new(Config::default(), Default::default()));
         Self {
             _root: root,
             apps: Apps::new(store, config.clone()),

@@ -173,7 +173,7 @@ pub fn completions(shell: clap_complete::Shell) -> Result<String> {
 /// Ask the calling shell to enter `path`, whatever the output format,
 /// warning a user on a terminal whose shell lacks the integration it needs.
 pub fn navigate(ctx: &CliContext, path: &Path) -> Result<()> {
-    if !shoal_workers::hosting::enter_directory(&ctx.paths, path)? {
+    if !shoal_workers::hosting::enter_directory(&ctx.paths, path, &ctx.env)? {
         not_integrated(ctx.json);
     }
     Ok(())

@@ -2,6 +2,7 @@
 //! transcripts. Shoal never parses them: an app reads them with
 //! `agent-sessions`.
 use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_protocol::env::Environment;
 use shoal_protocol::transcripts::{
     FollowStart, FollowedSession, ReadTo, SpaceSessions, Transcript, has_transcript, locate,
 };
@@ -27,28 +28,33 @@ pub async fn space_sessions(daemon: &impl Daemon, space: SpaceSelector) -> Resul
 pub async fn space_transcripts(
     daemon: &impl Daemon,
     space: SpaceSelector,
+    inherited: &Environment,
 ) -> Result<Vec<Transcript>> {
     let sessions = space_sessions(daemon, space).await?;
     let home = daemon.paths().home.clone();
-    tokio::task::spawn_blocking(move || locate(&home, &sessions))
+    let inherited = inherited.clone();
+    tokio::task::spawn_blocking(move || locate(&home, &sessions, &inherited))
         .await
         .context("look for the sessions' files")
 }
 
 /// Whether this machine has the transcript of `agent`'s session `session`
 /// of `space`, as [`has_transcript`] tells it for an agent that launches
-/// with `configured`.
+/// with `configured` from a process that inherited `inherited`.
 pub async fn session_transcript(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    configured: BTreeMap<String, std::ffi::OsString>,
+    (configured, inherited): (BTreeMap<String, std::ffi::OsString>, &Environment),
     agent: &shoal_protocol::agent::Agent,
     session: &AgentSessionId,
 ) -> Result<Option<bool>> {
     let sessions = space_sessions(daemon, space).await?;
     let home = daemon.paths().home.clone();
-    let (agent, session) = (agent.clone(), session.clone());
-    let had = move || has_transcript(&home, &sessions, &configured, &agent, &session);
+    let (agent, session, inherited) = (agent.clone(), session.clone(), inherited.clone());
+    let had = move || {
+        let process = (home.as_path(), &inherited);
+        has_transcript(process, &sessions, &configured, &agent, &session)
+    };
     tokio::task::spawn_blocking(had)
         .await
         .context("look for the session's transcript")

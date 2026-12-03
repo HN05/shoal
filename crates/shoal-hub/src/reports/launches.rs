@@ -35,7 +35,7 @@ impl Hub {
         origins: &mut Origins,
     ) -> Result<Launchable> {
         let settings = self.launch_settings(daemon, origins).await?;
-        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = shoal_protocol::env::inherited_path().to_owned();
         Ok(tokio::task::spawn_blocking(move || launchable_by(&settings, &path)).await?)
     }
 

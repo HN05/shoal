@@ -33,7 +33,7 @@ pub(super) async fn run(ctx: Context, command: DaemonCommand, daemon: Daemon) ->
             install::install(&ctx.typed(&args), args.dry_run, args.executable).await
         }
         DaemonCommand::Run(args) => {
-            (daemon.run)(ctx.paths.into(), args.managed, daemon.handoff).await?;
+            (daemon.run)(ctx.paths.into(), ctx.env, args.managed, daemon.handoff).await?;
             Ok(0)
         }
         DaemonCommand::Start(args) => daemon::start(&ctx.typed(&args)).await,

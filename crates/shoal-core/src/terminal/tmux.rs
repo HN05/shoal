@@ -12,9 +12,10 @@ use super::{
 };
 use crate::{
     config::repo::Placement,
+    env::Environment,
     sessions::{
         HostName, Origin,
-        tmux::{Opened, Shell, Tmux as Server, parse_tmux_var, var},
+        tmux::{Opened, Shell, Tmux as Server, parse_tmux_var},
     },
     tools::{Tool, ensure_program},
 };
@@ -32,11 +33,11 @@ impl Host for Tmux {
         HostName::Tmux
     }
 
-    fn serves(&self) -> bool {
-        in_tmux()
+    fn serves(&self, env: &Environment) -> bool {
+        in_tmux(env)
     }
 
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         ensure_program("background launch", Tool::Tmux.program())
     }
 
@@ -67,8 +68,9 @@ impl Places for Tmux {
         near: Option<&'a Origin>,
         label: &'a str,
         _cwd: &'a Path,
+        env: &'a Environment,
     ) -> BoxFuture<'a, Result<Option<Origin>>> {
-        Box::pin(async move { session(near, label).await.map(Some) })
+        Box::pin(async move { session(near, label, env).await.map(Some) })
     }
 
     /// A pane in a window of its own, or splitting the caller's pane.
@@ -83,14 +85,20 @@ impl Places for Tmux {
         place: &'a Origin,
         argv: &'a [OsString],
         env: &'a [(&'a str, String)],
+        _inherited: &'a Environment,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(run_at_prompt(state, place, argv, env))
     }
 
     /// Its window, current in its session and shown by this terminal's
     /// client; from a terminal outside tmux, by attaching a client to it.
-    fn show<'a>(&'a self, place: &'a Origin, _name: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(reveal(place))
+    fn show<'a>(
+        &'a self,
+        place: &'a Origin,
+        _name: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(reveal(place, env))
     }
 
     fn background_places(&self) -> &'static str {
@@ -101,8 +109,8 @@ impl Places for Tmux {
         "in a background tmux window".into()
     }
 
-    fn origin(&self) -> Option<Origin> {
-        origin()
+    fn origin(&self, env: &Environment) -> Option<Origin> {
+        origin(env)
     }
 
     fn place_variables(&self) -> &'static [&'static str] {
@@ -143,9 +151,13 @@ impl Places for Tmux {
 impl Watches for Tmux {
     /// tmux reads no agent state, so a pane is only open or gone. A pane
     /// under its ID on a later server is gone.
-    fn place_state<'a>(&'a self, place: &'a Watched) -> BoxFuture<'a, Result<PlaceState>> {
+    fn place_state<'a>(
+        &'a self,
+        place: &'a Watched,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<PlaceState>> {
         Box::pin(async move {
-            let pane = Server::here()
+            let pane = Server::here(env)
                 .pane(&place.id, place.instance.as_deref())
                 .await?;
             Ok(match pane {
@@ -157,9 +169,13 @@ impl Watches for Tmux {
 
     /// tmux numbers panes afresh when its server starts, so a pane is told
     /// apart by its server's process and start time.
-    fn place_instance<'a>(&'a self, place: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
+    fn place_instance<'a>(
+        &'a self,
+        place: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
         Box::pin(async move {
-            let pane = Server::here().pane(place, None).await?;
+            let pane = Server::here(env).pane(place, None).await?;
             Ok(pane.map(|pane| pane.instance))
         })
     }
@@ -226,20 +242,19 @@ pub(super) fn options(config: &crate::config::Tmux, default_host: HostName) -> s
     }
 }
 
-fn in_tmux() -> bool {
-    var("TMUX").is_some() && var(PANE_VAR).is_some()
+fn in_tmux(env: &Environment) -> bool {
+    env.nonempty("TMUX").is_some() && env.nonempty(PANE_VAR).is_some()
 }
 
 /// The pane this process runs in, in the session it started in, with the
 /// server's socket.
-fn origin() -> Option<Origin> {
-    let pane = var(PANE_VAR)?;
-    let tmux = var("TMUX")?;
-    let server = parse_tmux_var(&tmux)?;
+fn origin(env: &Environment) -> Option<Origin> {
+    let pane = env.nonempty(PANE_VAR)?;
+    let server = parse_tmux_var(env.nonempty("TMUX")?)?;
     Some(Origin {
         host: HostName::Tmux,
         group: Some(server.session),
-        place: Some(pane),
+        place: Some(pane.to_owned()),
         data: Server::data(server.socket),
         owned: false,
         instance: None,
@@ -247,19 +262,23 @@ fn origin() -> Option<Origin> {
     })
 }
 
-fn server_of(origin: Option<&Origin>) -> Server {
-    origin.map_or_else(Server::here, |origin| Server::recorded(&origin.data))
+/// The server of `origin`, or else the one the process that inherited
+/// `env` reaches.
+fn server_of(origin: Option<&Origin>, env: &Environment) -> Server {
+    origin.map_or_else(
+        || Server::here(env),
+        |origin| Server::recorded(&origin.data),
+    )
 }
 
-/// The session named `label` on the server of `near`, created when there
-/// is none. Its first window, a shell Shoal does not record, starts in the
-/// home directory, so it holds no workspace from cleanup.
-async fn session(near: Option<&Origin>, label: &str) -> Result<Origin> {
-    let server = server_of(near);
+/// The session named `label` on the server of `near`, or else the one the
+/// process that inherited `env` reaches, created when there is none. Its
+/// first window, a shell Shoal does not record, starts in the home
+/// directory, so it holds no workspace from cleanup.
+async fn session(near: Option<&Origin>, label: &str, env: &Environment) -> Result<Origin> {
+    let server = server_of(near, env);
     server.ensure_supported().await?;
-    let group = server
-        .session(label, &crate::fsutil::home::home_dir()?)
-        .await?;
+    let group = server.session(label, &env.home()?, env).await?;
     Ok(Origin {
         host: HostName::Tmux,
         group: Some(group.session),
@@ -401,18 +420,19 @@ async fn start_demo(demo: &Demo<'_>) -> Result<Origin> {
 
 /// Bring the pane at `place` before the user: current in its window and
 /// session, then shown by this terminal's tmux client when it runs on the
-/// same server, or by a client this terminal attaches from outside tmux.
-async fn reveal(place: &Origin) -> Result<()> {
+/// same server, or by a client this terminal, of the process that inherited
+/// `env`, attaches from outside tmux.
+async fn reveal(place: &Origin, env: &Environment) -> Result<()> {
     let server = Server::recorded(&place.data);
     let pane = server
         .pane(place.id(), Some(instance_of(place)?))
         .await?
         .context("the tmux pane is gone")?;
     server.select(&pane).await?;
-    if var("TMUX").is_none() {
-        return server.attach(&pane.id).await;
+    if env.nonempty("TMUX").is_none() {
+        return server.attach(&pane.id, env).await;
     }
-    if Server::here() != server {
+    if Server::here(env) != server {
         bail!("the tmux window runs on another tmux server; attach from outside tmux");
     }
     server.switch_client(&pane.id).await

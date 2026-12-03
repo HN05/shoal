@@ -55,7 +55,9 @@ impl Spaces {
         let selector = SpaceSelector::id(&space.id);
         let sessions = self.space_sessions(daemon, &selector).await?;
         let home = self.paths.home.clone();
-        let located = tokio::task::spawn_blocking(move || locate(&home, &sessions)).await?;
+        let inherited = self.config.inherited().clone();
+        let located =
+            tokio::task::spawn_blocking(move || locate((&home, &inherited), &sessions)).await?;
         let earlier = self.attached_files(&selector).await?;
         let mut missing = Vec::new();
         for (reported, integration, located) in located {
@@ -83,10 +85,10 @@ impl Spaces {
 
 /// Those that run now come last, as they are likely the newest.
 fn locate(
-    home: &Path,
+    (home, inherited): (&Path, &shoal_core::env::Environment),
     sessions: &SpaceSessions,
 ) -> Vec<(ReportedSession, IntegrationKind, Located)> {
-    let environments = Environments::new(home, &sessions.environments);
+    let environments = Environments::new(home, &sessions.environments, inherited);
     let environments = environments.each();
     (sessions.sessions.iter().rev())
         .map(|reported| {

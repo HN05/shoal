@@ -370,9 +370,11 @@ fn a_terminal_its_host_does_not_serve_attaches_to_the_nested_session() {
     assert_eq!((place.host, name), (HostName::Zmx, "work"));
     let plain = Origin::created(HostName::Herdr, "w1:p2".into());
     assert_eq!(shown_place(&plain, false), &plain);
+    let env = crate::env::Environment::default();
     let viewer = |app| Elsewhere {
         machine: "studio",
         app,
+        env: &env,
     };
     let itself = |app| shown_itself_elsewhere(&viewer(app));
     assert_eq!(shown_place(&pane, itself(Some("Rex"))), &pane);

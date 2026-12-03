@@ -80,7 +80,8 @@ impl Agents {
             || recovery::carried::continued(paths, space, &execution.id)
                 .session
                 .is_some();
-        let env = resumable.then(|| detached_start_environment(record.origin.as_ref()));
+        let env = resumable
+            .then(|| detached_start_environment(record.origin.as_ref(), self.config.inherited()));
         let (agent, mode) = (record.agent.clone(), record.mode.clone());
         recovery::save_stopped(paths, space, &execution.id, record, env)?;
         self.record_machine_down(execution, agent, mode).await;

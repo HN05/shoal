@@ -26,7 +26,7 @@ pub async fn previous(ctx: &Context) -> Result<SpaceId> {
 /// spaces, for a command that returns only to some.
 pub fn previous_among(ctx: &Context, spaces: &Spaces, elsewhere: &[SpaceId]) -> Result<SpaceId> {
     let command = command(ctx)?;
-    let current = history::current(spaces)?;
+    let current = history::current(spaces, &ctx.env)?;
     let listed: Vec<&SpaceId> = (spaces.iter().map(|space| &space.id))
         .chain(elsewhere)
         .collect();
@@ -62,7 +62,7 @@ pub async fn record_where(
     accepts: impl Fn(&Space) -> bool,
 ) {
     if let Some(command) = ctx.recent.as_deref() {
-        history::remember(&ctx.paths, command, selector, false, accepts).await;
+        history::remember(&ctx.paths, command, selector, None, accepts).await;
     }
 }
 
@@ -70,6 +70,6 @@ pub async fn record_where(
 /// `selector` names, so `-` returns to the one it left.
 pub async fn record_move(ctx: &Context, selector: &SpaceSelector) {
     if let Some(command) = ctx.recent.as_deref() {
-        history::remember(&ctx.paths, command, selector, true, |_| true).await;
+        history::remember(&ctx.paths, command, selector, Some(&ctx.env), |_| true).await;
     }
 }

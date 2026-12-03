@@ -6,15 +6,16 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::paths::Paths;
 
-/// Ask the calling shell to enter `path`, whatever the output format.
-/// Whether it can: without shell integration it cannot. A scoped process's
-/// shell, including one that cleared its token, is its agent's, which
-/// keeps its own working directory, so it is never moved.
-pub fn enter_directory(paths: &Paths, path: &Path) -> Result<bool> {
+/// Ask the calling shell to enter `path`, whatever the output format, through
+/// the directive `env`, this process's environment, names. Whether it can:
+/// without shell integration it cannot. A scoped process's shell, including
+/// one that cleared its token, is its agent's, which keeps its own working
+/// directory, so it is never moved.
+pub fn enter_directory(paths: &Paths, path: &Path, env: &crate::env::Environment) -> Result<bool> {
     if crate::process::scoped::inherits_scope(&paths.state) {
         return Ok(true);
     }
-    let Some(destination) = std::env::var_os(crate::env::SHELL_DIRECTIVE) else {
+    let Some(destination) = env.var_os(crate::env::SHELL_DIRECTIVE) else {
         return Ok(false);
     };
     let path = path

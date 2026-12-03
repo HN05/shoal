@@ -11,7 +11,7 @@ use std::{
 use tokio::process::Command;
 
 use super::control::{COMMAND_TIMEOUT, query};
-use crate::{fsutil::executables::find_executable, tools::Tool};
+use crate::{env::Environment, fsutil::executables::find_executable, tools::Tool};
 
 /// The first systemd whose `systemd-run` takes `--expand-environment`, which
 /// otherwise expands `$` in a scope's arguments.
@@ -25,24 +25,29 @@ const BUS_VARIABLES: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]
 /// and I/O weight, or the default without one. The scope goes once its
 /// processes have and outlives the OOM killer's kill of one of them. `None`
 /// where `systemd-run` would change the program's arguments, or where it
-/// cannot start a scope from this process, as without a user bus.
-pub(crate) async fn launcher(slice: Option<&str>, weight: Option<u32>) -> Option<Vec<OsString>> {
+/// cannot start a scope from this process, which inherited `env`, as
+/// without a user bus.
+pub(crate) async fn launcher(
+    (slice, weight): (Option<&str>, Option<u32>),
+    env: &Environment,
+) -> Option<Vec<OsString>> {
     match query(Tool::SystemdRun, &["--version"]).await {
         Ok(version) if keeps_arguments(&version) => {}
         _ => return None,
     }
-    let launcher = scope_command(connected_systemd_run()?, slice, weight);
+    let launcher = scope_command(connected_systemd_run(env)?, slice, weight);
     starts_scopes(&launcher).await.then_some(launcher)
 }
 
 /// The command that runs `systemd-run` connected to the user's service
 /// manager as this process is, whatever environment it is started in, such
 /// as a caller's without the user bus: `env` setting the bus variables this
-/// process has, which the started program inherits, then `systemd-run`, each
-/// by its path on this process's `PATH`; `None` where either is missing.
-fn connected_systemd_run() -> Option<Vec<OsString>> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    systemd_run_with_bus(&path, |name| std::env::var_os(name))
+/// process has in `inherited`, which the started program inherits, then
+/// `systemd-run`, each by its path on this process's `PATH`; `None` where
+/// either is missing.
+fn connected_systemd_run(inherited: &Environment) -> Option<Vec<OsString>> {
+    let variable = |name: &str| inherited.var_os(name).map(ToOwned::to_owned);
+    systemd_run_with_bus(crate::env::inherited_path(), variable)
 }
 
 /// [`connected_systemd_run`] for the search path `path` and the variables

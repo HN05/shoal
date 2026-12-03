@@ -644,7 +644,7 @@ impl Agents {
                 crate::hooks::Hook::PreSetup,
                 workspace,
                 command,
-                &self.paths,
+                (&self.paths, self.config.inherited()),
                 &registered.environment,
             )
             .await?;

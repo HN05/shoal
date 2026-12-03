@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result};
 
 use super::PlacePlan;
 use crate::{
-    env,
+    env::{self, Environment},
     model::Space,
     paths::Paths,
     sessions::Origin,
@@ -18,9 +18,9 @@ use crate::{
 /// new place of its `places` `beside`, `focus`ed or in the background,
 /// returning the place. The worker reads the plan from the place's
 /// environment, and a place that keeps a shell gets the directive through
-/// which the worker has it enter a workspace.
+/// which the worker has it enter a workspace. This process inherited `env`.
 pub async fn open_place(
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     host: &Configured,
     places: &dyn Places,
     beside: Beside<'_>,
@@ -44,15 +44,16 @@ pub async fn open_place(
         focus,
         split: beside.split,
         argv: &worker,
-        env: &plan_env(paths, plan, directive.as_ref())?,
+        env: &plan_env((paths, env), plan, directive.as_ref())?,
         nested_in: None,
+        inherited: env,
     };
     let place = places.open(&start).await?;
     if let Some(directive) = directive {
         directive.hand_over()?;
     }
     if start.focus {
-        show_opened(host, places, &place, start.label).await?;
+        show_opened(host, places, (&place, start.label), env).await?;
     }
     Ok(place)
 }
@@ -85,11 +86,11 @@ fn place_label(host: &dyn Host, plan: &PlacePlan, space: &Space) -> String {
 /// The variables of the place that carries out `plan`: a new place's, the
 /// plan, and the `directive` of a place that keeps a shell.
 fn plan_env(
-    paths: &Paths,
+    (paths, inherited): (&Paths, &Environment),
     plan: &PlacePlan,
     directive: Option<&ShellDirective>,
 ) -> Result<Vec<(&'static str, String)>> {
-    let mut env = place_env(paths)?;
+    let mut env = place_env(paths, inherited)?;
     env.push((env::PLACE_PLAN, serde_json::to_string(plan)?));
     if let Some(directive) = directive {
         env.push((env::SHELL_DIRECTIVE, directive.path()));

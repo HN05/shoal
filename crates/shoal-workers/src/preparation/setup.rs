@@ -87,7 +87,7 @@ where
     T: TryFrom<crate::protocol::operations::Outcome, Error = anyhow::Error>,
 {
     let mut display = frontend.display();
-    following::run(paths, frontend.json(), &mut display, spec).await
+    following::run(paths, (frontend.json(), frontend.env()), &mut display, spec).await
 }
 
 /// Run the setup command, and the post-setup hook after it when
@@ -118,7 +118,7 @@ async fn prepare_settled(
     workspace: &Workspace,
     steps: Preparation,
 ) -> Result<Option<SetUp>> {
-    let env = crate::env::without_secrets();
+    let env = crate::env::without_secrets(frontend.env());
     let preparing = preparation::prepare(paths, workspace, steps.clone(), env).await?;
     let prepared = follow(paths, frontend, preparing).await?;
     settle_setup(paths, frontend, prepared, Some(steps)).await

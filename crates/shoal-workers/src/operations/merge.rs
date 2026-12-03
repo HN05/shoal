@@ -7,7 +7,6 @@ use anyhow::{Context as _, Result};
 use super::Reporter;
 use crate::{
     caller::Caller,
-    client::connection::CommandPaths,
     env,
     execution::{self, MergeResult},
     model::{MergeOptions, MergePlan, MergedBranch},
@@ -44,8 +43,8 @@ async fn run_merge(
 
 /// Merge the planned branch inside the merge execution, writing what it
 /// merged, or why it could not, to `result`.
-pub async fn merge_worker(paths: &CommandPaths, plan: String, result: PathBuf) -> Result<i32> {
-    let merged: MergeResult = finish(paths, plan)
+pub async fn merge_worker(caller: Caller<'_>, plan: String, result: PathBuf) -> Result<i32> {
+    let merged: MergeResult = finish(caller, plan)
         .await
         .map_err(|error| format!("{error:#}"));
     std::fs::write(&result, serde_json::to_vec(&merged)?)
@@ -53,15 +52,15 @@ pub async fn merge_worker(paths: &CommandPaths, plan: String, result: PathBuf) -
     Ok(if merged.is_ok() { 0 } else { 1 })
 }
 
-async fn finish(paths: &CommandPaths, plan: String) -> Result<MergedBranch> {
+async fn finish(caller: Caller<'_>, plan: String) -> Result<MergedBranch> {
     anyhow::ensure!(
         env::is_scoped(),
         "merge worker requires a tracked execution"
     );
-    crate::client::executions::check_merge(paths).await?;
+    crate::client::executions::check_merge(caller.paths).await?;
     let plan: MergePlan = serde_json::from_str(&plan)?;
     anyhow::ensure!(
-        std::env::var(env::SPACE)? == plan.workspace.id,
+        crate::env::own_space(caller.env).as_ref() == Some(&plan.workspace.id),
         "merge worker requires its authorized workspace"
     );
     crate::git::repo::finish_merge(plan).await

@@ -9,6 +9,7 @@ use anyhow::{Result, anyhow, bail};
 
 use super::Steps;
 use crate::{
+    caller::Caller,
     client::{
         connection::CommandPaths,
         operations::{Followed, Following, MoveStarted},
@@ -133,16 +134,17 @@ async fn elsewhere(paths: &CommandPaths, id: &SpaceId) -> Result<Option<(Member,
 /// machine's first, then each other machine's. It goes on after one fails,
 /// and prints a line for each.
 pub(super) async fn run(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     order: &MoveOrder,
     relays: Relays,
     steps: &impl Steps,
 ) -> Result<MoveReport> {
+    let paths = caller.paths;
     let here = relays.left_here(order);
     let mut report = MoveReport::default();
     if let ([relay], true) = (relays.0.as_slice(), here.spaces.is_empty()) {
         relay
-            .relay(paths, order, order.consent.clone(), steps, &mut report)
+            .relay(caller, order, order.consent.clone(), steps, &mut report)
             .await?;
         super::sum_up(order, &report, relay.spaces.len() > 1);
         return Ok(report);
@@ -153,9 +155,9 @@ pub(super) async fn run(
     };
     let asked_here = super::confirmation::question(&here, &planned);
     let consents = consent::ask(paths, order, asked_here, &relays).await?;
-    super::move_each(paths, &here, planned, steps, &mut report).await;
+    super::move_each(caller, &here, planned, steps, &mut report).await;
     for (relay, consent) in relays.0.iter().zip(consents) {
-        let relayed = relay.relay(paths, order, consent, steps, &mut report);
+        let relayed = relay.relay(caller, order, consent, steps, &mut report);
         if let Err(error) = relayed.await {
             relay.failed(order, &mut report, &error);
         }
@@ -182,12 +184,13 @@ impl Relay {
     /// unless it stays there, as `report` records.
     async fn relay(
         &self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         order: &MoveOrder,
         consent: Option<Consent>,
         steps: &impl Steps,
         report: &mut MoveReport,
     ) -> Result<()> {
+        let paths = caller.paths;
         steps.ensure_running()?;
         let reserved = Reserved::all(&order.destination, &self.ids())?;
         let held = MoveOrder {
@@ -198,7 +201,7 @@ impl Relay {
         };
         match pack_there(paths, held).await {
             Ok(packed) => {
-                self.deliver_packed(paths, order, (packed, reserved), steps, report)
+                self.deliver_packed(caller, order, (packed, reserved), steps, report)
                     .await
             }
             Err(error) => {
@@ -224,12 +227,13 @@ impl Relay {
     /// the files of the spaces that went in another's package.
     async fn deliver_packed(
         &self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         order: &MoveOrder,
         (packed, reserved): (MoveReport, Vec<Reserved>),
         steps: &impl Steps,
         report: &mut MoveReport,
     ) {
+        let paths = caller.paths;
         for failed in packed.failed {
             let error = Err(anyhow!(failed.error));
             super::record(order, report, (failed.id, failed.name), error);

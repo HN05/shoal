@@ -75,17 +75,18 @@ async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>) {
 
 /// Refuse a start the queue's worker would open in a background place
 /// under `settings`, for a caller whose place `env` records, when no host
-/// can take it there; a test daemon's faked workers, as `operations`
-/// says, open none.
+/// the daemon, which inherited `inherited`, reaches can take it there; a
+/// test daemon's faked workers, as `operations` says, open none.
 pub fn ensure_background_start(
     operations: &Operations,
     settings: &crate::config::Effective,
     env: &std::collections::BTreeMap<String, String>,
+    inherited: &shoal_core::env::Environment,
 ) -> Result<()> {
     if operations.fakes() {
         return Ok(());
     }
-    shoal_core::terminal::queued::ensure_queued_background(settings, env)
+    shoal_core::terminal::queued::ensure_queued_background(settings, env, inherited)
 }
 
 /// Run the queue start worker for `start`, detached from the daemon,
@@ -109,8 +110,16 @@ pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Res
             entry: start.id.as_str(),
         },
     )?;
-    let mut child = detached_command(&argv)
-        .envs(&start.env)
+    let mut command = detached_command(&argv);
+    // An empty variable is one the start's terminal does not set, which the
+    // worker must not take from the daemon either.
+    for (name, value) in &start.env {
+        match value.is_empty() {
+            true => command.env_remove(name),
+            false => command.env(name, value),
+        };
+    }
+    let mut child = command
         .current_dir(&paths.home)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

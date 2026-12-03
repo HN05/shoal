@@ -25,6 +25,8 @@ use super::{
     tree_memory,
 };
 use crate::{
+    caller::Caller,
+    env::Environment,
     model::ExecutionPlan,
     paths::Paths,
     process,
@@ -149,19 +151,27 @@ pub(super) struct Saving<'a, F> {
 /// where it ran in a scope of its own.
 pub(super) async fn supervise(
     link: &mut Link,
-    paths: &Paths,
+    caller: Caller<'_>,
     plan: &ExecutionPlan,
     command: &[OsString],
     mode: &Mode,
     auth: Option<&AgentLaunch>,
     saving: Saving<'_, impl Fn(&Halt)>,
 ) -> Result<(Outcome, Option<ScopeMemory>)> {
+    let paths: &Paths = caller.paths;
     let signals = ExecutionSignals::new(mode)?;
-    let launcher = launcher(plan.tier).await;
+    let launcher = launcher(plan.tier, caller.env).await;
     // Before the launch, so a kill before its scope is found still shows.
     let baseline = (!launcher.is_empty()).then(scope_memory::Baseline::read);
-    let (mut child, group, _terminal, _scope) =
-        spawn_registered_child(paths, plan, command, mode, auth, launcher, link.status())?;
+    let launching = (command, launcher);
+    let (mut child, group, _terminal, _scope) = spawn_registered_child(
+        (paths, caller.env),
+        plan,
+        launching,
+        mode,
+        auth,
+        link.status(),
+    )?;
     let watch = MemoryWatch::start(baseline, mode, group.pid());
     register_child(link, paths, plan, mode, &group, saving.restored_from).await?;
     let report = SignalReport { paths, plan };
@@ -205,12 +215,13 @@ impl MemoryWatch {
 }
 
 /// The command a child of `tier` starts through: its tier's slice, where a
-/// scope can start, but a command inside an admitted one stays in that
-/// command's scope, whose reads count it.
-async fn launcher(tier: Tier) -> &'static [OsString] {
-    match std::env::var_os(crate::env::ADMITTED_RUN) {
-        Some(_) => &[],
-        None => shoal_core::service::work::launch::launcher(tier).await,
+/// scope can start, but a command inside an admitted one, as `env`, which
+/// the wrapper inherited, says, stays in that command's scope, whose reads
+/// count it.
+async fn launcher(tier: Tier, env: &Environment) -> &'static [OsString] {
+    match env.is_set(crate::env::ADMITTED_RUN) {
+        true => &[],
+        false => shoal_core::service::work::launch::launcher(tier, env).await,
     }
 }
 
@@ -235,12 +246,11 @@ async fn register_child(
 
 /// Spawn a child as the terminal's foreground job.
 fn spawn_registered_child(
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     plan: &ExecutionPlan,
-    command: &[OsString],
+    (command, launcher): (&[OsString], &[OsString]),
     mode: &Mode,
     auth: Option<&AgentLaunch>,
-    launcher: &[OsString],
     status: &Reporter,
 ) -> Result<(
     Child,
@@ -250,7 +260,7 @@ fn spawn_registered_child(
 )> {
     // Capture before spawning, and restore after child/process-group cleanup,
     // including failures before the terminal handoff.
-    let mut terminal = Terminal::capture(true)?;
+    let mut terminal = Terminal::capture(true, env)?;
     // An agent's terminal is asked again for each child; a launch without
     // one reports nothing.
     if terminal.is_some() && auth.is_some_and(|auth| auth.reads_terminal) {
@@ -260,7 +270,7 @@ fn spawn_registered_child(
     // their first instruction, and the child's once the wrapper is gone.
     let mut scope = process::scoped::Records::wrapper(&paths.state)?;
     let child = spawn(
-        paths,
+        (paths, env),
         plan,
         command,
         mode,

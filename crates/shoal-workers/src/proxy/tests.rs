@@ -600,7 +600,8 @@ async fn reached(
     let proxy = launch_proxy(settings, &name.into()).unwrap().unwrap();
     let mut command: Vec<OsString> = command.iter().map(Into::into).collect();
     with_proxy_args(settings, &name.into(), &mut command);
-    let variable = |name: &str| crate::env::configured_var(configured, name);
+    let inherited = crate::env::Environment::default();
+    let variable = |name: &str| crate::env::configured_var(configured, name, &inherited);
     let upstream = upstream(kind, proxy, &command, home, &variable, home).unwrap();
     let key = match &proxy.key {
         Some(key) => Some(shoal_core::value::resolve(key, |_| None).await.unwrap()),
@@ -614,7 +615,7 @@ async fn reached(
         private: running.private_dir(),
         replaces_credentials: proxy.key.is_some(),
     };
-    let environment = AgentEnvironment::new(home, configured);
+    let environment = AgentEnvironment::new(home, configured, &inherited);
     let routed = route_through_proxy(kind, command, &routing, &environment).unwrap();
     post(&format!("{}{path}", base_url(&routed)), &running.key).await;
     let line = received.recv().await.unwrap();

@@ -16,12 +16,13 @@ pub async fn colors_diff(dir: &Path, terminal: bool) -> Result<bool> {
 
 /// The pager Git in `dir` pipes `git diff`'s output into: none where
 /// `pager.diff` turns paging off, the command it names unless `GIT_PAGER`
-/// names one, as Git takes them, else the one `git var GIT_PAGER` names;
-/// none where it pages nothing, as for `cat`.
-pub async fn diff_pager(dir: &Path) -> Result<Option<String>> {
+/// in `env`, which this process inherited, names one, as Git takes them,
+/// else the one `git var GIT_PAGER` names; none where it pages nothing, as
+/// for `cat`.
+pub async fn diff_pager(dir: &Path, env: &crate::env::Environment) -> Result<Option<String>> {
     let pager = match diff_paging(dir).await? {
         Paging::Off => return Ok(None),
-        Paging::Command(command) if std::env::var_os("GIT_PAGER").is_none() => command,
+        Paging::Command(command) if !env.is_set("GIT_PAGER") => command,
         _ => run(dir, &["var", "GIT_PAGER"]).await?.trim().to_owned(),
     };
     Ok((!pager.is_empty() && pager != "cat").then_some(pager))

@@ -14,7 +14,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::integrations::IntegrationKind;
+use crate::{env::Environment, integrations::IntegrationKind};
 use shoal_ids::agent_session_ids::AgentSessionId;
 
 /// A file of an agent's session, copied unread.
@@ -187,10 +187,10 @@ impl SessionBytes {
     }
 }
 
-/// `sessions` with their files, wherever this process's environment under
-/// `home` or one their agents ran with put them.
-pub fn locate(home: &Path, sessions: &SpaceSessions) -> Vec<Transcript> {
-    let environments = Environments::new(home, &sessions.environments);
+/// `sessions` with their files, wherever `inherited`, this process's
+/// environment, under `home` or one their agents ran with put them.
+pub fn locate(home: &Path, sessions: &SpaceSessions, inherited: &Environment) -> Vec<Transcript> {
+    let environments = Environments::new(home, &sessions.environments, inherited);
     locate_in(&environments, sessions)
 }
 
@@ -210,21 +210,22 @@ fn locate_in(environments: &Environments, sessions: &SpaceSessions) -> Vec<Trans
 
 /// Whether this machine has the transcript of `agent`'s session `session`,
 /// which the space whose `sessions` these are reported: wherever
-/// [`locate`] looks for it under `home`, or where the agent keeps its files
-/// with `configured`, the environment it launches with now. `None` when
+/// [`locate`] looks for it under `home` from `inherited`, this process's
+/// environment, or where the agent keeps its files with `configured`, the
+/// environment it launches with now. `None` when
 /// Shoal cannot tell: for an agent whose tool's files it cannot find, where
 /// none of those places holds the tool's session directory, or when the
 /// lookup fails.
 pub fn has_transcript(
-    home: &Path,
+    (home, inherited): (&Path, &Environment),
     sessions: &SpaceSessions,
     configured: &BTreeMap<String, OsString>,
     agent: &crate::agent::Agent,
     session: &AgentSessionId,
 ) -> Option<bool> {
-    let environments = Environments::new(home, &sessions.environments);
+    let environments = Environments::new(home, &sessions.environments, inherited);
     let mut each = environments.each();
-    each.push(AgentEnvironment::new(home, configured));
+    each.push(AgentEnvironment::new(home, configured, inherited));
     has_transcript_in(&each, sessions, agent, session)
 }
 
@@ -270,48 +271,51 @@ fn transcript(
     }
 }
 
-/// Reads a variable of the environment agents inherit from this process.
-pub type Inherited = fn(&str) -> Option<OsString>;
-
-/// The removals of an environment that removes nothing.
-static NOTHING_REMOVED: BTreeSet<String> = BTreeSet::new();
-
-/// What an agent runs with, which says where its tool keeps its files: this
-/// process's environment with `configured`, the workspace's `[env]` for a
-/// tracked agent.
+/// What an agent runs with, which says where its tool keeps its files: the
+/// environment it inherits with `configured`, the workspace's `[env]` for
+/// a tracked agent.
 pub struct AgentEnvironment<'a> {
     pub home: &'a Path,
     pub configured: &'a BTreeMap<String, OsString>,
-    /// What it inherits from this process: [`std::env::var_os`] but in
-    /// tests, which keep the user's own variables out.
-    pub inherited: Inherited,
+    /// What it inherits from the process that starts it.
+    pub inherited: &'a Environment,
     /// The inherited variables its own environment removes.
     pub removed: &'a BTreeSet<String>,
 }
 
 impl<'a> AgentEnvironment<'a> {
-    /// This process's environment with `configured`.
-    pub fn new(home: &'a Path, configured: &'a BTreeMap<String, OsString>) -> Self {
+    /// `inherited`, the environment of the process that starts it, with
+    /// `configured`.
+    pub fn new(
+        home: &'a Path,
+        configured: &'a BTreeMap<String, OsString>,
+        inherited: &'a Environment,
+    ) -> Self {
+        static NOTHING_REMOVED: BTreeSet<String> = BTreeSet::new();
         Self {
             home,
             configured,
-            inherited: |name| std::env::var_os(name),
+            inherited,
             removed: &NOTHING_REMOVED,
         }
     }
 
-    /// This process's environment alone, which agents Shoal does not track,
-    /// such as chats and desktop apps, run with.
-    pub fn inherited(home: &'a Path) -> Self {
+    /// `inherited`, the environment of the process that starts it, alone,
+    /// which agents Shoal does not track, such as chats and desktop apps,
+    /// run with.
+    pub fn inherited(home: &'a Path, inherited: &'a Environment) -> Self {
         static NONE: BTreeMap<String, OsString> = BTreeMap::new();
-        Self::new(home, &NONE)
+        Self::new(home, &NONE, inherited)
     }
 
     /// Variable `name` as `configured` sets it, else as it is inherited
     /// unless removed.
     pub fn variable(&self, name: &str) -> Option<OsString> {
         let configured = self.configured.get(name).cloned();
-        let inherited = || (!self.removed.contains(name)).then(|| (self.inherited)(name))?;
+        let inherited = || {
+            (!self.removed.contains(name))
+                .then(|| self.inherited.var_os(name).map(ToOwned::to_owned))?
+        };
         configured.or_else(inherited)
     }
 
@@ -337,13 +341,20 @@ pub struct Environments {
     home: PathBuf,
     configured: Vec<BTreeMap<String, OsString>>,
     /// What the first, this process's, inherits.
-    inherited: Inherited,
+    inherited: Environment,
+    /// What the rest inherit: nothing.
+    nothing: Environment,
 }
 
 impl Environments {
     /// The environments under `home` with `agent_environments`, the
-    /// variables the daemon kept.
-    pub fn new(home: &Path, agent_environments: &[BTreeMap<String, String>]) -> Self {
+    /// variables the daemon kept, the first inheriting `inherited`, this
+    /// process's environment.
+    pub fn new(
+        home: &Path,
+        agent_environments: &[BTreeMap<String, String>],
+        inherited: &Environment,
+    ) -> Self {
         let configured = agent_environments
             .iter()
             .map(|environment| {
@@ -356,34 +367,23 @@ impl Environments {
         Self {
             home: home.to_owned(),
             configured,
-            inherited: |name| std::env::var_os(name),
+            inherited: inherited.clone(),
+            nothing: Environment::default(),
         }
     }
 
     /// [`Self::new`] with the tools' default locations under `home` in
     /// place of this process's environment, which it never reads.
     pub fn recorded(home: &Path, agent_environments: &[BTreeMap<String, String>]) -> Self {
-        Self {
-            inherited: |_| None,
-            ..Self::new(home, agent_environments)
-        }
+        Self::new(home, agent_environments, &Environment::default())
     }
 
     /// Each environment, this process's first.
     pub fn each(&self) -> Vec<AgentEnvironment<'_>> {
-        static NONE: BTreeMap<String, OsString> = BTreeMap::new();
-        let own = AgentEnvironment {
-            home: &self.home,
-            configured: &NONE,
-            inherited: self.inherited,
-            removed: &NOTHING_REMOVED,
-        };
-        let kept = self.configured.iter().map(|configured| AgentEnvironment {
-            home: &self.home,
-            configured,
-            inherited: |_| None,
-            removed: &NOTHING_REMOVED,
-        });
+        static NOTHING: BTreeMap<String, OsString> = BTreeMap::new();
+        let own = AgentEnvironment::new(&self.home, &NOTHING, &self.inherited);
+        let kept = (self.configured.iter())
+            .map(|configured| AgentEnvironment::new(&self.home, configured, &self.nothing));
         std::iter::once(own).chain(kept).collect()
     }
 }

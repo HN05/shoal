@@ -5,15 +5,20 @@ use futures_util::future::LocalBoxFuture;
 
 use crate::cli::{self, Cli};
 use crate::{
-    WORKER_STACK, client, daemon_handoff::Handoff, env, installed, paths::Paths, profile, releases,
-    stdout,
+    WORKER_STACK, build, client, daemon_handoff::Handoff, env, installed, paths::Paths, profile,
+    releases, stdout,
 };
 use shoal_core::git;
 
-/// Runs the daemon in this process, given its state, whether its service
-/// manager started it and the handoff from the daemon it replaces.
-pub type RunDaemon =
-    fn(Paths, bool, Option<Handoff>) -> LocalBoxFuture<'static, anyhow::Result<()>>;
+/// Runs the daemon in this process, given its state, the environment it
+/// inherited, whether its service manager started it and the handoff from
+/// the daemon it replaces.
+pub type RunDaemon = fn(
+    Paths,
+    env::Environment,
+    bool,
+    Option<Handoff>,
+) -> LocalBoxFuture<'static, anyhow::Result<()>>;
 
 pub(crate) struct Daemon {
     pub(crate) run: RunDaemon,
@@ -21,10 +26,12 @@ pub(crate) struct Daemon {
 }
 
 pub fn run(daemon: RunDaemon) {
-    clap_complete::CompleteEnv::with_factory(cli::completion::command)
+    let env = env::Environment::inherited();
+    let completing = env.clone();
+    clap_complete::CompleteEnv::with_factory(move || cli::completion::command(completing.clone()))
         .var(env::COMPLETE)
         .complete();
-    let env = env::Environment::inherited();
+    build::keep_user_files_choice(&env);
     let mut cli = Cli::from_args(&env);
     // SAFETY: no other threads exist before the runtime starts, so nothing
     // else owns a descriptor yet.
@@ -35,7 +42,7 @@ pub fn run(daemon: RunDaemon) {
     // asking Git again.
     git::keep_environment(&env, wraps_execution || runs_daemon);
     if wraps_execution {
-        let releases = Paths::new(cli.state_dir.clone())
+        let releases = Paths::new(&env, cli.state_dir.clone())
             .ok()
             .map(|paths| releases::Releases::new(paths.releases()));
         // SAFETY: no other threads exist before the runtime starts.

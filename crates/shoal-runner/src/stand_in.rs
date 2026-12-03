@@ -94,7 +94,7 @@ impl Fixture {
         let config = shoal_core::test_support::global_config("");
         let recorded = Recorded(Arc::new(State {
             repository,
-            config: Arc::new(ConfigState::new(config)),
+            config: Arc::new(ConfigState::new(config, Default::default())),
             tracked: Mutex::new(String::new()),
             local: Mutex::new(local.to_owned()),
             contribution: AtomicBool::new(false),

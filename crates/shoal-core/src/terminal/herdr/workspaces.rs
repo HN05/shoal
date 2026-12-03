@@ -7,14 +7,20 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::{
+    env::Environment,
     sessions::{HostName, Origin, herdr},
     subprocess::Run,
 };
 
-/// The workspace labelled `label` on the server of `near`, or the one this
-/// process reaches, created at `cwd` when there is none.
-pub(super) async fn labelled(near: Option<&Origin>, label: &str, cwd: &Path) -> Result<Origin> {
-    let data = near.map_or_else(server_here, |near| near.data.clone());
+/// The workspace labelled `label` on the server of `near`, or the one the
+/// process that inherited `env` reaches, created at `cwd` when there is
+/// none.
+pub(super) async fn labelled(
+    near: Option<&Origin>,
+    (label, cwd): (&str, &Path),
+    env: &Environment,
+) -> Result<Origin> {
+    let data = near.map_or_else(|| server_here(env), |near| near.data.clone());
     let listed = list(herdr::command(&data)).await?;
     let workspace = match first_labelled(&listed, label) {
         Some(workspace) => workspace.to_owned(),
@@ -31,13 +37,11 @@ pub(super) async fn labelled(near: Option<&Origin>, label: &str, cwd: &Path) -> 
     })
 }
 
-/// The variables of this process that choose a Herdr server and its
-/// `herdr`; without them, `herdr` reaches its default server.
-pub(super) fn server_here() -> BTreeMap<String, String> {
-    herdr::SERVER_SELECTION
-        .iter()
-        .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
-        .filter(|(_, value)| !value.is_empty())
+/// The variables of `env` that choose a Herdr server and its `herdr`;
+/// without them, `herdr` reaches its default server.
+pub(super) fn server_here(env: &Environment) -> BTreeMap<String, String> {
+    (herdr::SERVER_SELECTION.iter())
+        .filter_map(|name| Some(((*name).to_owned(), env.nonempty(name)?.to_owned())))
         .collect()
 }
 

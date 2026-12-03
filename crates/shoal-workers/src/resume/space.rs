@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use super::{Resuming, commands, permissions, picker, stale, stopped};
 use crate::{
+    caller::Caller,
     client::{
         connection::CommandPaths,
         output::resume::{Queued, StoppedCommands},
@@ -48,12 +49,13 @@ pub struct Restore {
 /// session, making `change` when given; one whose wrapper waits to restore
 /// it starts there at once.
 pub async fn choose(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: Space,
     execution: Option<&ExecutionId>,
     change: Option<&PermissionChange>,
     resuming: &impl Resuming,
 ) -> Result<Choice> {
+    let paths = caller.paths;
     let mut saved = saved(paths, &space, execution).await?;
     if saved.agents.is_empty() && !saved.sessions.is_empty() {
         let picked = picker::select_agent(resuming, &saved.sessions, picker::session_label)?;
@@ -63,7 +65,7 @@ pub async fn choose(
             last_session: true,
             commands: saved.commands,
         };
-        return restore.chosen(paths, change).await;
+        return restore.chosen(caller, change).await;
     }
     let recovery_id = execution.or_else(|| (saved.agents.len() == 1).then(|| &saved.agents[0].id));
     let active = active_executions(paths, &space, recovery_id).await?;
@@ -74,7 +76,7 @@ pub async fn choose(
     let picked = picker::select_agent(resuming, &saved.agents, picker::agent_label)?;
     if picked.waits_in_wrapper {
         return Ok(Choice::Queued(
-            start_in_wrapper(paths, &space, &picked, change, resuming).await,
+            start_in_wrapper(caller, &space, &picked, change, resuming).await,
         ));
     }
     ensure!(
@@ -87,24 +89,25 @@ pub async fn choose(
         last_session: false,
         commands: saved.commands,
     };
-    restore.chosen(paths, change).await
+    restore.chosen(caller, change).await
 }
 
 /// Have the daemon start at once the restore of the stopped agent `picked`
 /// of `space`, which its waiting wrapper carries out, making `change` when
 /// given.
 async fn start_in_wrapper(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &Space,
     picked: &SavedSession,
     change: Option<&PermissionChange>,
     resuming: &impl Resuming,
 ) -> Queued {
+    let paths = caller.paths;
     let resume = AgentResume {
         executions: BTreeSet::from([picked.id.clone()]),
         now: true,
         change: change.cloned(),
-        env: crate::terminal::start_environment(),
+        env: crate::terminal::start_environment(caller.env),
         ..AgentResume::default()
     };
     let mut queued = Queued::default();
@@ -115,11 +118,8 @@ async fn start_in_wrapper(
 impl Restore {
     /// This restore as a resume chooses it, once the daemon made `change`,
     /// when given, to the permissions its agent was given.
-    async fn chosen(
-        self,
-        paths: &CommandPaths,
-        change: Option<&PermissionChange>,
-    ) -> Result<Choice> {
+    async fn chosen(self, caller: Caller<'_>, change: Option<&PermissionChange>) -> Result<Choice> {
+        let paths = caller.paths;
         permissions::apply_one(paths, &self.space, &self.picked.id, change).await?;
         Ok(Choice::Restore(Box::new(self)))
     }

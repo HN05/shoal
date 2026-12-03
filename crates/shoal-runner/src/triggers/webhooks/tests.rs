@@ -311,7 +311,8 @@ async fn a_secret_command_that_never_answers_fails_the_delivery() {
         approval_lifetime: Default::default(),
     };
 
-    let error = super::delivery::fetch_secret("HOOK", &secret, &Default::default())
+    let values = shoal_core::config::values::Values::new(Default::default());
+    let error = super::delivery::fetch_secret("HOOK", &secret, &values)
         .await
         .unwrap_err();
 

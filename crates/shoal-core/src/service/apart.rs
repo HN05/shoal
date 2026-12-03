@@ -10,11 +10,11 @@ use std::{ffi::OsString, sync::OnceLock};
 /// The launcher [`start_apart_from_service`] found, unset until it runs.
 static LAUNCHER: OnceLock<Vec<OsString>> = OnceLock::new();
 
-/// Start every process this process starts in a session of its own apart
-/// from the systemd user service it runs as, from now on, as a daemon its
-/// service manager started does.
-pub async fn start_apart_from_service() {
-    remember(launcher().await);
+/// Start every process this process, which inherited `env`, starts in a
+/// session of its own apart from the systemd user service it runs as, from
+/// now on, as a daemon its service manager started does.
+pub async fn start_apart_from_service(env: &crate::env::Environment) {
+    remember(launcher(env).await);
 }
 
 /// Start processes through `launcher` from now on, unless a launcher was
@@ -36,7 +36,7 @@ pub(crate) fn current() -> &'static [OsString] {
 /// scope there does not inherit from the service; empty where this process
 /// runs as no such service, or where no scope can start, as without a user
 /// bus.
-async fn launcher() -> Vec<OsString> {
+async fn launcher(env: &crate::env::Environment) -> Vec<OsString> {
     let Some(service) = std::fs::read_to_string("/proc/self/cgroup")
         .ok()
         .as_deref()
@@ -45,7 +45,8 @@ async fn launcher() -> Vec<OsString> {
         return Vec::new();
     };
     let weight = crate::process::tier::weight(shoal_protocol::executions::Tier::Daemon);
-    (super::scope::launcher(service.slice.as_deref(), Some(weight)).await).unwrap_or_default()
+    let found = super::scope::launcher((service.slice.as_deref(), Some(weight)), env).await;
+    found.unwrap_or_default()
 }
 
 /// The systemd user service of a control group.

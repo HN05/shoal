@@ -26,6 +26,7 @@ use crate::{
     client::connection::CommandPaths,
     config::permissions::Pushes,
     env,
+    env::Environment,
     model::ExecutionPlan,
     paths::Paths,
     process::{self, identity::Identity},
@@ -74,7 +75,7 @@ pub(super) async fn run_tracked(
         .then(super::own_group::OwnGroup::lead)
         .transpose()?;
     let launch = prepare_tracked_launch(caller, workspace, command, &mode, agent).await?;
-    launch.run_to_end(caller.paths, &mode).await
+    launch.run_to_end(caller, &mode).await
 }
 
 /// The end of an admitted command's run that ended with `outcome` after
@@ -98,17 +99,17 @@ pub(super) async fn run_taken_over(caller: Caller<'_>, taken: super::TakenOver) 
         None => Mode::Command { record: false },
     };
     let launch = prepare_taken_over_launch(caller, taken, &mode).await?;
-    launch.run_to_end(caller.paths, &mode).await
+    launch.run_to_end(caller, &mode).await
 }
 
 impl TrackedLaunch {
     /// Run the command until the execution ends, then report its end.
-    pub(super) async fn run_to_end(mut self, paths: &CommandPaths, mode: &Mode) -> Result<i32> {
-        let wake = self.wake_session(mode);
+    pub(super) async fn run_to_end(mut self, caller: Caller<'_>, mode: &Mode) -> Result<i32> {
+        let wake = self.wake_session(mode, caller.env);
         let mut restarts = demo::Restarts::default();
         let result = loop {
             let started = Instant::now();
-            let outcome = self.run(paths, mode, wake.clone()).await;
+            let outcome = self.run(caller, mode, wake.clone()).await;
             if let Some(refusal) = self.link.refusal() {
                 eprintln!("shoal: {refusal}; command stopped");
             }
@@ -118,7 +119,7 @@ impl TrackedLaunch {
             // it did not consume stays for `shoal resume`.
             let next = match outcome {
                 Ok(outcome) => {
-                    self.after_run(paths, mode, outcome, &mut restarts, ran)
+                    self.after_run(caller, mode, outcome, &mut restarts, ran)
                         .await
                 }
                 Err(error) => Err(error),
@@ -134,13 +135,14 @@ impl TrackedLaunch {
     }
 
     /// The terminal session to wake the agent in when it is idle.
-    fn wake_session(&self, mode: &Mode) -> Option<wake::Wake> {
+    fn wake_session(&self, mode: &Mode, env: &Environment) -> Option<wake::Wake> {
         let integration = self.auth.as_ref().and_then(|auth| auth.integration);
-        wake::session(integration, mode)
+        wake::session(integration, mode, env)
     }
 
     /// Report the keys the agent reads from its terminal while it runs.
-    fn input(&self, paths: &CommandPaths) -> Option<input::Monitor> {
+    fn input(&self, caller: Caller<'_>) -> Option<input::Monitor> {
+        let paths = caller.paths;
         let reads = self.auth.as_ref()?.reads_terminal;
         reads.then(|| input::start(paths, &self.plan))
     }
@@ -149,10 +151,11 @@ impl TrackedLaunch {
     /// nothing to run.
     async fn run(
         &mut self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         mode: &Mode,
         wake: Option<wake::Wake>,
     ) -> Result<Outcome> {
+        let paths = caller.paths;
         if mode.is_setup() && self.command.is_empty() {
             return Ok(Outcome::Exited(0));
         }
@@ -160,8 +163,8 @@ impl TrackedLaunch {
             demo::announce(launch);
         }
         // Prompts only while this child runs, which reports its state.
-        let _waker = wake.map(|wake| wake::start(paths, &self.plan, wake));
-        let _input = self.input(paths);
+        let _waker = wake.map(|wake| wake::start(caller, &self.plan, wake));
+        let _input = self.input(caller);
         let (plan, recovery) = (&self.plan, self.recovery.as_ref());
         if let Some(admission) = mode.admission() {
             admission.runs_as(&plan.id);
@@ -169,14 +172,16 @@ impl TrackedLaunch {
         let started = Instant::now();
         let (outcome, memory) = supervise(
             &mut self.link,
-            paths,
+            caller,
             plan,
             &self.command,
             mode,
             self.auth.as_ref(),
             Saving {
                 restored_from: self.record.as_deref(),
-                ending: |stop: &Halt| save_ending_agent(paths, plan, mode, recovery, stop),
+                ending: |stop: &Halt| {
+                    save_ending_agent((paths, caller.env), plan, mode, recovery, stop)
+                },
             },
         )
         .await?;
@@ -201,7 +206,7 @@ impl TrackedLaunch {
     /// code to finish with, or `None` to run the command again.
     async fn after_run(
         &mut self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         mode: &Mode,
         outcome: Outcome,
         restarts: &mut demo::Restarts,
@@ -216,7 +221,7 @@ impl TrackedLaunch {
             // An agent killed from outside, as by the OOM killer, did not
             // choose to quit, so it sleeps as one a signal ended does.
             Outcome::Killed(code) if self.recovery.is_some() => {
-                let restored = self.resolve_pause(paths, mode, &Halt::killed()).await?;
+                let restored = self.resolve_pause(caller, mode, &Halt::killed()).await?;
                 Ok((!restored).then_some(code))
             }
             Outcome::Exited(code) | Outcome::Killed(code) | Outcome::Interrupted(code) => {
@@ -232,7 +237,7 @@ impl TrackedLaunch {
                 stop: Halt::Ended { .. },
             } if self.recovery.is_none() => Ok(Some(code)),
             Outcome::Paused { code, stop } => {
-                let restored = self.resolve_pause(paths, mode, &stop).await?;
+                let restored = self.resolve_pause(caller, mode, &stop).await?;
                 Ok((!restored).then_some(code))
             }
         }
@@ -266,10 +271,11 @@ impl TrackedLaunch {
     /// when the daemon restored the agent to run again.
     async fn resolve_pause(
         &mut self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         mode: &Mode,
         stop: &Halt,
     ) -> Result<bool> {
+        let paths = caller.paths;
         let Some(recovery) = &self.recovery else {
             if mode.records_stopped_command() {
                 record_stopped_command(paths, &self.plan, &self.command, stop);
@@ -284,7 +290,7 @@ impl TrackedLaunch {
         };
         match pause_agent(
             &mut self.link,
-            paths,
+            caller,
             &self.plan,
             mode,
             restores,
@@ -305,7 +311,7 @@ impl TrackedLaunch {
                     self.keep_narrowing(narrowing);
                 }
                 Err(self
-                    .hand_over(paths, mode, &installed, record.as_deref())
+                    .hand_over(caller, mode, &installed, record.as_deref())
                     .await)
             }
             AfterPause::Restart {
@@ -316,7 +322,7 @@ impl TrackedLaunch {
                 narrowing,
             } => {
                 if let Some(narrowing) = narrowing {
-                    self.give_narrowing(paths, narrowing).await?;
+                    self.give_narrowing(caller, narrowing).await?;
                 }
                 // The restore command may name another proxy, or none, or
                 // send its requests elsewhere; what the old one reported goes
@@ -344,9 +350,10 @@ impl TrackedLaunch {
     /// gate its `push` permission asks for now.
     async fn give_narrowing(
         &mut self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         narrowing: crate::config::permissions::PermissionsConfig,
     ) -> Result<()> {
+        let paths = caller.paths;
         self.keep_narrowing(narrowing);
         let (Some(auth), Some(agent)) = (self.auth.as_mut(), &self.agent) else {
             return Ok(());
@@ -373,11 +380,12 @@ impl TrackedLaunch {
     /// exits to release them. Returns only on failure.
     async fn hand_over(
         &mut self,
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         mode: &Mode,
         installed: &Path,
         record: Option<&Path>,
     ) -> anyhow::Error {
+        let paths = caller.paths;
         let Some(agent) = self.agent.clone() else {
             return anyhow::anyhow!("only an agent's wrapper continues from the installed shoal");
         };
@@ -449,9 +457,9 @@ pub(super) async fn prepare_tracked_launch(
     }
     let paths = caller.paths;
     let place = terminal_place(caller, mode).await;
-    let mut auth = prepare_agent_launch(paths, &workspace, mode, agent.as_ref()).await?;
+    let mut auth = prepare_agent_launch(caller, &workspace, mode, agent.as_ref()).await?;
     let recovery = if let Some(agent) = &agent {
-        Some(super::restore::for_launch(paths, &workspace, agent).await)
+        Some(super::restore::for_launch(caller, &workspace, agent).await)
     } else {
         None
     };
@@ -539,7 +547,7 @@ async fn prepare_taken_over_launch(
         record: record.as_deref(),
         first_launch: first_launch.as_deref(),
     };
-    let (command, proxy) = super::restore::restore_command(restoring, paths).await;
+    let (command, proxy) = super::restore::restore_command(restoring, caller).await;
     // The restore command was resolved to go through `proxy`, from the same
     // settings.
     if let Some(auth) = auth.as_mut() {
@@ -571,12 +579,11 @@ async fn prepare_restore(
     agent: &super::TrackedAgent,
     mode: &Mode,
 ) -> Result<(Option<Origin>, Option<AgentLaunch>, recovery::Recovery)> {
-    let paths = caller.paths;
     let workspace = &SpaceSelector::id(workspace);
     takeover::within_preparation_limit(async {
         let place = terminal_place(caller, mode).await;
-        let auth = prepare_agent_launch(paths, workspace, mode, Some(agent)).await?;
-        let recovery = super::restore::for_launch(paths, workspace, agent).await;
+        let auth = prepare_agent_launch(caller, workspace, mode, Some(agent)).await?;
+        let recovery = super::restore::for_launch(caller, workspace, agent).await;
         takeover::ensure_restorable(&recovery)?;
         Ok((place, auth, recovery))
     })
@@ -598,7 +605,7 @@ async fn fail_launch(link: &mut Link, mode: &Mode, error: anyhow::Error) -> anyh
 async fn terminal_place(caller: Caller<'_>, mode: &Mode) -> Option<Origin> {
     match mode {
         Mode::Detached { .. } | Mode::Demo { .. } => None,
-        _ => (crate::terminal::current_place().await).map(|place| Origin {
+        _ => (crate::terminal::current_place(caller.env).await).map(|place| Origin {
             owned: place.owned || caller.launch.opened_chat_place,
             ..place
         }),
@@ -708,11 +715,12 @@ fn allow_reattach(
 }
 
 async fn prepare_agent_launch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: &SpaceSelector,
     mode: &Mode,
     agent: Option<&super::TrackedAgent>,
 ) -> Result<Option<AgentLaunch>> {
+    let paths = caller.paths;
     let has_agent = agent.is_some();
     if !has_agent && !matches!(mode, Mode::Publish) {
         return Ok(None);
@@ -729,7 +737,7 @@ async fn prepare_agent_launch(
     let secrets = if has_agent {
         let secrets = &settings.agent_secrets;
         let elsewhere = crate::secrets::environment_elsewhere(paths, workspace, secrets).await?;
-        shoal_core::secrets::Launch::prepare(secrets, elsewhere, paths).await?
+        shoal_core::secrets::Launch::prepare(secrets, elsewhere, (paths, caller.env)).await?
     } else {
         Default::default()
     };
@@ -752,12 +760,13 @@ async fn prepare_agent_launch(
         git,
         push_gate,
         secrets,
-        output: has_agent.then(env::agent_output).flatten(),
+        output: has_agent.then(|| env::agent_output(caller.env)).flatten(),
         integration: agent.map(|agent| settings.integration(&agent.name)),
         environment: agent
             .map(|agent| settings.launch(&agent.name).environment_with(&agent.model))
             .unwrap_or_default(),
         home: paths.home.clone(),
+        inherited: caller.env.clone(),
         routed,
         fetched_key,
         daemon: Some(daemon),

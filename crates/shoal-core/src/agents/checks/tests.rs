@@ -8,12 +8,12 @@ fn launches_name_the_missing_program_or_undefined_agent() {
     .unwrap()
     .resolve(&crate::config::repo::ConfigLayers::default())
     .unwrap();
-    let error = ensure_installed(&"probe".into(), &settings).unwrap_err();
+    let error = ensure_installed(&"probe".into(), &settings, &Default::default()).unwrap_err();
     assert!(
         error.to_string().contains("shoal-test-missing-program"),
         "{error}"
     );
-    assert!(ensure_installed(&"undefined".into(), &settings).is_err());
+    assert!(ensure_installed(&"undefined".into(), &settings, &Default::default()).is_err());
 }
 
 #[test]

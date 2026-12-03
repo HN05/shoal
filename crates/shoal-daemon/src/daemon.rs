@@ -180,6 +180,7 @@ struct Server {
 
 pub async fn run(
     paths: Paths,
+    inherited: shoal_core::env::Environment,
     managed: bool,
     mut handoff: Option<crate::daemon_handoff::Handoff>,
 ) -> Result<()> {
@@ -199,10 +200,11 @@ pub async fn run(
     log!("shoal daemon listening on {}", paths.socket.display());
     // Before it starts any place or worker, which keep its score.
     #[cfg(target_os = "linux")]
-    oom_scores::lower_own_score();
-    let manager = start(&startup, &paths, forge_client::from_environment()?).await?;
+    oom_scores::lower_own_score(&inherited);
+    let http = forge_client::from_environment(&inherited)?;
+    let manager = start(&startup, &paths, (&inherited, http)).await?;
     if managed {
-        crate::service::apart::start_apart_from_service().await;
+        crate::service::apart::start_apart_from_service(&inherited).await;
         manager.refresh_service_definition().await;
     }
     manager.record_start().await;
@@ -442,9 +444,9 @@ pub async fn run(
 async fn start(
     startup: &startup::Startup,
     paths: &Paths,
-    http: shoal_http::Client,
+    (inherited, http): (&shoal_core::env::Environment, shoal_http::Client),
 ) -> Result<Arc<Manager>> {
-    let opening = Manager::open_through(paths.clone(), http);
+    let opening = Manager::open_through(paths.clone(), inherited.clone(), http);
     let manager = startup.step("opening the state database", opening).await?;
     startup.follow(manager.file_access.clone());
     let claims = manager.claims.release_earlier_runs();

@@ -44,7 +44,7 @@ pub(super) async fn run(
     let selection = selection::load(ctx, targets, agent.as_ref(), &restarting);
     let selection = selection.await?;
     if crate::process::scoped::inherits_scope(&ctx.paths.state) {
-        selection::ensure_below(&selection.spaces)?;
+        selection::ensure_below(ctx, &selection.spaces)?;
     }
     if selection.spaces.is_empty() && selection.skipped.is_empty() {
         let message = match &agent {

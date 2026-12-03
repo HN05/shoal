@@ -138,7 +138,7 @@ impl Host for FakeHost {
         crate::sessions::HostName::Terminal
     }
 
-    fn serves(&self) -> bool {
+    fn serves(&self, _: &crate::env::Environment) -> bool {
         false
     }
 
@@ -155,6 +155,7 @@ impl Watches for FakeHost {
     fn place_state<'a>(
         &'a self,
         _place: &'a Watched,
+        _: &'a crate::env::Environment,
     ) -> futures_util::future::BoxFuture<'a, Result<PlaceState>> {
         let state = self
             .state
@@ -167,6 +168,7 @@ impl Closes for FakeHost {
     fn close_place<'a>(
         &'a self,
         place: &'a str,
+        _: &'a crate::env::Environment,
     ) -> futures_util::future::BoxFuture<'a, Result<()>> {
         self.closed.lock().unwrap().push(place.to_owned());
         Box::pin(async { Ok(()) })
@@ -201,11 +203,19 @@ async fn watch_from(
             (host.exemption_ended).fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         },
     };
-    let close = async || host.close_place(&place.id).await;
+    let close = async || host.close_place(&place.id, &Default::default()).await;
     let at_removal = || async move { at_removal };
-    close_when_due(host, &place, earlier, at_removal, next, close, watching)
-        .await
-        .unwrap();
+    close_when_due(
+        (host, &Default::default()),
+        &place,
+        earlier,
+        at_removal,
+        next,
+        close,
+        watching,
+    )
+    .await
+    .unwrap();
     looked.load(std::sync::atomic::Ordering::SeqCst)
 }
 
@@ -461,11 +471,11 @@ async fn the_host_closes_what_the_daemon_leaves_to_it() {
         PlaceClose::Closed,
         PlaceClose::OwnedElsewhere,
     ] {
-        close_left_to_host(&labelled, &place, closed, watcher)
+        close_left_to_host((&labelled, &Default::default()), &place, closed, watcher)
             .await
             .unwrap();
         // A Rex block whose creation record failed may hold another agent now.
-        close_left_to_host(&unlabelled, &place, closed, watcher)
+        close_left_to_host((&unlabelled, &Default::default()), &place, closed, watcher)
             .await
             .unwrap();
     }
@@ -484,9 +494,14 @@ async fn a_forgotten_record_of_a_place_the_daemon_closes_closes_nothing_more() {
     // closed and forgotten the place, or before the daemon said who closes it.
     for at_removal in [Some(AtRemoval::Daemon), None] {
         let host = FakeHost::new(Ok(PlaceState::Open(None)));
-        close_left_to_host(&host, &place, PlaceClose::NotRecorded, at_removal)
-            .await
-            .unwrap();
+        close_left_to_host(
+            (&host, &Default::default()),
+            &place,
+            PlaceClose::NotRecorded,
+            at_removal,
+        )
+        .await
+        .unwrap();
         assert!(host.closed().is_empty());
     }
 }

@@ -40,9 +40,10 @@ impl Launch {
         Ok(())
     }
 
-    /// Profile settings follow inherited `GIT_CONFIG_*` entries and take
-    /// precedence over every Git config file.
-    pub fn apply(&self, command: &mut std::process::Command) {
-        crate::git::config_env::append(command, &self.git);
+    /// Profile settings follow the `GIT_CONFIG_*` entries `env`, which the
+    /// wrapper inherited, holds, and take precedence over every Git config
+    /// file.
+    pub fn apply(&self, command: &mut std::process::Command, env: &crate::env::Environment) {
+        crate::git::config_env::append(command, &self.git, env);
     }
 }

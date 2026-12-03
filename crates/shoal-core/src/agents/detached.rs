@@ -40,6 +40,8 @@ pub trait App: Sync {
 /// integrations read.
 pub struct Session<'a> {
     pub paths: &'a Paths,
+    /// The environment the launching process inherited.
+    pub inherited: &'a crate::env::Environment,
     pub directory: &'a Path,
     /// The branch checked out there, for a workspace's session.
     pub branch: Option<&'a str>,

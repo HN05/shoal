@@ -15,6 +15,8 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 /// does, calling the daemon at `paths`.
 pub(super) struct Steps<'a, A> {
     pub paths: &'a CommandPaths,
+    /// The environment of the process that attaches.
+    pub env: &'a crate::env::Environment,
     pub attaching: &'a A,
 }
 
@@ -97,7 +99,7 @@ impl<A: Attaching> Steps<'_, A> {
         let resume = AgentResume {
             now: true,
             alone: true,
-            env: crate::terminal::start_environment(),
+            env: crate::terminal::start_environment(self.env),
             ..AgentResume::default()
         };
         let request = crate::client::agents::resume(SpaceSelector::id(target.id()), resume);

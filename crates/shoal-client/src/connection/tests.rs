@@ -623,7 +623,11 @@ async fn a_held_back_request_another_daemon_took_is_not_sent_again() -> Result<(
 fn connectors_never_debug_their_token() {
     const SECRET: &str = "5f0c3e1a-scope-secret";
     let connector = Connector {
-        paths: Paths::new(Some("/state".into())).unwrap(),
+        paths: Paths::new(
+            &shoal_protocol::env::Environment::from_iter([("HOME", "/home")]),
+            Some("/state".into()),
+        )
+        .unwrap(),
         scope: Some(ScopeToken::from(SECRET.to_owned())),
     };
     let debugged = format!("{connector:?}");

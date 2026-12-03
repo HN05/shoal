@@ -117,7 +117,9 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             .unwrap()
             .is_none()
     );
-    let reopened = Manager::open(manager.paths.clone()).await.unwrap();
+    let reopened = Manager::open(manager.paths.clone(), Default::default())
+        .await
+        .unwrap();
     let inspected = reopened
         .spaces
         .inspect_workspace(&*reopened, &SpaceSelector::id(&workspace.id))

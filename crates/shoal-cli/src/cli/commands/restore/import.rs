@@ -49,7 +49,7 @@ pub(in crate::cli::commands) async fn import(
         let restored = imported.restored;
         let reopened = reopen::finish_reopen(ctx, restored, "Imported", options.restore).await;
         let failed =
-            reopening::open_carried(&ctx.paths, ctx, imported.carried, options.restore).await;
+            reopening::open_carried(ctx.caller(), ctx, imported.carried, options.restore).await;
         let code = reopened?;
         reopening::ensure_carried_opened(failed)?;
         return Ok(code);
@@ -149,7 +149,8 @@ async fn import_each(
         };
         let ImportedPackage { restored, carried } = imported;
         if import_one(ctx, file, restored, options, &mut report).await {
-            for error in reopening::open_carried(&ctx.paths, ctx, carried, options.restore).await {
+            for error in reopening::open_carried(ctx.caller(), ctx, carried, options.restore).await
+            {
                 report.failed(ctx, file, &error);
             }
         }
@@ -167,7 +168,7 @@ async fn import_one(
     options: &ImportOptions,
     report: &mut ImportReport,
 ) -> bool {
-    let mut reopened = match reopening::prepare_set_up(&ctx.paths, ctx, restored).await {
+    let mut reopened = match reopening::prepare_set_up(ctx.caller(), ctx, restored).await {
         Ok(reopened) => reopened,
         Err(error) => {
             report.failed(ctx, file, &error);
@@ -176,7 +177,7 @@ async fn import_one(
     };
     let post_setup = reopening::run_post_setup(&ctx.paths, ctx, &reopened).await;
     if post_setup.is_ok() && options.restore {
-        reopening::queue_agents(&ctx.paths, ctx, &mut reopened).await;
+        reopening::queue_agents(ctx.caller(), ctx, &mut reopened).await;
     }
     let message = reopened.message(ctx, "Imported");
     let name = reopened.space.name.clone();

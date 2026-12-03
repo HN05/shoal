@@ -8,8 +8,10 @@ use std::io::{BufRead as _, Write as _};
 use anyhow::{Context as _, Result, bail};
 
 use crate::{
+    caller::Caller,
     client::approvals,
     client::connection::CommandPaths,
+    env::Environment,
     git::push_gate as git,
     workspace_context::{self, ScopeOrder},
 };
@@ -20,10 +22,12 @@ use shoal_protocol::{
 /// Answer Git for a push to `remote`, by name or URL, whose real URL is
 /// `url`. Git waits for each reply before it writes again, so reading and
 /// writing block.
-pub async fn serve(paths: &CommandPaths, remote: String, url: String) -> Result<i32> {
+pub async fn serve(caller: Caller<'_>, remote: String, url: String) -> Result<i32> {
+    let paths = caller.paths;
     let mut lines = std::io::stdin().lock().lines();
     let mut stdout = std::io::stdout().lock();
     let mut session = Session {
+        env: caller.env.clone(),
         remote,
         url,
         listed: BTreeMap::new(),
@@ -42,6 +46,8 @@ pub async fn serve(paths: &CommandPaths, remote: String, url: String) -> Result<
 
 /// What Git has told the helper so far.
 struct Session {
+    /// The environment the helper inherited from Git.
+    env: Environment,
     remote: String,
     url: String,
     /// The remote's refs and their objects, as listed for the push.
@@ -76,7 +82,7 @@ impl Session {
 
     /// The remote's refs, as Git's `list` command expects them.
     async fn list(&mut self) -> Result<String> {
-        let listed = git::list_remote(&self.url).await?;
+        let listed = git::list_remote(&self.url, &self.env).await?;
         let mut reply = String::new();
         for line in listed.lines() {
             let Some((object, name)) = line.split_once('\t') else {
@@ -117,7 +123,7 @@ impl Session {
         let refspecs = std::mem::take(&mut self.pushes);
         let mut direct = Vec::new();
         let mut reply = String::new();
-        let workspace = workspace(paths).await;
+        let workspace = workspace(paths, &self.env).await;
         for refspec in refspecs {
             let destination = destination(&refspec).to_owned();
             let outcome = match &workspace {
@@ -169,7 +175,7 @@ impl Session {
             .with_context(|| format!("Git sent a push without a destination: {refspec}"))?;
         let commit = match source {
             "" => None,
-            source => Some(git::resolve(source).await?),
+            source => Some(git::resolve(source, &self.env).await?),
         };
         // A forced push or deletion replaces only what the remote had; an
         // empty expectation keeps a missing ref missing.
@@ -188,7 +194,7 @@ impl Session {
             replaces,
             // A local branch the push publishes, which the daemon binds the
             // request to when it is the workspace's.
-            source: git::source_branch(source).await,
+            source: git::source_branch(source, &self.env).await,
             agent: None,
         })
     }
@@ -197,7 +203,7 @@ impl Session {
     /// Git runs the helper for each, so approval must push to this one
     /// only. A remote given by URL, or one Git cannot read, has its own.
     async fn one_of_several_urls(&self) -> Option<String> {
-        let urls = git::push_urls(&self.remote).await.ok()?;
+        let urls = git::push_urls(&self.remote, &self.env).await.ok()?;
         (urls.len() > 1).then(|| self.url.clone())
     }
 
@@ -212,7 +218,7 @@ impl Session {
                 Some((destination, expected.as_str()))
             })
             .collect();
-        let porcelain = match git::porcelain_push(&self.url, refspecs, &leases).await {
+        let porcelain = match git::porcelain_push(&self.url, (refspecs, &leases), &self.env).await {
             Ok(porcelain) => porcelain,
             Err(error) => {
                 let message = one_line(&format!("git push could not run: {error}"));
@@ -270,10 +276,10 @@ fn one_line(message: &str) -> String {
 }
 
 /// The workspace the push comes from: the one Git runs in, else the
-/// caller's own, which a workspace's scope lists first.
-async fn workspace(paths: &CommandPaths) -> Result<SpaceSelector> {
+/// caller's own, which a workspace's scope, in `env`, lists first.
+async fn workspace(paths: &CommandPaths, env: &Environment) -> Result<SpaceSelector> {
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
-    let workspace = workspace_context::current(&workspaces, ScopeOrder::AfterDirectory)?
+    let workspace = workspace_context::current(&workspaces, ScopeOrder::AfterDirectory, env)?
         .context("the push comes from no workspace")?;
     Ok(SpaceSelector::id(&workspace.id))
 }

@@ -78,7 +78,7 @@ async fn known_item_context(
         return Ok(Some(checkout));
     }
     // A named space, or the chat this runs in, needs no picker.
-    if space.is_some() || ui::current_chat(&space).is_some() {
+    if space.is_some() || ui::current_chat(ctx, &space).is_some() {
         let space = ui::select_space(ctx, space, ui::Fallback::CurrentDirectoryOnly).await?;
         return Ok(Some(ItemContext::space(space)));
     }
@@ -183,7 +183,7 @@ async fn item_checkout(ctx: &Context, item: Option<&ItemInput>) -> Result<Option
 /// Whether this runs in a chat without a repository, which acts in the
 /// checkout of every registered repository as its own.
 async fn in_chat_outside_repositories(ctx: &Context) -> Result<bool> {
-    let Some(chat) = ui::current_chat(&None) else {
+    let Some(chat) = ui::current_chat(ctx, &None) else {
         return Ok(false);
     };
     let space = crate::client::spaces::present_space(&ctx.paths, &SpaceSelector::id(&chat)).await?;
@@ -223,7 +223,7 @@ async fn registered_target(ctx: &Context, repo: Option<&str>) -> Result<Option<R
 pub(in crate::cli::commands) async fn current_context(
     ctx: &Context,
 ) -> Result<Option<ItemContext>> {
-    if let Some(chat) = ui::current_chat(&None) {
+    if let Some(chat) = ui::current_chat(ctx, &None) {
         return Ok(Some(ItemContext::space(SpaceSelector::id(&chat))));
     }
     match ui::select_workspace(ctx, None, ui::Fallback::CurrentDirectoryOnly).await {

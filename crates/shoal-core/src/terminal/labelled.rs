@@ -11,27 +11,27 @@ use anyhow::{Context as _, Result};
 use sha2::{Digest as _, Sha256};
 
 use super::Configured;
-use crate::sessions::Origin;
+use crate::{env::Environment, sessions::Origin};
 
 /// The directory of the state directory that holds the groups' locks.
 const DIRECTORY: &str = "terminal-groups";
 
-/// The group labelled `label` in `host`, on the server of `near` or this
-/// machine's, created at `cwd` when there is none; `None` for a host without
-/// groups. Starts of the state directory `state` look for one host's group
-/// of one label one at a time.
+/// The group labelled `label` in `host`, on the server of `near` or the one
+/// the process that inherited `env` reaches, created at `cwd` when there is
+/// none; `None` for a host without groups. Starts of the state directory
+/// `state` look for one host's group of one label one at a time.
 pub async fn labelled_group(
     state: &Path,
     host: &Configured,
     near: Option<&Origin>,
-    label: &str,
-    cwd: &Path,
+    (label, cwd): (&str, &Path),
+    env: &Environment,
 ) -> Result<Option<Origin>> {
     let Some(places) = host.host.places() else {
         return Ok(None);
     };
     let _lock = lock(lock_path(state, &host.host.name().to_string(), label)).await?;
-    places.group(near, label, cwd).await
+    places.group(near, label, cwd, env).await
 }
 
 /// The lock of `host`'s groups labelled `label`, named by a digest since a

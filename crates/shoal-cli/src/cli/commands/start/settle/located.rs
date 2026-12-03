@@ -16,18 +16,19 @@ pub(super) fn launch(ctx: &Context, args: &StartArgs) -> Result<Launch> {
     launch.path = (launch.path.take())
         .map(|path| repositories::absolute(ctx, path))
         .transpose()?;
-    made_here(&mut launch)?;
-    launch.env = Some(crate::terminal::start_environment());
-    launch.setup_env = Some(crate::env::without_secrets());
+    made_here(ctx, &mut launch)?;
+    launch.env = Some(crate::terminal::start_environment(&ctx.env));
+    launch.setup_env = Some(crate::env::without_secrets(&ctx.env));
     Ok(launch)
 }
 
 /// What only this process holds of where `launch` is made: its directory,
 /// and the chat it runs in, which a new space goes below; a start in an
 /// existing workspace creates none.
-fn made_here(launch: &mut Launch) -> Result<()> {
+fn made_here(ctx: &Context, launch: &mut Launch) -> Result<()> {
     if launch.in_workspace.is_none() {
-        launch.parent = (launch.parent.take()).or(crate::env::own_chat().map(SpaceSelector::Id));
+        launch.parent =
+            (launch.parent.take()).or(crate::env::own_chat(&ctx.env).map(SpaceSelector::Id));
     }
     launch.directory = ui::current_directory()?;
     Ok(())

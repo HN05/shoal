@@ -51,7 +51,7 @@ async fn start(
         .await?
         .workspace;
     let settings = crate::settings::of(paths, ConfigTarget::Space(selector)).await?;
-    let origin = crate::terminal::queued::queued_origin()?;
+    let origin = crate::terminal::queued::queued_origin(caller.env)?;
     let worker = |place: &Origin| {
         let launch = serde_json::to_string(&demo.clone().placed(place.clone()))?;
         internal_command(

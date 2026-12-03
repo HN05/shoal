@@ -47,15 +47,19 @@ impl Launch {
     }
 
     /// Put the helper first on the child's PATH, and have its Git read the
-    /// gate's system config file, which includes the one its environment
-    /// names so far.
-    pub fn apply(&self, command: &mut tokio::process::Command) -> Result<()> {
+    /// gate's system config file, which includes the one its environment,
+    /// over `env`, which the wrapper inherited, names so far.
+    pub fn apply(
+        &self,
+        command: &mut tokio::process::Command,
+        env: &crate::env::Environment,
+    ) -> Result<()> {
         let Some(gate) = &self.gate else {
             return Ok(());
         };
         env::prepend_path(command, gate.directory.path().as_os_str());
         let file = gate.directory.path().join(SYSTEM_CONFIG);
-        gate.config.apply(command, &file)
+        gate.config.apply(command, &file, env)
     }
 }
 

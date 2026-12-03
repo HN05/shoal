@@ -63,20 +63,20 @@ pub struct Shown<'a> {
     pub json: bool,
 }
 
-/// Start `spec` in this process's environment without its secrets, or on
-/// the machine of the space it runs on. Follow it to its end below
-/// `display`, and return what it did. `json` says whether the process
+/// Start `spec` in this process's environment, `inherited`, without its
+/// secrets, or on the machine of the space it runs on. Follow it to its end
+/// below `display`, and return what it did. `json` says whether the process
 /// prints JSON.
 pub async fn run<T>(
     paths: &CommandPaths,
-    json: bool,
+    (json, inherited): (bool, &crate::env::Environment),
     display: &mut impl Display,
     spec: OperationSpec,
 ) -> Result<T>
 where
     T: TryFrom<Outcome, Error = anyhow::Error>,
 {
-    let env = crate::env::without_secrets();
+    let env = crate::env::without_secrets(inherited);
     let space = spec.machine_space().cloned();
     let id = crate::client::operations::start(paths, spec, env).await?;
     follow_started(paths, json, display, OperationRef { id, space }).await

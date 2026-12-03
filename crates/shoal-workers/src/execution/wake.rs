@@ -9,6 +9,7 @@ use anyhow::Result;
 
 use crate::{
     agents::PromptWake,
+    caller::Caller,
     client::connection,
     client::connection::CommandPaths,
     model::ExecutionPlan,
@@ -39,25 +40,26 @@ pub(super) struct Wake {
 pub(super) fn session(
     integration: Option<crate::ai::IntegrationKind>,
     mode: &super::Mode,
+    env: &crate::env::Environment,
 ) -> Option<Wake> {
     let when = integration.and_then(crate::agents::prompt_wake)?;
     if matches!(mode, super::Mode::Detached { .. }) {
         return None;
     }
     Some(Wake {
-        session: PromptSession::current()?,
+        session: PromptSession::current(env)?,
         when,
     })
 }
 
-/// Wake the agent `plan` runs as `wake` says.
-pub(super) fn start(paths: &CommandPaths, plan: &ExecutionPlan, wake: Wake) -> Waker {
-    let paths = paths.clone();
+/// Wake the agent `plan` runs as `wake` says, from the wrapper `caller`.
+pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Waker {
+    let (paths, env) = (caller.paths.clone(), caller.env.clone());
     let (workspace, execution) = (plan.space.id.clone(), plan.id.clone());
     let hooked = (wake.when == PromptWake::WhenHookCannot).then(|| plan.id.clone());
     Waker(tokio::spawn(async move {
         // A host that needs the instance refuses prompts without it.
-        let session = match wake.session.clone().pinned().await {
+        let session = match wake.session.clone().pinned(&env).await {
             Ok(session) => session,
             Err(error) => {
                 eprintln!("shoal: cannot tell the agent's session apart: {error:#}");

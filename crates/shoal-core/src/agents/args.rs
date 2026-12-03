@@ -43,20 +43,21 @@ fn missing_template(name: &Agent, template: &str) -> anyhow::Error {
 /// text of `mode` again, which a restored session started without; none
 /// for an agent that takes it only in its first message, which its session
 /// already has. A mode no config defines anymore gives the default mode's,
-/// with a warning, so a restore never waits on config.
+/// with a warning, so a restore never waits on config. The process that
+/// inherited `env` restores it.
 pub fn restored_instruction_args<'a>(
-    settings: &Effective,
+    (settings, env): (&Effective, &crate::env::Environment),
     name: &Agent,
     home: impl Into<AgentHome<'a>>,
     mode: &crate::config::modes::ModeName,
 ) -> Vec<OsString> {
     let home = home.into();
-    let system = home.system(settings, name, mode).or_else(|error| {
+    let system = home.system((settings, env), name, mode).or_else(|error| {
         eprintln!(
             "warning: the restored agent is told the rules of mode {} instead: {error:#}",
             modes::ModeName::DEFAULT
         );
-        home.system(settings, name, &modes::ModeName::DEFAULT)
+        home.system((settings, env), name, &modes::ModeName::DEFAULT)
     });
     match system {
         Ok(system) => (settings.launch(name).arguments)
@@ -125,11 +126,11 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
 /// The other working directories of agent `name` of `chat`, as [`dirs`]
 /// gives them: the configured agent directories, `workspaces_dirs` and the
 /// chat's temporary directory; for a setup chat without a repository also
-/// the directory of the global config beside `home`, which it may write.
+/// the directory of the global config `paths` names, which it may write.
 pub(super) fn chat_dirs(
     settings: &Effective,
     name: &Agent,
-    home: &Path,
+    paths: &crate::paths::Paths,
     chat: &Space,
     workspaces_dirs: &[PathBuf],
 ) -> Vec<PathBuf> {
@@ -139,18 +140,18 @@ pub(super) fn chat_dirs(
         .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
     let extra: Vec<_> = (workspaces_dirs.iter().cloned())
         .chain(tmp_dir)
-        .chain(global_config_dir(chat, home))
+        .chain(global_config_dir(chat, &paths.config_home))
         .collect();
-    dirs(settings, name, home, &extra)
+    dirs(settings, name, &paths.home, &extra)
 }
 
-/// The directory of the global config beside `home` when `chat` sets it up,
-/// as a setup chat without a repository does.
-fn global_config_dir(chat: &Space, home: &Path) -> Option<PathBuf> {
+/// The directory of the global config in `config_home` when `chat` sets it
+/// up, as a setup chat without a repository does.
+fn global_config_dir(chat: &Space, config_home: &Path) -> Option<PathBuf> {
     let sets_up_global =
         chat.mode.as_ref() == Some(&modes::ModeName::SETUP) && chat.repository_id.is_none();
     sets_up_global
-        .then(|| launch_config_dir(&Config::path_for_home(home)))
+        .then(|| launch_config_dir(&Config::path_in(config_home)))
         .flatten()
 }
 

@@ -52,7 +52,7 @@ pub(super) async fn prepare(
     // A workspace created without setup runs none of its hooks.
     if steps.post_setup && !workspace.setup_skipped {
         reporter.step(Step::PostSetupStarted).await?;
-        run_post_setup_hook(paths, &workspace, reporter)
+        run_post_setup_hook(caller, &workspace, reporter)
             .await
             .map_err(|error| {
                 Failed(Failure::HookFailed {
@@ -168,10 +168,11 @@ async fn run_setup(caller: Caller<'_>, workspace: &Workspace) -> Result<Workspac
 /// Run the configured `hooks.post_setup`, if any, until the operation is
 /// cancelled.
 async fn run_post_setup_hook(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: &Workspace,
     reporter: &Reporter<'_>,
 ) -> Result<()> {
+    let paths = caller.paths;
     let command = crate::client::workspaces::hook(
         paths,
         SpaceSelector::id(&workspace.id),
@@ -185,7 +186,7 @@ async fn run_post_setup_hook(
             Hook::PostSetup,
             workspace,
             &command,
-            paths,
+            (paths, caller.env),
             &configured_env,
             reporter.cancelled(),
         )

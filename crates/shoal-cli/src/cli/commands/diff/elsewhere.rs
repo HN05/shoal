@@ -25,10 +25,10 @@ pub(super) async fn diff(ctx: &Context, workspace: SpaceSelector) -> Result<i32>
     let display = display(&here, terminal).await?;
     let mut diff = crate::client::diffs::diff(&ctx.paths, workspace, display).await?;
     let pager = match terminal {
-        true => git::display::diff_pager(&here).await?,
+        true => git::display::diff_pager(&here, &ctx.env).await?,
         false => None,
     };
-    let mut output = Output::open(pager)?;
+    let mut output = Output::open(pager, &ctx.env)?;
     loop {
         match diff.next().await? {
             DiffOutput::Stdout(data) => {
@@ -61,16 +61,17 @@ enum Output {
 }
 
 impl Output {
-    /// Start `pager`, as Git does, with Git's defaults for `less` and `lv`;
+    /// Start `pager`, as Git does, with Git's defaults for `less` and `lv`
+    /// where `env`, the environment this process inherited, sets none;
     /// standard output without one.
-    fn open(pager: Option<String>) -> Result<Self> {
+    fn open(pager: Option<String>, env: &crate::env::Environment) -> Result<Self> {
         let Some(pager) = pager else {
             return Ok(Self::Stdout(std::io::stdout()));
         };
         let mut command = Command::new("sh");
         command.args(["-c", &pager]).stdin(Stdio::piped());
         for (variable, default) in [("LESS", "FRX"), ("LV", "-c")] {
-            if std::env::var_os(variable).is_none() {
+            if !env.is_set(variable) {
                 command.env(variable, default);
             }
         }

@@ -15,10 +15,7 @@ fn paths(files: &[&str]) -> Vec<PathBuf> {
 /// An environment that inherits none of the user's own variables, such as
 /// a `CODEX_HOME` that would point the lookup at their sessions.
 fn isolated(home: &Path) -> AgentEnvironment<'_> {
-    AgentEnvironment {
-        inherited: |_| None,
-        ..AgentEnvironment::inherited(home)
-    }
+    AgentEnvironment::inherited(home, Box::leak(Box::default()))
 }
 
 /// [`super::locate`] in environments that inherit none of the user's
@@ -91,7 +88,8 @@ fn codex_sessions_are_the_rollout_named_after_them() {
 fn an_inherited_tool_directory_counts_unless_configured() {
     let home = tempfile::tempdir().unwrap();
     let mut environment = isolated(home.path());
-    environment.inherited = |name| (name == crate::env::CODEX_HOME).then(|| "/codex".into());
+    let inherited = Environment::from_iter([(crate::env::CODEX_HOME, "/codex")]);
+    environment.inherited = &inherited;
     assert_eq!(
         Codex.session_dir(&environment).unwrap(),
         Path::new("/codex/sessions")
@@ -111,8 +109,8 @@ fn an_inherited_tool_directory_counts_unless_configured() {
 fn an_agents_config_variables_include_inherited_ones() {
     let home = tempfile::tempdir().unwrap();
     let mut environment = isolated(home.path());
-    environment.inherited =
-        |name| (name == crate::env::CLAUDE_CONFIG_DIR).then(|| "/inherited".into());
+    let inherited = Environment::from_iter([(crate::env::CLAUDE_CONFIG_DIR, "/inherited")]);
+    environment.inherited = &inherited;
     let configured = BTreeMap::from([
         (crate::env::CODEX_HOME.to_owned(), "/codex".into()),
         ("OTHER".to_owned(), "/other".into()),
@@ -133,10 +131,8 @@ fn an_agents_config_variables_include_inherited_ones() {
 #[test]
 fn only_this_process_environment_inherits() {
     let home = tempfile::tempdir().unwrap();
-    let environments = Environments {
-        inherited: |name| (name == crate::env::CODEX_HOME).then(|| "/inherited".into()),
-        ..Environments::recorded(home.path(), &[BTreeMap::new()])
-    };
+    let inherited = Environment::from_iter([(crate::env::CODEX_HOME, "/inherited")]);
+    let environments = Environments::new(home.path(), &[BTreeMap::new()], &inherited);
     let read = environments
         .each()
         .iter()

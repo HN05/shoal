@@ -1,4 +1,5 @@
 use super::*;
+use crate::env::Environment;
 use crate::{
     sessions::HostName,
     terminal::{Host, Places, Start},
@@ -42,7 +43,7 @@ impl Host for Recorder {
         HostName::Herdr
     }
 
-    fn serves(&self) -> bool {
+    fn serves(&self, _env: &Environment) -> bool {
         false
     }
 
@@ -56,7 +57,12 @@ impl Places for Recorder {
         Box::pin(async { anyhow::bail!("the recorder opens no places") })
     }
 
-    fn show<'a>(&'a self, _place: &'a Origin, _name: &'a str) -> BoxFuture<'a, Result<()>> {
+    fn show<'a>(
+        &'a self,
+        _place: &'a Origin,
+        _name: &'a str,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { anyhow::bail!("the recorder shows no places") })
     }
 
@@ -73,6 +79,7 @@ impl Places for Recorder {
         _near: Option<&'a Origin>,
         _label: &'a str,
         _cwd: &'a Path,
+        _env: &'a Environment,
     ) -> BoxFuture<'a, Result<Option<Origin>>> {
         Box::pin(async move {
             self.free_while_looking
@@ -103,7 +110,8 @@ async fn the_host_looks_for_and_creates_a_group_under_its_lock() -> Result<()> {
         ..Configured::named(&settings, HostName::Herdr)
     };
 
-    let group = labelled_group(state.path(), &host, None, "repo", state.path()).await?;
+    let env = Environment::default();
+    let group = labelled_group(state.path(), &host, None, ("repo", state.path()), &env).await?;
 
     assert_eq!(group.and_then(|origin| origin.group), Some("w1".into()));
     assert_eq!(*recorder.free_while_looking.lock().unwrap(), [false]);

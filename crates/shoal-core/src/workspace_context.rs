@@ -35,13 +35,17 @@ impl std::fmt::Display for NoCurrentWorkspace {
 
 impl std::error::Error for NoCurrentWorkspace {}
 
-/// The workspace this process acts in among `workspaces`, those it sees,
-/// its own first when it is scoped, as `order` puts its scope and its
-/// current directory, which it reads only where `order` needs it. A scoped
-/// process whose workspace is not listed is refused; `None` means an
-/// unscoped one runs in no workspace.
-pub fn current(workspaces: &[Workspace], order: ScopeOrder) -> Result<Option<&Workspace>> {
-    let scoping = Scoping::of_workspace();
+/// The workspace this process, which inherited `env`, acts in among
+/// `workspaces`, those it sees, its own first when it is scoped, as `order`
+/// puts its scope and its current directory, which it reads only where
+/// `order` needs it. A scoped process whose workspace is not listed is
+/// refused; `None` means an unscoped one runs in no workspace.
+pub fn current<'a>(
+    workspaces: &'a [Workspace],
+    order: ScopeOrder,
+    env: &crate::env::Environment,
+) -> Result<Option<&'a Workspace>> {
+    let scoping = Scoping::of_workspace(env);
     let cwd = match order.reads_directory(scoping) {
         true => current_directory()?,
         false => None,
@@ -57,10 +61,14 @@ pub fn current(workspaces: &[Workspace], order: ScopeOrder) -> Result<Option<&Wo
     Ok(None)
 }
 
-/// The workspace containing the current directory, for an unscoped caller;
-/// a scoped one takes its workspace from its scope, never its directory.
-pub fn of_directory(workspaces: &[Workspace]) -> Result<Option<&Workspace>> {
-    if Scoping::of_workspace() == Scoping::Scoped {
+/// The workspace containing the current directory, for an unscoped caller,
+/// one that inherited `env`; a scoped one takes its workspace from its
+/// scope, never its directory.
+pub fn of_directory<'a>(
+    workspaces: &'a [Workspace],
+    env: &crate::env::Environment,
+) -> Result<Option<&'a Workspace>> {
+    if Scoping::of_workspace(env) == Scoping::Scoped {
         return Ok(None);
     }
     let cwd = current_directory()?;

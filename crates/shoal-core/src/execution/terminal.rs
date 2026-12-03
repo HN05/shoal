@@ -1,5 +1,6 @@
 //! The terminal a tracked command or a demo's command runs in, handed to it as
 //! its foreground job and restored when it exits.
+use crate::env::Environment;
 use std::{
     io::{IsTerminal, Write},
     os::{
@@ -23,7 +24,8 @@ pub struct Terminal {
 impl Terminal {
     /// Capture before launching a child. Background hooks skip the terminal;
     /// tracked commands require foreground ownership when stdin is a terminal.
-    pub fn capture(require_foreground: bool) -> Result<Option<Self>> {
+    /// The terminal of this process, which inherited `env`.
+    pub fn capture(require_foreground: bool, env: &Environment) -> Result<Option<Self>> {
         if !std::io::stdin().is_terminal() {
             return Ok(None);
         }
@@ -45,7 +47,7 @@ impl Terminal {
             previous_group,
             previous_settings: unsafe { settings.assume_init() },
             previous_handler: None,
-            output: Self::input_mode_output(),
+            output: Self::input_mode_output(env),
         }))
     }
 
@@ -117,8 +119,10 @@ impl Drop for Terminal {
 }
 
 impl Terminal {
-    fn input_mode_output() -> Option<std::fs::File> {
-        let term = std::env::var_os("TERM")?;
+    /// Where to reset the input modes of the terminal `TERM` in `env`
+    /// names, unless it has none.
+    fn input_mode_output(env: &Environment) -> Option<std::fs::File> {
+        let term = env.var_os("TERM")?;
         if term.is_empty() || term == "dumb" {
             return None;
         }
@@ -154,8 +158,8 @@ pub fn clear_terminal() {
 /// Run `command` in this process's terminal as its foreground job, then
 /// restore the terminal's foreground group, OS settings and emulator input
 /// modes, whatever the command left.
-pub async fn run_in_terminal(mut command: Command) -> Result<ExitStatus> {
-    let mut terminal = Terminal::capture(false)?;
+pub async fn run_in_terminal(mut command: Command, env: &Environment) -> Result<ExitStatus> {
+    let mut terminal = Terminal::capture(false, env)?;
     if let Some(terminal) = &terminal {
         terminal.hand_over_at_start(&mut command);
     }
@@ -175,8 +179,8 @@ pub async fn run_in_terminal(mut command: Command) -> Result<ExitStatus> {
 }
 
 /// Reset emulator input modes after a terminal owner returns control to the shell.
-pub(crate) fn reset_input_modes() {
-    let Some(term) = Terminal::input_mode_output() else {
+pub(crate) fn reset_input_modes(env: &Environment) {
+    let Some(term) = Terminal::input_mode_output(env) else {
         return;
     };
     let mut output = term;

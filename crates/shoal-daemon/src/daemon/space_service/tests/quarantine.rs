@@ -22,6 +22,7 @@ fn records() -> Arc<dyn shoal_spaces::daemon::Records> {
         ),
         config: Arc::new(crate::daemon::config_state::ConfigState::new(
             Default::default(),
+            Default::default(),
         )),
     })
 }

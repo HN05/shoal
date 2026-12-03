@@ -41,3 +41,17 @@ impl Caller<'_> {
         }
     }
 }
+
+#[cfg(test)]
+impl Caller<'static> {
+    /// A caller with `paths` that inherited nothing and prints text.
+    pub fn of(paths: &crate::paths::Paths) -> Self {
+        Self {
+            paths: Box::leak(Box::new(CommandPaths::from(paths.clone()))),
+            env: Box::leak(Box::default()),
+            launch: Box::leak(Box::default()),
+            json: false,
+            place: None,
+        }
+    }
+}

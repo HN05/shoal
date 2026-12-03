@@ -52,7 +52,7 @@ async fn show_elsewhere(ctx: &Context, demo: Running, machine: &str) -> Result<i
         ctx.on_terminal(),
         "opening a terminal demo requires a terminal"
     );
-    let followed = viewer::demo(demo.workspace_id, demo.launch.name).await;
+    let followed = viewer::demo(&ctx.env, demo.workspace_id, demo.launch.name).await;
     Ok(viewer::view(ctx, followed, machine).await?.code)
 }
 
@@ -82,7 +82,7 @@ async fn open_running(ctx: &Context, demo: &Running) -> Result<()> {
     match (&demo.launch.open, demo.launch.preset) {
         (Some(open), _) => run_opener(ctx, demo, open).await,
         (None, Some(preset)) => presets::open(&ctx.paths, preset, demo).await,
-        (None, None) => hosting::open_demo(&demo.launch).await,
+        (None, None) => hosting::open_demo(&demo.launch, &ctx.env).await,
     }
 }
 
@@ -95,7 +95,7 @@ async fn run_opener(ctx: &Context, demo: &Running, open: &[String]) -> Result<()
         .args(&open[1..])
         .current_dir(&workspace.path)
         .envs(&demo.launch.environment);
-    let status = crate::execution::run_in_terminal(command)
+    let status = crate::execution::run_in_terminal(command, &ctx.env)
         .await
         .with_context(|| format!("run the open command of demo {}", demo.launch.name))?;
     ensure!(

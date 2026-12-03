@@ -75,7 +75,7 @@ async fn follow(ctx: &Context, order: MoveOrder) -> Result<Moved> {
         MoveDestination::Client { .. } => Lines::Aside,
         _ => Lines::Command,
     };
-    let env = crate::env::without_secrets();
+    let env = crate::env::without_secrets(&ctx.env);
     let space = runs_in(ctx, &order).await?;
     let (id, mut following) = match Following::start_move(&ctx.paths, order, env).await? {
         MoveStarted::Following(id, following) => (id, following),

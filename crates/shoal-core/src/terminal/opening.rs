@@ -7,20 +7,25 @@ use std::{ffi::OsString, path::Path};
 use anyhow::{Context as _, Result};
 
 use super::{Beside, Configured, Elsewhere, Host, Places, Start, current_origin, named};
-use crate::{env, paths::Paths, sessions::Origin};
+use crate::{
+    env::{self, Environment},
+    paths::Paths,
+    sessions::Origin,
+};
 
-/// Show `place`, which `host` opened focused, in this terminal when the
-/// host does not serve it; a terminal it serves shows its focused place.
+/// Show `place`, which `host` opened focused, in the terminal of the
+/// process that inherited `env` when the host does not serve it; a terminal
+/// it serves shows its focused place.
 pub(crate) async fn show_opened(
     host: &Configured,
     places: &dyn Places,
-    place: &Origin,
-    name: &str,
+    (place, name): (&Origin, &str),
+    env: &Environment,
 ) -> Result<()> {
-    if host.serves() {
+    if host.serves(env) {
         return Ok(());
     }
-    places.show(place, name).await
+    places.show(place, name, env).await
 }
 
 /// Bring `place`, one a host opened, called `name`, before `viewer`, a user
@@ -42,17 +47,18 @@ pub async fn show_place_elsewhere(
     places.show_elsewhere(place, name, viewer).await
 }
 
-/// The variables a command in a new place needs from this process: its
-/// output setting, which agents there inherit, and its home and config
-/// location, whatever the environment the host starts places in.
-pub fn place_env(paths: &Paths) -> Result<Vec<(&'static str, String)>> {
+/// The variables a command in a new place needs from this process, which
+/// inherited `env`: its output setting, which agents there inherit, and its
+/// home and config location, whatever the environment the host starts
+/// places in.
+pub fn place_env(paths: &Paths, env: &Environment) -> Result<Vec<(&'static str, String)>> {
     let config = crate::config::Config::path(paths);
     let config_home = config
         .parent()
         .and_then(Path::parent)
         .context("config has no parent")?;
     Ok(vec![
-        (env::OUTPUT, env::output_setting().1),
+        (env::OUTPUT, env::output_setting(env).1),
         ("HOME", paths.home.display().to_string()),
         ("XDG_CONFIG_HOME", config_home.display().to_string()),
     ])
@@ -61,8 +67,11 @@ pub fn place_env(paths: &Paths) -> Result<Vec<(&'static str, String)>> {
 /// The variables a chat in a place Shoal opens for it needs: those of
 /// [`place_env`], and the mark that tells the chat the place is its own,
 /// which it records so its removal closes the place.
-pub fn chat_place_env(paths: &Paths) -> Result<Vec<(&'static str, String)>> {
-    let mut env = place_env(paths)?;
+pub fn chat_place_env(
+    paths: &Paths,
+    inherited: &Environment,
+) -> Result<Vec<(&'static str, String)>> {
+    let mut env = place_env(paths, inherited)?;
     env.push((env::OPENED_CHAT_PLACE, "1".to_owned()));
     Ok(env)
 }
@@ -74,9 +83,9 @@ pub fn shoal_command(paths: &Paths, args: &[OsString]) -> Result<Vec<OsString>> 
 }
 
 /// Restore an agent in `stopped`, its earlier place, when that is in `host`
-/// and idle.
+/// and idle, from this process, which inherited `env`.
 pub(crate) async fn rerun_in_host(
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     host: &dyn Host,
     stopped: Option<&Origin>,
     args: &[OsString],
@@ -84,30 +93,35 @@ pub(crate) async fn rerun_in_host(
     let Some(places) = host.places() else {
         return Ok(false);
     };
-    let Some(place) = reusable_place(stopped).filter(|place| place.host == host.name()) else {
+    let reusable = reusable_place(stopped, env);
+    let Some(place) = reusable.filter(|place| place.host == host.name()) else {
         return Ok(false);
     };
     let argv = shoal_command(paths, args)?;
+    let place_env = place_env(paths, env)?;
     places
-        .run_in_place(&paths.state, place, &argv, &place_env(paths)?)
+        .run_in_place(&paths.state, place, &argv, &place_env, env)
         .await
 }
 
-/// `stopped`, where an agent stopped, unless that is where this process
-/// runs, which is never reused.
-pub(super) fn reusable_place(stopped: Option<&Origin>) -> Option<&Origin> {
-    let here = current_origin().and_then(|origin| origin.place);
+/// `stopped`, where an agent stopped, unless that is where the process that
+/// inherited `env` runs, which is never reused.
+pub(super) fn reusable_place<'a>(
+    stopped: Option<&'a Origin>,
+    env: &Environment,
+) -> Option<&'a Origin> {
+    let here = current_origin(env).and_then(|origin| origin.place);
     stopped.filter(|origin| origin.place.is_some() && origin.place != here)
 }
 
 /// Run `argv` at `cwd` with `env` in a new background place of `places`
-/// `beside`, called `label`.
+/// `beside`, called `label`, from this process, which inherited
+/// `inherited`.
 pub async fn open_in_background(
-    paths: &Paths,
+    (paths, inherited): (&Paths, &Environment),
     places: &dyn Places,
     beside: Beside<'_>,
-    cwd: &Path,
-    label: &str,
+    (cwd, label): (&Path, &str),
     argv: &[OsString],
     env: &[(&str, String)],
 ) -> Result<()> {
@@ -121,6 +135,7 @@ pub async fn open_in_background(
         argv,
         env,
         nested_in: None,
+        inherited,
     };
     places.open(&start).await.map(drop)
 }

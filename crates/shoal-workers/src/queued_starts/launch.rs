@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result};
 use super::ran::Ran;
 use crate::client::queue::{self, Hold};
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     config::Effective,
     env,
@@ -22,7 +23,8 @@ use shoal_protocol::space_names::SpaceSelector;
 /// that queued it would have, or in no place for an agent that runs its own
 /// way. The space's settings decide, a worktree's file included. A place
 /// that never runs the worker fails the launch.
-pub(super) async fn start(paths: &CommandPaths, entry: &QueueEntryId) -> Result<()> {
+pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()> {
+    let paths = caller.paths;
     let queued = queue::plan(paths, entry.clone()).await?;
     let space = (queued.entry.space()).context("the queued launch names no space")?;
     let spaces = crate::client::spaces::list(paths).await?;
@@ -38,7 +40,7 @@ pub(super) async fn start(paths: &CommandPaths, entry: &QueueEntryId) -> Result<
     plan.ran = Some(ran.path().to_owned());
     // Keep the entry from expiring while its place has yet to run.
     let _hold = Hold::start(paths, entry).await;
-    let place = crate::places::queued::start_place(paths, &settings, &mut plan, &space).await?;
+    let place = crate::places::queued::start_place(caller, &settings, &mut plan, &space).await?;
     ran.wait(&place).await
 }
 

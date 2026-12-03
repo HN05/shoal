@@ -13,6 +13,7 @@ use anyhow::Result;
 use crate::{
     agent::{Agent, ModelChoice},
     agents::{AgentHome, HomeRecords},
+    caller::Caller,
     client::connection::CommandPaths,
     model::ExecutionPlan,
     protocol::ConfigTarget,
@@ -140,19 +141,20 @@ impl RestoreFrom {
     /// `space_environment`, starts from when it saved `session`, as this
     /// machine's files say.
     pub async fn look_up(
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         space: &SpaceSelector,
         space_environment: &BTreeMap<String, OsString>,
         agent: &Agent,
         session: Option<&AgentSessionId>,
     ) -> Self {
+        let paths = caller.paths;
         let Some(saved) = session else {
             return Self::Saved;
         };
         let transcript = async {
             let configured = launch_environment(paths, space, space_environment, agent).await?;
             let transcripts = crate::client::transcripts::session_transcript;
-            transcripts(paths, space.clone(), configured, agent, saved).await
+            transcripts(paths, space.clone(), (configured, caller.env), agent, saved).await
         };
         let transcript = transcript.await.unwrap_or_else(|error| {
             eprintln!("warning: cannot tell whether session {saved} remains: {error:#}");
@@ -164,11 +166,12 @@ impl RestoreFrom {
     /// [`Self::look_up`] in `space`, whose `[env]` it resolves; a restore
     /// that cannot resolve it keeps the saved session.
     pub async fn look_up_in(
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         space: &crate::model::Space,
         agent: &Agent,
         session: Option<&AgentSessionId>,
     ) -> Self {
+        let paths = caller.paths;
         let Some(saved) = session else {
             return Self::Saved;
         };
@@ -180,14 +183,14 @@ impl RestoreFrom {
             }
         };
         let selector = SpaceSelector::id(&space.id);
-        Self::look_up(paths, &selector, &environment, agent, session).await
+        Self::look_up(caller, &selector, &environment, agent, session).await
     }
 }
 
 /// The restore of `agent` as its launch in `workspace` resolves it, or one
 /// that restores nothing when that fails.
 pub(super) async fn for_launch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: &SpaceSelector,
     agent: &TrackedAgent,
 ) -> Recovery {
@@ -198,7 +201,7 @@ pub(super) async fn for_launch(
         narrowing: agent.narrowing,
         session: None,
     };
-    let resolved = resolve_in(paths, workspace, restored, Ending::default()).await;
+    let resolved = resolve_in(caller, workspace, restored, Ending::default()).await;
     resolved.unwrap_or_else(|error| {
         eprintln!("warning: automatic agent recovery unavailable: {error:#}");
         Recovery {
@@ -216,38 +219,40 @@ pub(super) async fn for_launch(
 
 /// [`resolve`] in the space `space` as the daemon records it now.
 async fn resolve_in(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &SpaceSelector,
     restored: Restored<'_>,
     ending: Ending<'_>,
 ) -> Result<Recovery> {
+    let paths = caller.paths;
     let records = crate::homes::records(paths, space).await?;
-    resolve(paths, records.home()?, restored, None, ending).await
+    resolve(caller, records.home()?, restored, None, ending).await
 }
 
 /// [`resolve_in`] for a restore that runs now, as [`resolve_trusted`]
 /// resolves it.
 async fn restore_in(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &SpaceSelector,
     restored: Restored<'_>,
     ending: Ending<'_>,
 ) -> Result<Recovery> {
+    let paths = caller.paths;
     let records = crate::homes::records(paths, space).await?;
-    resolve_trusted(paths, &records, restored, None, ending).await
+    resolve_trusted(caller, &records, restored, None, ending).await
 }
 
 /// [`resolve`] for a restore that runs now in `space`, after trusting the
 /// directories its agent gets, as [`crate::launch::trust_restored`] does.
 pub async fn resolve_trusted(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &HomeRecords,
     restored: Restored<'_>,
     handoff: Option<&str>,
     ending: Ending<'_>,
 ) -> Result<Recovery> {
-    crate::launch::trust_restored(paths, space, &restored.agent.normalized()).await;
-    resolve(paths, space.home()?, restored, handoff, ending).await
+    crate::launch::trust_restored(caller, space, &restored.agent.normalized()).await;
+    resolve(caller, space.home()?, restored, handoff, ending).await
 }
 
 /// Restore the `restored` session, which ended as `ending` says. A session
@@ -260,12 +265,13 @@ pub async fn resolve_trusted(
 /// latest session in `home`, a workspace or a chat, with its model and
 /// effort.
 pub async fn resolve<'a>(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     home: impl Into<AgentHome<'a>>,
     restored: Restored<'_>,
     handoff: Option<&str>,
     ending: Ending<'_>,
 ) -> Result<Recovery> {
+    let paths = caller.paths;
     let home = home.into();
     let settings =
         crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(home.id()))).await?;
@@ -298,7 +304,7 @@ pub async fn resolve<'a>(
         // the record stays for once its templates take the values again.
         model_args: crate::agents::model_args(&settings, &name, restored.model)?,
         instruction_args: crate::agents::restored_instruction_args(
-            &settings,
+            (&settings, caller.env),
             &name,
             home,
             restored.mode,
@@ -374,7 +380,7 @@ pub(super) struct Restoring<'a> {
 /// is gone, otherwise the restore command resolved at launch.
 pub(super) async fn restore_command(
     restoring: Restoring<'_>,
-    paths: &CommandPaths,
+    caller: Caller<'_>,
 ) -> (Vec<OsString>, Option<shoal_core::proxy::Proxy>) {
     let Restoring {
         recovery,
@@ -392,7 +398,7 @@ pub(super) async fn restore_command(
     let session = record.session.as_ref();
     let environment = &plan.environment;
     if let Some(first_launch) = first_launch
-        && RestoreFrom::look_up(paths, &space, environment, &recovery.agent, session).await
+        && RestoreFrom::look_up(caller, &space, environment, &recovery.agent, session).await
             == RestoreFrom::FirstLaunch
     {
         eprintln!("shoal: the agent's saved session is gone; starting it as it first started");
@@ -410,7 +416,7 @@ pub(super) async fn restore_command(
         stop: Some(&stop),
         turn: record.turn,
     };
-    match restore_in(paths, &space, restored, ending).await {
+    match restore_in(caller, &space, restored, ending).await {
         Ok(resolved) if !resolved.command.is_empty() => (resolved.command, resolved.proxy),
         Ok(_) => launched(),
         Err(error) => {

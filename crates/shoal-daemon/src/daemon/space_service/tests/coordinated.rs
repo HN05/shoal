@@ -132,7 +132,9 @@ async fn a_child_lists_as_its_coordinators_work_once_its_agent_is_discarded() {
     save_last_session(&manager, &child.id).await;
     assert!(!parent_working(&manager, &child).await);
     // The daemon keeps the child's stopped agent across restarts.
-    let reopened: Arc<Manager> = Manager::open(manager.paths.clone()).await.unwrap();
+    let reopened: Arc<Manager> = Manager::open(manager.paths.clone(), Default::default())
+        .await
+        .unwrap();
     assert!(!parent_working(&reopened, &child).await);
     discard_agent(&manager, &child.id).await;
     assert!(parent_working(&manager, &child).await);

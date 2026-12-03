@@ -100,7 +100,7 @@ async fn status_view(ctx: &Context, status: SpaceStatus) -> StatusView {
     let (sessions, sessions_error) = listed(sessions(ctx, &status.space).await);
     let id = status.space.id().to_owned();
     let (transcripts, transcripts_error) =
-        listed(transcripts::space_transcripts(&ctx.paths, SpaceSelector::id(&id)).await);
+        listed(transcripts::space_transcripts(&ctx.paths, SpaceSelector::id(&id), &ctx.env).await);
     StatusView {
         status,
         sessions: sessions

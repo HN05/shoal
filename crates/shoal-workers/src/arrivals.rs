@@ -10,6 +10,7 @@ use shoal_core::{
 };
 
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     protocol::{ErrorCode, RemoteError},
     reopening::{self, Reopening},
@@ -20,13 +21,14 @@ use shoal_ids::space_ids::SpaceId;
 /// says, queueing their agents' restores when `restore`, and print how it
 /// went as the last line of standard output.
 pub async fn import_moved(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &(impl Reopening + crate::report::Report<ImportedMove>),
     claim: Claim,
     restore: bool,
 ) -> Result<i32> {
+    let paths = caller.paths;
     let imported = match receive(paths, claim).await {
-        Ok(imported) => match open(paths, reopening, imported, restore).await {
+        Ok(imported) => match open(caller, reopening, imported, restore).await {
             Ok((arrived, carried)) => ImportedMove::Arrived {
                 arrived: Box::new(arrived),
                 carried,
@@ -60,23 +62,24 @@ async fn receive(paths: &CommandPaths, claim: Claim) -> Result<ImportedPackage> 
 /// succeeds, its agents' restores are queued when `restore`. Then the
 /// spaces it carries open. Returns their IDs, with where its own arrived.
 async fn open(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &impl Reopening,
     imported: ImportedPackage,
     restore: bool,
 ) -> Result<(Arrived, Vec<SpaceId>)> {
+    let paths = caller.paths;
     let carried = (imported.carried.iter())
         .filter_map(|record| match record {
             CarriedRecord::Recorded { space, .. } => Some(space.clone()),
             CarriedRecord::Failed { .. } => None,
         })
         .collect();
-    let mut reopened = reopening::prepare_set_up(paths, reopening, imported.restored).await?;
+    let mut reopened = reopening::prepare_set_up(caller, reopening, imported.restored).await?;
     let post_setup = reopening::run_post_setup(paths, reopening, &reopened).await;
     if post_setup.is_ok() && restore {
-        reopening::queue_agents(paths, reopening, &mut reopened).await;
+        reopening::queue_agents(caller, reopening, &mut reopened).await;
     }
-    let failed = reopening::open_carried(paths, reopening, imported.carried, restore).await;
+    let failed = reopening::open_carried(caller, reopening, imported.carried, restore).await;
     post_setup?;
     reopening::ensure_carried_opened(failed)?;
     let arrived = Arrived {

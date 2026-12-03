@@ -10,7 +10,9 @@ use anyhow::Result;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use crate::{client::connection::CommandPaths, model::QueueEntry, terminal::Session};
+use crate::{
+    caller::Caller, client::connection::CommandPaths, model::QueueEntry, terminal::Session,
+};
 
 pub use elsewhere::for_viewer;
 pub use restores::entry_session;
@@ -40,17 +42,22 @@ pub trait Attaching: Sync {
 /// to a new place, as a conversion moves it, gives way to the agent's next.
 /// Returns whether the session still runs once this terminal left it.
 pub async fn here(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     target: Target,
     session: Option<String>,
     attaching: &impl Attaching,
 ) -> Result<bool> {
+    let paths = caller.paths;
     report_attach(paths, &target).await?;
-    let steps = sessions::Steps { paths, attaching };
+    let steps = sessions::Steps {
+        paths,
+        env: caller.env,
+        attaching,
+    };
     let (mut target, mut session) = steps.awake_session(target, session, None).await?;
     loop {
         let number = target.number().to_string();
-        if crate::terminal::attach(&number, &session).await? {
+        if crate::terminal::attach(&number, &session, caller.env).await? {
             return Ok(true);
         }
         match steps.moved_session(target).await? {

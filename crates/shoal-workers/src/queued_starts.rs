@@ -6,28 +6,30 @@ mod restore;
 use anyhow::Result;
 
 use crate::client::queue;
-use crate::{client::connection::CommandPaths, state::QueueKind};
+use crate::{caller::Caller, client::connection::CommandPaths, state::QueueKind};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 /// Start the admitted queue `entry`: open its launch's place, or restore its
 /// stopped agent, freeing its slot with the error when that fails.
-pub async fn run(paths: &CommandPaths, entry: QueueEntryId) -> Result<i32> {
-    let started = start(paths, &entry).await;
+pub async fn run(caller: Caller<'_>, entry: QueueEntryId) -> Result<i32> {
+    let paths = caller.paths;
+    let started = start(caller, &entry).await;
     if let Err(error) = &started {
         fail(paths, &entry, error).await;
     }
     started.map(|()| 0)
 }
 
-async fn start(paths: &CommandPaths, entry: &QueueEntryId) -> Result<()> {
+async fn start(caller: Caller<'_>, entry: &QueueEntryId) -> Result<()> {
+    let paths = caller.paths;
     let queued = queue::entries(paths)
         .await?
         .into_iter()
         .find(|queued| queued.id == *entry)
         .ok_or_else(|| anyhow::anyhow!("queue entry no longer exists"))?;
     match queued.kind {
-        QueueKind::Launch => launch::start(paths, entry).await,
-        QueueKind::Restore => restore::start(paths, &queued).await,
+        QueueKind::Launch => launch::start(caller, entry).await,
+        QueueKind::Restore => restore::start(caller, &queued).await,
         QueueKind::Job => anyhow::bail!("the daemon starts a CI job itself"),
         QueueKind::Command => anyhow::bail!("a command's own wrapper starts it"),
         QueueKind::SeedBuild => anyhow::bail!("the daemon builds a seed itself"),

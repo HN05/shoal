@@ -7,7 +7,6 @@ use anyhow::{Context as _, Result};
 use super::Reporter;
 use crate::{
     caller::Caller,
-    client::connection::CommandPaths,
     env,
     execution::{self, UnmergeResult},
     model::{UnmergePlan, Unmerged},
@@ -39,8 +38,8 @@ async fn run_unmerge(caller: Caller<'_>, workspace: SpaceSelector) -> Result<Unm
 
 /// Undo the planned merge inside the unmerge execution, writing what it
 /// undid, or why it could not, to `result`.
-pub async fn unmerge_worker(paths: &CommandPaths, plan: String, result: PathBuf) -> Result<i32> {
-    let unmerged: UnmergeResult = finish(paths, plan)
+pub async fn unmerge_worker(caller: Caller<'_>, plan: String, result: PathBuf) -> Result<i32> {
+    let unmerged: UnmergeResult = finish(caller, plan)
         .await
         .map_err(|error| format!("{error:#}"));
     std::fs::write(&result, serde_json::to_vec(&unmerged)?)
@@ -48,15 +47,15 @@ pub async fn unmerge_worker(paths: &CommandPaths, plan: String, result: PathBuf)
     Ok(if unmerged.is_ok() { 0 } else { 1 })
 }
 
-async fn finish(paths: &CommandPaths, plan: String) -> Result<Unmerged> {
+async fn finish(caller: Caller<'_>, plan: String) -> Result<Unmerged> {
     anyhow::ensure!(
         env::is_scoped(),
         "unmerge worker requires a tracked execution"
     );
-    crate::client::executions::check_unmerge(paths).await?;
+    crate::client::executions::check_unmerge(caller.paths).await?;
     let plan: UnmergePlan = serde_json::from_str(&plan)?;
     anyhow::ensure!(
-        std::env::var(env::SPACE)? == plan.workspace.id,
+        crate::env::own_space(caller.env).as_ref() == Some(&plan.workspace.id),
         "unmerge worker requires its authorized workspace"
     );
     crate::git::unmerge::finish_unmerge(plan).await

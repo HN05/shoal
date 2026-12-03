@@ -60,6 +60,8 @@ struct Round<'a> {
     /// taking a scoped caller's own.
     names_parent: bool,
     caller: &'a Caller,
+    /// The environment the daemon inherited.
+    inherited: &'a shoal_core::env::Environment,
 }
 
 impl Spaces {
@@ -120,6 +122,7 @@ impl Spaces {
             carries_origin,
             names_parent,
             caller,
+            inherited: self.config.inherited(),
         };
         let settling = match dialogue.starts {
             Starts::Agent => self.settle_agent_start(daemon, launch, found, &round).await,

@@ -16,7 +16,7 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::{
-    env,
+    env::{self, Environment},
     process::identity::details::{self, CommandLine},
     subprocess::Run,
     tools::Tool,
@@ -119,6 +119,8 @@ pub(crate) struct Shell<'a> {
     /// What the pane runs, without a shell, closing the pane once it ends;
     /// empty runs the default shell.
     pub(crate) command: &'a [String],
+    /// The environment the process opening the pane inherited.
+    pub(crate) env: &'a Environment,
 }
 
 /// A session's server: its instance, the process that started it and the
@@ -171,9 +173,10 @@ impl Zellij {
         }
     }
 
-    pub(crate) fn here() -> Self {
+    /// The sessions the process that inherited `env` reaches.
+    pub(crate) fn here(env: &Environment) -> Self {
         Self {
-            socket_dir: var(SOCKET_DIR_VAR).map(PathBuf::from),
+            socket_dir: env.nonempty(SOCKET_DIR_VAR).map(PathBuf::from),
         }
     }
 
@@ -564,19 +567,15 @@ impl Zellij {
     }
 
     /// The command that creates `session` in the background with `shell` as
-    /// its first pane. Shoal's variables stay out of the session, whose every
-    /// pane inherits its environment.
+    /// its first pane. The Shoal variables of `shell`'s environment stay
+    /// out of the session, whose every pane inherits its environment.
     fn new_session(&self, session: &str, shell: &Shell<'_>) -> Command {
         let mut create = self.command();
         create
             .args(["attach", "--create-background", session])
             .args(pane_command(shell))
             .current_dir(shell.cwd);
-        for (variable, _) in std::env::vars_os() {
-            if variable.to_string_lossy().starts_with(env::PREFIX) {
-                create.env_remove(variable);
-            }
-        }
+        env::without_shoal_variables(create.as_std_mut(), shell.env);
         create
     }
 
@@ -678,14 +677,15 @@ impl Zellij {
         Ok(())
     }
 
-    /// Attach this terminal to `session` until the user detaches.
-    pub(crate) async fn attach(&self, session: &str) -> Result<()> {
+    /// Attach the terminal of this process, which inherited `env`, to
+    /// `session` until the user detaches.
+    pub(crate) async fn attach(&self, session: &str, env: &Environment) -> Result<()> {
         let mut attach = self.command();
         attach
             .args(["attach", session])
             .stdin(std::process::Stdio::inherit());
         let status = attach.status().await.context("run zellij")?;
-        crate::execution::reset_input_modes();
+        crate::execution::reset_input_modes(env);
         ensure!(status.success(), "zellij exited with {status}");
         Ok(())
     }
@@ -991,11 +991,6 @@ fn pane_number(pane: &str) -> Result<&str> {
     pane.strip_prefix("terminal_")
         .filter(|number| number.parse::<u64>().is_ok())
         .with_context(|| format!("invalid Zellij pane {pane}"))
-}
-
-/// The value of variable `name`, when set and not empty.
-pub(crate) fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
 /// Whether `a` and `b` name the same directory.
@@ -1333,7 +1328,7 @@ impl super::Host for Cleanup {
         super::HostName::Zellij
     }
 
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         ensure!(
             Tool::Zellij.installed(),
             "zellij is not installed or not on PATH"
@@ -1354,6 +1349,7 @@ impl super::Host for Cleanup {
         _state: &'a Path,
         place: &'a super::Origin,
         _owner: &'a super::Owner,
+        _env: &'a Environment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             ensure!(

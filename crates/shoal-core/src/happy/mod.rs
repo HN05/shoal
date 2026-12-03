@@ -36,9 +36,10 @@ impl std::str::FromStr for Agent {
 pub(crate) const HOME_ENV: &str = "HAPPY_HOME_DIR";
 pub(crate) const DAEMON_STATE_FILE: &str = "daemon.state.json";
 
-/// Where Happy keeps its state: `$HAPPY_HOME_DIR` or `~/.happy`.
-pub(crate) fn home(user_home: &Path) -> PathBuf {
-    std::env::var_os(HOME_ENV)
+/// Where Happy keeps its state: `$HAPPY_HOME_DIR` in `env`, the
+/// environment this process inherited, or `~/.happy`.
+pub(crate) fn home(user_home: &Path, env: &crate::env::Environment) -> PathBuf {
+    env.var_os(HOME_ENV)
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
         .unwrap_or_else(|| user_home.join(".happy"))
@@ -69,9 +70,9 @@ pub(crate) fn command(agent: Agent, prompt: Option<&str>, args: Vec<OsString>) -
     command
 }
 
-/// Where Happy's daemon records itself.
-pub(crate) fn daemon_state_path(user_home: &Path) -> PathBuf {
-    home(user_home).join(DAEMON_STATE_FILE)
+/// Where Happy's daemon records itself, in its home as `env` names it.
+pub(crate) fn daemon_state_path(user_home: &Path, env: &crate::env::Environment) -> PathBuf {
+    home(user_home, env).join(DAEMON_STATE_FILE)
 }
 
 #[cfg(test)]

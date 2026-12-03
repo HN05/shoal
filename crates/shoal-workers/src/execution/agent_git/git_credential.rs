@@ -43,21 +43,22 @@ pub(super) fn settings<'a>(
 }
 
 /// Remove Shoal's credential helpers, with the resets before them and the
-/// proactive logins after, from the Git settings `command` passes on, for a
-/// push that goes out as the user.
-pub fn strip(command: &mut tokio::process::Command) {
-    let contexts: Vec<String> = config_env::passed_on(command)
+/// proactive logins after, from the Git settings `command` passes on over
+/// `env`, which the wrapper inherited, for a push that goes out as the user.
+pub fn strip(command: &mut tokio::process::Command, env: &crate::env::Environment) {
+    let contexts: Vec<String> = config_env::passed_on(command, env)
         .into_iter()
         .filter(|(_, value)| is_helper(value))
         .filter_map(|(key, _)| helper_context(&key.to_string_lossy()).map(str::to_owned))
         .collect();
-    config_env::retain(command, |(key, value)| {
+    let keep = |(key, value): &(std::ffi::OsString, std::ffi::OsString)| {
         let key = key.to_string_lossy();
         !contexts.iter().any(|context| {
             let helper = key == helper_key(context) && (value.is_empty() || is_helper(value));
             helper || (*key == *proactive_key(context) && value == PROACTIVE)
         })
-    });
+    };
+    config_env::retain(command, keep, env);
 }
 
 /// The value of `http.<url>.proactiveAuth` that has Git ask the credential

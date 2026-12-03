@@ -16,9 +16,16 @@ use crate::{
     paths::Paths,
     placeholders,
 };
+pub(crate) use inherited::inherited_port_exports;
+pub use inherited::{
+    agent_output, inherited_secret_exports, output_setting, own_chat, own_space,
+    path_without_secret_tools, without_inherited_secrets, without_secrets, without_shoal_variables,
+    workspace_scope,
+};
 pub use launch::{Launch, hand_down};
 pub use shoal_protocol::env::*;
 
+mod inherited;
 mod launch;
 
 /// Private socket and lock descriptors transferred across a managed update.
@@ -158,81 +165,6 @@ fn render_environment(
     rendered
 }
 
-/// Whether an inherited variable named in [`RESERVED_PORT_ENV`] may be dropped
-/// before launching a command: never the protected set or Shoal's own
-/// variables other than port exports.
-pub(crate) fn is_port_export(name: &str) -> bool {
-    !name.is_empty()
-        && !PROTECTED.contains(&name)
-        && (!name.starts_with(PREFIX) || name.starts_with(PORT_PREFIX))
-}
-
-/// Port variables inherited from an enclosing execution.
-pub(crate) fn inherited_port_exports() -> Vec<OsString> {
-    let mut exports: Vec<_> = std::env::vars_os()
-        .filter_map(|(name, _)| {
-            name.to_str()
-                .is_some_and(|name| name.starts_with(PORT_PREFIX))
-                .then_some(name)
-        })
-        .collect();
-    if let Ok(names) = std::env::var(RESERVED_PORT_ENV) {
-        exports.extend(
-            names
-                .split(':')
-                .filter(|name| is_port_export(name))
-                .map(OsString::from),
-        );
-    }
-    exports.sort();
-    exports.dedup();
-    exports
-}
-
-/// Secret variables inherited from an enclosing agent launch.
-pub fn inherited_secret_exports() -> Vec<String> {
-    std::env::var(SECRET_ENV)
-        .unwrap_or_default()
-        .split(':')
-        .filter(|name| !name.is_empty() && !PROTECTED.contains(name) && !name.starts_with(PREFIX))
-        .map(String::from)
-        .collect()
-}
-
-/// The inherited PATH without secret tool launchers, when an enclosing agent
-/// launch added any.
-pub fn path_without_secret_tools() -> Option<OsString> {
-    let directories: Vec<_> = std::env::split_paths(&std::env::var_os(SECRET_TOOLS)?)
-        .filter(|directory| !directory.as_os_str().is_empty())
-        .collect();
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::join_paths(std::env::split_paths(&path).filter(|entry| {
-        !directories
-            .iter()
-            .any(|directory| crate::fsutil::same_directory(directory, entry))
-    }))
-    .ok()
-}
-
-/// This process's environment for work another process does on its behalf:
-/// without the secrets an enclosing agent launch exported, or their
-/// launchers on the PATH, so no secret travels through the daemon. Values
-/// that are not UTF-8 stay behind.
-pub fn without_secrets() -> BTreeMap<String, String> {
-    let secrets = inherited_secret_exports();
-    let path = path_without_secret_tools();
-    std::env::vars_os()
-        .filter_map(|(name, value)| {
-            let value = match (name.to_str()?, &path) {
-                ("PATH", Some(path)) => path.clone(),
-                _ => value,
-            };
-            Some((name.into_string().ok()?, value.into_string().ok()?))
-        })
-        .filter(|(name, _)| !secrets.contains(name) && name != SECRET_ENV && name != SECRET_TOOLS)
-        .collect()
-}
-
 /// Set rendered `[env]` values on `command`, putting a preset's directories
 /// first on the PATH it would otherwise get.
 pub fn apply_configured(command: &mut Command, values: &BTreeMap<String, OsString>) {
@@ -254,8 +186,7 @@ pub fn prepend_path(command: &mut Command, directories: &OsStr) {
         .get_envs()
         .find(|(name, _)| *name == "PATH")
         .and_then(|(_, value)| value.map(OsStr::to_owned))
-        .or_else(|| std::env::var_os("PATH"))
-        .unwrap_or_default();
+        .unwrap_or_else(|| inherited_path().to_owned());
     if let Ok(path) = joined_path(directories, &current) {
         command.env("PATH", path);
     }
@@ -278,13 +209,18 @@ fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsS
 
 /// Give `command`, which [inherits](hand_down) what this process hands
 /// down, the identity of the space an execution runs in, without the
-/// shell's directive and the port exports it inherited, nor, for a space
-/// without a worktree, the worktree variables.
-pub fn apply_space_identity(command: &mut Command, space: &ExecutionSpace, paths: &Paths) {
+/// shell's directive and the port exports this process inherited in `env`,
+/// nor, for a space without a worktree, the worktree variables.
+pub fn apply_space_identity(
+    command: &mut Command,
+    space: &ExecutionSpace,
+    paths: &Paths,
+    env: &Environment,
+) {
     hand_down(command.as_std_mut());
     let inherited = match space.worktree {
-        Some(_) => inherited_port_exports(),
-        None => not_worktree_identity(),
+        Some(_) => inherited_port_exports(env),
+        None => not_worktree_identity(env),
     };
     for name in inherited {
         command.env_remove(name);
@@ -311,11 +247,12 @@ pub fn execution_environment(
     values
 }
 
-/// What the processes of a space without a worktree leave out of this
-/// process's environment: a worktree's variables and port exports, and the
-/// execution marker, which a shell Shoal opened in a workspace carries.
-fn not_worktree_identity() -> Vec<OsString> {
-    let mut names = inherited_port_exports();
+/// What the processes of a space without a worktree leave out of `env`,
+/// this process's environment: a worktree's variables and port exports,
+/// and the execution marker, which a shell Shoal opened in a workspace
+/// carries.
+fn not_worktree_identity(env: &Environment) -> Vec<OsString> {
+    let mut names = inherited_port_exports(env);
     names.extend(
         [
             EXECUTION_ID,
@@ -374,51 +311,6 @@ pub fn selects_json(setting: Option<&OsStr>) -> Result<bool> {
             setting.unwrap_or_default()
         ),
     }
-}
-
-/// The [`OUTPUT`] default an agent Shoal launches gets: JSON, unless this
-/// process already carries a nonempty setting, which the agent inherits instead.
-pub fn agent_output() -> Option<(&'static str, &'static str)> {
-    agent_output_under(std::env::var_os(OUTPUT).as_deref())
-}
-
-fn agent_output_under(setting: Option<&OsStr>) -> Option<(&'static str, &'static str)> {
-    setting
-        .is_none_or(OsStr::is_empty)
-        .then_some((OUTPUT, "json"))
-}
-
-/// This process's [`OUTPUT`] setting, empty when it has none, for a launch
-/// that starts in another environment, such as the daemon's, to use in place
-/// of that environment's own.
-pub(crate) fn output_setting() -> (String, String) {
-    (OUTPUT.into(), std::env::var(OUTPUT).unwrap_or_default())
-}
-
-/// The space whose process this is, as [`SPACE`] names it.
-pub fn own_space() -> Option<SpaceId> {
-    std::env::var(SPACE)
-        .ok()
-        .filter(|own| !own.is_empty())
-        .map(SpaceId::from)
-}
-
-/// Whether the space whose process this is has a worktree, as
-/// [`WORKSPACE_PATH`] says.
-fn own_worktree() -> bool {
-    std::env::var_os(WORKSPACE_PATH).is_some_and(|path| !path.is_empty())
-}
-
-/// The space whose process this is when it has no worktree: the chat whose
-/// agent this process belongs to.
-pub fn own_chat() -> Option<SpaceId> {
-    own_space().filter(|_| !own_worktree())
-}
-
-/// Whether this process carries a scope other than its own chat's, which
-/// names its own workspace, as a scope a starter handed it does.
-pub(crate) fn workspace_scope() -> bool {
-    is_scoped() && own_chat().is_none()
 }
 
 #[cfg(test)]

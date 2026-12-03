@@ -7,7 +7,7 @@ use tokio::process::Command;
 
 pub use crate::config::hooks::{HookDirectory, HookKind};
 use crate::{
-    env,
+    env::{self, Environment},
     model::{Space, WorktreePart},
     paths::Paths,
     protocol::timing,
@@ -16,8 +16,12 @@ use shoal_protocol::resources::ResourceLease;
 
 /// Give `command` the identity of `space`, whose hook it runs: its own,
 /// and the path of the worktree it owns, which a chat has none of.
-fn apply_identity<P: WorktreePart>(command: &mut Command, space: &Space<P>, paths: &Paths) {
-    env::apply_space_identity(command, &space.into(), paths);
+fn apply_identity<P: WorktreePart>(
+    command: &mut Command,
+    space: &Space<P>,
+    (paths, env): (&Paths, &Environment),
+) {
+    env::apply_space_identity(command, &space.into(), paths, env);
     match space.worktree() {
         Some(worktree) => command.env(env::WORKSPACE_PATH, &worktree.path),
         None => command.env_remove(env::WORKSPACE_PATH),
@@ -60,21 +64,18 @@ impl Hook<'_> {
     }
 }
 
+/// The command that runs `hook` of `space` from this process, which
+/// inherited `env`, without the secrets an enclosing agent launch gave it.
 fn command<P: WorktreePart>(
     hook: Hook<'_>,
     space: &Space<P>,
     executable: &Path,
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     configured_env: &BTreeMap<String, OsString>,
 ) -> Result<Command> {
     let mut command = Command::new(executable);
-    apply_identity(&mut command, space, paths);
-    for name in env::inherited_secret_exports() {
-        command.env_remove(name);
-    }
-    if let Some(path) = env::path_without_secret_tools() {
-        command.env("PATH", path);
-    }
+    apply_identity(&mut command, space, (paths, env));
+    env::without_inherited_secrets(command.as_std_mut(), env);
     command
         .current_dir(hook.kind().directory().path(
             space.workdir.path(),
@@ -141,11 +142,11 @@ pub async fn run_until(
     hook: Hook<'_>,
     workspace: &crate::model::Workspace,
     executable: &Path,
-    paths: &Paths,
+    process: (&Paths, &Environment),
     configured_env: &BTreeMap<String, OsString>,
     stop: impl Future<Output = ()>,
 ) -> Result<()> {
-    let mut child = command(hook, workspace, executable, paths, configured_env)?
+    let mut child = command(hook, workspace, executable, process, configured_env)?
         .stdin(Stdio::null())
         .spawn()
         .with_context(|| format!("launch {} {}", hook.kind().key(), executable.display()))?;
@@ -192,15 +193,16 @@ async fn stop_group(child: &mut tokio::process::Child, group: i32) -> Result<()>
     Ok(())
 }
 
-/// Run a hook from the daemon, without a terminal and with a time limit.
+/// Run a hook from the daemon, which inherited the environment `process`
+/// gives with its paths, without a terminal and with a time limit.
 pub async fn run_detached<P: WorktreePart>(
     hook: Hook<'_>,
     space: &Space<P>,
     executable: &Path,
-    paths: &Paths,
+    process: (&Paths, &Environment),
     configured_env: &BTreeMap<String, OsString>,
 ) -> Result<()> {
-    let command = command(hook, space, executable, paths, configured_env)?;
+    let command = command(hook, space, executable, process, configured_env)?;
     crate::subprocess::Run::new(command)
         .timeout(DETACHED_TIMEOUT)
         .checked()

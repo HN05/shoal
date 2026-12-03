@@ -112,15 +112,6 @@ fn every_setting_the_template_shows_is_valid() {
 }
 
 #[test]
-fn a_home_other_than_the_users_keeps_its_config_inside() {
-    let home = tempfile::tempdir().unwrap();
-    assert_eq!(
-        Config::path_for_home(home.path()),
-        home.path().join(".config/shoal/config.toml")
-    );
-}
-
-#[test]
 fn machine_limits_accept_dynamic_and_numbers_from_zero() {
     for (value, expected) in [
         ("'dynamic'", MachineLimit::Dynamic),

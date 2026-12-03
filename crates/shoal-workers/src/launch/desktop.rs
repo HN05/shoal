@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::{
     agents::trust::{CLAUDE_CODE, CODEX, TrustFile},
-    client::connection::CommandPaths,
+    caller::Caller,
     env,
     model::{Repository, Space},
 };
@@ -126,12 +126,13 @@ fn percent_encode(bytes: &[u8]) -> String {
 /// its agent works in. An app with a trust file trusts that directory
 /// first, as `repository`'s agents do when the space has one.
 pub async fn hand_off(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &Space,
     repository: Option<&Repository>,
     app: &App,
     args: Vec<OsString>,
 ) -> Result<i32> {
+    let paths = caller.paths;
     let directory = space.workdir.path();
     ensure!(
         directory.is_dir(),
@@ -142,7 +143,7 @@ pub async fn hand_off(
     let args = (app.args)(directory, args);
     if let Some(trust) = app.trust {
         // The app runs with this process's environment, not the space's.
-        let environment = AgentEnvironment::inherited(&paths.home);
+        let environment = AgentEnvironment::inherited(&paths.home, caller.env);
         // The app opens there without other working directories.
         let launch = (directory, &[][..]);
         super::trust::directory(trust, paths, &environment, repository, launch).await;

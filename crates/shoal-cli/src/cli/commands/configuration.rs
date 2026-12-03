@@ -231,7 +231,7 @@ async fn target(ctx: &Context, explicit: Option<SpaceSelector>) -> Result<Config
     let workspaces = crate::client::spaces::list(&ctx.paths)
         .await?
         .into_workspaces();
-    let scoping = Scoping::of_workspace();
+    let scoping = Scoping::of_workspace(&ctx.env);
     let cwd = match scoping {
         Scoping::Scoped => None,
         Scoping::Unscoped => Some(std::fs::canonicalize(std::env::current_dir()?)?),

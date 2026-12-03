@@ -43,17 +43,29 @@ fn secret_value(command: &[&str]) -> Value {
 
 #[tokio::test]
 async fn fetch_strips_one_line_break_and_rejects_failures() {
-    let value = fetch("TOKEN", &secret_value(&["printf", "a b\\n\\n"]), None)
-        .await
-        .unwrap();
+    let value = fetch(
+        "TOKEN",
+        &secret_value(&["printf", "a b\\n\\n"]),
+        None,
+        &Default::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(value, "a b\n");
-    let value = fetch("TOKEN", &secret_value(&["printf", "value\\r\\n"]), None)
-        .await
-        .unwrap();
+    let value = fetch(
+        "TOKEN",
+        &secret_value(&["printf", "value\\r\\n"]),
+        None,
+        &Default::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(value, "value");
     for command in [&["false"][..], &["printf", "\\n"], &["printf", "a\\0b"]] {
         assert!(
-            fetch("TOKEN", &secret_value(command), None).await.is_err(),
+            fetch("TOKEN", &secret_value(command), None, &Default::default())
+                .await
+                .is_err(),
             "{command:?}"
         );
     }
@@ -69,7 +81,7 @@ async fn launchers_that_cannot_join_path_stop_the_launch() {
     let error = Launch::prepare(
         &Secrets::from([("TOKEN".into(), scoped)]),
         Default::default(),
-        &paths,
+        (&paths, &Default::default()),
     )
     .await
     .unwrap_err();
@@ -88,7 +100,7 @@ async fn launchers_keep_a_written_value_only_as_its_digest() {
     scoped.value = Value::Written("s3cret".into());
     scoped.tools = vec!["agent-browser".into()];
     let secrets = Secrets::from([("TOKEN".into(), scoped.clone())]);
-    let launch = Launch::prepare(&secrets, Default::default(), &paths)
+    let launch = Launch::prepare(&secrets, Default::default(), (&paths, &Default::default()))
         .await
         .unwrap();
 
@@ -109,7 +121,7 @@ async fn apply_records_the_names_hooks_drop() {
         launchers: None,
     };
     let mut command = tokio::process::Command::new("true");
-    launch.apply(&mut command);
+    launch.apply(&mut command, &Default::default());
     let envs: BTreeMap<_, _> = command
         .as_std()
         .get_envs()

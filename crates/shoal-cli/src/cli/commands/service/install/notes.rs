@@ -9,6 +9,7 @@ use crate::{
     agents,
     cli::shell,
     config::{Effective, repo::ConfigLayers},
+    env::Environment,
     paths::Paths,
     service,
     sessions::HostName,
@@ -28,13 +29,13 @@ pub(super) struct Notes {
 }
 
 impl Notes {
-    pub(super) async fn find(paths: &Paths, restart_needed: bool) -> Self {
+    pub(super) async fn find((paths, env): (&Paths, &Environment), restart_needed: bool) -> Self {
         let settings = crate::config::Config::load(paths)
             .and_then(|config| config.resolve(&ConfigLayers::default()))
             .ok();
         Self {
             restart_needed,
-            hosts: TerminalHosts::find(settings.as_ref()),
+            hosts: TerminalHosts::find(settings.as_ref(), env),
             agent_tools: (settings.as_ref())
                 .map(|settings| AgentTools::find(settings, service::search_path())),
             linger: service::lingers().await,
@@ -46,8 +47,13 @@ impl Notes {
     }
 
     /// Print each note that applies, after the install wrote the global
-    /// `config` when `config_created`.
-    pub(super) fn print(&self, paths: &Paths, config: &Path, config_created: bool) {
+    /// `config` when `config_created`, for the process that inherited `env`.
+    pub(super) fn print(
+        &self,
+        (paths, env): (&Paths, &Environment),
+        config: &Path,
+        config_created: bool,
+    ) {
         if config_created {
             outln!("Wrote the defaults to {}", config.display());
         }
@@ -67,7 +73,7 @@ impl Notes {
                 "\nLinger is off for this user, so systemd stops the daemon and its agents when the user's last session ends. `loginctl enable-linger` keeps them running."
             );
         }
-        let zsh_directory = std::env::var_os("ZDOTDIR").map(PathBuf::from);
+        let zsh_directory = env.var_os("ZDOTDIR").map(PathBuf::from);
         if !shell::init_configured(&paths.home, zsh_directory.as_deref()) {
             outln!(
                 "\nAdd this line to ~/.zshrc or ~/.bashrc for directory navigation and tab completion:\n\n{}",
@@ -85,9 +91,9 @@ pub(super) struct TerminalHosts {
 }
 
 impl TerminalHosts {
-    fn find(settings: Option<&Effective>) -> Self {
+    fn find(settings: Option<&Effective>, env: &Environment) -> Self {
         Self {
-            installed: terminal::installed_hosts(),
+            installed: terminal::installed_hosts(env),
             default: settings.map(|settings| settings.terminal.default_host),
         }
     }

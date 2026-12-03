@@ -2,6 +2,7 @@
 //! than a waiting wrapper. `docs/design/queue.md` says what each waits for.
 use crate::execution::recovery::LastSessionExt;
 use crate::execution::recovery::RecordExt;
+use shoal_core::env::Environment;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{
@@ -273,11 +274,13 @@ fn orphaned_restores(db: &Connection) -> Result<Vec<(SpaceId, ExecutionId)>> {
 }
 
 /// Take over the restore of `execution`, whose waiting wrapper is gone, from
-/// the agent's `record`, or forget it once the record is gone.
+/// the agent's `record`, or forget it once the record is gone. The daemon,
+/// which inherited `inherited`, starts it.
 fn take_over(
     db: &Write<'_>,
     execution: &ExecutionId,
     record: Option<&recovery::Record>,
+    inherited: &Environment,
 ) -> Result<()> {
     let Some(record) = record else {
         super::store::delete_entries(
@@ -287,7 +290,7 @@ fn take_over(
         )?;
         return Ok(());
     };
-    let env = crate::terminal::detached_start_environment(record.origin.as_ref());
+    let env = crate::terminal::detached_start_environment(record.origin.as_ref(), inherited);
     adopt(db, execution, &env, &asleep(record))
 }
 
@@ -533,7 +536,10 @@ impl Agents {
         let path = recovery::record_path(&self.paths, &space.id, execution);
         let record = recovery::Record::load(&path)?
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
-        let env = crate::terminal::detached_start_environment(record.origin.as_ref());
+        let env = crate::terminal::detached_start_environment(
+            record.origin.as_ref(),
+            self.config.inherited(),
+        );
         let restore =
             Restore::new(Target::of(space), execution, &record.agent, &env, None)?.starting(id);
         let start = Start {
@@ -563,7 +569,10 @@ impl Agents {
         let Some(record) = recovery::Record::load(&path).ok().flatten() else {
             return false;
         };
-        let env = crate::terminal::detached_start_environment(record.origin.as_ref());
+        let env = crate::terminal::detached_start_environment(
+            record.origin.as_ref(),
+            self.config.inherited(),
+        );
         let queued = async {
             // Healthy readings admitted the restore that failed.
             recovery::clear_load_mark(&self.paths, &space.id, execution)?;
@@ -646,8 +655,9 @@ impl Agents {
             let Ok(record) = recovery::Record::load(&path) else {
                 continue;
             };
+            let inherited = self.config.inherited().clone();
             (self.store)
-                .write(move |db| take_over(db, &execution, record.as_ref()))
+                .write(move |db| take_over(db, &execution, record.as_ref(), &inherited))
                 .await?;
         }
         Ok(())

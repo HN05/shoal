@@ -334,7 +334,13 @@ impl Spaces {
                 return Ok(());
             }
         };
-        restore_workspace(&self.paths, id, origin.as_ref(), self.operations.fakes()).await
+        restore_workspace(
+            (&self.paths, self.config.inherited()),
+            id,
+            origin.as_ref(),
+            self.operations.fakes(),
+        )
+        .await
     }
 
     /// As [`Self::hand_off`] does, once the agent `execution` runs or ran
@@ -588,7 +594,10 @@ impl Spaces {
         if held {
             return Ok(());
         }
-        let env = crate::terminal::detached_start_environment(chat.origin.as_ref());
+        let env = crate::terminal::detached_start_environment(
+            chat.origin.as_ref(),
+            self.config.inherited(),
+        );
         let selector = shoal_protocol::space_names::SpaceSelector::id(id);
         (daemon
             .queue()
@@ -695,7 +704,7 @@ fn forked(
 /// As `shoal resume` does, where the agent ran at `origin` or in a
 /// background place.
 async fn restore_workspace(
-    paths: &crate::paths::Paths,
+    (paths, inherited): (&crate::paths::Paths, &shoal_core::env::Environment),
     id: &SpaceId,
     origin: Option<&Origin>,
     fake: bool,
@@ -712,7 +721,7 @@ async fn restore_workspace(
 
     let mut argv = crate::workers::shoal_argv(paths)?;
     argv.extend(["resume".into(), id.to_string().into()]);
-    let env = crate::terminal::detached_start_environment(origin);
+    let env = crate::terminal::detached_start_environment(origin, inherited);
     let output = crate::workers::detached_command(&argv)
         .envs(&env)
         .current_dir(&paths.home)

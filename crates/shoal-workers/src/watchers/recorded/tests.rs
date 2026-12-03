@@ -35,8 +35,13 @@ async fn a_watcher_records_its_place_until_the_daemon_takes_it_and_forgets_it_at
         instance: Some("7:9".into()),
     };
     let server = "/tmp/tmux-1000/default";
-    let recorded =
-        RecordedWatch::new(HostName::Tmux, server.into(), &place, Some("head".into())).unwrap();
+    let recorded = RecordedWatch::new(
+        (HostName::Tmux, &Default::default()),
+        server.into(),
+        &place,
+        Some("head".into()),
+    )
+    .unwrap();
 
     // The daemon refuses the first record, so the next poll sends it again.
     let ((), refused) = tokio::join!(recorded.record(&paths), answer(&listener, refusal()));

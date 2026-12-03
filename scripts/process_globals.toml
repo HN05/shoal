@@ -7,7 +7,6 @@
 # The modules that build a process's context at startup, which read its
 # environment, each with the context it builds.
 [startup]
-"crates/shoal-daemon/src/daemon/forge_client.rs" = "the proxies the daemon's forge requests go through"
 "crates/shoal-protocol/src/env/inherited.rs" = "the environment every process reads once as its entry point starts"
 
 # Statics that hold a cache whose answer cannot change for its key, or a
@@ -15,6 +14,8 @@
 [statics]
 "crates/shoal-cli/src/cli/help.rs TEMPLATE" = "the help template, built from the command definitions compiled in"
 "crates/shoal-client/src/connection.rs SUPERVISION" = "the callbacks the process sets at startup to report waits for the daemon"
+"crates/shoal-core/src/build.rs CHANGES_USER_FILES" = "whether the process may change user-level files, set once at startup"
+"crates/shoal-core/src/config_file/user_config.rs USER_CONFIG_DIRS" = "the user's own config directories, which a development build refuses to write, set once at startup"
 "crates/shoal-core/src/config/resolve.rs NONE" = "the empty launch profile, which never changes"
 "crates/shoal-core/src/git/reader.rs INHERITED" = "what reads through gix depend on of the environment, kept at startup"
 "crates/shoal-core/src/git/reader.rs SYSTEM" = "the system config file of the Git on `PATH`, which stays the same while the process runs"
@@ -42,6 +43,7 @@
 "crates/shoal-hub/src/compression.rs DECOMPRESSOR" = "a thread's decompressor over the dictionary, which keeps no state between frames"
 "crates/shoal-hub/src/compression/samples.rs DIRECTORY" = "the directory the tests record samples in, read once"
 "crates/shoal-hub/src/member/connect.rs CONFIG" = "the TLS settings, built from the root certificates compiled in"
+"crates/shoal-protocol/src/env/inherited.rs SEARCH_PATH" = "the PATH the process inherited, read once, which its program lookups search as `Command::new` does"
 "crates/shoal-protocol/src/profile.rs ENABLED" = "whether the process prints its timings, set once at startup"
 "crates/shoal-protocol/src/surfaces/schema.rs VALIDATOR" = "the validator of the schema compiled in"
 "crates/shoal-protocol/src/surfaces/schema.rs COMPONENTS" = "the component types of the catalog compiled in"
@@ -53,69 +55,14 @@
 [removes]
 # Read each process's environment once into its context.
 4246 = [
-    "crates/shoal-cli/src/cli/agents/mod.rs env::var",
     "crates/shoal-cli/src/cli/commands/demo/presets.rs env::var",
-    "crates/shoal-cli/src/cli/commands/diff/elsewhere.rs env::var",
     "crates/shoal-cli/src/cli/commands/edit.rs env::var",
     "crates/shoal-cli/src/cli/commands/environment.rs env::var",
     "crates/shoal-cli/src/cli/commands/inbox.rs env::var",
-    "crates/shoal-cli/src/cli/commands/menu/execute.rs env::var",
-    "crates/shoal-cli/src/cli/commands/service/install/notes.rs env::var",
-    "crates/shoal-cli/src/cli/commands/spaces/open.rs env::var",
-    "crates/shoal-cli/src/cli/commands/viewer.rs env::var",
-    "crates/shoal-cli/src/cli/completion.rs env::var",
     "crates/shoal-cli/src/cli/output.rs env::var",
     "crates/shoal-cli/src/cli/progress.rs env::var",
-    "crates/shoal-cli/src/cli/ui/picker.rs env::var",
     "crates/shoal-cli/src/cli/ui/views.rs env::var",
-    "crates/shoal-client/src/connection.rs env::var",
-    "crates/shoal-core/src/build.rs env::var",
-    "crates/shoal-core/src/config.rs env::var",
-    "crates/shoal-core/src/config/values.rs env::var",
-    "crates/shoal-core/src/config_file/user_config.rs env::var",
-    "crates/shoal-core/src/env.rs env::var",
-    "crates/shoal-core/src/execution/terminal.rs env::var",
-    "crates/shoal-core/src/git/config_env.rs env::var",
-    "crates/shoal-core/src/git/display.rs env::var",
-    "crates/shoal-core/src/git/push_gate.rs env::var",
-    "crates/shoal-core/src/git/remote_deletion.rs env::var",
-    "crates/shoal-core/src/happy/client/account.rs env::var",
-    "crates/shoal-core/src/happy/mod.rs env::var",
-    "crates/shoal-core/src/process/oom.rs env::var",
-    "crates/shoal-core/src/secrets.rs env::var",
-    "crates/shoal-core/src/service/definition.rs env::var",
-    "crates/shoal-core/src/service/scope.rs env::var",
-    "crates/shoal-core/src/sessions/herdr.rs env::var",
-    "crates/shoal-core/src/sessions/rex.rs env::var",
-    "crates/shoal-core/src/sessions/tmux.rs env::var",
-    "crates/shoal-core/src/sessions/zellij.rs env::var",
-    "crates/shoal-core/src/sessions/zmx.rs env::var",
-    "crates/shoal-core/src/terminal/environment.rs env::var",
-    "crates/shoal-core/src/terminal/herdr.rs env::var",
-    "crates/shoal-core/src/terminal/herdr/attach.rs env::var",
-    "crates/shoal-core/src/terminal/herdr/workspaces.rs env::var",
-    "crates/shoal-core/src/terminal/here.rs env::var",
-    "crates/shoal-core/src/terminal/queued.rs env::var",
-    "crates/shoal-core/src/terminal/rex.rs env::var",
-    "crates/shoal-core/src/terminal/zmx.rs env::var",
-    "crates/shoal-core/src/tools.rs env::var",
-    "crates/shoal-daemon/src/daemon/environment.rs env::var",
     "crates/shoal-hub/src/compression/samples.rs env::var",
-    "crates/shoal-hub/src/reports/launches.rs env::var",
-    "crates/shoal-protocol/src/env.rs env::var",
-    "crates/shoal-protocol/src/paths.rs env::var",
-    "crates/shoal-protocol/src/transcripts.rs env::var",
-    "crates/shoal-repositories/src/seed/steps.rs env::var",
-    "crates/shoal-reviews/src/oneshot.rs env::var",
-    "crates/shoal-runner/src/jobs.rs env::var",
-    "crates/shoal-spaces/src/launches/settle/reads.rs env::var",
-    "crates/shoal-workers/src/agent_hooks/turns.rs env::var",
-    "crates/shoal-workers/src/execution/supervise.rs env::var",
-    "crates/shoal-workers/src/hosting/shell.rs env::var",
-    "crates/shoal-workers/src/operations/merge.rs env::var",
-    "crates/shoal-workers/src/operations/unmerge.rs env::var",
-    "crates/shoal-workers/src/secrets.rs env::var",
-    "crates/shoal-workers/src/watchers.rs env::var",
 ]
 # Carry the request scope as a value of the client.
 4247 = [

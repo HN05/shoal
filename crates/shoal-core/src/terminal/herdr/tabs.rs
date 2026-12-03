@@ -7,6 +7,7 @@ use tokio::process::Command;
 
 use super::{AgentStatus, TabInfo, pane, query};
 use crate::{
+    env::Environment,
     sessions::{Origin, herdr},
     subprocess::Run,
     terminal::PlaceState,
@@ -18,15 +19,16 @@ struct Holding {
     status: AgentStatus,
 }
 
-/// The tab holding `place`, or `None` once Herdr reports the place gone.
-async fn holding(place: &str) -> Result<Option<Holding>> {
-    if let Some(pane) = pane(here(), place).await? {
+/// The tab holding `place`, or `None` once Herdr reports the place gone, on
+/// the server the process that inherited `env` runs under.
+async fn holding(place: &str, env: &Environment) -> Result<Option<Holding>> {
+    if let Some(pane) = pane(here(env), place).await? {
         return Ok(Some(Holding {
             tab: pane.tab_id,
             status: pane.agent_status,
         }));
     }
-    let tab = query::<TabInfo>(here(), "tab", place).await?;
+    let tab = query::<TabInfo>(here(env), "tab", place).await?;
     Ok(tab.map(|info| Holding {
         tab: place.to_owned(),
         status: info.result.tab.agent_status,
@@ -34,8 +36,8 @@ async fn holding(place: &str) -> Result<Option<Holding>> {
 }
 
 /// Whether `place` is open, with its agent's turn as Herdr shows it.
-pub(super) async fn state(place: &str) -> Result<PlaceState> {
-    Ok(match holding(place).await? {
+pub(super) async fn state(place: &str, env: &Environment) -> Result<PlaceState> {
+    Ok(match holding(place, env).await? {
         Some(holding) => PlaceState::Open(holding.status.turn()),
         None => PlaceState::Gone,
     })
@@ -44,11 +46,11 @@ pub(super) async fn state(place: &str) -> Result<PlaceState> {
 /// Whether `place` and `here` are in one tab, so closing the tab of `place`
 /// ends `here`. A place that is gone has no tab left to close; a failed query
 /// proves nothing, so it counts as one tab.
-pub(super) async fn shared(place: &str, here: &str) -> bool {
+pub(super) async fn shared(place: &str, here: &str, env: &Environment) -> bool {
     if place == here {
         return true;
     }
-    match (holding(place).await, holding(here).await) {
+    match (holding(place, env).await, holding(here, env).await) {
         (Ok(Some(place)), Ok(Some(here))) => place.tab == here.tab,
         (Ok(None), _) | (_, Ok(None)) => false,
         _ => true,
@@ -57,11 +59,11 @@ pub(super) async fn shared(place: &str, here: &str) -> bool {
 
 /// Close the tab holding `place`; a place that is gone leaves nothing to
 /// close.
-pub(super) async fn close(place: &str) -> Result<()> {
-    let Some(holding) = holding(place).await? else {
+pub(super) async fn close(place: &str, env: &Environment) -> Result<()> {
+    let Some(holding) = holding(place, env).await? else {
         return Ok(());
     };
-    run(["tab", "close", &holding.tab])
+    run_on(here(env), ["tab", "close", &holding.tab])
         .await
         .with_context(|| format!("cannot close Herdr tab {}", holding.tab))
 }
@@ -94,18 +96,14 @@ async fn rename_tab(place: &Origin, tab: &str, label: &str) -> Result<()> {
         .with_context(|| format!("cannot rename Herdr tab {tab}"))
 }
 
-async fn run<const N: usize>(args: [&str; N]) -> Result<()> {
-    run_on(here(), args).await
-}
-
 async fn run_on<const N: usize>(mut command: Command, args: [&str; N]) -> Result<()> {
     command.args(args);
     Run::new(command).checked().await?;
     Ok(())
 }
 
-/// A `herdr` command reaching the server this process runs under, through
-/// the `herdr` its variables name.
-fn here() -> Command {
-    herdr::command(&super::workspaces::server_here())
+/// A `herdr` command reaching the server the process that inherited `env`
+/// runs under, through the `herdr` its variables name.
+fn here(env: &Environment) -> Command {
+    herdr::command(&super::workspaces::server_here(env))
 }

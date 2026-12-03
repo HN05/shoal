@@ -1,5 +1,6 @@
 //! Finishing a move whose worker went before it ended, from the phase its
 //! record reached.
+use crate::caller::Caller;
 use anyhow::{Result, anyhow};
 
 use super::{
@@ -15,10 +16,11 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 /// Finish the move `record` records, unless its worker still runs it,
 /// telling `steps` how far it got.
 pub async fn finish(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     record: MoveRecord,
     steps: &impl Steps,
 ) -> Result<MoveReport> {
+    let paths = caller.paths;
     let mut report = MoveReport::default();
     let Some(lock) = MoveLock::try_take(paths, &record.space)? else {
         return Ok(report);
@@ -33,7 +35,7 @@ pub async fn finish(
         file: (record.destination).package(&record.space, &paths.move_packages()),
         again: true,
     };
-    let finished = finish_locked(paths, &record, &moving, steps).await;
+    let finished = finish_locked(caller, &record, &moving, steps).await;
     lock.release();
     match finished {
         Ok(moved) => report.moved.push(moved),
@@ -48,11 +50,12 @@ pub async fn finish(
 
 /// Finish the `moving` space's move from the phase its `record` reached.
 async fn finish_locked(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     record: &MoveRecord,
     moving: &Moving<'_>,
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
+    let paths = caller.paths;
     let packed = package_manifest(moving);
     match (record.phase, moving.destination) {
         (MovePhase::Delivering, MoveDestination::Ssh(destination)) => {
@@ -62,7 +65,7 @@ async fn finish_locked(
         (MovePhase::Delivering, MoveDestination::Machine(destination)) => {
             let machine = format!("machine {}", destination.machine);
             let error = anyhow!("the move stopped while {machine} imported it");
-            super::joined::settle(paths, &moving.id, &machine, error, steps).await?;
+            super::joined::settle(caller, &moving.id, &machine, error, steps).await?;
             let removal = moving::end(paths, moving, steps).await?;
             Ok(moving.moved(packed, removal, None))
         }
@@ -77,7 +80,7 @@ async fn finish_locked(
         }
         (MovePhase::Packing, MoveDestination::Client { .. } | MoveDestination::Held) => {
             let error = anyhow!("the command that would have taken its package went");
-            Err(moving::stays_here(paths, &moving.id, error).await)
+            Err(moving::stays_here(caller, &moving.id, error).await)
         }
         (MovePhase::Packing, _) => {
             // A package written before its phase was recorded goes, so the
@@ -85,7 +88,7 @@ async fn finish_locked(
             if packed.is_some() {
                 std::fs::remove_file(&moving.file)?;
             }
-            moving::move_locked(paths, moving, steps).await
+            moving::move_locked(caller, moving, steps).await
         }
     }
 }

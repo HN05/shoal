@@ -70,7 +70,7 @@ impl Demos {
                     Allocation::Busy(message) => return Ok(Allocation::Busy(message)),
                     Allocation::Approval(request) => return Ok(Allocation::Approval(request)),
                 };
-                let placed = placed(caller, &chosen, &asked, environment);
+                let placed = placed((caller, &self.inherited), &chosen, &asked, environment);
                 if self.begin(daemon, &space.id, placed).await? != Begun::Raced {
                     break;
                 }
@@ -357,10 +357,11 @@ enum Begun {
 
 /// What the start of `chosen`, which `asked` asks for, places, its preset
 /// giving its command `environment`. A start from no terminal opens where a
-/// queued agent from no terminal does, and only a caller whose space above
-/// hears of what it starts names that space.
+/// queued agent from no terminal does, from the daemon that inherited
+/// `inherited`, and only a caller whose space above hears of what it starts
+/// names that space.
 fn placed(
-    caller: &Caller,
+    (caller, inherited): (&Caller, &shoal_core::env::Environment),
     chosen: &Chosen,
     asked: &Asked,
     environment: BTreeMap<String, String>,
@@ -376,17 +377,20 @@ fn placed(
             environment,
         },
         command: chosen.command.clone(),
-        env: terminal_env(asked.env.clone()),
+        env: terminal_env(asked.env.clone(), inherited),
         tells: caller.has_space_above().then(|| caller.space_id.clone()),
     }
 }
 
 /// The variables of the terminal whose host opens a start's place: `env`,
-/// the caller's, over those of a start from no terminal. A caller outside
-/// any place thus names none, so the worker never takes the daemon's own
-/// place for the caller's.
-fn terminal_env(env: Option<BTreeMap<String, String>>) -> BTreeMap<String, String> {
-    let mut terminal = crate::terminal::detached_start_environment(None);
+/// the caller's, over those of a start from no terminal of the daemon that
+/// inherited `inherited`. A caller outside any place thus names none, so
+/// the worker never takes the daemon's own place for the caller's.
+fn terminal_env(
+    env: Option<BTreeMap<String, String>>,
+    inherited: &shoal_core::env::Environment,
+) -> BTreeMap<String, String> {
+    let mut terminal = crate::terminal::detached_start_environment(None, inherited);
     terminal.extend(env.unwrap_or_default());
     terminal
 }

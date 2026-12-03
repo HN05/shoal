@@ -20,11 +20,11 @@ pub(super) async fn tracked(
     integration: &dyn Integration,
     launch: Launch,
 ) -> Result<i32> {
-    ensure_available(&launch.name, &launch.settings)?;
+    ensure_available(&launch.name, &launch.settings, caller.env)?;
     let model_args = crate::agents::model_args(&launch.settings, &launch.name, &launch.model)?;
     if let Some(trust) = integration.trust_file() {
         let (space, settings) = (&launch.space, &launch.settings);
-        super::trust_tracked(caller.paths, trust, space, settings, &launch.name).await;
+        super::trust_tracked(caller, trust, space, settings, &launch.name).await;
     }
     let command = command(caller, &launch, model_args).await?;
     let Launch {
@@ -58,7 +58,7 @@ pub(super) async fn tracked(
     {
         return Ok(code);
     }
-    hosting::label_current(caller.paths, space.owner()).await?;
+    hosting::label_current(caller, space.owner()).await?;
     let selector = SpaceSelector::id(space.owner().id());
     if replaces.is_empty() {
         return crate::execution::run(caller, selector, command, Some(agent)).await;

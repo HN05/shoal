@@ -174,7 +174,7 @@ async fn start_workspace(
         parent: chat.map(SpaceSelector::Id),
         ..NewWorkspace::new(Selector::Id(repository), WorkspaceStart::Name(name))
     };
-    preparation::create(&ctx.paths, new, crate::env::without_secrets()).await
+    preparation::create(&ctx.paths, new, crate::env::without_secrets(&ctx.env)).await
 }
 
 /// Setup ran in the worktree, so it is verified first. A revert that conflicts

@@ -134,9 +134,10 @@ impl Fixture {
         let paths = Paths::for_test(root.path());
         std::fs::create_dir_all(&paths.state).unwrap();
         shoal_core::test_support::write_global_config(&paths, text);
-        let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
-            text,
-        )));
+        let config = Arc::new(ConfigState::new(
+            shoal_core::test_support::global_config(text),
+            Default::default(),
+        ));
         let daemon = Arc::new(StandIn::open(paths, config, Arc::new(supply)).await);
         Self { root, daemon }
     }

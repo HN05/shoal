@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use super::{Pane, TabInfo, TabState, herdr};
 use crate::{
+    env::Environment,
     sessions::{Origin, herdr::SERVER_VARS},
     subprocess::Run,
     terminal::Session,
@@ -26,14 +27,15 @@ pub(super) async fn session_at(place: &Origin) -> Result<Option<Session>> {
     Ok(Some(Session::open(name, u32::from(tab.focused), place)))
 }
 
-/// Focus the tab of the pane at `place`, attaching this terminal to the
-/// tab's Herdr session when it runs outside Herdr.
-pub(super) async fn reveal(place: &Origin) -> Result<()> {
-    let client = client_session(place, |name| std::env::var(name).ok())?;
+/// Focus the tab of the pane at `place`, attaching the terminal of the
+/// process that inherited `env` to the tab's Herdr session when it runs
+/// outside Herdr.
+pub(super) async fn reveal(place: &Origin, env: &Environment) -> Result<()> {
+    let client = client_session(place, |name| env.var(name).map(ToOwned::to_owned))?;
     let pane = pane(place).await?.context("the Herdr pane is gone")?;
     focus_tab(place, &pane.tab_id).await?;
     match client {
-        Some(session) => attach_client(place, &session.name(place).await?).await,
+        Some(session) => attach_client(place, &session.name(place).await?, env).await,
         None => Ok(()),
     }
 }
@@ -163,15 +165,16 @@ async fn focus_tab(place: &Origin, tab: &str) -> Result<()> {
     Ok(())
 }
 
-/// Attach this terminal to Herdr `session`, through the `herdr` that
-/// reaches `place`, until the user detaches.
-async fn attach_client(place: &Origin, session: &str) -> Result<()> {
+/// Attach the terminal of this process, which inherited `env`, to Herdr
+/// `session`, through the `herdr` that reaches `place`, until the user
+/// detaches.
+async fn attach_client(place: &Origin, session: &str, env: &Environment) -> Result<()> {
     let status = herdr(place)
         .args(["session", "attach", session])
         .status()
         .await
         .context("run herdr")?;
-    crate::execution::reset_input_modes();
+    crate::execution::reset_input_modes(env);
     if !status.success() {
         bail!("herdr exited with {status}");
     }

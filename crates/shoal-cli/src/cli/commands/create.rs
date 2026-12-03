@@ -46,7 +46,7 @@ pub(super) async fn run(ctx: &CommandContext<CreateArgs>, args: CreateArgs) -> R
     let started = super::claims::claimed(ctx, launch.claim, async |claim| {
         let mut claimed = creation.clone();
         claimed.launch.claim = claim;
-        let env = crate::env::without_secrets();
+        let env = crate::env::without_secrets(&ctx.env);
         preparation::start(&ctx.paths, claimed, env).await
     })
     .await?;
@@ -152,7 +152,7 @@ async fn check_registered(
     let Some(mut repository) = repository else {
         return Ok(());
     };
-    let offer = !crate::env::is_scoped() && crate::env::own_chat().is_none();
+    let offer = !crate::env::is_scoped() && crate::env::own_chat(&ctx.env).is_none();
     if offer
         && let Some(registered) = super::repositories::offer_unregistered(ctx, &repository).await?
     {

@@ -18,7 +18,7 @@ pub(in crate::cli::commands) async fn restore_stopped(
         return None;
     }
     let reporting = Reporting(ctx);
-    match shoal_workers::resume::stopped::restore(&ctx.paths, stopped, &reporting).await {
+    match shoal_workers::resume::stopped::restore(ctx.caller(), stopped, &reporting).await {
         Ok(queued) => Some(queued),
         Err(error) => {
             eprintln!("warning: cannot resume the stopped agents; run shoal resume: {error:#}");

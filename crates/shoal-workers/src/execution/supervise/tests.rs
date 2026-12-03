@@ -93,7 +93,7 @@ async fn adjacent_controls_child() {
     let wrapper = async {
         let (outcome, _) = supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &[
                 "/bin/sh".into(),
@@ -284,7 +284,7 @@ async fn reattachment_child() {
     let wrapper = async {
         let (outcome, _) = supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &waiting("never"),
             &mode,
@@ -326,7 +326,7 @@ async fn reattachment_child() {
     let wrapper = async {
         let (outcome, _) = supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &waiting("release"),
             &mode,
@@ -362,7 +362,7 @@ async fn reattachment_child() {
     let wrapper = async {
         let (outcome, _) = supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &waiting("never"),
             &mode,
@@ -426,7 +426,7 @@ async fn ended_session_child() {
     let wrapper = async {
         supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &run("while :; do sleep 1; done"),
             &mode,
@@ -463,7 +463,7 @@ async fn ended_session_child() {
     let wrapper = async {
         supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &run("kill -TERM $$; sleep 60"),
             &mode,
@@ -512,7 +512,7 @@ async fn ended_session_child() {
     let wrapper = async {
         supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &run(&format!(
                 "trap 'test -f {} && exit 3; exit 4' TERM; touch {}; while :; do sleep 0.05; done",
@@ -611,9 +611,17 @@ async fn signal_report_child() {
         terminate_once_ready(&ready).await;
     };
     let wrapper = async {
-        supervise(&mut link, &paths, &plan, &command, &mode, None, unsaved())
-            .await
-            .map(|(outcome, _)| outcome)
+        supervise(
+            &mut link,
+            crate::caller::Caller::of(&paths),
+            &plan,
+            &command,
+            &mode,
+            None,
+            unsaved(),
+        )
+        .await
+        .map(|(outcome, _)| outcome)
     };
     let ((), outcome) = tokio::join!(signal, wrapper);
     assert_eq!(terminated(&outcome.unwrap()), Some(4));
@@ -651,9 +659,17 @@ async fn signal_report_child() {
         protocol::write(stream.get_mut(), &response).await.unwrap();
     };
     let wrapper = async {
-        supervise(&mut link, &paths, &plan, &command, &mode, None, unsaved())
-            .await
-            .map(|(outcome, _)| outcome)
+        supervise(
+            &mut link,
+            crate::caller::Caller::of(&paths),
+            &plan,
+            &command,
+            &mode,
+            None,
+            unsaved(),
+        )
+        .await
+        .map(|(outcome, _)| outcome)
     };
     let ((), outcome) = tokio::join!(signal, wrapper);
     assert_eq!(terminated(&outcome.unwrap()), Some(3));
@@ -709,7 +725,7 @@ async fn terminal_child() {
     let wrapper = async {
         supervise(
             &mut link,
-            &paths,
+            crate::caller::Caller::of(&paths),
             &plan,
             &[
                 "perl".into(),
@@ -778,10 +794,8 @@ fn a_command_a_signal_ended_was_interrupted_rather_than_ran_whole() {
 
 #[tokio::test]
 async fn a_command_inside_an_admitted_one_stays_in_its_scope() {
-    // SAFETY: nextest runs each test in a process of its own, and a tokio
-    // test runs on this thread alone.
-    unsafe { std::env::set_var(crate::env::ADMITTED_RUN, "1") };
-    assert!(launcher(Tier::Work).await.is_empty());
+    let admitted = crate::env::Environment::from_iter([(crate::env::ADMITTED_RUN, "1")]);
+    assert!(launcher(Tier::Work, &admitted).await.is_empty());
 }
 
 /// A wrapper's link to a stand-in daemon, without reattachment.

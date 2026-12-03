@@ -13,6 +13,7 @@ fn files() -> (tempfile::TempDir, Files) {
 fn reviewer<'a>(files: &'a Files, argv: &[&str]) -> Reviewer<'a> {
     Reviewer {
         runs: Box::leak(Box::default()),
+        inherited: Box::leak(Box::default()),
         timeout: TIMEOUT,
         command: AgentCommand {
             argv: argv.iter().map(std::ffi::OsString::from).collect(),

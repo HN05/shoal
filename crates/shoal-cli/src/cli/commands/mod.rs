@@ -271,7 +271,7 @@ pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemo
         command: ShellCommand::Recover(ShellRecoverArgs { path }),
     })) = &cli.command
     {
-        let state = crate::paths::Paths::command_state_dir(cli.state_dir.clone())?;
+        let state = crate::paths::Paths::command_state_dir(&env, cli.state_dir.clone())?;
         // The shell function reads the path, whatever format it inherits.
         let destination = shell::recovery_directory(path, &state)?;
         outln!("{}", destination.display());
@@ -283,7 +283,7 @@ pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemo
         print_help(path)?;
         return Ok(0);
     }
-    let mut ctx = Context::new(Paths::of_command(cli.state_dir)?, env, cli.json);
+    let mut ctx = Context::new(Paths::of_command(&env, cli.state_dir)?, env, cli.json);
     ctx.command = cli.path;
     let command = match picker_start(&ctx, cli.command.as_ref()) {
         Some(start) => match menu::choose(&ctx, start).await? {

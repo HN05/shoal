@@ -29,36 +29,49 @@ use crate::{
         context::Context,
     },
     client::following::{self, Again, Ended, Event, Followed, Follower},
+    env::Environment,
     installed,
     model::QueueEntry,
 };
 
 const CTRL_C: u8 = 0x03;
 
-pub(in crate::cli::commands) async fn session(space: SpaceId, session: Option<String>) -> Followed {
+pub(in crate::cli::commands) async fn session(
+    env: &Environment,
+    space: SpaceId,
+    session: Option<String>,
+) -> Followed {
     let viewer = Viewer {
         session,
         again: None,
         started: None,
-        terminal: this_terminal().await,
+        terminal: this_terminal(env).await,
     };
     Followed::Session { space, viewer }
 }
 
 /// The session of the agent the start of `entry`, in the space `space`,
 /// starts, once it runs there.
-pub(in crate::cli::commands) async fn started(space: SpaceId, entry: QueueEntry) -> Followed {
+pub(in crate::cli::commands) async fn started(
+    env: &Environment,
+    space: SpaceId,
+    entry: QueueEntry,
+) -> Followed {
     let viewer = Viewer {
         session: None,
         again: None,
         started: Some(Box::new(entry)),
-        terminal: this_terminal().await,
+        terminal: this_terminal(env).await,
     };
     Followed::Session { space, viewer }
 }
 
-pub(in crate::cli::commands) async fn demo(space: SpaceId, name: String) -> Followed {
-    let terminal = this_terminal().await;
+pub(in crate::cli::commands) async fn demo(
+    env: &Environment,
+    space: SpaceId,
+    name: String,
+) -> Followed {
+    let terminal = this_terminal(env).await;
     Followed::Demo {
         space,
         name,
@@ -67,8 +80,12 @@ pub(in crate::cli::commands) async fn demo(space: SpaceId, name: String) -> Foll
 }
 
 /// What an earlier release viewed before an update.
-pub(in crate::cli::commands) async fn resumed(space: SpaceId, view: View) -> Followed {
-    let terminal = this_terminal().await;
+pub(in crate::cli::commands) async fn resumed(
+    env: &Environment,
+    space: SpaceId,
+    view: View,
+) -> Followed {
+    let terminal = this_terminal(env).await;
     let viewer = |again, started| Viewer {
         session: None,
         again,
@@ -353,11 +370,12 @@ fn show_bytes(bytes: &[u8]) -> Result<()> {
     Ok(stdout.flush()?)
 }
 
-async fn this_terminal() -> Terminal {
+/// This terminal, as the process that inherited `env` sees it.
+async fn this_terminal(env: &Environment) -> Terminal {
     Terminal {
         size: terminal_size(),
-        term: std::env::var("TERM").ok(),
-        apps: viewer_apps().await,
+        term: env.var("TERM").map(str::to_owned),
+        apps: viewer_apps(env).await,
     }
 }
 
@@ -366,10 +384,10 @@ fn terminal_size() -> Option<TerminalSize> {
     Some(TerminalSize { rows, columns })
 }
 
-async fn viewer_apps() -> Vec<ViewerApp> {
+async fn viewer_apps(env: &Environment) -> Vec<ViewerApp> {
     let mut apps = Vec::new();
     for host in crate::terminal::hosts() {
-        if let Some(label) = host.viewer_app().await {
+        if let Some(label) = host.viewer_app(env).await {
             apps.push(ViewerApp {
                 host: host.name(),
                 label,

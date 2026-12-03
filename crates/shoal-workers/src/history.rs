@@ -85,15 +85,15 @@ impl History {
     }
 }
 
-/// The spaces a command here runs in, the one it leaves first: the
-/// workspace the current directory is in, then the space this process
-/// belongs to.
-pub fn current(spaces: &Spaces) -> Result<Vec<SpaceId>> {
-    let workspace = crate::workspace_context::of_directory(&spaces.workspaces())?
+/// The spaces a command here, run by the process that inherited `env`,
+/// runs in, the one it leaves first: the workspace the current directory
+/// is in, then the space the process belongs to.
+pub fn current(spaces: &Spaces, env: &crate::env::Environment) -> Result<Vec<SpaceId>> {
+    let workspace = crate::workspace_context::of_directory(&spaces.workspaces(), env)?
         .map(|workspace| workspace.id.clone());
     Ok(workspace
         .into_iter()
-        .chain(crate::env::own_space())
+        .chain(crate::env::own_space(env))
         .collect())
 }
 
@@ -101,7 +101,7 @@ pub fn current(spaces: &Spaces) -> Result<Vec<SpaceId>> {
 /// `selector` names, whose agent runs or is about to, and left it running.
 /// Then `attach -` returns to it, whichever process showed it.
 pub async fn record_attach(paths: &CommandPaths, selector: &SpaceSelector) {
-    remember(paths, ATTACH, selector, false, |_| true).await;
+    remember(paths, ATTACH, selector, None, |_| true).await;
 }
 
 /// [`record_attach`] for `space`, another joined machine's, which this
@@ -113,13 +113,14 @@ pub fn record_attach_elsewhere(paths: &CommandPaths, space: &SpaceId) {
 }
 
 /// Remember that `command` acted on the space `selector` names when
-/// `accepts` takes it, and on the current space first when
-/// `from_current`. Failing to keep the history never fails the command.
+/// `accepts` takes it, and first on the current space of the process that
+/// inherited `from_current`, when given. Failing to keep the history never
+/// fails the command.
 pub async fn remember(
     paths: &CommandPaths,
     command: &str,
     selector: &SpaceSelector,
-    from_current: bool,
+    from_current: Option<&crate::env::Environment>,
     accepts: impl Fn(&Space) -> bool,
 ) {
     if !keeps_history(paths) {
@@ -131,9 +132,7 @@ pub async fn remember(
     let Some(target) = spaces.find(selector).filter(|space| accepts(space)) else {
         return;
     };
-    let current = from_current
-        .then(|| current(&spaces).ok()?.into_iter().next())
-        .flatten();
+    let current = from_current.and_then(|env| current(&spaces, env).ok()?.into_iter().next());
     let _ = History::update(paths, |history| {
         if let Some(current) = current {
             history.record(command, &current);

@@ -59,11 +59,12 @@ pub struct Connector {
 }
 
 impl Connector {
-    /// The daemon of `SHOAL_STATE_DIR`, else of the default state directory.
-    pub fn new() -> Result<Self> {
-        let state = std::env::var_os(shoal_protocol::env::STATE_DIR).map(Into::into);
+    /// The daemon of `SHOAL_STATE_DIR` in `env`, the environment the app
+    /// inherited, else of the default state directory under its `HOME`.
+    pub fn new(env: &shoal_protocol::env::Environment) -> Result<Self> {
+        let state = env.var_os(shoal_protocol::env::STATE_DIR).map(Into::into);
         Ok(Self {
-            paths: Paths::new(state)?,
+            paths: Paths::new(env, state)?,
             scope: None,
         })
     }

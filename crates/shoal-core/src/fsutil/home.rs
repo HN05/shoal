@@ -3,8 +3,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use shoal_protocol::paths::home_dir;
-
 /// Expand a leading `~` path component, without resolving users or symlinks.
 pub fn expand_home(path: &Path, home: &Path) -> PathBuf {
     match path.strip_prefix("~") {

@@ -139,8 +139,13 @@ impl Agents {
             self.forget_owned_place(origin).await?;
             return Ok(PlaceClose::HostCloses);
         };
-        host.close(&self.paths.state, &origin, &Owner::Space(space.to_owned()))
-            .await?;
+        host.close(
+            &self.paths.state,
+            &origin,
+            &Owner::Space(space.to_owned()),
+            self.config.inherited(),
+        )
+        .await?;
         self.forget_owned_place(origin).await?;
         Ok(PlaceClose::Closed)
     }
@@ -157,8 +162,13 @@ impl Agents {
             .iter()
             .find(|known| known.name() == place.host)
             .context("the host that labels the session is gone")?;
-        host.close(&self.paths.state, place, &Owner::Space(space.to_owned()))
-            .await?;
+        host.close(
+            &self.paths.state,
+            place,
+            &Owner::Space(space.to_owned()),
+            self.config.inherited(),
+        )
+        .await?;
         Ok(PlaceClose::Closed)
     }
 
@@ -195,7 +205,13 @@ impl Agents {
                 .iter()
                 .find(|host| host.name() == place.host)
                 .with_context(|| format!("terminal host {} is unavailable", place.host))?;
-            host.close(&self.paths.state, place, &close.owner).await?;
+            host.close(
+                &self.paths.state,
+                place,
+                &close.owner,
+                self.config.inherited(),
+            )
+            .await?;
         }
         self.store
             .write(move |db| pending::forget(db, &close.id))
@@ -235,8 +251,13 @@ impl Agents {
         if recorded_elsewhere || self.place_runs_elsewhere(place, &space).await? {
             return Ok(());
         }
-        host.close(&self.paths.state, place, &Owner::Space(space))
-            .await
+        host.close(
+            &self.paths.state,
+            place,
+            &Owner::Space(space),
+            self.config.inherited(),
+        )
+        .await
     }
 
     async fn session_cleanup_failed(

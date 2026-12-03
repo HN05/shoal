@@ -101,6 +101,7 @@ impl Fixture {
         shoal_client::connection::Connector {
             paths: shoal_protocol::paths::Paths {
                 home: self.root.path().into(),
+                config_home: self.root.path().join(".config"),
                 socket: state.join("daemon.sock"),
                 state,
             },

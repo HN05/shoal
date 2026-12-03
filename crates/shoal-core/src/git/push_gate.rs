@@ -9,6 +9,7 @@ use std::{
     process::Stdio,
 };
 
+use crate::env::Environment;
 use anyhow::{Context, Result};
 use shoal_protocol::env::{UNGATED_GIT_CONFIG_NOSYSTEM, UNGATED_GIT_CONFIG_SYSTEM};
 use shoal_refs::CommitId;
@@ -42,11 +43,11 @@ impl SystemConfig {
 
     /// Write the file to `path` and have `command`'s Git read it as its
     /// system config. It includes the file that `command`'s Git reads with
-    /// the environment it has at this point, whose selectors [`strip`]
-    /// restores.
-    pub fn apply(&self, command: &mut Command, path: &Path) -> Result<()> {
-        let selectors = Selectors::of_command(command);
-        let ungated = selectors.file_for(command)?;
+    /// the environment it has at this point, over `env`, which this process
+    /// inherited, whose selectors [`strip`] restores.
+    pub fn apply(&self, command: &mut Command, path: &Path, env: &Environment) -> Result<()> {
+        let selectors = Selectors::of_command(command, env);
+        let ungated = selectors.file_for(command, env)?;
         self.write(path, ungated.as_deref())?;
         selectors.give_way_to(command, path);
         Ok(())
@@ -99,19 +100,20 @@ impl Selectors {
         }
     }
 
-    /// Those `command` passes its Git, by [`Self::of`].
-    fn of_command(command: &Command) -> Self {
+    /// Those `command` passes its Git over `env`, by [`Self::of`].
+    fn of_command(command: &Command, env: &Environment) -> Self {
         Self::of(
             |name| super::config_env::set(command, name),
-            |name| std::env::var_os(name),
+            |name| env.var_os(name).map(ToOwned::to_owned),
         )
     }
 
     /// The system config file `command`'s Git reads with these: from its
-    /// directory, and of the Git its `PATH` finds there, by [`Self::file`].
-    fn file_for(&self, command: &Command) -> Result<Option<PathBuf>> {
+    /// directory, and of the Git its `PATH`, over `env`, finds there, by
+    /// [`Self::file`].
+    fn file_for(&self, command: &Command, env: &Environment) -> Result<Option<PathBuf>> {
         let directory = command_directory(command)?;
-        let search_path = super::config_env::variable(command, "PATH").unwrap_or_default();
+        let search_path = super::config_env::variable(command, "PATH", env).unwrap_or_default();
         let search_path = search_path_in(&directory, &search_path);
         self.file(&directory, || {
             super::reader::system_config_of_git_on(&search_path)
@@ -342,22 +344,23 @@ fn host_prefixes(url: &str) -> Vec<String> {
     ]
 }
 
-/// Remove the gate from what `command` passes its Git, for a push Shoal
-/// already authorized or the helper runs itself: the system config file
-/// gives way to the one it includes.
-pub fn strip(command: &mut Command) {
+/// Remove the gate from what `command` passes its Git over `env`, which
+/// this process inherited, for a push Shoal already authorized or the
+/// helper runs itself: the system config file gives way to the one it
+/// includes.
+pub fn strip(command: &mut Command, env: &Environment) {
     // Agents launched before the system config file pass the rewrites on as
     // settings, and run the helper of the Shoal installed now (#4303).
-    super::config_env::retain(command, |(key, _)| !is_rewrite(key));
-    restore_ungated_system_config(command);
+    super::config_env::retain(command, |(key, _)| !is_rewrite(key), env);
+    restore_ungated_system_config(command, env);
 }
 
 /// Have `command`'s Git choose its system config file as it did before
 /// the gate, by [`ungating`].
-fn restore_ungated_system_config(command: &mut Command) {
+fn restore_ungated_system_config(command: &mut Command, env: &Environment) {
     let changes = ungating(
         |name| super::config_env::set(command, name),
-        |name| std::env::var_os(name),
+        |name| env.var_os(name).map(ToOwned::to_owned),
     );
     for (name, value) in changes {
         match value {
@@ -411,21 +414,23 @@ fn is_rewrite(key: &OsStr) -> bool {
 /// The refs where a push to `url` goes, as `git ls-remote` prints them.
 /// `ls-remote` applies fetch rewrites only. A push applies a matching push
 /// rewrite instead, and no fetch rewrite after it, so the listing does too.
-pub async fn list_remote(url: &str) -> Result<String> {
-    let config = output(&["config", "--null", "--list"]).await?;
+/// The settings this process inherited in `env` stay before its own.
+pub async fn list_remote(url: &str, env: &Environment) -> Result<String> {
+    let config = output(&["config", "--null", "--list"], env).await?;
     let rewrites = super::RemoteUrls::listed(&config).push_rewrites;
     let listing = match push_destination(&rewrites, url) {
-        Some(destination) => listing_unrewritten(&destination),
-        None => git(&["ls-remote", "--", url]),
+        Some(destination) => listing_unrewritten(&destination, env),
+        None => git(&["ls-remote", "--", url], env),
     };
     (super::bounded(listing).output().await).context("list the remote's refs")
 }
 
 /// `ls-remote` at `url` past the fetch rewrites: a rule that maps all of
 /// `url` to itself is longer than any other prefix it starts with.
-fn listing_unrewritten(url: &str) -> Command {
-    let mut listing = git(&["ls-remote", "--", url]);
-    super::config_env::add(&mut listing, &format!("url.{url}.insteadOf"), url);
+fn listing_unrewritten(url: &str, env: &Environment) -> Command {
+    let mut listing = git(&["ls-remote", "--", url], env);
+    let rewrite = format!("url.{url}.insteadOf");
+    super::config_env::add(&mut listing, (&rewrite, url), env);
     listing
 }
 
@@ -453,8 +458,8 @@ fn push_destination(rewrites: &[(String, String)], url: &str) -> Option<String> 
 }
 
 /// The object `rev` names.
-pub async fn resolve(rev: &str) -> Result<CommitId> {
-    let object = output(&["rev-parse", "--verify", "--end-of-options", rev])
+pub async fn resolve(rev: &str, env: &Environment) -> Result<CommitId> {
+    let object = output(&["rev-parse", "--verify", "--end-of-options", rev], env)
         .await
         .with_context(|| format!("resolve {rev}"))?;
     Ok(object.trim().into())
@@ -462,17 +467,19 @@ pub async fn resolve(rev: &str) -> Result<CommitId> {
 
 /// The local branch a push's `source` names: a branch's full ref, or `HEAD`
 /// while a branch is checked out; none for anything else, such as a commit.
-pub async fn source_branch(source: &str) -> Option<shoal_refs::BranchName> {
+pub async fn source_branch(source: &str, env: &Environment) -> Option<shoal_refs::BranchName> {
     let reference = match source {
-        "HEAD" => output(&["symbolic-ref", "--quiet", "HEAD"]).await.ok()?,
+        "HEAD" => output(&["symbolic-ref", "--quiet", "HEAD"], env)
+            .await
+            .ok()?,
         source => source.to_owned(),
     };
     super::strip_local(reference.trim()).map(Into::into)
 }
 
 /// Every push URL of `remote`.
-pub async fn push_urls(remote: &str) -> Result<Vec<String>> {
-    let urls = output(&["remote", "get-url", "--push", "--all", remote]).await?;
+pub async fn push_urls(remote: &str, env: &Environment) -> Result<Vec<String>> {
+    let urls = output(&["remote", "get-url", "--push", "--all", remote], env).await?;
     Ok(urls.lines().map(str::to_owned).collect())
 }
 
@@ -483,10 +490,10 @@ pub async fn push_urls(remote: &str) -> Result<Vec<String>> {
 /// limit, since its time grows with what it sends.
 pub async fn porcelain_push(
     url: &str,
-    refspecs: &[String],
-    leases: &[(&str, &str)],
+    (refspecs, leases): (&[String], &[(&str, &str)]),
+    env: &Environment,
 ) -> io::Result<String> {
-    let output = git(&super::porcelain_push_args(url, refspecs, leases))
+    let output = git(&super::porcelain_push_args(url, refspecs, leases), env)
         .stdin(Stdio::null())
         .stderr(Stdio::inherit())
         .output()
@@ -494,16 +501,16 @@ pub async fn porcelain_push(
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-async fn output(args: &[&str]) -> Result<String> {
-    super::bounded(git(args)).output().await
+async fn output(args: &[&str], env: &Environment) -> Result<String> {
+    super::bounded(git(args, env)).output().await
 }
 
-/// Git in the repository Git runs the helper for, which the variables it
-/// exports name, without the rewrites.
-fn git(args: &[impl AsRef<OsStr>]) -> Command {
+/// Git in the repository Git runs the helper for, which the variables of
+/// `env`, which it exports, name, without the rewrites.
+fn git(args: &[impl AsRef<OsStr>], env: &Environment) -> Command {
     let mut command = Command::new(super::PROGRAM);
     command.args(args);
-    strip(&mut command);
+    strip(&mut command, env);
     command
 }
 

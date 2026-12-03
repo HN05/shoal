@@ -43,23 +43,23 @@ fn only_an_ended_session_or_shutdown_of_an_agent_that_restores_unattended_queues
     };
     let closed = Halt::ended_by(libc::SIGHUP, SignalTarget::Wrapper).unwrap();
     assert!(matches!(
-        restorer(&recovery(true), &closed, false),
+        restorer(&recovery(true), &closed, false, &Default::default()),
         Restorer::Queue(env) if env.contains_key(crate::env::OUTPUT)
     ));
     // A restore that needs the user's choice waits for `shoal resume`.
     assert!(matches!(
-        restorer(&recovery(false), &closed, false),
+        restorer(&recovery(false), &closed, false, &Default::default()),
         Restorer::User
     ));
     let shutdown = Halt::Shutdown {
         reason: Some("the system is shutting down".into()),
     };
     assert!(matches!(
-        restorer(&recovery(true), &shutdown, false),
+        restorer(&recovery(true), &shutdown, false, &Default::default()),
         Restorer::Queue(_)
     ));
     assert!(matches!(
-        restorer(&recovery(false), &shutdown, false),
+        restorer(&recovery(false), &shutdown, false, &Default::default()),
         Restorer::User
     ));
     let stop = Halt::Pause {
@@ -67,7 +67,7 @@ fn only_an_ended_session_or_shutdown_of_an_agent_that_restores_unattended_queues
         removed: false,
     };
     assert!(matches!(
-        restorer(&recovery(true), &stop, false),
+        restorer(&recovery(true), &stop, false, &Default::default()),
         Restorer::User
     ));
 }

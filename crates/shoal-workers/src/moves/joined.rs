@@ -1,11 +1,11 @@
 //! Delivering a move to another machine joined to the same hub. The
 //! destination's claim of the space at the hub commits the move.
+use crate::caller::Caller;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 
 use super::{Steps, moving};
-use crate::client::connection::CommandPaths;
 use crate::protocol::ErrorCode;
 use shoal_core::transfer::{Arrived, ImportedMove, MachineDestination, MoveSettled};
 use shoal_ids::space_ids::SpaceId;
@@ -19,17 +19,18 @@ const ASK_AGAIN: Duration = Duration::from_secs(30);
 /// destination said; an error once the space stays here, its move
 /// forgotten and its agents restored here.
 pub(super) async fn deliver(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     id: &SpaceId,
     destination: &MachineDestination,
     steps: &impl Steps,
 ) -> Result<Option<Arrived>> {
+    let paths = caller.paths;
     let machine = format!("machine {}", destination.machine);
     let error = match crate::client::transfer::deliver_move(paths, SpaceSelector::id(id)).await {
         Ok(ImportedMove::Arrived { arrived, .. }) => return Ok(Some(*arrived)),
         Ok(ImportedMove::Refused { error }) => {
             let refused = anyhow!("{machine} took none of it: {error}");
-            return Err(moving::stays_here(paths, id, refused).await);
+            return Err(moving::stays_here(caller, id, refused).await);
         }
         Ok(ImportedMove::Failed { error }) => anyhow!("its import on {machine} failed: {error}"),
         Ok(ImportedMove::Recorded { .. }) => {
@@ -37,7 +38,7 @@ pub(super) async fn deliver(
         }
         Err(error) => error.context(format!("{machine} did not say whether it took the space")),
     };
-    settle(paths, id, &machine, error, steps)
+    settle(caller, id, &machine, error, steps)
         .await
         .map(|()| None)
 }
@@ -48,12 +49,13 @@ pub(super) async fn deliver(
 /// move forgotten and its agents restored here. A move cancelled while the
 /// hub cannot be asked stays recorded, for the daemon to finish.
 pub(super) async fn settle(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     id: &SpaceId,
     machine: &str,
     error: anyhow::Error,
     steps: &impl Steps,
 ) -> Result<()> {
+    let paths = caller.paths;
     let ask = || crate::client::transfer::settle_move(paths, SpaceSelector::id(id));
     let meanwhile = "its agents stay stopped";
     match ask_hub(ask, &error, meanwhile, steps).await? {
@@ -63,7 +65,7 @@ pub(super) async fn settle(
             ));
             Ok(())
         }
-        MoveSettled::Kept => Err(moving::stays_here(paths, id, error).await),
+        MoveSettled::Kept => Err(moving::stays_here(caller, id, error).await),
     }
 }
 

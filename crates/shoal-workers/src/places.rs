@@ -6,6 +6,7 @@ pub mod queued;
 
 use crate::{
     config::Effective,
+    env::Environment,
     terminal::{Configured, current},
 };
 
@@ -21,10 +22,11 @@ pub enum Launcher {
 }
 
 impl Launcher {
-    /// The host that starts work beside the caller under `settings`.
-    pub fn host(self, settings: &Effective) -> Configured {
+    /// The host that starts work beside the caller, a process that
+    /// inherited `env`, under `settings`.
+    pub fn host(self, settings: &Effective, env: &Environment) -> Configured {
         match self {
-            Self::Terminal => current(settings),
+            Self::Terminal => current(settings, env),
             Self::Plain => Configured::plain(settings),
         }
     }

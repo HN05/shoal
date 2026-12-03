@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result};
 
 use super::Inbox;
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     installed::{
         Executable,
@@ -23,7 +24,7 @@ use shoal_protocol::{links::Updates, space_names::SpaceSelector};
 /// idle, and the daemon logs why. `space` and `resumed` continue the wait of
 /// the hook an upgrade replaced.
 pub async fn wake(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     agent: u32,
     space: Option<SpaceSelector>,
     resumed: bool,
@@ -33,8 +34,9 @@ pub async fn wake(
         inbox: None,
         restarted: resumed,
     };
+    let paths = caller.paths;
     let outcome = tokio::select! {
-        next = retry_next_updates(paths, &mut wait) => Ok(next),
+        next = retry_next_updates(caller, &mut wait) => Ok(next),
         ended = agent_exit(agent) => Err(ended),
         ended = ending_signal() => Err(ended),
     };
@@ -43,12 +45,12 @@ pub async fn wake(
         Ok(None) => return Ok(0),
         Ok(Some(next)) => next,
         Err(ended) => {
-            report_end(paths, &wait, ended).await;
+            report_end(caller, &wait, ended).await;
             return Ok(0);
         }
     };
     if !woken_turn_starts(paths, &inbox).await {
-        report_end(paths, &wait, WakeEnd::Stopped).await;
+        report_end(caller, &wait, WakeEnd::Stopped).await;
         return Ok(0);
     }
     deliver(paths, &inbox, &updates).await?;
@@ -70,12 +72,13 @@ async fn deliver(paths: &CommandPaths, inbox: &Inbox, updates: &Updates) -> Resu
 /// a missed wake can be traced. It reports for the inbox the wait found or
 /// was named, else the current one. Only Claude Code's debug output shows a
 /// failure.
-async fn report_end(paths: &CommandPaths, wait: &WakeWait, ended: WakeEnd) {
+async fn report_end(caller: Caller<'_>, wait: &WakeWait, ended: WakeEnd) {
+    let paths = caller.paths;
     let report = async {
         let space = match &wait.inbox {
             Some(inbox) => inbox.space.clone(),
             None => {
-                Inbox::waited_for(paths, wait.space.as_ref(), false)
+                Inbox::waited_for(caller, wait.space.as_ref(), false)
                     .await?
                     .space
             }
@@ -171,12 +174,12 @@ const WAKE_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
 /// the first failure is reported: whatever the hook prints reaches the agent
 /// with the updates that wake it, and a lasting failure would repeat there
 /// once per retry.
-async fn retry_next_updates(paths: &CommandPaths, wait: &mut WakeWait) -> Option<(Inbox, Updates)> {
+async fn retry_next_updates(caller: Caller<'_>, wait: &mut WakeWait) -> Option<(Inbox, Updates)> {
     let executable = Executable::current();
     let mut delay = WAKE_RETRY_INITIAL;
     let mut reported = false;
     loop {
-        match wait.next(paths).await {
+        match wait.next(caller).await {
             Ok(next) => return next,
             Err(error) => {
                 let error = executable.resume_or(error, || wait.resume_arguments(arguments()));
@@ -204,11 +207,12 @@ struct WakeWait {
 impl WakeWait {
     /// The inbox's next messages or item activity, or `None` when a newer
     /// delivery takes them.
-    async fn next(&mut self, paths: &CommandPaths) -> Result<Option<(Inbox, Updates)>> {
+    async fn next(&mut self, caller: Caller<'_>) -> Result<Option<(Inbox, Updates)>> {
+        let paths = caller.paths;
         let inbox = match &self.inbox {
             Some(inbox) => inbox,
             None => {
-                let inbox = Inbox::waited_for(paths, self.space.as_ref(), self.restarted).await?;
+                let inbox = Inbox::waited_for(caller, self.space.as_ref(), self.restarted).await?;
                 self.inbox.insert(inbox)
             }
         };

@@ -12,7 +12,11 @@ use anyhow::{Context as _, Result, bail, ensure};
 use futures_util::future::BoxFuture;
 use tokio::process::Command;
 
-use crate::{env, subprocess::Run, tools::Tool};
+use crate::{
+    env::{self, Environment},
+    subprocess::Run,
+    tools::Tool,
+};
 
 /// What a tmux origin's data records: the server's socket.
 const SOCKET: &str = "socket";
@@ -97,11 +101,12 @@ impl Tmux {
         }
     }
 
-    /// The server this process reaches: the one its pane runs on, otherwise
-    /// the default server.
-    pub(crate) fn here() -> Self {
+    /// The server the process that inherited `env` reaches: the one its
+    /// pane runs on, otherwise the default server.
+    pub(crate) fn here(env: &Environment) -> Self {
         Self {
-            socket: var("TMUX").and_then(|tmux| parse_tmux_var(&tmux).map(|var| var.socket.into())),
+            socket: (env.nonempty("TMUX"))
+                .and_then(|tmux| parse_tmux_var(tmux).map(|var| var.socket.into())),
         }
     }
 
@@ -110,18 +115,12 @@ impl Tmux {
         BTreeMap::from([(SOCKET.to_owned(), socket.to_owned())])
     }
 
-    /// A `tmux` command for this server. Empty variables, as a start queued
-    /// from no terminal carries, are unset, which tmux does not read them as.
+    /// A `tmux` command for this server.
     fn command(&self) -> Command {
         let mut command = Command::new(Tool::Tmux.program());
         command.stdin(std::process::Stdio::null());
         if let Some(socket) = &self.socket {
             command.arg("-S").arg(socket);
-        }
-        for name in SERVER_VARS {
-            if std::env::var_os(name).is_some_and(|value| value.is_empty()) {
-                command.env_remove(name);
-            }
         }
         command
     }
@@ -177,12 +176,13 @@ impl Tmux {
         }))
     }
 
-    /// The first session named `name`, created at `cwd` when there is none.
-    pub(crate) async fn session(&self, name: &str, cwd: &Path) -> Result<Group> {
+    /// The first session named `name`, created at `cwd` when there is none,
+    /// by this process, which inherited `env`.
+    pub(crate) async fn session(&self, name: &str, cwd: &Path, env: &Environment) -> Result<Group> {
         let name = session_name(name);
         let session = match self.find_session(&name).await? {
             Some(session) => session,
-            None => self.create_session(&name, cwd).await?,
+            None => self.create_session(&name, cwd, env).await?,
         };
         self.group(session).await
     }
@@ -196,20 +196,17 @@ impl Tmux {
     }
 
     /// A new session named `name` at `cwd`, which starts the server when none
-    /// listens. Shoal's variables stay out of a server this starts, whose
-    /// environment every later pane on it inherits.
-    async fn create_session(&self, name: &str, cwd: &Path) -> Result<String> {
+    /// listens. The Shoal variables of `env`, this process's, stay out of a
+    /// server this starts, whose environment every later pane on it
+    /// inherits.
+    async fn create_session(&self, name: &str, cwd: &Path, env: &Environment) -> Result<String> {
         let mut create = self.command();
         create
             .args(["new-session", "-d", "-P", "-F", "#{session_id}", "-s"])
             .arg(literal(name))
             .arg("-c")
             .arg(literal(cwd));
-        for (variable, _) in std::env::vars_os() {
-            if variable.to_string_lossy().starts_with(env::PREFIX) {
-                create.env_remove(variable);
-            }
-        }
+        env::without_shoal_variables(create.as_std_mut(), env);
         let output = Run::new(create)
             .checked()
             .await
@@ -326,14 +323,15 @@ impl Tmux {
         Ok(())
     }
 
-    /// Attach this terminal to `pane`'s session until the user detaches.
-    pub(crate) async fn attach(&self, pane: &str) -> Result<()> {
+    /// Attach the terminal of this process, which inherited `env`, to
+    /// `pane`'s session until the user detaches.
+    pub(crate) async fn attach(&self, pane: &str, env: &Environment) -> Result<()> {
         let mut attach = self.command();
         attach
             .args(["attach-session", "-t", pane])
             .stdin(std::process::Stdio::inherit());
         let status = attach.status().await.context("run tmux")?;
-        crate::execution::reset_input_modes();
+        crate::execution::reset_input_modes(env);
         ensure!(status.success(), "tmux exited with {status}");
         Ok(())
     }
@@ -410,11 +408,6 @@ pub(crate) fn parse_tmux_var(value: &str) -> Option<TmuxVar<'_>> {
         socket,
         session: format!("${session}"),
     })
-}
-
-/// The value of variable `name`, when set and not empty.
-pub(crate) fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
 fn open_args(shell: &Shell<'_>) -> Vec<OsString> {
@@ -616,7 +609,7 @@ impl super::Host for Cleanup {
         super::HostName::Tmux
     }
 
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         ensure!(
             Tool::Tmux.installed(),
             "tmux is not installed or not on PATH"
@@ -637,6 +630,7 @@ impl super::Host for Cleanup {
         _state: &'a Path,
         place: &'a super::Origin,
         _owner: &'a super::Owner,
+        _env: &'a Environment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             ensure!(place.owned, "Shoal did not create tmux pane {}", place.id());

@@ -12,8 +12,10 @@ use super::{agent_integration, args, delivery};
 use crate::{
     agent::Agent,
     config::{Effective, templates},
+    env::Environment,
     model::{ChatHome, Repository, Space, SpaceLinks, Workspace},
     named_commands,
+    paths::Paths,
     subject::IssueFields,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -61,9 +63,15 @@ impl<'a> AgentHome<'a> {
     }
 
     /// The place agent `name`'s rules describe, which receives its updates
-    /// as its integration and `settings` allow.
-    pub fn place(self, settings: &Effective, name: &Agent) -> templates::Place<'a> {
-        let delivery = delivery(agent_integration(settings, name), settings);
+    /// as its integration and `settings` allow when the process that
+    /// inherited `env` launches it.
+    pub fn place(
+        self,
+        settings: &Effective,
+        name: &Agent,
+        env: &Environment,
+    ) -> templates::Place<'a> {
+        let delivery = delivery(agent_integration(settings, name), settings, env);
         match self {
             Self::Workspace(workspace) => templates::Place::Workspace {
                 workspace,
@@ -77,16 +85,18 @@ impl<'a> AgentHome<'a> {
         }
     }
 
-    /// The system text of `mode` for agent `name` here, with the fields of
-    /// the issue the space links.
+    /// The system text of `mode` for agent `name` here, launched by the
+    /// process that inherited `env`, with the fields of the issue the space
+    /// links.
     pub fn system(
         self,
-        settings: &Effective,
+        (settings, env): (&Effective, &Environment),
         name: &Agent,
         mode: &crate::config::modes::ModeName,
     ) -> Result<String> {
         let issue = IssueFields::linked(self.links());
-        templates::system(settings, mode, self.place(settings, name), issue.as_ref())
+        let place = self.place(settings, name, env);
+        templates::system(settings, mode, place, issue.as_ref())
     }
 
     fn space(self) -> super::AgentSpace<'a> {
@@ -134,29 +144,31 @@ impl<'a> AgentHome<'a> {
         self,
         settings: &Effective,
         name: &Agent,
-        home: &Path,
+        paths: &Paths,
         workspaces_dirs: &[PathBuf],
     ) -> Result<Vec<OsString>> {
         let mut args = args::space_args(settings, name, self.space())?;
-        let directories = self.dirs(settings, name, home, workspaces_dirs);
+        let directories = self.dirs(settings, name, paths, workspaces_dirs);
         args.extend(args::add_dir_args(settings, name, &directories));
         Ok(args)
     }
 
-    /// The other working directories agent `name` may use here, as `home`,
-    /// the user's home, resolves the configured ones: `workspaces_dirs`,
-    /// which [`Self::workspaces_dirs`] gives, among them, so it works in the
-    /// workspaces there.
+    /// The other working directories agent `name` may use here, as the
+    /// user's home and config directory `paths` names resolve the configured
+    /// ones: `workspaces_dirs`, which [`Self::workspaces_dirs`] gives, among
+    /// them, so it works in the workspaces there.
     pub fn dirs(
         self,
         settings: &Effective,
         name: &Agent,
-        home: &Path,
+        paths: &Paths,
         workspaces_dirs: &[PathBuf],
     ) -> Vec<PathBuf> {
         match self {
-            Self::Workspace(_) => args::dirs(settings, name, home, workspaces_dirs),
-            Self::Chat { chat, .. } => args::chat_dirs(settings, name, home, chat, workspaces_dirs),
+            Self::Workspace(_) => args::dirs(settings, name, &paths.home, workspaces_dirs),
+            Self::Chat { chat, .. } => {
+                args::chat_dirs(settings, name, paths, chat, workspaces_dirs)
+            }
         }
     }
 

@@ -479,12 +479,15 @@ async fn a_queued_start_whose_client_hangs_up_while_the_simulator_is_busy_record
 #[test]
 fn a_start_from_no_place_names_none_for_its_worker() {
     let origin = shoal_core::env::ORIGIN;
-    let none = terminal_env(Some(BTreeMap::from([(
-        "SHOAL_OUTPUT".into(),
-        "text".into(),
-    )])));
+    let none = terminal_env(
+        Some(BTreeMap::from([("SHOAL_OUTPUT".into(), "text".into())])),
+        &Default::default(),
+    );
     assert_eq!(none.get(origin).map(String::as_str), Some("null"));
     let place = r#"{"host":"zmx","place":"desk"}"#;
-    let from = terminal_env(Some(BTreeMap::from([(origin.into(), place.into())])));
+    let from = terminal_env(
+        Some(BTreeMap::from([(origin.into(), place.into())])),
+        &Default::default(),
+    );
     assert_eq!(from.get(origin).map(String::as_str), Some(place));
 }

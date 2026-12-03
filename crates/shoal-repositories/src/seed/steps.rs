@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use shoal_core::process::usage::tree_memory;
+use shoal_core::{env::Environment, process::usage::tree_memory};
 use shoal_daemon_base::log;
 use std::os::unix::process::ExitStatusExt as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -133,15 +133,16 @@ impl fmt::Display for StepFailure {
 /// each preset's toolchain, reset the outputs `previous` left that this build
 /// would not reuse, then run the build's commands in order, until one that
 /// is not soft fails, the build times out, `cancel` is set or protection
-/// stops it, telling `memory` what it holds.
+/// stops it, telling `memory` what it holds. The daemon, which inherited
+/// `inherited`, runs the commands.
 pub(super) async fn run_build(
-    plan: &Plan,
+    (plan, inherited): (&Plan, &Environment),
     previous: Option<&Previous>,
     (worktree, log): (&Path, &Path),
     cancel: watch::Receiver<bool>,
     memory: &BuildMemory<'_>,
 ) -> Result<Built> {
-    let mut steps = Steps::new(plan, worktree, log, cancel, memory)?;
+    let mut steps = Steps::new((plan, inherited), worktree, log, cancel, memory)?;
     let toolchains = identify_toolchains(&mut steps, &plan.build).await?;
     let resets = plan.build.resets(previous, &plan.settings()?, &toolchains);
     let mut soft_failures = Vec::new();
@@ -167,6 +168,8 @@ async fn identify_toolchains(steps: &mut Steps<'_>, build: &Build) -> Result<Too
 /// log, until the build's deadline.
 struct Steps<'a> {
     plan: &'a Plan,
+    /// The environment the daemon inherited.
+    inherited: &'a Environment,
     worktree: &'a Path,
     log: &'a Path,
     output: fs::File,
@@ -179,7 +182,7 @@ struct Steps<'a> {
 
 impl<'a> Steps<'a> {
     fn new(
-        plan: &'a Plan,
+        (plan, inherited): (&'a Plan, &'a Environment),
         worktree: &'a Path,
         log: &'a Path,
         cancel: watch::Receiver<bool>,
@@ -187,6 +190,7 @@ impl<'a> Steps<'a> {
     ) -> Result<Self> {
         Ok(Self {
             plan,
+            inherited,
             worktree,
             log,
             output: fs::File::create(log).with_context(|| format!("create {}", log.display()))?,
@@ -240,9 +244,15 @@ impl<'a> Steps<'a> {
     /// and return how it exited. Whatever it leaves in its process group is
     /// killed before this returns.
     async fn wait(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
-        let mut child = step_command(step, self.plan, self.worktree, stdout, &self.output)?
-            .spawn()
-            .with_context(|| format!("launch {}", step.label))?;
+        let mut child = step_command(
+            step,
+            (self.plan, self.inherited),
+            self.worktree,
+            stdout,
+            &self.output,
+        )?
+        .spawn()
+        .with_context(|| format!("launch {}", step.label))?;
         let group = child.id().context("seed build process ID unavailable")? as i32;
         // Dropping the build, as daemon shutdown does, kills its whole group.
         let mut guard = GroupGuard(Some(group));
@@ -294,11 +304,11 @@ fn oom_kills(group: Option<&std::path::Path>) -> Option<u64> {
 }
 
 /// `step` as its own process group in the seed worktree, with the
-/// repository's `[env]` and none of the daemon's Shoal variables or secrets,
-/// printing to `stdout` and `stderr`.
+/// repository's `[env]` and none of the Shoal variables or secrets of
+/// `inherited`, the daemon's environment, printing to `stdout` and `stderr`.
 fn step_command(
     step: &Step,
-    plan: &Plan,
+    (plan, inherited): (&Plan, &Environment),
     worktree: &Path,
     stdout: &fs::File,
     stderr: &fs::File,
@@ -307,17 +317,8 @@ fn step_command(
     let mut command = Command::new(program);
     command.args(args);
     // The daemon's own Shoal variables describe no workspace of the seed's.
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with(shoal_core::env::PREFIX) {
-            command.env_remove(name);
-        }
-    }
-    for name in shoal_core::env::inherited_secret_exports() {
-        command.env_remove(name);
-    }
-    if let Some(path) = shoal_core::env::path_without_secret_tools() {
-        command.env("PATH", path);
-    }
+    shoal_core::env::without_shoal_variables(command.as_std_mut(), inherited);
+    shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
     shoal_core::env::apply_configured(&mut command, &plan.environment);
     command
         .current_dir(worktree)

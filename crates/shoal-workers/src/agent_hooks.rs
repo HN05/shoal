@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 
 use crate::{
-    client::connection::CommandPaths,
+    caller::Caller,
     model::Workspace,
     workspace_context::{self, NoCurrentWorkspace, ScopeOrder},
 };
@@ -22,22 +22,23 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// The space a hook reports for: the one `explicit` names, else the
 /// agent's own chat, else its own workspace.
-async fn own_space(paths: &CommandPaths, explicit: Option<SpaceSelector>) -> Result<SpaceSelector> {
+async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Result<SpaceSelector> {
     if let Some(space) = explicit {
         return Ok(space);
     }
-    if let Some(chat) = crate::env::own_chat() {
+    if let Some(chat) = crate::env::own_chat(caller.env) {
         return Ok(SpaceSelector::Id(chat));
     }
-    own_workspace(paths).await
+    own_workspace(caller).await
 }
 
 /// The workspace the agent's scope belongs to, else, unscoped, the one the
 /// hook runs in. Hooks report for the agent's own workspace wherever its
 /// shell has moved, such as into a child workspace.
-async fn own_workspace(paths: &CommandPaths) -> Result<SpaceSelector> {
+async fn own_workspace(caller: Caller<'_>) -> Result<SpaceSelector> {
+    let paths = caller.paths;
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
-    match workspace_context::current(&workspaces, ScopeOrder::BeforeDirectory)? {
+    match workspace_context::current(&workspaces, ScopeOrder::BeforeDirectory, caller.env)? {
         Some(workspace) => Ok(SpaceSelector::id(&workspace.id)),
         None => Err(NoCurrentWorkspace.into()),
     }

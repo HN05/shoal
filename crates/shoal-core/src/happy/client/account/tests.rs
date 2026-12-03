@@ -26,7 +26,10 @@ fn server_url_takes_the_settings_url_without_its_trailing_slash() {
         return;
     }
     assert_eq!(
-        server_url(&json!({"serverUrl": "http://localhost:3005/"})),
+        server_url(
+            &json!({"serverUrl": "http://localhost:3005/"}),
+            &Default::default()
+        ),
         "http://localhost:3005"
     );
 }

@@ -28,10 +28,11 @@ use crate::queue::state::RunProcesses;
 /// How often the scores follow the stop order.
 const INTERVAL: Duration = Duration::from_secs(10);
 
-/// Lower the daemon's own score to its service manager's, the floor the
-/// places and workers it starts keep.
-pub fn lower_own_score() {
-    match oom::lower_to_manager() {
+/// Lower the daemon's own score to the floor the places and workers it
+/// starts keep: that of the service manager `inherited`, the daemon's
+/// environment, names.
+pub fn lower_own_score(inherited: &shoal_core::env::Environment) {
+    match oom::lower_to_manager(inherited) {
         Ok(Some(floor)) => log!("OOM score lowered to {floor}, the service manager's"),
         Ok(None) => {}
         Err(error) => log!("OOM score not lowered: {error:#}"),

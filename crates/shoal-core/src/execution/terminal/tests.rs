@@ -18,7 +18,9 @@ async fn foreground_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    let terminal = Terminal::capture(true).unwrap().unwrap();
+    let terminal = Terminal::capture(true, &crate::env::Environment::inherited())
+        .unwrap()
+        .unwrap();
     let mut command = Command::new("perl");
     command.args([
         "-MPOSIX",

@@ -225,7 +225,7 @@ pub async fn select_space(
     explicit: Option<SpaceSelector>,
     fallback: Fallback<'_>,
 ) -> Result<SpaceSelector> {
-    match current_chat(&explicit) {
+    match current_chat(ctx, &explicit) {
         Some(chat) if matches!(fallback, Fallback::OwnSpace) => Ok(SpaceSelector::Id(chat)),
         Some(chat) => current_workspace_or_chat(ctx, chat, Workspaces::Below).await,
         None => select_other_space(ctx, explicit, fallback).await,
@@ -236,7 +236,7 @@ pub async fn select_space(
 /// workspace of `which` containing the current directory, else the chat;
 /// otherwise the current workspace; none outside every space.
 pub async fn space_here(ctx: &Context, which: Workspaces) -> Result<Option<SpaceSelector>> {
-    if let Some(chat) = current_chat(&None) {
+    if let Some(chat) = current_chat(ctx, &None) {
         return current_workspace_or_chat(ctx, chat, which).await.map(Some);
     }
     let Some(id) = current_workspace_id(ctx).await? else {
@@ -274,10 +274,11 @@ async fn current_workspace_or_chat(
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     let below = spaces.below(&chat);
     let workspaces = spaces.workspaces();
-    let current = workspace_context::of_directory(&workspaces)?.filter(|workspace| match which {
-        Workspaces::Below => below.iter().any(|space| space.id == workspace.id),
-        Workspaces::Any => true,
-    });
+    let current =
+        workspace_context::of_directory(&workspaces, &ctx.env)?.filter(|workspace| match which {
+            Workspaces::Below => below.iter().any(|space| space.id == workspace.id),
+            Workspaces::Any => true,
+        });
     let Some(workspace) = current else {
         return Ok(SpaceSelector::Id(chat));
     };
@@ -311,11 +312,11 @@ pub async fn select_other_space(
 
 /// The chat this process runs in, outside any workspace, when no space is
 /// `explicit`.
-pub fn current_chat(explicit: &Option<SpaceSelector>) -> Option<SpaceId> {
+pub fn current_chat(ctx: &Context, explicit: &Option<SpaceSelector>) -> Option<SpaceId> {
     if explicit.is_some() {
         return None;
     }
-    crate::env::own_chat()
+    crate::env::own_chat(&ctx.env)
 }
 
 /// [`select_space`] for a command that also acts on every space: `None`
@@ -328,7 +329,7 @@ pub async fn select_space_filter(
     if filter.all {
         return Ok(None);
     }
-    if current_chat(&filter.space).is_some() {
+    if current_chat(ctx, &filter.space).is_some() {
         let space = select_space(ctx, filter.space, Fallback::CurrentDirectory(acting)).await?;
         return Ok(Some(space));
     }

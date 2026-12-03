@@ -15,7 +15,8 @@ use crate::{
         integration,
     },
     ai::IntegrationKind,
-    client::{agents, connection::CommandPaths},
+    caller::Caller,
+    client::agents,
     model::AgentStatus,
     protocol::TurnEnd,
     state::{AgentState, TurnFailure},
@@ -26,7 +27,7 @@ use crate::{
 /// this runs in, which ends a turn of an agent with integration `ends_turn`
 /// when one is named, and print the status as `printer` declares it.
 pub async fn report_state(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     printer: &impl Printing<AgentStatus>,
     space: Option<SpaceSelector>,
     (state, ends_turn): (AgentState, Option<IntegrationKind>),
@@ -37,10 +38,10 @@ pub async fn report_state(
         session: event.as_ref().and_then(session_of),
         turn_end: ends_turn.map(|integration| TurnEnd {
             final_message: event.as_ref().and_then(final_message),
-            ..turn_end(paths, integration)
+            ..turn_end(caller, integration)
         }),
     };
-    print(printer, send_kept(paths, space, report).await?)
+    print(printer, send_kept(caller, space, report).await?)
 }
 
 /// Report the turn that the hook event of an agent with `integration`
@@ -48,7 +49,7 @@ pub async fn report_state(
 /// error states. An event the integration cannot read reports an unknown
 /// failure.
 pub async fn report_failure(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     printer: &impl Printing<AgentStatus>,
     space: Option<SpaceSelector>,
     integration: IntegrationKind,
@@ -61,9 +62,9 @@ pub async fn report_failure(
             .unwrap_or(TurnFailure::Other),
         resets_at: integration_of.stated_reset(&event, UnixTime::now()),
         session: session_of(&event),
-        turn_end: turn_end(paths, integration),
+        turn_end: turn_end(caller, integration),
     };
-    print(printer, send_kept(paths, space, report).await?)
+    print(printer, send_kept(caller, space, report).await?)
 }
 
 /// Send `report` for the agent of the space `space` selects. The report
@@ -71,13 +72,13 @@ pub async fn report_failure(
 /// stays for the daemon to find and tell the user about, even when the
 /// hook's time limit ends this process first.
 async fn send_kept(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: Option<SpaceSelector>,
     report: Report,
 ) -> Result<AgentStatus> {
-    let kept = keep(paths, space.is_none(), &report);
+    let kept = keep(caller, space.is_none(), &report);
     let made = kept.as_ref().map_or_else(SystemTime::now, Sending::made);
-    let sent = send(paths, space, report, made).await;
+    let sent = send(caller, space, report, made).await;
     if let Some(kept) = kept {
         match &sent {
             Ok(_) => kept.delivered(),
@@ -89,24 +90,24 @@ async fn send_kept(
 
 /// `report` kept on disk when the hook of a workspace process's own space,
 /// as `own` says, makes it. One that cannot be kept is sent all the same.
-fn keep(paths: &CommandPaths, own: bool, report: &Report) -> Option<Sending> {
-    let space = crate::env::own_space().filter(|_| own && crate::env::is_scoped())?;
-    let execution = std::env::var(crate::env::EXECUTION_ID)
-        .ok()
-        .filter(|execution| !execution.is_empty())
-        .map(ExecutionId::from);
+fn keep(caller: Caller<'_>, own: bool, report: &Report) -> Option<Sending> {
+    let paths = caller.paths;
+    let space = crate::env::own_space(caller.env).filter(|_| own && crate::env::is_scoped())?;
+    let execution = (caller.env.nonempty(crate::env::EXECUTION_ID))
+        .map(|execution| ExecutionId::from(execution.to_owned()));
     Sending::keep(paths, &space, report.clone(), execution).ok()
 }
 
 /// Send `report`, which a hook `made`, for the agent of the space `space`
 /// selects.
 async fn send(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: Option<SpaceSelector>,
     report: Report,
     made: SystemTime,
 ) -> Result<AgentStatus> {
-    let space = super::own_space(paths, space).await?;
+    let paths = caller.paths;
+    let space = super::own_space(caller, space).await?;
     let made = Some(made);
     match report {
         Report::State {
@@ -129,8 +130,9 @@ async fn send(
 /// What the hook of an agent with `integration` reports when its turn
 /// ends: how long its prompt cache lives, as the environment the hook runs
 /// in gives it.
-fn turn_end(paths: &CommandPaths, integration: IntegrationKind) -> TurnEnd {
-    let variable = |name: &str| std::env::var_os(name);
+fn turn_end(caller: Caller<'_>, integration: IntegrationKind) -> TurnEnd {
+    let paths = caller.paths;
+    let variable = |name: &str| caller.env.var_os(name).map(ToOwned::to_owned);
     let lifetime = crate::agents::prompt_cache(integration, &variable, &paths.home);
     TurnEnd {
         prompt_cache_secs: lifetime.map(|lifetime| lifetime.as_secs()),

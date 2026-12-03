@@ -34,7 +34,7 @@ pub(super) async fn fetch_secret(name: &str, secret: &Secret, values: &Values) -
             Some(_) => (values.resolve(&format!("secrets.{name}.value"), &secret.value))
                 .await
                 .map(OsString::from),
-            None => secrets::fetch(name, &secret.value, None).await,
+            None => secrets::fetch(name, &secret.value, None, values.inherited()).await,
         }
     };
     let fetched = tokio::time::timeout(SECRET_TIMEOUT, fetch);

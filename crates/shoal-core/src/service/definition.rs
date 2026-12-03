@@ -22,12 +22,7 @@ pub fn file(paths: &Paths, platform: Platform) -> PathBuf {
         Platform::Mac => paths
             .home
             .join(format!("Library/LaunchAgents/{LABEL}.plist")),
-        Platform::Linux => std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| paths.home.join(".config"))
-            .join("systemd/user")
-            .join(UNIT),
+        Platform::Linux => paths.config_home.join("systemd/user").join(UNIT),
     }
 }
 
@@ -103,7 +98,10 @@ pub fn definition(paths: &Paths, executable: &Path, platform: Platform) -> Resul
 
 /// The `PATH` a definition this process writes gives the daemon: its own.
 pub fn search_path() -> String {
-    std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
+    let own = crate::env::inherited_path()
+        .to_str()
+        .filter(|path| !path.is_empty());
+    own.unwrap_or("/usr/bin:/bin").to_owned()
 }
 
 /// The definition at `paths`' service file that starts `launch`.

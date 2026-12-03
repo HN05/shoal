@@ -5,22 +5,23 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use crate::{agents::integration, ai::IntegrationKind, client::connection::CommandPaths};
+use crate::{agents::integration, ai::IntegrationKind, caller::Caller};
 
 /// Report the plan change the hook event on stdin of an agent with
 /// `integration` names, for the space `space` names, else the agent's own.
 /// An event that changes no plan reports nothing.
 pub async fn report(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: Option<SpaceSelector>,
     integration: IntegrationKind,
 ) -> Result<i32> {
+    let paths = caller.paths;
     let event = super::input::event();
     let change = event.and_then(|event| self::integration(integration).plan_change(&event));
     let Some(change) = change.and_then(single_lines) else {
         return Ok(0);
     };
-    let space = super::own_space(paths, space).await?;
+    let space = super::own_space(caller, space).await?;
     crate::client::progress::set(space, change)
         .send(paths)
         .await?;

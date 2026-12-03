@@ -354,7 +354,9 @@ pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate
 
 /// Open the state as a restarted daemon does before it serves.
 pub async fn restart(manager: &Manager) -> Arc<Manager> {
-    let reopened = Manager::open(manager.paths.clone()).await.unwrap();
+    let reopened = Manager::open(manager.paths.clone(), Default::default())
+        .await
+        .unwrap();
     reopened.spaces.interrupted_operations().await.unwrap();
     reopened
 }

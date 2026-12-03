@@ -8,7 +8,11 @@ async fn a_repository_that_turns_off_the_diff_s_pager_pages_nothing() {
     // Git reads an empty value as false.
     for off in ["false", "", "0"] {
         git(&repo, &["config", "pager.diff", off]);
-        assert_eq!(diff_pager(&repo).await.unwrap(), None, "{off:?}");
+        assert_eq!(
+            diff_pager(&repo, &Default::default()).await.unwrap(),
+            None,
+            "{off:?}"
+        );
     }
 }
 

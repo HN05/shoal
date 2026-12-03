@@ -10,21 +10,25 @@ use std::sync::Arc;
 use super::Manager;
 
 impl Manager {
-    /// The manager of the daemon's state, sending forge requests directly,
-    /// for tests.
+    /// The manager of the daemon's state, for a daemon that inherited
+    /// `inherited`, sending forge requests directly, for tests.
     #[cfg(any(test, feature = "test-support"))]
-    pub async fn open(paths: Paths) -> Result<Arc<Self>> {
+    pub async fn open(paths: Paths, inherited: shoal_core::env::Environment) -> Result<Arc<Self>> {
         let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
-        Self::open_through(paths, http).await
+        Self::open_through(paths, inherited, http).await
     }
 
-    /// The manager of the daemon's state, sending forge requests through
-    /// `http`.
-    pub async fn open_through(paths: Paths, http: shoal_http::Client) -> Result<Arc<Self>> {
+    /// The manager of the daemon's state under `paths`, for a daemon that
+    /// inherited `inherited`, sending forge requests through `http`.
+    pub async fn open_through(
+        paths: Paths,
+        inherited: shoal_core::env::Environment,
+        http: shoal_http::Client,
+    ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
         let store = open_store(&paths).await?;
-        let config_state = Arc::new(super::config_state::ConfigState::new(config));
+        let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
         let gates = Arc::new(super::gates::Gates::default());
         let signals = Arc::new(super::signals::Signals::default());
@@ -130,14 +134,19 @@ impl Manager {
             Arc::new(super::review_service::ReviewRecords),
             Arc::new(super::review_service::gate::GatedRequests),
             paths.clone(),
+            config_state.inherited().clone(),
         ));
         let apps = shoal_apps::Apps::new(store.clone(), config_state.clone());
-        let demos = shoal_demos::Demos::new(store.clone(), paths.clone(), gates.clone());
+        let demos = shoal_demos::Demos::new(
+            store.clone(),
+            (paths.clone(), config_state.inherited().clone()),
+            gates.clone(),
+        );
         let skills = Arc::new(shoal_skills::Skills::new(
             config_state.clone(),
             notifications.clone(),
             paths.home.clone(),
-            shoal_core::env::agent_config_environment(),
+            shoal_core::env::agent_config_environment(config_state.inherited()),
         ));
         let coordination = shoal_coordination::Coordination::new(
             store.clone(),

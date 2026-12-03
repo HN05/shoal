@@ -15,7 +15,10 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::Tier;
 use tokio::sync::OnceCell;
 
-use crate::process::work_slice::{SCOPE_PREFIX, tier_slice};
+use crate::{
+    env::Environment,
+    process::work_slice::{SCOPE_PREFIX, tier_slice},
+};
 
 /// The launcher [`launcher`] found for the agents' tier, unset until it
 /// first runs for it.
@@ -27,9 +30,10 @@ static WORK_LAUNCHER: OnceCell<Vec<OsString>> = OnceCell::const_new();
 
 /// The command a command of `tier` starts through to run in a scope of its
 /// own in its tier's slice; empty, which starts it directly, for the
-/// daemon's tier and where no scope can start. The first call for a tier in
-/// a process finds it, and later ones return the same.
-pub async fn launcher(tier: Tier) -> &'static [OsString] {
+/// daemon's tier and where no scope can start from this process, which
+/// inherited `env`. The first call for a tier in a process finds it, and
+/// later ones return the same.
+pub async fn launcher(tier: Tier, env: &Environment) -> &'static [OsString] {
     let found = match tier {
         Tier::Daemon => return &[],
         Tier::Agent => &AGENT_LAUNCHER,
@@ -40,7 +44,8 @@ pub async fn launcher(tier: Tier) -> &'static [OsString] {
             if !crate::build::changes_user_files() {
                 return Vec::new();
             }
-            (crate::service::scope::launcher(tier_slice(tier), None).await).unwrap_or_default()
+            let found = crate::service::scope::launcher((tier_slice(tier), None), env).await;
+            found.unwrap_or_default()
         })
         .await
 }

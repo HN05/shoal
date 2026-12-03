@@ -35,13 +35,15 @@ pub(crate) struct Seeded {
 /// Create a session for `agent` in `directory`, on `branch` when it has one,
 /// on Happy's server, encrypted the way happy-cli would have encrypted it for
 /// this account.
+/// The account is the one `inherited`, the environment of this process,
+/// names.
 pub(crate) async fn seed(
-    paths: &Paths,
+    (paths, inherited): (&Paths, &crate::env::Environment),
     directory: &Path,
     branch: Option<&str>,
     agent: Agent,
 ) -> Result<Seeded> {
-    let account = Account::load(paths)?;
+    let account = Account::load(paths, inherited)?;
     let prepared = PreparedSession::prepare(&account.encryption)?;
     let metadata = session::creation_metadata(
         paths,

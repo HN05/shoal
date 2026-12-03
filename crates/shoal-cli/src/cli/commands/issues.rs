@@ -146,9 +146,9 @@ impl Issue {
 /// this runs in, whose scope reads only there, when it is of `repo`, else
 /// the repository's registered checkout.
 pub(in crate::cli) async fn read_context(ctx: &Context, repo: &Repository) -> Result<ItemContext> {
-    let own = match Scoping::of_workspace() {
+    let own = match Scoping::of_workspace(&ctx.env) {
         Scoping::Scoped => Some(ui::select_workspace(ctx, None, ui::Fallback::OwnSpace).await?),
-        Scoping::Unscoped => crate::env::own_space().map(SpaceSelector::Id),
+        Scoping::Unscoped => crate::env::own_space(&ctx.env).map(SpaceSelector::Id),
     };
     if let Some(space) = own
         && let Some(space) = crate::client::spaces::present_space(&ctx.paths, &space).await?

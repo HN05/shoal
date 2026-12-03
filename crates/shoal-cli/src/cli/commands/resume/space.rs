@@ -37,7 +37,7 @@ pub(super) async fn here<C: Resumes>(
     let space = present_space(ctx, &space).await?;
     let reporting = Reporting(ctx);
     let execution = execution.as_ref();
-    let choice = resume::space::choose(&ctx.paths, space, execution, change, &reporting);
+    let choice = resume::space::choose(ctx.caller(), space, execution, change, &reporting);
     match choice.await? {
         Choice::Commands(report) => {
             reports::commands_only(ctx, &report)?;
@@ -110,7 +110,7 @@ async fn restore<C: Prints<Started>>(
     }
     let selector = SpaceSelector::id(&space.id);
     let saved = session.session.as_ref();
-    if RestoreFrom::look_up_in(&ctx.paths, space, &session.agent, saved).await
+    if RestoreFrom::look_up_in(ctx.caller(), space, &session.agent, saved).await
         == RestoreFrom::FirstLaunch
     {
         return anew::start_anew(ctx, space, session, records, commands).await;
@@ -124,7 +124,7 @@ async fn restore<C: Prints<Started>>(
         session: session.session.as_ref(),
     };
     let recovery = shoal_workers::execution::resolve_trusted(
-        &ctx.paths,
+        ctx.caller(),
         &home,
         restored,
         handoff.as_deref(),
@@ -168,7 +168,7 @@ async fn launch(
     if let Some(code) = ran.await? {
         return Ok(code);
     }
-    hosting::label_current(&ctx.paths, placed.owner()).await?;
+    hosting::label_current(ctx.caller(), placed.owner()).await?;
     shoal_workers::execution::run_recovery(
         ctx.caller(),
         SpaceSelector::id(&space.id),

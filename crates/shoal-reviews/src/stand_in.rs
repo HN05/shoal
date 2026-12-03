@@ -109,13 +109,17 @@ impl Fixture {
         let state = root.path().join("state");
         let paths = Paths {
             home: root.path().join("home"),
+            config_home: root.path().join("home/.config"),
             socket: state.join("daemon.sock"),
             state,
         };
         let requests = Arc::new(StandInRequests::default());
         let gates = Arc::new(Gates::default());
         let global = test_support::global_config(config);
-        let global = Arc::new(shoal_daemon_base::config_state::ConfigState::new(global));
+        let global = Arc::new(shoal_daemon_base::config_state::ConfigState::new(
+            global,
+            Default::default(),
+        ));
         let forges = Arc::new(ForgeAccess::without_proxies(
             store.clone(),
             gates.clone(),
@@ -133,6 +137,7 @@ impl Fixture {
             records.clone(),
             requests.clone(),
             paths,
+            Default::default(),
         );
         let recorded = Recorded(Arc::new(State {
             requests: requests.clone(),

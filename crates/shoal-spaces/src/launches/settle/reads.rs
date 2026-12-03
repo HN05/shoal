@@ -146,9 +146,7 @@ fn branch_option(
 /// The agents installed on the search path of the caller's environment,
 /// else of the daemon's.
 pub(super) fn installed_agents(settings: &Effective, launch: &Launch) -> Vec<Agent> {
-    let path = (caller_path(launch))
-        .or_else(|| std::env::var_os("PATH"))
-        .unwrap_or_default();
+    let path = (caller_path(launch)).unwrap_or_else(|| shoal_core::env::inherited_path().into());
     crate::agents::installed_agents(settings, &path)
 }
 

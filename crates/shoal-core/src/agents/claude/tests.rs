@@ -221,7 +221,7 @@ fn proxied_settings_send_api_requests_to_the_proxy() {
     let environment = AgentEnvironment {
         home: home.path(),
         configured: &Default::default(),
-        inherited: |_| None,
+        inherited: &crate::env::Environment::default(),
         removed: &Default::default(),
     };
     let routing = super::super::Routing {

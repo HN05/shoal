@@ -64,6 +64,9 @@ pub struct Reviews {
     /// environment is laid over, and the state directory a gate run's
     /// `shoal` commands reach the daemon through.
     paths: Paths,
+    /// The environment the daemon inherited, whose Shoal variables and
+    /// secrets one-shot runs leave out.
+    inherited: env::Environment,
     /// Wakes the scheduler when a review is queued.
     queued: Notify,
     /// Stops each review that has started to run.
@@ -98,6 +101,7 @@ impl Reviews {
         records: Arc<dyn Records>,
         requests: Arc<dyn Requests>,
         paths: Paths,
+        inherited: env::Environment,
     ) -> Self {
         Self {
             store,
@@ -108,6 +112,7 @@ impl Reviews {
             records,
             requests,
             paths,
+            inherited,
             queued: Notify::new(),
             cancels: Mutex::default(),
             slept: Mutex::default(),

@@ -119,7 +119,9 @@ async fn replay_drains_multiple_batches_and_live_readers_do_not_consume_notifica
 async fn finite_replay_reports_gaps_and_survives_reopen() {
     let (_temp, manager) = manager().await;
     seed_turns(&manager, 1005).await;
-    let reopened = Manager::open(manager.paths.clone()).await.unwrap();
+    let reopened = Manager::open(manager.paths.clone(), Default::default())
+        .await
+        .unwrap();
     let (mut stream, task) = connect(reopened, Some(0), false).await;
     let Body::EventItem(EventItem::Gap {
         oldest_id,

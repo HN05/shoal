@@ -51,7 +51,7 @@ pub(in crate::cli::commands) async fn open(
     });
     shoal_workers::launch::ensure_opens(app, &args)?;
     let repository = repository(ctx, &space).await?;
-    shoal_workers::launch::hand_off(&ctx.paths, &space, repository.as_ref(), app, args).await
+    shoal_workers::launch::hand_off(ctx.caller(), &space, repository.as_ref(), app, args).await
 }
 
 async fn repository(ctx: &Context, space: &Space) -> Result<Option<Repository>> {
@@ -75,9 +75,9 @@ async fn default_app(ctx: &Context, id: &SpaceId) -> Result<DesktopApp> {
 }
 
 fn choose(ctx: &Context) -> Result<DesktopApp> {
-    let search_path = std::env::var_os("PATH").unwrap_or_default();
+    let search_path = crate::env::inherited_path();
     let installed: Vec<_> = (DesktopApp::ALL.iter().copied())
-        .filter(|name| agents::app(*name).available(&search_path))
+        .filter(|name| agents::app(*name).available(search_path))
         .map(|name| (name, name.as_str()))
         .collect();
     match installed[..] {

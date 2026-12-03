@@ -36,7 +36,7 @@ fn a_queued_launch_keeps_its_model_arguments_fork_issue_and_place() {
         env: Some([("PLACE".to_owned(), "beside".to_owned())].into()),
         ..claude()
     };
-    let request = super::queued_agent_request(&child, launch, None);
+    let request = super::queued_agent_request(&child, launch, None, &Default::default());
     assert_eq!(request.space, SpaceSelector::id(&child.id));
     assert_eq!(request.env["PLACE"], "beside");
     let start = request.start;
@@ -54,15 +54,20 @@ fn a_queued_launch_keeps_its_model_arguments_fork_issue_and_place() {
     );
 
     // A launch that names no place starts as one from no terminal does.
-    let request = super::queued_agent_request(&child, claude(), None);
+    let request = super::queued_agent_request(&child, claude(), None, &Default::default());
     assert_eq!(
         request.env,
-        crate::terminal::detached_start_environment(None)
+        crate::terminal::detached_start_environment(None, &Default::default())
     );
 
     // One that waits for a failed setup links its start's PR once it starts.
     let pr = "https://forge.example/team/project/pulls/8";
-    let request = super::queued_agent_request(&child, claude(), Some(pr.parse().unwrap()));
+    let request = super::queued_agent_request(
+        &child,
+        claude(),
+        Some(pr.parse().unwrap()),
+        &Default::default(),
+    );
     assert_eq!(
         request.start.pr.map(|pr| pr.to_string()).as_deref(),
         Some(pr)

@@ -4,10 +4,11 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     model::Repository,
     terminal::{
-        self, Configured, Places,
+        self, Configured,
         groups::{Group, fallbacks},
     },
 };
@@ -63,30 +64,35 @@ impl<'a> Repo<'a> {
 /// The group `host`'s config names for `repo`, on the server of `near` or
 /// this machine's; `None` for a host without configured groups.
 async fn configured(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     host: &Configured,
     near: Option<&Origin>,
     repo: &Repo<'_>,
     cwd: &Path,
 ) -> Result<Option<Origin>> {
+    let paths = caller.paths;
     let Some(template) = &host.options.group_template else {
         return Ok(None);
     };
     let label = shoal_core::placeholders::render(template, &[("{repo}", &repo.name(paths).await?)]);
-    terminal::labelled_group(&paths.state, host, near, &label, cwd).await
+    terminal::labelled_group(&paths.state, host, near, (&label, cwd), caller.env).await
 }
 
 /// The place a start beside this terminal joins in `host`: the one `host`
 /// serves, otherwise its configured group.
 pub async fn beside(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     host: &Configured,
     repo: &Repo<'_>,
     cwd: &Path,
 ) -> Result<Option<Origin>> {
-    match host.host.places().and_then(Places::origin) {
+    match host
+        .host
+        .places()
+        .and_then(|places| places.origin(caller.env))
+    {
         Some(origin) => Ok(Some(origin)),
-        None => configured(paths, host, None, repo, cwd).await,
+        None => configured(caller, host, None, repo, cwd).await,
     }
 }
 
@@ -95,7 +101,7 @@ pub async fn beside(
 /// `None`. Returns the last failure when none started it, and `None` when
 /// every host was passed over.
 pub async fn first_queued<T>(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     settings: &Effective,
     origin: Option<&Origin>,
     repo: &Repo<'_>,
@@ -108,7 +114,7 @@ pub async fn first_queued<T>(
         let group = match &fallback.group {
             Group::Origin(origin) => Some((*origin).clone()),
             Group::Configured(near) => {
-                match configured(paths, &fallback.host, *near, repo, cwd).await {
+                match configured(caller, &fallback.host, *near, repo, cwd).await {
                     Ok(group) => group,
                     Err(error) => {
                         failure = Some(error);

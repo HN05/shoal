@@ -10,6 +10,7 @@ use std::{
 use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
 
+use crate::env::Environment;
 use crate::value::{self, Value};
 
 pub enum Unanswered {
@@ -35,13 +36,29 @@ pub trait Remote: Send + Sync {
 /// A command and the machine that runs it, which a kept value answers.
 type Source = (Vec<String>, String);
 
-#[derive(Default)]
 pub struct Values {
     remote: RwLock<Option<Arc<dyn Remote>>>,
     kept: Mutex<HashMap<Source, String>>,
+    /// The environment of the process that reads the values, whose
+    /// variables a value names.
+    inherited: Environment,
 }
 
 impl Values {
+    /// The values a process that inherited `inherited` reads.
+    pub fn new(inherited: Environment) -> Self {
+        Self {
+            remote: RwLock::default(),
+            kept: Mutex::default(),
+            inherited,
+        }
+    }
+
+    /// The environment whose variables a value names.
+    pub fn inherited(&self) -> &Environment {
+        &self.inherited
+    }
+
     /// Reach other machines through `remote` from now on.
     pub fn connect(&self, remote: Arc<dyn Remote>) {
         *self.remote.write().unwrap() = Some(remote);
@@ -58,7 +75,10 @@ impl Values {
                 on: Some(machine),
             } => self.fetch(setting, cmd, machine).await,
             Value::Cmd { cmd, on: None } => value::bounded_output(cmd).await,
-            value => value::resolve(value, |name| std::env::var_os(name)).await,
+            value => {
+                let variable = |name: &str| self.inherited.var_os(name).map(ToOwned::to_owned);
+                value::resolve(value, variable).await
+            }
         }
     }
 

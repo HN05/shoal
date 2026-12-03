@@ -34,6 +34,7 @@ async fn run_tracked(
     run(
         &Run {
             runs,
+            inherited: &Default::default(),
             command,
             directory: root,
             files: root,

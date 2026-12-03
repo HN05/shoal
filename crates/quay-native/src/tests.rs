@@ -5,7 +5,7 @@ use quay_core::{
     effects::{DaemonEffect, Effect},
 };
 use shoal_client::connection::Connector;
-use shoal_protocol::{paths::Paths, time::UnixTime};
+use shoal_protocol::{env::Environment, paths::Paths, time::UnixTime};
 
 use crate::{App, Runtime};
 
@@ -17,7 +17,11 @@ const HANG_GUARD: Duration = Duration::from_secs(60);
 /// own.
 fn absent_daemon(state: &tempfile::TempDir) -> Connector {
     Connector {
-        paths: Paths::new(Some(state.path().to_owned())).unwrap(),
+        paths: Paths::new(
+            &Environment::from_iter([("HOME", state.path())]),
+            Some(state.path().to_owned()),
+        )
+        .unwrap(),
         scope: None,
     }
 }

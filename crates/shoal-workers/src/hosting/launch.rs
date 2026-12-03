@@ -14,6 +14,7 @@ use crate::places::{groups, naming::name_plan};
 use crate::{
     config::Effective,
     env,
+    env::Environment,
     model::{Space, WorktreePart},
     sessions::HostName,
     start_plan::{PlacePlan, open_place},
@@ -38,7 +39,7 @@ pub async fn start_place(
         !crate::process::scoped::inherits_scope(&caller.paths.state),
         "workspace processes open no place beside a terminal"
     );
-    let host = caller.launcher().host(settings);
+    let host = caller.launcher().host(settings, caller.env);
     name_plan(
         caller.paths,
         host.options.name_template.clone(),
@@ -52,14 +53,15 @@ pub async fn start_place(
     // A focused start stays here where the host keeps agents in sessions
     // this terminal attaches to, so its agent starts in one.
     let focus = placement == Placement::Focus;
-    if focus && host.host.attaches().is_some() {
+    if focus && host.host.attaches(caller.env).is_some() {
         return Ok(false);
     }
     let cwd = std::env::current_dir()?;
     let repo = groups::Repo::of_space(space);
-    let origin = groups::beside(caller.paths, &host, &repo, &cwd).await?;
+    let origin = groups::beside(caller, &host, &repo, &cwd).await?;
     let beside = host.beside(origin.as_ref());
-    open_place(caller.paths, &host, places, beside, plan, space, focus).await?;
+    let process = (&**caller.paths, caller.env);
+    open_place(process, &host, places, beside, plan, space, focus).await?;
     if !focus && !caller.json {
         let name = space.name.as_str();
         shoal_core::outln!("Started {name} {}", places.background_place(name));
@@ -84,10 +86,11 @@ enum AgentRun {
 
 impl AgentRun {
     /// Where `host` runs the agent, or `None` for in place, as in a place
-    /// of a host serving this terminal that nests no sessions there.
-    fn of(host: &Configured) -> Option<Self> {
-        if let Some(session) = host.session_host()
-            && let Some(attaches) = session.attaches()
+    /// of a host serving the terminal of the process that inherited `env`
+    /// that nests no sessions there.
+    fn of(host: &Configured, env: &Environment) -> Option<Self> {
+        if let Some(session) = host.session_host(env)
+            && let Some(attaches) = session.attaches(env)
         {
             let nested_in = (session.name() != host.host.name()).then(|| host.host.name());
             return Some(Self::Session {
@@ -96,7 +99,7 @@ impl AgentRun {
                 nested_in,
             });
         }
-        host.places().filter(|_| !host.serves()).map(Self::Place)
+        host.places().filter(|_| !host.serves(env)).map(Self::Place)
     }
 
     /// The host whose place or session the agent's worker runs in.
@@ -177,11 +180,11 @@ pub async fn run_agent(
     (records, manual): (&[PathBuf], bool),
     command: &[OsString],
 ) -> Result<Option<i32>> {
-    let current = current(settings);
-    let Some(run) = AgentRun::of(&current) else {
+    let current = current(settings, caller.env);
+    let Some(run) = AgentRun::of(&current, caller.env) else {
         return Ok(None);
     };
-    let origin = groups::beside(caller.paths, &current, &space.repo, space.directory).await?;
+    let origin = groups::beside(caller, &current, &space.repo, space.directory).await?;
     let beside = current.beside(origin.as_ref());
     let worker = agent_worker(
         caller,
@@ -191,7 +194,7 @@ pub async fn run_agent(
         (records, manual),
         command,
     )?;
-    let mut env = place_env(caller.paths)?;
+    let mut env = place_env(caller.paths, caller.env)?;
     if let Some(entry) = &caller.launch.queue_entry {
         env.push((env::QUEUE_ENTRY, entry.to_string()));
     }
@@ -205,6 +208,7 @@ pub async fn run_agent(
         argv: &worker,
         env: &env,
         nested_in: None,
+        inherited: caller.env,
     };
     let left_running = match run {
         AgentRun::Session {
@@ -222,7 +226,7 @@ pub async fn run_agent(
         }
         AgentRun::Place(places) => {
             let place = places.open(&start).await?;
-            places.show(&place, space.label).await?;
+            places.show(&place, space.label, caller.env).await?;
             left_open(&place).await
         }
     };
@@ -264,7 +268,11 @@ fn agent_worker(
 /// Whether the host under `settings` opens places beside this terminal for
 /// the starts made from it.
 pub fn opens_beside(caller: Caller<'_>, settings: &Effective) -> bool {
-    caller.launcher().host(settings).places().is_some()
+    caller
+        .launcher()
+        .host(settings, caller.env)
+        .places()
+        .is_some()
 }
 
 #[cfg(test)]

@@ -14,8 +14,10 @@ use std::{
 use anyhow::{Context as _, Result};
 
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
-    env, installed,
+    env::{self, Environment},
+    installed,
     paths::Paths,
     sessions::{HostName, Origin, OriginExt as _, PlaceClose, PlaceOwnership},
     state::AgentState,
@@ -44,20 +46,20 @@ enum AtRemoval {
 /// watcher keeps both. It inherits the place's shell directive to remove it
 /// with the place, whose shell may close before a prompt consumes it.
 pub async fn start_watcher(
-    paths: &CommandPaths,
-    json: bool,
+    caller: Caller<'_>,
     host: &dyn Host,
     place: &str,
     workspace: &SpaceId,
 ) -> Result<()> {
+    let paths = caller.paths;
     let instance = match host.watches() {
-        Some(watches) => watches.place_instance(place).await?,
+        Some(watches) => watches.place_instance(place, caller.env).await?,
         None => None,
     };
     let kept_at = kept_completion(paths, workspace).await?;
     let argv = workers::internal_command(
         paths,
-        json,
+        caller.json,
         workers::Worker::PlaceWatch {
             host: host.name(),
             workspace,
@@ -98,21 +100,22 @@ async fn kept_completion(paths: &CommandPaths, workspace: &SpaceId) -> Result<Op
 /// refused for a daemon protocol change continues from the installed binary
 /// once an upgrade replaced this one.
 pub async fn watch(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     host: HostName,
     place: Watched,
     kept_at: Option<String>,
 ) -> Result<i32> {
+    let (paths, env) = (caller.paths, caller.env);
     let host = named(host);
     let watches = host
         .watches()
         .with_context(|| format!("{} cannot read places", host.name()))?;
     // The daemon's record of the place, as its environment names it.
-    let record = origin_here(host)
+    let record = origin_here(host, env)
         .filter(|origin| origin.place.is_some())
         .unwrap_or_else(|| Origin::created(host.name(), place.id.clone()));
     let executable = crate::installed::Executable::current();
-    let recorded = RecordedWatch::new(host.name(), record.server(), &place, kept_at.clone());
+    let recorded = RecordedWatch::new((host.name(), env), record.server(), &place, kept_at.clone());
     let lifecycle = || async {
         if let Some(recorded) = &recorded {
             recorded.record(paths).await;
@@ -154,10 +157,10 @@ pub async fn watch(
         }
         known.get()
     };
-    let close = async || close_place(paths, host, &place, &record, known.get()).await;
+    let close = async || close_place(caller, host, (&place, &record), known.get()).await;
     let mut daemon = DaemonPresence::new(|| shoal_core::daemon_owner::owner(paths).is_some());
     let watched = close_when_due(
-        watches,
+        (watches, env),
         &place,
         earlier,
         at_removal,
@@ -170,7 +173,7 @@ pub async fn watch(
         recorded.forget(paths).await;
     }
     watched?;
-    discard_inherited_directive();
+    discard_inherited_directive(env);
     Ok(0)
 }
 
@@ -195,14 +198,14 @@ async fn at_removal(
 /// host as `at_removal` allows. A place another workspace's agent took over
 /// since stays open.
 async fn close_place(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     host: &dyn Host,
-    place: &Watched,
-    record: &Origin,
+    (place, record): (&Watched, &Origin),
     at_removal: Option<AtRemoval>,
 ) -> Result<()> {
-    let closed = crate::client::places::close_owned_place(paths, &place.workspace, record).await?;
-    close_left_to_host(host, place, closed, at_removal).await
+    let workspace = &place.workspace;
+    let closed = crate::client::places::close_owned_place(caller.paths, workspace, record).await?;
+    close_left_to_host((host, caller.env), place, closed, at_removal).await
 }
 
 /// Close `place` through its host when the daemon leaves that to the host,
@@ -213,9 +216,10 @@ async fn close_place(
 /// A missing record of a place the daemon closes, or has not answered for,
 /// means removal closed and forgot it. Closing it through the host would
 /// then close more than the place, such as a Herdr tab with the panes the
-/// user split off.
+/// user split off. The host closes it from this process, which inherited
+/// `env`.
 async fn close_left_to_host(
-    host: &dyn Host,
+    (host, env): (&dyn Host, &Environment),
     place: &Watched,
     closed: PlaceClose,
     at_removal: Option<AtRemoval>,
@@ -223,7 +227,7 @@ async fn close_left_to_host(
     match (closed, at_removal) {
         (PlaceClose::HostCloses, _) | (PlaceClose::NotRecorded, Some(AtRemoval::Watcher)) => {
             match host.closes() {
-                Some(closes) => closes.close_place(&place.id).await,
+                Some(closes) => closes.close_place(&place.id, env).await,
                 None => Ok(()),
             }
         }
@@ -240,8 +244,9 @@ async fn close_left_to_host(
 /// or the failure that ends the watch. A closed place leaves nothing to
 /// close, whatever the daemon reports; a failed host query, like a failed
 /// daemon query, proves neither, and neither does the `earlier` completion.
+/// The host reads the place from this process, which inherited `env`.
 async fn close_when_due<F, R>(
-    host: &dyn Watches,
+    (host, env): (&dyn Watches, &Environment),
     place: &Watched,
     mut earlier: EarlierCompletion<impl AsyncFn()>,
     mut at_removal: impl FnMut() -> R,
@@ -262,7 +267,7 @@ where
         if lifecycle == Some(Lifecycle::Removed) && at_removal != Some(AtRemoval::Watcher) {
             break;
         }
-        let reported = match host.place_state(place).await {
+        let reported = match host.place_state(place, env).await {
             Ok(PlaceState::Gone) => break,
             Ok(PlaceState::Open(agent)) => Some(agent),
             Err(_) => None,
@@ -334,10 +339,10 @@ impl<E: AsyncFn()> EarlierCompletion<E> {
     }
 }
 
-/// Remove the shell directive this process inherited from its place, whose
-/// shell is gone or about to go without reaching a prompt.
-fn discard_inherited_directive() {
-    if let Some(directive) = std::env::var_os(env::SHELL_DIRECTIVE) {
+/// Remove the shell directive this process inherited in `env` from its
+/// place, whose shell is gone or about to go without reaching a prompt.
+fn discard_inherited_directive(env: &Environment) {
+    if let Some(directive) = env.var_os(env::SHELL_DIRECTIVE) {
         let _ = std::fs::remove_file(directive);
     }
 }
@@ -395,16 +400,16 @@ impl Drop for Marker {
 
 /// Whether this process runs in a place that closes once `workspace` is
 /// removed: one a watcher closes, or that closing a watched place ends.
-pub async fn closes_with(paths: &Paths, workspace: &SpaceId) -> bool {
+pub async fn closes_with(caller: Caller<'_>, workspace: &SpaceId) -> bool {
     for host in hosts() {
         let (Some(here), Some(watches)) = (
-            origin_here(host).and_then(|origin| origin.place),
+            origin_here(host, caller.env).and_then(|origin| origin.place),
             host.watches(),
         ) else {
             continue;
         };
-        for place in Marker::watched(paths, host.name().as_str(), workspace) {
-            if watches.closing_ends(&place, &here).await {
+        for place in Marker::watched(caller.paths, host.name().as_str(), workspace) {
+            if watches.closing_ends(&place, &here, caller.env).await {
                 return true;
             }
         }

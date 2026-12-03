@@ -7,6 +7,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
+    caller::Caller,
     client::{
         assignments,
         connection::CommandPaths,
@@ -34,15 +35,17 @@ struct Remove {
 
 /// Split a ready child from the workspace Claude Code works in and print its
 /// path, the last line Claude Code reads as the worktree. Failing fails the
-/// worktree's creation. `json` says whether setup's output stays off
-/// stdout.
-pub async fn create(paths: &CommandPaths, json: bool) -> Result<i32> {
+/// worktree's creation. Setup's output stays off stdout where `caller`
+/// prints JSON.
+pub async fn create(caller: Caller<'_>) -> Result<i32> {
+    let paths = caller.paths;
     let input: Create = hook_input()?;
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
     let parent = super::enclosing(&workspaces, &input.cwd)?.id.clone();
     let start = NewChild::new(SpaceSelector::id(&parent), Some(input.name));
-    let preparing = preparation::create(paths, start, crate::env::without_secrets()).await?;
-    let child = crate::preparation::set_up(paths, json, preparing).await?;
+    let preparing =
+        preparation::create(paths, start, crate::env::without_secrets(caller.env)).await?;
+    let child = crate::preparation::set_up(caller, preparing).await?;
     shoal_core::outln!("{}", child.path.display());
     Ok(0)
 }

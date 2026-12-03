@@ -7,7 +7,7 @@ use futures_util::future::BoxFuture;
 
 use super::{Owner, Session};
 use crate::{
-    env,
+    env::{self, Environment},
     sessions::{HostName, Origin},
     state::AgentState,
 };
@@ -20,11 +20,12 @@ pub trait Host: Sync {
     /// The name records, sessions and messages use.
     fn name(&self) -> HostName;
 
-    /// Whether this host serves the terminal this process runs in, where
-    /// config enables it.
-    fn serves(&self) -> bool;
+    /// Whether this host serves the terminal of the process that inherited
+    /// `env`, where config enables it.
+    fn serves(&self, env: &Environment) -> bool;
 
-    fn ensure_installed(&self) -> Result<()> {
+    /// Refuse when the process that inherited `env` cannot reach this host.
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         Ok(())
     }
 
@@ -57,8 +58,9 @@ pub trait Host: Sync {
         None
     }
 
-    /// [`Self::launches_sessions`], unless this terminal attaches none.
-    fn attaches(&self) -> Option<&dyn Attaches> {
+    /// [`Self::launches_sessions`], unless the terminal of the process
+    /// that inherited `env` attaches none.
+    fn attaches(&self, _env: &Environment) -> Option<&dyn Attaches> {
         None
     }
 
@@ -81,8 +83,9 @@ pub trait Host: Sync {
 
     /// The label this machine's app for this host reports to each server
     /// it connects to, for a host whose app shows the sessions of servers
-    /// on several machines; none without such an app here.
-    fn viewer_app(&self) -> BoxFuture<'_, Option<String>> {
+    /// on several machines; none without such an app here, which the
+    /// process that inherited `env` reaches.
+    fn viewer_app<'a>(&'a self, _env: &'a Environment) -> BoxFuture<'a, Option<String>> {
         Box::pin(async { None })
     }
 }
@@ -106,10 +109,10 @@ pub trait Places: Sync {
     /// window`.
     fn background_place(&self, name: &str) -> String;
 
-    /// The place this process runs in, under the one ID [`Watches`] and
-    /// [`Closes`] name it by, with what a later start needs to open a place
-    /// beside it.
-    fn origin(&self) -> Option<Origin> {
+    /// The place the process that inherited `env` runs in, under the one
+    /// ID [`Watches`] and [`Closes`] name it by, with what a later start
+    /// needs to open a place beside it.
+    fn origin(&self, _env: &Environment) -> Option<Origin> {
         None
     }
 
@@ -132,27 +135,30 @@ pub trait Places: Sync {
         &[]
     }
 
-    /// The group labelled `label` on the server of `near`, or this
-    /// machine's, created at `cwd` when there is none; `None` for a host
-    /// without groups.
+    /// The group labelled `label` on the server of `near`, or the one the
+    /// process that inherited `env` reaches, created at `cwd` when there is
+    /// none; `None` for a host without groups.
     fn group<'a>(
         &'a self,
         _near: Option<&'a Origin>,
         _label: &'a str,
         _cwd: &'a Path,
+        _env: &'a Environment,
     ) -> BoxFuture<'a, Result<Option<Origin>>> {
         Box::pin(async { Ok(None) })
     }
 
     /// Run `argv` with `env` in `place`, an earlier place of this host, when
-    /// it is idle, for the state directory `state`. Returns whether it ran;
-    /// a host whose places end with their work never does.
+    /// it is idle, for the state directory `state`, from the process that
+    /// inherited `inherited`. Returns whether it ran; a host whose places
+    /// end with their work never does.
     fn run_in_place<'a>(
         &'a self,
         _state: &'a Path,
         _place: &'a Origin,
         _argv: &'a [OsString],
         _env: &'a [(&'a str, String)],
+        _inherited: &'a Environment,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(false) })
     }
@@ -165,10 +171,16 @@ pub trait Places: Sync {
     }
 
     /// Bring `place`, one this host opened, called `name`, before the user
-    /// of this terminal: where the terminal shows this host, by focusing it;
-    /// otherwise by attaching the terminal to it until the user leaves it,
-    /// or by showing it where the host shows its places.
-    fn show<'a>(&'a self, place: &'a Origin, name: &'a str) -> BoxFuture<'a, Result<()>>;
+    /// of the terminal of the process that inherited `env`: where the
+    /// terminal shows this host, by focusing it; otherwise by attaching the
+    /// terminal to it until the user leaves it, or by showing it where the
+    /// host shows its places.
+    fn show<'a>(
+        &'a self,
+        place: &'a Origin,
+        name: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// Bring `place`, one this host opened, called `name`, before a user on
     /// another machine, whose terminal is the one Shoal made here for this
@@ -178,9 +190,9 @@ pub trait Places: Sync {
         &'a self,
         place: &'a Origin,
         name: &'a str,
-        _viewer: &'a Elsewhere<'a>,
+        viewer: &'a Elsewhere<'a>,
     ) -> BoxFuture<'a, Result<()>> {
-        self.show(place, name)
+        self.show(place, name, viewer.env)
     }
 
     /// Whether the places this host opens show a name.
@@ -221,6 +233,9 @@ pub struct Elsewhere<'a> {
     /// The label the user's app for this host reports, which
     /// [`Host::viewer_app`] read on the user's machine.
     pub app: Option<&'a str>,
+    /// The environment of the process that shows the place, whose terminal
+    /// is the one Shoal made here for the user.
+    pub env: &'a Environment,
 }
 
 /// What a host shows of a place it opened.
@@ -244,18 +259,31 @@ pub struct Watched {
 /// closes each once its workspace is done.
 pub trait Watches: Sync {
     /// Whether the watched `place` is still open, and its agent's turn as
-    /// this host reads it.
-    fn place_state<'a>(&'a self, place: &'a Watched) -> BoxFuture<'a, Result<PlaceState>>;
+    /// this host reads it from the process that inherited `env`.
+    fn place_state<'a>(
+        &'a self,
+        place: &'a Watched,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<PlaceState>>;
 
     /// What tells `place` apart from a later place under the same ID, for a
-    /// host that reuses IDs.
-    fn place_instance<'a>(&'a self, _place: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
+    /// host that reuses IDs, as the process that inherited `env` reads it.
+    fn place_instance<'a>(
+        &'a self,
+        _place: &'a str,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
         Box::pin(async { Ok(None) })
     }
 
     /// Whether closing `place`, one this host's watcher closes, ends `here`,
-    /// the place this process runs in.
-    fn closing_ends<'a>(&'a self, place: &'a str, here: &'a str) -> BoxFuture<'a, bool> {
+    /// the place the process that inherited `env` runs in.
+    fn closing_ends<'a>(
+        &'a self,
+        place: &'a str,
+        here: &'a str,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, bool> {
         Box::pin(async move { place == here })
     }
 }
@@ -265,8 +293,9 @@ pub trait Watches: Sync {
 /// record, and its places without one stay open.
 pub trait Closes: Sync {
     /// Close `place`, one this host opened for a workspace, where the daemon
-    /// leaves that to the host.
-    fn close_place<'a>(&'a self, place: &'a str) -> BoxFuture<'a, Result<()>>;
+    /// leaves that to the host, from the process that inherited `env`.
+    fn close_place<'a>(&'a self, place: &'a str, env: &'a Environment)
+    -> BoxFuture<'a, Result<()>>;
 }
 
 /// A host that keeps agents in sessions of its own, which `shoal attach`
@@ -298,13 +327,14 @@ pub trait Sessions: Sync {
         Box::pin(async { Ok(false) })
     }
 
-    /// Mark the session this process runs in, when it runs in one, as
-    /// `owner`'s, so cleanup closes it with `owner` rather than with the
-    /// owner it was created for.
+    /// Mark the session the process that inherited `env` runs in, when it
+    /// runs in one, as `owner`'s, so cleanup closes it with `owner` rather
+    /// than with the owner it was created for.
     fn label_current<'a>(
         &'a self,
         _state: &'a Path,
         _owner: Owner<'a>,
+        _env: &'a Environment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }
@@ -395,6 +425,8 @@ pub struct Start<'a> {
     /// runs nested, attached in that place, keeping its variables; `None`
     /// for a session or place of its own.
     pub nested_in: Option<HostName>,
+    /// The environment the process that starts it inherited.
+    pub inherited: &'a Environment,
 }
 
 /// A demo a host starts in a new background place, as [`Start`] describes
@@ -408,4 +440,6 @@ pub struct Demo<'a> {
     pub label: &'a str,
     pub env: &'a [(&'a str, String)],
     pub worker: &'a DemoWorker<'a>,
+    /// The environment the process that starts it inherited.
+    pub inherited: &'a Environment,
 }

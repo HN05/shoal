@@ -114,9 +114,9 @@ fn strip_drops_shoal_s_helpers_with_their_resets_and_proactive_logins_and_keeps_
     }
     command.env("GIT_CONFIG_COUNT", entries.len().to_string());
 
-    strip(&mut command);
+    strip(&mut command, &Default::default());
 
-    let kept: Vec<_> = crate::git::config_env::passed_on(&command)
+    let kept: Vec<_> = crate::git::config_env::passed_on(&command, &Default::default())
         .into_iter()
         .map(|(key, value)| {
             (

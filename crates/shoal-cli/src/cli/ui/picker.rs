@@ -54,9 +54,9 @@ impl<T: Clone> KeyBindings<'_, T> {
 /// Whether a picker can run: on a terminal with fzf installed. A choice
 /// with a usual answer takes it without one instead of being refused.
 pub fn can_pick(ctx: &Context) -> bool {
-    let search_path = std::env::var_os("PATH").unwrap_or_default();
+    let search_path = crate::env::inherited_path();
     ctx.interactive()
-        && crate::fsutil::executables::find_executable(Tool::Fzf.program().as_ref(), &search_path)
+        && crate::fsutil::executables::find_executable(Tool::Fzf.program().as_ref(), search_path)
             .is_some()
 }
 

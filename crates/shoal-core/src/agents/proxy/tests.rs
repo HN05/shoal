@@ -44,7 +44,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         IntegrationKind::Claude,
         claude,
         &routing,
-        &AgentEnvironment::new(home.path(), &BTreeMap::new()),
+        &AgentEnvironment::new(home.path(), &BTreeMap::new(), &Default::default()),
     )
     .unwrap();
     assert_eq!(
@@ -60,7 +60,7 @@ fn a_configured_resume_command_still_goes_through_the_agents_proxy() {
         IntegrationKind::Claude,
         own,
         &routing,
-        &AgentEnvironment::new(home.path(), &BTreeMap::new()),
+        &AgentEnvironment::new(home.path(), &BTreeMap::new(), &Default::default()),
     )
     .unwrap();
     assert_eq!(routed.iter().filter(|arg| *arg == "--settings").count(), 1);
@@ -83,14 +83,14 @@ fn a_proxy_is_refused_for_an_agent_shoal_cannot_point_at_it() {
     )
     .unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
-    assert!(ensure_available(&"pi".into(), &settings).is_err());
+    assert!(ensure_available(&"pi".into(), &settings, &Default::default()).is_err());
     // Every launch, a resumed one included, prepares its proxy this way.
     assert!(launch_proxy(&settings, &"pi".into()).is_err());
     let claude = launch_proxy(&settings, &"claude".into()).unwrap().unwrap();
     assert_eq!(claude.upstream.as_deref(), Some("http://127.0.0.1:8317"));
     assert!(launch_proxy(&settings, &"codex".into()).unwrap().is_none());
     // Claude can; whether it is installed is another matter.
-    if let Err(error) = ensure_available(&"claude".into(), &settings) {
+    if let Err(error) = ensure_available(&"claude".into(), &settings, &Default::default()) {
         assert!(!error.to_string().contains("proxy"), "{error}");
     }
 }

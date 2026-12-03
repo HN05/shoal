@@ -54,6 +54,8 @@ impl Files {
 /// What one reviewer runs with.
 pub struct Reviewer<'a> {
     pub runs: &'a oneshot::Runs,
+    /// The environment the daemon inherited.
+    pub inherited: &'a shoal_core::env::Environment,
     pub command: AgentCommand,
     pub files: &'a Files,
     /// [`TIMEOUT`], but in tests.
@@ -107,6 +109,7 @@ pub async fn run(reviewer: &Reviewer<'_>, cancel: &mut watch::Receiver<bool>) ->
     let files = reviewer.files;
     let run = oneshot::Run {
         runs: reviewer.runs,
+        inherited: reviewer.inherited,
         command: &reviewer.command,
         directory: &files.checkout(),
         files: &files.directory,

@@ -19,6 +19,7 @@ use std::{io::Write as _, path::PathBuf};
 use anyhow::{Context as _, Result, ensure};
 
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     model::Space,
     protocol::operations::{Failure, Step},
@@ -201,10 +202,11 @@ pub async fn takes_record(paths: &CommandPaths, id: &SpaceId) -> bool {
 /// after one fails, telling `steps` how far each got and printing a line
 /// for each; one that only checks them moves none. Another machine's
 /// spaces go to files through that machine.
-pub async fn run(paths: &CommandPaths, order: MoveOrder, steps: &impl Steps) -> Result<MoveReport> {
+pub async fn run(caller: Caller<'_>, order: MoveOrder, steps: &impl Steps) -> Result<MoveReport> {
+    let paths = caller.paths;
     let relays = relayed::Relays::find(paths, &order).await?;
     if !relays.is_empty() {
-        return relayed::run(paths, &order, relays, steps).await;
+        return relayed::run(caller, &order, relays, steps).await;
     }
     let planned = plan(paths, &order).await?;
     ensure_consent(&order, &planned)?;
@@ -216,7 +218,7 @@ pub async fn run(paths: &CommandPaths, order: MoveOrder, steps: &impl Steps) -> 
     }
     let several = planned.len() > 1;
     let mut report = MoveReport::default();
-    move_each(paths, &order, planned, steps, &mut report).await;
+    move_each(caller, &order, planned, steps, &mut report).await;
     sum_up(&order, &report, several);
     Ok(report)
 }
@@ -224,7 +226,7 @@ pub async fn run(paths: &CommandPaths, order: MoveOrder, steps: &impl Steps) -> 
 /// Move each `planned` space as `order` says, or a copy of it, into
 /// `report`, going on after one fails.
 async fn move_each(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     order: &MoveOrder,
     planned: Vec<Planned>,
     steps: &impl Steps,
@@ -233,7 +235,7 @@ async fn move_each(
     for planned in planned {
         let (id, name) = planned.identity();
         let moved = match steps.ensure_running() {
-            Ok(()) => move_planned(paths, order, planned, steps).await,
+            Ok(()) => move_planned(caller, order, planned, steps).await,
             Err(cancelled) => Err(cancelled.context("it stays here")),
         };
         record(order, report, (id, name), moved);
@@ -262,20 +264,21 @@ fn ensure_consent(order: &MoveOrder, planned: &[Planned]) -> Result<()> {
 
 /// Move the `planned` space as `order` says, or a copy of it.
 async fn move_planned(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     order: &MoveOrder,
     planned: Planned,
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
+    let paths = caller.paths;
     match planned {
         Planned::Ending { checked, file } => {
-            moving::move_one(paths, order, (checked, file), steps).await
+            moving::move_one(caller, order, (checked, file), steps).await
         }
         Planned::Copied { space } => copying::copy_one(paths, order, &space, steps).await,
         Planned::Removed { space, file } => match &order.destination {
             MoveDestination::Machine(destination) => {
                 let carrying = order.carrying();
-                removed::move_to_machine(paths, &space, destination, &carrying, steps).await
+                removed::move_to_machine(caller, &space, destination, &carrying, steps).await
             }
             _ => packages::export_removed(paths, &space, file, &order.carrying()).await,
         },

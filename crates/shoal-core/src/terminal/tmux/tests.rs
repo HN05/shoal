@@ -26,7 +26,13 @@ async fn a_pane_on_a_server_that_is_gone_is_no_place_to_rerun_in() {
     let mut place = Origin::created(HostName::Tmux, "%1".into());
     place.data = Server::data(&root.path().join("gone").display().to_string());
     let ran = Tmux
-        .run_in_place(root.path(), &place, &["/opt/shoal".into()], &[])
+        .run_in_place(
+            root.path(),
+            &place,
+            &["/opt/shoal".into()],
+            &[],
+            &Default::default(),
+        )
         .await;
     // Without tmux the lookup fails instead; either way nothing runs there.
     assert!(!ran.unwrap_or(false));

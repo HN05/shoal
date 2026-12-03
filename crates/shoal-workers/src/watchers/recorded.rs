@@ -25,7 +25,7 @@ impl RecordedWatch {
     /// the kept completion at `kept_at`, with the host variables a restarted
     /// watcher needs; `None` when this process cannot be identified.
     pub(super) fn new(
-        host: HostName,
+        (host, env): (HostName, &crate::env::Environment),
         server: String,
         place: &Watched,
         kept_at: Option<String>,
@@ -36,7 +36,7 @@ impl RecordedWatch {
             place: place.id.clone(),
             instance: place.instance.clone(),
             kept_at,
-            env: place_environment(host),
+            env: place_environment(host, env),
             watcher: identity::capture(std::process::id()).ok().flatten()?,
         };
         Some(Self {

@@ -5,6 +5,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::Caller;
 use crate::{
+    env::Environment,
     sessions::{HostName, Origin},
     terminal::{Host, Owner, current_place, hosts, named, origin_here, with_instance},
 };
@@ -14,14 +15,12 @@ use crate::{
 /// daemon does, which records it as a place Shoal created for the space or
 /// whose host labels it as the space's session. A space of another joined
 /// machine owns no place of this one.
-pub async fn closes_with(
-    paths: &crate::client::connection::CommandPaths,
-    space: &SpaceId,
-) -> Result<bool> {
-    if crate::watchers::closes_with(paths, space).await {
+pub async fn closes_with(caller: Caller<'_>, space: &SpaceId) -> Result<bool> {
+    let paths = caller.paths;
+    if crate::watchers::closes_with(caller, space).await {
         return Ok(true);
     }
-    let Some(place) = current_place().await else {
+    let Some(place) = current_place(caller.env).await else {
         return Ok(false);
     };
     let selector = SpaceSelector::id(space);
@@ -50,19 +49,20 @@ pub(super) async fn record_owned(caller: Caller<'_>, space: &SpaceId, place: Ori
 /// Record the place this process runs in, one the host named `host`
 /// created for `space`, as [`record_owned`] does.
 pub async fn record_owned_here(caller: Caller<'_>, host: HostName, space: &SpaceId) {
-    if let Some(place) = created_here(named(host)).await {
+    if let Some(place) = created_here(named(host), caller.env).await {
         record_owned(caller, space, place).await;
     }
 }
 
-/// The place of `host` this process runs in, one `host` created, with what
-/// tells it apart from a later place under its ID. Only that host names it:
-/// another host's variables this process inherited name a place Shoal did
-/// not create. Without what tells it apart, a record of the place could
-/// name a later one, so a failure only warns.
-pub(super) async fn created_here(host: &dyn Host) -> Option<Origin> {
-    let place = origin_here(host)?;
-    match with_instance(host, place).await {
+/// The place of `host` this process, which inherited `env`, runs in, one
+/// `host` created, with what tells it apart from a later place under its
+/// ID. Only that host names it: another host's variables this process
+/// inherited name a place Shoal did not create. Without what tells it
+/// apart, a record of the place could name a later one, so a failure only
+/// warns.
+pub(super) async fn created_here(host: &dyn Host, env: &Environment) -> Option<Origin> {
+    let place = origin_here(host, env)?;
+    match with_instance(host, place, env).await {
         Ok(place) => Some(place),
         Err(error) => {
             eprintln!("warning: cannot record the place Shoal opened: {error:#}");
@@ -104,26 +104,29 @@ async fn watch_here(
     label: bool,
 ) -> Result<()> {
     let host = named(host);
-    let place = place_here(host)
+    let place = place_here(host, caller.env)
         .with_context(|| format!("{} did not name the place this agent runs in", host.name()))?;
     if label && let Some(sessions) = host.sessions() {
+        let owner = Owner::Workspace(workspace);
         sessions
-            .label_current(&caller.paths.state, Owner::Workspace(workspace))
+            .label_current(&caller.paths.state, owner, caller.env)
             .await?;
     }
-    crate::watchers::start_watcher(caller.paths, caller.json, host, &place, workspace).await
+    crate::watchers::start_watcher(caller, host, &place, workspace).await
 }
 
-/// The ID of the place of `host` this process runs in, from its origin record.
-pub(super) fn place_here(host: &dyn Host) -> Option<String> {
-    origin_here(host).and_then(|origin| origin.place)
+/// The ID of the place of `host` the process that inherited `env` runs in,
+/// from its origin record.
+pub(super) fn place_here(host: &dyn Host, env: &Environment) -> Option<String> {
+    origin_here(host, env).and_then(|origin| origin.place)
 }
 
 /// Mark the session this process runs in, when it runs in one, as
 /// `owner`'s, so cleanup closes it with `owner`.
-pub async fn label_current(paths: &crate::paths::Paths, owner: Owner<'_>) -> Result<()> {
+pub async fn label_current(caller: Caller<'_>, owner: Owner<'_>) -> Result<()> {
     for host in hosts().filter_map(Host::sessions) {
-        host.label_current(&paths.state, owner).await?;
+        host.label_current(&caller.paths.state, owner, caller.env)
+            .await?;
     }
     Ok(())
 }

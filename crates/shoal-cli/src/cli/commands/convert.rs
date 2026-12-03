@@ -74,7 +74,7 @@ pub(super) async fn to_workspace(
         agent: agent.clone(),
     };
     let started = claims::claimed(ctx, Claim::confirmed(branch.yes), async |claim| {
-        let env = crate::env::without_secrets();
+        let env = crate::env::without_secrets(&ctx.env);
         (crate::client::conversions::to_workspace(new(claim), env))
             .send(&ctx.paths)
             .await

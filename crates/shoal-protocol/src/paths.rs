@@ -1,9 +1,11 @@
 //! Locations of Shoal's per-user state, where apps find the daemon's socket.
 #[cfg(unix)]
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+
+use crate::env::Environment;
 
 pub const DEFAULT_STATE: &str = ".local/state/shoal";
 
@@ -16,6 +18,8 @@ const MAX_SOCKET_PATH_LEN: usize = 104;
 #[derive(Debug, Clone)]
 pub struct Paths {
     pub home: PathBuf,
+    /// The directory of the user's config files, as [`config_home`] gives it.
+    pub config_home: PathBuf,
     pub state: PathBuf,
     pub socket: PathBuf,
 }
@@ -27,15 +31,18 @@ impl Paths {
         let state = home.join("state");
         let socket = state.join("daemon.sock");
         Self {
+            config_home: home.join(".config"),
             home,
             state,
             socket,
         }
     }
 
-    pub fn new(state: Option<PathBuf>) -> Result<Self> {
-        let home = home_dir()?;
-        let state = Self::state_dir(state)?;
+    /// The paths under `HOME` in `env`, the environment the process
+    /// inherited, with the state directory `state` when given.
+    pub fn new(env: &Environment, state: Option<PathBuf>) -> Result<Self> {
+        let home = env.home()?;
+        let state = Self::state_dir(env, state)?;
         let socket = state.join("daemon.sock");
         ensure!(
             socket.as_os_str().len() < MAX_SOCKET_PATH_LEN,
@@ -43,6 +50,7 @@ impl Paths {
             socket.display()
         );
         Ok(Self {
+            config_home: config_home(env, &home),
             home,
             state,
             socket,
@@ -50,8 +58,8 @@ impl Paths {
     }
 
     /// The state directory `new` selects, without requiring a usable socket path.
-    pub fn state_dir(state: Option<PathBuf>) -> Result<PathBuf> {
-        let home = home_dir()?;
+    pub fn state_dir(env: &Environment, state: Option<PathBuf>) -> Result<PathBuf> {
+        let home = env.home()?;
         ensure!(home.is_absolute(), "HOME must be an absolute path");
         let state = state.unwrap_or_else(|| home.join(DEFAULT_STATE));
         Ok(if state.is_absolute() {
@@ -76,9 +84,18 @@ impl Paths {
     }
 }
 
-/// `HOME`, which every Shoal path starts from.
-pub fn home_dir() -> Result<PathBuf> {
-    std::env::var_os("HOME")
+/// The directory of the user config files under `home`: `XDG_CONFIG_HOME`
+/// in `env`, the environment the process inherited, where it is absolute
+/// and `home` is the one its `HOME` names, else `.config` there. Another
+/// home, such as a test's temporary one, keeps its config under its own
+/// `.config`.
+pub fn config_home(env: &Environment, home: &Path) -> PathBuf {
+    let own_home = env.home().is_ok_and(|own| own == home);
+    (env.var_os("XDG_CONFIG_HOME").filter(|_| own_home))
         .map(PathBuf::from)
-        .context("HOME is not set")
+        .filter(|config| config.is_absolute())
+        .unwrap_or_else(|| home.join(".config"))
 }
+
+#[cfg(test)]
+mod tests;

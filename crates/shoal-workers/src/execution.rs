@@ -238,7 +238,7 @@ pub async fn setup(caller: Caller<'_>, workspace: SpaceSelector) -> Result<i32> 
     let launch = launch::prepare_tracked_launch(caller, workspace, vec![], &Mode::Setup, None)
         .await
         .context(SetupNotStarted)?;
-    launch.run_to_end(caller.paths, &Mode::Setup).await
+    launch.run_to_end(caller, &Mode::Setup).await
 }
 
 /// The context of an error that kept setup from starting.

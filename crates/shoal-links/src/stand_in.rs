@@ -58,9 +58,10 @@ pub fn service_over(
     records: StandInRecords,
 ) -> Arc<Links> {
     let gates = Arc::new(Gates::default());
-    let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
-        text,
-    )));
+    let config = Arc::new(ConfigState::new(
+        shoal_core::test_support::global_config(text),
+        Default::default(),
+    ));
     let forges = ForgeAccess::without_proxies(store.clone(), gates.clone(), config.clone());
     let signals = Arc::new(Signals::default());
     let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals.clone());

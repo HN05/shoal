@@ -38,6 +38,8 @@ use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 #[derive(Default)]
 struct Typed {
+    /// The environment the completing process inherited.
+    env: env::Environment,
     state: Option<PathBuf>,
     workspace: Option<SpaceSelector>,
     pool: Option<String>,
@@ -113,13 +115,17 @@ enum Target {
     SimNames,
 }
 
-pub fn command() -> Command {
+/// The command line to complete, for the process that inherited `env`.
+pub fn command(env: env::Environment) -> Command {
     let mut command = crate::cli::Cli::command();
     let words: Vec<_> = std::env::args_os()
         .skip_while(|s| s != "--")
         .skip(1)
         .collect();
-    let mut typed = Typed::default();
+    let mut typed = Typed {
+        env,
+        ..Typed::default()
+    };
     if !words.is_empty()
         && let Ok(matches) = command
             .clone()
@@ -234,7 +240,7 @@ fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
             {
                 let typed = typed.clone();
                 arg.add(ArgValueCompleter::new(move |current: &OsStr| {
-                    let search_path = std::env::var_os("PATH").unwrap_or_default();
+                    let search_path = typed.env.path();
                     typed
                         .settings()
                         .agents
@@ -242,7 +248,7 @@ fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
                         .filter(|agent| {
                             agent.name().starts_with(current.to_string_lossy().as_ref())
                         })
-                        .filter(|name| typed.launchable(name, &search_path))
+                        .filter(|name| typed.launchable(name, search_path))
                         .cloned()
                         .collect::<BTreeSet<_>>()
                         .into_iter()
@@ -289,8 +295,8 @@ impl Typed {
         let state = self
             .state
             .clone()
-            .or_else(|| std::env::var_os(env::STATE_DIR).map(PathBuf::from));
-        let Ok(paths) = Paths::of_command(state).map(CommandPaths::from) else {
+            .or_else(|| self.env.var_os(env::STATE_DIR).map(PathBuf::from));
+        let Ok(paths) = Paths::of_command(&self.env, state).map(CommandPaths::from) else {
             return Settings {
                 commands: Commands::new(),
                 launchers: ai::default_commands(),
@@ -317,7 +323,7 @@ impl Typed {
                 let workspace = context
                     .resolve(
                         self.workspace.as_ref(),
-                        Scoping::of_workspace(),
+                        Scoping::of_workspace(&self.env),
                         ScopeOrder::AfterDirectory,
                     )
                     // Command names remain available from cwd while a typed
@@ -382,8 +388,8 @@ impl Typed {
         let state = self
             .state
             .clone()
-            .or_else(|| std::env::var_os(env::STATE_DIR).map(PathBuf::from));
-        let paths = CommandPaths::from(Paths::of_command(state)?);
+            .or_else(|| self.env.var_os(env::STATE_DIR).map(PathBuf::from));
+        let paths = CommandPaths::from(Paths::of_command(&self.env, state)?);
         if matches!(target, Target::Repositories) {
             return Ok(repository_candidates(
                 &crate::client::repositories::list(&paths).await?,
@@ -533,7 +539,7 @@ impl Typed {
         let cwd = std::env::current_dir().ok();
         WorkspaceContext::from_directory(workspaces, cwd.as_deref()).resolve(
             self.workspace.as_ref(),
-            Scoping::of_workspace(),
+            Scoping::of_workspace(&self.env),
             ScopeOrder::AfterDirectory,
         )
     }

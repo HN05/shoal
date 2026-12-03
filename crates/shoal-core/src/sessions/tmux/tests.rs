@@ -220,7 +220,7 @@ async fn sessions_are_found_by_name_or_created() {
     assert!(server.tmux.panes().await.unwrap().is_empty());
     let created = server
         .tmux
-        .session("repo.name", server.cwd())
+        .session("repo.name", server.cwd(), &Default::default())
         .await
         .unwrap();
     assert!(created.session.starts_with('$'));
@@ -230,7 +230,7 @@ async fn sessions_are_found_by_name_or_created() {
     );
     let found = server
         .tmux
-        .session("repo.name", server.cwd())
+        .session("repo.name", server.cwd(), &Default::default())
         .await
         .unwrap();
     assert_eq!(found, created);
@@ -244,7 +244,11 @@ async fn names_holding_formats_and_paths_ending_in_a_semicolon_reach_tmux_as_the
     let tmux = &server.tmux;
     let cwd = server.cwd().join("dir;");
     std::fs::create_dir(&cwd).unwrap();
-    let session = tmux.session("repo;", &cwd).await.unwrap().session;
+    let session = tmux
+        .session("repo;", &cwd, &Default::default())
+        .await
+        .unwrap()
+        .session;
     let mut shell = server.shell(&session, None);
     shell.label = "#S topic;";
     shell.cwd = &cwd;
@@ -279,7 +283,11 @@ async fn a_window_takes_a_new_name_only_while_tmux_sees_the_expected_one() {
         return;
     };
     let tmux = &server.tmux;
-    let session = tmux.session("repo", server.cwd()).await.unwrap().session;
+    let session = tmux
+        .session("repo", server.cwd(), &Default::default())
+        .await
+        .unwrap()
+        .session;
     let opened = tmux.open(&server.shell(&session, None)).await.unwrap();
     let listed = tmux
         .pane(&opened.pane, Some(&opened.instance))
@@ -328,7 +336,11 @@ async fn a_server_tmux_cannot_reach_keeps_its_panes_from_cleanup() {
         return;
     };
     let tmux = &server.tmux;
-    let session = tmux.session("repo", server.cwd()).await.unwrap().session;
+    let session = tmux
+        .session("repo", server.cwd(), &Default::default())
+        .await
+        .unwrap()
+        .session;
     let opened = tmux.open(&server.shell(&session, None)).await.unwrap();
     let socket = tmux.socket.clone().unwrap();
     let mode = |bits| std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(bits));
@@ -347,7 +359,11 @@ async fn closing_a_pane_leaves_the_others() {
         return;
     };
     let tmux = &server.tmux;
-    let session = tmux.session("repo", server.cwd()).await.unwrap().session;
+    let session = tmux
+        .session("repo", server.cwd(), &Default::default())
+        .await
+        .unwrap()
+        .session;
     let opened = tmux.open(&server.shell(&session, None)).await.unwrap();
     assert_eq!(Some(Path::new(&opened.socket)), tmux.socket.as_deref());
     let split = tmux
@@ -382,7 +398,11 @@ async fn typed_text_reaches_the_shell_as_it_is() {
         return;
     };
     let tmux = &server.tmux;
-    let session = tmux.session("repo", server.cwd()).await.unwrap().session;
+    let session = tmux
+        .session("repo", server.cwd(), &Default::default())
+        .await
+        .unwrap()
+        .session;
     let opened = tmux.open(&server.shell(&session, None)).await.unwrap();
     let instance = opened.instance.as_str();
     let marker = server.cwd().join("typed");
@@ -411,7 +431,11 @@ async fn a_pane_runs_its_command_until_respawned_on_its_instance() {
         return;
     };
     let tmux = &server.tmux;
-    let session = tmux.session("repo", server.cwd()).await.unwrap().session;
+    let session = tmux
+        .session("repo", server.cwd(), &Default::default())
+        .await
+        .unwrap()
+        .session;
     let ran = server.cwd().join("ran");
     let command = [
         "/bin/sh".to_owned(),

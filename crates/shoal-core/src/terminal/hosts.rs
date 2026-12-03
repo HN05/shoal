@@ -12,6 +12,7 @@ use shoal_protocol::launches::placing::Terminal;
 
 use crate::{
     config::Effective,
+    env::Environment,
     sessions::{HostName, Origin},
 };
 
@@ -64,10 +65,10 @@ pub fn hosts() -> impl Iterator<Item = &'static dyn Host> {
     registered().map(|registered| registered.host)
 }
 
-/// The hosts whose programs this process finds.
-pub fn installed_hosts() -> Vec<HostName> {
+/// The hosts whose programs the process that inherited `env` finds.
+pub fn installed_hosts(env: &Environment) -> Vec<HostName> {
     hosts()
-        .filter(|host| host.ensure_installed().is_ok())
+        .filter(|host| host.ensure_installed(env).is_ok())
         .map(Host::name)
         .collect()
 }
@@ -173,18 +174,20 @@ impl Configured {
         nests.then_some(nesting)
     }
 
-    /// The host that runs agents launched here in sessions this terminal
-    /// attaches to: this one where it does, or, in a place of its own it
-    /// serves, the host it nests sessions of in its places.
-    pub fn session_host(&self) -> Option<&'static dyn Host> {
-        self.session_hosts().find(|host| host.attaches().is_some())
+    /// The host that runs agents launched here, by the process that
+    /// inherited `env`, in sessions its terminal attaches to: this one where
+    /// it does, or, in a place of its own it serves, the host it nests
+    /// sessions of in its places.
+    pub fn session_host(&self, env: &Environment) -> Option<&'static dyn Host> {
+        self.session_hosts(env)
+            .find(|host| host.attaches(env).is_some())
     }
 
-    /// The hosts that may run agents launched here in sessions, in order:
-    /// this one, then, in a place of its own it serves, the host it
-    /// nests sessions of there.
-    fn session_hosts(&self) -> impl Iterator<Item = &'static dyn Host> {
-        self.session_hosts_where(self.serves())
+    /// The hosts that may run agents launched by the process that inherited
+    /// `env` in sessions, in order: this one, then, in a place of its own it
+    /// serves, the host it nests sessions of there.
+    fn session_hosts(&self, env: &Environment) -> impl Iterator<Item = &'static dyn Host> {
+        self.session_hosts_where(self.serves(env))
     }
 
     /// [`Self::session_hosts`] where the host `serves` the terminal or not.
@@ -193,13 +196,13 @@ impl Configured {
         std::iter::once(self.host).chain(nesting)
     }
 
-    /// Whether the host serves the terminal this process runs in. The host
-    /// of a session nested in another host's place does not: that place's
-    /// host serves it.
-    pub fn serves(&self) -> bool {
+    /// Whether the host serves the terminal the process that inherited `env`
+    /// runs in. The host of a session nested in another host's place does
+    /// not: that place's host serves it.
+    pub fn serves(&self, env: &Environment) -> bool {
         self.options.enabled
-            && self.host.serves()
-            && super::here::nested_host() != Some(self.host.name())
+            && self.host.serves(env)
+            && super::here::nested_host(env) != Some(self.host.name())
     }
 
     /// The host as it serves a place of its own: one that opens no places
@@ -273,16 +276,17 @@ impl Host for Plain {
         HostName::Terminal
     }
 
-    fn serves(&self) -> bool {
+    fn serves(&self, _env: &Environment) -> bool {
         true
     }
 }
 
-/// The host serving this terminal under `settings`. A terminal no host
-/// serves goes to the default host, and a process without a terminal, or
-/// whose default host config turns off, runs in place.
-pub fn current(settings: &Effective) -> Configured {
-    current_for(settings, &serving_hosts(), on_terminal())
+/// The host serving the terminal of the process that inherited `env` under
+/// `settings`. A terminal no host serves goes to the default host, and a
+/// process without a terminal, or whose default host config turns off, runs
+/// in place.
+pub fn current(settings: &Effective, env: &Environment) -> Configured {
+    current_for(settings, &serving_hosts(env), on_terminal())
 }
 
 /// [`current`] for a terminal whose environment `serving` hosts serve, in
@@ -299,30 +303,32 @@ pub fn current_for(settings: &Effective, serving: &[HostName], on_terminal: bool
     }
 }
 
-/// The hosts whose environment serves this process's terminal, in the
-/// order they claim it. The host of a session nested in another host's
-/// place does not: that place's host serves it.
-pub fn serving_hosts() -> Vec<HostName> {
-    let nested = super::here::nested_host();
+/// The hosts whose environment serves the terminal of the process that
+/// inherited `env`, in the order they claim it. The host of a session
+/// nested in another host's place does not: that place's host serves it.
+pub fn serving_hosts(env: &Environment) -> Vec<HostName> {
+    let nested = super::here::nested_host(env);
     hosts()
-        .filter(|host| host.serves() && nested != Some(host.name()))
+        .filter(|host| host.serves(env) && nested != Some(host.name()))
         .map(Host::name)
         .collect()
 }
 
-/// Whether an agent launched here runs in a session this terminal attaches
-/// to, leaving the caller's shell where it was once the terminal detaches.
-pub fn keeps_agents_in_sessions(settings: &Effective) -> bool {
-    current(settings).session_host().is_some()
+/// Whether an agent launched here, by the process that inherited `env`,
+/// runs in a session its terminal attaches to, leaving the caller's shell
+/// where it was once the terminal detaches.
+pub fn keeps_agents_in_sessions(settings: &Effective, env: &Environment) -> bool {
+    current(settings, env).session_host(env).is_some()
 }
 
-/// The program an agent launch here under `settings` needs besides the
-/// agent's own: that of the host it runs in a session of.
-pub(crate) fn launcher_program(settings: &Effective) -> Option<&'static str> {
+/// The program an agent launch here, by the process that inherited `env`,
+/// needs under `settings` besides the agent's own: that of the host it runs
+/// in a session of.
+pub(crate) fn launcher_program(settings: &Effective, env: &Environment) -> Option<&'static str> {
     let terminal = Terminal {
         shows: on_terminal(),
-        hosts: serving_hosts(),
-        attaching: attaching_hosts(),
+        hosts: serving_hosts(env),
+        attaching: attaching_hosts(env),
         ..Terminal::default()
     };
     launcher_program_for(settings, &terminal)
@@ -339,10 +345,11 @@ pub fn launcher_program_for(settings: &Effective, terminal: &Terminal) -> Option
         .map(Attaches::launcher_program)
 }
 
-/// The hosts whose new sessions this process's terminal can attach to.
-pub fn attaching_hosts() -> Vec<HostName> {
+/// The hosts whose new sessions the terminal of the process that inherited
+/// `env` can attach to.
+pub fn attaching_hosts(env: &Environment) -> Vec<HostName> {
     hosts()
-        .filter(|host| host.attaches().is_some())
+        .filter(|host| host.attaches(env).is_some())
         .map(Host::name)
         .collect()
 }
@@ -380,24 +387,6 @@ pub(super) fn nested_session_variables(host: HostName, outer: HostName) -> Vec<&
         .into_iter()
         .filter(|variable| !kept.contains(variable))
         .collect()
-}
-
-/// Forget every host's place this test process inherited from the terminal
-/// that runs the tests, so code under test finds no place of the runner's,
-/// whose host it would ask.
-///
-/// # Safety
-///
-/// No other thread reads or writes the environment meanwhile.
-#[cfg(any(test, feature = "test-support"))]
-pub unsafe fn forget_inherited_places() {
-    for name in hosts()
-        .filter_map(Host::places)
-        .flat_map(|places| places.place_variables().iter().copied())
-    {
-        // SAFETY: the caller keeps other threads off the environment.
-        unsafe { std::env::remove_var(name) };
-    }
 }
 
 /// The host named `name`, where config enables it.

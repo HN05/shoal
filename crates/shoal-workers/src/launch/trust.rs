@@ -8,6 +8,7 @@ use crate::{
         AgentHome, HomeRecords,
         trust::{TrustFile, repositories_trusted},
     },
+    caller::Caller,
     client::connection::CommandPaths,
     launch::environment,
     model::{ChatHome, Repository, Space, Workspace},
@@ -40,15 +41,16 @@ async fn workspace(
 /// tool's config for repository removal.
 pub(super) async fn tracked(
     file: &TrustFile,
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     workspace: &Workspace,
     profile: &crate::ai::Environment,
     added: &[PathBuf],
 ) {
+    let paths = caller.paths;
     let mut configured =
         environment::agent_environment(paths, &Space::from(workspace.clone())).await;
     profile.layer(&mut configured, &paths.home);
-    let environment = AgentEnvironment::new(&paths.home, &configured);
+    let environment = AgentEnvironment::new(&paths.home, &configured, caller.env);
     keep_config_location(file, paths, Holder::Workspace(workspace), &environment).await;
     self::workspace(file, paths, workspace, &environment, added).await;
 }
@@ -59,18 +61,18 @@ pub(super) async fn tracked(
 /// and [`chat`] trust each kind's.
 pub(super) async fn space(
     file: &TrustFile,
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &HomeRecords,
     profile: &crate::ai::Environment,
     added: &[PathBuf],
 ) {
     match (space, space.home()) {
         (HomeRecords::Workspace(workspace), _) => {
-            tracked(file, paths, workspace, profile, added).await;
+            tracked(file, caller, workspace, profile, added).await;
         }
         (HomeRecords::Chat { repository, .. }, Ok(AgentHome::Chat { chat, home, .. })) => {
             let chat = (chat, repository.as_ref());
-            self::chat(file, paths, chat, home, profile, added).await;
+            self::chat(file, caller, chat, home, profile, added).await;
         }
         // A chat without a home runs nowhere to trust.
         (HomeRecords::Chat { .. }, _) => {}
@@ -114,15 +116,16 @@ async fn keep_config_location(
 /// workspace launches trust theirs.
 async fn chat(
     file: &TrustFile,
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     (chat, repository): (&Space, Option<&Repository>),
     home: ChatHome<'_>,
     profile: &crate::ai::Environment,
     added: &[PathBuf],
 ) {
+    let paths = caller.paths;
     let mut configured = environment::agent_environment(paths, &chat.clone()).await;
     profile.layer(&mut configured, &paths.home);
-    let environment = AgentEnvironment::new(&paths.home, &configured);
+    let environment = AgentEnvironment::new(&paths.home, &configured, caller.env);
     directory(file, paths, &environment, repository, (home.path(), added)).await;
 }
 

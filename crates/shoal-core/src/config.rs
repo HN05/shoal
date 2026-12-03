@@ -199,21 +199,15 @@ impl Config {
         Ok(path)
     }
 
-    /// `$XDG_CONFIG_HOME/shoal/config.toml`, or `~/.config/shoal/config.toml`.
+    /// `shoal/config.toml` in the config directory of `paths`.
     pub fn path(paths: &Paths) -> PathBuf {
-        Self::path_for_home(&paths.home)
+        Self::path_in(&paths.config_home)
     }
 
-    /// `XDG_CONFIG_HOME` belongs to the home `HOME` names: another home, such
-    /// as a test's temporary one, keeps its config under its own `.config`.
-    pub(crate) fn path_for_home(home: &std::path::Path) -> PathBuf {
-        let own_home = crate::fsutil::home::home_dir().is_ok_and(|own| own == home);
-        let config_home = std::env::var_os("XDG_CONFIG_HOME").filter(|_| own_home);
-        config_home
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| home.join(".config"))
-            .join("shoal/config.toml")
+    /// `shoal/config.toml` in `config_home`, a directory of user config
+    /// files.
+    pub(crate) fn path_in(config_home: &Path) -> PathBuf {
+        config_home.join("shoal/config.toml")
     }
 
     /// The global file over the shared config as one snapshot: machine

@@ -24,6 +24,9 @@ pub use viewers::connect;
 pub struct Demos {
     store: Store,
     paths: paths::Paths,
+    /// The environment the daemon inherited, which the processes demos
+    /// start leave behind.
+    inherited: shoal_core::env::Environment,
     /// The operations a start's steps that change something hold, which
     /// its waits release.
     gates: Arc<Gates>,
@@ -32,10 +35,15 @@ pub struct Demos {
 }
 
 impl Demos {
-    pub fn new(store: Store, paths: paths::Paths, gates: Arc<Gates>) -> Self {
+    pub fn new(
+        store: Store,
+        (paths, inherited): (paths::Paths, shoal_core::env::Environment),
+        gates: Arc<Gates>,
+    ) -> Self {
         Self {
             store,
             paths,
+            inherited,
             gates,
             viewers: viewers::Viewers::default(),
         }

@@ -17,7 +17,7 @@ use super::{
     host::{Attaches, Closes, Demos, Nested, Nests, Places, Sessions, Types, Watches},
 };
 use crate::{
-    env,
+    env::{self, Environment},
     sessions::{
         HostName, Origin,
         zmx::{CHAT_LABEL, CREATED, Fields, WORKSPACE_LABEL, field, find, kill, list},
@@ -40,11 +40,11 @@ impl Host for Zmx {
         HostName::Zmx
     }
 
-    fn serves(&self) -> bool {
-        in_session()
+    fn serves(&self, env: &Environment) -> bool {
+        in_session(env)
     }
 
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         ensure_program("background launch", Tool::Zmx.program())
     }
 
@@ -68,8 +68,8 @@ impl Host for Zmx {
         Some(self)
     }
 
-    fn attaches(&self) -> Option<&dyn Attaches> {
-        self.launches_sessions().filter(|_| on_terminal())
+    fn attaches(&self, env: &Environment) -> Option<&dyn Attaches> {
+        self.launches_sessions().filter(|_| on_terminal(env))
     }
 
     fn demos(&self) -> Option<&dyn Demos> {
@@ -97,8 +97,13 @@ impl Places for Zmx {
 
     /// The session, attached to this terminal until the user detaches or it
     /// ends.
-    fn show<'a>(&'a self, place: &'a Origin, _name: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(attach(place.id()))
+    fn show<'a>(
+        &'a self,
+        place: &'a Origin,
+        _name: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(attach(place.id(), env))
     }
 
     fn background_places(&self) -> &'static str {
@@ -109,17 +114,14 @@ impl Places for Zmx {
         "in a detached zmx session; `shoal attach` offers it".into()
     }
 
-    /// The session this process runs in, which the daemon records for its
-    /// executions and chats so `shoal attach` finds them there.
-    fn origin(&self) -> Option<Origin> {
+    /// The session the process that inherited `env` runs in, which the
+    /// daemon records for its executions and chats so `shoal attach` finds
+    /// them there.
+    fn origin(&self, env: &Environment) -> Option<Origin> {
         Some(Origin {
             host: HostName::Zmx,
             group: None,
-            place: Some(
-                std::env::var(SESSION_VAR)
-                    .ok()
-                    .filter(|session| !session.is_empty())?,
-            ),
+            place: Some(env.nonempty(SESSION_VAR)?.to_owned()),
             data: BTreeMap::new(),
             owned: false,
             instance: None,
@@ -150,14 +152,22 @@ impl Places for Zmx {
 impl Watches for Zmx {
     /// zmx reuses session names, so a session is told apart by its process
     /// and creation time.
-    fn place_instance<'a>(&'a self, place: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
+    fn place_instance<'a>(
+        &'a self,
+        place: &'a str,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
         Box::pin(async move { Ok(find(&list().await?, place)?.map(instance)) })
     }
 
     /// zmx reads no agent state, so a session is only open or gone. A later
     /// session under the same name counts as gone, and one zmx cannot reach
     /// as neither.
-    fn place_state<'a>(&'a self, place: &'a Watched) -> BoxFuture<'a, Result<PlaceState>> {
+    fn place_state<'a>(
+        &'a self,
+        place: &'a Watched,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<PlaceState>> {
         Box::pin(async move {
             let sessions = list().await?;
             Ok(if hosts(&sessions, place)? {
@@ -170,7 +180,11 @@ impl Watches for Zmx {
 }
 
 impl Closes for Zmx {
-    fn close_place<'a>(&'a self, place: &'a str) -> BoxFuture<'a, Result<()>> {
+    fn close_place<'a>(
+        &'a self,
+        place: &'a str,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(kill(place))
     }
 }
@@ -193,8 +207,13 @@ impl Sessions for Zmx {
         Box::pin(async move { Ok(list().await?.iter().any(|(name, _)| name == session)) })
     }
 
-    fn label_current<'a>(&'a self, state: &'a Path, owner: Owner<'a>) -> BoxFuture<'a, Result<()>> {
-        Box::pin(label_current(state, owner))
+    fn label_current<'a>(
+        &'a self,
+        state: &'a Path,
+        owner: Owner<'a>,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(label_current(state, owner, env))
     }
 }
 
@@ -235,13 +254,15 @@ impl Types for Zmx {
     }
 }
 
-/// Whether this process could attach a new session: a terminal outside zmx.
-fn on_terminal() -> bool {
-    std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && !in_session()
+/// Whether the process that inherited `env` could attach a new session: a
+/// terminal outside zmx.
+fn on_terminal(env: &Environment) -> bool {
+    std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && !in_session(env)
 }
 
-fn in_session() -> bool {
-    std::env::var_os(SESSION_VAR).is_some()
+/// Whether the process that inherited `env` runs in a zmx session.
+fn in_session(env: &Environment) -> bool {
+    env.is_set(SESSION_VAR)
 }
 
 /// Start `start`, `agent`'s tracked execution for `owner`, in a new session
@@ -258,7 +279,7 @@ async fn run(start: &Start<'_>, owner: Owner<'_>, agent: &crate::agent::Agent) -
         crate::sessions::zmx::state_label(start.state)?
     ));
     attach_new(&mut zmx, &name, start);
-    ended(zmx.status().await.context("run zmx")?)?;
+    ended(zmx.status().await.context("run zmx")?, start.inherited)?;
     Ok(name)
 }
 
@@ -305,9 +326,9 @@ async fn start_detached(start: &Start<'_>) -> Result<String> {
     ensure_zmx("background launch").await?;
     let name = unused_name(start.label).await?;
     run_in_new_session(
-        &name,
-        start.cwd,
+        (&name, start.cwd),
         start.argv,
+        start.inherited,
         &NewSession {
             environment: start.env,
             labels: vec![
@@ -329,9 +350,9 @@ async fn start_demo(demo: &Demo<'_>) -> Result<Origin> {
     let session = unused_name(demo.label).await?;
     let place = Origin::created(HostName::Zmx, session.clone());
     run_in_new_session(
-        &session,
-        demo.cwd,
+        (&session, demo.cwd),
         &(demo.worker)(&place)?,
+        demo.inherited,
         &NewSession {
             environment: demo.env,
             clear: super::host::NOT_INHERITED_BY_DEMOS,
@@ -379,17 +400,18 @@ struct NewSession<'a> {
     keep_failed_shell: bool,
 }
 
-/// Create a session, then hand its shell the worker. A failed handoff closes
-/// the session so it cannot leave an idle shell behind. Keep reassignment out
+/// Create a session named `name` at `cwd`, then hand its shell the worker,
+/// for the process that inherited `env`. A failed handoff closes the
+/// session so it cannot leave an idle shell behind. Keep reassignment out
 /// until the handoff and any verified error cleanup finish.
 async fn run_in_new_session(
-    name: &str,
-    cwd: &Path,
+    (name, cwd): (&str, &Path),
     argv: &[OsString],
+    env: &Environment,
     launch: &NewSession<'_>,
 ) -> Result<()> {
     let words = worker_words(argv)?;
-    let _server = crate::sessions::zmx::ownership_lock().await?;
+    let _server = crate::sessions::zmx::ownership_lock(env).await?;
     create_session(name, cwd, launch).await?;
     let created = cleanup_instance(name).await?;
     let result = start_session_worker(name, &words, launch).await;
@@ -548,14 +570,14 @@ async fn send_keys(session: &str, keys: &str) -> Result<()> {
     Ok(())
 }
 
-/// Label the zmx session this process runs in, when it runs in one, as
-/// `owner`'s, so cleanup closes it with `owner` and not with the owner it was
-/// created for, which would end `owner`'s agent.
-async fn label_current(state: &Path, owner: Owner<'_>) -> Result<()> {
-    let Some(session) = std::env::var_os(SESSION_VAR) else {
+/// Label the zmx session the process that inherited `env` runs in, when it
+/// runs in one, as `owner`'s, so cleanup closes it with `owner` and not with
+/// the owner it was created for, which would end `owner`'s agent.
+async fn label_current(state: &Path, owner: Owner<'_>, env: &Environment) -> Result<()> {
+    let Some(session) = env.var_os(SESSION_VAR) else {
         return Ok(());
     };
-    let _server = crate::sessions::zmx::ownership_lock().await?;
+    let _server = crate::sessions::zmx::ownership_lock(env).await?;
     let mut set = Command::new(Tool::Zmx.program());
     set.arg("set")
         .arg(session)
@@ -569,19 +591,19 @@ async fn label_current(state: &Path, owner: Owner<'_>) -> Result<()> {
 }
 
 /// Attach this terminal to `session` until the user detaches or it ends.
-async fn attach(session: &str) -> Result<()> {
+async fn attach(session: &str, env: &Environment) -> Result<()> {
     ensure_program("attach", Tool::Zmx.program())?;
     let status = Command::new(Tool::Zmx.program())
         .args(["attach", session])
         .status()
         .await
         .context("run zmx")?;
-    ended(status)
+    ended(status, env)
 }
 
 /// Restore the terminal after zmx left it, refusing a failed zmx.
-fn ended(status: ExitStatus) -> Result<()> {
-    crate::execution::reset_input_modes();
+fn ended(status: ExitStatus, env: &Environment) -> Result<()> {
+    crate::execution::reset_input_modes(env);
     if !status.success() {
         bail!("zmx exited with {status}");
     }

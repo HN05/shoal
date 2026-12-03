@@ -72,9 +72,10 @@ impl Fixture {
         .await
         .unwrap();
         let notifications = Arc::new(Notifications::new(store.clone()));
-        let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
-            "",
-        )));
+        let config = Arc::new(ConfigState::new(
+            shoal_core::test_support::global_config(""),
+            Default::default(),
+        ));
         let recorded = Recorded(Arc::new(State {
             store: store.clone(),
             config: config.clone(),

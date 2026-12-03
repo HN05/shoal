@@ -183,7 +183,7 @@ async fn chosen_space(
     space: Option<SpaceSelector>,
     acting: &Acting,
 ) -> Result<SpaceSelector> {
-    if space.is_none() && ui::current_chat(&None).is_none() {
+    if space.is_none() && ui::current_chat(ctx, &None).is_none() {
         let chats = crate::client::spaces::list(&ctx.paths)
             .await?
             .into_running_chats();

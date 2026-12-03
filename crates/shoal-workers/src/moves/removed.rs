@@ -3,7 +3,7 @@
 use anyhow::{Result, anyhow, bail};
 
 use super::{Steps, joined};
-use crate::{client::connection::CommandPaths, protocol::operations::Step};
+use crate::{caller::Caller, client::connection::CommandPaths, protocol::operations::Step};
 use shoal_core::transfer::{
     Carrying, MachineDestination, Manifest, MoveLock, MoveSettled, RecordArrival, RemovedDelivery,
     SpaceMoved,
@@ -17,14 +17,14 @@ use shoal_protocol::space_names::SpaceSelector;
 /// `destination` names. `steps` hears how far it got. It holds each
 /// record's move lock meanwhile, which keeps its restore here off.
 pub(super) async fn move_to_machine(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &RemovedSpace,
     destination: &MachineDestination,
     carrying: &Carrying,
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
     let mut held = HeldLocks::default();
-    let moved = deliver(paths, space, (destination, carrying), (&mut held, steps)).await;
+    let moved = deliver(caller, space, (destination, carrying), (&mut held, steps)).await;
     held.release();
     moved
 }
@@ -34,11 +34,12 @@ pub(super) async fn move_to_machine(
 /// each record's move lock into `held` first. Settles at the hub an arrival
 /// that machine could not report.
 async fn deliver(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &RemovedSpace,
     (destination, carrying): (&MachineDestination, &Carrying),
     (held, steps): (&mut HeldLocks, &impl Steps),
 ) -> Result<SpaceMoved> {
+    let paths = caller.paths;
     let selector = SpaceSelector::id(&space.space_id);
     held.take_moving(paths, &space.space_id, carrying).await?;
     steps.reached(Step::MoveDelivering).await;
@@ -62,7 +63,7 @@ async fn deliver(
             // Each record's lock keeps its restore here off until it settles.
             held.take_each(paths, &carried).await?;
             let records = (&selector, carried);
-            settle(paths, records, (machine, &ticket), anyhow!(error), steps).await?
+            settle(caller, records, (machine, &ticket), anyhow!(error), steps).await?
         }
     }
     Ok(SpaceMoved {
@@ -131,12 +132,13 @@ fn carried_ids(manifest: &Manifest) -> Vec<SpaceId> {
 /// machine claimed it, this machine forgets it, with each carried record it
 /// claimed. Otherwise it stays here.
 async fn settle(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     (selector, carried): (&SpaceSelector, Vec<SpaceId>),
     (machine, ticket): (&str, &MoveTicket),
     error: anyhow::Error,
     steps: &impl Steps,
 ) -> Result<()> {
+    let paths = caller.paths;
     let ask = || {
         let (machine, ticket) = (machine.to_owned(), ticket.clone());
         let (space, carried) = (selector.clone(), carried.clone());

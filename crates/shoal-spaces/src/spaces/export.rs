@@ -345,7 +345,10 @@ impl Spaces {
                 )),
             }
         }
-        (Environments::new(&self.paths.home, &environments), warnings)
+        (
+            Environments::new(&self.paths.home, &environments, self.config.inherited()),
+            warnings,
+        )
     }
 }
 

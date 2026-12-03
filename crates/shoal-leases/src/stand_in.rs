@@ -80,9 +80,10 @@ impl Fixture {
         .unwrap();
         let workspace = workspace(root.path().join("worktree"));
         record(&store, &workspace).await;
-        let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
-            global,
-        )));
+        let config = Arc::new(ConfigState::new(
+            shoal_core::test_support::global_config(global),
+            Default::default(),
+        ));
         let notifications = Arc::new(Notifications::new(store.clone()));
         let requests = Arc::new(Requests::default());
         let records = Arc::new(SuppliedRecords {

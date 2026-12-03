@@ -10,6 +10,7 @@ use super::{
     ssh::{ImportFailure, Remote},
 };
 use crate::{
+    caller::Caller,
     client::{connection::CommandPaths, output::batch::Failure},
     model::Space,
     protocol::{ErrorCode, RemoteError, operations::Step},
@@ -44,11 +45,12 @@ pub(super) struct Moving<'a> {
 /// output is the command's to copy, under the lock it holds, before the
 /// space ends.
 pub(super) async fn move_one(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     order: &MoveOrder,
     (checked, file): (Checked, PathBuf),
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
+    let paths = caller.paths;
     let moving = Moving {
         id: checked.id().clone(),
         name: checked.name().clone(),
@@ -60,23 +62,23 @@ pub(super) async fn move_one(
     };
     // Whoever takes its package ends it.
     if let MoveDestination::Client { .. } | MoveDestination::Held = moving.destination {
-        let exported = pack(paths, &moving, steps).await?;
+        let exported = pack(caller, &moving, steps).await?;
         return Ok(moving.packed(exported));
     }
     let lock = MoveLock::take(paths, &moving.id).await?;
-    let moved = move_locked(paths, &moving, steps).await;
+    let moved = move_locked(caller, &moving, steps).await;
     lock.release();
     moved
 }
 
 /// Pack the `moving` space, deliver its package and end it here.
 pub(super) async fn move_locked(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     moving: &Moving<'_>,
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
-    let exported = pack(paths, moving, steps).await?;
-    let mut moved = deliver_and_end(paths, moving, Some(exported.manifest), steps).await?;
+    let exported = pack(caller, moving, steps).await?;
+    let mut moved = deliver_and_end(caller, moving, Some(exported.manifest), steps).await?;
     moved.warnings = exported.warnings;
     Ok(moved)
 }
@@ -85,10 +87,11 @@ pub(super) async fn move_locked(
 /// and those of the spaces that go with it, and write their package; a
 /// failure leaves them here.
 async fn pack(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     moving: &Moving<'_>,
     steps: &impl Steps,
 ) -> Result<ExportedSpace> {
+    let paths = caller.paths;
     steps.reached(Step::MovePacking).await;
     let space = SpaceSelector::id(&moving.id);
     let (unsaved, carrying) = (moving.unsaved.clone(), moving.carrying.clone());
@@ -100,19 +103,26 @@ async fn pack(
         Ok(exported) => Ok(exported),
         // That move is another's to finish.
         Err(error) if refused_as(&error, ErrorCode::MoveInProgress) => Err(error),
-        Err(error) => Err(stays_here(paths, &moving.id, error).await),
+        Err(error) => Err(stays_here(caller, &moving.id, error).await),
     }
 }
 
 /// Deliver the package of the `moving` space, which `manifest` describes
 /// where known, and end the space here once its destination has it.
 pub(super) async fn deliver_and_end(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     moving: &Moving<'_>,
     manifest: Option<Manifest>,
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
-    let arrived = deliver(paths, moving.destination, (&moving.id, &moving.file), steps).await?;
+    let paths = caller.paths;
+    let arrived = deliver(
+        caller,
+        moving.destination,
+        (&moving.id, &moving.file),
+        steps,
+    )
+    .await?;
     let removal = end(paths, moving, steps).await?;
     Ok(moving.moved(manifest, removal, arrived))
 }
@@ -175,7 +185,7 @@ pub(super) async fn end(
 /// it on another machine, which reports where it arrived where it can; a
 /// file already holds it.
 async fn deliver(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     destination: &MoveDestination,
     (id, file): (&SpaceId, &PathBuf),
     steps: &impl Steps,
@@ -183,13 +193,13 @@ async fn deliver(
     match destination {
         MoveDestination::Ssh(destination) => {
             steps.reached(Step::MoveDelivering).await;
-            import_over_ssh(paths, destination, (id, file))
+            import_over_ssh(caller, destination, (id, file))
                 .await
                 .map(Some)
         }
         MoveDestination::Machine(destination) => {
             steps.reached(Step::MoveDelivering).await;
-            super::joined::deliver(paths, id, destination, steps).await
+            super::joined::deliver(caller, id, destination, steps).await
         }
         MoveDestination::File { .. }
         | MoveDestination::Directory { .. }
@@ -201,14 +211,15 @@ async fn deliver(
 /// Import the package of the space `id` in `file` on the machine `ssh`
 /// reaches at `destination`, which reports where it arrived.
 async fn import_over_ssh(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     destination: &SshDestination,
     (id, file): (&SpaceId, &PathBuf),
 ) -> Result<Arrived> {
+    let paths = caller.paths;
     let remote = Remote::new(destination);
     match remote.import(file).await {
         Ok(arrived) => Ok(arrived),
-        Err(ImportFailure::Refused(error)) => Err(stays_here(paths, id, error).await),
+        Err(ImportFailure::Refused(error)) => Err(stays_here(caller, id, error).await),
         Err(ImportFailure::Unknown(error)) => {
             Err(maybe_there(paths, id, remote.host(), error).await)
         }
@@ -256,12 +267,13 @@ fn both_places(destination: &MoveDestination, file: &Path, space: &SpaceSelector
 /// `error`, which kept the space `id` here, once its move is forgotten and
 /// the agents the move stopped restore here.
 pub(super) async fn stays_here(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     id: &SpaceId,
     error: anyhow::Error,
 ) -> anyhow::Error {
+    let paths = caller.paths;
     match crate::client::transfer::abandon_move(paths, SpaceSelector::id(id)).await {
-        Ok(stopped) => restore_here(paths, stopped).await,
+        Ok(stopped) => restore_here(caller, stopped).await,
         Err(abandoned) => super::warn(&format!("warning: {abandoned:#}")),
     }
     error.context("it stays here")
@@ -269,8 +281,8 @@ pub(super) async fn stays_here(
 
 /// Have the daemon queue the restores of the agents among `stopped`,
 /// warning when that fails, since `shoal resume` still resumes them.
-async fn restore_here(paths: &CommandPaths, stopped: StoppedExecutions) {
-    if let Err(error) = restore(paths, &stopped, &RestoringHere).await {
+async fn restore_here(caller: Caller<'_>, stopped: StoppedExecutions) {
+    if let Err(error) = restore(caller, &stopped, &RestoringHere).await {
         super::warn(&format!(
             "warning: cannot resume the stopped agents; run shoal resume: {error:#}"
         ));

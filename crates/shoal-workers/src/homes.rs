@@ -57,7 +57,7 @@ pub async fn args(
     name: &Agent,
 ) -> Result<Vec<OsString>> {
     let workspaces_dirs = workspaces_dirs(paths, home).await;
-    home.args(settings, name, &paths.home, &workspaces_dirs)
+    home.args(settings, name, paths, &workspaces_dirs)
 }
 
 /// The other working directories agent `name` may use in `home`, as
@@ -69,7 +69,7 @@ pub async fn dirs(
     name: &Agent,
 ) -> Vec<PathBuf> {
     let workspaces_dirs = workspaces_dirs(paths, home).await;
-    home.dirs(settings, name, &paths.home, &workspaces_dirs)
+    home.dirs(settings, name, paths, &workspaces_dirs)
 }
 
 /// `name`'s command among `commands` in `home`, with `fields` beside the

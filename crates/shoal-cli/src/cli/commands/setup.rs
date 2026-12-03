@@ -111,6 +111,10 @@ impl Frontend for Context {
         self.json
     }
 
+    fn env(&self) -> &crate::env::Environment {
+        &self.env
+    }
+
     fn display(&self) -> impl Display {
         super::operations::steps(self)
     }
@@ -149,6 +153,10 @@ impl Frontend for Context {
 impl<C> Frontend for CommandContext<C> {
     fn json(&self) -> bool {
         (**self).json()
+    }
+
+    fn env(&self) -> &crate::env::Environment {
+        (**self).env()
     }
 
     fn display(&self) -> impl Display {

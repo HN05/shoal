@@ -69,7 +69,9 @@ async fn issued_scopes_are_persistent_independent_and_untracked() {
         );
     }
     manager.store.shutdown().await;
-    let restored = Manager::open(manager.paths.clone()).await.unwrap();
+    let restored = Manager::open(manager.paths.clone(), Default::default())
+        .await
+        .unwrap();
     assert!(
         (restored
             .coordination

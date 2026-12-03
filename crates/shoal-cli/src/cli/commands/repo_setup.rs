@@ -51,7 +51,7 @@ pub(super) async fn start(
     let prompt = subject(repo.display_name(), &local_config);
     let leaves = super::start::leaves_caller(ctx, options.here);
     let start = launch_options(options.here, ctx.on_terminal(), leaves);
-    let launch = setup_launch(&repo, prompt, options)?;
+    let launch = setup_launch(ctx, &repo, prompt, options)?;
     super::start::settle(ctx, launch, &start).await
 }
 
@@ -68,7 +68,12 @@ fn launch_options(here: bool, on_terminal: bool, leaves: bool) -> super::start::
 
 /// The setup branch reopens its workspace or the branch an earlier setup left.
 /// The user waits for the agent, so it skips the queue.
-fn setup_launch(repo: &Repository, prompt: String, options: Options) -> Result<Launch> {
+fn setup_launch(
+    ctx: &Context,
+    repo: &Repository,
+    prompt: String,
+    options: Options,
+) -> Result<Launch> {
     Ok(Launch {
         repository: Some(repo.id.to_string()),
         branch: Some(BRANCH.to_owned()),
@@ -80,10 +85,10 @@ fn setup_launch(repo: &Repository, prompt: String, options: Options) -> Result<L
         now: true,
         task: super::start::launch_args(options.args)?,
         // A setup started in a chat goes below the chat.
-        parent: crate::env::own_chat().map(SpaceSelector::Id),
+        parent: crate::env::own_chat(&ctx.env).map(SpaceSelector::Id),
         directory: ui::current_directory()?,
-        env: Some(crate::terminal::start_environment()),
-        setup_env: Some(crate::env::without_secrets()),
+        env: Some(crate::terminal::start_environment(&ctx.env)),
+        setup_env: Some(crate::env::without_secrets(&ctx.env)),
         ..Default::default()
     })
 }

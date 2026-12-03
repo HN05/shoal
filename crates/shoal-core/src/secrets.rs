@@ -8,7 +8,11 @@ use std::{
     os::unix::fs::PermissionsExt,
 };
 
-use crate::{env, paths::Paths, value::Value};
+use crate::{
+    env::{self, Environment},
+    paths::Paths,
+    value::Value,
+};
 use shoal_protocol::approvals::SecretSpecification;
 pub use shoal_protocol::secrets::Secret;
 pub(crate) use shoal_protocol::secrets::Secrets;
@@ -43,12 +47,12 @@ pub struct Launch {
 impl Launch {
     /// Fetch every environment secret now, so a failing command stops the
     /// launch before the agent starts, but those `elsewhere` holds, which
-    /// another machine printed. Tool-scoped secrets are fetched each time
-    /// their tool runs.
+    /// another machine printed, from this process, which inherited `env`.
+    /// Tool-scoped secrets are fetched each time their tool runs.
     pub async fn prepare(
         secrets: &Secrets,
         mut elsewhere: BTreeMap<String, OsString>,
-        paths: &Paths,
+        (paths, env): (&Paths, &Environment),
     ) -> Result<Self> {
         validate(secrets)?;
         let (scoped, unscoped): (Secrets, Secrets) = secrets
@@ -59,7 +63,7 @@ impl Launch {
         for (name, secret) in &unscoped {
             let value = match elsewhere.remove(name) {
                 Some(value) => value,
-                None => fetch(name, &secret.value, None).await?,
+                None => fetch(name, &secret.value, None, env).await?,
             };
             environment.push((name.clone(), value));
         }
@@ -79,22 +83,21 @@ impl Launch {
     }
 
     /// Put the launchers first on the child's PATH, ahead of directories an
-    /// earlier step prepended.
-    pub fn apply(&self, command: &mut tokio::process::Command) {
+    /// earlier step prepended, and the names of the secrets after those the
+    /// launching process, which inherited `inherited`, exports.
+    pub fn apply(&self, command: &mut tokio::process::Command, inherited: &Environment) {
         if !self.environment.is_empty() {
             for (name, value) in &self.environment {
                 command.env(name, value);
             }
-            command.env(
-                env::SECRET_ENV,
-                exported_names(self.environment.iter().map(|(name, _)| name)),
-            );
+            let names = self.environment.iter().map(|(name, _)| name);
+            command.env(env::SECRET_ENV, exported_names(names, inherited));
         }
         if let Some(launchers) = &self.launchers {
             // `prepare` rejects a launcher directory that cannot join a PATH.
             let launcher = launchers.path().as_os_str();
-            let inherited = std::env::var_os(env::SECRET_TOOLS).unwrap_or_default();
-            if let Ok(directories) = env::joined_path(launcher, &inherited) {
+            let tools = inherited.var_os(env::SECRET_TOOLS).unwrap_or_default();
+            if let Ok(directories) = env::joined_path(launcher, tools) {
                 env::prepend_path(command, launcher);
                 command.env(env::SECRET_TOOLS, directories);
             }
@@ -149,9 +152,13 @@ pub fn environment_elsewhere(secrets: &Secrets) -> impl Iterator<Item = (&String
     (secrets.iter()).filter(|(_, secret)| secret.tools.is_empty() && secret.value.on().is_some())
 }
 
-/// [`env::SECRET_ENV`] after adding `names` to the inherited ones.
-pub fn exported_names<'a>(names: impl Iterator<Item = &'a String>) -> String {
-    let mut all = env::inherited_secret_exports();
+/// [`env::SECRET_ENV`] after adding `names` to the ones `inherited`
+/// exports.
+pub fn exported_names<'a>(
+    names: impl Iterator<Item = &'a String>,
+    inherited: &Environment,
+) -> String {
+    let mut all = env::inherited_secret_exports(inherited);
     all.extend(names.cloned());
     all.sort();
     all.dedup();
@@ -159,9 +166,15 @@ pub fn exported_names<'a>(names: impl Iterator<Item = &'a String>) -> String {
 }
 
 /// Fetch the value `value` gives the secret `name`, a command's with PATH
-/// replaced by `path` and a variable's from this process's environment.
-pub async fn fetch(name: &str, value: &Value, path: Option<&OsStr>) -> Result<OsString> {
-    crate::value::output(value, |name| std::env::var_os(name), path)
+/// replaced by `path` and a variable's from `env`, this process's
+/// environment.
+pub async fn fetch(
+    name: &str,
+    value: &Value,
+    path: Option<&OsStr>,
+    env: &Environment,
+) -> Result<OsString> {
+    crate::value::output(value, |name| env.var_os(name).map(ToOwned::to_owned), path)
         .await
         .with_context(|| format!("secrets.{name}"))
 }

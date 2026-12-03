@@ -109,7 +109,7 @@ fn strip_drops_the_gate_and_renumbers_the_other_settings() {
         .env(UNGATED_GIT_CONFIG_SYSTEM, "=/etc/gitconfig")
         .env(UNGATED_GIT_CONFIG_NOSYSTEM, "-");
 
-    strip(&mut command);
+    strip(&mut command, &Default::default());
 
     let get = |name: &str| {
         command
@@ -267,7 +267,9 @@ fn the_gate_includes_the_system_config_the_commands_environment_names() {
         .env("GIT_CONFIG_SYSTEM", "space/gitconfig")
         .env_remove("GIT_CONFIG_NOSYSTEM");
 
-    config.apply(&mut command, &file).unwrap();
+    config
+        .apply(&mut command, &file, &Default::default())
+        .unwrap();
 
     let space = root.path().join("space/gitconfig");
     let written = std::fs::read_to_string(&file).unwrap();
@@ -275,7 +277,7 @@ fn the_gate_includes_the_system_config_the_commands_environment_names() {
         written.contains(&format!("path = \"{}\"", space.display())),
         "{written}"
     );
-    let get = |name: &str| super::super::config_env::variable(&command, name);
+    let get = |name: &str| super::super::config_env::variable(&command, name, &Default::default());
     assert_eq!(get("GIT_CONFIG_SYSTEM"), Some(file.into_os_string()));
     assert_eq!(
         get(UNGATED_GIT_CONFIG_SYSTEM),
@@ -334,7 +336,9 @@ async fn push_urls(repo: &Path, config: Option<&SystemConfig>, remote: &str) -> 
     let directory = tempfile::tempdir().unwrap();
     if let Some(config) = config {
         let file = directory.path().join("gitconfig");
-        config.apply(&mut command, &file).unwrap();
+        config
+            .apply(&mut command, &file, &Default::default())
+            .unwrap();
     }
     let output = command.output().await.unwrap();
     assert!(output.status.success(), "{output:?}");
@@ -506,7 +510,7 @@ async fn a_push_rewrites_destination_is_listed_past_the_fetch_rewrites() {
     crate::test_support::git(&repo, &["config", &fetch_rewrite, &writer_prefix]);
     let plain = crate::test_support::git(&repo, &["ls-remote", "--", &writer]);
     assert!(!plain.is_empty(), "ls-remote reads the mirror: {plain}");
-    let mut listing = listing_unrewritten(&writer);
+    let mut listing = listing_unrewritten(&writer, &Default::default());
     let output = listing.current_dir(&repo).output().await.unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
@@ -521,9 +525,18 @@ async fn a_push_source_names_the_branch_head_has_checked_out() {
     // process of its own.
     std::env::set_current_dir(&repo).unwrap();
     let branch = |name: &str| Some(shoal_refs::BranchName::from(name));
-    assert_eq!(source_branch("HEAD").await, branch("topic"));
-    assert_eq!(source_branch("refs/heads/other").await, branch("other"));
-    assert_eq!(source_branch(&"a".repeat(40)).await, None);
+    assert_eq!(
+        source_branch("HEAD", &Default::default()).await,
+        branch("topic")
+    );
+    assert_eq!(
+        source_branch("refs/heads/other", &Default::default()).await,
+        branch("other")
+    );
+    assert_eq!(
+        source_branch(&"a".repeat(40), &Default::default()).await,
+        None
+    );
     crate::test_support::git(&repo, &["switch", "-q", "--detach"]);
-    assert_eq!(source_branch("HEAD").await, None);
+    assert_eq!(source_branch("HEAD", &Default::default()).await, None);
 }

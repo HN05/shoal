@@ -156,7 +156,7 @@ impl Runners {
         if let Some(path) = self.path.lock().unwrap().clone() {
             return path;
         }
-        std::env::var_os("PATH").unwrap_or_default()
+        shoal_protocol::env::inherited_path().to_owned()
     }
 
     /// Whether `repository_id`'s runner may be tried again.

@@ -47,10 +47,11 @@ pub struct Preparing<L = QueuedLaunch> {
 
 impl Preparing<LaunchRequest> {
     /// Resolves under the `settings` the space `space` describes launches
-    /// with, read only when the start has an agent.
+    /// with, read only when the start has an agent, for the daemon that
+    /// inherited `inherited`.
     pub(super) async fn resolved(
         self,
-        space: ModeSpace,
+        (space, inherited): (ModeSpace, &shoal_core::env::Environment),
         settings: impl AsyncFnOnce() -> Result<Effective>,
     ) -> Result<Preparing> {
         let Self {
@@ -69,9 +70,10 @@ impl Preparing<LaunchRequest> {
             (agent, waiting) => {
                 let settings = settings().await?;
                 if let Some(waiting) = waiting {
-                    check_queued_launch(waiting, &settings, space)?;
+                    check_queued_launch(waiting, (&settings, inherited), space)?;
                 }
-                let resolved = agent.map(|agent| resolve_launch(*agent, &settings, space));
+                let resolved =
+                    agent.map(|agent| resolve_launch(*agent, (&settings, inherited), space));
                 resolved.transpose()?.map(Box::new)
             }
         };
@@ -124,7 +126,7 @@ impl Spaces {
             worktree: home.opens_worktree(),
             repository: repository.is_some(),
         };
-        (preparing.resolved(space, async || {
+        (preparing.resolved((space, self.config.inherited()), async || {
             self.home_settings(daemon, home, repository, parent).await
         }))
         .await

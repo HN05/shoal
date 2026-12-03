@@ -119,7 +119,7 @@ async fn resume<C: Resumes>(
     if options.focus && !crate::process::scoped::inherits_scope(&ctx.paths.state) {
         return focus::here(ctx, resuming, options).await;
     }
-    let resume = agent_resume(&resuming, options);
+    let resume = agent_resume(ctx, &resuming, options);
     let report = outcomes::resume_each(ctx, resuming, &resume).await?;
     reports::resumed(ctx, &report)
 }
@@ -159,13 +159,13 @@ async fn ensure_resumable(ctx: &Context, resuming: &Resuming, options: &Options)
 
 /// A scoped process's `--focus` starts at once in the background. A space named
 /// alone continues its last session at once.
-fn agent_resume(resuming: &Resuming, options: Options) -> AgentResume {
+fn agent_resume(ctx: &Context, resuming: &Resuming, options: Options) -> AgentResume {
     AgentResume {
         executions: options.execution.into_iter().collect(),
         now: options.now || options.focus,
         alone: resuming.chosen == Chosen::Named && resuming.spaces.len() == 1,
         change: options.change,
-        env: crate::terminal::start_environment(),
+        env: crate::terminal::start_environment(&ctx.env),
     }
 }
 

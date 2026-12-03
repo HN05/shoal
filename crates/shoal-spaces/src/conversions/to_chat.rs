@@ -42,6 +42,7 @@ impl Spaces {
                 worktree: false,
                 repository: true,
             },
+            self.config.inherited(),
         );
         let narrowing = workspace.narrowing;
         let taking =

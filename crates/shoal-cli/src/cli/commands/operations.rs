@@ -17,7 +17,7 @@ pub(super) async fn run<T>(ctx: &Context, spec: OperationSpec) -> Result<T>
 where
     T: TryFrom<Outcome, Error = anyhow::Error>,
 {
-    following::run(&ctx.paths, ctx.json, &mut steps(ctx), spec).await
+    following::run(&ctx.paths, (ctx.json, &ctx.env), &mut steps(ctx), spec).await
 }
 
 pub(super) async fn follow_started<T>(ctx: &Context, operation: OperationRef) -> Result<T>

@@ -1,9 +1,9 @@
 //! The HTTP client every forge request of the daemon goes through, built
-//! once at startup with the proxies the environment names, as curl reads
-//! them.
+//! once at startup with the proxies the daemon's environment names, as curl
+//! reads them.
 use anyhow::{Context, Result};
 use shoal_http::{Client, Proxies};
-use shoal_protocol::env::TEST_FORGE;
+use shoal_protocol::env::{Environment, TEST_FORGE};
 
 /// How the daemon's forge requests travel.
 #[derive(Debug, PartialEq, Eq)]
@@ -15,9 +15,11 @@ enum Route {
     Diverted(String),
 }
 
-/// The client for the daemon's forge requests.
-pub(super) fn from_environment() -> Result<Client> {
-    match route(|name| std::env::var(name).ok(), cfg!(debug_assertions)) {
+/// The client for the forge requests of a daemon that inherited
+/// `inherited`.
+pub(super) fn from_environment(inherited: &Environment) -> Result<Client> {
+    let variable = |name: &str| inherited.var(name).map(ToOwned::to_owned);
+    match route(variable, cfg!(debug_assertions)) {
         Route::Proxied(proxies) => Client::new(&proxies),
         Route::Diverted(server) => {
             let server = server

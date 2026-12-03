@@ -4,9 +4,21 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use anyhow::{Result, ensure};
+
+use crate::env::Environment;
+
+/// The user's own config directories, kept at startup.
+static USER_CONFIG_DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+
+/// Keep the user's own config directories, as `env`, the environment this
+/// process inherited, names them. The first call decides.
+pub fn keep_user_config_dirs(env: &Environment) {
+    let _ = USER_CONFIG_DIRS.set(user_config_dirs(env));
+}
 
 /// Refuse to write `path`, the global config or a file beside it, when it
 /// lies in the user's own config directory, unless this build changes user
@@ -16,7 +28,11 @@ pub fn refuse_user_config(path: &Path) -> Result<()> {
     if !cfg!(any(test, feature = "test-support")) && crate::build::changes_user_files() {
         return Ok(());
     }
-    refuse_within(path, &user_config_dirs())
+    let kept = USER_CONFIG_DIRS.get().cloned();
+    refuse_within(
+        path,
+        &kept.unwrap_or_else(|| user_config_dirs(&Environment::default())),
+    )
 }
 
 /// Refuse `path` when it lies in one of `directories`.
@@ -35,17 +51,15 @@ fn refuse_within(path: &Path, directories: &[PathBuf]) -> Result<()> {
 
 /// The user's config directories: `.config/shoal` in the account's home, which
 /// comes from the password database, so a temporary `HOME` neither hides nor
-/// imitates it, and `$XDG_CONFIG_HOME/shoal` unless it lies in a temporary
-/// `HOME`, as a test's does.
-fn user_config_dirs() -> Vec<PathBuf> {
+/// imitates it, and `$XDG_CONFIG_HOME/shoal` in `env` unless it lies in a
+/// temporary `HOME`, as a test's does.
+fn user_config_dirs(env: &Environment) -> Vec<PathBuf> {
     let Some(account) = crate::fsutil::home::account_home() else {
         return Vec::new();
     };
-    let temporary_home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|home| resolved(home) != resolved(&account));
-    let config_home = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
+    let temporary_home =
+        (env.var_os("HOME").map(PathBuf::from)).filter(|home| resolved(home) != resolved(&account));
+    let config_home = (env.var_os("XDG_CONFIG_HOME").map(PathBuf::from))
         .filter(|config| config.is_absolute())
         .filter(|config| {
             !temporary_home

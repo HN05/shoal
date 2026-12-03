@@ -24,6 +24,10 @@ pub trait Frontend {
     /// Whether the process prints JSON, which keeps stdout for its result.
     fn json(&self) -> bool;
 
+    /// The environment the process inherited, whose secrets stay out of
+    /// the work the daemon does for it.
+    fn env(&self) -> &crate::env::Environment;
+
     /// What shows an operation's steps while the process follows it.
     fn display(&self) -> impl Display;
 
@@ -62,13 +66,18 @@ pub enum Settling {
 
 /// The frontend of a process without a user: it shows nothing and leaves
 /// a failed setup to the commands its error names.
-pub struct Unattended {
+pub struct Unattended<'a> {
     pub json: bool,
+    pub env: &'a crate::env::Environment,
 }
 
-impl Frontend for Unattended {
+impl Frontend for Unattended<'_> {
     fn json(&self) -> bool {
         self.json
+    }
+
+    fn env(&self) -> &crate::env::Environment {
+        self.env
     }
 
     fn display(&self) -> impl Display {
@@ -108,11 +117,14 @@ pub async fn follow(
 /// The workspace `preparing` sets up, once setup and its post-setup hook
 /// succeeded, for a process without a user; a failure is its error.
 pub async fn set_up(
-    paths: &CommandPaths,
-    json: bool,
+    caller: crate::caller::Caller<'_>,
     preparing: Preparing<'_, CommandPaths>,
 ) -> Result<Workspace> {
-    let frontend = Unattended { json };
+    let paths = caller.paths;
+    let frontend = Unattended {
+        json: caller.json,
+        env: caller.env,
+    };
     match follow_setup(paths, &frontend, preparing).await? {
         Some(set_up) => set_up.finish(paths, &frontend).await,
         None => Err(anyhow!("setup of the workspace did not finish")),

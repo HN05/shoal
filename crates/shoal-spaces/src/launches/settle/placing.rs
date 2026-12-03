@@ -2,7 +2,7 @@
 //! the daemon decides from what the caller's terminal reports.
 //! `docs/design/spaces.md` (What the CLI keeps) describes the split.
 use anyhow::Result;
-use shoal_protocol::launches::{Launch, placing::Placing};
+use shoal_protocol::launches::placing::Placing;
 
 use super::{Round, reads};
 use crate::{
@@ -32,7 +32,7 @@ pub(super) fn settled_placing(
     let starts_in_its_terminal = round.caller.starts_in_its_terminal();
     let forwarded = round.given.forwarded.is_some();
     let background_refused = (leaves(terminal, starts_in_its_terminal) && !forwarded)
-        .then(|| background_refused(settings, round.given))
+        .then(|| background_refused(settings, round))
         .flatten();
     let calling = Calling {
         terminal,
@@ -48,11 +48,14 @@ pub(super) fn settled_placing(
     Ok(placed)
 }
 
-/// Why no host would start the agent of `launch` in the background, from
-/// the place its caller's terminal runs in, which the launch records.
-fn background_refused(settings: &Effective, launch: &Launch) -> Option<String> {
-    let env = launch.env.clone().unwrap_or_default();
-    let refused = shoal_core::terminal::queued::ensure_queued_background(settings, &env).err();
+/// Why no host the daemon reaches would start the agent of `round`'s launch
+/// in the background, from the place its caller's terminal runs in, which
+/// the launch records.
+fn background_refused(settings: &Effective, round: &Round<'_>) -> Option<String> {
+    let env = round.given.env.clone().unwrap_or_default();
+    let refused =
+        shoal_core::terminal::queued::ensure_queued_background(settings, &env, round.inherited)
+            .err();
     refused.map(|refused| format!("{refused:#}"))
 }
 

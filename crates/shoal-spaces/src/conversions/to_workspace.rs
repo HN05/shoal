@@ -88,7 +88,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Converting> {
         let current = self.agent_of(&chat.id).await?;
-        let place = (settings, ModeSpace::WORKSPACE);
+        let place = (settings, ModeSpace::WORKSPACE, self.config.inherited());
         let (mode, change) = (&conversion.mode, &conversion.agent);
         let taking = switching(chat.narrowing, place, mode, change, current.as_ref())?;
         ensure!(

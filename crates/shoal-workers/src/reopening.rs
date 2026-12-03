@@ -10,6 +10,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::StoppedExecutions;
 
 use crate::{
+    caller::Caller,
     client::{connection::CommandPaths, output::restore::Reopened},
     model::{RemovedSpace, RestoredChat, RestoredSpace, RestoredWorkspace, Space},
     preparation::{self, Frontend},
@@ -31,7 +32,7 @@ pub trait Reopening: Frontend {
 /// [`prepare_restored`], refusing a workspace whose preparation did not
 /// finish with the command that retries it.
 pub async fn prepare_set_up(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &impl Reopening,
     restored: RestoredSpace,
 ) -> Result<Reopened> {
@@ -42,7 +43,7 @@ pub async fn prepare_set_up(
         }
         RestoredSpace::Chat(restored) => (restored.chat.name.clone(), restored.chat.number),
     };
-    (prepare_restored(paths, reopening, restored).await?).with_context(|| {
+    (prepare_restored(caller, reopening, restored).await?).with_context(|| {
         format!("the preparation of {name} did not finish; shoal setup {number} retries it")
     })
 }
@@ -51,13 +52,13 @@ pub async fn prepare_set_up(
 /// [`prepare_reopened`] does, a chat as [`reopened_chat`] does; `None` when
 /// a workspace's worktree or setup did not finish.
 pub async fn prepare_restored(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &impl Reopening,
     restored: RestoredSpace,
 ) -> Result<Option<Reopened>> {
     match restored {
-        RestoredSpace::Workspace(restored) => prepare_reopened(paths, reopening, *restored).await,
-        RestoredSpace::Chat(restored) => reopened_chat(paths, *restored).await.map(Some),
+        RestoredSpace::Workspace(restored) => prepare_reopened(caller, reopening, *restored).await,
+        RestoredSpace::Chat(restored) => reopened_chat(caller, *restored).await.map(Some),
     }
 }
 
@@ -76,7 +77,8 @@ pub async fn run_post_setup(
 
 /// Print the warnings of the chat `restored`, put the session files kept
 /// for its agent in place and link its PRs again.
-async fn reopened_chat(paths: &CommandPaths, restored: RestoredChat) -> Result<Reopened> {
+async fn reopened_chat(caller: Caller<'_>, restored: RestoredChat) -> Result<Reopened> {
+    let paths = caller.paths;
     let RestoredChat {
         chat,
         removed,
@@ -87,7 +89,7 @@ async fn reopened_chat(paths: &CommandPaths, restored: RestoredChat) -> Result<R
         eprintln!("warning: {warning}");
     }
     let home = crate::launch::SessionHome::Chat(&chat);
-    crate::launch::install_kept_session_files(paths, home, &removed, &session_files).await;
+    crate::launch::install_kept_session_files(caller, home, &removed, &session_files).await;
     for pr in &removed.links.prs {
         let url = pr.url.clone().into();
         crate::opened_pull::link_or_warn(paths, &chat.id, &url, pr.title.clone()).await;
@@ -105,10 +107,11 @@ async fn reopened_chat(paths: &CommandPaths, restored: RestoredChat) -> Result<R
 /// there and put their session files in place, set the workspace up and
 /// link its PRs again; `None` when its worktree or setup did not finish.
 async fn prepare_reopened(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &impl Reopening,
     restored: RestoredWorkspace,
 ) -> Result<Option<Reopened>> {
+    let paths = caller.paths;
     let RestoredWorkspace {
         opened,
         removed,
@@ -118,9 +121,9 @@ async fn prepare_reopened(
     for warning in &warnings {
         eprintln!("warning: {warning}");
     }
-    crate::launch::trust_resumed(paths, &opened.workspace, &removed).await;
+    crate::launch::trust_resumed(caller, &opened.workspace, &removed).await;
     let home = crate::launch::SessionHome::Workspace(&opened.workspace);
-    crate::launch::install_kept_session_files(paths, home, &removed, &session_files).await;
+    crate::launch::install_kept_session_files(caller, home, &removed, &session_files).await;
     let mut workspace = opened.workspace;
     if workspace.state == WorkspaceState::Preparing {
         let set_up = preparation::setup_workspace(paths, reopening, &workspace, false).await?;
@@ -148,18 +151,14 @@ async fn prepare_reopened(
 /// Queue the restores of the agents the removal of `reopened` stopped and
 /// of the last sessions it kept, warning when that fails, since `shoal
 /// resume` still resumes them.
-pub async fn queue_agents(
-    paths: &CommandPaths,
-    reopening: &impl Reopening,
-    reopened: &mut Reopened,
-) {
+pub async fn queue_agents(caller: Caller<'_>, reopening: &impl Reopening, reopened: &mut Reopened) {
     let executions = saved_executions(&reopened.removed);
     if executions.is_empty() {
         return;
     }
     let stopped = StoppedExecutions::from([(reopened.space.id.clone(), executions)]);
     let resuming = reopening.resuming();
-    match crate::resume::stopped::restore(paths, &stopped, &resuming).await {
+    match crate::resume::stopped::restore(caller, &stopped, &resuming).await {
         Ok(queued) => {
             reopened.queued = Some(queued);
             reopened.agents_saved = false;
@@ -183,7 +182,7 @@ pub fn saved_executions(removed: &RemovedSpace) -> BTreeSet<ExecutionId> {
 /// `restore`; the failure of each space that did not open, whose record,
 /// when the import made one, stays for `shoal restore`.
 pub async fn open_carried(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &impl Reopening,
     carried: Vec<CarriedRecord>,
     restore: bool,
@@ -199,7 +198,7 @@ pub async fn open_carried(
                 for warning in &warnings {
                     eprintln!("warning: {warning}");
                 }
-                if let Err(error) = open_one(paths, reopening, &space, restore).await {
+                if let Err(error) = open_one(caller, reopening, &space, restore).await {
                     let retry = format!("cannot open {name} again; shoal restore {space} retries");
                     failed.push(error.context(retry));
                 }
@@ -228,16 +227,17 @@ pub fn ensure_carried_opened(failed: Vec<anyhow::Error>) -> Result<()> {
 /// Open the recorded space `id` again as [`open_carried`] does, and tell
 /// of it.
 async fn open_one(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     reopening: &impl Reopening,
     id: &SpaceId,
     restore: bool,
 ) -> Result<()> {
+    let paths = caller.paths;
     let restored = crate::client::removal::restore(paths, SpaceSelector::id(id)).await?;
-    let mut reopened = prepare_set_up(paths, reopening, restored).await?;
+    let mut reopened = prepare_set_up(caller, reopening, restored).await?;
     let post_setup = run_post_setup(paths, reopening, &reopened).await;
     if post_setup.is_ok() && restore {
-        queue_agents(paths, reopening, &mut reopened).await;
+        queue_agents(caller, reopening, &mut reopened).await;
     }
     reopening.carried(&reopened);
     post_setup.context("it opened, but its hooks.post_setup failed")

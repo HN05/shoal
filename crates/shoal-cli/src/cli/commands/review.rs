@@ -81,7 +81,7 @@ async fn select(ctx: &Context, space: Option<SpaceSelector>) -> Result<Reviewed>
 async fn chat(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<Space>> {
     let named = match space {
         Some(space) => space.clone(),
-        None if ui::current_chat(&None).is_some() => {
+        None if ui::current_chat(ctx, &None).is_some() => {
             ui::select_space(ctx, None, Fallback::CurrentDirectoryOnly).await?
         }
         None => return Ok(None),

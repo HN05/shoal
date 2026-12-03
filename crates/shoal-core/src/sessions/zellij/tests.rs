@@ -453,6 +453,8 @@ struct Isolated {
     client: std::process::Child,
     /// What the client's terminal showed.
     screen: Arc<Mutex<Screen>>,
+    /// The environment the panes it opens start from.
+    env: crate::env::Environment,
 }
 
 /// What a client's terminal showed: the end of its output, and whether it
@@ -508,6 +510,7 @@ impl Isolated {
             session,
             client,
             screen,
+            env: crate::env::Environment::default(),
         })
     }
 
@@ -600,6 +603,7 @@ impl Isolated {
             cwd: self.cwd(),
             focus: false,
             command,
+            env: &self.env,
         }
     }
 

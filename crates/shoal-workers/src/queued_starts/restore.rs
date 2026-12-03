@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use anyhow::{Context as _, Result};
 
 use crate::{
+    caller::Caller,
     client::connection::CommandPaths,
     model::{QueueEntry, Space},
     places::queued,
@@ -13,7 +14,8 @@ use crate::{
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
-pub(super) async fn start(paths: &CommandPaths, entry: &QueueEntry) -> Result<()> {
+pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntry) -> Result<()> {
+    let paths = caller.paths;
     let (Some(space), Some(execution)) = (&entry.space_id, &entry.execution) else {
         anyhow::bail!("the queued restore names no stopped agent");
     };
@@ -24,14 +26,21 @@ pub(super) async fn start(paths: &CommandPaths, entry: &QueueEntry) -> Result<()
     let settings = crate::settings::of(paths, ConfigTarget::Space(selector.clone())).await?;
     let stopped = stopped_place(paths, selector, execution).await?;
     let args = restore_args(&space, execution, entry);
-    if crate::terminal::queued::rerun_where_stopped(paths, &settings, stopped.as_ref(), &args)
-        .await?
+    if crate::terminal::queued::rerun_where_stopped(
+        (paths, caller.env),
+        &settings,
+        stopped.as_ref(),
+        &args,
+    )
+    .await?
     {
         return Ok(());
     }
     match space.to_workspace() {
-        Some(workspace) => queued::restore_in_background(paths, &settings, &workspace, &args).await,
-        None => queued::restore_chat(paths, &settings, &space, &args).await,
+        Some(workspace) => {
+            queued::restore_in_background(caller, &settings, &workspace, &args).await
+        }
+        None => queued::restore_chat(caller, &settings, &space, &args).await,
     }
 }
 

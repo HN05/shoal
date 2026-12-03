@@ -21,8 +21,8 @@ use crate::{
         AgentHome, HomeRecords, agent_integration, ensure_forks, resolve_model, trust::TrustFile,
     },
     caller::Caller,
-    client::connection::CommandPaths,
     config::{Effective, modes, templates},
+    env::Environment,
     model::{RemovedSpace, Workspace},
     protocol::ConfigTarget,
     subject::Subject,
@@ -104,11 +104,12 @@ impl Opening {
     }
 
     /// The system text and first message of agent `name`'s launch in
-    /// `home`; one told a message as it is takes the rules with the fields
-    /// of the issue its space links.
+    /// `home` from this process, which inherited `env`; one told a message
+    /// as it is takes the rules with the fields of the issue its space
+    /// links.
     fn brief(
         &self,
-        settings: &Effective,
+        (settings, env): (&Effective, &Environment),
         name: &Agent,
         home: AgentHome<'_>,
     ) -> Result<templates::Brief> {
@@ -118,16 +119,16 @@ impl Opening {
                 subject,
                 note,
             } => {
-                let place = home.place(settings, name);
+                let place = home.place(settings, name, env);
                 let brief = templates::brief(settings, mode, place, subject.as_ref())?;
                 Ok(noted(brief, note.as_deref()))
             }
             Self::Anew { mode, subject } => {
-                let place = home.place(settings, name);
+                let place = home.place(settings, name, env);
                 templates::brief(settings, mode, place, subject.as_ref())
             }
             Self::Told { mode, message } => Ok(templates::Brief {
-                system: home.system(settings, name, mode)?,
+                system: home.system((settings, env), name, mode)?,
                 first_message: Some(message.clone()),
             }),
         }
@@ -201,10 +202,11 @@ impl Default for ModelRequest {
     }
 }
 
-/// Whether a launch of `agent` under `settings` runs in a session this
-/// terminal attaches to, rather than in place or the agent's own way.
-pub fn runs_in_session(agent: &Agent, settings: &Effective) -> bool {
-    !runs_its_own_way(agent, settings) && crate::terminal::keeps_agents_in_sessions(settings)
+/// Whether a launch of `agent` under `settings` runs in a session the
+/// terminal of the process that inherited `env` attaches to, rather than in
+/// place or the agent's own way.
+pub fn runs_in_session(agent: &Agent, settings: &Effective, env: &Environment) -> bool {
+    !runs_its_own_way(agent, settings) && crate::terminal::keeps_agents_in_sessions(settings, env)
 }
 
 /// Whether a launch of `agent` under `settings` leaves the launching process
@@ -231,7 +233,7 @@ pub async fn launch_agent(
     let integration = agent_integration(&settings, &agent);
     let fork = match &options.fork {
         Some(session) => {
-            sessions::find_forked_session(caller.paths, &space, (&settings, &agent), session).await;
+            sessions::find_forked_session(caller, &space, (&settings, &agent), session).await;
             fork_args(&settings, &agent, session, home.path())?
         }
         None => Vec::new(),
@@ -240,7 +242,7 @@ pub async fn launch_agent(
         Some(app) => detached::takes_instructions(app, &settings),
         None => settings.launch(&agent).arguments.instructions.is_some(),
     };
-    let brief = opening.brief(&settings, &agent, home)?;
+    let brief = opening.brief((&settings, caller.env), &agent, home)?;
     let templates::Brief {
         system: instructions,
         first_message: prompt,
@@ -309,7 +311,7 @@ pub fn interrupt_key(settings: &Effective, name: &Agent) -> Option<&'static str>
 /// Trust the path of `workspace`, reopened from `removed`, for each agent
 /// whose session `shoal resume` continues there as a tracked agent, since
 /// resuming does not trust it as a launch does. Failures only warn.
-pub async fn trust_resumed(paths: &CommandPaths, workspace: &Workspace, removed: &RemovedSpace) {
+pub async fn trust_resumed(caller: Caller<'_>, workspace: &Workspace, removed: &RemovedSpace) {
     let stopped = removed
         .agents
         .iter()
@@ -320,12 +322,13 @@ pub async fn trust_resumed(paths: &CommandPaths, workspace: &Workspace, removed:
         .iter()
         .filter(|last| last.session.is_some())
         .map(|last| last.agent.clone());
-    trust_for(paths, workspace, stopped.chain(last).collect()).await;
+    trust_for(caller, workspace, stopped.chain(last).collect()).await;
 }
 
 /// Trust the path of `workspace` for each of `agents` as a tracked launch
 /// does. Failures only warn.
-async fn trust_for(paths: &CommandPaths, workspace: &Workspace, agents: Vec<Agent>) {
+async fn trust_for(caller: Caller<'_>, workspace: &Workspace, agents: Vec<Agent>) {
+    let paths = caller.paths;
     let settings =
         match crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(&workspace.id)))
             .await
@@ -344,7 +347,7 @@ async fn trust_for(paths: &CommandPaths, workspace: &Workspace, agents: Vec<Agen
             let profile = &settings.launch(name).environment;
             let home = AgentHome::Workspace(workspace);
             let added = crate::homes::dirs(paths, home, &settings, name).await;
-            trust::tracked(trust, paths, workspace, profile, &added).await;
+            trust::tracked(trust, caller, workspace, profile, &added).await;
         }
     }
 }
@@ -353,7 +356,8 @@ async fn trust_for(paths: &CommandPaths, workspace: &Workspace, agents: Vec<Agen
 /// as its tracked launch did: a restore can give it directories its launch
 /// did not, such as, for a chat without a repository, those of the
 /// repositories registered since. Failures only warn.
-pub async fn trust_restored(paths: &CommandPaths, space: &HomeRecords, name: &Agent) {
+pub async fn trust_restored(caller: Caller<'_>, space: &HomeRecords, name: &Agent) {
+    let paths = caller.paths;
     let settings = match space.home() {
         Ok(home) => crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(home.id()))),
         // A chat without a home runs nowhere to trust.
@@ -362,7 +366,7 @@ pub async fn trust_restored(paths: &CommandPaths, space: &HomeRecords, name: &Ag
     match settings.await {
         Ok(settings) => {
             if let Some(trust) = agent_integration(&settings, name).trust_file() {
-                trust_tracked(paths, trust, space, &settings, name).await;
+                trust_tracked(caller, trust, space, &settings, name).await;
             }
         }
         Err(error) => {
@@ -374,16 +378,17 @@ pub async fn trust_restored(paths: &CommandPaths, space: &HomeRecords, name: &Ag
 /// Trust `space` and the other working directories agent `name` gets there
 /// under `settings` in `trust`, its tool's config, for a tracked agent.
 async fn trust_tracked(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     trust: &TrustFile,
     space: &HomeRecords,
     settings: &Effective,
     name: &Agent,
 ) {
+    let paths = caller.paths;
     let Ok(home) = space.home() else { return };
     let profile = &settings.launch(name).environment;
     let added = crate::homes::dirs(paths, home, settings, name).await;
-    trust::space(trust, paths, space, profile, &added).await;
+    trust::space(trust, caller, space, profile, &added).await;
 }
 
 #[cfg(test)]

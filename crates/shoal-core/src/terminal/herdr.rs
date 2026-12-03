@@ -24,6 +24,7 @@ mod tabs;
 mod workspaces;
 use crate::{
     config,
+    env::Environment,
     process::tty,
     sessions::{HostName, Origin, herdr},
     state::AgentState,
@@ -40,13 +41,13 @@ impl Host for Herdr {
         HostName::Herdr
     }
 
-    fn serves(&self) -> bool {
-        in_herdr()
+    fn serves(&self, env: &Environment) -> bool {
+        in_herdr(env)
     }
 
-    /// The `herdr` this process's variables name, otherwise one on PATH.
-    fn ensure_installed(&self) -> Result<()> {
-        ensure_reachable(&workspaces::server_here())
+    /// The `herdr` the variables of `env` name, otherwise one on PATH.
+    fn ensure_installed(&self, env: &Environment) -> Result<()> {
+        ensure_reachable(&workspaces::server_here(env))
     }
 
     fn places(&self) -> Option<&dyn Places> {
@@ -80,8 +81,13 @@ impl Places for Herdr {
         near: Option<&'a Origin>,
         label: &'a str,
         cwd: &'a Path,
+        env: &'a Environment,
     ) -> BoxFuture<'a, Result<Option<Origin>>> {
-        Box::pin(async move { workspaces::labelled(near, label, cwd).await.map(Some) })
+        Box::pin(async move {
+            workspaces::labelled(near, (label, cwd), env)
+                .await
+                .map(Some)
+        })
     }
 
     /// A tab, whose pane is the place.
@@ -96,14 +102,20 @@ impl Places for Herdr {
         place: &'a Origin,
         argv: &'a [OsString],
         env: &'a [(&'a str, String)],
+        _inherited: &'a Environment,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(run_at_prompt(place, argv, env))
     }
 
     /// Its tab, focused; from a terminal outside Herdr, shown in a Herdr
     /// client attached to the tab's session.
-    fn show<'a>(&'a self, place: &'a Origin, _name: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(attach::reveal(place))
+    fn show<'a>(
+        &'a self,
+        place: &'a Origin,
+        _name: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(attach::reveal(place, env))
     }
 
     fn background_places(&self) -> &'static str {
@@ -114,8 +126,8 @@ impl Places for Herdr {
         "in a background Herdr tab".into()
     }
 
-    fn origin(&self) -> Option<Origin> {
-        origin()
+    fn origin(&self, env: &Environment) -> Option<Origin> {
+        origin(env)
     }
 
     fn place_variables(&self) -> &'static [&'static str] {
@@ -142,20 +154,33 @@ impl Places for Herdr {
 }
 
 impl Watches for Herdr {
-    fn place_state<'a>(&'a self, place: &'a Watched) -> BoxFuture<'a, Result<PlaceState>> {
-        Box::pin(tabs::state(&place.id))
+    fn place_state<'a>(
+        &'a self,
+        place: &'a Watched,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<PlaceState>> {
+        Box::pin(tabs::state(&place.id, env))
     }
 
     /// Closing a pane's tab ends every pane in it.
-    fn closing_ends<'a>(&'a self, place: &'a str, here: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(tabs::shared(place, here))
+    fn closing_ends<'a>(
+        &'a self,
+        place: &'a str,
+        here: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(tabs::shared(place, here, env))
     }
 }
 
 impl Closes for Herdr {
     /// The tab holding the pane.
-    fn close_place<'a>(&'a self, place: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(tabs::close(place))
+    fn close_place<'a>(
+        &'a self,
+        place: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(tabs::close(place, env))
     }
 }
 
@@ -205,24 +230,21 @@ pub(super) fn options(config: &config::Herdr) -> Options {
     }
 }
 
-/// The pane this process runs in, in its Herdr workspace, with the
-/// variables that reach Herdr's server, so a later start opens its tab in the
-/// same workspace.
-fn origin() -> Option<Origin> {
-    in_herdr().then(|| Origin {
+/// The pane the process that inherited `env` runs in, in its Herdr
+/// workspace, with the variables that reach Herdr's server, so a later
+/// start opens its tab in the same workspace.
+fn origin(env: &Environment) -> Option<Origin> {
+    in_herdr(env).then(|| Origin {
         host: HostName::Herdr,
-        group: std::env::var(WORKSPACE_VAR)
-            .ok()
-            .filter(|id| !id.is_empty()),
-        place: current_pane(),
-        data: std::env::vars()
+        group: env.nonempty(WORKSPACE_VAR).map(ToOwned::to_owned),
+        place: current_pane(env),
+        data: (env.iter())
+            .filter_map(|(name, value)| Some((name.to_str()?, value.to_str()?)))
             .filter(|(name, _)| {
                 name.starts_with("HERDR_")
-                    && !matches!(
-                        name.as_str(),
-                        "HERDR_PANE_ID" | "HERDR_TAB_ID" | WORKSPACE_VAR
-                    )
+                    && !matches!(*name, "HERDR_PANE_ID" | "HERDR_TAB_ID" | WORKSPACE_VAR)
             })
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
             .collect(),
         owned: false,
         instance: None,
@@ -236,9 +258,10 @@ fn herdr(origin: &Origin) -> Command {
     herdr::command(&origin.data)
 }
 
-/// Whether this process runs in Herdr, so new tabs can open beside it.
-fn in_herdr() -> bool {
-    std::env::var("HERDR_ENV").as_deref() == Ok("1")
+/// Whether the process that inherited `env` runs in Herdr, so new tabs can
+/// open beside it.
+fn in_herdr(env: &Environment) -> bool {
+    env.var("HERDR_ENV") == Some("1")
 }
 
 /// Run `argv` in `pane` once it is back at its shell prompt. The pane's shell
@@ -290,13 +313,11 @@ async fn processes(origin: &Origin, pane: &str) -> Option<PaneProcesses> {
         .map(|info| info.result.process_info)
 }
 
-fn current_pane() -> Option<String> {
-    if std::env::var("HERDR_ENV").as_deref() != Ok("1") {
+fn current_pane(env: &Environment) -> Option<String> {
+    if !in_herdr(env) {
         return None;
     }
-    std::env::var("HERDR_PANE_ID")
-        .ok()
-        .filter(|pane| !pane.is_empty())
+    env.nonempty("HERDR_PANE_ID").map(ToOwned::to_owned)
 }
 
 /// Run `start` in a new tab once its shell is at its prompt, returning its

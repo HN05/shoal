@@ -27,7 +27,7 @@ impl Wrapper {
         let launch = Launch::default();
         Self {
             paths: CommandPaths::from(crate::paths::Paths::for_test(root)),
-            env: Environment::inherited(),
+            env: Environment::default(),
             launch: match queue_entry {
                 Some(entry) => launch.in_slot_of(entry),
                 None => launch,
@@ -49,10 +49,6 @@ impl Wrapper {
 /// What `setup` returns when the daemon answers its first request with
 /// `response`.
 async fn setup_answered(mut response: Response) -> Result<i32> {
-    // Setup records the terminal place it runs in, asking its host.
-    // SAFETY: nextest runs each test in a process of its own, and a tokio
-    // test runs on this thread alone.
-    unsafe { crate::terminal::hosts::forget_inherited_places() };
     let temp = tempfile::tempdir_in("/tmp")?;
     let wrapper = Wrapper::at(temp.path(), None);
     let paths = &wrapper.paths;

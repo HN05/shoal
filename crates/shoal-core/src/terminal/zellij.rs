@@ -12,11 +12,12 @@ use super::{
 };
 use crate::{
     config::repo::TabPlacement,
+    env::Environment,
     sessions::{
         HostName, Origin,
         zellij::{
             Opened, PANE_VAR, PLACE_VARS, PaneRef, SERVER_VARS, SESSION_VAR, Shell,
-            Zellij as Server, pane_of_number, parse_place, place_id, var,
+            Zellij as Server, pane_of_number, parse_place, place_id,
         },
     },
     tools::{Tool, ensure_program},
@@ -34,11 +35,11 @@ impl Host for Zellij {
         HostName::Zellij
     }
 
-    fn serves(&self) -> bool {
-        var(SESSION_VAR).is_some() && var(PANE_VAR).is_some()
+    fn serves(&self, env: &Environment) -> bool {
+        env.nonempty(SESSION_VAR).is_some() && env.nonempty(PANE_VAR).is_some()
     }
 
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         ensure_program("background launch", Tool::Zellij.program())
     }
 
@@ -77,14 +78,20 @@ impl Places for Zellij {
         place: &'a Origin,
         argv: &'a [OsString],
         env: &'a [(&'a str, String)],
+        inherited: &'a Environment,
     ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(run_at_prompt(state, place, argv, env))
+        Box::pin(run_at_prompt(state, place, (argv, env), inherited))
     }
 
     /// Its tab, current in its session and shown by this terminal's
     /// client; from a terminal outside Zellij, by attaching a client to it.
-    fn show<'a>(&'a self, place: &'a Origin, _name: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(reveal(place))
+    fn show<'a>(
+        &'a self,
+        place: &'a Origin,
+        _name: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(reveal(place, env))
     }
 
     fn background_places(&self) -> &'static str {
@@ -95,8 +102,8 @@ impl Places for Zellij {
         "in the background in Zellij; `shoal attach` offers it".into()
     }
 
-    fn origin(&self) -> Option<Origin> {
-        origin()
+    fn origin(&self, env: &Environment) -> Option<Origin> {
+        origin(env)
     }
 
     fn place_variables(&self) -> &'static [&'static str] {
@@ -136,12 +143,16 @@ impl Places for Zellij {
 impl Watches for Zellij {
     /// Zellij reads no agent state, so a pane is only open or gone. A pane
     /// under its ID on a later server is gone.
-    fn place_state<'a>(&'a self, place: &'a Watched) -> BoxFuture<'a, Result<PlaceState>> {
+    fn place_state<'a>(
+        &'a self,
+        place: &'a Watched,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<PlaceState>> {
         Box::pin(async move {
             let Some(pane) = parse_place(&place.id) else {
                 return Ok(PlaceState::Gone);
             };
-            let server = Server::here().reaching(pane.session).await?;
+            let server = Server::here(env).reaching(pane.session).await?;
             let pane = server.pane(pane, place.instance.as_deref()).await?;
             Ok(match pane {
                 Some(_) => PlaceState::Open(None),
@@ -152,10 +163,14 @@ impl Watches for Zellij {
 
     /// Zellij numbers panes afresh when a session's server starts, so a pane
     /// is told apart by its server's process and birth.
-    fn place_instance<'a>(&'a self, place: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
+    fn place_instance<'a>(
+        &'a self,
+        place: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<Option<String>>> {
         Box::pin(async move {
             let pane = parse_place(place).context("invalid Zellij place")?;
-            let server = Server::here().instance(pane.session).await?;
+            let server = Server::here(env).instance(pane.session).await?;
             Ok(server.map(|(instance, _)| instance))
         })
     }
@@ -216,12 +231,12 @@ pub(super) fn options(config: &crate::config::Zellij, default_host: HostName) ->
     }
 }
 
-/// The pane this process runs in, in its session, with the socket
-/// directory the caller chose.
-fn origin() -> Option<Origin> {
-    let session = var(SESSION_VAR)?;
-    let pane = pane_of_number(&var(PANE_VAR)?)?;
-    let data = Server::here()
+/// The pane the process that inherited `env` runs in, in its session, with
+/// the socket directory the caller chose.
+fn origin(env: &Environment) -> Option<Origin> {
+    let session = env.nonempty(SESSION_VAR)?.to_owned();
+    let pane = pane_of_number(env.nonempty(PANE_VAR)?)?;
+    let data = Server::here(env)
         .socket_dir()
         .map(Server::data)
         .unwrap_or_default();
@@ -236,10 +251,11 @@ fn origin() -> Option<Origin> {
     })
 }
 
-/// The sessions of `origin`'s session, or the ones this process reaches.
-async fn server_for(origin: Option<&Origin>) -> Result<Server> {
+/// The sessions of `origin`'s session, or the ones the process that
+/// inherited `env` reaches.
+async fn server_for(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     let Some(origin) = origin else {
-        return Ok(Server::here());
+        return Ok(Server::here(env));
     };
     let server = Server::recorded(&origin.data);
     match &origin.group {
@@ -278,6 +294,7 @@ async fn open_pane(start: &Start<'_>) -> Result<Origin> {
         cwd: start.cwd,
         focus: start.focus,
         command: typed.command(),
+        env: start.inherited,
     };
     let place = open_place(start.origin, start.split, &shell).await?;
     typed.hand_over()?;
@@ -292,7 +309,7 @@ async fn open_place(
     split: Option<&str>,
     shell: &Shell<'_>,
 ) -> Result<Origin> {
-    let server = server_for(origin).await?;
+    let server = server_for(origin, shell.env).await?;
     server.ensure_supported().await?;
     let opened = match shown_session(&server, origin).await? {
         Some(session) => match split.and_then(parse_place) {
@@ -340,13 +357,14 @@ fn typed(
 }
 
 /// Type `argv` with `env` into the pane of `place` once its shell is back
-/// at its prompt. A pane that is gone, under its ID on a later server, or
-/// recorded without its server, is not.
+/// at the prompt of the shell of the process that inherited `inherited`.
+/// A pane that is gone, under its ID on a later server, or recorded without
+/// its server, is not.
 async fn run_at_prompt(
     state: &Path,
     place: &Origin,
-    argv: &[OsString],
-    env: &[(&str, String)],
+    (argv, env): (&[OsString], &[(&str, String)]),
+    inherited: &Environment,
 ) -> Result<bool> {
     let (Ok(instance), Ok((server, pane))) = (instance_of(place), reach(place).await) else {
         return Ok(false);
@@ -354,7 +372,8 @@ async fn run_at_prompt(
     let Some(open) = server.pane(pane, Some(instance)).await? else {
         return Ok(false);
     };
-    if !at_prompt(open.exited, open.command.as_deref()) {
+    let shell = inherited.nonempty("SHELL").unwrap_or("/bin/sh");
+    if !at_prompt(open.exited, open.command.as_deref(), shell) {
         return Ok(false);
     }
     let typed = typed(state, argv, env, &[], false)?;
@@ -364,13 +383,12 @@ async fn run_at_prompt(
 }
 
 /// Whether a pane that runs `command` in its foreground, and has not
-/// `exited`, is at the prompt of the user's shell: Zellij names the process
-/// in the foreground but not its process, so the shell is told by its name,
-/// run with no arguments but those of an interactive or login shell. A shell
-/// running a script or a command is busy.
-fn at_prompt(exited: bool, command: Option<&str>) -> bool {
+/// `exited`, is at the prompt of the user's `shell`: Zellij names the
+/// process in the foreground but not its process, so the shell is told by
+/// its name, run with no arguments but those of an interactive or login
+/// shell. A shell running a script or a command is busy.
+fn at_prompt(exited: bool, command: Option<&str>, shell: &str) -> bool {
     const PROMPT_FLAGS: &[&str] = &["-l", "--login", "-i"];
-    let shell = var("SHELL").unwrap_or_else(|| "/bin/sh".into());
     let program = |word: &str| -> Option<String> {
         let name = Path::new(word.trim_start_matches('-')).file_name()?;
         Some(name.to_string_lossy().into_owned())
@@ -382,7 +400,7 @@ fn at_prompt(exited: bool, command: Option<&str>) -> bool {
         && words
             .next()
             .and_then(program)
-            .is_some_and(|name| Some(name) == program(&shell))
+            .is_some_and(|name| Some(name) == program(shell))
         && words.all(|word| PROMPT_FLAGS.contains(&word))
 }
 
@@ -395,6 +413,7 @@ async fn start_demo(demo: &Demo<'_>) -> Result<Origin> {
         cwd: demo.cwd,
         focus: false,
         command: &[],
+        env: demo.inherited,
     };
     let place = open_place(demo.origin, None, &shell).await?;
     let worker = (demo.worker)(&place)?;
@@ -427,18 +446,19 @@ async fn await_prompt(server: &Server, pane: PaneRef<'_>, instance: &str) {
 /// session, then shown by this terminal's Zellij client, switching it to
 /// the pane's session, or by a client this terminal attaches from outside
 /// Zellij. A client switches only between sessions of one socket
-/// directory, so a pane in another is refused inside Zellij.
-async fn reveal(place: &Origin) -> Result<()> {
+/// directory, so a pane in another is refused inside Zellij. The terminal is
+/// that of the process that inherited `env`.
+async fn reveal(place: &Origin, env: &Environment) -> Result<()> {
     let (server, pane) = reach(place).await?;
     let open = server
         .pane(pane, Some(instance_of(place)?))
         .await?
         .context("the Zellij pane is gone")?;
-    let Some(here) = var(SESSION_VAR) else {
+    let Some(here) = env.nonempty(SESSION_VAR) else {
         server.select(pane.session, &open).await?;
-        return server.attach(pane.session).await;
+        return server.attach(pane.session, env).await;
     };
-    let caller = Server::here().reaching(&here).await?;
+    let caller = Server::here(env).reaching(here).await?;
     ensure!(
         caller.same_sessions(&server),
         "the Zellij pane runs in another socket directory; attach from outside Zellij"
@@ -447,7 +467,7 @@ async fn reveal(place: &Origin) -> Result<()> {
     if here == pane.session {
         return Ok(());
     }
-    caller.switch_client(&here, pane.session, &open.id).await
+    caller.switch_client(here, pane.session, &open.id).await
 }
 
 /// How many clients attached to `session` show its tab `tab`.

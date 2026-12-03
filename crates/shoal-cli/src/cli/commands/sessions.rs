@@ -46,7 +46,7 @@ pub(super) async fn attach<C: Prints<QueueEntry>>(
         }
     };
     let id = SpaceSelector::id(target.id());
-    if shoal_workers::attach::here(&ctx.paths, target, session, &Callbacks(ctx)).await? {
+    if shoal_workers::attach::here(ctx.caller(), target, session, &Callbacks(ctx)).await? {
         // Remember the space once its session was shown and still runs, so
         // `attach -` returns to the session last detached from rather than
         // the one last attached, which another terminal may still show.
@@ -75,7 +75,7 @@ pub(in crate::cli::commands) async fn attach_started_entry(
     entry: QueueEntry,
 ) -> Result<i32> {
     require_attachable(ctx)?;
-    let followed = viewer::started(space.clone(), entry).await;
+    let followed = viewer::started(&ctx.env, space.clone(), entry).await;
     let ended = viewer::view(ctx, followed, machine).await?;
     if ended.open {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
@@ -97,7 +97,7 @@ pub(in crate::cli::commands) async fn attach_again(
         view,
     } = again;
     let session = !matches!(view, View::Demo { .. });
-    let followed = viewer::resumed(space.clone(), view).await;
+    let followed = viewer::resumed(&ctx.env, space.clone(), view).await;
     let ended = viewer::view_again(ctx, followed, &machine).await?;
     if ended.open && session {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
@@ -112,7 +112,7 @@ async fn view_elsewhere(
     machine: &str,
     session: Option<String>,
 ) -> Result<i32> {
-    let followed = viewer::session(space.clone(), session).await;
+    let followed = viewer::session(&ctx.env, space.clone(), session).await;
     let ended = viewer::view(ctx, followed, machine).await?;
     if ended.open {
         shoal_workers::history::record_attach_elsewhere(&ctx.paths, &space);
@@ -139,7 +139,8 @@ pub(in crate::cli::commands) async fn attach_for_viewer<C: Prints<QueueEntry>>(
     report: i32,
 ) -> Result<i32> {
     let callbacks = Callbacks(ctx);
-    shoal_workers::attach::for_viewer(&ctx.paths, space, viewer, machine, report, &callbacks).await
+    shoal_workers::attach::for_viewer(ctx.caller(), space, viewer, machine, report, &callbacks)
+        .await
 }
 
 struct Callbacks<'a, C>(&'a CommandContext<C>);

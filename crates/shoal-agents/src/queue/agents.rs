@@ -38,11 +38,11 @@ impl Agents {
             .workspace_settings_with_templates(&workspace)
             .await?;
         let space = crate::model::ModeSpace::WORKSPACE;
-        let mut launch = resolve_launch(launch, &settings, space)?;
+        let mut launch = resolve_launch(launch, (&settings, self.config.inherited()), space)?;
         if let Some(issue) = assigned_issue(&workspace) {
             launch.default_issue(issue);
         }
-        let mut request = queued_agent_request(&workspace, launch, pr);
+        let mut request = queued_agent_request(&workspace, launch, pr, self.config.inherited());
         request.blockers = blockers;
         self.queue_add(daemon, request)
             .await?
@@ -71,7 +71,7 @@ impl Agents {
             },
             (false, _) => Awaits::FailedSetup,
         };
-        let mut request = queued_agent_request(space, launch, pr);
+        let mut request = queued_agent_request(space, launch, pr, self.config.inherited());
         request.blockers = blockers;
         self.queue_add_awaiting(daemon, request, awaits).await
     }

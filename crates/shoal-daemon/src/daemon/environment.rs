@@ -192,12 +192,15 @@ impl Manager {
     /// disables what needs it, so it alerts nobody. Identical unread alerts
     /// collapse into one.
     pub async fn report_environment(&self) {
-        let mut checks: Vec<_> = dependencies(std::env::var_os("PATH").as_deref())
+        let mut checks: Vec<_> = dependencies(Some(shoal_core::env::inherited_path()))
             .into_iter()
             .filter(|check| check.status == CheckStatus::Error)
             .collect();
         if let Some(host) = configured_default_host(&self.config()) {
-            checks.push(default_host(host, crate::sessions::ensure_installed));
+            let inherited = self.config_state.inherited();
+            checks.push(default_host(host, |host| {
+                crate::sessions::ensure_installed(host, inherited)
+            }));
         }
         checks.push(root_dir(self.config().root_dir(&self.paths)).await);
         checks.push(global_config_check(&self.paths));

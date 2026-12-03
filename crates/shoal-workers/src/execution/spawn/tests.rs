@@ -28,6 +28,7 @@ fn launch(home: &std::path::Path) -> AgentLaunch {
         daemon: None,
         proxy: None,
         reads_terminal: false,
+        inherited: Default::default(),
     }
 }
 
@@ -294,7 +295,7 @@ fn a_chats_agent_runs_with_its_chats_identity_and_scope() {
         tier: shoal_protocol::executions::Tier::Work,
     };
     let mut command = Command::new("agent");
-    configure_environment(&mut command, &paths, &plan);
+    configure_environment(&mut command, (&paths, &Default::default()), &plan);
     export_execution(&mut command, &paths, &plan);
 
     let environment = environment_of(&command);
@@ -341,7 +342,16 @@ async fn a_command_runs_through_the_launcher_it_is_given() {
         r#"printf %s "$LAUNCHED_THROUGH" > launched"#.into(),
     ];
     let mode = Mode::Command { record: false };
-    let mut child = spawn(&paths, &plan, &command, &mode, None, None, &launcher).unwrap();
+    let mut child = spawn(
+        (&paths, &Default::default()),
+        &plan,
+        &command,
+        &mode,
+        None,
+        None,
+        &launcher,
+    )
+    .unwrap();
     assert!(child.wait().await.unwrap().success());
     let launched = std::fs::read_to_string(directory.path().join("launched")).unwrap();
     assert_eq!(launched, "launcher");
@@ -370,7 +380,9 @@ async fn the_agents_environment_cannot_remove_its_push_gate() {
 
     launch.apply(&mut command, &BTreeMap::new()).unwrap();
 
-    let system = shoal_core::git::config_env::variable(&command, "GIT_CONFIG_SYSTEM").unwrap();
+    let system =
+        shoal_core::git::config_env::variable(&command, "GIT_CONFIG_SYSTEM", &Default::default())
+            .unwrap();
     let system = Path::new(&system);
     assert!(system.starts_with(&paths.state), "{}", system.display());
     let written = std::fs::read_to_string(system).unwrap();

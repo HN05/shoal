@@ -44,14 +44,16 @@ pub mod test_daemon {
     pub use shoal_daemon_base::operations::fake;
 }
 
-/// Run the daemon in this process, given its state, whether its service
-/// manager started it and the handoff from the daemon it replaces.
+/// Run the daemon in this process, given its state, the environment it
+/// inherited, whether its service manager started it and the handoff from
+/// the daemon it replaces.
 pub async fn run(
     paths: paths::Paths,
+    inherited: shoal_core::env::Environment,
     managed: bool,
     handoff: Option<daemon_handoff::Handoff>,
 ) -> anyhow::Result<()> {
-    daemon::run(paths, managed, handoff).await
+    daemon::run(paths, inherited, managed, handoff).await
 }
 
 #[cfg(test)]

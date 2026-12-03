@@ -27,11 +27,16 @@ pub struct Place {
 }
 
 impl Place {
-    /// The place of `host` this process runs in, which it opened for it,
-    /// `focused` or not, closing with the workspace when `closes_when_done`.
-    pub fn here(host: HostName, closes_when_done: bool, focused: bool) -> Result<Self> {
+    /// The place of `host` this process, which inherited `env`, runs in,
+    /// which it opened for it, `focused` or not, closing with the workspace
+    /// when `closes_when_done`.
+    pub fn here(
+        host: HostName,
+        (closes_when_done, focused): (bool, bool),
+        env: &crate::env::Environment,
+    ) -> Result<Self> {
         let host = named(host);
-        let id = place_here(host).with_context(|| {
+        let id = place_here(host, env).with_context(|| {
             format!("{} did not name the place this worker runs in", host.name())
         })?;
         Ok(Self {
@@ -59,22 +64,21 @@ pub async fn host_space(
         // closes a place it finds hosting the workspace.
         (Some(place), _) => {
             if let Some(sessions) = place.host.sessions() {
-                sessions.label_current(&caller.paths.state, owner).await?;
+                let state = &caller.paths.state;
+                sessions.label_current(state, owner, caller.env).await?;
             }
             label_place(caller, place.host, owner.id(), label).await;
             if place.closes_when_done
                 && let Owner::Workspace(workspace) = owner
             {
-                let (paths, json) = (caller.paths, caller.json);
-                crate::watchers::start_watcher(paths, json, place.host, &place.id, workspace)
-                    .await?;
+                crate::watchers::start_watcher(caller, place.host, &place.id, workspace).await?;
             }
             if place.focused {
                 crate::history::record_attach(caller.paths, &SpaceSelector::id(owner.id())).await;
             }
             Ok(())
         }
-        (None, true) => label_current(caller.paths, owner).await,
+        (None, true) => label_current(caller, owner).await,
         (None, false) => Ok(()),
     }
 }
@@ -83,7 +87,7 @@ pub async fn host_space(
 /// created for `space`, and record it as that space's. Neither is needed
 /// for the space to work, so a failure only warns.
 async fn label_place(caller: Caller<'_>, host: &dyn Host, space: &SpaceId, label: &str) {
-    let Some(here) = created_here(host).await else {
+    let Some(here) = created_here(host, caller.env).await else {
         return;
     };
     if let Some(places) = host.places()

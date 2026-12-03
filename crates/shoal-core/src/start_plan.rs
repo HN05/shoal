@@ -135,14 +135,17 @@ impl Creation {
 /// The queue request of `launch` in the recorded `space`, a workspace or a
 /// chat, which the agent queue starts detached, beside the caller's
 /// terminal when the launch names it or else in the default host, or
-/// leaves to a caller that runs it `here`, linking `pr` as it starts.
+/// leaves to a caller that runs it `here`, linking `pr` as it starts. A
+/// launch from no terminal carries the output setting of `inherited`, the
+/// environment of the process that queues it.
 pub fn queued_agent_request<P: crate::model::WorktreePart>(
     space: &crate::model::Space<P>,
     mut launch: QueuedLaunch,
     pr: Option<crate::forge::items::reference::ItemInput>,
+    inherited: &crate::env::Environment,
 ) -> QueueRequest {
-    let env =
-        (launch.env.take()).unwrap_or_else(|| crate::terminal::detached_start_environment(None));
+    let detached = || crate::terminal::detached_start_environment(None, inherited);
+    let env = (launch.env.take()).unwrap_or_else(detached);
     QueueRequest {
         name: space.name.clone(),
         start: QueuedStart { launch, pr },

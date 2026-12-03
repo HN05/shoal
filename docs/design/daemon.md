@@ -672,6 +672,10 @@ gives the periods and the cap.
 
 ## Startup
 
+The daemon reads its environment once as it starts. Its config state keeps it.
+Each subsystem that starts processes or reads a variable takes it from there
+or as an argument, and never reads the process's environment itself.
+
 The daemon binds its socket before its startup work. Until the work ends,
 requests wait instead of finding no daemon. A request its client sends again
 is closed unanswered. A status request still waiting after two seconds is

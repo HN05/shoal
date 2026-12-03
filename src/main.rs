@@ -8,7 +8,9 @@
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
-    shoal_cli::run(|paths, managed, handoff| Box::pin(shoal_daemon::run(paths, managed, handoff)));
+    shoal_cli::run(|paths, env, managed, handoff| {
+        Box::pin(shoal_daemon::run(paths, env, managed, handoff))
+    });
 }
 
 #[cfg(test)]

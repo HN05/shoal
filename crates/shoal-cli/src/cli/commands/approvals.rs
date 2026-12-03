@@ -123,7 +123,7 @@ async fn can_decide(ctx: &Context, request: &ApprovalRequest) -> Result<bool> {
     if !crate::process::scoped::inherits_scope(&ctx.paths.state) {
         return Ok(true);
     }
-    let owner = match crate::env::own_space() {
+    let owner = match crate::env::own_space(&ctx.env) {
         Some(own) => own,
         None => {
             let owner = ui::select_workspace(ctx, None, ui::Fallback::OwnSpace).await?;
@@ -320,7 +320,7 @@ async fn submit(
     shown: Option<Box<ApprovalRequest>>,
     details: ProposalDecision,
 ) -> Result<Box<ApprovalRequest>> {
-    let env = crate::env::without_secrets();
+    let env = crate::env::without_secrets(&ctx.env);
     let mut request = approvals::decide(&ctx.paths, number, approve, shown, details, env).await?;
     // An approved push runs in an operation whose end decides the request,
     // on the machine of the space that asked.

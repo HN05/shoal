@@ -40,7 +40,7 @@ pub(in crate::cli::commands) async fn reopen_each(
 async fn reopen(ctx: &CommandContext<RestoreArgs>, removed: &RemovedSpace) -> Result<Reopened> {
     let restore = crate::client::removal::restore(&ctx.paths, SpaceSelector::id(&removed.space_id));
     let restored = ctx.progress("Restoring", restore).await?;
-    let opened = reopening::prepare_set_up(&ctx.paths, ctx, restored).await?;
+    let opened = reopening::prepare_set_up(ctx.caller(), ctx, restored).await?;
     reopening::run_post_setup(&ctx.paths, ctx, &opened).await?;
     Ok(opened)
 }
@@ -73,13 +73,13 @@ pub(in crate::cli::commands) async fn finish_reopen(
     action: &str,
     restore: bool,
 ) -> Result<i32> {
-    let Some(mut reopened) = reopening::prepare_restored(&ctx.paths, ctx, restored).await? else {
+    let Some(mut reopened) = reopening::prepare_restored(ctx.caller(), ctx, restored).await? else {
         return Ok(1);
     };
     // The agents start in a workspace whose post-setup hook succeeded.
     if restore {
         reopening::run_post_setup(&ctx.paths, ctx, &reopened).await?;
-        reopening::queue_agents(&ctx.paths, ctx, &mut reopened).await;
+        reopening::queue_agents(ctx.caller(), ctx, &mut reopened).await;
     }
     ctx.emit(&reopened.message(ctx, action), reopened.clone())?;
     if let Some(workspace) = reopened.space.worktree()

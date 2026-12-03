@@ -591,8 +591,9 @@ pub unsafe fn forget_inherited_repository() {
 /// which would otherwise work in that repository instead of the fixtures';
 /// [`stop_git_at_temporary_directories`]; and
 /// [`run_developer_tools_directly`]; then keep what reads through gix
-/// depend on of the environment, as a process's entry point does. Each
-/// crate whose tests start such processes expands it at its root.
+/// depend on of the environment and what the build leaves to the installed
+/// Shoal, as a process's entry point does. Each crate whose tests start
+/// such processes expands it at its root.
 #[macro_export]
 macro_rules! prepare_test_process {
     () => {
@@ -610,7 +611,9 @@ macro_rules! prepare_test_process {
                     $crate::test_support::stop_git_at_temporary_directories();
                     $crate::test_support::run_developer_tools_directly();
                 }
-                $crate::git::keep_environment(&$crate::env::Environment::inherited(), false);
+                let env = $crate::env::Environment::inherited();
+                $crate::git::keep_environment(&env, false);
+                $crate::build::keep_user_files_choice(&env);
             }
             prepare
         };

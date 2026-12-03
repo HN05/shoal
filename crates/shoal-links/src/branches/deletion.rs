@@ -30,7 +30,7 @@ impl Links {
         let doomed = deletable(daemon, &read, names, force, caller).await?;
         ensure_unmoved(&read, &doomed).await?;
         authorize_deletions(daemon, &read, &doomed, caller).await?;
-        delete_checked(&read, &doomed).await
+        delete_checked(&read, &doomed, self.config.inherited()).await
     }
 }
 
@@ -149,17 +149,19 @@ async fn ensure_unmoved(read: &ReadBranches, doomed: &[&ListedBranch]) -> Result
 }
 
 /// Delete each of `doomed` in turn, as `read`'s account, only at the
-/// commit `read` read it at, stopping at the first that fails.
+/// commit `read` read it at, stopping at the first that fails. The daemon,
+/// which inherited `inherited`, runs Git.
 async fn delete_checked(
     read: &ReadBranches,
     doomed: &[&ListedBranch],
+    inherited: &shoal_core::env::Environment,
 ) -> Result<Vec<DeletedBranch>> {
     let login = read.account.git_login(&read.forge).await?;
     let url = read.forge.git_url();
     let mut deleted = Vec::new();
     for branch in doomed {
         let (name, head) = (&branch.branch.name, &branch.branch.head);
-        git::remote_deletion::delete_at(&url, name, head, &login).await?;
+        git::remote_deletion::delete_at(&url, name, (head, &login), inherited).await?;
         deleted.push(DeletedBranch {
             name: name.clone(),
             head: head.clone(),

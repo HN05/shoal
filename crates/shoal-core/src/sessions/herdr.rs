@@ -95,9 +95,9 @@ impl super::Host for Cleanup {
         super::HostName::Herdr
     }
 
-    fn ensure_installed(&self) -> Result<()> {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        crate::fsutil::executables::find_executable(std::ffi::OsStr::new("herdr"), &path)
+    fn ensure_installed(&self, _env: &crate::env::Environment) -> Result<()> {
+        let path = crate::env::inherited_path();
+        crate::fsutil::executables::find_executable(std::ffi::OsStr::new("herdr"), path)
             .context("herdr is not installed or not on PATH")?;
         Ok(())
     }
@@ -115,6 +115,7 @@ impl super::Host for Cleanup {
         _state: &'a Path,
         place: &'a super::Origin,
         _owner: &'a super::Owner,
+        _env: &'a crate::env::Environment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             anyhow::ensure!(

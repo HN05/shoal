@@ -4,16 +4,16 @@ use std::collections::BTreeMap;
 
 use super::{Host, Places, here::current_origin, hosts, named};
 use crate::{
-    env,
+    env::{self, Environment},
     sessions::{HostName, Origin},
 };
 
-/// The variables of `host` that name the place this process runs in and
-/// choose its server, those set here, which a watcher of the place that the
-/// daemon restarts runs with.
-pub fn place_environment(host: HostName) -> BTreeMap<String, String> {
+/// The variables of `host` that name the place the process that inherited
+/// `env` runs in and choose its server, those set there, which a watcher of
+/// the place that the daemon restarts runs with.
+pub fn place_environment(host: HostName, env: &Environment) -> BTreeMap<String, String> {
     place_variable_names(host)
-        .filter_map(|name| Some((name.to_owned(), std::env::var(name).ok()?)))
+        .filter_map(|name| Some((name.to_owned(), env.var(name)?.to_owned())))
         .collect()
 }
 
@@ -29,15 +29,18 @@ pub fn place_variable_names(host: HostName) -> impl Iterator<Item = &'static str
         .copied()
 }
 
-/// What a start the daemon runs later for this process needs, without a
-/// terminal: the place it comes from, the hosts' servers this process
-/// chooses, and the output setting.
-pub fn start_environment() -> BTreeMap<String, String> {
-    let mut env = BTreeMap::from([env::output_setting()]);
-    if let Some(origin) = current_origin().and_then(|origin| serde_json::to_string(&origin).ok()) {
+/// What a start the daemon runs later for the process that inherited
+/// `inherited` needs, without a terminal: the place it comes from, the
+/// hosts' servers the process chooses, and the output setting.
+pub fn start_environment(inherited: &Environment) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::from([env::output_setting(inherited)]);
+    let origin = current_origin(inherited).and_then(|origin| serde_json::to_string(&origin).ok());
+    if let Some(origin) = origin {
         env.insert(env::ORIGIN.to_owned(), origin);
     }
-    env.extend(server_selection(|name| std::env::var(name).ok()));
+    env.extend(server_selection(|name| {
+        inherited.var(name).map(ToOwned::to_owned)
+    }));
     env
 }
 
@@ -45,9 +48,13 @@ pub fn start_environment() -> BTreeMap<String, String> {
 /// app queues through the protocol or the daemon queues for a stopped
 /// agent: `origin`, where that agent ran, and every host's server unset, so
 /// it opens there or, without one, in `terminal.default_host` whatever the
-/// daemon's own environment names.
-pub fn detached_start_environment(origin: Option<&Origin>) -> BTreeMap<String, String> {
-    let mut env = BTreeMap::from([env::output_setting()]);
+/// daemon's own environment names. Its output setting is that of
+/// `inherited`, the environment of the process that queues it.
+pub fn detached_start_environment(
+    origin: Option<&Origin>,
+    inherited: &Environment,
+) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::from([env::output_setting(inherited)]);
     let origin = origin
         .and_then(|origin| serde_json::to_string(origin).ok())
         .unwrap_or_else(|| NO_ORIGIN.to_owned());
@@ -61,8 +68,8 @@ const NO_ORIGIN: &str = "null";
 
 /// The variables that choose a host's server, with the values `var` gives
 /// them, so a start queued outside the host's places opens its place on
-/// that server. An unset one is empty, which hosts read as unset, so the
-/// daemon's own value does not stand in for it.
+/// that server. An unset one is empty, which the daemon leaves unset on the
+/// start's worker, so its own value does not stand in for it.
 fn server_selection(
     var: impl Fn(&str) -> Option<String>,
 ) -> impl Iterator<Item = (String, String)> {

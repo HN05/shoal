@@ -17,14 +17,15 @@ use tokio::process::Command;
 use crate::{fsutil::off_runtime, git, subprocess};
 
 /// Delete `branch` of the repository at `url` as `login` while it points to
-/// `head`, or refuse it, deleting nothing, once it does not.
+/// `head`, or refuse it, deleting nothing, once it does not. The push
+/// leaves out the Git variables of `env`, which this process inherited.
 pub async fn delete_at(
     url: &str,
     branch: &BranchName,
-    head: &CommitId,
-    login: &GitLogin,
+    (head, login): (&CommitId, &GitLogin),
+    env: &crate::env::Environment,
 ) -> Result<()> {
-    let scratch = Scratch::create(url, head).await?;
+    let scratch = Scratch::create(url, head, env).await?;
     let pushed = scratch.delete(login, branch, head).await;
     let closed = scratch.close().await;
     let pushed = pushed?;
@@ -37,6 +38,9 @@ pub async fn delete_at(
 /// requires of its socket's.
 struct Scratch {
     directory: tempfile::TempDir,
+    /// The environment of this process, whose Git variables the push
+    /// leaves out.
+    inherited: crate::env::Environment,
     url: String,
     /// The scheme and host of `url`, which the login is for.
     scheme: String,
@@ -44,10 +48,15 @@ struct Scratch {
 }
 
 impl Scratch {
-    async fn create(url: &str, head: &CommitId) -> Result<Self> {
+    async fn create(
+        url: &str,
+        head: &CommitId,
+        inherited: &crate::env::Environment,
+    ) -> Result<Self> {
         let (scheme, host) = scheme_and_host(url)?;
         let scratch = Self {
             directory: private_directory().await?,
+            inherited: inherited.clone(),
             url: url.to_owned(),
             scheme: scheme.to_owned(),
             host: host.to_owned(),
@@ -139,13 +148,14 @@ impl Scratch {
 
     /// Git in `directory` without configuration beyond the repository's:
     /// none from the system, the user's files or the `GIT_` variables this
-    /// process inherited, which could send it elsewhere, sign it in as
+    /// process inherited, as `inherited` holds them, which could send it
+    /// elsewhere, sign it in as
     /// someone else or log what it sends, and with the scratch directory as
     /// its home, which keeps out the user's `.netrc`, whose login libcurl
     /// would send first.
     fn unconfigured(&self, directory: &Path) -> Command {
         let mut command = git::isolated_command(directory);
-        for (name, _) in std::env::vars_os() {
+        for name in self.inherited.names() {
             if name.to_string_lossy().starts_with("GIT_") {
                 command.env_remove(name);
             }

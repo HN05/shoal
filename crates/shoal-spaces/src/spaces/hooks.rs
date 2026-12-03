@@ -80,6 +80,13 @@ impl Spaces {
     ) -> Result<()> {
         let repository = space.repository_id.as_ref();
         let configured_env = (self.hook_environment(daemon, space, repository, settings)).await?;
-        (hooks::run_detached(hook, space, command, &self.paths, &configured_env)).await
+        (hooks::run_detached(
+            hook,
+            space,
+            command,
+            (&self.paths, self.config.inherited()),
+            &configured_env,
+        ))
+        .await
     }
 }

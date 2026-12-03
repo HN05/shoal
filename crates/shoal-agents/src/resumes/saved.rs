@@ -72,7 +72,12 @@ impl Agents {
             return Ok(());
         }
         let settings = daemon.settings().space_settings(space).await?;
-        crate::queued_starts::ensure_background_start(&self.operations, &settings, &resume.env)
+        crate::queued_starts::ensure_background_start(
+            &self.operations,
+            &settings,
+            &resume.env,
+            self.config.inherited(),
+        )
             .with_context(|| {
                 format!(
                     "cannot restore the agents of {} in the background; pass --focus to restore one here",

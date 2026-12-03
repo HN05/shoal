@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{path::Path, time::Duration};
 use tokio::process::Command;
 
-use crate::{subprocess::Run, tools::Tool};
+use crate::{env::Environment, subprocess::Run, tools::Tool};
 
 pub(crate) const WORKSPACE_LABEL: &str = "shoal.workspace";
 pub(crate) const CHAT_LABEL: &str = "shoal.chat";
@@ -21,14 +21,15 @@ const OLDEST: (u32, u32, u32) = (1, 0, 1);
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Serialize in-place ownership replacement with verified cleanup in the native
-/// namespace, regardless of which Shoal state directory initiated it.
-pub(crate) async fn ownership_lock() -> Result<std::fs::File> {
-    let directory = socket_directory().await?;
+/// namespace, regardless of which Shoal state directory initiated it, for
+/// the sessions the process that inherited `env` reaches.
+pub(crate) async fn ownership_lock(env: &Environment) -> Result<std::fs::File> {
+    let directory = socket_directory(env).await?;
     super::locking::for_server(&directory).await
 }
 
-async fn socket_directory() -> Result<std::path::PathBuf> {
-    if let Some(directory) = std::env::var_os("ZMX_DIR").filter(|value| !value.is_empty()) {
+async fn socket_directory(env: &Environment) -> Result<std::path::PathBuf> {
+    if let Some(directory) = env.var_os("ZMX_DIR").filter(|value| !value.is_empty()) {
         return Ok(directory.into());
     }
     reported_socket_directory(&version().await?)
@@ -205,7 +206,7 @@ impl super::Host for Zmx {
         super::HostName::Zmx
     }
 
-    fn ensure_installed(&self) -> Result<()> {
+    fn ensure_installed(&self, _env: &Environment) -> Result<()> {
         anyhow::ensure!(Tool::Zmx.installed(), "zmx is not installed or not on PATH");
         Ok(())
     }
@@ -239,10 +240,11 @@ impl super::Host for Zmx {
         _state: &'a Path,
         place: &'a super::Origin,
         owner: &'a super::Owner,
+        env: &'a Environment,
     ) -> futures_util::future::BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let session = place.id();
-            let _server = ownership_lock().await?;
+            let _server = ownership_lock(env).await?;
             if find(&list().await?, session)?.is_some_and(|fields| owned_by(fields, owner)) {
                 kill(session).await?;
             }

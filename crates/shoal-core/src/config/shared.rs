@@ -27,12 +27,12 @@ pub struct Shared {
 
 impl Shared {
     pub fn path(paths: &Paths) -> PathBuf {
-        Self::path_for_home(&paths.home)
+        Self::path_in(&paths.config_home)
     }
 
-    /// The shared config beside the global config of `home`.
-    pub(crate) fn path_for_home(home: &Path) -> PathBuf {
-        Config::path_for_home(home).with_file_name(FILE)
+    /// The shared file in `config_home`, a directory of user config files.
+    pub(crate) fn path_in(config_home: &Path) -> PathBuf {
+        Config::path_in(config_home).with_file_name(FILE)
     }
 
     pub fn file(paths: &Paths, name: &FileName) -> PathBuf {

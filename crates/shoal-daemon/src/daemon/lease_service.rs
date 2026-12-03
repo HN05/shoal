@@ -160,7 +160,8 @@ impl Hooks for Manager {
                     .spaces
                     .hook_environment(self, workspace, Some(repository), &settings))
                 .await?;
-            hooks::run_detached(hook, workspace, executable, &self.paths, &environment).await
+            let process = (&self.paths, self.config_state.inherited());
+            hooks::run_detached(hook, workspace, executable, process, &environment).await
         })
     }
 }

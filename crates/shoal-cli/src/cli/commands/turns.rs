@@ -27,7 +27,7 @@ pub(super) async fn interrupt(
     let selected = ui::select_spaces(ctx, selected, false, &typing()).await?;
     let spaces = super::stop::resolve(ctx, selected, false).await?;
     if crate::process::scoped::inherits_scope(&ctx.paths.state) {
-        super::stop::ensure_below(&spaces)?;
+        super::stop::ensure_below(ctx, &spaces)?;
     }
     let interruptions = running_turns(ctx, &spaces).await?;
     let mut report = ui::Report::new("interrupt");

@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use crate::{client::connection::CommandPaths, env, fsutil};
+use crate::{caller::Caller, client::connection::CommandPaths, env, env::Environment, fsutil};
 use shoal_core::secrets::{MANIFEST, Manifest, exported_names, fetch};
 use shoal_protocol::{
     approvals::SecretSpecification,
@@ -19,19 +19,19 @@ use shoal_protocol::{
 /// launch's launcher. Values are fetched only after the daemon authorizes
 /// every one.
 pub async fn run_tool(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     launchers: &Path,
     tool: &str,
     args: Vec<OsString>,
 ) -> Result<i32> {
     let secrets = read_manifest(launchers)?;
     let served = served_to(&secrets, tool);
-    let search = path_after(&std::env::var_os("PATH").unwrap_or_default(), launchers)?;
+    let search = path_after(crate::env::inherited_path(), launchers)?;
     let program = crate::fsutil::executables::find_executable(OsStr::new(tool), &search)
         .with_context(|| format!("{tool} is not on PATH"))?;
-    authorize(paths, tool, &served).await?;
-    let values = fetch_served(paths, tool, served, &search).await?;
-    exec_with(&program, args, values)
+    authorize(caller, tool, &served).await?;
+    let values = fetch_served(caller, tool, served, &search).await?;
+    exec_with(&program, args, values, caller.env)
 }
 
 fn read_manifest(launchers: &Path) -> Result<Manifest> {
@@ -53,10 +53,11 @@ fn served_to<'a>(secrets: &'a Manifest, tool: &str) -> Vec<(&'a String, &'a Secr
 /// policy applies even when it changed after the agent started; unscoped
 /// callers need no approval.
 async fn authorize(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     tool: &str,
     served: &[(&String, &SecretSpecification)],
 ) -> Result<()> {
+    let paths = caller.paths;
     if !must_authorize(
         tool,
         crate::process::scoped::inherits_scope(&paths.state),
@@ -65,7 +66,7 @@ async fn authorize(
         return Ok(());
     }
     for (name, secret) in served {
-        confirm_grant(paths, tool, name, secret).await?;
+        confirm_grant(caller, tool, name, secret).await?;
     }
     Ok(())
 }
@@ -85,7 +86,7 @@ fn must_authorize(tool: &str, inherited: bool, token: bool) -> Result<bool> {
 /// `search`. A value written in the config, which the manifest holds only
 /// as its digest, or one another machine prints, comes from the daemon.
 async fn fetch_served<'a>(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     tool: &str,
     served: Vec<(&'a String, &'a SecretSpecification)>,
     search: &OsStr,
@@ -94,9 +95,9 @@ async fn fetch_served<'a>(
     for (name, source) in served {
         let value = match &source.value {
             Value::Written(_) | Value::Cmd { on: Some(_), .. } => {
-                daemon_value(paths, tool, name, source).await?
+                daemon_value(caller, tool, name, source).await?
             }
-            value => fetch(name, value, Some(search)).await?,
+            value => fetch(name, value, Some(search), caller.env).await?,
         };
         values.push((name, value));
     }
@@ -106,12 +107,13 @@ async fn fetch_served<'a>(
 /// The value of the secret `name`, which the daemon reads from the config
 /// it still has as `source`.
 async fn daemon_value(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     tool: &str,
     name: &str,
     source: &SecretSpecification,
 ) -> Result<OsString> {
-    let space = own_space(tool, name)?;
+    let paths = caller.paths;
+    let space = own_space(tool, name, caller.env)?;
     let value = (secret_value(paths, space, name, source).await)
         .with_context(|| format!("{tool} needs secrets.{name}"))?;
     Ok(value.into())
@@ -150,21 +152,28 @@ pub async fn environment_elsewhere(
     Ok(values)
 }
 
-/// The space of the agent whose tool runs, which a launch names.
-fn own_space(tool: &str, name: &str) -> Result<SpaceSelector> {
-    let space = std::env::var(env::SPACE)
+/// The space of the agent whose tool runs, which a launch names in `env`,
+/// the environment this process inherited.
+fn own_space(tool: &str, name: &str, env: &Environment) -> Result<SpaceSelector> {
+    let space = (env.var(env::SPACE))
         .with_context(|| format!("{tool} needs secrets.{name}, but its space is unknown"))?;
-    Ok(SpaceSelector::Id(SpaceId::from(space)))
+    Ok(SpaceSelector::Id(SpaceId::from(space.to_owned())))
 }
 
-/// Replace this process with `program`, adding the fetched values.
-fn exec_with(program: &Path, args: Vec<OsString>, values: Vec<(&String, OsString)>) -> Result<i32> {
+/// Replace this process, which inherited `env`, with `program`, adding the
+/// fetched values.
+fn exec_with(
+    program: &Path,
+    args: Vec<OsString>,
+    values: Vec<(&String, OsString)>,
+    env: &Environment,
+) -> Result<i32> {
     use std::os::unix::process::CommandExt;
     let mut command = std::process::Command::new(program);
     command.args(args);
     command.env(
         env::SECRET_ENV,
-        exported_names(values.iter().map(|(name, _)| *name)),
+        exported_names(values.iter().map(|(name, _)| *name), env),
     );
     command.envs(values);
     Err(command.exec()).with_context(|| format!("run {}", program.display()))
@@ -174,15 +183,16 @@ fn exec_with(program: &Path, args: Vec<OsString>, values: Vec<(&String, OsString
 /// source this launch serves; a pending or denied request is named so the
 /// agent can follow it.
 async fn confirm_grant(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     tool: &str,
     name: &str,
     source: &SecretSpecification,
 ) -> Result<()> {
+    let paths = caller.paths;
     use crate::protocol::{Body, SecretMethod};
     use shoal_protocol::{approvals::DecisionStatus, secrets::SecretRequest};
     let method = SecretMethod::SecretAcquire {
-        workspace: own_space(tool, name)?,
+        workspace: own_space(tool, name, caller.env)?,
         name: name.to_owned(),
         request: SecretRequest {
             reason: None,

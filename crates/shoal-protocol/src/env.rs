@@ -13,6 +13,7 @@ mod inherited;
 mod scope;
 
 pub use environment::Environment;
+pub use inherited::inherited_path;
 pub use scope::{act_in_space_scope, act_under_grant, is_scoped, release_grant, scope_token};
 
 pub const PREFIX: &str = "SHOAL_";
@@ -161,12 +162,12 @@ pub fn validate_configured_name(table: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The [`AGENT_CONFIG_VARIABLES`] this process has, which it reads once at
-/// startup.
-pub fn agent_config_environment() -> BTreeMap<String, OsString> {
+/// The [`AGENT_CONFIG_VARIABLES`] of `inherited`, this process's
+/// environment.
+pub fn agent_config_environment(inherited: &Environment) -> BTreeMap<String, OsString> {
     AGENT_CONFIG_VARIABLES
         .into_iter()
-        .filter_map(|name| Some((name.to_owned(), std::env::var_os(name)?)))
+        .filter_map(|name| Some((name.to_owned(), inherited.var_os(name)?.to_owned())))
         .collect()
 }
 
@@ -184,13 +185,14 @@ pub fn codex_home_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Op
     absolute_dir(CODEX_HOME, variable(CODEX_HOME))
 }
 
-/// Variable `name` as `configured` sets it for a launch, else as this
-/// process has it.
-pub fn configured_var(configured: &BTreeMap<String, OsString>, name: &str) -> Option<OsString> {
-    configured
-        .get(name)
-        .cloned()
-        .or_else(|| std::env::var_os(name))
+/// Variable `name` as `configured` sets it for a launch, else as
+/// `inherited`, this process's environment, has it.
+pub fn configured_var(
+    configured: &BTreeMap<String, OsString>,
+    name: &str,
+    inherited: &Environment,
+) -> Option<OsString> {
+    (configured.get(name).cloned()).or_else(|| inherited.var_os(name).map(ToOwned::to_owned))
 }
 
 fn absolute_dir(name: &str, value: Option<OsString>) -> Result<Option<PathBuf>> {

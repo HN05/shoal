@@ -149,7 +149,7 @@ pub(super) async fn resolve_workspace<'a>(
             ScopeOrder::AfterDirectory
         }
     };
-    if let Some(workspace) = workspace_context::current(&workspaces, order)? {
+    if let Some(workspace) = workspace_context::current(&workspaces, order, &ctx.env)? {
         return Ok(Resolution::Current(workspace.id.clone()));
     }
     match fallback {

@@ -52,7 +52,7 @@ pub(super) async fn start(
         overrides,
         queue,
         launch,
-        env: Some(crate::terminal::start_environment()),
+        env: Some(crate::terminal::start_environment(&ctx.env)),
     };
     let starting = demos::start(&ctx.paths, SpaceSelector::id(&workspace.id), start);
     let started = ctx.progress("Starting the demo", starting).await?;

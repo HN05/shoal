@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::process::Command;
 
-use crate::subprocess::Run;
+use crate::{env::Environment, subprocess::Run};
 
 /// The API revision of the latest Rex, the only one Shoal supports while
 /// Rex is in alpha.
@@ -89,12 +89,12 @@ impl Rex {
         })
     }
 
-    /// The server this process reaches: the one Rex named in its
-    /// environment, otherwise the local default.
-    pub(crate) fn here() -> Result<Self> {
+    /// The server the process that inherited `env` reaches: the one Rex
+    /// named there, otherwise the local default.
+    pub(crate) fn here(env: &Environment) -> Result<Self> {
         Ok(Self {
-            program: program(var("REX_BIN_DIR").map(PathBuf::from))?,
-            server: var("REX_SERVER"),
+            program: program(env.nonempty("REX_BIN_DIR").map(PathBuf::from))?,
+            server: env.nonempty("REX_SERVER").map(ToOwned::to_owned),
         })
     }
 
@@ -437,8 +437,8 @@ impl super::Host for Cleanup {
         super::HostName::Rex
     }
 
-    fn ensure_installed(&self) -> Result<()> {
-        program(var("REX_BIN_DIR").map(PathBuf::from)).map(drop)
+    fn ensure_installed(&self, env: &Environment) -> Result<()> {
+        program(env.nonempty("REX_BIN_DIR").map(PathBuf::from)).map(drop)
     }
 
     fn server(&self, data: &BTreeMap<String, String>) -> String {
@@ -457,6 +457,7 @@ impl super::Host for Cleanup {
         _state: &'a Path,
         place: &'a super::Origin,
         _owner: &'a super::Owner,
+        _env: &'a Environment,
     ) -> futures_util::future::BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             anyhow::ensure!(place.owned, "Shoal did not create Rex block {}", place.id());
@@ -465,20 +466,12 @@ impl super::Host for Cleanup {
     }
 }
 
-/// The value of variable `name`, when set and not empty.
-fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
-}
-
 /// `rex` in Rex's bin directory when known, otherwise on PATH, otherwise
 /// where the Mac app installs it.
 fn program(bin_dir: Option<PathBuf>) -> Result<PathBuf> {
     let in_bin_dir = bin_dir.map(|directory| directory.join("rex"));
     let on_path = || {
-        crate::fsutil::executables::find_executable(
-            OsStr::new("rex"),
-            &std::env::var_os("PATH").unwrap_or_default(),
-        )
+        crate::fsutil::executables::find_executable(OsStr::new("rex"), crate::env::inherited_path())
     };
     let in_app = || Some(Path::new(APP_BIN_DIR).join("rex")).filter(|path| path.is_file());
     in_bin_dir

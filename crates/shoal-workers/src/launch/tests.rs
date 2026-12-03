@@ -67,7 +67,11 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
         subject: Some(Subject::told("You now work in a workspace.".into())),
         note: None,
     };
-    let brief = || opening.brief(&settings, &"claude".into(), home).unwrap();
+    let brief = || {
+        opening
+            .brief((&settings, &Default::default()), &"claude".into(), home)
+            .unwrap()
+    };
 
     let joined = delivered(brief(), home, false);
     assert_eq!(joined.first_message, None);
@@ -103,7 +107,9 @@ fn a_new_sessions_note_ends_its_first_message() {
         subject: Some(Subject::told("Codex takes over.".into())),
         note: Some("Focus on the failing test".into()),
     };
-    let brief = opening.brief(&settings, &"codex".into(), home).unwrap();
+    let brief = opening
+        .brief((&settings, &Default::default()), &"codex".into(), home)
+        .unwrap();
     let first = brief.first_message.unwrap();
     assert!(first.starts_with("Codex takes over.\n\n"), "{first}");
     assert!(first.ends_with("\n\nFocus on the failing test"), "{first}");

@@ -64,7 +64,8 @@ impl Spaces {
         if held {
             return Ok(());
         }
-        let env = crate::terminal::detached_start_environment(origin.as_ref());
+        let env =
+            crate::terminal::detached_start_environment(origin.as_ref(), self.config.inherited());
         (daemon
             .queue()
             .start_stopped_restore(&selector, &execution, env)

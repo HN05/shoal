@@ -97,7 +97,6 @@ fn cancellation() -> Result<watch::Receiver<bool>> {
 }
 
 async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) -> Result<Outcome> {
-    let paths = caller.paths;
     match spec {
         OperationSpec::Prepare { workspace, steps } => {
             prepare::prepare(caller, workspace, steps, reporter)
@@ -126,10 +125,10 @@ async fn work(caller: Caller<'_>, spec: OperationSpec, reporter: &Reporter<'_>) 
         } => push::push_approved(caller, workspace, approval, push, reporter)
             .await
             .map(Outcome::Decided),
-        OperationSpec::Move { order } => crate::moves::run(paths, *order, reporter)
+        OperationSpec::Move { order } => crate::moves::run(caller, *order, reporter)
             .await
             .map(Outcome::Moved),
-        OperationSpec::FinishMove { record } => crate::moves::finish(paths, *record, reporter)
+        OperationSpec::FinishMove { record } => crate::moves::finish(caller, *record, reporter)
             .await
             .map(Outcome::Moved),
     }

@@ -3,16 +3,21 @@
 //! variables.
 use std::ffi::{OsStr, OsString};
 
-/// Pass `settings` to `command`'s Git after the ones this process inherited,
-/// so they take precedence over every Git config file. Inherited author and
-/// committer variables would override an identity in `settings`, so they are
-/// dropped for each identity setting it names.
-pub fn append(command: &mut std::process::Command, settings: &[(String, String)]) {
+use crate::env::Environment;
+
+/// Pass `settings` to `command`'s Git after the ones this process inherited
+/// in `env`, so they take precedence over every Git config file. Inherited
+/// author and committer variables would override an identity in `settings`,
+/// so they are dropped for each identity setting it names.
+pub fn append(
+    command: &mut std::process::Command,
+    settings: &[(String, String)],
+    env: &Environment,
+) {
     if settings.is_empty() {
         return;
     }
-    let inherited = std::env::var("GIT_CONFIG_COUNT")
-        .ok()
+    let inherited = (env.var("GIT_CONFIG_COUNT"))
         .and_then(|count| count.parse::<usize>().ok())
         .unwrap_or(0);
     for (index, (key, value)) in settings.iter().enumerate() {
@@ -32,10 +37,15 @@ pub fn append(command: &mut std::process::Command, settings: &[(String, String)]
     command.env("GIT_CONFIG_COUNT", (inherited + settings.len()).to_string());
 }
 
-/// Keep only the Git settings `command` passes on that `keep` accepts, as
-/// `(key, value)`; the others keep their order.
-pub fn retain(command: &mut tokio::process::Command, keep: impl Fn(&(OsString, OsString)) -> bool) {
-    let entries = passed_on(command);
+/// Keep only the Git settings `command` passes on, from those it sets and
+/// `env`, that `keep` accepts, as `(key, value)`; the others keep their
+/// order.
+pub fn retain(
+    command: &mut tokio::process::Command,
+    keep: impl Fn(&(OsString, OsString)) -> bool,
+    env: &Environment,
+) {
+    let entries = passed_on(command, env);
     let kept: Vec<_> = entries.iter().filter(|entry| keep(entry)).collect();
     if kept.len() == entries.len() {
         return;
@@ -54,9 +64,10 @@ pub fn retain(command: &mut tokio::process::Command, keep: impl Fn(&(OsString, O
 }
 
 /// Pass the setting `key` = `value` to `command`'s Git after those it passes
-/// on already, so it takes precedence over every Git config file.
-pub fn add(command: &mut tokio::process::Command, key: &str, value: &str) {
-    let index = passed_on(command).len();
+/// on already, from those it sets and `env`, so it takes precedence over
+/// every Git config file.
+pub fn add(command: &mut tokio::process::Command, (key, value): (&str, &str), env: &Environment) {
+    let index = passed_on(command, env).len();
     command
         .env(format!("GIT_CONFIG_KEY_{index}"), key)
         .env(format!("GIT_CONFIG_VALUE_{index}"), value)
@@ -64,9 +75,12 @@ pub fn add(command: &mut tokio::process::Command, key: &str, value: &str) {
 }
 
 /// The Git settings `command` passes on, as `(key, value)`: those it sets,
-/// else those this process inherited.
-pub fn passed_on(command: &tokio::process::Command) -> Vec<(OsString, OsString)> {
-    let read = |name: &str| variable(command, name);
+/// else those this process inherited in `env`.
+pub fn passed_on(
+    command: &tokio::process::Command,
+    env: &Environment,
+) -> Vec<(OsString, OsString)> {
+    let read = |name: &str| variable(command, name, env);
     let count = read("GIT_CONFIG_COUNT")
         .and_then(|count| count.into_string().ok())
         .and_then(|count| count.parse::<usize>().ok())
@@ -82,9 +96,13 @@ pub fn passed_on(command: &tokio::process::Command) -> Vec<(OsString, OsString)>
 }
 
 /// The value `command` passes on for the variable `name`: the one it sets,
-/// none where it removes it, else this process's.
-pub fn variable(command: &tokio::process::Command, name: &str) -> Option<OsString> {
-    set(command, name).unwrap_or_else(|| std::env::var_os(name))
+/// none where it removes it, else the one this process inherited in `env`.
+pub fn variable(
+    command: &tokio::process::Command,
+    name: &str,
+    env: &Environment,
+) -> Option<OsString> {
+    set(command, name).unwrap_or_else(|| env.var_os(name).map(ToOwned::to_owned))
 }
 
 /// What `command` itself does with the variable `name`: sets it, removes

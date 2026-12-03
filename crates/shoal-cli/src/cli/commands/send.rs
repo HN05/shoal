@@ -142,7 +142,7 @@ pub(super) async fn send_in_chat(
 /// sends to the picked one, reaches.
 async fn target(ctx: &Context, recipients: Recipients, acting: &Acting) -> Result<AlertTarget> {
     Ok(match recipients {
-        Recipients::Space(None) if super::alerts::in_own_space() => AlertTarget::Up,
+        Recipients::Space(None) if super::alerts::in_own_space(ctx) => AlertTarget::Up,
         Recipients::Space(space) => AlertTarget::Space {
             space: ui::select_space(ctx, space, Fallback::CurrentDirectory(acting)).await?,
         },

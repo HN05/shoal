@@ -13,6 +13,7 @@ use super::{
 };
 use crate::{
     config::repo::Placement,
+    env::Environment,
     sessions::{
         HostName, Origin,
         rex::{Block, Rex as Server, Shell},
@@ -29,12 +30,12 @@ impl Host for Rex {
     }
 
     /// A Rex block, which names its session and itself.
-    fn serves(&self) -> bool {
-        in_rex()
+    fn serves(&self, env: &Environment) -> bool {
+        in_rex(env)
     }
 
-    fn ensure_installed(&self) -> Result<()> {
-        Server::here().map(drop)
+    fn ensure_installed(&self, env: &Environment) -> Result<()> {
+        Server::here(env).map(drop)
     }
 
     fn places(&self) -> Option<&dyn Places> {
@@ -53,9 +54,9 @@ impl Host for Rex {
         Some(self)
     }
 
-    fn viewer_app(&self) -> BoxFuture<'_, Option<String>> {
-        Box::pin(async {
-            let server = Server::here().ok()?;
+    fn viewer_app<'a>(&'a self, env: &'a Environment) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async move {
+            let server = Server::here(env).ok()?;
             server.mac_app_label().await.ok().flatten()
         })
     }
@@ -71,8 +72,9 @@ impl Places for Rex {
         near: Option<&'a Origin>,
         label: &'a str,
         cwd: &'a Path,
+        env: &'a Environment,
     ) -> BoxFuture<'a, Result<Option<Origin>>> {
-        Box::pin(async move { session(near, label, cwd).await.map(Some) })
+        Box::pin(async move { session(near, label, cwd, env).await.map(Some) })
     }
 
     /// A block in a window of its own, or splitting the caller's block.
@@ -87,18 +89,24 @@ impl Places for Rex {
         place: &'a Origin,
         argv: &'a [OsString],
         env: &'a [(&'a str, String)],
+        _inherited: &'a Environment,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(run_at_prompt(state, place, argv, env))
     }
 
-    fn show<'a>(&'a self, place: &'a Origin, name: &'a str) -> BoxFuture<'a, Result<()>> {
+    fn show<'a>(
+        &'a self,
+        place: &'a Origin,
+        name: &'a str,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let server = Server::recorded(&place.data)?;
             let block = server
                 .block(place.id())
                 .await?
                 .context("the Rex block is gone")?;
-            reveal(&server, &block, place.id(), name).await
+            reveal(&server, &block, (place.id(), name), env).await
         })
     }
 
@@ -119,8 +127,8 @@ impl Places for Rex {
         "in a background Rex block".into()
     }
 
-    fn origin(&self) -> Option<Origin> {
-        origin()
+    fn origin(&self, env: &Environment) -> Option<Origin> {
+        origin(env)
     }
 
     /// Every block is in a session, which Shoal reads from the block.
@@ -154,9 +162,13 @@ impl Places for Rex {
 /// watches its blocks but closes none itself.
 impl Watches for Rex {
     /// Rex reads no agent state, so a block is only open or gone.
-    fn place_state<'a>(&'a self, place: &'a Watched) -> BoxFuture<'a, Result<PlaceState>> {
+    fn place_state<'a>(
+        &'a self,
+        place: &'a Watched,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<PlaceState>> {
         Box::pin(async move {
-            Ok(match Server::here()?.block(&place.id).await? {
+            Ok(match Server::here(env)?.block(&place.id).await? {
                 Some(_) => PlaceState::Open(None),
                 None => PlaceState::Gone,
             })
@@ -200,27 +212,22 @@ pub(super) fn options(config: &crate::config::Rex) -> super::Options {
     }
 }
 
-/// The value of variable `name`, when set and not empty.
-fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
+/// Whether the process that inherited `env` runs in a Rex block.
+fn in_rex(env: &Environment) -> bool {
+    env.nonempty("REX_BLOCK").is_some()
 }
 
-fn in_rex() -> bool {
-    var("REX_BLOCK").is_some()
-}
-
-/// The block this process runs in, with how to reach its server. Rex names
-/// the block alone, which keeps its ID when it moves to another session, so
-/// a block's origin names no session: Shoal reads it from the block.
-fn origin() -> Option<Origin> {
-    if !in_rex() {
-        return None;
-    }
-    let server = Server::here().ok()?;
+/// The block the process that inherited `env` runs in, with how to reach
+/// its server. Rex names the block alone, which keeps its ID when it moves
+/// to another session, so a block's origin names no session: Shoal reads it
+/// from the block.
+fn origin(env: &Environment) -> Option<Origin> {
+    let block = env.nonempty("REX_BLOCK")?;
+    let server = Server::here(env).ok()?;
     Some(Origin {
         host: HostName::Rex,
         group: None,
-        place: var("REX_BLOCK"),
+        place: Some(block.to_owned()),
         data: server.data(),
         owned: false,
         instance: None,
@@ -255,17 +262,25 @@ fn opened(origin: &Origin, block: String) -> Origin {
     }
 }
 
-fn server_of(origin: Option<&Origin>) -> Result<Server> {
+/// The server of `origin`, or else the one the process that inherited `env`
+/// reaches.
+fn server_of(origin: Option<&Origin>, env: &Environment) -> Result<Server> {
     match origin {
         Some(origin) => Server::recorded(&origin.data),
-        None => Server::here(),
+        None => Server::here(env),
     }
 }
 
-/// The session labelled `label` on the server of `near`, created at `cwd`
-/// when there is none.
-async fn session(near: Option<&Origin>, label: &str, cwd: &Path) -> Result<Origin> {
-    let server = server_of(near)?;
+/// The session labelled `label` on the server of `near`, or else the one
+/// the process that inherited `env` reaches, created at `cwd` when there is
+/// none.
+async fn session(
+    near: Option<&Origin>,
+    label: &str,
+    cwd: &Path,
+    env: &Environment,
+) -> Result<Origin> {
+    let server = server_of(near, env)?;
     server.ensure_supported().await?;
     let session = server.session(label, cwd).await?;
     Ok(Origin {
@@ -305,11 +320,17 @@ async fn open_block(start: &Start<'_>) -> Result<Origin> {
 }
 
 /// Bring `id`, `name`'s block, forward: in Rex, its window becomes the
-/// active one where this terminal shows it; elsewhere the Mac app selects
-/// it, since Rex has no terminal client to attach.
-async fn reveal(server: &Server, block: &Block, id: &str, name: &str) -> Result<()> {
+/// active one where the terminal of the process that inherited `env` shows
+/// it; elsewhere the Mac app selects it, since Rex has no terminal client
+/// to attach.
+async fn reveal(
+    server: &Server,
+    block: &Block,
+    (id, name): (&str, &str),
+    env: &Environment,
+) -> Result<()> {
     server.focus(&block.session, id).await?;
-    if in_rex() {
+    if in_rex(env) {
         return Ok(());
     }
     if server.show_in_app(block).await? {

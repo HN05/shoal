@@ -22,7 +22,7 @@ mod user_config;
 
 use edits::Change;
 
-pub use user_config::refuse_user_config;
+pub use user_config::{keep_user_config_dirs, refuse_user_config};
 
 /// Apply `changes` to the file at `path` and save the result once `check`
 /// accepts it.

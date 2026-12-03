@@ -226,7 +226,14 @@ impl Repositories {
         shoal_core::caches::directories(repo, &plan.caches)?;
         let previous = previous_build(layout, tip).await?;
         log!("seed build for {} at {tip}", repo.path.display());
-        let built = measured_build(plan, previous.as_ref(), layout, &slot, &*admission).await?;
+        let built = measured_build(
+            (plan, self.config.inherited()),
+            previous.as_ref(),
+            layout,
+            &slot,
+            &*admission,
+        )
+        .await?;
         self.freeze_seed(repo, layout, plan, build, built.toolchains)
             .await?;
         // The new snapshot needs its own spare.
@@ -374,9 +381,9 @@ impl Repositories {
 /// Run the build `plan` describes in `layout`'s worktree, after `previous`,
 /// until `slot`'s cancel, and keep what it used for the next build's
 /// estimate through `admission`: cut short when it was cancelled or
-/// protection stopped it.
+/// protection stopped it. The daemon, which inherited `inherited`, runs it.
 async fn measured_build(
-    plan: &Plan,
+    (plan, inherited): (&Plan, &shoal_core::env::Environment),
     previous: Option<&Previous>,
     layout: &Layout,
     slot: &SeedSlot,
@@ -385,7 +392,14 @@ async fn measured_build(
     let memory = BuildMemory::new(admission);
     let started = std::time::Instant::now();
     let paths = (&*layout.worktree(), &*layout.log());
-    let built = run_build(plan, previous, paths, slot.cancelled(), &memory).await;
+    let built = run_build(
+        (plan, inherited),
+        previous,
+        paths,
+        slot.cancelled(),
+        &memory,
+    )
+    .await;
     let cut_short =
         memory.cut_short() || *admission.stopped().borrow() || *slot.cancelled().borrow();
     let run = RunUsage {

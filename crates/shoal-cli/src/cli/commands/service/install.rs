@@ -55,7 +55,7 @@ pub(super) async fn set_up<C: Prints<Installed>>(
         .await?;
     ctx.progress("Waiting for daemon", client::wait(&ctx.paths, true))
         .await?;
-    let notes = Notes::find(&ctx.paths, changed && preserve_running).await;
+    let notes = Notes::find((&ctx.paths, &ctx.env), changed && preserve_running).await;
     ctx.emit_styled(
         Style::Success,
         "Daemon service installed and running",
@@ -73,7 +73,7 @@ pub(super) async fn set_up<C: Prints<Installed>>(
         },
     )?;
     if !ctx.json {
-        notes.print(&ctx.paths, &config, config_created);
+        notes.print((&ctx.paths, &ctx.env), &config, config_created);
     }
     Ok(0)
 }

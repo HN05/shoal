@@ -50,9 +50,10 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         let paths = Paths::for_test(std::fs::canonicalize(root.path()).unwrap());
         std::fs::create_dir_all(&paths.state).unwrap();
-        let config = Arc::new(ConfigState::new(shoal_core::test_support::global_config(
-            text,
-        )));
+        let config = Arc::new(ConfigState::new(
+            shoal_core::test_support::global_config(text),
+            Default::default(),
+        ));
         let recorded = Recorded::default();
         let daemon = Arc::new(Supplied::recorded(&recorded));
         *recorded.daemon.lock().unwrap() = Arc::downgrade(&daemon);

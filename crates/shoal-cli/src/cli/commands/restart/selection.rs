@@ -63,7 +63,7 @@ pub(super) async fn spaces(
 /// The spaces of `spaces` that `--all` selects: every one the caller's
 /// scope reaches but its own.
 fn reached(ctx: &Context, spaces: Spaces) -> Vec<Space> {
-    crate::scoping::Scoping::inherited(&ctx.paths.state).reached_below(spaces)
+    crate::scoping::Scoping::inherited(&ctx.paths.state).reached_below(spaces, &ctx.env)
 }
 
 /// The daemon tells why it skips a named space; one that runs no `agent` agent
@@ -149,8 +149,8 @@ fn restarted<'a>(agents: &'a [RunningAgent], space: &Space) -> Option<&'a Runnin
 /// Refused before any restart, as the daemon would refuse it. The daemon
 /// refuses each space outside the caller's scope by its scope token, so a
 /// process that cleared it stays refused.
-pub(super) fn ensure_below(spaces: &[Target]) -> Result<()> {
-    let own = crate::env::own_space();
+pub(super) fn ensure_below(ctx: &Context, spaces: &[Target]) -> Result<()> {
+    let own = crate::env::own_space(&ctx.env);
     ensure!(
         own.is_some()
             && crate::env::is_scoped()

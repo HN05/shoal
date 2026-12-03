@@ -94,7 +94,7 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
         let environment = AgentEnvironment {
             home: home.path(),
             configured: &configured,
-            inherited: |_| None,
+            inherited: &crate::env::Environment::default(),
             removed: &Default::default(),
         };
         let routing = super::super::Routing {

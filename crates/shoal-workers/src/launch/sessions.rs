@@ -11,7 +11,7 @@ use anyhow::{Result, ensure};
 
 use crate::{
     agent::Agent,
-    client::connection::CommandPaths,
+    caller::Caller,
     config::Effective,
     launch::environment,
     model::{RemovedSpace, Space, Workspace},
@@ -55,11 +55,12 @@ impl Existing {
 /// warn; that agent's resume then fails to find its session. Returns
 /// whether every file is in place.
 pub async fn install_session_files(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     home: SessionHome<'_>,
     files: &[CarriedSessionFile],
     existing: Existing,
 ) -> bool {
+    let paths = caller.paths;
     if files.is_empty() {
         return true;
     }
@@ -69,7 +70,7 @@ pub async fn install_session_files(
     };
     let space_environment = environment::agent_environment(paths, &space).await;
     let target = ConfigTarget::space(&space);
-    place_session_files(paths, (target, &space_environment), files, existing).await
+    place_session_files(caller, (target, &space_environment), files, existing).await
 }
 
 /// Put `files` where the agents look for them under the settings of
@@ -79,11 +80,12 @@ pub async fn install_session_files(
 /// agent's start from the session then fails to find it. Returns whether
 /// every file is in place.
 pub async fn place_session_files(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     (target, space_environment): (ConfigTarget, &BTreeMap<String, OsString>),
     files: &[CarriedSessionFile],
     existing: Existing,
 ) -> bool {
+    let paths = caller.paths;
     if !shoal_core::build::changes_user_files() {
         return false;
     }
@@ -98,9 +100,14 @@ pub async fn place_session_files(
     let mut placed_all = true;
     for imported in files {
         let agent = &imported.file.agent;
-        let directory = directories
-            .entry(agent.clone())
-            .or_insert_with(|| session_dir(&settings, space_environment, &paths.home, agent));
+        let directory = directories.entry(agent.clone()).or_insert_with(|| {
+            session_dir(
+                &settings,
+                space_environment,
+                (&paths.home, caller.env),
+                agent,
+            )
+        });
         let placed = match directory {
             Ok(Some(directory)) => place(directory, imported, existing),
             Ok(None) => Err(anyhow::anyhow!("{agent} keeps no session files")),
@@ -125,7 +132,7 @@ pub async fn place_session_files(
 /// when a file could not be placed, so the fork that needs it is refused. A
 /// development build leaves them to the installed Shoal.
 pub async fn place_forked_sessions(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     repository: Option<shoal_ids::repository_ids::RepositoryId>,
 ) -> Result<i32> {
     let files: Vec<CarriedSessionFile> = serde_json::from_reader(std::io::stdin().lock())?;
@@ -141,7 +148,7 @@ pub async fn place_forked_sessions(
     };
     let under = (target, &BTreeMap::new());
     Ok(
-        match place_session_files(paths, under, &files, Existing::Continued).await {
+        match place_session_files(caller, under, &files, Existing::Continued).await {
             true => 0,
             false => 1,
         },
@@ -152,11 +159,12 @@ pub async fn place_forked_sessions(
 /// where the agents of `space`, which restores it, look for them. Once all
 /// are in place, have the daemon delete them.
 pub async fn install_kept_session_files(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: SessionHome<'_>,
     restored: &RemovedSpace,
     files: &[CarriedSessionFile],
 ) {
+    let paths = caller.paths;
     if files.is_empty() {
         return;
     }
@@ -166,7 +174,7 @@ pub async fn install_kept_session_files(
     };
     let existing = Existing::of_copy(restored.is_copy());
     // Left behind, the space's next removal record lists them again.
-    if !install_session_files(paths, space, files, existing).await {
+    if !install_session_files(caller, space, files, existing).await {
         return;
     }
     if let Err(error) = crate::client::removal::drop_restored_sessions(paths, selector).await {
@@ -180,11 +188,12 @@ pub async fn install_kept_session_files(
 /// machine carried here. A failure only warns; the fork then starts from
 /// what that directory has.
 pub async fn find_forked_session(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: &crate::agents::HomeRecords,
     (settings, name): (&Effective, &Agent),
     session: &shoal_ids::agent_session_ids::AgentSessionId,
 ) {
+    let paths = caller.paths;
     if !shoal_core::build::changes_user_files() {
         return;
     }
@@ -201,8 +210,8 @@ pub async fn find_forked_session(
     };
     let home = &paths.home;
     let directories = (
-        session_dir(settings, &space_environment, home, name),
-        session_dir(settings, &BTreeMap::new(), home, name),
+        session_dir(settings, &space_environment, (home, caller.env), name),
+        session_dir(settings, &BTreeMap::new(), (home, caller.env), name),
     );
     let (Ok(Some(directory)), Ok(Some(default))) = directories else {
         return;
@@ -243,11 +252,12 @@ fn copy_session(
 
 /// The directory agent `name`, as `settings` describes it, keeps its
 /// sessions' files in when it runs with its space's `[env]`,
-/// `space_environment`, under `home`.
+/// `space_environment`, under `home`, from a process that inherited
+/// `inherited`.
 fn session_dir(
     settings: &Effective,
     space_environment: &BTreeMap<String, OsString>,
-    home: &Path,
+    (home, inherited): (&Path, &crate::env::Environment),
     name: &Agent,
 ) -> Result<Option<PathBuf>> {
     let mut configured = space_environment.clone();
@@ -255,7 +265,7 @@ fn session_dir(
         .launch(name)
         .environment
         .layer(&mut configured, home);
-    let environment = AgentEnvironment::new(home, &configured);
+    let environment = AgentEnvironment::new(home, &configured, inherited);
     transcripts::store(settings.integration(name))
         .map(|store| store.session_dir(&environment))
         .transpose()

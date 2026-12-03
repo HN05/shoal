@@ -9,6 +9,7 @@ pub(crate) mod zmx;
 
 pub use shoal_protocol::sessions::{HostName, Origin, PlaceClose, PlaceOwnership};
 
+use crate::env::Environment;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
@@ -34,7 +35,8 @@ pub enum Owner {
 /// Verified closes must exclude ownership replacement in the native namespace.
 pub trait Host: Send + Sync {
     fn name(&self) -> HostName;
-    fn ensure_installed(&self) -> Result<()>;
+    /// Refuse when the process that inherited `env` cannot reach the host.
+    fn ensure_installed(&self, env: &Environment) -> Result<()>;
     /// What names the server holding a place among this host's servers, as
     /// the place's `data` records it; empty for a host with one server.
     fn server(&self, _data: &BTreeMap<String, String>) -> String {
@@ -43,12 +45,14 @@ pub trait Host: Send + Sync {
     /// The sessions this host labels as Shoal's; a host without labels has
     /// only the places the daemon recorded.
     fn sessions<'a>(&'a self, state: &'a Path) -> BoxFuture<'a, Result<Vec<Session>>>;
-    /// Close `place` while `owner` still owns it.
+    /// Close `place` while `owner` still owns it, from the process that
+    /// inherited `env`.
     fn close<'a>(
         &'a self,
         state: &'a Path,
         place: &'a Origin,
         owner: &'a Owner,
+        env: &'a Environment,
     ) -> BoxFuture<'a, Result<()>>;
 }
 
@@ -89,10 +93,10 @@ pub fn hosts() -> Vec<Arc<dyn Host>> {
     HostName::ALL.iter().copied().filter_map(host).collect()
 }
 
-/// Refuse when the program of host `name` is missing; the plain terminal
-/// needs none.
-pub fn ensure_installed(name: HostName) -> Result<()> {
-    host(name).map_or(Ok(()), |host| host.ensure_installed())
+/// Refuse when the program of host `name` is missing for the process that
+/// inherited `env`; the plain terminal needs none.
+pub fn ensure_installed(name: HostName, env: &Environment) -> Result<()> {
+    host(name).map_or(Ok(()), |host| host.ensure_installed(env))
 }
 
 /// The host named `name`, for its sessions and what it reads from its

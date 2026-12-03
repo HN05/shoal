@@ -36,15 +36,15 @@ pub(in crate::cli::commands) async fn resolve(
 /// The daemon refuses each space not below the caller's by its scope token.
 /// Refusing its own here, before any stops, keeps the stop from taking the
 /// spaces below it alone.
-pub(in crate::cli::commands) fn ensure_below(selected: &[Space]) -> Result<()> {
-    let own = ensure_scoped()?;
+pub(in crate::cli::commands) fn ensure_below(ctx: &Context, selected: &[Space]) -> Result<()> {
+    let own = ensure_scoped(ctx)?;
     ensure!(selected.iter().all(|space| space.id != own), "{REFUSAL}");
     Ok(())
 }
 
 /// The daemon would take a process that cleared its scope token for the user.
-pub(super) fn ensure_scoped() -> Result<shoal_ids::space_ids::SpaceId> {
-    let own = crate::env::own_space().context(REFUSAL)?;
+pub(super) fn ensure_scoped(ctx: &Context) -> Result<shoal_ids::space_ids::SpaceId> {
+    let own = crate::env::own_space(&ctx.env).context(REFUSAL)?;
     ensure!(crate::env::is_scoped(), "{REFUSAL}");
     Ok(own)
 }

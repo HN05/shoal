@@ -111,8 +111,9 @@ async fn prepare_after_setup(
         post_setup: !reused,
         ..Default::default()
     };
-    let paths = starting.caller().paths;
-    let env = crate::env::without_secrets();
+    let caller = starting.caller();
+    let paths = caller.paths;
+    let env = crate::env::without_secrets(caller.env);
     let preparing = preparation::prepare(paths, &workspace, steps, env).await?;
     let ended = follow(paths, starting, preparing).await?;
     Ok(match ended {
@@ -134,7 +135,11 @@ pub async fn enter_workspace(
     agent: Option<&Agent>,
 ) -> Result<()> {
     if enters(starting, workspace, agent).await?
-        && !hosting::enter_directory(starting.caller().paths, &workspace.path)?
+        && !hosting::enter_directory(
+            starting.caller().paths,
+            &workspace.path,
+            starting.caller().env,
+        )?
     {
         starting.not_integrated();
     }
@@ -159,7 +164,9 @@ async fn enters(
     };
     let target = ConfigTarget::Space(SpaceSelector::id(&workspace.id));
     let settings = crate::settings::of(caller.paths, target).await?;
-    Ok(!crate::launch::runs_in_session(chosen, &settings))
+    Ok(!crate::launch::runs_in_session(
+        chosen, &settings, caller.env,
+    ))
 }
 
 /// End the start of `workspace`, whose preparation failed. If `with_agent`,

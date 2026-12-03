@@ -37,10 +37,11 @@ pub fn scores(count: usize) -> Vec<i16> {
 }
 
 /// Lower this process's score to that of the user's service manager that
-/// started it, the lowest it may set without privilege, returning that
+/// started it, as `MANAGERPID` in `env`, the environment it inherited,
+/// names it, the lowest it may set without privilege, returning that
 /// score; `None` where no service manager started it.
-pub fn lower_to_manager() -> Result<Option<i16>> {
-    let Some(manager) = std::env::var_os("MANAGERPID") else {
+pub fn lower_to_manager(env: &crate::env::Environment) -> Result<Option<i16>> {
+    let Some(manager) = env.var_os("MANAGERPID") else {
         return Ok(None);
     };
     let manager: u32 = (manager.to_str().and_then(|pid| pid.parse().ok()))

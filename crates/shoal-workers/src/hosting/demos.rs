@@ -7,7 +7,7 @@ use super::Caller;
 use crate::places::groups;
 use crate::{
     config::Effective,
-    env,
+    env::{self, Environment},
     model::Workspace,
     sessions::Origin,
     terminal::{Demo, DemoWorker, Demos, Elsewhere, Host, Nested, named, names_places, place_env},
@@ -28,9 +28,9 @@ pub async fn start_demo(
     worker: &DemoWorker<'_>,
 ) -> Result<Origin> {
     let repo = groups::Repo::Id(workspace.repository().as_str());
-    let env = place_env(caller.paths)?;
+    let env = place_env(caller.paths, caller.env)?;
     groups::first_queued(
-        caller.paths,
+        caller,
         settings,
         origin,
         &repo,
@@ -39,7 +39,7 @@ pub async fn start_demo(
             let Some(demos) = host.host.demos() else {
                 return Ok(None);
             };
-            host.host.ensure_installed()?;
+            host.host.ensure_installed(caller.env)?;
             let demo = Demo {
                 launch,
                 state: &caller.paths.state,
@@ -48,6 +48,7 @@ pub async fn start_demo(
                 cwd: &workspace.path,
                 label: &demo_label(host.host, workspace, name),
                 env: &env,
+                inherited: caller.env,
                 worker,
             };
             match host.nesting() {
@@ -106,15 +107,16 @@ fn demo_label(host: &dyn Host, workspace: &Workspace, name: &str) -> String {
     }
 }
 
-/// Show the demo `launch` describes in this terminal. Where the place's
-/// host does not serve this terminal, or the place no longer shows the
-/// demo, show the session it runs in nested instead.
-pub async fn open_demo(launch: &Launch) -> Result<()> {
-    let place = crate::terminal::shown_here(&launch.origin).await;
+/// Show the demo `launch` describes in the terminal of the process that
+/// inherited `env`. Where the place's host does not serve that terminal, or
+/// the place no longer shows the demo, show the session it runs in nested
+/// instead.
+pub async fn open_demo(launch: &Launch, env: &Environment) -> Result<()> {
+    let place = crate::terminal::shown_here(&launch.origin, env).await;
     named(place.host)
         .places()
         .with_context(|| format!("{} cannot show demos", place.host))?
-        .show(place, "the demo")
+        .show(place, "the demo", env)
         .await
 }
 
@@ -134,14 +136,14 @@ pub async fn send_demo_keys(launch: &Launch, keys: &str) -> Result<()> {
 /// made for that user here: show the demo `name`, which runs in `place`, on
 /// this terminal, as the place's host shows a place there; `machine` names
 /// this one, and `app` is the label that user's app for the host reports,
-/// if any.
+/// if any. This process, which inherited `env`, runs on that terminal.
 pub async fn show_for_viewer(
-    name: &str,
-    place: &Origin,
+    (name, place): (&str, &Origin),
     machine: &str,
     app: Option<&str>,
+    env: &Environment,
 ) -> Result<i32> {
-    let viewer = Elsewhere { machine, app };
+    let viewer = Elsewhere { machine, app, env };
     crate::terminal::show_place_elsewhere(place, &format!("demo {name}"), &viewer).await?;
     Ok(0)
 }

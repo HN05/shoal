@@ -32,7 +32,13 @@ async fn a_block_whose_rex_is_gone_is_no_place_to_rerun_in() {
     ]
     .into();
     let ran = Rex
-        .run_in_place(root.path(), &place, &["/opt/shoal".into()], &[])
+        .run_in_place(
+            root.path(),
+            &place,
+            &["/opt/shoal".into()],
+            &[],
+            &Default::default(),
+        )
         .await
         .unwrap();
     assert!(!ran);

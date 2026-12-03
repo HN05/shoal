@@ -1,5 +1,6 @@
 //! What agent hooks deliver: `shoal internal deliver` and `shoal internal
 //! wake`.
+use crate::caller::Caller;
 use anyhow::{Context as _, Result, bail};
 use shoal_protocol::{alerts::MarkedAlert, links::Updates, space_names::SpaceSelector};
 
@@ -15,18 +16,18 @@ use crate::client::{
 /// to restart with an update, and the next call delivers instead. A
 /// subagent's tool calls run the same hooks, but its context goes back to the
 /// agent only as its report, so the agent's own next call delivers them.
-pub async fn deliver(paths: &CommandPaths) -> Result<i32> {
+pub async fn deliver(caller: Caller<'_>) -> Result<i32> {
     let input = hook_input();
     if from_subagent(&input) {
         return Ok(0);
     }
     let deadline = tokio::time::Instant::now() + crate::agents::hooks::MESSAGE_DAEMON_LIMIT;
     if let Some(prompt) = user_prompt(&input)
-        && let Err(error) = report_reply(paths, prompt, deadline).await
+        && let Err(error) = report_reply(caller, prompt, deadline).await
     {
         eprintln!("shoal: the reply in the chat was not reported: {error:#}");
     }
-    if let Err(error) = deliver_to_hook(paths, &input, deadline).await {
+    if let Err(error) = deliver_to_hook(caller, &input, deadline).await {
         eprintln!("shoal: alerts unavailable: {error:#}");
     }
     Ok(0)
@@ -56,12 +57,13 @@ fn user_prompt(input: &str) -> Option<String> {
 /// Tell the daemon that the user replied `prompt` in the agent's
 /// conversation, which answers the posts the space's agents made there.
 async fn report_reply(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     prompt: String,
     deadline: tokio::time::Instant,
 ) -> Result<()> {
+    let paths = caller.paths;
     let reply = async {
-        let inbox = Inbox::current(paths).await?;
+        let inbox = Inbox::current(caller).await?;
         crate::client::threads::replied_in_chat(paths, inbox.space, Some(prompt)).await
     };
     tokio::time::timeout_at(deadline, reply)
@@ -70,11 +72,12 @@ async fn report_reply(
 }
 
 async fn deliver_to_hook(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     input: &str,
     deadline: tokio::time::Instant,
 ) -> Result<()> {
-    let (inbox, updates) = tokio::time::timeout_at(deadline, hook_updates(paths))
+    let paths = caller.paths;
+    let (inbox, updates) = tokio::time::timeout_at(deadline, hook_updates(caller))
         .await
         .context("the daemon did not answer in time")??;
     if updates.updates.is_empty()
@@ -92,8 +95,9 @@ async fn deliver_to_hook(
         .context("the daemon did not acknowledge the delivery in time")?
 }
 
-async fn hook_updates(paths: &CommandPaths) -> Result<(Inbox, Updates)> {
-    let inbox = Inbox::current(paths).await?;
+async fn hook_updates(caller: Caller<'_>) -> Result<(Inbox, Updates)> {
+    let paths = caller.paths;
+    let inbox = Inbox::current(caller).await?;
     let updates = inbox.updates(paths).await?;
     Ok((inbox, updates))
 }
@@ -113,14 +117,15 @@ impl Inbox {
     /// current one. After a daemon restart, found once the daemon knows the
     /// agent's scope again, as the wait itself is.
     async fn waited_for(
-        paths: &CommandPaths,
+        caller: Caller<'_>,
         space: Option<&SpaceSelector>,
         restarted: bool,
     ) -> Result<Self> {
+        let paths = caller.paths;
         let find = || async move {
             match space {
                 Some(space) => Self::named(paths, space).await,
-                None => Self::current(paths).await,
+                None => Self::current(caller).await,
             }
         };
         if restarted {
@@ -142,15 +147,15 @@ impl Inbox {
     }
 
     /// The inbox of the agent's own chat, else of its own workspace.
-    async fn current(paths: &CommandPaths) -> Result<Self> {
-        if let Some(chat) = crate::env::own_chat() {
+    async fn current(caller: Caller<'_>) -> Result<Self> {
+        if let Some(chat) = crate::env::own_chat(caller.env) {
             return Ok(Self {
                 space: SpaceSelector::Id(chat),
                 kind: "chat",
             });
         }
         Ok(Self {
-            space: super::own_workspace(paths).await?,
+            space: super::own_workspace(caller).await?,
             kind: "workspace",
         })
     }

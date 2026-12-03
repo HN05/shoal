@@ -6,6 +6,7 @@ use shoal_protocol::transfer::StoppedExecutions;
 
 use super::Resuming;
 use crate::{
+    caller::Caller,
     client::{
         connection::CommandPaths,
         output::resume::{Queued, StoppedCommands},
@@ -19,10 +20,11 @@ use crate::{
 /// restored agents, or to the user when none restores outside a waiting
 /// wrapper, and those of a space without one stay for `shoal resume`.
 pub async fn restore(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     stopped: &StoppedExecutions,
     resuming: &impl Resuming,
 ) -> Result<Queued> {
+    let paths = caller.paths;
     let mut report = Queued::default();
     let listed = crate::client::spaces::list(paths).await?;
     for (space, executions) in stopped.iter().filter(|(_, ids)| !ids.is_empty()) {
@@ -31,7 +33,7 @@ pub async fn restore(
         };
         let resume = AgentResume {
             executions: executions.clone(),
-            env: crate::terminal::start_environment(),
+            env: crate::terminal::start_environment(caller.env),
             ..AgentResume::default()
         };
         resume_one(paths, &space, resume, resuming, &mut report).await;

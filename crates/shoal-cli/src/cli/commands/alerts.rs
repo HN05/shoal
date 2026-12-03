@@ -108,7 +108,7 @@ async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {
             marks_read: true,
         });
     }
-    let to = match in_own_space() {
+    let to = match in_own_space(ctx) {
         true => AlertsFor::Space {
             space: own_space(ctx).await?,
         },
@@ -122,8 +122,8 @@ async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {
 
 /// Whether this process acts in a space of its own, a scoped one or its
 /// chat's agent, whose alerts are its own and whose sends go up.
-pub(in crate::cli::commands) fn in_own_space() -> bool {
-    crate::env::is_scoped() || crate::env::own_chat().is_some()
+pub(in crate::cli::commands) fn in_own_space(ctx: &Context) -> bool {
+    crate::env::is_scoped() || crate::env::own_chat(&ctx.env).is_some()
 }
 
 /// The space of the caller's own agent, whose alerts it reads: its chat's
@@ -138,7 +138,7 @@ pub(in crate::cli::commands) async fn own_space(ctx: &Context) -> Result<SpaceSe
 /// that cleared its scope token may not act as.
 pub(super) async fn sending_space(ctx: &Context) -> Result<Option<SpaceSelector>> {
     refuse_workspace_processes(ctx)?;
-    match in_own_space() {
+    match in_own_space(ctx) {
         true => Ok(Some(own_space(ctx).await?)),
         false => Ok(None),
     }

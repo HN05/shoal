@@ -19,21 +19,21 @@ impl Scoping {
         Self::when(crate::process::scoped::inherits_scope(state))
     }
 
-    /// Scoped when this process carries a scope that names its own
-    /// workspace; a chat's scope names none.
-    pub fn of_workspace() -> Self {
-        Self::when(crate::env::workspace_scope())
+    /// Scoped when the process that inherited `env` carries a scope that
+    /// names its own workspace; a chat's scope names none.
+    pub fn of_workspace(env: &crate::env::Environment) -> Self {
+        Self::when(crate::env::workspace_scope(env))
     }
 
     /// The spaces among `spaces`, those this process sees, that it acts on
     /// together: every one unscoped, and scoped those its scope reaches but
-    /// its own, since a chat also sees the workspace it runs in, which it
-    /// only reads.
-    pub fn reached_below(self, spaces: Spaces) -> Vec<Space> {
+    /// its own, the space of the process that inherited `env`, since a chat
+    /// also sees the workspace it runs in, which it only reads.
+    pub fn reached_below(self, spaces: Spaces, env: &crate::env::Environment) -> Vec<Space> {
         if self == Self::Unscoped {
             return spaces.0;
         }
-        let own = crate::env::own_space();
+        let own = crate::env::own_space(env);
         let home = (spaces.iter())
             .find(|space| own.as_ref() == Some(&space.id))
             .and_then(|space| space.workdir.workspace())

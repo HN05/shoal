@@ -144,7 +144,11 @@ impl Spaces {
                 space,
             },
             store,
-            environments: Arc::new(Environments::new(&self.paths.home, &sessions.environments)),
+            environments: Arc::new(Environments::new(
+                &self.paths.home,
+                &sessions.environments,
+                self.config.inherited(),
+            )),
         })
     }
 

@@ -519,7 +519,7 @@ impl Spaces {
             Hook::PostRemove(&hook.checkout),
             workspace,
             &hook.command,
-            &self.paths,
+            (&self.paths, self.config.inherited()),
             &hook.env,
         )
         .await
@@ -548,7 +548,7 @@ impl Spaces {
             Hook::PreRemove,
             workspace,
             &command,
-            &self.paths,
+            (&self.paths, self.config.inherited()),
             &configured_env,
         )
         .await

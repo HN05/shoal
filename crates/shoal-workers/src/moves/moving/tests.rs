@@ -43,7 +43,9 @@ async fn a_move_of_a_space_another_move_left_leaves_that_move_alone_child() {
         check_only: false,
     };
 
-    let report = crate::moves::run(&paths, order, &Unfollowed).await.unwrap();
+    let report = crate::moves::run(crate::caller::Caller::of(&paths), order, &Unfollowed)
+        .await
+        .unwrap();
     assert!(
         report.moved.is_empty() && report.failed.len() == 1,
         "{report:?}"

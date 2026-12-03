@@ -36,7 +36,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
         InternalCommand::AgentState(args) => {
             let ctx = ctx.typed(&args);
             let report = (args.state, args.ends_turn);
-            agent_hooks::turns::report_state(&ctx.paths, &ctx, args.space, report).await
+            agent_hooks::turns::report_state(ctx.caller(), &ctx, args.space, report).await
         }
         InternalCommand::Change(ChangeArgs { integration }) => {
             agent_hooks::changes::report(&ctx.paths, integration).await
@@ -45,29 +45,30 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             agent_hooks::refused_calls::handle(integration)
         }
         InternalCommand::Plan(PlanArgs { integration, space }) => {
-            agent_hooks::plan::report(&ctx.paths, space, integration).await
+            agent_hooks::plan::report(ctx.caller(), space, integration).await
         }
         InternalCommand::TurnFailed(args) => {
             let ctx = ctx.typed(&args);
-            agent_hooks::turns::report_failure(&ctx.paths, &ctx, args.space, args.integration).await
+            agent_hooks::turns::report_failure(ctx.caller(), &ctx, args.space, args.integration)
+                .await
         }
         InternalCommand::Wake(WakeArgs {
             agent,
             space,
             handed_over,
             resume,
-        }) => agent_hooks::delivery::wake(&ctx.paths, agent, space.or(handed_over), resume).await,
+        }) => agent_hooks::delivery::wake(ctx.caller(), agent, space.or(handed_over), resume).await,
         InternalCommand::Deliver(DeliverArgs {}) => {
-            agent_hooks::delivery::deliver(&ctx.paths).await
+            agent_hooks::delivery::deliver(ctx.caller()).await
         }
         InternalCommand::SubagentStart(SubagentStartArgs {}) => {
-            agent_hooks::subagents::start(&ctx.paths).await
+            agent_hooks::subagents::start(ctx.caller()).await
         }
         InternalCommand::Subagent(SubagentArgs { integration, space }) => {
-            agent_hooks::subagents::report(&ctx.paths, space, integration).await
+            agent_hooks::subagents::report(ctx.caller(), space, integration).await
         }
         InternalCommand::WorktreeCreate(WorktreeCreateArgs {}) => {
-            agent_hooks::worktrees::create(&ctx.paths, ctx.json).await
+            agent_hooks::worktrees::create(ctx.caller()).await
         }
         InternalCommand::WorktreeRemove(args) => {
             let ctx = ctx.typed(&args);
@@ -85,7 +86,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 workspace,
                 instance,
             };
-            shoal_workers::watchers::watch(&ctx.paths, host, place, kept_at).await
+            shoal_workers::watchers::watch(ctx.caller(), host, place, kept_at).await
         }
         InternalCommand::HerdrWatch(HerdrWatchArgs { workspace, tab }) => {
             let place = crate::terminal::Watched {
@@ -93,13 +94,13 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 workspace,
                 instance: None,
             };
-            shoal_workers::watchers::watch(&ctx.paths, HostName::Herdr, place, None).await
+            shoal_workers::watchers::watch(ctx.caller(), HostName::Herdr, place, None).await
         }
         InternalCommand::Merge(MergeWorkerArgs { result, plan }) => {
-            crate::operations::merge_worker(&ctx.paths, plan, result).await
+            crate::operations::merge_worker(ctx.caller(), plan, result).await
         }
         InternalCommand::Unmerge(UnmergeWorkerArgs { result, plan }) => {
-            crate::operations::unmerge_worker(&ctx.paths, plan, result).await
+            crate::operations::unmerge_worker(ctx.caller(), plan, result).await
         }
         InternalCommand::CopyIgnored(CopyIgnoredArgs { exclude, setup_cmd }) => {
             crate::execution::copy_ignored_worker(&exclude, setup_cmd).await
@@ -136,15 +137,15 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             launchers,
             tool,
             args,
-        }) => shoal_workers::secrets::run_tool(&ctx.paths, &launchers, &tool, args).await,
+        }) => shoal_workers::secrets::run_tool(ctx.caller(), &launchers, &tool, args).await,
         InternalCommand::PushGate(PushGateArgs { remote, url }) => {
-            shoal_workers::push_gate::serve(&ctx.paths, remote, url).await
+            shoal_workers::push_gate::serve(ctx.caller(), remote, url).await
         }
         InternalCommand::GitCredential(GitCredentialArgs { operation }) => {
             shoal_workers::git_credential::answer(&ctx.paths, operation).await
         }
         InternalCommand::QueueStart(QueueStartArgs { entry }) => {
-            crate::queued_starts::run(&ctx.paths, entry).await
+            crate::queued_starts::run(ctx.caller(), entry).await
         }
         InternalCommand::Operation(OperationArgs {}) => crate::operations::run(ctx.caller()).await,
         InternalCommand::ImportMoved(args) => {
@@ -154,10 +155,10 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 (None, true) => Claim::Takeover,
                 (None, false) => Claim::Plain,
             };
-            shoal_workers::arrivals::import_moved(&ctx.paths, &ctx, claim, !args.no_resume).await
+            shoal_workers::arrivals::import_moved(ctx.caller(), &ctx, claim, !args.no_resume).await
         }
         InternalCommand::PlaceSessions(PlaceSessionsArgs { repository }) => {
-            shoal_workers::launch::place_forked_sessions(&ctx.paths, repository).await
+            shoal_workers::launch::place_forked_sessions(ctx.caller(), repository).await
         }
         InternalCommand::Launch(LaunchArgs { file }) => crate::terminal::run_launch(&file),
         InternalCommand::TakeOver(TakeOverArgs {
@@ -223,7 +224,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             place,
             machine,
             app,
-        }) => hosting::show_for_viewer(&name, &place, &machine, app.as_deref()).await,
+        }) => hosting::show_for_viewer((&name, &place), &machine, app.as_deref(), &ctx.env).await,
         InternalCommand::Session(SessionArgs {
             space,
             agent,
@@ -263,8 +264,8 @@ async fn place_worker(mut ctx: Context, mut args: PlaceWorkerArgs) -> Result<i32
     if let Some(host) = args.host.take() {
         ctx.place = Some(hosting::Place::here(
             host,
-            args.close_when_done,
-            args.focused,
+            (args.close_when_done, args.focused),
+            &ctx.env,
         )?);
     }
     shoal_workers::starts::execute_place(&ctx.typed(&args), plan).await

@@ -2,19 +2,6 @@ use super::*;
 use crate::model::{RefWorktree, Workspace};
 use shoal_ids::space_ids::SpaceId;
 
-#[test]
-fn agents_default_to_json_unless_their_launcher_carries_a_setting() {
-    for setting in [None, Some("")] {
-        assert_eq!(
-            agent_output_under(setting.map(OsStr::new)),
-            Some((OUTPUT, "json"))
-        );
-    }
-    for setting in ["text", "invalid"] {
-        assert_eq!(agent_output_under(Some(OsStr::new(setting))), None);
-    }
-}
-
 fn path_of(command: &Command) -> Option<OsString> {
     command
         .as_std()
@@ -241,13 +228,14 @@ fn every_space_names_itself_and_only_a_worktree_keeps_its_variables() {
         &mut command,
         &space(Some(RefWorktree { branch: None })),
         &paths,
+        &Environment::default(),
     );
     let workspace = applied(&command);
     assert_eq!(workspace[SPACE].as_deref(), Some("space"));
     assert_eq!(workspace[WORKSPACE_NAME].as_deref(), Some("fix-login"));
     assert!(!workspace.contains_key(WORKSPACE_PATH));
     let mut command = Command::new("true");
-    apply_space_identity(&mut command, &space(None), &paths);
+    apply_space_identity(&mut command, &space(None), &paths, &Environment::default());
     let chat = applied(&command);
     assert_eq!(chat[SPACE].as_deref(), Some("space"));
     for dropped in [

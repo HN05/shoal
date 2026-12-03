@@ -111,6 +111,7 @@ pub(super) fn app(machine: &Base) -> Connector {
     Connector {
         paths: shoal_protocol::paths::Paths {
             home: machine.root.path().into(),
+            config_home: machine.root.path().join(".config"),
             socket: state.join("daemon.sock"),
             state,
         },

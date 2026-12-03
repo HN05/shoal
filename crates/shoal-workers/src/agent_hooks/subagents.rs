@@ -7,9 +7,7 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::{
-    agents::integration, ai::IntegrationKind, client::connection::CommandPaths, model::Workspace,
-};
+use crate::{agents::integration, ai::IntegrationKind, caller::Caller, model::Workspace};
 
 /// What `SubagentStart` passes besides the common fields.
 #[derive(Deserialize)]
@@ -21,9 +19,9 @@ struct Start {
 
 /// Print the subagent's brief as hook context. Failing leaves the subagent
 /// without it and never stops it from starting.
-pub async fn start(paths: &CommandPaths) -> Result<i32> {
+pub async fn start(caller: Caller<'_>) -> Result<i32> {
     let input = hook_input();
-    match brief(paths, &input).await {
+    match brief(caller, &input).await {
         Ok(brief) => shoal_core::outln!("{}", super::output(&input, &brief)),
         Err(error) => eprintln!("shoal: subagent brief unavailable: {error:#}"),
     }
@@ -34,16 +32,17 @@ pub async fn start(paths: &CommandPaths) -> Result<i32> {
 /// of an agent with `integration` names, for the space `space` names, else
 /// the agent's own. An event that changes none reports nothing.
 pub async fn report(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: Option<SpaceSelector>,
     integration: IntegrationKind,
 ) -> Result<i32> {
+    let paths = caller.paths;
     let event = super::input::event();
     let change = event.and_then(|event| self::integration(integration).subagent_change(&event));
     let Some(change) = change else {
         return Ok(0);
     };
-    let space = super::own_space(paths, space).await?;
+    let space = super::own_space(caller, space).await?;
     crate::client::agents::report_subagent(paths, space, change).await?;
     Ok(0)
 }
@@ -56,10 +55,11 @@ fn hook_input() -> String {
 }
 
 /// The brief for a subagent starting as `input` describes.
-async fn brief(paths: &CommandPaths, input: &str) -> Result<String> {
+async fn brief(caller: Caller<'_>, input: &str) -> Result<String> {
+    let paths = caller.paths;
     let start: Start = serde_json::from_str(input).context("read the hook's input")?;
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
-    let own = listed_own(paths, &workspaces).await?;
+    let own = listed_own(caller, &workspaces).await?;
     let child = super::enclosing(&workspaces, &start.cwd)
         .ok()
         .filter(|child| child.id != own.id);
@@ -67,11 +67,8 @@ async fn brief(paths: &CommandPaths, input: &str) -> Result<String> {
 }
 
 /// The workspace the agent's scope belongs to, among `workspaces`.
-async fn listed_own<'a>(
-    paths: &CommandPaths,
-    workspaces: &'a [Workspace],
-) -> Result<&'a Workspace> {
-    let own = super::own_workspace(paths).await?;
+async fn listed_own<'a>(caller: Caller<'_>, workspaces: &'a [Workspace]) -> Result<&'a Workspace> {
+    let own = super::own_workspace(caller).await?;
     workspaces
         .iter()
         .find(|workspace| own.selects(&workspace.id, workspace.number))

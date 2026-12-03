@@ -36,7 +36,7 @@ pub(in crate::cli::commands) async fn diff(
         return elsewhere::diff(ctx, SpaceSelector::Id(base.workspace_id)).await;
     }
     let command = git::diff_command(base.commit.as_str());
-    if crate::env::own_chat().is_some() {
+    if crate::env::own_chat(&ctx.env).is_some() {
         return diff_untracked(&base.path, &command);
     }
     shoal_workers::execution::run(

@@ -1,13 +1,26 @@
 # Command line
 
-This file covers how the CLI groups commands, selects targets, prompts, prints,
-completes and shows problems. The CLI decides nothing a daemon request can
+This file covers how the CLI reads its environment, groups commands, selects
+targets, prompts, prints, completes and shows problems. The CLI decides nothing a daemon request can
 decide, as [AGENTS.md](../../AGENTS.md#crates) says.
 [Workspaces](../reference/workspaces.md) says how commands select a space and
 what `list`, `inbox` and `status` show. [Output](../reference/output.md) says
 how commands print, and
 [Installation](../reference/install.md#shell-integration) covers shell
 integration and tab completion.
+
+## The process's environment
+
+The `shoal` process reads its environment once, as its entry point starts. The
+CLI keeps it in the command's context, beside the launch values that the
+process which started it handed down. It passes both to the code it calls,
+which reads no variable itself. Shell completion reads the environment the
+same way before it completes a word.
+
+A process the CLI starts inherits the CLI's environment without what was
+handed to the CLI alone: its launch values, a daemon handoff and the Git
+repository variables. The child's own values go on its command. No Shoal
+process changes its own environment.
 
 ## Commands
 

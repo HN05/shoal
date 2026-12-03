@@ -149,7 +149,14 @@ impl Spaces {
         let result = match configured {
             Ok(configured) => {
                 let hook = Hook::PostReady(marks);
-                (hooks::run_detached(hook, space, command, &self.paths, &configured)).await
+                (hooks::run_detached(
+                    hook,
+                    space,
+                    command,
+                    (&self.paths, self.config.inherited()),
+                    &configured,
+                ))
+                .await
             }
             Err(error) => Err(error),
         };

@@ -11,7 +11,7 @@ use shoal_protocol::attaching::{AttachReport, ChosenSession, Viewer};
 
 use super::{Attaching, Target, sessions::Steps};
 use crate::{
-    client::connection::CommandPaths,
+    caller::Caller,
     terminal::{self, Elsewhere, Session},
 };
 
@@ -28,18 +28,23 @@ use crate::{
 /// a lost connection finds the session at the place it names, without
 /// waking or restoring its agent a second time.
 pub async fn for_viewer(
-    paths: &CommandPaths,
+    caller: Caller<'_>,
     space: SpaceId,
     viewer: Viewer,
     machine: String,
     report: i32,
     attaching: &impl Attaching,
 ) -> Result<i32> {
+    let paths = caller.paths;
     // SAFETY: the daemon opened `report` for this process alone.
     let mut report = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(report) });
     let target = Target::by_id(paths, space).await?;
     super::report_attach(paths, &target).await?;
-    let steps = Steps { paths, attaching };
+    let steps = Steps {
+        paths,
+        env: caller.env,
+        attaching,
+    };
     let (mut target, mut session) = match (&viewer.again, &viewer.started) {
         (Some(place), _) => super::sessions::session_again(paths, target, place).await?,
         (None, Some(entry)) => steps.started_session(entry, Some(&machine)).await?,
@@ -48,7 +53,8 @@ pub async fn for_viewer(
         }
     };
     let open = loop {
-        if show_chosen(&mut report, &target, &session, &viewer, &machine).await? {
+        let shown = (&target, &session);
+        if show_chosen(&mut report, shown, &viewer, (&machine, caller.env)).await? {
             break true;
         }
         match steps.moved_session(target).await? {
@@ -61,14 +67,13 @@ pub async fn for_viewer(
 }
 
 /// Report `session` of `target` as chosen on `report`, then show it to
-/// `viewer` from `machine`, this one, until they leave it; whether it still
-/// runs then.
+/// `viewer` from `machine`, this one, from this process, which inherited
+/// `env`, until they leave it; whether it still runs then.
 async fn show_chosen(
     report: &mut std::fs::File,
-    target: &Target,
-    session: &Session,
+    (target, session): (&Target, &Session),
     viewer: &Viewer,
-    machine: &str,
+    (machine, env): (&str, &crate::env::Environment),
 ) -> Result<bool> {
     let chosen = ChosenSession {
         name: session.name.clone(),
@@ -78,6 +83,7 @@ async fn show_chosen(
     let shown = Elsewhere {
         machine,
         app: viewer.terminal.app(session.place.host),
+        env,
     };
     terminal::show_elsewhere(&target.number().to_string(), session, &shown).await
 }

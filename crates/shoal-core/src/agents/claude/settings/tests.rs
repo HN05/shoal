@@ -47,7 +47,7 @@ fn merge_with(
     let environment = AgentEnvironment {
         home: directory,
         configured,
-        inherited: |_| None,
+        inherited: &crate::env::Environment::default(),
         removed: &Default::default(),
     };
     merge(args, &routing, &environment)
@@ -210,7 +210,7 @@ fn an_inherited_credential_the_launch_removes_still_gets_the_placeholder() {
     let environment = AgentEnvironment {
         home: path,
         configured: &Default::default(),
-        inherited: |name| (name == "ANTHROPIC_API_KEY").then(|| "sk-inherited".into()),
+        inherited: &crate::env::Environment::from_iter([("ANTHROPIC_API_KEY", "sk-inherited")]),
         removed: &removed,
     };
     let mut given = args(&["claude", "--settings", "{}"]);

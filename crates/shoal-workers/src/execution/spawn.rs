@@ -13,7 +13,12 @@ use anyhow::{Context, Result};
 use tokio::process::{Child, Command};
 
 use super::Mode;
-use crate::{client::connection::CommandPaths, env, model::ExecutionPlan, paths::Paths};
+use crate::{
+    client::connection::CommandPaths,
+    env::{self, Environment},
+    model::ExecutionPlan,
+    paths::Paths,
+};
 use shoal_core::execution::Terminal;
 use shoal_protocol::transcripts::AgentEnvironment;
 use shoal_protocol::{
@@ -36,6 +41,8 @@ pub(super) struct AgentLaunch {
     /// What the agent's `[agents.<name>]` entry changes in its environment, last.
     pub(super) environment: crate::ai::Environment,
     pub(super) home: PathBuf,
+    /// The environment the wrapper inherited, which the agent's own extends.
+    pub(super) inherited: Environment,
     /// The proxy the agent's API requests go through, which
     /// [`AgentLaunch::start_proxy`] runs as long as this wrapper does.
     pub(super) routed: Option<shoal_core::proxy::Proxy>,
@@ -255,7 +262,7 @@ impl AgentLaunch {
         if self.environment.remove.contains(name) && !configured.contains_key(name) {
             return None;
         }
-        crate::env::configured_var(configured, name)
+        crate::env::configured_var(configured, name, &self.inherited)
     }
 
     /// `command` with its proxy placeholders filled in, for an agent that
@@ -279,7 +286,7 @@ impl AgentLaunch {
         };
         let environment = AgentEnvironment {
             removed: &self.environment.remove,
-            ..AgentEnvironment::new(&self.home, &configured)
+            ..AgentEnvironment::new(&self.home, &configured, &self.inherited)
         };
         crate::agents::route_through_proxy(self.kind(), command.to_vec(), &routing, &environment)
     }
@@ -291,12 +298,12 @@ impl AgentLaunch {
     /// variable removes the gate, and the gate includes the system config
     /// file the rest names.
     fn apply(&self, command: &mut Command, environment: &BTreeMap<String, OsString>) -> Result<()> {
-        self.git.apply(command.as_std_mut());
-        self.secrets.apply(command);
+        self.git.apply(command.as_std_mut(), &self.inherited);
+        self.secrets.apply(command, &self.inherited);
         self.apply_defaults(command, environment);
         self.environment.apply(command.as_std_mut(), &self.home);
         self.apply_proxy_key(command, environment);
-        self.push_gate.apply(command)
+        self.push_gate.apply(command, &self.inherited)
     }
 
     /// Give `command` what the agent's environment may replace: the output
@@ -322,7 +329,7 @@ impl AgentLaunch {
         environment: &BTreeMap<String, OsString>,
     ) -> Vec<(&'static str, &'static str)> {
         let configured = self.configured_environment(environment);
-        let variable = |name: &str| crate::env::configured_var(&configured, name);
+        let variable = |name: &str| crate::env::configured_var(&configured, name, &self.inherited);
         crate::agents::proxy_defaults(self.kind(), &variable)
     }
 
@@ -343,7 +350,7 @@ impl AgentLaunch {
 /// as it starts, through `launcher`, which runs it in a scope of its own
 /// where it names one.
 pub(super) fn spawn(
-    paths: &Paths,
+    (paths, env): (&Paths, &Environment),
     plan: &ExecutionPlan,
     command: &[OsString],
     mode: &Mode,
@@ -358,19 +365,19 @@ pub(super) fn spawn(
     let (program, args) = command.split_first().context("no command to run")?;
     let mut process = Command::new(program);
     process.args(args).current_dir(&plan.space.path);
-    configure_environment(&mut process, paths, plan);
+    configure_environment(&mut process, (paths, env), plan);
     if let Some(auth) = auth {
         auth.apply(&mut process, &plan.environment)?;
     }
     // Shoal authorized these pushes itself, so an enclosing agent's push
     // rewrites would only ask again.
     if matches!(mode, Mode::Publish | Mode::Merge { .. }) {
-        crate::git::push_gate::strip(&mut process);
+        crate::git::push_gate::strip(&mut process, env);
     }
     // A merge pushes the default branch as the user, not as an enclosing
     // agent's account.
     if matches!(mode, Mode::Merge { .. }) {
-        super::agent_git::git_credential::strip(&mut process);
+        super::agent_git::git_credential::strip(&mut process, env);
     }
     export_execution(&mut process, paths, plan);
     if mode.admission().is_some() {
@@ -440,9 +447,14 @@ fn restore_terminal_stops(process: &mut Command) {
 }
 
 /// Export the space's identity and the environment it gives the execution,
-/// dropping stale port variables inherited from an enclosing execution.
-fn configure_environment(process: &mut Command, paths: &Paths, plan: &ExecutionPlan) {
-    env::apply_space_identity(process, &plan.space, paths);
+/// dropping stale port variables inherited, in `inherited`, from an
+/// enclosing execution.
+fn configure_environment(
+    process: &mut Command,
+    (paths, inherited): (&Paths, &Environment),
+    plan: &ExecutionPlan,
+) {
+    env::apply_space_identity(process, &plan.space, paths, inherited);
     env::apply_configured(process, &plan.environment);
 }
 

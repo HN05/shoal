@@ -8,7 +8,9 @@ use anyhow::{Result, ensure};
 
 use shoal_ids::space_ids::SpaceId;
 pub(crate) use shoal_protocol::paths::DEFAULT_STATE;
-pub use shoal_protocol::paths::{Paths, SESSION_LOG};
+pub use shoal_protocol::paths::{Paths, SESSION_LOG, config_home};
+
+use crate::env::Environment;
 
 /// The files and directories the daemon and the `shoal` command keep in the
 /// state directory, which apps never read.
@@ -78,10 +80,10 @@ impl StateFiles for Paths {
 pub trait PathsExt: Sized {
     /// [`Paths::new`] for this build, refusing the user's state directory
     /// in a development build.
-    fn of_command(state: Option<PathBuf>) -> Result<Self>;
+    fn of_command(env: &Environment, state: Option<PathBuf>) -> Result<Self>;
 
     /// [`Paths::state_dir`] for this build, as [`Self::of_command`] refuses it.
-    fn command_state_dir(state: Option<PathBuf>) -> Result<PathBuf>;
+    fn command_state_dir(env: &Environment, state: Option<PathBuf>) -> Result<PathBuf>;
 
     /// The push helper's launcher, held for one tracked agent launch.
     fn push_gate_directory(&self) -> std::io::Result<tempfile::TempDir>;
@@ -91,14 +93,14 @@ pub trait PathsExt: Sized {
 }
 
 impl PathsExt for Paths {
-    fn of_command(state: Option<PathBuf>) -> Result<Self> {
-        let paths = Self::new(state)?;
+    fn of_command(env: &Environment, state: Option<PathBuf>) -> Result<Self> {
+        let paths = Self::new(env, state)?;
         refuse_user_state(&paths.state)?;
         Ok(paths)
     }
 
-    fn command_state_dir(state: Option<PathBuf>) -> Result<PathBuf> {
-        let state = Self::state_dir(state)?;
+    fn command_state_dir(env: &Environment, state: Option<PathBuf>) -> Result<PathBuf> {
+        let state = Self::state_dir(env, state)?;
         refuse_user_state(&state)?;
         Ok(state)
     }

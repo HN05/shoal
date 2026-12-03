@@ -35,8 +35,8 @@ pub(in crate::cli::commands) fn terminal(ctx: &Context, options: &StartOptions) 
         attended: ctx.on_terminal(),
         shows: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
         in_place: ctx.place.is_some(),
-        hosts: crate::terminal::hosts::serving_hosts(),
-        attaching: crate::terminal::hosts::attaching_hosts(),
+        hosts: crate::terminal::hosts::serving_hosts(&ctx.env),
+        attaching: crate::terminal::hosts::attaching_hosts(&ctx.env),
     }
 }
 

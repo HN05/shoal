@@ -401,6 +401,7 @@ fn app(machines: &Machines) -> Connector {
     Connector {
         paths: Paths {
             home: machines.hub.root.path().into(),
+            config_home: machines.hub.root.path().join(".config"),
             socket: state.join("daemon.sock"),
             state,
         },

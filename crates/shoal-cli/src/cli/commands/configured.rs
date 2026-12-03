@@ -71,7 +71,7 @@ async fn listing_layers(ctx: &Context, workspace: Option<SpaceSelector>) -> Resu
 
 async fn current_layers(ctx: &Context) -> Result<ConfigLayers> {
     let workspaces = running_workspaces(ctx).await?;
-    let Some(workspace) = current_workspace(&workspaces)? else {
+    let Some(workspace) = current_workspace(ctx, &workspaces)? else {
         return Ok(ConfigLayers::default());
     };
     workspace_layers(ctx, SpaceSelector::id(&workspace.id)).await
@@ -145,7 +145,7 @@ async fn selected_workspace<'a>(
     named: Option<SpaceSelector>,
 ) -> Result<Option<&'a Workspace>> {
     let Some(selector) = named else {
-        return current_workspace(workspaces);
+        return current_workspace(ctx, workspaces);
     };
     let selector = match recent::is_previous(&selector) {
         true => SpaceSelector::Id(recent::previous(ctx).await?),
@@ -159,10 +159,17 @@ async fn selected_workspace<'a>(
 }
 
 /// The workspace of the current directory, else the caller's scope.
-pub(in crate::cli) fn current_workspace(workspaces: &[Workspace]) -> Result<Option<&Workspace>> {
+pub(in crate::cli) fn current_workspace<'a>(
+    ctx: &Context,
+    workspaces: &'a [Workspace],
+) -> Result<Option<&'a Workspace>> {
     let current = ui::current_directory()?;
     let context = WorkspaceContext::from_directory(workspaces, current.as_deref());
-    Ok(context.resolve(None, Scoping::of_workspace(), ScopeOrder::AfterDirectory))
+    Ok(context.resolve(
+        None,
+        Scoping::of_workspace(&ctx.env),
+        ScopeOrder::AfterDirectory,
+    ))
 }
 
 async fn defines(ctx: &Context, workspace: &SpaceId, name: &str) -> Result<bool> {

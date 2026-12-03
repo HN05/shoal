@@ -18,7 +18,7 @@ impl Remote for Machine {
 }
 
 fn values(answers: Vec<Result<String, Unanswered>>) -> Values {
-    let values = Values::default();
+    let values = Values::new(Default::default());
     let answers = Mutex::new(answers);
     values.connect(Arc::new(Machine { answers }));
     values
@@ -83,7 +83,9 @@ async fn a_forgotten_value_no_longer_answers() {
 
 #[tokio::test]
 async fn a_machine_joined_to_no_hub_reads_no_other_machines_value() {
-    let error = Values::default().resolve(SETTING, &on_desk()).await;
+    let error = Values::new(Default::default())
+        .resolve(SETTING, &on_desk())
+        .await;
     let error = format!("{:#}", error.unwrap_err());
     assert!(error.contains("joined to no hub"), "{error}");
 }

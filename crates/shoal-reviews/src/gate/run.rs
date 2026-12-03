@@ -347,6 +347,7 @@ impl Reviews {
         let command = gate_command(case, agent, session, prompt, files, &environment, home)?;
         let run = oneshot::Run {
             runs: &self.runs,
+            inherited: &self.inherited,
             command: &command.command,
             directory: &case.repository.path,
             files,

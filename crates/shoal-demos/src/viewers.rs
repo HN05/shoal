@@ -286,6 +286,7 @@ impl Demos {
         Ok(Place {
             space,
             paths,
+            inherited: self.inherited.clone(),
             configured,
             execution,
         })
@@ -484,6 +485,8 @@ pub(crate) fn runs(process: &Identity) -> bool {
 struct Place {
     space: ExecutionSpace,
     paths: Paths,
+    /// The environment the daemon inherited.
+    inherited: shoal_core::env::Environment,
     configured: BTreeMap<String, OsString>,
     execution: BTreeMap<String, OsString>,
 }
@@ -510,7 +513,7 @@ impl Starting {
         let log = place.paths.viewer_log(&place.space.id, &demo.launch.name);
         let errors = create_log(&log)?;
         let mut viewer = Command::new(program);
-        env::apply_space_identity(&mut viewer, &place.space, &place.paths);
+        env::apply_space_identity(&mut viewer, &place.space, &place.paths, &place.inherited);
         env::apply_configured(&mut viewer, &place.configured);
         let child = viewer
             .args(args)

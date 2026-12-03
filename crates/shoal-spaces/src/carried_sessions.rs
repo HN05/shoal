@@ -84,7 +84,11 @@ impl Spaces {
                 reported.agent
             )
         })?;
-        let environments = Environments::new(&self.paths.home, &sessions.environments);
+        let environments = Environments::new(
+            &self.paths.home,
+            &sessions.environments,
+            self.config.inherited(),
+        );
         let id = session.clone();
         let found = tokio::task::spawn_blocking(move || {
             transcripts::find(store, &environments.each(), id.as_str())

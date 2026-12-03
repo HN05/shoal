@@ -24,7 +24,7 @@ pub(in crate::cli) fn start_agent(
 ) -> Result<Option<Agent>> {
     match named.or(settings.agent.default.clone()) {
         Some(agent) => {
-            ensure_available(&agent, settings)?;
+            ensure_available(&agent, settings, &ctx.env)?;
             Ok(Some(agent))
         }
         None if ctx.interactive() => pick_installed_agent(ctx, settings),
@@ -46,8 +46,8 @@ pub(in crate::cli) fn check_model(
 /// The picker standing in for a missing `agent.default`: the agents whose
 /// programs are installed.
 fn pick_installed_agent(ctx: &Context, settings: &Effective) -> Result<Option<Agent>> {
-    let search_path = std::env::var_os("PATH").unwrap_or_default();
-    let installed = |name: &Agent| installed(name, &settings.launchers, &search_path);
+    let search_path = crate::env::inherited_path();
+    let installed = |name: &Agent| installed(name, &settings.launchers, search_path);
     pick_agent(ctx, settings, installed, None)
 }
 
@@ -86,7 +86,7 @@ fn pick_agent(
     // The picker offers agents by their own programs; the launch may need
     // a session host too, refused before anything is created.
     if let Some(agent) = &picked {
-        ensure_available(agent, settings)?;
+        ensure_available(agent, settings, &ctx.env)?;
     }
     Ok(picked)
 }

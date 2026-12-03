@@ -71,7 +71,11 @@ impl Fixture {
         }));
         Self {
             root,
-            demos: Arc::new(Demos::new(store, paths.clone(), Arc::default())),
+            demos: Arc::new(Demos::new(
+                store,
+                (paths.clone(), Default::default()),
+                Arc::default(),
+            )),
             daemon: Arc::new(Supplied::recorded(&recorded)),
             paths,
             recorded,

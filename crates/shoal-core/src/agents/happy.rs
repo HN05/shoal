@@ -79,7 +79,7 @@ impl App for Happy {
     /// that daemon and appears in the app.
     fn prepare<'a>(&'a self, session: Session<'a>) -> BoxFuture<'a, Result<Box<dyn Prepared>>> {
         Box::pin(async move {
-            let daemon_recorded = warn_without_daemon(&session.paths.home);
+            let daemon_recorded = warn_without_daemon(&session.paths.home, session.inherited);
             let opening = Opening::prepare(self.0, &session).await?;
             let command = happy::command(self.0, session.prompt.as_deref(), session.args);
             Ok(Box::new(HappySession {
@@ -142,10 +142,11 @@ impl Prepared for HappySession {
     }
 }
 
-/// Whether Happy's daemon has recorded itself under `home`, warning when it
-/// has not, since its sessions appear in the app only once it runs.
-fn warn_without_daemon(home: &Path) -> bool {
-    let daemon_state = happy::daemon_state_path(home);
+/// Whether Happy's daemon has recorded itself under `home`, as `env`
+/// names Happy's home, warning when it has not, since its sessions appear
+/// in the app only once it runs.
+fn warn_without_daemon(home: &Path, env: &crate::env::Environment) -> bool {
+    let daemon_state = happy::daemon_state_path(home, env);
     let recorded = daemon_state.is_file();
     if !recorded {
         eprintln!(
@@ -170,6 +171,7 @@ impl Opening {
     async fn prepare(agent: Agent, session: &Session<'_>) -> Result<Self> {
         let Session {
             paths,
+            inherited,
             directory,
             branch,
             prompt,
@@ -178,7 +180,7 @@ impl Opening {
         if prompt.is_none() || happy::accepts_prompt(agent) {
             return Ok(Self { seeded: None });
         }
-        let seeded = happy::client::seed(paths, directory, *branch, agent)
+        let seeded = happy::client::seed((paths, inherited), directory, *branch, agent)
             .await
             .with_context(|| {
                 format!(
