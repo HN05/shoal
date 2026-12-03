@@ -101,4 +101,13 @@ fn a_package_the_hub_lacks_is_sent_again_from_then() {
     assert_eq!(looked(&lacking, "a", true).1, Look::Send("a".into()));
 }
 
+#[test]
+fn a_failed_send_wakes_the_next_look_by_its_retry() {
+    let soon = Duration::from_secs(60);
+    assert_eq!(retry_due(None, false), None);
+    assert_eq!(retry_due(None, true), Some(SEND_EVERY));
+    assert_eq!(retry_due(Some(soon), true), Some(soon));
+    assert_eq!(retry_due(Some(SEND_EVERY * 2), true), Some(SEND_EVERY));
+}
+
 mod properties;

@@ -134,6 +134,16 @@ pub(super) fn look(standing: &Standing, state: String, now: UnixTime, spaced: bo
     }
 }
 
+/// When a look over spaces whose packages wait until `due` looks again,
+/// once one of its sends `failed`: a failed send's retry is due
+/// [`SEND_EVERY`] after it began, which is about now.
+pub(super) fn retry_due(due: Option<Duration>, failed: bool) -> Option<Duration> {
+    match failed {
+        true => Some(due.map_or(SEND_EVERY, |due| due.min(SEND_EVERY))),
+        false => due,
+    }
+}
+
 impl Sends {
     /// These sends, with nothing the hub's package lacks.
     fn current(self) -> Self {

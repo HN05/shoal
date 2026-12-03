@@ -181,8 +181,8 @@ impl Hub {
         }
         let sends =
             (sending.iter()).map(|(space, state)| self.send_package(daemon, calls, space, state));
-        futures_util::future::join_all(sends).await;
-        due
+        let sent = futures_util::future::join_all(sends).await;
+        decide::retry_due(due, sent.contains(&false))
     }
 
     /// What `space` needs at `now`, its packages `spaced` or not,
@@ -218,15 +218,23 @@ impl Hub {
     }
 
     /// Send the hub a package of `space`, which holds `state`, over a
-    /// stream of `calls`.
-    async fn send_package(&self, daemon: &dyn Daemon, calls: &Calls, space: &Space, state: &str) {
+    /// stream of `calls`, returning whether the hub kept it.
+    async fn send_package(
+        &self,
+        daemon: &dyn Daemon,
+        calls: &Calls,
+        space: &Space,
+        state: &str,
+    ) -> bool {
         let delivered = self.deliver_package(daemon, calls, space);
-        if let Err(error) = self.upload(&space.id, state, delivered).await {
+        let sent = self.upload(&space.id, state, delivered).await;
+        if let Err(error) = &sent {
             log!(
                 "hub: could not send the package of {}: {error:#}",
                 space.name
             );
         }
+        sent.is_ok()
     }
 
     /// Send a package of the space `id`, which holds `state`, as `deliver`
