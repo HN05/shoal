@@ -415,8 +415,9 @@ restart that waits for the agent's turn to end or for its place in the
 machine's line of sequential restarts. A failure with no request left to
 answer reaches the coordinator that asked, or else the user.
 
-Once the daemon begins a restart, at once or when the watcher acts on it, the
-record stays until the agent's restore applies its options. That happens when the wrapper resumes the agent in place
+The daemon records a restart as begun before it stops the agent, at once or
+when the watcher acts on it. The record then stays until the agent's restore
+applies its options. That happens when the wrapper resumes the agent in place
 or a new wrapper registers it. The record stays while the restart waits for
 the stopped agent's processes too. Each wrapper that reattaches to a later
 daemon meanwhile continues the restart with them. One that reattaches still

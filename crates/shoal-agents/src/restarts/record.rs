@@ -284,8 +284,9 @@ pub fn take_generation(db: &Write<'_>, generation: OperationId) -> Result<Follow
     }
 }
 
-/// Mark the restart of `generation` as begun, which `claim` carries out. A
-/// wrapper that reattaches to the next daemon continues it.
+/// Mark the restart of `generation` as begun, which `claim` carries out,
+/// before it stops the agent. A wrapper that reattaches to the next daemon
+/// continues it.
 pub fn begin(db: &Write<'_>, generation: OperationId, claim: ClaimId) -> Result<FollowUps> {
     let Some(restart) = of_generation(db, generation)? else {
         return Ok(FollowUps::default());
@@ -293,6 +294,15 @@ pub fn begin(db: &Write<'_>, generation: OperationId, claim: ClaimId) -> Result<
     let follow_ups = change(db, &restart, &Event::Begin)?;
     operations::claim::<AgentOperations>(db, generation, &claim)?;
     Ok(follow_ups)
+}
+
+/// Let the restart of `generation`, whose stop did not reach the agent,
+/// begin again.
+pub fn not_begun(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
+    match of_generation(db, generation)? {
+        Some(restart) => change(db, &restart, &Event::Undelivered),
+        None => Ok(FollowUps::default()),
+    }
 }
 
 /// The begun restart recorded for the agent that runs as `execution`,

@@ -11,10 +11,11 @@ use crate::follow_ups::FollowUps;
 /// What happens to a restart: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event<'a> {
-    /// The daemon begins it.
+    /// The daemon begins it, and stops the agent for it next.
     Begin,
-    /// The stop it began did not reach the agent, whose wrapper reattached
-    /// still running it.
+    /// The stop it began did not reach the agent: the restart under way
+    /// settled how the agent starts first, or the agent's wrapper
+    /// reattached still running it.
     Undelivered,
     /// The agent's restore applied its options.
     Applied,

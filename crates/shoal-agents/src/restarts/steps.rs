@@ -19,8 +19,8 @@ shoal_states::states! {
 }
 
 shoal_store::lifecycle! {
-    /// A restart of a space's agent. One whose stop did not reach the
-    /// agent waits again.
+    /// A restart of a space's agent. One that was not delivered, or that
+    /// the restart under way settled first, waits again.
     pub RestartSteps(RestartState) in agent_operations.state by id: OperationId
     where kind = AgentOperationKind::Restart {
         Waiting => Begun;
