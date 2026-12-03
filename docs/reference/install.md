@@ -106,8 +106,9 @@ through `PROMPT_COMMAND`.
 
 The shell integration turns on Bash and Zsh completion, and initializes Zsh's
 completion system when it is not. Each Tab asks the installed binary, which
-offers subcommands, flags, fixed values and paths without a daemon. The global
-config's commands are among the subcommands.
+offers subcommands, flags, fixed values, the current repository's branches and
+paths without a daemon. The global config's commands are among the
+subcommands.
 
 When a daemon runs, completion also offers what it knows: the repository's
 configured commands, repositories, workspaces, resource pools and members,

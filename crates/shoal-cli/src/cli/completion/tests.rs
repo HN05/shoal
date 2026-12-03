@@ -275,3 +275,73 @@ fn effort_completes_the_typed_agents_efforts() {
     assert_eq!(typed.agent.as_deref(), Some("claude"));
     assert_eq!(fixed_values(typed, Fixed::Efforts, "m"), ["medium", "max"]);
 }
+
+/// How the argument of the command at `path` that `flag` names completes:
+/// its long flag, or else the ID of a positional argument.
+fn completion_for(path: &[&str], flag: &str) -> Option<Completion> {
+    let mut command = crate::cli::Cli::command();
+    for name in path {
+        command = command.find_subcommand(name).unwrap().clone();
+        command.build();
+    }
+    let arg = (command.get_arguments())
+        .find(|arg| arg.get_long() == Some(flag) || arg.get_id() == flag)
+        .unwrap_or_else(|| panic!("{path:?} has no {flag}"));
+    let parent = path.len().checked_sub(2).map_or("", |at| path[at]);
+    completion_of(arg.get_id().as_str(), parent, path.last().unwrap())
+}
+
+#[test]
+fn branch_and_ref_arguments_complete_refs_and_new_names_nothing() {
+    let refs = Some(Completion::Live(Target::Branches));
+    for (path, flag) in [
+        (&["start"][..], "base"),
+        (&["create"], "branch"),
+        (&["convert", "workspace"], "branch"),
+        (&["convert", "workspace"], "base"),
+        (&["ci", "ls"], "branch"),
+        (&["ci", "run"], "branch"),
+        (&["pr", "open"], "base"),
+        (&["pr", "edit"], "base"),
+        (&["branch", "delete"], "branches"),
+        (&["branch", "base", "set"], "base"),
+        (&["conflicts"], "target"),
+    ] {
+        assert_eq!(completion_for(path, flag), refs, "{path:?} {flag}");
+    }
+    assert_eq!(completion_for(&["branch", "create"], "branch"), None);
+    assert_eq!(completion_for(&["branch", "rename"], "branch"), None);
+}
+
+#[test]
+fn file_arguments_complete_paths() {
+    let files = Some(Completion::Hint(clap::ValueHint::FilePath));
+    for (path, flag) in [
+        (&["pr", "comment"][..], "attach"),
+        (&["done"], "attach"),
+        (&["files", "add"], "files"),
+        (&["send"], "code"),
+        (&["pr", "review"], "line"),
+        (&["pr", "review"], "old-line"),
+    ] {
+        assert_eq!(completion_for(path, flag), files, "{path:?} {flag}");
+    }
+}
+
+#[test]
+fn refs_complete_from_the_current_repository() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = shoal_core::test_support::repository(root.path(), "repo");
+    shoal_core::test_support::git_with_identity(&repo, &["branch", "feature/login"]);
+    let typed = Typed {
+        directory: Some(repo),
+        ..Typed::default()
+    };
+    let refs = |current: &str| {
+        (typed.complete(Target::Branches, current.as_ref()).iter())
+            .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(refs("feat"), ["feature/login"]);
+    assert_eq!(refs(""), ["feature/login", "main"]);
+}

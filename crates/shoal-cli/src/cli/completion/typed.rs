@@ -16,6 +16,8 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(super) struct Typed {
     /// The environment the completing process inherited.
     pub(super) env: env::Environment,
+    /// The shell's current directory.
+    pub(super) directory: Option<PathBuf>,
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
@@ -72,6 +74,7 @@ impl Typed {
     pub(super) fn of(command: &Command, words: &[OsString], env: env::Environment) -> Arc<Self> {
         let mut typed = Self {
             env,
+            directory: std::env::current_dir().ok(),
             ..Self::default()
         };
         if !words.is_empty()

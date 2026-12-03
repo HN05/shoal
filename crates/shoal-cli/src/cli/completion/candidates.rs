@@ -1,6 +1,6 @@
 //! The candidates for a target: Shoal's records from this machine's daemon,
 //! and the current repository's branches, each lookup under a short limit.
-use std::{collections::HashMap, ffi::OsStr, future::Future, time::Duration};
+use std::{collections::HashMap, ffi::OsStr, future::Future, path::Path, time::Duration};
 
 use anyhow::{Context as _, Result};
 use clap_complete::engine::CompletionCandidate;
@@ -64,15 +64,16 @@ impl Typed {
     }
 
     async fn candidates(&self, target: Target, current: &str) -> Result<Vec<CompletionCandidate>> {
+        if matches!(target, Target::Branches) {
+            let directory = self.directory.as_deref().context("no current directory")?;
+            return branch_candidates(directory).await;
+        }
         let paths = CommandPaths::from(Paths::of_command(&self.env, self.state.clone())?);
         if matches!(target, Target::Repositories) {
             return Ok(repository_candidates(
                 &crate::client::repositories::list(&paths).await?,
                 current,
             ));
-        }
-        if matches!(target, Target::Branches) {
-            return branch_candidates().await;
         }
         if matches!(target, Target::ApprovalRequests) {
             let requests = crate::client::approvals::list(&paths, None).await?;
@@ -211,8 +212,7 @@ impl Typed {
     /// The explicitly typed workspace, else the one containing the current
     /// directory, else the scoped execution's own workspace.
     fn workspace<'a>(&self, workspaces: &'a [Workspace]) -> Option<&'a Workspace> {
-        let cwd = std::env::current_dir().ok();
-        WorkspaceContext::from_directory(workspaces, cwd.as_deref()).resolve(
+        WorkspaceContext::from_directory(workspaces, self.directory.as_deref()).resolve(
             self.workspace.as_ref(),
             Scoping::of_workspace(&self.env),
             ScopeOrder::AfterDirectory,
@@ -280,8 +280,10 @@ pub(super) fn stopped_chat_candidates(chats: Vec<Space>) -> Vec<CompletionCandid
 
 pub(super) const STOPPED_CHAT: &str = "stopped chat";
 
-async fn branch_candidates() -> Result<Vec<CompletionCandidate>> {
-    let root = shoal_core::git::worktree_root(&std::env::current_dir()?).await?;
+/// The branches of the repository `directory` is in, as `git switch` takes
+/// them.
+async fn branch_candidates(directory: &Path) -> Result<Vec<CompletionCandidate>> {
+    let root = shoal_core::git::worktree_root(directory).await?;
     let names = shoal_core::git::branch::selectors(&root).await?;
     Ok(names.into_iter().map(CompletionCandidate::new).collect())
 }

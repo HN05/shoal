@@ -112,10 +112,21 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
         ("assignments", "config", "set") => Fixed::ConfigAssignments,
         ("keys", "config", "unset") => Fixed::ConfigKeys,
         ("reaction", _, "react") => Fixed::Reactions,
-        ("source", "repo", "add") => return Some(Completion::Hint(ValueHint::DirPath)),
-        _ => return None,
+        _ => return hint_of(id, parent, name).map(Completion::Hint),
     };
     Some(Completion::Fixed(fixed))
+}
+
+/// The shell's completion for the argument `id`, such as of files.
+fn hint_of(id: &str, parent: &str, name: &str) -> Option<ValueHint> {
+    match (id, parent, name) {
+        ("source", "repo", "add") => Some(ValueHint::DirPath),
+        // `--code` and `--line` take a path before a colon and lines.
+        ("attach" | "code", _, _)
+        | ("files", "files", "add")
+        | ("lines" | "old_lines", "pr", "review") => Some(ValueHint::FilePath),
+        _ => None,
+    }
 }
 
 /// A command's deferred arguments follow the global ones its parent added
@@ -132,7 +143,14 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("thread" | "of", "thread", _) => Some(Target::Threads),
         ("name", _, "run") => Some(Target::Commands),
         ("repository" | "repository_override" | "repo", _, _) => Some(Target::Repositories),
-        ("branch", _, "start") => Some(Target::Branches),
+        // A branch that exists, or the ref a new branch starts from.
+        ("branch" | "base", "", "start" | "create")
+        | ("branch" | "base", "convert", "workspace")
+        | ("branch", "ci", "ls" | "run")
+        | ("base", "pr", "open" | "edit")
+        | ("base", "base", "set")
+        | ("branches", "branch", "delete")
+        | ("target", "", "conflicts") => Some(Target::Branches),
         ("space", _, "resume") => Some(Target::ResumeSpaces),
         ("space", _, "restore") => Some(Target::RemovedSpaces),
         // Attaching reaches chats' sessions too.

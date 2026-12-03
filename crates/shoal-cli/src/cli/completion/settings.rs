@@ -74,8 +74,8 @@ impl Typed {
         {
             let layer = runtime.block_on(live(async {
                 let workspaces = crate::client::spaces::list(&paths).await?.into_workspaces();
-                let cwd = std::env::current_dir().ok();
-                let context = WorkspaceContext::from_directory(&workspaces, cwd.as_deref());
+                let context =
+                    WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
                 let workspace = context
                     .resolve(
                         self.workspace.as_ref(),

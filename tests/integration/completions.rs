@@ -143,6 +143,7 @@ fn dynamic_completion_covers_nested_commands_flags_and_paths_without_daemon() {
             "happy-claude",
         ),
         (vec!["shoal", "start", "--mode", "tri"], "triage"),
+        (vec!["shoal", "start", "--priority", "u"], "urgent"),
     ] {
         for shell in ["bash", "zsh"] {
             let values = candidates(completion(home.path(), shell, &words));
