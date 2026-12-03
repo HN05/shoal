@@ -1390,6 +1390,9 @@ pub struct CallerAgent {
 #[derive(Debug)]
 pub enum ClaimFailure {
     Refused(anyhow::Error),
+    /// The call never reached the hub, which took no claim and decided
+    /// nothing.
+    Unreachable(anyhow::Error),
     /// The hub may have taken the claim, as when its answer never came.
     Unknown(anyhow::Error),
 }

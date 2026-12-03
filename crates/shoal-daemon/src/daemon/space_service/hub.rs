@@ -28,6 +28,7 @@ use shoal_core::launches::SpaceRepository;
 pub(super) fn claim_failure(failure: shoal_hub::ClaimFailure) -> ClaimFailure {
     match failure {
         shoal_hub::ClaimFailure::Refused(error) => ClaimFailure::Refused(error),
+        shoal_hub::ClaimFailure::Unreachable(error) => ClaimFailure::Unreachable(error),
         shoal_hub::ClaimFailure::Unknown(error) => ClaimFailure::Unknown(error),
     }
 }

@@ -1,6 +1,7 @@
 use anyhow::{Context as _, anyhow};
 
 use super::*;
+use crate::refusal::Refusal;
 
 #[test]
 fn a_claim_whose_answer_never_came_may_stand_and_any_other_failure_took_none() {
@@ -11,5 +12,10 @@ fn a_claim_whose_answer_never_came_may_stand_and_any_other_failure_took_none() {
     assert!(matches!(
         ClaimFailure::of(refused),
         ClaimFailure::Refused(_)
+    ));
+    let unlinked = Refusal::new(Reason::MachineUnreachable, "not connected to the hub");
+    assert!(matches!(
+        ClaimFailure::of(unlinked.into()),
+        ClaimFailure::Unreachable(_)
     ));
 }

@@ -104,7 +104,7 @@ impl Spaces {
         };
         match claimed {
             Ok(()) => Ok(recorded),
-            Err(ClaimFailure::Refused(error)) => {
+            Err(ClaimFailure::Refused(error) | ClaimFailure::Unreachable(error)) => {
                 self.forget_unclaimed(&id).await;
                 let error = error.context("the hub took no claim of it");
                 Err(Refusal::wrap(Reason::NotImported, error))

@@ -12,13 +12,16 @@ use shoal_protocol::hub::{
 };
 
 use super::{membership, session};
-use crate::{Hub, daemon::Daemon, log};
+use crate::{Hub, daemon::Daemon, log, refusal::Reason};
 
 /// Why the claim of a space that a move through the hub brings failed.
 #[derive(Debug)]
 pub enum ClaimFailure {
-    /// The hub took no claim.
+    /// The hub refused the claim.
     Refused(anyhow::Error),
+    /// The call never reached the hub, which took no claim and decided
+    /// nothing.
+    Unreachable(anyhow::Error),
     /// The hub may have taken it, as when its answer never came.
     Unknown(anyhow::Error),
 }
@@ -26,9 +29,12 @@ pub enum ClaimFailure {
 impl ClaimFailure {
     /// The failure a call to claim a space failed with `error` is.
     fn of(error: anyhow::Error) -> Self {
-        match error.is::<session::Unanswered>() {
-            true => Self::Unknown(error),
-            false => Self::Refused(error),
+        let unreachable =
+            error.is::<session::Unsent>() || Reason::of(&error) == Some(Reason::MachineUnreachable);
+        match (error.is::<session::Unanswered>(), unreachable) {
+            (true, _) => Self::Unknown(error),
+            (false, true) => Self::Unreachable(error),
+            (false, false) => Self::Refused(error),
         }
     }
 }
