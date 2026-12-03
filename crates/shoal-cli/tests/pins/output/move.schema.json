@@ -2243,6 +2243,9 @@
       ],
       "type": "object"
     },
+    "MoveTicket": {
+      "type": "string"
+    },
     "OomBackoff": {
       "properties": {
         "kills": {
@@ -3983,6 +3986,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/RemovalResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ticket": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoveTicket"
             },
             {
               "type": "null"

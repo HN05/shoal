@@ -1,5 +1,6 @@
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::move_tickets::MoveTicket;
 use std::fs;
 
 use super::Import;
@@ -53,6 +54,7 @@ async fn export_deleting(
         destination: MoveDestination::File { path: file.clone() },
         carrying: Carrying::Subtree,
         again: false,
+        ticket: MoveTicket::from("ticket".to_owned()),
     };
     let exported = manager
         .spaces
@@ -125,7 +127,11 @@ async fn a_moving_workspace_stays_until_its_import_ends_it() {
 
     let ended = exporting
         .spaces
-        .end_moved_space(&*exporting, &selector)
+        .end_moved_space(
+            &*exporting,
+            &selector,
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap();
     assert!(ended.removed);
@@ -164,6 +170,7 @@ async fn a_move_is_recorded_with_its_package_until_it_ends() {
             },
             carrying: Carrying::Subtree,
             again,
+            ticket: MoveTicket::from("ticket".to_owned()),
         };
         let refused = exporting
             .spaces
@@ -181,7 +188,11 @@ async fn a_move_is_recorded_with_its_package_until_it_ends() {
 
     exporting
         .spaces
-        .end_moved_space(&*exporting, &selector)
+        .end_moved_space(
+            &*exporting,
+            &selector,
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap();
     assert!(recorded(&exporting, &workspace.id).await.is_none());
@@ -218,6 +229,7 @@ async fn a_move_recorded_before_its_package_was_written_packs_again_under_its_re
         destination: destination.clone(),
         carrying: Carrying::Subtree,
         again,
+        ticket: left.ticket.clone(),
     };
     // Only the move's finisher packs again under its record.
     let refused = exporting
@@ -244,6 +256,30 @@ async fn a_move_recorded_before_its_package_was_written_packs_again_under_its_re
 }
 
 #[tokio::test]
+async fn a_step_of_an_earlier_move_leaves_a_later_move_of_the_space() {
+    let (root, manager, _pid) = super::chat("talk").await;
+    let chat = manager.spaces.chats().await.unwrap().remove(0);
+    let selector = SpaceSelector::id(&chat.id);
+    let (_, _) = export_moving(&manager, &selector, root.path()).await;
+    // As a worker that outlived a restart, whose move a finisher ended.
+    let earlier = MoveTicket::from("earlier".to_owned());
+
+    let ended = (manager.spaces)
+        .end_moved_space(&*manager, &selector, &earlier)
+        .await
+        .unwrap_err();
+    assert_eq!(Reason::of(&ended), Some(Reason::MoveInProgress));
+    let stopped = (manager.spaces)
+        .abandon_move(&*manager, &selector, "it stays here", &earlier)
+        .await
+        .unwrap();
+    assert!(stopped.is_empty());
+
+    let record = recorded(&manager, &chat.id).await.unwrap();
+    assert_eq!(record.ticket, MoveTicket::from("ticket".to_owned()));
+}
+
+#[tokio::test]
 async fn an_abandoned_move_returns_the_agents_it_stopped_and_ends() {
     let (root, manager, _pid) = super::chat("talk").await;
     let chat = manager.spaces.chats().await.unwrap().remove(0);
@@ -253,7 +289,12 @@ async fn an_abandoned_move_returns_the_agents_it_stopped_and_ends() {
 
     let stopped = manager
         .spaces
-        .abandon_move(&*manager, &selector, "it stays here")
+        .abandon_move(
+            &*manager,
+            &selector,
+            "it stays here",
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap();
     let saved = manager
@@ -279,7 +320,11 @@ async fn files_written_before_the_export_end_with_the_workspace_the_caller_saw_c
 
     let ended = exporting
         .spaces
-        .end_moved_space(&*exporting, &selector)
+        .end_moved_space(
+            &*exporting,
+            &selector,
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap();
     assert!(ended.removed);
@@ -299,7 +344,11 @@ async fn changed_after_export_stays(change: impl FnOnce(&Path)) {
     assert!(
         exporting
             .spaces
-            .end_moved_space(&*exporting, &selector)
+            .end_moved_space(
+                &*exporting,
+                &selector,
+                &MoveTicket::from("ticket".to_owned())
+            )
             .await
             .is_err()
     );
@@ -340,7 +389,11 @@ async fn a_moved_workspace_whose_removal_hook_writes_a_file_stays() {
 
     let error = exporting
         .spaces
-        .end_moved_space(&*exporting, &selector)
+        .end_moved_space(
+            &*exporting,
+            &selector,
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap_err();
     assert!(
@@ -377,7 +430,11 @@ async fn a_carried_workspace_whose_removal_hook_writes_a_file_keeps_the_move_her
 
     let error = exporting
         .spaces
-        .end_moved_space(&*exporting, &selector)
+        .end_moved_space(
+            &*exporting,
+            &selector,
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap_err();
     assert!(
@@ -405,7 +462,7 @@ async fn a_moving_chat_stops_its_agent_and_stays_until_its_end() {
 
     let ended = manager
         .spaces
-        .end_moved_space(&*manager, &selector)
+        .end_moved_space(&*manager, &selector, &MoveTicket::from("ticket".to_owned()))
         .await
         .unwrap();
     assert!(ended.removed);
@@ -424,7 +481,7 @@ async fn a_chat_without_a_session_moves_with_a_warning() {
     assert_eq!(identity::capture(pid).unwrap(), None);
     manager
         .spaces
-        .end_moved_space(&*manager, &selector)
+        .end_moved_space(&*manager, &selector, &MoveTicket::from("ticket".to_owned()))
         .await
         .unwrap();
     assert!(manager.spaces.chats().await.unwrap().is_empty());
@@ -452,7 +509,7 @@ async fn a_moving_chat_stops_the_chats_below_it_and_takes_them_at_its_end() {
 
     manager
         .spaces
-        .end_moved_space(&*manager, &selector)
+        .end_moved_space(&*manager, &selector, &MoveTicket::from("ticket".to_owned()))
         .await
         .unwrap();
     assert!(manager.spaces.chats().await.unwrap().is_empty());
@@ -493,7 +550,11 @@ async fn a_moving_workspace_takes_the_workspace_below_it_at_its_end() {
     let selector = SpaceSelector::id(&workspace.id);
     let ended = exporting
         .spaces
-        .end_moved_space(&*exporting, &selector)
+        .end_moved_space(
+            &*exporting,
+            &selector,
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap();
     assert!(ended.removed);
@@ -512,7 +573,11 @@ async fn a_child_that_changed_after_its_export_keeps_both_here() {
     assert!(
         exporting
             .spaces
-            .end_moved_space(&*exporting, &selector)
+            .end_moved_space(
+                &*exporting,
+                &selector,
+                &MoveTicket::from("ticket".to_owned())
+            )
             .await
             .is_err()
     );
@@ -599,7 +664,12 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
     }
 
     (exporting.spaces)
-        .abandon_move(&*exporting, &selector, "it stays here")
+        .abandon_move(
+            &*exporting,
+            &selector,
+            "it stays here",
+            &MoveTicket::from("ticket".to_owned()),
+        )
         .await
         .unwrap();
     exporting.agents.dispatch_queue(&*exporting).await.unwrap();

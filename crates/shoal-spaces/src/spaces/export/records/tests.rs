@@ -133,7 +133,7 @@ fn a_move_that_ended_is_not_recorded_again() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivering)?;
-    forget(&tx, &record.space)?;
+    forget(&tx, &record.space, &record.ticket)?;
     read_whole(&tx, &record.space, UnixTime::now())?;
     let error = delivered(&tx, &record.space).unwrap_err();
     assert!(error.to_string().contains("ended"), "{error:#}");
@@ -188,7 +188,7 @@ fn a_move_takes_its_space_and_those_it_saved_work_of_until_forgotten() -> Result
 
     insert(&tx, &record)?;
     assert_eq!(moving(&tx)?, [true, true, false]);
-    forget(&tx, &record.space)?;
+    forget(&tx, &record.space, &record.ticket)?;
     assert_eq!(moving(&tx)?, [false, false, false]);
     Ok(())
 }

@@ -32,6 +32,7 @@ pub(super) async fn copy_one(
     let mut moved = SpaceMoved {
         id: space.id.clone(),
         name: space.name.clone(),
+        ticket: None,
         manifest: Some(exported.manifest),
         file: Some(file.clone()),
         removal: None,

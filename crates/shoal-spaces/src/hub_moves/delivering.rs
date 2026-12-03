@@ -24,9 +24,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        ticket: &MoveTicket,
     ) -> Result<ImportedMove> {
         let space = self.space(selector).await?;
-        let record = self.recorded_move(&space.id).await?;
+        let record = self.ticketed_move(&space.id, ticket).await?;
         let destination = machine_destination(&record)?;
         let ticket = Some(&record.ticket);
         self.deliver_package(daemon, &space.id, destination, (ticket, false))
@@ -53,9 +54,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        ticket: &MoveTicket,
     ) -> Result<MoveSettled> {
         let space = self.space(selector).await?;
-        let record = self.recorded_move(&space.id).await?;
+        let record = self.ticketed_move(&space.id, ticket).await?;
         let destination = machine_destination(&record)?;
         let settling = space.id.clone();
         (self.store)

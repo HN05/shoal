@@ -239,12 +239,14 @@ pub(super) async fn handle(
             destination,
             carrying,
             again,
+            ticket,
         } => {
             let packing = MovePacking {
                 unsaved,
                 destination,
                 carrying,
                 again,
+                ticket,
             };
             Body::ExportedSpace(
                 manager
@@ -253,26 +255,36 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        RemovalMethod::EndMovedSpace { space } => {
-            Body::RemovalResult(manager.spaces.end_moved_space(&**manager, &space).await?)
-        }
-        RemovalMethod::AbandonMove { space, reason } => Body::MoveAbandoned(
+        RemovalMethod::EndMovedSpace { space, ticket } => Body::RemovalResult(
             (manager.spaces)
-                .abandon_move(&**manager, &space, &reason)
+                .end_moved_space(&**manager, &space, &ticket)
                 .await?,
         ),
-        RemovalMethod::DeliverMove { space } => {
-            Body::ImportedMove(manager.spaces.deliver_move(&**manager, &space).await?)
-        }
+        RemovalMethod::AbandonMove {
+            space,
+            reason,
+            ticket,
+        } => Body::MoveAbandoned(
+            (manager.spaces)
+                .abandon_move(&**manager, &space, &reason, &ticket)
+                .await?,
+        ),
+        RemovalMethod::DeliverMove { space, ticket } => Body::ImportedMove(
+            (manager.spaces)
+                .deliver_move(&**manager, &space, &ticket)
+                .await?,
+        ),
         RemovalMethod::DeliverCopy { space, destination } => Body::ImportedMove(
             manager
                 .spaces
                 .deliver_copy(&**manager, &space, &destination)
                 .await?,
         ),
-        RemovalMethod::SettleMove { space } => {
-            Body::MoveSettled(manager.spaces.settle_move(&**manager, &space).await?)
-        }
+        RemovalMethod::SettleMove { space, ticket } => Body::MoveSettled(
+            (manager.spaces)
+                .settle_move(&**manager, &space, &ticket)
+                .await?,
+        ),
         RemovalMethod::TakenRecords { space, carrying } => {
             Body::RemovedSpaces(manager.spaces.taken_records(&space, &carrying).await?)
         }
@@ -569,7 +581,7 @@ async fn moves_to_joined_machine(
         RemovalMethod::DeliverCopy { space, .. } => {
             manager.spaces.copies_other_than_own(caller, space).await
         }
-        RemovalMethod::EndMovedSpace { space } => {
+        RemovalMethod::EndMovedSpace { space, .. } => {
             let joined = manager.spaces.moves_to_joined_machine(space).await?;
             if joined {
                 manager
@@ -580,8 +592,8 @@ async fn moves_to_joined_machine(
             Ok(joined)
         }
         RemovalMethod::AbandonMove { space, .. }
-        | RemovalMethod::DeliverMove { space }
-        | RemovalMethod::SettleMove { space } => {
+        | RemovalMethod::DeliverMove { space, .. }
+        | RemovalMethod::SettleMove { space, .. } => {
             manager.spaces.moves_to_joined_machine(space).await
         }
         RemovalMethod::StopTargets
@@ -686,11 +698,11 @@ fn administered(method: &mut RemovalMethod) -> Option<&mut SpaceSelector> {
     match method {
         RemovalMethod::ExportMovingSpace { space, .. }
         | RemovalMethod::CopySpace { space, .. }
-        | RemovalMethod::EndMovedSpace { space }
+        | RemovalMethod::EndMovedSpace { space, .. }
         | RemovalMethod::AbandonMove { space, .. }
-        | RemovalMethod::DeliverMove { space }
+        | RemovalMethod::DeliverMove { space, .. }
         | RemovalMethod::DeliverCopy { space, .. }
-        | RemovalMethod::SettleMove { space }
+        | RemovalMethod::SettleMove { space, .. }
         | RemovalMethod::ReadHeldPackage { space, .. }
         | RemovalMethod::ReleaseHeldMove { space }
         | RemovalMethod::DropRestoredSessions { space } => Some(space),

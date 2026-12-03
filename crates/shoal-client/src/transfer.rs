@@ -43,13 +43,14 @@ pub async fn export_removed(
 /// The move may delete the `unsaved` work the caller saw. The spaces stay
 /// here until [`end_moved`] ends them or [`abandon_move`] forgets the move.
 /// `again` packs again under the move's record, as only its finisher does.
+/// The move's later steps name its `ticket`.
 pub async fn export_moving(
     daemon: &impl Daemon,
     space: SpaceSelector,
     unsaved: UnsavedWork,
     destination: MoveDestination,
     carrying: Carrying,
-    again: bool,
+    (again, ticket): (bool, MoveTicket),
 ) -> Result<ExportedSpace> {
     let method = RemovalMethod::ExportMovingSpace {
         space,
@@ -57,25 +58,36 @@ pub async fn export_moving(
         destination,
         carrying,
         again,
+        ticket,
     };
     request(daemon, method).await
 }
 
-/// End `space` with the spaces below it that its recorded move carries,
+/// End `space` with the spaces below it that its move `ticket` carries,
 /// once the destination has their package. Returns the removal.
-pub async fn end_moved(daemon: &impl Daemon, space: SpaceSelector) -> Result<RemovalResult> {
-    request(daemon, RemovalMethod::EndMovedSpace { space }).await
+pub async fn end_moved(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    ticket: MoveTicket,
+) -> Result<RemovalResult> {
+    request(daemon, RemovalMethod::EndMovedSpace { space, ticket }).await
 }
 
-/// Forgets the failed move of `space`, which stays here for `reason`.
-/// Returns the executions whose work its spaces saved when the move
-/// stopped their agents.
+/// Forgets the failed move `ticket` of `space`, which stays here for
+/// `reason`. Returns the executions whose work its spaces saved when the
+/// move stopped their agents.
 pub async fn abandon_move(
     daemon: &impl Daemon,
     space: SpaceSelector,
     reason: String,
+    ticket: MoveTicket,
 ) -> Result<StoppedExecutions> {
-    request(daemon, RemovalMethod::AbandonMove { space, reason }).await
+    let method = RemovalMethod::AbandonMove {
+        space,
+        reason,
+        ticket,
+    };
+    request(daemon, method).await
 }
 
 /// Writes into `into` the package of `space` that its machine holds for the
@@ -125,10 +137,15 @@ pub async fn release_held_move(daemon: &impl Daemon, space: SpaceSelector) -> Re
     request(daemon, RemovalMethod::ReleaseHeldMove { space }).await
 }
 
-/// Delivers the package of the move of `space` to the machine it goes to.
-/// After an error, whether that machine claimed the space is unknown.
-pub async fn deliver_move(daemon: &impl Daemon, space: SpaceSelector) -> Result<ImportedMove> {
-    request(daemon, RemovalMethod::DeliverMove { space }).await
+/// Delivers the package of the move `ticket` of `space` to the machine it
+/// goes to. After an error, whether that machine claimed the space is
+/// unknown.
+pub async fn deliver_move(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    ticket: MoveTicket,
+) -> Result<ImportedMove> {
+    request(daemon, RemovalMethod::DeliverMove { space, ticket }).await
 }
 
 pub async fn deliver_copy(
@@ -139,10 +156,14 @@ pub async fn deliver_copy(
     request(daemon, RemovalMethod::DeliverCopy { space, destination }).await
 }
 
-/// Settles at the hub the move of `space`, whose arrival the machine it went
-/// to could not report. Fails while the hub cannot be asked.
-pub async fn settle_move(daemon: &impl Daemon, space: SpaceSelector) -> Result<MoveSettled> {
-    request(daemon, RemovalMethod::SettleMove { space }).await
+/// Settles at the hub the move `ticket` of `space`, whose arrival the
+/// machine it went to could not report. Fails while the hub cannot be asked.
+pub async fn settle_move(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    ticket: MoveTicket,
+) -> Result<MoveSettled> {
+    request(daemon, RemovalMethod::SettleMove { space, ticket }).await
 }
 
 /// Delivers the removal record of `space`, with those of the spaces its

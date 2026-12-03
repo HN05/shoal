@@ -51,6 +51,7 @@ pub(super) async fn move_to_machine(
     Ok(SpaceMoved {
         id: space.space_id.clone(),
         name: space.name.clone(),
+        ticket: None,
         manifest: Some(exported.manifest),
         file: None,
         removal: None,

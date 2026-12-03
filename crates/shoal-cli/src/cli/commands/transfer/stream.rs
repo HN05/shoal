@@ -114,7 +114,8 @@ async fn end_moved_space(ctx: &Context, moved: &SpaceMoved) -> Result<()> {
         return Ok(());
     }
     let selector = SpaceSelector::id(&moved.id);
-    let Err(error) = crate::client::transfer::end_moved(&ctx.paths, selector).await else {
+    let ticket = (moved.ticket.clone()).context("the move named no ticket to end it with")?;
+    let Err(error) = crate::client::transfer::end_moved(&ctx.paths, selector, ticket).await else {
         return Ok(());
     };
     let space = crate::client::spaces::shown(&ctx.paths, &moved.id).await;

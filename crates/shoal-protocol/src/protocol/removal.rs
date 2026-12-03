@@ -3,6 +3,7 @@ use crate::removal::UnsavedWork;
 use crate::space_names::SpaceSelector;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::move_tickets::MoveTicket;
 
 /// What a stop at the user's request does with the agent launches waiting
 /// to start in the workspace.
@@ -154,28 +155,35 @@ pub enum RemovalMethod {
         /// does; any other move of a space with one is refused.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
+        /// The move's ticket, which its later steps name and its
+        /// destination's claims carry.
+        ticket: MoveTicket,
     },
-    /// End `space` here with the spaces below it that its move carries,
-    /// once the destination has their package. The move ends either way.
+    /// End `space` here with the spaces below it that its move `ticket`
+    /// carries, once the destination has their package. The move ends
+    /// either way. Refused for another move of the space.
     EndMovedSpace {
         space: SpaceSelector,
+        ticket: MoveTicket,
     },
-    /// Forget the failed move of `space`, which stays here for `reason`,
-    /// answering with the executions whose work its spaces saved when the
-    /// move stopped their agents.
+    /// Forget the failed move `ticket` of `space`, which stays here for
+    /// `reason`, answering with the executions whose work its spaces saved
+    /// when the move stopped their agents. Another move of the space stays.
     AbandonMove {
         space: SpaceSelector,
         reason: String,
+        ticket: MoveTicket,
     },
     /// Import a package another Shoal exported. Once the whole package
     /// checks out, its spaces are recorded as removed here and its own space
     /// opens again.
     ImportPackage(Box<crate::transfer::PackageImport>),
-    /// Deliver the package of the move of `space` to the machine it goes
-    /// to, through the hub. Refused when it is unknown whether that machine
-    /// claimed the space.
+    /// Deliver the package of the move `ticket` of `space` to the machine
+    /// it goes to, through the hub. Refused when it is unknown whether that
+    /// machine claimed the space.
     DeliverMove {
         space: SpaceSelector,
+        ticket: MoveTicket,
     },
     /// Deliver the package of a copy of `space` to the machine `destination`
     /// names, through the hub.
@@ -196,10 +204,11 @@ pub enum RemovalMethod {
     ReleaseHeldMove {
         space: SpaceSelector,
     },
-    /// Ask the hub whether the machine the move of `space` goes to claimed
-    /// the space. When it did not, it no longer can.
+    /// Ask the hub whether the machine the move `ticket` of `space` goes to
+    /// claimed the space. When it did not, it no longer can.
     SettleMove {
         space: SpaceSelector,
+        ticket: MoveTicket,
     },
     /// The removal records of the spaces the removal of `space` took that
     /// `carrying` carries, which its record carries on a move.
@@ -217,7 +226,7 @@ pub enum RemovalMethod {
         destination: crate::transfer::MachineDestination,
         #[serde(default)]
         carrying: crate::transfer::Carrying,
-        ticket: shoal_ids::move_tickets::MoveTicket,
+        ticket: MoveTicket,
     },
     /// Settle at the hub the move `ticket` of the removal records of
     /// `space` and `carried` to `machine`, whose arrival it could not
@@ -227,7 +236,7 @@ pub enum RemovalMethod {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         carried: Vec<shoal_ids::space_ids::SpaceId>,
         machine: String,
-        ticket: shoal_ids::move_tickets::MoveTicket,
+        ticket: MoveTicket,
     },
     /// Take the package of a move that another machine sends on the
     /// request's connection once the first reply asks for it, and continue
@@ -236,7 +245,7 @@ pub enum RemovalMethod {
     /// holds removal records, which are only recorded here.
     ReceiveMove {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        ticket: Option<shoal_ids::move_tickets::MoveTicket>,
+        ticket: Option<MoveTicket>,
         resume: bool,
         from: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -366,12 +375,12 @@ impl RemovalMethod {
             | Self::StartRemoval { space, .. }
             | Self::CopySpace { space, .. }
             | Self::ExportMovingSpace { space, .. }
-            | Self::EndMovedSpace { space }
+            | Self::EndMovedSpace { space, .. }
             | Self::AbandonMove { space, .. }
-            | Self::DeliverMove { space }
+            | Self::DeliverMove { space, .. }
             | Self::DeliverCopy { space, .. }
             | Self::ReleaseHeldMove { space }
-            | Self::SettleMove { space } => Some(Target::Space(space)),
+            | Self::SettleMove { space, .. } => Some(Target::Space(space)),
             // A removed space's record exports where it is kept.
             Self::ReadHeldPackage { space, .. } => Some(Target::Removable(space)),
             Self::AbsorbSpace(absorb) => Some(Target::Space(&absorb.space)),

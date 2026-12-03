@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_ids::move_tickets::MoveTicket;
 use std::fs;
 
 use super::Import;
@@ -173,6 +174,7 @@ async fn an_import_whose_carried_space_is_here_records_nothing() {
         destination: MoveDestination::File { path: file.clone() },
         carrying: Carrying::Subtree,
         again: false,
+        ticket: MoveTicket::from("ticket".to_owned()),
     };
     (exporting
         .spaces

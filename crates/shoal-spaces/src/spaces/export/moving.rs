@@ -31,12 +31,15 @@ pub const HELD_FOR_READER: Duration = Duration::from_secs(30 * 60);
 
 /// `carrying` says which spaces below go with it, and `unsaved` is the work
 /// the caller saw that its end may delete. `again` packs again under the
-/// move's record, as only the move's finisher does.
+/// move's record, as only the move's finisher does. The move's later steps
+/// name its `ticket`, so a step of a move that ended never acts on a later
+/// one.
 pub struct MovePacking {
     pub unsaved: UnsavedWork,
     pub destination: MoveDestination,
     pub carrying: Carrying,
     pub again: bool,
+    pub ticket: MoveTicket,
 }
 
 impl Spaces {
@@ -84,9 +87,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        ticket: &MoveTicket,
     ) -> Result<RemovalResult> {
         let space = self.space(selector).await?;
-        let mut record = self.recorded_move(&space.id).await?;
+        let mut record = self.ticketed_move(&space.id, ticket).await?;
         self.record_delivered(&space.id).await?;
         record.phase = MovePhase::Delivered;
         let ended = self.end_delivered(daemon, &space, &record).await;
@@ -96,7 +100,8 @@ impl Spaces {
 
     /// Returns the executions whose stopped work its spaces saved once it
     /// stopped their agents, which the caller restores here when the
-    /// destination has nothing of them. Empty when nothing recorded it. The
+    /// destination has nothing of them. Empty when nothing recorded the
+    /// move `ticket`, which leaves a later move of the space as it is. The
     /// agent that asked for a move after its turn hears that its space stays
     /// here for `reason`.
     pub async fn abandon_move(
@@ -104,9 +109,11 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         reason: &str,
+        ticket: &MoveTicket,
     ) -> Result<StoppedExecutions> {
         let id = self.moving_space_id(selector).await?;
-        let Some(record) = self.move_record(&id).await? else {
+        let record = self.move_record(&id).await?;
+        let Some(record) = record.filter(|record| record.ticket == *ticket) else {
             return Ok(StoppedExecutions::new());
         };
         let stopped = self.stopped_since(daemon, &record).await;
@@ -204,7 +211,11 @@ impl Spaces {
     ) -> Result<Option<MoveRecord>> {
         match self.move_record(&space.id).await? {
             None => Ok(None),
-            Some(recorded) if packing.again && recorded.phase == MovePhase::Packing => {
+            Some(recorded)
+                if packing.again
+                    && recorded.phase == MovePhase::Packing
+                    && recorded.ticket == packing.ticket =>
+            {
                 Ok(Some(recorded))
             }
             Some(_) => Err(move_in_progress(space).into()),
@@ -237,7 +248,7 @@ impl Spaces {
         let record = MoveRecord {
             space: space.id.clone(),
             destination: destination.clone(),
-            ticket: MoveTicket::generate(),
+            ticket: packing.ticket.clone(),
             carrying: carrying.clone(),
             unsaved: unsaved.clone(),
             phase: MovePhase::Packing,
@@ -248,6 +259,20 @@ impl Spaces {
         (self.store)
             .write(move |tx| records::insert(tx, &recorded))
             .await?;
+        Ok(record)
+    }
+
+    /// The recorded move of `id` that `ticket` names, refusing another, as
+    /// one that started after a restart's finisher ended the move `ticket`
+    /// names.
+    pub async fn ticketed_move(&self, id: &SpaceId, ticket: &MoveTicket) -> Result<MoveRecord> {
+        let record = self.recorded_move(id).await?;
+        if record.ticket != *ticket {
+            let message = format!(
+                "the move of space {id} this step belongs to ended, and a later one is under way"
+            );
+            return Err(Refusal::new(Reason::MoveInProgress, message).into());
+        }
         Ok(record)
     }
 
@@ -292,8 +317,8 @@ impl Spaces {
     /// Also deletes the package it delivers to another machine from here.
     /// Returns whether the move waited for the turn of its space's agent.
     async fn forget_move(&self, record: &MoveRecord) -> bool {
-        let space = record.space.clone();
-        let forgotten = (self.store).write(move |tx| records::forget(tx, &space));
+        let (space, ticket) = (record.space.clone(), record.ticket.clone());
+        let forgotten = (self.store).write(move |tx| records::forget(tx, &space, &ticket));
         let after_turn = forgotten.await.unwrap_or_else(|error| {
             crate::log!("forget the move of {}: {error:#}", record.space);
             false

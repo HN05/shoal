@@ -21,7 +21,7 @@ use shoal_core::transfer::{
     Arrived, Carrying, ExportedSpace, Manifest, MoveDestination, MoveOrder, SpaceMoved,
     SshDestination, StoppedExecutions,
 };
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::removal::{RemovalResult, UnsavedWork};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
@@ -37,6 +37,8 @@ pub(super) struct Moving<'a> {
     /// Whether it packs again under its move's record, as the move's
     /// finisher does.
     pub(super) again: bool,
+    /// The ticket of its move, which each of the move's steps names.
+    pub(super) ticket: MoveTicket,
 }
 
 /// Move the `checked` space with the spaces it carries, as `order` says,
@@ -58,6 +60,7 @@ pub(super) async fn move_one(
         unsaved: checked.unsaved(),
         file,
         again: false,
+        ticket: MoveTicket::generate(),
     };
     // Whoever takes its package ends it.
     if let MoveDestination::Client { .. } | MoveDestination::Held = moving.destination {
@@ -92,14 +95,20 @@ async fn pack(
     let space = SpaceSelector::id(&moving.id);
     let (unsaved, carrying) = (moving.unsaved.clone(), moving.carrying.clone());
     let destination = moving.destination.clone();
-    let again = moving.again;
-    let packing =
-        crate::client::transfer::export_moving(paths, space, unsaved, destination, carrying, again);
+    let recorded = (moving.again, moving.ticket.clone());
+    let packing = crate::client::transfer::export_moving(
+        paths,
+        space,
+        unsaved,
+        destination,
+        carrying,
+        recorded,
+    );
     match packing.await {
         Ok(exported) => Ok(exported),
         // That move is another's to finish.
         Err(error) if refused_as(&error, ErrorCode::MoveInProgress) => Err(error),
-        Err(error) => Err(stays_here(caller, &moving.id, error).await),
+        Err(error) => Err(stays_here(caller, moving, error).await),
     }
 }
 
@@ -112,13 +121,7 @@ pub(super) async fn deliver_and_end(
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
     let paths = caller.paths;
-    let arrived = deliver(
-        caller,
-        moving.destination,
-        (&moving.id, &moving.file),
-        steps,
-    )
-    .await?;
+    let arrived = deliver(caller, moving, steps).await?;
     let removal = end(paths, moving, steps).await?;
     Ok(moving.moved(manifest, removal, arrived))
 }
@@ -130,6 +133,7 @@ impl Moving<'_> {
         SpaceMoved {
             id: self.id.clone(),
             name: self.name.clone(),
+            ticket: Some(self.ticket.clone()),
             manifest: Some(exported.manifest),
             file: Some(self.file.clone()),
             removal: None,
@@ -151,6 +155,7 @@ impl Moving<'_> {
         SpaceMoved {
             id: self.id.clone(),
             name: self.name.clone(),
+            ticket: Some(self.ticket.clone()),
             manifest,
             file: (!shipped).then(|| self.file.clone()),
             removal: Some(removal),
@@ -167,7 +172,8 @@ pub(super) async fn end(
     steps: &impl Steps,
 ) -> Result<RemovalResult> {
     steps.reached(Step::MoveEnding).await;
-    let ended = crate::client::transfer::end_moved(paths, SpaceSelector::id(&moving.id)).await;
+    let (space, ticket) = (SpaceSelector::id(&moving.id), moving.ticket.clone());
+    let ended = crate::client::transfer::end_moved(paths, space, ticket).await;
     match ended {
         Ok(removal) => Ok(removal),
         Err(error) => {
@@ -177,25 +183,22 @@ pub(super) async fn end(
     }
 }
 
-/// Hand the package of the space `id` in `file` to `destination`: import
-/// it on another machine, which reports where it arrived where it can; a
-/// file already holds it.
+/// Hand the package of the `moving` space to its destination: import it
+/// on another machine, which reports where it arrived where it can; a file
+/// already holds it.
 async fn deliver(
     caller: Caller<'_>,
-    destination: &MoveDestination,
-    (id, file): (&SpaceId, &PathBuf),
+    moving: &Moving<'_>,
     steps: &impl Steps,
 ) -> Result<Option<Arrived>> {
-    match destination {
+    match moving.destination {
         MoveDestination::Ssh(destination) => {
             steps.reached(Step::MoveDelivering).await;
-            import_over_ssh(caller, destination, (id, file))
-                .await
-                .map(Some)
+            import_over_ssh(caller, destination, moving).await.map(Some)
         }
         MoveDestination::Machine(destination) => {
             steps.reached(Step::MoveDelivering).await;
-            super::joined::deliver(caller, id, destination, steps).await
+            super::joined::deliver(caller, moving, destination, steps).await
         }
         MoveDestination::File { .. }
         | MoveDestination::Directory { .. }
@@ -204,20 +207,20 @@ async fn deliver(
     }
 }
 
-/// Import the package of the space `id` in `file` on the machine `ssh`
-/// reaches at `destination`, which reports where it arrived.
+/// Import the package of the `moving` space on the machine `ssh` reaches
+/// at `destination`, which reports where it arrived.
 async fn import_over_ssh(
     caller: Caller<'_>,
     destination: &SshDestination,
-    (id, file): (&SpaceId, &PathBuf),
+    moving: &Moving<'_>,
 ) -> Result<Arrived> {
     let paths = caller.paths;
     let remote = Remote::new(destination);
-    match remote.import(file).await {
+    match remote.import(&moving.file).await {
         Ok(arrived) => Ok(arrived),
-        Err(ImportFailure::Refused(error)) => Err(stays_here(caller, id, error).await),
+        Err(ImportFailure::Refused(error)) => Err(stays_here(caller, moving, error).await),
         Err(ImportFailure::Unknown(error)) => {
-            Err(maybe_there(paths, id, remote.host(), error).await)
+            Err(maybe_there(paths, moving, remote.host(), error).await)
         }
     }
 }
@@ -230,20 +233,21 @@ pub(super) fn refused_as(error: &anyhow::Error, code: ErrorCode) -> bool {
 }
 
 /// `error`, which left it unknown whether `holder`, another machine or what
-/// read its package, has the space `id`. Its move is forgotten and its
+/// read its package, has the `moving` space. Its move is forgotten and its
 /// agents stay stopped here, since the space may continue there.
 pub(super) async fn maybe_there(
     paths: &CommandPaths,
-    id: &SpaceId,
+    moving: &Moving<'_>,
     holder: &str,
     error: anyhow::Error,
 ) -> anyhow::Error {
-    let space = SpaceSelector::id(id);
+    let (space, ticket) = (SpaceSelector::id(&moving.id), moving.ticket.clone());
     let reason = format!("{error:#}");
-    if let Err(abandoned) = crate::client::transfer::abandon_move(paths, space, reason).await {
+    let abandoning = crate::client::transfer::abandon_move(paths, space, reason, ticket);
+    if let Err(abandoned) = abandoning.await {
         super::warn(&format!("warning: {abandoned:#}"));
     }
-    let space = crate::client::spaces::shown(paths, id).await;
+    let space = crate::client::spaces::shown(paths, &moving.id).await;
     error.context(format!(
         "{holder} may already have it, so its agents stay stopped here; if it arrived there, shoal rm {space} removes it here, and otherwise shoal resume {space} continues it here"
     ))
@@ -261,16 +265,17 @@ fn both_places(destination: &MoveDestination, file: &Path, space: &SpaceSelector
     )
 }
 
-/// `error`, which kept the space `id` here, once its move is forgotten and
-/// the agents the move stopped restore here.
+/// `error`, which kept the `moving` space here, once its move is forgotten
+/// and the agents the move stopped restore here.
 pub(super) async fn stays_here(
     caller: Caller<'_>,
-    id: &SpaceId,
+    moving: &Moving<'_>,
     error: anyhow::Error,
 ) -> anyhow::Error {
     let paths = caller.paths;
-    let (space, reason) = (SpaceSelector::id(id), format!("{error:#}"));
-    match crate::client::transfer::abandon_move(paths, space, reason).await {
+    let (space, reason) = (SpaceSelector::id(&moving.id), format!("{error:#}"));
+    let ticket = moving.ticket.clone();
+    match crate::client::transfer::abandon_move(paths, space, reason, ticket).await {
         Ok(stopped) => restore_here(caller, stopped).await,
         Err(abandoned) => super::warn(&format!("warning: {abandoned:#}")),
     }

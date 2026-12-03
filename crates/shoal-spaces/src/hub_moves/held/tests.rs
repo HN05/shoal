@@ -2,6 +2,7 @@ use crate::hub_moves::held::remove_written_before;
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_ids::move_tickets::MoveTicket;
 use std::time::{Duration, SystemTime};
 
 use shoal_protocol::space_names::SpaceSelector;
@@ -24,6 +25,7 @@ async fn a_held_move_waits_for_its_reader_once_packed_until_its_time_is_up() {
         destination: MoveDestination::Held,
         carrying: Default::default(),
         again: false,
+        ticket: MoveTicket::from("ticket".to_owned()),
     };
     let selector = SpaceSelector::id(&work.id);
     (manager
@@ -61,6 +63,7 @@ async fn a_read_of_a_held_package_waits_for_the_claim_its_packing_worker_holds()
         destination: MoveDestination::Held,
         carrying: Default::default(),
         again: false,
+        ticket: MoveTicket::from("ticket".to_owned()),
     };
     let selector = SpaceSelector::id(&work.id);
     (manager

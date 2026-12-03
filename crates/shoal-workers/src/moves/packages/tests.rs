@@ -38,6 +38,7 @@ fn copied(name: &str, copy: &str) -> SpaceMoved {
     SpaceMoved {
         id: "talk".into(),
         name: name.into(),
+        ticket: None,
         manifest: Some(manifest.unwrap()),
         file: None,
         removal: None,

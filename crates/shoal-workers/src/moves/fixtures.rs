@@ -47,13 +47,14 @@ pub(super) async fn left_move(
     let destination = destination(&daemon.manager.paths.home);
     let space = SpaceSelector::id(&workspace.id);
     let (unsaved, carrying) = (UnsavedWork::default(), Carrying::Subtree);
+    let ticket = shoal_ids::move_tickets::MoveTicket::generate();
     let packing = crate::client::transfer::export_moving(
         &paths,
         space,
         unsaved.clone(),
         destination.clone(),
         carrying.clone(),
-        false,
+        (false, ticket.clone()),
     );
     packing.await.unwrap();
     let phase = match destination {
@@ -66,7 +67,7 @@ pub(super) async fn left_move(
     let record = MoveRecord {
         space: workspace.id.clone(),
         destination,
-        ticket: shoal_ids::move_tickets::MoveTicket::generate(),
+        ticket,
         carrying,
         unsaved,
         phase,

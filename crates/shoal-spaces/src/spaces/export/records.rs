@@ -182,11 +182,15 @@ pub(crate) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Re
     operations::rewrite::<SpaceOperations>(tx, recorded.id, SpaceOperation::Move(Box::new(stored)))
 }
 
+/// Forgets the move `ticket` of `space`, leaving a later one as it is.
 /// Returns whether the move waited for the turn of its space's agent.
-pub(super) fn forget(tx: &Write<'_>, space: &SpaceId) -> Result<bool> {
+pub(super) fn forget(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<bool> {
     let Some(recorded) = recorded(tx, space)? else {
         return Ok(false);
     };
+    if recorded.record.ticket != *ticket {
+        return Ok(false);
+    }
     operations::finish::<SpaceOperations>(tx, recorded.id)?;
     Ok(recorded.stored.after_turn)
 }

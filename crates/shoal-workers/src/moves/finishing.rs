@@ -31,6 +31,7 @@ pub async fn finish(
         unsaved: record.unsaved.clone(),
         file: (record.destination).package(&record.space, &paths.move_packages()),
         again: true,
+        ticket: record.ticket.clone(),
     };
     match finish_from(caller, &record, &moving, steps).await {
         Ok(moved) => report.moved.push(moved),
@@ -55,19 +56,19 @@ async fn finish_from(
     match (record.phase, moving.destination) {
         (MovePhase::Delivering, MoveDestination::Ssh(destination)) => {
             let error = anyhow!("the move stopped while {} imported it", destination.host);
-            Err(moving::maybe_there(paths, &moving.id, &destination.host, error).await)
+            Err(moving::maybe_there(paths, moving, &destination.host, error).await)
         }
         (MovePhase::Delivering | MovePhase::Settling, MoveDestination::Machine(destination)) => {
             let machine = format!("machine {}", destination.machine);
             let error = anyhow!("the move stopped while {machine} imported it");
-            super::joined::settle(caller, &moving.id, &machine, error, steps).await?;
+            super::joined::settle(caller, moving, &machine, error, steps).await?;
             let removal = moving::end(paths, moving, steps).await?;
             Ok(moving.moved(packed, removal, None))
         }
         (MovePhase::Delivering, MoveDestination::Client { .. } | MoveDestination::Held) => {
             let error = anyhow!("the command that took its package went before it ended it");
             let holder = "what read its package";
-            Err(moving::maybe_there(paths, &moving.id, holder, error).await)
+            Err(moving::maybe_there(paths, moving, holder, error).await)
         }
         (MovePhase::Delivering | MovePhase::Settling | MovePhase::Delivered, _) => {
             let removal = moving::end(paths, moving, steps).await?;
@@ -75,11 +76,11 @@ async fn finish_from(
         }
         (MovePhase::Waiting, _) => {
             let error = anyhow!("the move never started");
-            Err(moving::stays_here(caller, &moving.id, error).await)
+            Err(moving::stays_here(caller, moving, error).await)
         }
         (MovePhase::Packing, MoveDestination::Client { .. } | MoveDestination::Held) => {
             let error = anyhow!("the command that would have taken its package went");
-            Err(moving::stays_here(caller, &moving.id, error).await)
+            Err(moving::stays_here(caller, moving, error).await)
         }
         (MovePhase::Packing, _) => {
             // A package written before its phase was recorded goes, so the

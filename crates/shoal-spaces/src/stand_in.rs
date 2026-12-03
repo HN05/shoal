@@ -598,11 +598,13 @@ impl StandIn {
         crate::transfer::ExportedSpace,
         crate::removal::RemovalResult,
     )> {
+        let ticket = shoal_ids::move_tickets::MoveTicket::generate();
         let packing = crate::spaces::MovePacking {
             unsaved,
             destination: crate::transfer::MoveDestination::File { path: file },
             carrying: carrying.clone(),
             again: false,
+            ticket: ticket.clone(),
         };
         let exported = match self
             .spaces
@@ -612,11 +614,14 @@ impl StandIn {
             Ok(exported) => exported,
             Err(error) => {
                 let reason = format!("{error:#}");
-                let _ = self.spaces.abandon_move(self, selector, &reason).await;
+                let abandoning = self.spaces.abandon_move(self, selector, &reason, &ticket);
+                let _ = abandoning.await;
                 return Err(error);
             }
         };
-        let removal = self.spaces.end_moved_space(self, selector).await?;
+        let removal = (self.spaces)
+            .end_moved_space(self, selector, &ticket)
+            .await?;
         Ok((exported, removal))
     }
 

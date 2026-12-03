@@ -1,4 +1,5 @@
 use crate::scope::Caller;
+use shoal_ids::move_tickets::MoveTicket;
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::Result;
@@ -573,6 +574,7 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
         }),
         carrying: Carrying::Selected(Vec::new()),
         again: false,
+        ticket: MoveTicket::from("ticket".to_owned()),
     };
 
     manager
@@ -582,7 +584,7 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
         .unwrap();
     manager
         .spaces
-        .end_moved_space(&*manager, &below)
+        .end_moved_space(&*manager, &below, &MoveTicket::from("ticket".to_owned()))
         .await
         .unwrap();
 

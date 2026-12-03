@@ -633,11 +633,13 @@ pub async fn move_to_file(
     crate::transfer::ExportedSpace,
     crate::removal::RemovalResult,
 )> {
+    let ticket = shoal_ids::move_tickets::MoveTicket::generate();
     let packing = crate::daemon::spaces::MovePacking {
         unsaved,
         destination: crate::transfer::MoveDestination::File { path: file },
         carrying: carrying.clone(),
         again: false,
+        ticket: ticket.clone(),
     };
     let packing = manager
         .spaces
@@ -648,12 +650,14 @@ pub async fn move_to_file(
             let reason = format!("{error:#}");
             let _ = manager
                 .spaces
-                .abandon_move(manager, selector, &reason)
+                .abandon_move(manager, selector, &reason, &ticket)
                 .await;
             return Err(error);
         }
     };
-    let removal = manager.spaces.end_moved_space(manager, selector).await?;
+    let removal = (manager.spaces)
+        .end_moved_space(manager, selector, &ticket)
+        .await?;
     Ok((exported, removal))
 }
 

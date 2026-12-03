@@ -432,6 +432,10 @@ pub struct MoveReport {
 pub struct SpaceMoved {
     pub id: SpaceId,
     pub name: SpaceName,
+    /// The ticket of its move, which what reads its package names when it
+    /// ends the space; none for a copy or a removed space's record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<MoveTicket>,
     /// What its package holds; none for a move Shoal finished after its
     /// package went.
     #[serde(default, skip_serializing_if = "Option::is_none")]
