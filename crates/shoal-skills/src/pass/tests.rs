@@ -29,7 +29,7 @@ fn a_tool_receives_skills_only_where_its_config_home_exists() {
             tool(&home.path().join(".agents/skills"), &[&codex]),
         ),
     ]);
-    assert!(install(directories).is_empty());
+    assert!(install(directories, &Reach::Anywhere).is_empty());
     assert!(holds_shoal_skill(&claude.join("skills")));
     assert!(!home.path().join(".agents").exists());
 }
@@ -38,10 +38,8 @@ fn a_tool_receives_skills_only_where_its_config_home_exists() {
 fn a_configured_directory_is_created() {
     let home = tempfile::tempdir().unwrap();
     let configured = home.path().join("factory/skills");
-    install(BTreeMap::from([(
-        "droid".to_owned(),
-        tool(&configured, &[]),
-    )]));
+    let directories = BTreeMap::from([("droid".to_owned(), tool(&configured, &[]))]);
+    install(directories, &Reach::Anywhere);
     assert!(holds_shoal_skill(&configured));
 }
 
@@ -62,7 +60,7 @@ fn directories_linked_together_receive_one_copy() {
         ),
         ("codex".to_owned(), tool(&agents.join("skills"), &[&agents])),
     ]);
-    let shadowed = install(directories);
+    let shadowed = install(directories, &Reach::Anywhere);
     assert_eq!(
         shadowed,
         [Shadowed {
@@ -75,4 +73,26 @@ fn directories_linked_together_receive_one_copy() {
             .unwrap()
             .is_symlink()
     );
+}
+
+#[test]
+fn a_directory_out_of_reach_is_left_alone_even_through_a_link() {
+    let home = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let claude = home.path().join(".claude");
+    symlink(elsewhere.path(), &claude).unwrap();
+    let reach = Reach::Below(fs::canonicalize(home.path()).unwrap());
+    let outside = elsewhere.path().join("configured");
+    let directories = BTreeMap::from([
+        (
+            "claude".to_owned(),
+            tool(&claude.join("skills"), &[&claude]),
+        ),
+        ("droid".to_owned(), tool(&outside, &[])),
+        ("own".to_owned(), tool(&home.path().join("own"), &[])),
+    ]);
+    install(directories, &reach);
+    assert!(!elsewhere.path().join("skills").exists());
+    assert!(!outside.exists());
+    assert!(holds_shoal_skill(&home.path().join("own")));
 }

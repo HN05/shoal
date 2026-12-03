@@ -15,9 +15,12 @@ use shoal_daemon_base::{
 };
 use shoal_protocol::agent::Agent;
 
+use reach::Reach;
+
 mod decide;
 mod directory;
 mod pass;
+mod reach;
 mod record;
 
 pub struct Skills {
@@ -27,9 +30,8 @@ pub struct Skills {
     /// Where the daemon's own environment puts the AI tools' config, which
     /// a launch inherits unless its space or tool sets it.
     environment: BTreeMap<String, OsString>,
-    /// Whether this build may change the skill directories under `home`:
-    /// a development build leaves the user's to the installed Shoal.
-    writes: bool,
+    /// Where this build may write skills.
+    reach: Reach,
     /// Keeps two passes from writing one directory at once.
     passes: tokio::sync::Mutex<()>,
 }
@@ -42,7 +44,7 @@ impl Skills {
         environment: BTreeMap<String, OsString>,
     ) -> Self {
         Self {
-            writes: shoal_core::build::changes_files_under(&home),
+            reach: Reach::of(&home),
             config,
             notifications,
             home,
@@ -54,7 +56,7 @@ impl Skills {
     /// Install the built-in skills for every AI tool that receives them
     /// under the global config.
     pub async fn install_everywhere(&self) {
-        if !self.writes {
+        if !self.reach.writes() {
             return;
         }
         match self.directories() {
@@ -72,7 +74,7 @@ impl Skills {
         settings: &Effective,
         environment: &BTreeMap<String, OsString>,
     ) {
-        if !self.writes {
+        if !self.reach.writes() {
             return;
         }
         let mut launch = self.environment.clone();
@@ -95,7 +97,8 @@ impl Skills {
     /// each built-in skill a local one came to take the place of.
     async fn install(&self, directories: BTreeMap<String, SkillDirectory>) {
         let _pass = self.passes.lock().await;
-        let shadowed = tokio::task::spawn_blocking(move || pass::install(directories));
+        let reach = self.reach.clone();
+        let shadowed = tokio::task::spawn_blocking(move || pass::install(directories, &reach));
         let shadowed = match shadowed.await {
             Ok(shadowed) => shadowed,
             Err(error) => return log!("skills: {error}"),

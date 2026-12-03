@@ -10,6 +10,8 @@ use anyhow::{Context, Result};
 use shoal_core::{ai::SkillDirectory, skills::BUILT_IN};
 use shoal_daemon_base::log;
 
+use crate::reach::{self, Reach};
+
 /// A built-in skill that a local skill came to take the place of.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Shadowed {
@@ -17,13 +19,16 @@ pub(crate) struct Shadowed {
     pub(crate) directory: PathBuf,
 }
 
-/// Install the built-in skills in each tool's directory of `directories`;
-/// the skills local ones came to shadow. A directory that fails is logged,
-/// and the others go on.
-pub(crate) fn install(directories: BTreeMap<String, SkillDirectory>) -> Vec<Shadowed> {
+/// Install the built-in skills in each tool's directory of `directories`
+/// that `reach` allows; the skills local ones came to shadow. A directory
+/// that fails is logged, and the others go on.
+pub(crate) fn install(
+    directories: BTreeMap<String, SkillDirectory>,
+    reach: &Reach,
+) -> Vec<Shadowed> {
     let mut real = BTreeSet::new();
     for (tool, directory) in directories {
-        match real_directory(&directory) {
+        match real_directory(&directory, reach) {
             Ok(Some(path)) => {
                 real.insert(path);
             }
@@ -44,16 +49,16 @@ pub(crate) fn install(directories: BTreeMap<String, SkillDirectory>) -> Vec<Shad
     shadowed
 }
 
-/// The real path of `directory`, created when the tool is in use here;
-/// `None` when it is not.
-fn real_directory(directory: &SkillDirectory) -> Result<Option<PathBuf>> {
+/// The real path of `directory`, created when the tool is in use here and
+/// `reach` allows it; `None` otherwise. It resolves before it creates
+/// anything, so a link cannot lead the writes out of `reach`.
+fn real_directory(directory: &SkillDirectory, reach: &Reach) -> Result<Option<PathBuf>> {
     let in_use = directory.homes.is_empty() || directory.homes.iter().any(|home| home.is_dir());
-    if !in_use {
+    let real = reach::resolved(&directory.path)?;
+    if !in_use || !reach.allows(&real) {
         return Ok(None);
     }
-    let path = &directory.path;
-    fs::create_dir_all(path).with_context(|| format!("create {}", path.display()))?;
-    let real = fs::canonicalize(path).with_context(|| format!("resolve {}", path.display()))?;
+    fs::create_dir_all(&real).with_context(|| format!("create {}", real.display()))?;
     Ok(Some(real))
 }
 
