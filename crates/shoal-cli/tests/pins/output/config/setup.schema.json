@@ -1310,6 +1310,18 @@
           "type": "object"
         },
         {
+          "properties": {
+            "kind": {
+              "const": "unreported",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/SessionEnd",
           "properties": {
             "kind": {

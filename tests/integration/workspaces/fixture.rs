@@ -290,7 +290,8 @@ impl Fixture {
         shoal_agents::saved_agents::seeds::command_into(
             &mut self.database(),
             &space.into(),
-            &"saved".into(),
+            // An execution saves in one space only.
+            &format!("saved-{space}").into(),
             &["true"],
         )
         .unwrap();

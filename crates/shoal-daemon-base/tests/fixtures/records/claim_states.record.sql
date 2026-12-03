@@ -81,3 +81,6 @@ INSERT INTO claim_states(id,mode,record)
 INSERT INTO claims(id) VALUES (27);
 INSERT INTO claim_states(id,mode,record)
     VALUES (27,'shared','{"kind":"operation_step","daemon_run":"run"}');
+INSERT INTO claims(id) VALUES (28);
+INSERT INTO claim_states(id,mode,record)
+    VALUES (28,'exclusive','{"kind":"saved_work","daemon_run":"run"}');

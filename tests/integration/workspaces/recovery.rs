@@ -49,7 +49,15 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
         fs::read_to_string(path.join("restored")).unwrap(),
         "restored"
     );
-    assert!(fixture.saved(id).is_empty());
+    // The restore took the handoff; the restored agent's own exit may keep
+    // its last session.
+    let saved = fixture.saved(id);
+    assert!(
+        saved
+            .iter()
+            .all(|entry| entry.execution.as_str() != execution),
+        "{execution}: {saved:#?}"
+    );
     assert!(
         fixture.ok(&["status", &fixture.id("quarantined")])["executions"]
             .as_array()

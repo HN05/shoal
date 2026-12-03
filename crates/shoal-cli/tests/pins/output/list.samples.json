@@ -6428,5 +6428,264 @@
       },
       "status": "asleep"
     }
+  ],
+  [
+    {
+      "asleep": {
+        "cause": {
+          "kind": "unreported"
+        },
+        "held_by": {
+          "reason": "disk"
+        }
+      },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
+      "disposable": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 6,
+      "parent": null,
+      "repository_id": null,
+      "space_state": {
+        "agent": {
+          "start": "restore",
+          "state": "queued"
+        },
+        "presence": {
+          "state": "updating"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "started_at": 1795900180,
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-3/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+          "name": "fix-login"
+        }
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 7,
+      "reported_at": 1795900240,
+      "space_state": {
+        "agent": {
+          "start": "restore",
+          "state": "queued"
+        },
+        "presence": {
+          "state": "updating"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "stopping"
+    },
+    {
+      "asleep": {
+        "between_turns": true,
+        "cause": {
+          "kind": "removal"
+        },
+        "held_by": {
+          "limit": "exhausted",
+          "reason": "upstream_limit",
+          "until": 1795900300
+        },
+        "oom_kills": {
+          "kills": 1
+        },
+        "readings": true
+      },
+      "disposable": false,
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b",
+      "kind": "chat",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "Plan",
+      "number": 8,
+      "parent": null,
+      "repository_id": null,
+      "space_state": {
+        "agent": {
+          "start": "launch",
+          "state": "starting"
+        },
+        "presence": {
+          "state": "reconciling"
+        },
+        "retention": [
+          {
+            "claim": "queued_agent"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "started_at": 1795900300,
+      "workdir": {
+        "kind": "root_dir",
+        "path": "/home/user/src/repo-5/path"
+      }
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9c",
+      "kind": "workspace",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 9,
+      "reported_at": 1795900360,
+      "space_state": {
+        "agent": {
+          "start": "launch",
+          "state": "starting"
+        },
+        "presence": {
+          "state": "reconciling"
+        },
+        "retention": [
+          {
+            "claim": "queued_agent"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "removing"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9d",
+      "kind": "chat",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 10,
+      "reported_at": 1795900420,
+      "space_state": {
+        "agent": {
+          "state": "failed"
+        },
+        "presence": {
+          "state": "restoring"
+        },
+        "retention": [],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "queued"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9e",
+      "kind": "workspace",
+      "machine": "Plan",
+      "name": "Plan",
+      "number": 11,
+      "reported_at": 1795900480,
+      "space_state": {
+        "agent": {
+          "state": "running"
+        },
+        "presence": {
+          "state": "removing"
+        },
+        "retention": [
+          {
+            "claim": "agent_running"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "blocked"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9f",
+      "kind": "chat",
+      "machine": "fix-login",
+      "name": "fix-login",
+      "number": 12,
+      "reported_at": 1795900540,
+      "space_state": {
+        "agent": {
+          "state": "restarting"
+        },
+        "presence": {
+          "state": "failed"
+        },
+        "retention": [
+          {
+            "claim": "agent_running"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "waiting"
+    },
+    {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+      "kind": "workspace",
+      "machine": "laptop",
+      "name": "laptop",
+      "number": 13,
+      "reported_at": 1795900600,
+      "space_state": {
+        "agent": {
+          "state": "unknown"
+        },
+        "presence": {
+          "phase": "packing",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_running"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "status": "asleep"
+    }
   ]
 ]

@@ -106,5 +106,9 @@
   {
     "daemon_run": "run",
     "kind": "operation_step"
+  },
+  {
+    "daemon_run": "run",
+    "kind": "saved_work"
   }
 ]

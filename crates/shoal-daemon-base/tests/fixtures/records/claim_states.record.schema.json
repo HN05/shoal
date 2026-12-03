@@ -28,7 +28,8 @@
         "hub_delivery",
         "shared_round",
         "package_upload",
-        "operation_step"
+        "operation_step",
+        "saved_work"
       ],
       "type": "string"
     }

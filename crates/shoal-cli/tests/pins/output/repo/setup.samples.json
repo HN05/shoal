@@ -5326,5 +5326,77 @@
     "warnings": [
       "warnings 12"
     ]
+  },
+  {
+    "machine": "fix-login",
+    "space": {
+      "base_workspace": null,
+      "branch": "fix-login",
+      "checkout": {
+        "state": "pending"
+      },
+      "completion": {
+        "cleanup": true,
+        "error": null,
+        "head": "4083579493ce993013b9bfcee66789b25d020efb",
+        "integrated": false
+      },
+      "disposable": true,
+      "error": "error 12",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
+      "kind": "workspace",
+      "links": {
+        "issues": [],
+        "opened": [],
+        "prs": [],
+        "related": []
+      },
+      "name": "fix-login",
+      "number": 15,
+      "parent": null,
+      "path": "/home/user/src/repo-12/path",
+      "repository_id": null,
+      "setup_skipped": true,
+      "space_state": {
+        "agent": {
+          "cause": {
+            "kind": "unreported"
+          },
+          "state": "asleep"
+        },
+        "presence": {
+          "phase": "waiting",
+          "state": "moving"
+        },
+        "retention": [
+          {
+            "claim": "agent_saved"
+          }
+        ],
+        "work": {
+          "blocked": false
+        }
+      },
+      "started_at": 1795900480,
+      "state": "reconciling",
+      "workdir": {
+        "kind": "worktree",
+        "path": "/home/user/src/repo-12/path",
+        "workspace": {
+          "branch": null,
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
+          "name": "fix-login"
+        }
+      }
+    },
+    "start": {
+      "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa2",
+      "kind": "detached",
+      "log": "/home/user/src/repo-12/log",
+      "pid": 15
+    },
+    "warnings": [
+      "warnings 12"
+    ]
   }
 ]
