@@ -39,7 +39,6 @@ pub(super) enum Target {
     LinkedIssues,
     QueueEntries,
     Checkpoints,
-    Triggers,
     RunningDemos,
     /// The hub's machines.
     Machines,
@@ -166,6 +165,7 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
         ("name", "acquire" | "release", "secret") => Fixed::Secrets,
         ("profile", "acquire", "sim") => Fixed::SimulatorProfiles,
         ("name", "demo", "start") => Fixed::Demos,
+        ("name", "trigger", _) => Fixed::Triggers,
         ("agent", _, "start") | ("agent", "review", "run") => Fixed::Agents,
         ("priority", _, _) => Fixed::Priorities,
         ("effort", _, _) => Fixed::Efforts,
@@ -236,7 +236,6 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         }
         ("entry", "queue", _) => Some(Target::QueueEntries),
         ("checkpoint", "", "restore" | "start" | "create" | "move") => Some(Target::Checkpoints),
-        ("name", "trigger", _) => Some(Target::Triggers),
         ("name", "", "demo") | ("name", "demo", "stop" | "screen" | "send") => {
             Some(Target::RunningDemos)
         }

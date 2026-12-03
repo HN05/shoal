@@ -35,6 +35,7 @@ pub(super) enum Fixed {
     SimulatorProfiles,
     /// The demos config defines, which `demo start` starts by name.
     Demos,
+    Triggers,
 }
 
 impl Typed {
@@ -65,6 +66,7 @@ impl Typed {
             Fixed::Secrets => self.settings().names.secrets.clone(),
             Fixed::SimulatorProfiles => self.settings().names.simulator_profiles.clone(),
             Fixed::Demos => self.settings().names.demos.clone(),
+            Fixed::Triggers => self.settings().names.triggers.clone(),
         }
     }
 

@@ -1,7 +1,7 @@
 //! The configuration completion reads: configured commands, agents, modes
 //! and the other names config defines, from the typed workspace's layers
 //! when the daemon names them.
-use std::ffi::OsStr;
+use std::{collections::BTreeSet, ffi::OsStr};
 
 use anyhow::Context as _;
 
@@ -49,6 +49,8 @@ pub(super) struct ConfiguredNames {
     pub(super) secrets: Vec<String>,
     pub(super) simulator_profiles: Vec<String>,
     pub(super) demos: Vec<String>,
+    /// The global config's triggers and the target repository's.
+    pub(super) triggers: Vec<String>,
 }
 
 impl Typed {
@@ -103,7 +105,8 @@ impl Typed {
 
 impl Typed {
     /// Whose config completion reads: the repository `--repo` names, else
-    /// the typed or current workspace's.
+    /// the typed or current workspace's, else the registered checkout's
+    /// the shell is in.
     async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTarget> {
         if let Some(repository) = self.repository_target()? {
             return Ok(repository);
@@ -118,9 +121,23 @@ impl Typed {
             )
             // Command names remain available from cwd while a typed
             // workspace is incomplete or unknown.
-            .or_else(|| context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory))
-            .context("no current workspace")?;
-        Ok(ConfigTarget::Space(SpaceSelector::id(&workspace.id)))
+            .or_else(|| context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory));
+        match workspace {
+            Some(workspace) => Ok(ConfigTarget::Space(SpaceSelector::id(&workspace.id))),
+            None => self.checkout_target(paths).await,
+        }
+    }
+
+    /// The registered repository whose checkout the shell is in, as
+    /// commands that act in a repository read it outside a workspace.
+    async fn checkout_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTarget> {
+        let directory = self.directory.as_deref().context("no current directory")?;
+        let root = crate::repository::worktree_root(directory).await?;
+        let repositories = crate::client::repositories::list(paths).await?;
+        let checkout = (repositories.iter())
+            .find(|repository| Some(&repository.path) == root.as_ref())
+            .context("no current workspace or checkout")?;
+        Ok(ConfigTarget::Repository(checkout.id.clone().into()))
     }
 
     /// The repository `--repo` names, as the command resolves it.
@@ -193,6 +210,11 @@ fn configured_names(global: &Config, settings: &Effective) -> ConfiguredNames {
         secrets: secrets.map(|(name, _)| name.clone()).collect(),
         simulator_profiles: simulators.profiles.keys().cloned().collect(),
         demos: settings.demos.keys().cloned().collect(),
+        triggers: (global.triggers().into_keys())
+            .chain(settings.triggers.keys().cloned())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
     }
 }
 

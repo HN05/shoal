@@ -30,7 +30,6 @@ use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::reviews::Review;
 use shoal_protocol::sim::SimulatorCatalog;
 use shoal_protocol::space_state::SpaceState;
-use shoal_protocol::triggers::TriggerStatus;
 
 #[tokio::test(start_paused = true)]
 async fn live_lookups_keep_the_interactive_budget() {
@@ -529,12 +528,16 @@ fn names_config_defines_complete_from_its_settings() {
         "[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n\
          [machine.simulators.profiles.phone]\ndevice = 'iPhone 17'\nruntime = 'iOS 27'\n\
          [secrets.OPEN]\nvalue = { cmd = ['open'] }\n\
-         [secrets.GATED]\nvalue = { cmd = ['gated'] }\ntools = ['gh']\nrequires_approval = true\n",
+         [secrets.GATED]\nvalue = { cmd = ['gated'] }\ntools = ['gh']\nrequires_approval = true\n\
+         [triggers.nightly]\non = 'timer'\nevery = '24h'\n",
     )
     .unwrap();
     let layers = ConfigLayers {
-        worktree_file: crate::config::repo::parse("[demos.web]\ncmd = ['npm', 'run', 'dev']\n")
-            .unwrap(),
+        worktree_file: crate::config::repo::parse(
+            "[demos.web]\ncmd = ['npm', 'run', 'dev']\n\
+             [triggers.triage]\non = 'timer'\nevery = '1h'\n",
+        )
+        .unwrap(),
         ..Default::default()
     };
     let offered = |fixed| {
@@ -547,6 +550,8 @@ fn names_config_defines_complete_from_its_settings() {
     assert_eq!(offered(Fixed::GitProfiles), ["work"]);
     assert_eq!(offered(Fixed::SimulatorProfiles), ["phone"]);
     assert_eq!(offered(Fixed::Demos), ["web"]);
+    // The global config's triggers, and the repository's.
+    assert_eq!(offered(Fixed::Triggers), ["nightly", "triage"]);
     // A secret that needs no approval is never acquired or released.
     assert_eq!(offered(Fixed::Secrets), ["GATED"]);
 }
@@ -564,6 +569,8 @@ fn config_arguments_complete_what_config_defines() {
         (&["release", "secret"], "name", Fixed::Secrets),
         (&["acquire", "sim"], "profile", Fixed::SimulatorProfiles),
         (&["demo", "start"], "name", Fixed::Demos),
+        (&["trigger", "run"], "name", Fixed::Triggers),
+        (&["trigger", "pause"], "name", Fixed::Triggers),
     ] {
         assert_eq!(completion_for(path, flag), fixed(values), "{path:?} {flag}");
     }
@@ -604,8 +611,6 @@ fn record_flags_complete_their_records() {
         (&["restore"], "checkpoint", Target::Checkpoints),
         (&["create"], "checkpoint", Target::Checkpoints),
         (&["move"], "checkpoint", Target::Checkpoints),
-        (&["trigger", "run"], "name", Target::Triggers),
-        (&["trigger", "pause"], "name", Target::Triggers),
         (&["demo"], "name", Target::RunningDemos),
         (&["demo", "stop"], "name", Target::RunningDemos),
         (&["resume"], "machine", Target::Machines),
@@ -746,19 +751,6 @@ fn a_checkpoint_completes_with_its_name_else_its_cause() {
             described("1", "before the rebase"),
             described("2", "agent_stopped"),
         ]
-    );
-}
-
-#[test]
-fn a_trigger_completes_with_its_source_and_state() {
-    let trigger: TriggerStatus = record(serde_json::json!({
-        "name": "nightly",
-        "source": "timer",
-        "paused": true,
-    }));
-    assert_eq!(
-        shown(agents::trigger_candidates(&[trigger])),
-        [described("nightly", "timer (paused)")]
     );
 }
 

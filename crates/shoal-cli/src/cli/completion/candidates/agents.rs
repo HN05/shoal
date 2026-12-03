@@ -1,5 +1,5 @@
-//! What runs for a space's agents and work: queue entries, checkpoints,
-//! triggers and running demos.
+//! What runs for a space's agents and work: queue entries, checkpoints
+//! and running demos.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -12,9 +12,7 @@ use crate::{
 };
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::demos::Running;
-use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::triggers::TriggerStatus;
 
 /// This machine's queue entries.
 pub(super) async fn queue_entries(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
@@ -66,34 +64,6 @@ pub(in crate::cli::completion) fn checkpoint_candidates(
                 None => checkpoint.cause.to_string(),
             };
             CompletionCandidate::new(checkpoint.number.to_string()).help(Some(help.into()))
-        })
-        .collect()
-}
-
-/// The triggers of `workspace`'s repository and of the global config, or
-/// the global config's alone without a workspace.
-pub(super) async fn triggers(
-    paths: &CommandPaths,
-    workspace: Option<SpaceSelector>,
-) -> Result<Vec<CompletionCandidate>> {
-    let context = workspace.map(ItemContext::space);
-    let triggers = crate::client::triggers::list(paths, context).await?;
-    Ok(trigger_candidates(&triggers))
-}
-
-/// Each trigger by its name, described by its source and whether it is
-/// paused.
-pub(in crate::cli::completion) fn trigger_candidates(
-    triggers: &[TriggerStatus],
-) -> Vec<CompletionCandidate> {
-    (triggers.iter())
-        .map(|trigger| {
-            let state = match trigger.paused {
-                true => "paused",
-                false => "active",
-            };
-            let help = format!("{} ({state})", trigger.source);
-            CompletionCandidate::new(trigger.name.clone()).help(Some(help.into()))
         })
         .collect()
 }

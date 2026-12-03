@@ -103,7 +103,6 @@ impl Typed {
             }
             Target::ResumeSpaces => spaces::resumable(paths, workspaces).await,
             Target::Edits => coordination::edits(paths, selected).await,
-            Target::Triggers => agents::triggers(paths, selected).await,
             Target::LinkedIssues | Target::Holds | Target::AttachedFiles | Target::Blockers => {
                 let space = self.space(&spaces, workspace).context("no current space")?;
                 space_records(paths, space, target).await
