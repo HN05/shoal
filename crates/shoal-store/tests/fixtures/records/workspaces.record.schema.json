@@ -85,6 +85,12 @@
           "type": "null"
         }
       ]
+    },
+    "removal_directory": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "title": "StoredWorkspace",

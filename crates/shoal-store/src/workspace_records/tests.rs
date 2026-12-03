@@ -14,6 +14,7 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
                 starting_checkpoint: CheckpointNumber::new(1),
                 index: "c".repeat(40),
             }),
+            removal_directory: None,
         },
         StoredWorkspace {
             error: None,
@@ -26,6 +27,11 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
                 starting_checkpoint: CheckpointNumber::new(3),
                 index: String::new(),
             }),
+            removal_directory: None,
+        },
+        StoredWorkspace {
+            removal_directory: Some("1:2".to_owned()),
+            ..StoredWorkspace::default()
         },
     ]
 }

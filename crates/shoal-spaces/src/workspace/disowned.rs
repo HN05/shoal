@@ -9,7 +9,6 @@ use crate::{
     removal,
 };
 use anyhow::Result;
-use rusqlite::{OptionalExtension as _, params};
 use shoal_daemon_base::ownership::directory_identity;
 use std::path::Path;
 
@@ -49,12 +48,11 @@ impl Spaces {
         let identity = off_runtime::run(move || directory_identity(&path)).await?;
         let id = workspace.id.clone();
         self.store
-            .write(move |db| {
-                db.execute(
-                    "INSERT OR REPLACE INTO removal_directories(workspace_id,identity) VALUES (?1,?2)",
-                    params![id, identity],
-                )?;
-                Ok(())
+            .write(move |tx| {
+                crate::workspace::record::update(tx, &id, |stored| {
+                    stored.removal_directory = Some(identity);
+                })
+                .map(drop)
             })
             .await
     }
@@ -64,13 +62,8 @@ impl Spaces {
         let recorded = self
             .store
             .read(move |db| {
-                Ok(db
-                    .query_row(
-                        "SELECT identity FROM removal_directories WHERE workspace_id=?1",
-                        [id],
-                        |row| row.get::<_, String>(0),
-                    )
-                    .optional()?)
+                let stored = shoal_store::workspace_records::stored(db, &id)?;
+                Ok(stored.and_then(|stored| stored.removal_directory))
             })
             .await?;
         let Some(recorded) = recorded else {

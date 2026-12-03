@@ -177,7 +177,6 @@ shoal-spaces = [
     "moved_parents",
     "moving_spaces",
     "pending_moves",
-    "removal_directories",
     "removed_space_files",
     "removed_spaces",
     "space_blockers",

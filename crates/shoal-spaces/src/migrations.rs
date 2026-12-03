@@ -11,7 +11,7 @@ mod blocking_items;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 14,
+    version: 15,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -75,6 +75,11 @@ const MIGRATIONS: &[Migration] = &[
         14,
         include_str!("migrations/0014_blocker_section_items.sql"),
         Some(Step::After(blocking_items::queue)),
+    ),
+    (
+        15,
+        include_str!("migrations/0015_drop_removal_directories.sql"),
+        None,
     ),
 ];
 

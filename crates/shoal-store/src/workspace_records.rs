@@ -37,6 +37,10 @@ pub struct StoredWorkspace {
     /// What the workspace was copied from, when it is a copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<StoredCopy>,
+    /// The identity of its worktree's directory, recorded before Git began
+    /// deleting it, which proves what Git leaves there the workspace's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal_directory: Option<String>,
 }
 
 /// What a copy started from.

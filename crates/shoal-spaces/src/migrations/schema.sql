@@ -2,11 +2,6 @@
 -- takes. Written by
 -- SHOAL_WRITE_SCHEMA=1 cargo nextest run -p shoal-spaces -E 'test(a_new_database_takes)'
 
-CREATE TABLE removal_directories (
-    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
-    identity TEXT NOT NULL
-);
-
 CREATE TABLE moved_parents (
     space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
     parent_id TEXT NOT NULL

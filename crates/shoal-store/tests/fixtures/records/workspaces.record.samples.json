@@ -18,5 +18,8 @@
       "starting_checkpoint": 3
     },
     "observed_branch": "topic-2"
+  },
+  {
+    "removal_directory": "1:2"
   }
 ]
