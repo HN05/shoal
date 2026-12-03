@@ -257,11 +257,18 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        RemovalMethod::EndMovedSpace { space, ticket } => Body::RemovalResult(
-            (manager.spaces)
-                .end_moved_space(&**manager, &space, &ticket)
-                .await?,
-        ),
+        RemovalMethod::EndMovedSpace {
+            space,
+            ticket,
+            worker,
+        } => {
+            let _step = manager.spaces.claim_step(&space, worker.as_deref()).await?;
+            Body::RemovalResult(
+                (manager.spaces)
+                    .end_moved_space(&**manager, &space, &ticket)
+                    .await?,
+            )
+        }
         RemovalMethod::AbandonMove {
             space,
             reason,
@@ -275,22 +282,36 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        RemovalMethod::DeliverMove { space, ticket } => Body::ImportedMove(
-            (manager.spaces)
-                .deliver_move(&**manager, &space, &ticket)
-                .await?,
-        ),
+        RemovalMethod::DeliverMove {
+            space,
+            ticket,
+            worker,
+        } => {
+            manager.spaces.ensure_own_worker(&worker)?;
+            Body::ImportedMove(
+                (manager.spaces)
+                    .deliver_move(&**manager, &space, &ticket)
+                    .await?,
+            )
+        }
         RemovalMethod::DeliverCopy { space, destination } => Body::ImportedMove(
             manager
                 .spaces
                 .deliver_copy(&**manager, &space, &destination)
                 .await?,
         ),
-        RemovalMethod::SettleMove { space, ticket } => Body::MoveSettled(
-            (manager.spaces)
-                .settle_move(&**manager, &space, &ticket)
-                .await?,
-        ),
+        RemovalMethod::SettleMove {
+            space,
+            ticket,
+            worker,
+        } => {
+            manager.spaces.ensure_own_worker(&worker)?;
+            Body::MoveSettled(
+                (manager.spaces)
+                    .settle_move(&**manager, &space, &ticket)
+                    .await?,
+            )
+        }
         RemovalMethod::TakenRecords { space, carrying } => {
             Body::RemovedSpaces(manager.spaces.taken_records(&space, &carrying).await?)
         }

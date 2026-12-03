@@ -30,7 +30,8 @@ pub(super) async fn deliver(
     let paths = caller.paths;
     let machine = format!("machine {}", destination.machine);
     let (space, ticket) = (SpaceSelector::id(&moving.id), moving.ticket.clone());
-    let error = match crate::client::transfer::deliver_move(paths, space, ticket).await {
+    let delivering = (ticket, moving.worker.clone());
+    let error = match crate::client::transfer::deliver_move(paths, space, delivering).await {
         Ok(ImportedMove::Arrived { arrived, .. }) => return Ok(Some(*arrived)),
         Ok(ImportedMove::Refused { error }) => {
             let refused = anyhow!("{machine} took none of it: {error}");
@@ -62,7 +63,7 @@ pub(super) async fn settle(
     let paths = caller.paths;
     let ask = || {
         let (space, ticket) = (SpaceSelector::id(&moving.id), moving.ticket.clone());
-        crate::client::transfer::settle_move(paths, space, ticket)
+        crate::client::transfer::settle_move(paths, space, (ticket, moving.worker.clone()))
     };
     let meanwhile = "its agents stay stopped";
     match ask_hub(ask, &error, meanwhile, steps).await? {

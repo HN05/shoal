@@ -168,6 +168,11 @@ pub enum RemovalMethod {
     EndMovedSpace {
         space: SpaceSelector,
         ticket: MoveTicket,
+        /// The operation whose worker ends it, which the daemon started;
+        /// none for the command or machine that read its package, whose
+        /// end the daemon claims the move for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worker: Option<String>,
     },
     /// Forget the failed move `ticket` of `space`, which stays here for
     /// `reason`, answering with the executions whose work its spaces saved
@@ -190,6 +195,9 @@ pub enum RemovalMethod {
     DeliverMove {
         space: SpaceSelector,
         ticket: MoveTicket,
+        /// The operation whose worker delivers it, which the daemon
+        /// started.
+        worker: String,
     },
     /// Deliver the package of a copy of `space` to the machine `destination`
     /// names, through the hub.
@@ -215,6 +223,8 @@ pub enum RemovalMethod {
     SettleMove {
         space: SpaceSelector,
         ticket: MoveTicket,
+        /// The operation whose worker settles it, which the daemon started.
+        worker: String,
     },
     /// The removal records of the spaces the removal of `space` took that
     /// `carrying` carries, which its record carries on a move.

@@ -183,10 +183,12 @@ their agents stopped.
 
 A [claim](daemon.md#claims) of the daemon run carries out each step. The
 daemon takes one on the move's spaces when it starts the move's worker, and
-holds it until the worker ends. A read of a package Shoal holds for its
-reader holds one too. Startup releases the claims of earlier runs, and the
-daemon finishes each move that no claim carries from its state, in a worker
-of its own:
+holds it until the worker ends, so it takes the steps of only a worker it
+started and still runs. A read of a package Shoal holds for its reader, and
+the end that the command or machine that read it asks for, run under a claim
+the daemon takes for the step. Startup releases the claims of earlier runs,
+and the daemon finishes each move that no claim carries from its state, in a
+worker of its own. It takes the move's claim before it reads that state:
 
 - A waiting move starts once the agent's turn ended.
 - A move that packs packs again. One whose package waits for the joined
@@ -199,9 +201,8 @@ of its own:
 - A delivered move ends the spaces here.
 
 A worker that outlives a daemon restart carries no claim of the new run, so
-the daemon finishes its move as any other. It lets only a worker it started,
-and still runs, pack or give up a move, so the old worker can neither record a
-move, pack under a later worker's claim, nor discard a later move's package. Each step names its move's ticket,
+the daemon finishes its move as any other, and refuses each step the old
+worker asks for. Each step names its move's ticket,
 which the worker chose when it recorded the move. So a step the old worker
 still asks for finds its own move where the new run left it, and never acts
 on a later move of the space.

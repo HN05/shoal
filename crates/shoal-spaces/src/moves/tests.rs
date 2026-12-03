@@ -55,3 +55,23 @@ async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim(
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn a_step_without_a_worker_runs_under_a_claim_no_other_step_holds() {
+    let manager = Fixture::new().await;
+    let chat = manager.chat("talk", "chat", None, None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let refused = |error: anyhow::Error| Reason::of(&error) == Some(Reason::MoveInProgress);
+
+    let step = manager.spaces.claim_step(&selector, None).await.unwrap();
+    assert!(step.is_some());
+    // Another step holds the move meanwhile.
+    let second = manager.spaces.claim_step(&selector, None).await;
+    assert!(refused(second.unwrap_err()));
+    // A worker of an earlier daemon run carries no step of it.
+    let earlier = manager
+        .spaces
+        .claim_step(&selector, Some("earlier-worker"))
+        .await;
+    assert!(refused(earlier.unwrap_err()));
+}

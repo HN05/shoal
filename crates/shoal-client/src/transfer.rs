@@ -66,13 +66,20 @@ pub async fn export_moving(
 }
 
 /// End `space` with the spaces below it that its move `ticket` carries,
-/// once the destination has their package. Returns the removal.
+/// once the destination has their package, as the operation `worker` that
+/// the daemon started, or else as what read its package. Returns the
+/// removal.
 pub async fn end_moved(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    ticket: MoveTicket,
+    (ticket, worker): (MoveTicket, Option<String>),
 ) -> Result<RemovalResult> {
-    request(daemon, RemovalMethod::EndMovedSpace { space, ticket }).await
+    let method = RemovalMethod::EndMovedSpace {
+        space,
+        ticket,
+        worker,
+    };
+    request(daemon, method).await
 }
 
 /// Forgets the failed move `ticket` of `space`, which stays here for
@@ -147,9 +154,14 @@ pub async fn release_held_move(daemon: &impl Daemon, space: SpaceSelector) -> Re
 pub async fn deliver_move(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    ticket: MoveTicket,
+    (ticket, worker): (MoveTicket, String),
 ) -> Result<ImportedMove> {
-    request(daemon, RemovalMethod::DeliverMove { space, ticket }).await
+    let method = RemovalMethod::DeliverMove {
+        space,
+        ticket,
+        worker,
+    };
+    request(daemon, method).await
 }
 
 pub async fn deliver_copy(
@@ -165,9 +177,14 @@ pub async fn deliver_copy(
 pub async fn settle_move(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    ticket: MoveTicket,
+    (ticket, worker): (MoveTicket, String),
 ) -> Result<MoveSettled> {
-    request(daemon, RemovalMethod::SettleMove { space, ticket }).await
+    let method = RemovalMethod::SettleMove {
+        space,
+        ticket,
+        worker,
+    };
+    request(daemon, method).await
 }
 
 /// Delivers the removal record of `space`, with those of the spaces its

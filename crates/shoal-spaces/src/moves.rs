@@ -87,11 +87,23 @@ impl Spaces {
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<Option<String>> {
-        let wanted =
-            Wanted::exclusive(ClaimKind::OperationStep, spaces.iter().map(SpaceId::as_str));
-        let Some(claim) = self.claims.try_take(wanted).await? else {
+        let Some(claim) = self.claim_move(spaces).await? else {
             return Ok(None);
         };
+        let started = self.spawn_under(claim, spaces, spec, (env, caller)).await?;
+        Ok(Some(started))
+    }
+
+    /// Starts the worker of `spec`, which moves `spaces`, under `claim`, a
+    /// claim of the move's step on them, which it holds until the worker
+    /// ends.
+    async fn spawn_under(
+        &self,
+        claim: Claim,
+        spaces: &[SpaceId],
+        spec: OperationSpec,
+        (env, caller): (Option<BTreeMap<String, String>>, &Caller),
+    ) -> Result<String> {
         let first = spaces
             .first()
             .context("a move takes at least one space")?
@@ -107,7 +119,7 @@ impl Spaces {
             })
             .await?;
         self.release_when_ended(claim, id.clone());
-        Ok(Some(id))
+        Ok(id)
     }
 
     /// Refuses to pack a move for any but a worker this daemon run started
@@ -140,6 +152,30 @@ impl Spaces {
             return Err(Refusal::new(Reason::MoveInProgress, message).into());
         }
         Ok(())
+    }
+
+    /// What carries a step of the move of `selector`: the claim of the
+    /// `worker` this daemon run started, or else, for the command or machine
+    /// that read its package, a claim of the move's step that the caller
+    /// holds until the step ends. Refuses while another step holds the
+    /// move.
+    pub async fn claim_step(
+        &self,
+        selector: &SpaceSelector,
+        worker: Option<&str>,
+    ) -> Result<Option<Claim>> {
+        if let Some(worker) = worker {
+            self.ensure_own_worker(worker)?;
+            return Ok(None);
+        }
+        let space = self.space(selector).await?;
+        match self.claim_move(std::slice::from_ref(&space.id)).await? {
+            Some(claim) => Ok(Some(claim)),
+            None => {
+                let message = format!("another step of the move of {} runs", space.name);
+                Err(Refusal::new(Reason::MoveInProgress, message).into())
+            }
+        }
     }
 
     /// Releases `claim` once the worker `worker`, which it carries, ends.
@@ -218,25 +254,35 @@ impl Spaces {
         if let Err(error) = self.forget_unread_copies().await {
             log!("deleting the copies no machine read: {error:#}");
         }
-        let held = self.held_for_reader().await?;
         for record in self.recorded_moves().await? {
             let space = record.space.clone();
-            if held.contains(&space) {
+            let Some(claim) = self.claim_move(std::slice::from_ref(&space)).await? else {
+                continue;
+            };
+            // Read again under the claim: a step that held it meanwhile,
+            // such as a read of a held package, may have moved the move on.
+            let Some(record) = self.move_record(&space).await? else {
+                continue;
+            };
+            if self.held_for_reader().await?.contains(&space) {
                 continue;
             }
             let spec = OperationSpec::FinishMove {
                 record: Box::new(record),
             };
             let spaces = [space.clone()];
-            if (self
-                .spawn_claiming(&spaces, spec, None, Caller::root())
-                .await?)
-                .is_some()
-            {
-                log!("finishing the move of {space}, which no worker carries");
-            }
+            (self.spawn_under(claim, &spaces, spec, (None, Caller::root()))).await?;
+            log!("finishing the move of {space}, which no worker carries");
         }
         Ok(())
+    }
+
+    /// An exclusive claim of a move's step on each of `spaces`; none while
+    /// another step holds one of them.
+    async fn claim_move(&self, spaces: &[SpaceId]) -> Result<Option<Claim>> {
+        let wanted =
+            Wanted::exclusive(ClaimKind::OperationStep, spaces.iter().map(SpaceId::as_str));
+        self.claims.try_take(wanted).await
     }
 
     pub async fn tell_finished_move(&self, daemon: &dyn Daemon, ended: &Ended) {

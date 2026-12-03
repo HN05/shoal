@@ -176,7 +176,8 @@ pub(super) async fn end(
 ) -> Result<RemovalResult> {
     steps.reached(Step::MoveEnding).await;
     let (space, ticket) = (SpaceSelector::id(&moving.id), moving.ticket.clone());
-    let ended = crate::client::transfer::end_moved(paths, space, ticket).await;
+    let ending = (ticket, Some(moving.worker.clone()));
+    let ended = crate::client::transfer::end_moved(paths, space, ending).await;
     match ended {
         Ok(removal) => Ok(removal),
         Err(error) => {

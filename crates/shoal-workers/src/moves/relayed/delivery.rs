@@ -80,13 +80,14 @@ pub(super) async fn deliver(
     if !stays && !streamed {
         let ticket =
             (packed.ticket.clone()).context("the machine that packed it named no move to end")?;
-        let removal = match crate::client::transfer::end_moved(paths, selector, ticket).await {
-            Ok(removal) => removal,
-            Err(error) => {
-                let space = crate::client::spaces::shown(paths, &packed.id).await;
-                return Err(error.context(both_places(&file, &space)));
-            }
-        };
+        let removal =
+            match crate::client::transfer::end_moved(paths, selector, (ticket, None)).await {
+                Ok(removal) => removal,
+                Err(error) => {
+                    let space = crate::client::spaces::shown(paths, &packed.id).await;
+                    return Err(error.context(both_places(&file, &space)));
+                }
+            };
         packed.removal = Some(removal);
     }
     packed.file = Some(file);
