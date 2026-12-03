@@ -51,7 +51,7 @@ impl Spaces {
             None if launch.checkpoint.is_some() => {
                 self.removed_copy(daemon, &selector, caller).await?
             }
-            None => anyhow::bail!("no workspace {selector}"),
+            None => return Err(self.unseen(daemon, caller, &selector).await?),
         };
         let source = CopySource {
             workspace: SpaceSelector::id(&workspace),

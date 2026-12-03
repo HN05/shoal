@@ -244,9 +244,9 @@ reaches follows from its place and its permissions, never from its kind.
 Under `"propose"`, the daemon refuses a request or a lookup that names such
 spaces as ones to ask to reach, naming each by ID. The CLI then asks to reach
 them with its command line. Each approval binds that command and one space's
-ID, never its number, which may name another space later. No approval is used
-up until each is approved, so a command never asks again for one it holds.
-Together they grant a scope token whose requests reach those spaces and the
+ID, never its number, which may name another space later. A request that names
+several such spaces uses up no approval until each is approved, so a rerun
+never asks again for one of them. Together they grant a scope token whose requests reach those spaces and the
 spaces below them, on any machine, and the refused request goes again under
 it. Lists show only the subtree, since a list names no space to ask about.
 

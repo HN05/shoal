@@ -85,6 +85,10 @@ impl Spaces {
         if let Some(space) = self.seen_here(daemon, caller, selector).await? {
             return Ok(Located::Here(Box::new(space)));
         }
+        // A space here outside the scope needs no hub to ask to reach it.
+        if let Some(outside) = self.outside_here(daemon, caller, selector).await? {
+            return Err(outside);
+        }
         let view = (daemon.hub().hub_view(caller).await)
             .with_context(|| format!("no space {selector} here, and the hub cannot be asked"))?;
         if let Some(view) = &view
@@ -95,11 +99,31 @@ impl Spaces {
         Err(self.unseen(daemon, caller, selector).await?)
     }
 
+    /// The refusal of a space here that `selector` names outside `caller`'s
+    /// scope, where the caller's command may ask to reach it.
+    async fn outside_here(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        selector: &SpaceSelector,
+    ) -> Result<Option<anyhow::Error>> {
+        let coordination = daemon.coordination();
+        let at = daemon.coordination_daemon();
+        if coordination.any_space(at, caller).await? != Acting::Propose {
+            return Ok(None);
+        }
+        let Ok(space) = self.space(selector).await else {
+            return Ok(None);
+        };
+        let refused = coordination.outside_scope(at, caller, &space.id, unreached(selector));
+        Ok(Some(refused.await?))
+    }
+
     /// The refusal of `selector`, which names no space `caller` sees: as
     /// outside its scope where it names a space here or on another machine
     /// that the caller's command may ask to reach, else as missing, which
     /// tells nothing of the spaces outside its scope.
-    async fn unseen(
+    pub(crate) async fn unseen(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,

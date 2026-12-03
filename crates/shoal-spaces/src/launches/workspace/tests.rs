@@ -86,3 +86,38 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
     }
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
+
+/// Under `any_space = "propose"`, a copy of a live workspace outside the
+/// caller's subtree, named by its number, is refused as one the command may
+/// ask to reach, by its ID, not as missing.
+#[tokio::test]
+async fn a_copy_of_an_outside_workspace_asks_to_reach_it() {
+    let manager = Fixture::new().await;
+    let repo = offline_machine(&manager, &manager.root).await;
+    let source = manager
+        .create_workspace(&repo.id, "source".into(), None, None, None)
+        .await
+        .unwrap();
+    let number = manager.spaces.space_by_id(&source.id).await.unwrap().number;
+    let given = crate::config::permissions::PermissionsConfig {
+        any_space: Some(crate::config::permissions::Acting::Propose),
+        ..Default::default()
+    };
+    let lead = manager.given_chat("lead", Some(&repo), given).await;
+    let launch = Launch {
+        copy: Some(SpaceChoice::Space(
+            shoal_protocol::space_names::SpaceSelector::Number(number),
+        )),
+        ..launch_on_issue(&repo, None)
+    };
+    let copied = manager
+        .spaces
+        .launch_copy(&*manager, &launch, &Caller::of_space(lead.id))
+        .await;
+    let Err(refused) = copied.map(drop) else {
+        panic!("expected a refusal");
+    };
+    let outside = refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>();
+    let spaces = outside.map(|outside| outside.spaces.clone());
+    assert_eq!(spaces, Some(vec![source.id]), "{refused:#}");
+}
