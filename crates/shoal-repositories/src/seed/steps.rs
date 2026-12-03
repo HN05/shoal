@@ -316,7 +316,9 @@ fn step_command(
     let (program, args) = step.argv.split_first().context("empty seed command")?;
     let mut command = Command::new(program);
     command.args(args);
-    // The daemon's own Shoal variables describe no workspace of the seed's.
+    // The daemon's own Shoal variables and repository describe no workspace
+    // of the seed's.
+    shoal_core::env::hand_down(command.as_std_mut());
     shoal_core::env::without_shoal_variables(command.as_std_mut(), inherited);
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
     shoal_core::env::apply_configured(&mut command, &plan.environment);

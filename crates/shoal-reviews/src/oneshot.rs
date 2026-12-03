@@ -283,6 +283,7 @@ fn command(run: &Run, launcher: &[std::ffi::OsString]) -> Result<Command> {
         .context("empty agent command")?;
     let mut command = Command::new(program);
     command.args(args);
+    env::hand_down(command.as_std_mut());
     env::without_shoal_variables(command.as_std_mut(), run.inherited);
     env::without_inherited_secrets(command.as_std_mut(), run.inherited);
     env::apply_configured(&mut command, &run.command.environment);

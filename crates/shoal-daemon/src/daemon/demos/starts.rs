@@ -68,8 +68,9 @@ impl Hosts for Manager {
             command: &command,
         };
         let argv = internal_command(&self.paths, false, worker)?;
-        let mut child = detached_command(&argv)
-            .envs(&placement.env)
+        let mut command = detached_command(&argv);
+        crate::terminal::apply_start_environment(command.as_std_mut(), &placement.env);
+        let mut child = command
             .current_dir(&self.paths.home)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

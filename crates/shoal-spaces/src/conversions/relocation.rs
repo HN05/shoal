@@ -722,8 +722,9 @@ async fn restore_workspace(
     let mut argv = crate::workers::shoal_argv(paths)?;
     argv.extend(["resume".into(), id.to_string().into()]);
     let env = crate::terminal::detached_start_environment(origin, inherited);
-    let output = crate::workers::detached_command(&argv)
-        .envs(&env)
+    let mut command = crate::workers::detached_command(&argv);
+    crate::terminal::apply_start_environment(command.as_std_mut(), &env);
+    let output = command
         .current_dir(&paths.home)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

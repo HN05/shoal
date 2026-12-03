@@ -63,6 +63,22 @@ pub fn detached_start_environment(
     env
 }
 
+/// Give `command`, a worker that runs a start, the start's `env`: each
+/// variable set, and each empty one unset, so the worker takes no value of
+/// it from the process that starts it, and a host such as tmux, which reads
+/// an empty variable as set, chooses its server as the start's terminal did.
+pub fn apply_start_environment(
+    command: &mut std::process::Command,
+    env: &BTreeMap<String, String>,
+) {
+    for (name, value) in env {
+        match value.is_empty() {
+            true => command.env_remove(name),
+            false => command.env(name, value),
+        };
+    }
+}
+
 /// The recorded origin of a start that comes from no place.
 const NO_ORIGIN: &str = "null";
 

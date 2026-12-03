@@ -111,14 +111,7 @@ pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Res
         },
     )?;
     let mut command = detached_command(&argv);
-    // An empty variable is one the start's terminal does not set, which the
-    // worker must not take from the daemon either.
-    for (name, value) in &start.env {
-        match value.is_empty() {
-            true => command.env_remove(name),
-            false => command.env(name, value),
-        };
-    }
+    shoal_core::terminal::apply_start_environment(command.as_std_mut(), &start.env);
     let mut child = command
         .current_dir(&paths.home)
         .stdin(Stdio::null())

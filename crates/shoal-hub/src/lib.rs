@@ -15,6 +15,7 @@ use shoal_protocol::paths::Paths;
 use shoal_protocol::time;
 use shoal_store::Store;
 
+#[cfg(debug_assertions)]
 pub use compression::samples as link_samples;
 pub use forwarding::{Elsewhere, Unanswered};
 pub use machines::Named;
