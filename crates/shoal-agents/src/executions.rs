@@ -159,15 +159,6 @@ impl ProcessDirectories {
         })
     }
 
-    /// No directories, for a plan that needs only the variables naming
-    /// none of them.
-    fn none() -> Self {
-        Self {
-            caches: BTreeMap::new(),
-            tmp_dir: None,
-        }
-    }
-
     /// The directories of a chat's processes: its repository's caches,
     /// created when missing, none without one, and `tmp_dir`.
     fn of_chat(

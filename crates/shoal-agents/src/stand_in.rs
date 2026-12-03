@@ -38,7 +38,8 @@ mod turns;
 mod viewers;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
+    ffi::OsString,
     sync::{Arc, Mutex},
 };
 
@@ -47,6 +48,7 @@ use shoal_core::config::{Effective, repo::ConfigLayers};
 use shoal_daemon_base::{Absent, alerts::AlertKind};
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    agent::Agent,
     model::{Repository, Space},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
@@ -78,6 +80,9 @@ pub(crate) struct State {
     pub(crate) spaces: Mutex<Vec<Space>>,
     /// The registered repositories.
     repositories: Mutex<Vec<Repository>>,
+    /// The skills each install was for: the agent and the environment its
+    /// processes receive.
+    pub(crate) installed_skills: Mutex<Vec<(Agent, BTreeMap<String, OsString>)>>,
     /// What the alerts told, by kind.
     pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
     /// What the alerts told the agents of spaces, by space and kind.

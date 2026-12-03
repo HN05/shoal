@@ -41,8 +41,9 @@ impl Agents {
         };
         let Provisions { ports, directories } = provisions;
         let environment = home.environment(&ports, &directories);
-        self.install_skills_in(daemon, id, &home, &environment)
-            .await;
+        if let Some(agent) = self.agent_name(id).await {
+            (self.install_skills_in(daemon, &agent, &home, &environment)).await;
+        }
         Ok(ExecutionPlan {
             id: id.to_owned(),
             space: home.plan_space(),

@@ -1,4 +1,4 @@
-//! The AI tools' skills, which agents' tests never read.
+//! The AI tools' skills, whose installs the fixture records.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use futures_util::future::BoxFuture;
@@ -11,10 +11,12 @@ use crate::daemon::Skills;
 impl Skills for Recorded {
     fn install_skills<'a>(
         &'a self,
-        _: &'a Agent,
+        agent: &'a Agent,
         _: &'a Effective,
-        _: &'a BTreeMap<String, OsString>,
+        environment: &'a BTreeMap<String, OsString>,
     ) -> BoxFuture<'a, ()> {
+        let installed = (agent.clone(), environment.clone());
+        self.installed_skills.lock().unwrap().push(installed);
         Box::pin(async {})
     }
 }
