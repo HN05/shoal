@@ -191,6 +191,8 @@ module packages {
   action moves(dest: str): bool = all {
     listed != NONE,
     listed != dest,
+    // An import refuses a space its machine still has (`ensure_not_here`).
+    not(copies.get(dest)),
     not(revoked.contains(dest)),
     copies' = copies.set(listed, false).set(dest, true),
     gained' = gained.set(dest, gained.get(dest) + 1),
@@ -210,6 +212,7 @@ module packages {
     keptBy != NONE,
     keptBy == listed,
     dest != listed,
+    not(copies.get(dest)),
     not(revoked.contains(dest)),
     copies' = copies.set(dest, true),
     gained' = gained.set(dest, gained.get(dest) + 1),
