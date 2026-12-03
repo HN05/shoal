@@ -16,6 +16,22 @@ fn a_boolean_keep_awake_becomes_its_level_keeping_the_comment() {
 }
 
 #[test]
+fn the_hub_tables_auto_update_moves_to_the_machine_table() {
+    let text = "[machine]\nload = 'light'\n\n[machine.hub]\nenabled = true\nauto_update = false\n";
+    let upgraded = upgrade(text).unwrap();
+    assert_eq!(
+        upgraded,
+        "[machine]\nload = 'light'\nauto_update = false\n\n[machine.hub]\nenabled = true\n"
+    );
+    let alone = upgrade("[machine.hub]\nauto_update = false\n").unwrap();
+    assert_eq!(alone, "[machine]\nauto_update = false\n");
+    // A value the machine table already sets wins.
+    let both = upgrade("[machine]\nauto_update = true\n[machine.hub]\nauto_update = false\n");
+    assert_eq!(both.unwrap(), "[machine]\nauto_update = true\n");
+    assert_eq!(upgrade("[machine]\nauto_update = false\n"), None);
+}
+
+#[test]
 fn loading_the_global_files_saves_them_upgraded() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());

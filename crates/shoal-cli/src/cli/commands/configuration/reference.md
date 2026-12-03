@@ -94,6 +94,7 @@ git_profile = "work"     # Top level: a Git profile for new worktrees; no defaul
 
 [machine]
 root_dir = "~/shoal"     # Parent of every repository's workspaces and URL clones
+auto_update = true       # The default
 max_heavy_agents = "dynamic" # Or a number from 0
 max_jobs = "dynamic"     # Or a number from 0
 schedule = "balanced"    # "balanced", "speed" or "cache"
@@ -109,6 +110,10 @@ absolute or starts with `~/`. It lies outside Shoal's state directory, every
 checkout and every repository directory. A change applies to new
 registrations; [`repo move`](../../../../../../docs/reference/repo.md#move-repositories-to-a-new-root)
 moves existing ones.
+
+`auto_update`, on a joined machine, installs the hub's release when the hub
+refuses this machine for running another version. See
+[following the hub's version](../../../../../../docs/reference/hub.md#follow-the-hubs-version).
 
 `max_heavy_agents` limits how many agents of
 [`heavy` modes](#modes-and-rules) run at once on the machine. `max_jobs`
@@ -389,7 +394,6 @@ enabled = true                           # This daemon takes the hub role
 listen = "127.0.0.1:7474"                # The default
 url = "https://shoal.example.ts.net"     # Default: http:// and the listen address
 connect = ["ssh", "desk", "shoal", "daemon", "connect"]   # Overrides a joined machine's route
-auto_update = true                       # The default
 escalate_after_minutes = 30              # The default
 default_machine = "desk"                 # Where a device's start goes when it names none
 placement = "balanced"                   # The default; or "local" or "external"
@@ -411,8 +415,6 @@ These options configure the [hub](../../../../../../docs/reference/hub.md).
   output link the daemon to the hub. It replaces the URL the machine paired
   at. The command ends in `shoal daemon connect` on the hub, such as over
   `ssh` or `docker exec`.
-- `auto_update`, on a joined machine, installs the hub's release when the hub
-  refuses this machine for running another version.
 - `escalate_after_minutes` is how long a thread or approval request waits for
   a coordinator whose machine is offline. Then it passes to the next party
   above with an agent on a connected machine, or else to you.

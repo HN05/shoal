@@ -160,7 +160,7 @@ through `shoal update`'s checks. The daemon's restart on the replaced binary
 carries its agents through. The signature also covers the version of the
 state the hub's release writes, the sum of its schemas' versions, which any
 migration raises. So a member never installs a release too old to read its
-state. `[machine.hub] auto_update` turns following off.
+state. `[machine] auto_update` turns following off.
 
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.

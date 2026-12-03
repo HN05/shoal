@@ -23,10 +23,11 @@ shoal_states::states! {
     }
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Machine {
     pub(crate) root_dir: Option<PathBuf>,
+    pub auto_update: bool,
     pub(crate) load: overload::Load,
     #[serde(deserialize_with = "KeepAwake::deserialize_named")]
     pub keep_awake: KeepAwake,
@@ -50,6 +51,34 @@ pub struct Machine {
     /// The options of `[machine]` that take another's value.
     #[serde(skip)]
     pub(crate) same_as: same_as::References,
+}
+
+impl Default for Machine {
+    fn default() -> Self {
+        Self {
+            root_dir: None,
+            auto_update: true,
+            load: Default::default(),
+            keep_awake: Default::default(),
+            availability: Default::default(),
+            takeover_after_minutes: Default::default(),
+            max_heavy_agents: Default::default(),
+            max_jobs: Default::default(),
+            schedule: Default::default(),
+            memory_limit: Default::default(),
+            overload: Default::default(),
+            agents: Default::default(),
+            proxies: Default::default(),
+            forges: Default::default(),
+            git_profiles: Default::default(),
+            simulators: Default::default(),
+            webhooks: Default::default(),
+            hub: Default::default(),
+            app_store: Default::default(),
+            containers: Default::default(),
+            same_as: Default::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -119,7 +148,6 @@ pub struct Hub {
     pub(crate) url: Option<shoal_protocol::hub::HubUrl>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub connect: Vec<String>,
-    pub auto_update: bool,
     pub escalate_after_minutes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_machine: Option<String>,
@@ -138,7 +166,6 @@ impl Default for Hub {
             listen: std::net::SocketAddr::from(([127, 0, 0, 1], 7474)),
             url: None,
             connect: Vec::new(),
-            auto_update: true,
             escalate_after_minutes: 30,
             default_machine: None,
             placement: Default::default(),

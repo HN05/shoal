@@ -2,7 +2,10 @@
 use std::{sync::Mutex, time::Duration};
 
 use anyhow::Result;
-use shoal_core::update::{self, HOMEBREW_UPGRADE, Installation, Installed, RELEASES, Target};
+use shoal_core::update::{
+    self, HOMEBREW_UPGRADE, Installation, Installed, RELEASES, Target,
+    way::{Way, way},
+};
 use shoal_protocol::hub::link::Updates;
 use tokio::time::Instant;
 
@@ -53,33 +56,6 @@ impl Followed {
     }
 }
 
-/// How this machine follows the hub to another version.
-#[derive(Debug, PartialEq)]
-enum Way {
-    /// Shoal installs it over this installation.
-    Install(Installation),
-    /// The user does, with Homebrew.
-    Homebrew,
-    /// The user does, with `shoal update --version`, for `why`.
-    Manual { why: &'static str },
-}
-
-/// How an `installed` Shoal follows the hub, with `[machine.hub]
-/// auto_update` as `auto_update` sets it, from a `development` build or a
-/// release.
-fn way(auto_update: bool, development: bool, installed: Installed) -> Way {
-    match installed {
-        Installed::Homebrew => Way::Homebrew,
-        Installed::Downloaded(_) if development => Way::Manual {
-            why: "this is a development build",
-        },
-        Installed::Downloaded(_) if !auto_update => Way::Manual {
-            why: "[machine.hub] auto_update is off here",
-        },
-        Installed::Downloaded(installation) => Way::Install(installation),
-    }
-}
-
 /// Whether a release whose state version is `schema` reads the state this
 /// machine's daemon keeps at version `own`: an older one cannot start on
 /// state a newer release migrated past it.
@@ -105,21 +81,20 @@ pub(super) fn join_advice(version: &str) -> String {
     }
 }
 
-impl Way {
-    /// How the hub's alert about this machine names its update.
-    fn updates(&self) -> Updates {
-        match self {
-            Self::Install(_) => Updates::Follows,
-            Self::Homebrew => Updates::Homebrew,
-            Self::Manual { .. } => Updates::Manual,
-        }
+/// How the hub's alert about this machine names the update `way` brings.
+fn updates(way: &Way) -> Updates {
+    match way {
+        Way::Install(_) => Updates::Follows,
+        Way::Homebrew => Updates::Homebrew,
+        Way::Manual { .. } => Updates::Manual,
     }
 }
 
 impl Hub {
     /// How this machine follows the hub's version.
     fn way(&self, daemon: &dyn Daemon) -> Result<Way> {
-        let auto_update = self.hub_settings(daemon).is_some_and(|hub| hub.auto_update);
+        let auto_update =
+            daemon.settings().acts_on_global_config() && self.config.current().machine.auto_update;
         let installed = Installed::current()?;
         Ok(way(auto_update, cfg!(debug_assertions), installed))
     }
@@ -128,7 +103,7 @@ impl Hub {
     /// states it.
     pub(super) fn updates(&self, daemon: &dyn Daemon) -> Updates {
         self.way(daemon)
-            .map_or(Updates::Manual, |way| way.updates())
+            .map_or(Updates::Manual, |way| updates(&way))
     }
 
     /// Follow the hub to its `version`, whose state version is `schema`, at

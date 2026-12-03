@@ -191,7 +191,7 @@ migrated. It tells you to update the hub instead, on the hub or with
 `shoal hub update` from a machine connected to it. `shoal hub join` never
 suggests such a release either.
 
-[`[machine.hub] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
+[`[machine] auto_update = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
 turns following off.
 
 A Homebrew installation never updates on its own. Its machine tells you to run

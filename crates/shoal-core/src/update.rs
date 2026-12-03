@@ -14,6 +14,8 @@ use tokio::process::Command;
 
 use crate::tools::Tool;
 
+pub mod way;
+
 /// Where Shoal's releases are published.
 pub const RELEASES: &str = "https://github.com/HN05/shoal/releases";
 /// The command that updates a Homebrew installation.

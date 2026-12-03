@@ -1,8 +1,4 @@
-use std::path::PathBuf;
-
-use shoal_core::update::{Installation, Installed};
-
-use super::{Followed, RETRY, Way, homebrew_reaches, reads_state, way};
+use super::{Followed, RETRY, homebrew_reaches, reads_state};
 
 #[tokio::test(start_paused = true)]
 async fn a_version_is_acted_on_again_only_while_it_is_not_installed() {
@@ -29,19 +25,4 @@ fn homebrew_never_reaches_a_release_older_than_this_one() {
     assert!(!homebrew_reaches("0.0.1"));
     assert!(homebrew_reaches(env!("CARGO_PKG_VERSION")));
     assert!(homebrew_reaches("999.0.0"));
-}
-
-#[test]
-fn only_a_downloaded_release_build_following_the_hub_installs_its_version() {
-    let downloaded = || Installed::Downloaded(Installation::Binary(PathBuf::from("/bin/shoal")));
-    assert_eq!(
-        way(true, false, downloaded()),
-        Way::Install(Installation::Binary(PathBuf::from("/bin/shoal")))
-    );
-    assert!(matches!(
-        way(false, false, downloaded()),
-        Way::Manual { .. }
-    ));
-    assert!(matches!(way(true, true, downloaded()), Way::Manual { .. }));
-    assert_eq!(way(true, false, Installed::Homebrew), Way::Homebrew);
 }
