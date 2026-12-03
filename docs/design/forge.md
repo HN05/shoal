@@ -282,7 +282,8 @@ A review's line comments are checked against the PR's diff before anything is
 sent, so a review is refused whole rather than posted in part. GitLab publishes
 every draft note the account has on a merge request at once. A review there is
 therefore refused while other drafts are pending, rather than publishing them
-with it.
+with it. The daemon's reviews of one PR take turns, whichever account each
+acts as, since accounts its config tells apart can be one forge user.
 
 A forge that refuses the user's verdict, such as on the user's own PR, says so
 itself; Shoal does not guess first. A scoped verdict is refused before any

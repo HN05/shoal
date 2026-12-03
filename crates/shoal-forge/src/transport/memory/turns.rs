@@ -7,10 +7,10 @@ use std::{
 
 /// The lock of each key a turn holds or awaits; clones share them.
 #[derive(Clone, Default)]
-pub(crate) struct Turns(Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>);
+pub struct Turns(Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>);
 
 /// A turn on a key, which ends when it drops.
-pub(crate) struct Turn {
+pub struct Turn {
     turns: Turns,
     key: String,
     _held: tokio::sync::OwnedMutexGuard<()>,
@@ -18,7 +18,7 @@ pub(crate) struct Turn {
 
 impl Turns {
     /// Wait for the turn on `key`.
-    pub(crate) async fn take(&self, key: String) -> Turn {
+    pub async fn take(&self, key: String) -> Turn {
         let lock = self.locks().entry(key.clone()).or_default().clone();
         Turn {
             turns: self.clone(),

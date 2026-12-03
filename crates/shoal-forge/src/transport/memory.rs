@@ -1,7 +1,8 @@
 //! What a long-lived caller remembers of one account's forge responses: the
 //! last body of each read, with the validators that let the forge answer
 //! `304 Not Modified`, and until when each forge limits its requests. It
-//! also keeps the account's [`Turns`].
+//! also keeps the [`Turns`] the account's work takes, which other accounts'
+//! memories may share.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -20,7 +21,7 @@ const REMEMBERED_READS: usize = 512;
 /// A longer body is read again instead of remembered.
 const MAX_REMEMBERED_BYTES: usize = 1024 * 1024;
 
-pub(crate) use turns::Turns;
+pub use turns::{Turn, Turns};
 
 mod turns;
 
@@ -147,8 +148,16 @@ impl Memory {
 }
 
 impl Memory {
+    /// A memory whose account takes `turns`, which other memories may share.
+    pub fn taking(turns: Turns) -> Self {
+        Self {
+            state: Default::default(),
+            turns,
+        }
+    }
+
     /// The turns the account's work takes.
-    pub(crate) fn turns(&self) -> &Turns {
+    pub fn turns(&self) -> &Turns {
         &self.turns
     }
 
