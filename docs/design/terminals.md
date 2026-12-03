@@ -274,9 +274,13 @@ prompt, as a host's rerun types it there.
 A host whose places end with their work, such as zmx, would close the place
 with the wrapper and detach the user. Such a host marks the place instead, and
 the wrapper leaves the user's login shell there. The mark names that shell.
-The rerun types the restore only into a marked place whose shell holds its
-terminal's foreground, and clears the mark first. So it never types into a
-running agent or into a program the user started there. The restored agent ends the place when it ends, as a place the
+The rerun types the restore only into a marked place where that shell still
+runs and holds its terminal's foreground, and clears the mark first. So it
+never types into a running agent or into a program the user started there.
+
+A place whose shell runs something else is the user's from then on. The rerun
+clears the mark and the label that says Shoal created the place, so no close
+ends what the user runs there, and the agent restarts in a background place. The restored agent ends the place when it ends, as a place the
 host opened does. A place nested in another host's place keeps no shell, since
 the rerun goes to the outer place.
 
