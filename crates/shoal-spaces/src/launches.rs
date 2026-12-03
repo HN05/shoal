@@ -11,6 +11,7 @@ use std::sync::Arc;
 use crate::scope::Caller;
 use shoal_core::launches;
 
+mod admission;
 mod blockers;
 pub mod chat;
 pub mod check;
@@ -92,6 +93,7 @@ impl Spaces {
         let run = launches::run::settled_run(&launch).cloned();
         let shape = self.launch_shape(&**daemon, &launch, caller).await?;
         launches::ensure_fits(&launch, shape.kind, Some(&shape.mode))?;
+        (self.ensure_machine_admits(&**daemon, &launch, &shape, caller)).await?;
         self.authorize_setup(&**daemon, &launch, caller).await?;
         let manual = source == LaunchSource::Manual;
         let mut launched = match shape.starts_worker(&launch) {

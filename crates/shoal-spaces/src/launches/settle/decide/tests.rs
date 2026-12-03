@@ -1,5 +1,5 @@
 use super::*;
-use crate::config::modes::ModeShape;
+use crate::config::modes::{ModeShape, Weight};
 use crate::protocol::ConfigTarget;
 use crate::refusal::{Reason, Refusal};
 use shoal_ids::repository_ids::RepositoryId;
@@ -22,6 +22,7 @@ fn shape(kind: SpaceKind, repository: bool) -> ModeShape {
     ModeShape {
         kind,
         repository,
+        weight: Weight::Heavy,
         label: None,
     }
 }

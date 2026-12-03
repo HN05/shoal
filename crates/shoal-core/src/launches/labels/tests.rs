@@ -1,5 +1,8 @@
 use super::*;
-use crate::{config::modes::ModeShape, model::SpaceKind};
+use crate::{
+    config::modes::{ModeShape, Weight},
+    model::SpaceKind,
+};
 
 #[test]
 fn an_items_labels_name_its_mode() {
@@ -34,6 +37,7 @@ fn only_modes_that_fit_the_arguments_count_their_labels() {
     let shape = |kind, label: &str| ModeShape {
         kind,
         repository: true,
+        weight: Weight::Heavy,
         label: Some(label.into()),
     };
     let modes = ModeShapes::from([

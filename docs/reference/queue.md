@@ -31,8 +31,9 @@ mode takes a heavy slot while it runs.
 [`machine.max_heavy_agents`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
 limits the heavy slots of the machine. It takes `dynamic`, the default, or a
 number from 0. A fixed number counts every heavy agent on the machine. 0
-starts heavy agents only with `--now`. A heavy launch that waits there
-[fails](#failed-starts).
+starts heavy agents only with `--now`. `shoal start` refuses any other heavy
+agent there, with the reason. A heavy launch already waiting there, such as
+after the limit changed, [fails](#failed-starts).
 
 [`agent.max_heavy_running`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent)
 limits one repository's heavy agents, within the machine's limit. A chat

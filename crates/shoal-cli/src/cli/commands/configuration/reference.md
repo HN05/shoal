@@ -114,7 +114,10 @@ moves existing ones.
 [`heavy` modes](#modes-and-rules) run at once on the machine. `max_jobs`
 limits the [CI jobs](../../../../../../docs/reference/ci.md#runner). For both,
 `dynamic` starts one at a time while memory is healthy, past no warning and
-below its [recovery thresholds](#overload), and disk stays above its warning. A number is a fixed limit, and 0 starts none.
+below its [recovery thresholds](#overload), and disk stays above its warning.
+A number is a fixed limit, and 0 starts none. Under a `max_heavy_agents` of 0,
+`shoal start` refuses a heavy agent unless `--now` starts it, and a heavy
+launch already waiting fails.
 See the [agent queue](../../../../../../docs/reference/queue.md).
 
 `schedule` picks what the queue starts first within a priority:

@@ -18,6 +18,7 @@ mod coordinated;
 mod holds;
 mod hub_moves_after_turn;
 mod launches;
+mod launches_admission;
 mod launches_chat;
 mod launches_chat_blockers;
 mod launches_create;

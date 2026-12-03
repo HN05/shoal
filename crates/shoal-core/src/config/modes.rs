@@ -219,6 +219,7 @@ pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
     let shape = |mode: &Mode| ModeShape {
         kind: mode.kind,
         repository: mode.repository,
+        weight: mode.weight,
         label: mode.label.clone(),
     };
     (modes.iter())

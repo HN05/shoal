@@ -72,9 +72,12 @@ or no CI jobs, such as a hub box, sets 0. One that wants no limit sets a large
 number, which still keeps the disk rule.
 
 A heavy launch on a machine whose limit is 0 would wait for good, and its
-coordinator would hear nothing unless it polled the queue. So admission fails
-one that waits there, as a failed start fails. A restore of a heavy agent
-there keeps waiting, since only a launch has a failed state.
+coordinator would hear nothing unless it polled the queue. So `shoal start`
+refuses one that would wait there, and admission fails one that waits there
+anyway, such as after the limit changed, as a failed start fails. A start that
+skips the queue, or that waits in the hub's [pool](hub.md#the-pool) for
+another machine, never waits there. A restore of a heavy agent there keeps
+waiting, since only a launch has a failed state.
 
 A fixed limit keeps dynamic admission's disk rule. An agent started on a nearly
 full disk is soon stopped by disk protection.
