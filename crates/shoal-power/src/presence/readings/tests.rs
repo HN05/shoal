@@ -23,3 +23,14 @@ fn the_sleep_timer_reads_minutes_and_is_none_when_it_never_sleeps() {
     assert_eq!(sleep_timer(Some(-1)), None);
     assert_eq!(sleep_timer(None), None);
 }
+
+#[test]
+fn a_timer_reading_serves_until_it_is_five_minutes_old_whatever_it_read() {
+    let read_at = Instant::now();
+    for timer in [Some(Duration::from_secs(15 * 60)), None] {
+        let reading = TimerReading { timer, read_at };
+        assert!(reading.fresh_at(read_at));
+        assert!(reading.fresh_at(read_at + Duration::from_secs(5 * 60 - 1)));
+        assert!(!reading.fresh_at(read_at + Duration::from_secs(5 * 60)));
+    }
+}

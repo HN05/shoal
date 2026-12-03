@@ -6,14 +6,9 @@ use shoal_daemon_base::log;
 
 use super::{Lid, Platform, iokit::IoKit, readings};
 
-/// How long a reading of the idle sleep timer serves: it changes only when
-/// the user changes the power settings or the Mac changes power source.
-const TIMER_LIFETIME: Duration = Duration::from_secs(5 * 60);
-
 pub struct Mac {
     iokit: IoKit,
-    /// The idle sleep timer, with when it was read.
-    timer: Option<(Instant, Option<Duration>)>,
+    timer: Option<readings::TimerReading>,
 }
 
 /// macOS's view, none when IOKit fails to load.
@@ -26,17 +21,19 @@ pub async fn connect() -> Option<Mac> {
 }
 
 impl Mac {
-    /// The idle sleep timer, read again once its last reading is older than
-    /// `TIMER_LIFETIME`.
+    /// The idle sleep timer, read again once its last reading is stale.
     fn sleep_timer(&mut self) -> Result<Option<Duration>> {
         let now = Instant::now();
-        if let Some((read_at, timer)) = self.timer
-            && now.duration_since(read_at) < TIMER_LIFETIME
+        if let Some(reading) = self.timer
+            && reading.fresh_at(now)
         {
-            return Ok(timer);
+            return Ok(reading.timer);
         }
         let timer = readings::sleep_timer(self.iokit.sleep_timer_minutes()?);
-        self.timer = Some((now, timer));
+        self.timer = Some(readings::TimerReading {
+            timer,
+            read_at: now,
+        });
         Ok(timer)
     }
 }
