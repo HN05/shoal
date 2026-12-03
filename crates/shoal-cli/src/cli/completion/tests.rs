@@ -6,7 +6,7 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{STOPPED_CHAT, live, offered, stopped_chat_candidates},
-    decorate::{Target, target_of},
+    decorate::{Completion, Target, completion_of},
     settings::layered_settings,
     typed::{RestoreAction, typed_acting},
 };
@@ -55,10 +55,14 @@ fn a_repositorys_own_agents_complete_as_agents() {
 
 #[test]
 fn resume_completes_resumable_spaces_and_restore_removed_ones() {
-    assert_eq!(target_of("space", "", "resume"), Some(Target::ResumeSpaces));
+    let live = |target| Some(Completion::Live(target));
     assert_eq!(
-        target_of("space", "", "restore"),
-        Some(Target::RemovedSpaces)
+        completion_of("space", "", "resume"),
+        live(Target::ResumeSpaces)
+    );
+    assert_eq!(
+        completion_of("space", "", "restore"),
+        live(Target::RemovedSpaces)
     );
     let chat = |name: &str, running| Space {
         narrowing: Default::default(),
@@ -114,8 +118,8 @@ fn rm_completes_spaces() {
     rm.build();
     let positional = rm.get_positionals().next().unwrap();
     assert_eq!(
-        target_of(positional.get_id().as_str(), "", "rm"),
-        Some(Target::Spaces)
+        completion_of(positional.get_id().as_str(), "", "rm"),
+        Some(Completion::Live(Target::Spaces))
     );
 }
 

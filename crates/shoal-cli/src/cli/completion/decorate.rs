@@ -1,11 +1,11 @@
 //! Which completer each argument gets, by its ID and the command it belongs
 //! to.
-use std::{collections::BTreeSet, ffi::OsStr, sync::Arc};
+use std::{ffi::OsStr, sync::Arc};
 
-use clap::Command;
+use clap::{Command, ValueHint};
 use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
 
-use super::typed::Typed;
+use super::{typed::Typed, values::Fixed};
 use crate::cli::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,7 +28,7 @@ pub(super) enum Target {
     SimNames,
 }
 
-/// Attach live completers to the arguments that name daemon-managed objects.
+/// Attach a completer to each argument whose values Shoal knows.
 /// `path` names `command` below the root.
 pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
     let name = path.last().cloned().unwrap_or_default();
@@ -49,59 +49,18 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
             if offer_all && arg.get_id() == "all" {
                 return arg.hide(true);
             }
-            let target = target_of(arg.get_id().as_str(), parent, name.as_str());
-            if let Some(target) = target {
-                let typed = typed.clone();
-                let offer_all = offer_all
-                    && !typed.all
-                    && matches!(
-                        target,
-                        Target::Workspaces | Target::Spaces | Target::ResumeSpaces
-                    );
-                arg.add(ArgValueCompleter::new(move |current: &OsStr| {
-                    let mut values = typed.complete(target, current);
-                    if offer_all && "--all".starts_with(current.to_string_lossy().as_ref()) {
-                        let all =
-                            CompletionCandidate::new("--all").help(Some(ui::ALL_WORKSPACES.into()));
-                        values.insert(0, all);
-                    }
-                    values
-                }))
-            } else if name == "start" && arg.get_id() == "mode" {
-                let typed = typed.clone();
-                arg.add(ArgValueCompleter::new(move |current: &OsStr| {
-                    (typed.settings().modes.iter())
-                        .filter(|mode| {
-                            mode.as_str()
-                                .starts_with(current.to_string_lossy().as_ref())
-                        })
-                        .map(|mode| CompletionCandidate::new(mode.as_str()))
-                        .collect::<Vec<_>>()
-                }))
-            } else if (name == "start" || (parent == "review" && name == "run"))
-                && arg.get_id() == "agent"
-            {
-                let typed = typed.clone();
-                arg.add(ArgValueCompleter::new(move |current: &OsStr| {
-                    let search_path = typed.env.path();
-                    typed
-                        .settings()
-                        .agents
-                        .iter()
-                        .filter(|agent| {
-                            agent.name().starts_with(current.to_string_lossy().as_ref())
-                        })
-                        .filter(|name| typed.launchable(name, search_path))
-                        .cloned()
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .map(CompletionCandidate::new)
-                        .collect::<Vec<_>>()
-                }))
-            } else if parent == "repo" && name == "add" && arg.get_id() == "source" {
-                arg.value_hint(clap::ValueHint::DirPath)
-            } else {
-                arg
+            match completion_of(arg.get_id().as_str(), parent, name.as_str()) {
+                Some(Completion::Live(target)) => {
+                    arg.add(live(target, offer_all && !typed.all, typed.clone()))
+                }
+                Some(Completion::Fixed(fixed)) => {
+                    let typed = typed.clone();
+                    arg.add(ArgValueCompleter::new(move |current: &OsStr| {
+                        typed.fixed(fixed, current)
+                    }))
+                }
+                Some(Completion::Hint(hint)) => arg.value_hint(hint),
+                None => arg,
             }
         })
         .mut_subcommands(|subcommand| {
@@ -109,6 +68,48 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
             path.push(subcommand.get_name().to_owned());
             decorate(subcommand, &path, typed.clone())
         })
+}
+
+/// What completes an argument's values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Completion {
+    /// Shoal's records or the repository's branches, looked up as typed.
+    Live(Target),
+    Fixed(Fixed),
+    /// The shell's own completion, such as of files.
+    Hint(ValueHint),
+}
+
+/// The completer of `target`'s values, which offers `--all` first among
+/// the spaces when `offer_all`.
+fn live(target: Target, offer_all: bool, typed: Arc<Typed>) -> ArgValueCompleter {
+    let offer_all = offer_all
+        && matches!(
+            target,
+            Target::Workspaces | Target::Spaces | Target::ResumeSpaces
+        );
+    ArgValueCompleter::new(move |current: &OsStr| {
+        let mut values = typed.complete(target, current);
+        if offer_all && "--all".starts_with(current.to_string_lossy().as_ref()) {
+            let all = CompletionCandidate::new("--all").help(Some(ui::ALL_WORKSPACES.into()));
+            values.insert(0, all);
+        }
+        values
+    })
+}
+
+/// How the argument `id` of the command `name`, below `parent`, completes.
+pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Completion> {
+    if let Some(target) = target_of(id, parent, name) {
+        return Some(Completion::Live(target));
+    }
+    let fixed = match (id, parent, name) {
+        ("mode", _, "start") => Fixed::Modes,
+        ("agent", _, "start") | ("agent", "review", "run") => Fixed::Agents,
+        ("source", "repo", "add") => return Some(Completion::Hint(ValueHint::DirPath)),
+        _ => return None,
+    };
+    Some(Completion::Fixed(fixed))
 }
 
 /// A command's deferred arguments follow the global ones its parent added
@@ -119,7 +120,7 @@ fn own_first(arg: clap::Arg) -> clap::Arg {
     arg.display_order(order)
 }
 
-pub(super) fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
+fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
     match (id, parent, name) {
         ("id", _, "approvals") | ("id", "approvals", "withdraw") => Some(Target::ApprovalRequests),
         ("thread" | "of", "thread", _) => Some(Target::Threads),
