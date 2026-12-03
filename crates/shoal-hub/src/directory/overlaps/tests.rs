@@ -18,9 +18,31 @@ fn listed(machine: &str, id: &str, parent: Option<&str>, issues: &[&str]) -> Lis
     serde_json::from_value(json!({
         "machine": machine, "reported_at": 0,
         "id": id, "number": 1, "name": id, "kind": "chat", "status": "working",
-        "parent": parent, "issues": issues,
+        "parent": parent, "items": assigned(issues),
     }))
     .unwrap()
+}
+
+/// `issues` as a summary's items assigned to its space.
+fn assigned(issues: &[&str]) -> Vec<serde_json::Value> {
+    (issues.iter())
+        .map(|url| json!({"url": url, "role": "assigned"}))
+        .collect()
+}
+
+/// `listed` once its work is done.
+fn done(mut listed: Listed) -> Listed {
+    listed.space.space_state = Some(
+        serde_json::from_value(json!({
+            "presence": {"state": "ready"}, "agent": {"state": "none"}, "retention": [],
+            "work": {
+                "blocked": false,
+                "done": {"head": "a".repeat(40), "cleanup": true, "integrated": false},
+            },
+        }))
+        .unwrap(),
+    );
+    listed
 }
 
 /// [`listed`] for a space with an agent of its own.
@@ -125,10 +147,9 @@ fn a_space_below_another_on_another_machine_never_overlaps() {
 #[test]
 fn a_space_that_works_the_issue_no_more_never_overlaps() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
-    // A done space reports no issues.
     let spaces = [
         listed("laptop", "a", None, &[ISSUE]),
-        listed("desktop", "b", None, &[]),
+        done(listed("desktop", "b", None, &[ISSUE])),
     ];
 
     assert!(found(&mut db, &spaces, &["a", "b"]).is_empty());

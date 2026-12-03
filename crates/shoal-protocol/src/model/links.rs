@@ -96,6 +96,18 @@ impl SpaceLinks {
             .map(|(_, item)| item)
             .collect()
     }
+
+    /// The items of its own work, the assigned ones first.
+    pub fn owned(&self) -> Vec<OwnedItem> {
+        (self.relations().into_iter())
+            .filter_map(|(relation, item)| {
+                Some(OwnedItem {
+                    url: item.url,
+                    role: ItemRole::of(relation)?,
+                })
+            })
+            .collect()
+    }
 }
 
 shoal_states::states!(
@@ -109,6 +121,34 @@ shoal_states::states!(
         Related => "related",
     }
 );
+
+shoal_states::states!(
+    /// How an item belongs to a space's own work: the relations that find
+    /// the space by the item. Spaces sort by it in declaration order.
+    #[derive(PartialOrd, Ord)]
+    ItemRole: Variants {
+        Assigned => "assigned",
+        Opened => "opened",
+    }
+);
+
+impl ItemRole {
+    /// The role of an item linked as `relation`; none for a related one.
+    pub fn of(relation: Relation) -> Option<Self> {
+        match relation {
+            Relation::Assigned => Some(Self::Assigned),
+            Relation::Opened => Some(Self::Opened),
+            Relation::Related => None,
+        }
+    }
+}
+
+/// An item of a space's own work, with its role there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OwnedItem {
+    pub url: ItemRef,
+    pub role: ItemRole,
+}
 
 /// An issue, PR or CI run a space links, with its title when the linking
 /// caller knew it.

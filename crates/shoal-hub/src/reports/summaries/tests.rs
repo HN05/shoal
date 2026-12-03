@@ -1,5 +1,8 @@
 use serde_json::json;
-use shoal_protocol::{model::Workspace, state::WorkspaceState};
+use shoal_protocol::{
+    model::{ItemRole, Workspace},
+    state::WorkspaceState,
+};
 
 use super::*;
 
@@ -110,6 +113,52 @@ fn failed_launch(space: &SpaceId) -> QueueEntry {
         "space_id": space,
     }))
     .unwrap()
+}
+
+/// The links of a space assigned issue 1 and PR 2 that opened issue 3,
+/// relates to issue 4 and opened CI run 5.
+fn links() -> shoal_protocol::model::SpaceLinks {
+    let url = |path: &str| format!("https://forge.example/team/repo/{path}");
+    serde_json::from_value(json!({
+        "issues": [{"kind": "issue", "url": url("issues/1")}],
+        "prs": [{"kind": "pr", "url": url("pulls/2")}],
+        "opened": [
+            {"kind": "issue", "url": url("issues/3")},
+            {"kind": "ci", "url": url("actions/runs/5")},
+        ],
+        "related": [{"kind": "issue", "url": url("issues/4")}],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_done_space_reports_its_assigned_and_opened_issues_and_prs_but_works_none() {
+    let mut done = workspace("done", true);
+    done.links = links();
+    let summary = summary(Space::from(done), None, &around());
+    let items: Vec<(String, ItemRole)> = (summary.items.iter())
+        .map(|item| (item.url.to_string(), item.role))
+        .collect();
+    let url = |path: &str| format!("https://forge.example/team/repo/{path}");
+    assert_eq!(
+        items,
+        [
+            (url("issues/1"), ItemRole::Assigned),
+            (url("pulls/2"), ItemRole::Assigned),
+            (url("issues/3"), ItemRole::Opened),
+        ]
+    );
+    assert_eq!(summary.worked_issues().count(), 0);
+    assert_eq!(summary.assigned_prs().count(), 1);
+}
+
+#[test]
+fn an_open_space_works_only_its_assigned_issues() {
+    let mut open = workspace("open", false);
+    open.links = links();
+    let summary = summary(Space::from(open), None, &around());
+    let worked: Vec<String> = summary.worked_issues().map(ToString::to_string).collect();
+    assert_eq!(worked, ["https://forge.example/team/repo/issues/1"]);
 }
 
 #[test]

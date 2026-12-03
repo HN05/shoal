@@ -19,11 +19,14 @@ fn issue() -> ItemRef {
 fn directory(spaces: &[(&str, Option<&str>, bool)]) -> Directory {
     let spaces: Vec<_> = (spaces.iter())
         .map(|(id, parent, works)| {
-            let issues: &[&str] = if *works { &[ISSUE] } else { &[] };
+            let items = match works {
+                true => vec![json!({"url": ISSUE, "role": "assigned"})],
+                false => Vec::new(),
+            };
             json!({
                 "machine": "desktop", "reported_at": 0,
                 "id": id, "number": 9, "name": id, "kind": "chat", "status": "working",
-                "parent": parent, "issues": issues,
+                "parent": parent, "items": items,
             })
         })
         .collect();

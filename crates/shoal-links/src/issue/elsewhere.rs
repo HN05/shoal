@@ -137,7 +137,7 @@ async fn directory(daemon: &dyn Daemon, url: &ItemRef) -> Result<Option<Director
 /// The spaces of `directory` that work `url`, besides those of `line`.
 fn remote_workers(directory: &Directory, url: &ItemRef, line: &HashSet<SpaceId>) -> Vec<Worker> {
     (directory.spaces.iter())
-        .filter(|listed| listed.space.issues.contains(url))
+        .filter(|listed| listed.space.worked_issues().any(|issue| issue == url))
         .filter(|listed| !line.contains(&listed.space.id))
         .map(|listed| worker(listed, directory))
         .collect()
@@ -227,7 +227,7 @@ fn worker(listed: &Listed, directory: &Directory) -> Worker {
         number: Some(space.number),
         name: space.name.clone(),
         machine: Some(machine),
-        prs: space.prs.clone(),
+        prs: space.assigned_prs().cloned().collect(),
     }
 }
 

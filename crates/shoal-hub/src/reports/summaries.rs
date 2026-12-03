@@ -206,14 +206,9 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let (mode, progress, task) = (space.mode.clone(), space.progress.clone(), space.task());
     let space_state = Some(space.space_state.clone());
     let resumable = resumable(&space, around);
-    // A done space works its issues no more.
-    let issues = match space.done() {
-        true => Vec::new(),
-        false => (space.links.issues.iter())
-            .map(|issue| issue.url.clone())
-            .collect(),
-    };
-    let prs = (space.links.prs.iter()).map(|pr| pr.url.clone()).collect();
+    let items = (space.links.owned().into_iter())
+        .filter(|item| item.url.kind().item().is_some())
+        .collect();
     let status = match space.into_workspace() {
         Ok(workspace) => ListStatus::of_queued(&workspace, &around.queued),
         Err(chat) => ListStatus::of(&chat),
@@ -250,8 +245,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         threads,
         approvals,
         unsent_since: None,
-        issues,
-        prs,
+        items,
         unfinished: None,
     }
 }

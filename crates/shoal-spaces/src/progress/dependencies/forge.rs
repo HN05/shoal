@@ -339,7 +339,7 @@ pub(super) fn works_elsewhere(view: &HubView, issue: &ItemRef) -> bool {
     let identity = issue.identity();
     (view.directory.spaces.iter())
         .filter(|listed| listed.machine != view.machine)
-        .flat_map(|listed| &listed.space.issues)
+        .flat_map(|listed| listed.space.worked_issues())
         .any(|worked| worked.identity() == identity)
 }
 

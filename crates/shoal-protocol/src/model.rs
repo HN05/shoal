@@ -35,7 +35,9 @@ pub use executions::{
     CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };
 pub use holds::{HoldPlacer, SpaceHold};
-pub use links::{IssueAssignee, LinkedItem, Relation, Selected, SelectedItem, SpaceLinks};
+pub use links::{
+    IssueAssignee, ItemRole, LinkedItem, OwnedItem, Relation, Selected, SelectedItem, SpaceLinks,
+};
 pub use merges::{
     MergeConfirmation, MergeOptions, MergePath, MergePlan, MergePreview, MergePush, MergedBranch,
     PulledBranch, UnmergePlan, Unmerged, message_subject,

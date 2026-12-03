@@ -236,7 +236,7 @@ fn worker(listed: &Listed, machines: &[Member]) -> Worker {
         number: Some(space.number),
         name: space.name.clone(),
         machine: Some(machine),
-        prs: space.prs.clone(),
+        prs: space.assigned_prs().cloned().collect(),
     }
 }
 
@@ -258,7 +258,7 @@ pub(super) fn due_overlaps(
         .iter()
         .filter(|listed| reported.contains(&listed.space.id))
     {
-        for url in &space.space.issues {
+        for url in space.space.worked_issues() {
             for other in listed {
                 if let Some(overlap) = tree.overlap(url.url(), space, other)
                     && reserve_new(tx, &overlap, now)?
@@ -307,7 +307,8 @@ impl<'a> Tree<'a> {
     /// The overlap `a` and `b` make on `url`: both work it, on different
     /// machines, and neither is above the other.
     fn overlap(&self, url: &str, a: &Listed, b: &Listed) -> Option<Overlap> {
-        let works = |listed: &Listed| (listed.space.issues.iter()).any(|issue| issue.url() == url);
+        let works =
+            |listed: &Listed| (listed.space.worked_issues()).any(|issue| issue.url() == url);
         let apart = a.machine != b.machine && !self.on_one_line(&a.space.id, &b.space.id);
         (apart && works(a) && works(b)).then(|| Overlap {
             url: url.to_owned(),

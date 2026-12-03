@@ -13,9 +13,9 @@ use super::Member;
 use crate::{
     approvals::ApprovalRequest,
     config::modes::ModeName,
-    forge::items::reference::ItemRef,
+    forge::items::{link::LinkKind, reference::ItemRef},
     list_status::ListStatus,
-    model::{RefWorktree, SpaceKind},
+    model::{ItemRole, OwnedItem, RefWorktree, SpaceKind},
     progress::Progress,
     space_names::SpaceName,
     threads::Thread,
@@ -104,13 +104,9 @@ pub struct SpaceSummary {
     /// while that package is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsent_since: Option<UnixTime>,
-    /// The issues it works: those it links as assigned, while it is not
-    /// done.
+    /// The issues and PRs it links as assigned or opened, done or not.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub issues: Vec<ItemRef>,
-    /// Its assigned PRs.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub prs: Vec<ItemRef>,
+    pub items: Vec<OwnedItem>,
     /// Its branch while it is a workspace whose work is not done, which
     /// other machines check their own workspaces' branches against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +134,24 @@ impl SpaceSummary {
     /// The kind people read: whether it has a worktree.
     pub fn kind(&self) -> SpaceKind {
         SpaceKind::of(self.worktree.is_some())
+    }
+
+    /// The issues it works: those it is assigned, while its work is not
+    /// done.
+    pub fn worked_issues(&self) -> impl Iterator<Item = &ItemRef> {
+        let done = (self.space_state.as_ref()).is_some_and(|state| state.work.done.is_some());
+        self.assigned(LinkKind::Issue).filter(move |_| !done)
+    }
+
+    /// Its assigned PRs.
+    pub fn assigned_prs(&self) -> impl Iterator<Item = &ItemRef> {
+        self.assigned(LinkKind::Pr)
+    }
+
+    fn assigned(&self, kind: LinkKind) -> impl Iterator<Item = &ItemRef> {
+        (self.items.iter())
+            .filter(move |item| item.role == ItemRole::Assigned && item.url.kind() == kind)
+            .map(|item| &item.url)
     }
 }
 
@@ -346,8 +360,7 @@ impl Listed {
                 threads: Vec::new(),
                 approvals: Vec::new(),
                 unsent_since: space.unsent_since,
-                issues: space.issues.clone(),
-                prs: space.prs.clone(),
+                items: space.items.clone(),
                 unfinished: space.unfinished.clone(),
             },
             reported_at: self.reported_at,
