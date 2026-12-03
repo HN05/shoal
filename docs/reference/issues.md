@@ -22,8 +22,8 @@ A host that answers as none of them fails until you set its
 [`type`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#forges).
 Shoal never asks a host whose `type` is set.
 
-Shoal sends every request to the forge's API with curl. It runs no forge CLI.
-The API is at:
+The daemon sends every request to the forge's API itself. It runs no forge
+CLI. The API is at:
 
 - `api.github.com` for GitHub.com,
 - `/api/v3` for a GitHub Enterprise Server,
@@ -91,6 +91,14 @@ each time, while:
 - its connection fails or breaks,
 - it times out, or
 - the forge answers with a 5xx other than a rate limit.
+
+When the daemon cannot resolve a forge's host, connect to it or complete TLS,
+it holds the host for every account: 30 seconds after the first failure, twice
+as long after each further one, up to 5 minutes. Until the hold ends, every
+request to the host fails at once without sending anything, retries included,
+naming when the hold ends. Watches report that as a
+[failed lookup](links.md#failed-lookups). When the hold ends, one request
+checks the host, and its answer lifts the hold.
 
 ## Where commands act
 

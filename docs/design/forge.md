@@ -13,12 +13,47 @@ and one policy. Every read and change runs in the daemon, where scope applies.
 A client chooses neither a login nor a host's forge, and the CLI resolves no
 forge host of its own.
 
-Shoal sends REST requests with curl, and GitHub's GraphQL requests the same
-way. It needs only a token per host, so it runs no forge CLI and reads none of
-their login files. A forge thus works without its CLI installed. Without a
-token, only reads go out, anonymously.
+The daemon sends REST requests, and GitHub's GraphQL requests, itself. It
+needs only a token per host, so it runs no forge CLI and reads none of their
+login files. A forge thus works without its CLI installed. Without a token,
+only reads go out, anonymously.
 
 Browsing across repositories and review tooling stay with clients.
+
+## How requests reach the forge
+
+The daemon builds one HTTP client at startup, which `shoal-http` provides, and
+sends every forge request through it: reads, changes, uploads, downloads, job
+logs, the runner protocol and the probes that ask which forge a host serves.
+Each host thus has one pool of connections, which requests reuse, over HTTP/2
+where the forge offers it. The client checks certificates against the operating
+system's trust store. Tokens stay in the daemon's memory, never in a command
+line, a file or the environment. The client goes through the proxies that
+`https_proxy`, `http_proxy`, `all_proxy` and `no_proxy`, in either case, name
+when the daemon starts.
+
+A home network's resolver may limit how many queries a client sends a minute,
+as Pi-hole does, and may serve a local record with a TTL of 0. A lookup for
+every request, with the retries of requests that fail, can then exceed the
+limit. The resolver refuses the daemon from then on, while the daemon keeps
+asking. So the client resolves through a resolver of its own:
+
+- It keeps each host's addresses for 5 minutes, whatever TTL they came with.
+- While a new lookup fails, it keeps the last answer, for up to an hour after
+  that answer came.
+- A failure to connect or to complete TLS makes the next connection look the
+  host up again.
+- Concurrent lookups of one host share one lookup.
+
+A failure to resolve, connect or complete TLS puts the host on hold, for every
+account alike, since the network fails alike for all of them. A hold lasts 30
+seconds after the first failure and twice as long after each further one, up to
+5 minutes. Meanwhile every request to the host fails at once and sends nothing.
+When the hold ends, one request checks the host while the others still fail.
+Its answer ends the hold and starts the backoff over. Retries meet the hold too,
+so a host that does not answer receives fewer requests, not more. The
+[issues reference](../reference/issues.md#rate-limits-and-retries) says what
+callers see.
 
 ## Accounts
 
@@ -332,8 +367,9 @@ repository's images. It takes only URLs on the repository's forge host. The
 daemon sends the bytes back in frames, since the caller, not the daemon, chooses
 where they go.
 
-curl sends the token only to that host, never to the object storage a redirect
-leads to. GitLab's web routes for uploads take no access token, so its backend
+The daemon sends the token only to that host, never to the object storage a
+redirect leads to. It follows at most five redirects, and only to HTTP or
+HTTPS. GitLab's web routes for uploads take no access token, so its backend
 maps an upload URL to the API route for the same file. It reads that route with
 the host's token, like every other GitLab request. Bitbucket's files need a
 browser session, so it has no downloads.

@@ -76,7 +76,7 @@ captures `PATH` for the daemon. Prebuilt binaries need no Rust.
 
 Some features need more tools:
 
-- Issues and PR watches need `curl`, and a
+- Issues and PR watches need a
   [token](crates/shoal-cli/src/cli/commands/configuration/reference.md#forges)
   for private repositories.
 - Agents need the AI tool you run, and Happy sessions need `happy` and `curl`.
