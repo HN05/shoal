@@ -296,12 +296,17 @@ pub fn begin(db: &Write<'_>, generation: OperationId, claim: ClaimId) -> Result<
     Ok(follow_ups)
 }
 
-/// Let the restart of `generation`, whose stop did not reach the agent,
-/// begin again.
-pub fn not_begun(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
+/// Let `recorded`, the restart of `generation` that the restart under way
+/// did not take, begin again. That restart's restore forgets each begun
+/// restart of its agent, so one it forgot meanwhile is kept anew.
+pub fn not_begun(
+    db: &Write<'_>,
+    generation: OperationId,
+    recorded: &Recorded,
+) -> Result<FollowUps> {
     match of_generation(db, generation)? {
         Some(restart) => change(db, &restart, &Event::Undelivered),
-        None => Ok(FollowUps::default()),
+        None => keep(db, recorded),
     }
 }
 

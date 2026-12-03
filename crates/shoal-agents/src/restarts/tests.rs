@@ -830,6 +830,35 @@ async fn a_begun_restart_records_the_claim_that_carries_it_out() {
 }
 
 #[tokio::test]
+async fn a_restart_the_one_under_way_did_not_take_outlasts_its_restore() {
+    let fixture = Arc::new(Fixture::new().await);
+    let newer = recorded_for("old");
+    let deciding = shoal_daemon_base::claims::Wanted::exclusive(
+        shoal_daemon_base::claims::ClaimKind::RestartDecision,
+        [newer.space_id.as_str()],
+    );
+    let deciding = fixture.agents.claims.take(deciding).await.unwrap();
+    let claim = deciding.id();
+    let kept = newer.clone();
+    let follow_ups = fixture
+        .agents
+        .store
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_space(tx, &kept.space_id)?;
+            let (generation, begun) = record::put_begun(tx, &kept, claim)?;
+            // The older restart's restore applies before its settled start
+            // refuses the newer one.
+            let applied = record::applied(tx, &"old".into())?;
+            let waits = record::not_begun(tx, generation, &kept)?;
+            Ok(begun.and(applied).and(waits))
+        })
+        .await
+        .unwrap();
+    assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
+    assert_eq!(recorded(&fixture).await, [newer]);
+}
+
+#[tokio::test]
 async fn a_newer_request_for_another_agent_takes_no_permission_change_of_the_one_before() {
     let fixture = Arc::new(Fixture::new().await);
     let (workspace, first) = working(&fixture).await;
