@@ -199,8 +199,9 @@ impl Repositories {
     async fn carry_out(&self, daemon: &dyn Daemon, effect: Effect, moving: &Move) -> Result<()> {
         match effect {
             Effect::RemoveDestination => {
-                let record = moving.record.clone();
+                let (state, record) = (moving.state, moving.record.clone());
                 off_runtime::run(move || {
+                    ensure_still_due(state, &record, effect)?;
                     remove_recorded(&record.destination, &record.destination_id)
                 })
                 .await
@@ -211,7 +212,7 @@ impl Repositories {
 
     /// Decides how `event` changes the repository's move and records what
     /// the decision changed under `registry`, returning the decision with
-    /// the move it read, or none without a move.
+    /// the move in the state it moved to, or none without a move.
     async fn advance(
         &self,
         id: &RepositoryId,
@@ -226,7 +227,11 @@ impl Repositories {
                 };
                 let decision = decide::decide(moving.state, &moving.record, &event)?;
                 apply(tx, &*records, &moving, &decision, claim)?;
-                Ok(Some((decision, moving)))
+                let state = match decision.next {
+                    Next::Move(to) => to,
+                    Next::Stay | Next::Finish => moving.state,
+                };
+                Ok(Some((decision, Move { state, ..moving })))
             })
             .await
     }
@@ -236,8 +241,12 @@ impl Repositories {
     async fn settle(&self, daemon: &dyn Daemon, moving: &Move) -> Result<()> {
         // A copy's original goes first: copied worktrees' Git links still
         // resolve to it, and repair reconnects them only once it is gone.
-        let record = moving.record.clone();
-        off_runtime::run(move || remove_recorded(&record.source, &record.source_id)).await?;
+        let (state, record) = (moving.state, moving.record.clone());
+        off_runtime::run(move || {
+            ensure_still_due(state, &record, Effect::Settle)?;
+            remove_recorded(&record.source, &record.source_id)
+        })
+        .await?;
         self.reconnect_worktrees(daemon, &moving.repository).await?;
         // Before the move finishes, so a daemon that stops meanwhile
         // carries the entries when it finishes the move again.
@@ -332,6 +341,19 @@ fn point_at_destination(tx: &Write<'_>, records: &dyn Records, moving: &Move) ->
     let repository = crate::records::one(tx, &moving.repository)?;
     crate::records::write(tx, &super::paths::moved(repository, source, destination))?;
     rebase_recorded_paths(tx, records, &moving.repository, source, destination)
+}
+
+/// Refuse `effect` of the move of `record`, which stands at `state`, unless
+/// what its directories hold now still decides it: a directory that went
+/// since the decision may have left the other one the only copy.
+fn ensure_still_due(state: MoveState, record: &MoveRecord, effect: Effect) -> Result<()> {
+    let decision = decide::decide(state, record, &Event::Found(found(record)?))?;
+    ensure!(
+        decision.effect == Some(effect),
+        "the directories of the move to {} changed; run shoal repo move again",
+        record.destination.display()
+    );
+    Ok(())
 }
 
 /// What the directories of the move of `record` hold now.
