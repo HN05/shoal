@@ -1,5 +1,4 @@
 //! `shoal status` of a space.
-mod found;
 mod render;
 mod reported;
 
@@ -64,7 +63,7 @@ async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Re
         eprintln!("warning: the other machines' spaces are left out: {error}");
     }
     ctx.show(found.spaces, |spaces| {
-        for line in found::lines(spaces, Palette::stdout(ctx.json)) {
+        for line in ui::found_lines(spaces, Palette::stdout(ctx.json)) {
             outln!("{line}");
         }
     })

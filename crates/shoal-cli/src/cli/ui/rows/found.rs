@@ -1,4 +1,5 @@
-//! How text shows the spaces an item or a resource finds: one line each.
+//! How text shows the spaces an item or a resource finds: one line each,
+//! which `shoal status` prints and the picker among them shows.
 use crate::cli::{
     list_status::ListStatusStyle,
     output::{Palette, Style},
@@ -8,7 +9,7 @@ use shoal_protocol::model::FoundSpace;
 
 /// A line for each of `spaces`: its number, name, machine, state, and what
 /// the item is to its work.
-pub(super) fn lines(spaces: &[FoundSpace], palette: Palette) -> Vec<String> {
+pub fn found_lines(spaces: &[FoundSpace], palette: Palette) -> Vec<String> {
     let numbers = (spaces.iter())
         .map(|space| space.number.to_string().len())
         .max()

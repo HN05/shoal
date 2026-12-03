@@ -9,11 +9,13 @@ use std::{
 
 use super::Entries;
 
+mod found;
 mod machines;
 mod remote;
 mod statuses;
 mod tree;
 
+pub use found::found_lines;
 pub use machines::Machines;
 pub use remote::{judged_remote_rows, remote_rows};
 pub use statuses::Statuses;

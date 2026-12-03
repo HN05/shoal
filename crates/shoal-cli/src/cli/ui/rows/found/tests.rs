@@ -21,7 +21,7 @@ fn each_space_is_a_line_of_aligned_columns_with_its_relation() {
         found(7, "Plan it", "desktop", Some("opened")),
     ];
     assert_eq!(
-        lines(&spaces, Palette::stdout(true)),
+        found_lines(&spaces, Palette::stdout(true)),
         [
             "52  Declare the follow-ups  mini     working  assigned",
             " 7  Plan it                 desktop  working  opened",
@@ -33,7 +33,7 @@ fn each_space_is_a_line_of_aligned_columns_with_its_relation() {
 fn a_workspace_that_holds_a_resource_has_no_relation() {
     let spaces = [found(3, "Build", "mini", None)];
     assert_eq!(
-        lines(&spaces, Palette::stdout(true)),
+        found_lines(&spaces, Palette::stdout(true)),
         ["3  Build  mini  working"]
     );
 }
