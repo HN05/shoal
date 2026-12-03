@@ -9,13 +9,22 @@ use shoal_store::Write;
 use super::record::{self, OpenLink};
 
 /// Record that the hub registered `link` of the member `id`, which is back
-/// and no longer leaving.
+/// and no longer leaving. A link the same daemon run registered later stays
+/// recorded, since two admissions may record their links in either order.
 pub(crate) fn opened(tx: &Write<'_>, id: &MemberId, link: OpenLink) -> Result<()> {
     record::update(tx, id, |stored| {
-        stored.link = Some(link);
+        if !superseded(stored.link.as_ref(), &link) {
+            stored.link = Some(link);
+        }
         stored.leaving = false;
     })?;
     Ok(())
+}
+
+/// Whether `recorded`, the link recorded open, is one the daemon run of
+/// `link` registered after it.
+fn superseded(recorded: Option<&OpenLink>, link: &OpenLink) -> bool {
+    recorded.is_some_and(|recorded| recorded.run == link.run && recorded.token > link.token)
 }
 
 /// Record that `link` of the member `id` ended, unless a newer one replaced
