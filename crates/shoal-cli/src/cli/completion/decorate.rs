@@ -12,6 +12,10 @@ use crate::cli::ui;
 pub(super) enum Target {
     Commands,
     Repositories,
+    /// The refs `git switch` takes: branches, and remote ones as
+    /// `remote/branch`.
+    Refs,
+    /// Branch names, local or remote, without the remote.
     Branches,
     /// Workspaces, each described by why the command would refuse it.
     Workspaces,
@@ -148,11 +152,12 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         // A branch that exists, or the ref a new branch starts from.
         ("branch" | "base", "", "start" | "create")
         | ("branch" | "base", "convert", "workspace")
-        | ("branch", "ci", "ls" | "run")
+        | ("target", "", "conflicts") => Some(Target::Refs),
+        // The forge and Shoal's records name a branch without its remote.
+        ("branch", "ci", "ls" | "run")
         | ("base", "pr", "open" | "edit")
         | ("base", "base", "set")
-        | ("branches", "branch", "delete")
-        | ("target", "", "conflicts") => Some(Target::Branches),
+        | ("branches", "branch", "delete") => Some(Target::Branches),
         ("space", _, "resume") => Some(Target::ResumeSpaces),
         ("space", _, "restore") => Some(Target::RemovedSpaces),
         // Attaching reaches chats' sessions too.

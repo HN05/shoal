@@ -64,9 +64,9 @@ impl Typed {
     }
 
     async fn candidates(&self, target: Target, current: &str) -> Result<Vec<CompletionCandidate>> {
-        if matches!(target, Target::Branches) {
+        if matches!(target, Target::Refs | Target::Branches) {
             let directory = self.directory.as_deref().context("no current directory")?;
-            return branch_candidates(directory).await;
+            return branch_candidates(directory, target).await;
         }
         let paths = CommandPaths::from(Paths::of_command(&self.env, self.state.clone())?);
         if matches!(target, Target::Repositories) {
@@ -186,6 +186,7 @@ impl Typed {
             }
             Target::Commands
             | Target::Repositories
+            | Target::Refs
             | Target::Branches
             | Target::Workspaces
             | Target::Spaces
@@ -282,9 +283,18 @@ pub(super) const STOPPED_CHAT: &str = "stopped chat";
 
 /// The branches of the repository `directory` is in, as `git switch` takes
 /// them.
-async fn branch_candidates(directory: &Path) -> Result<Vec<CompletionCandidate>> {
+/// The refs or branch names of the repository at `directory`, as `target`
+/// asks; `complete` drops the names local and remote branches share.
+async fn branch_candidates(directory: &Path, target: Target) -> Result<Vec<CompletionCandidate>> {
     let root = shoal_core::git::worktree_root(directory).await?;
-    let names = shoal_core::git::branch::selectors(&root).await?;
+    let names = match target {
+        Target::Refs => shoal_core::git::branch::selectors(&root).await?,
+        _ => (shoal_core::git::branch::names_in_use(&root)
+            .await?
+            .into_iter())
+        .map(|name| name.to_string())
+        .collect(),
+    };
     Ok(names.into_iter().map(CompletionCandidate::new).collect())
 }
 

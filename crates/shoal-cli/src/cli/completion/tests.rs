@@ -315,25 +315,34 @@ fn completion_for(path: &[&str], flag: &str) -> Option<Completion> {
 }
 
 #[test]
-fn branch_and_ref_arguments_complete_refs_and_new_names_nothing() {
-    let refs = Some(Completion::Live(Target::Branches));
+fn ref_arguments_complete_refs_and_new_names_nothing() {
+    let refs = Some(Completion::Live(Target::Refs));
     for (path, flag) in [
         (&["start"][..], "base"),
         (&["create"], "branch"),
         (&["convert", "workspace"], "branch"),
         (&["convert", "workspace"], "base"),
-        (&["ci", "ls"], "branch"),
-        (&["ci", "run"], "branch"),
-        (&["pr", "open"], "base"),
-        (&["pr", "edit"], "base"),
-        (&["branch", "delete"], "branches"),
-        (&["branch", "base", "set"], "base"),
         (&["conflicts"], "target"),
     ] {
         assert_eq!(completion_for(path, flag), refs, "{path:?} {flag}");
     }
     assert_eq!(completion_for(&["branch", "create"], "branch"), None);
     assert_eq!(completion_for(&["branch", "rename"], "branch"), None);
+}
+
+#[test]
+fn branch_name_arguments_complete_names_without_a_remote() {
+    let branches = Some(Completion::Live(Target::Branches));
+    for (path, flag) in [
+        (&["ci", "ls"][..], "branch"),
+        (&["ci", "run"], "branch"),
+        (&["pr", "open"], "base"),
+        (&["pr", "edit"], "base"),
+        (&["branch", "delete"], "branches"),
+        (&["branch", "base", "set"], "base"),
+    ] {
+        assert_eq!(completion_for(path, flag), branches, "{path:?} {flag}");
+    }
 }
 
 #[test]
@@ -352,19 +361,35 @@ fn file_arguments_complete_paths() {
 }
 
 #[test]
-fn refs_complete_from_the_current_repository() {
+fn refs_and_branch_names_complete_from_the_current_repository() {
     let root = tempfile::tempdir().unwrap();
     let repo = shoal_core::test_support::repository(root.path(), "repo");
-    shoal_core::test_support::git_with_identity(&repo, &["branch", "feature/login"]);
+    let git = |args: &[&str]| shoal_core::test_support::git_with_identity(&repo, args);
+    git(&["branch", "feature/login"]);
+    git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(&["update-ref", "refs/remotes/origin/topic", "HEAD"]);
     let typed = Typed {
-        directory: Some(repo),
+        directory: Some(repo.clone()),
         ..Typed::default()
     };
-    let refs = |current: &str| {
-        (typed.complete(Target::Branches, current.as_ref()).iter())
+    let offered = |target: Target, current: &str| {
+        (typed.complete(target, current.as_ref()).iter())
             .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
             .collect::<Vec<_>>()
     };
-    assert_eq!(refs("feat"), ["feature/login"]);
-    assert_eq!(refs(""), ["feature/login", "main"]);
+    assert_eq!(offered(Target::Refs, "feat"), ["feature/login"]);
+    assert_eq!(
+        offered(Target::Refs, ""),
+        [
+            "feature/login",
+            "main",
+            "origin/main",
+            "origin/topic",
+            "topic"
+        ]
+    );
+    assert_eq!(
+        offered(Target::Branches, ""),
+        ["feature/login", "main", "topic"]
+    );
 }
