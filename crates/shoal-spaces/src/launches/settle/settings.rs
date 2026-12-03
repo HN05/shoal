@@ -40,6 +40,16 @@ impl Spaces {
         settling: SoFar<'_>,
         round: &Round<'_>,
     ) -> Result<Effective> {
+        // A repository the start carries, which this machine registers only
+        // once a step needs it, gives the config it tracks.
+        let carried =
+            (launch.forwarded.as_ref()).and_then(|carried| carried.tracked_config.as_ref());
+        let in_carried = settling.found.is_none()
+            && round.carries_origin
+            && settling.mode.is_none_or(|mode| mode.repository);
+        if let (true, Some(tracked)) = (in_carried, carried) {
+            return daemon.settings().tracked_settings(tracked);
+        }
         let target = self.start_target(daemon, launch, settling, round).await?;
         daemon
             .settings()

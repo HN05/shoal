@@ -93,7 +93,11 @@ impl Spaces {
         let names_parent = launch.parent.is_some();
         self.place_below(daemon, &mut launch, caller).await?;
         let found = match forwarded {
-            true => self.carried_here(daemon, &mut launch, caller).await?,
+            true => {
+                // Refuses one that needs its caller's machine.
+                self.launch_destination(daemon, &launch, caller).await?;
+                self.carried_here(daemon, &mut launch, caller).await?
+            }
             false => {
                 match (self.settle_on_caller(
                     daemon,

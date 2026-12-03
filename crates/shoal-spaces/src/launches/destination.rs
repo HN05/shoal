@@ -3,7 +3,7 @@
 //! over them. `docs/design/hub.md` (Placement) states the rules.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use shoal_protocol::forge::items::reference::ItemInput;
 use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
@@ -28,7 +28,17 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<Destination> {
-        if launch.forwarded.is_some() || launch.pooled.is_some() {
+        // A start another machine sent here, as its facts or routing to the
+        // space it names sent it, stays; one that needs its caller's
+        // machine came to the wrong one.
+        if launch.forwarded.is_some() {
+            ensure!(
+                !launch.needs_this_machine,
+                "the start needs its caller's machine, as --machine or its agent's terminal asks, but the space it names runs on another"
+            );
+            return Ok(Destination::Fixed(Machine::Here));
+        }
+        if launch.pooled.is_some() {
             return Ok(Destination::Fixed(Machine::Here));
         }
         // Without other machines, a start can only stay.
