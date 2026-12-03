@@ -6,6 +6,7 @@ use futures_util::FutureExt;
 use shoal_core::{config, git, repository::Selector};
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_daemon_base::gates::Gate;
+use shoal_daemon_base::log;
 use shoal_daemon_base::ownership::{
     has_directory_identity,
     paths::{contains_protected_directory, is_real_directory, matches_recorded_worktree_path},
@@ -73,6 +74,23 @@ impl Repositories {
         };
         let removed = daemon.removals().hold_handovers(removal.boxed()).await?;
         removed.context("the repository's removal removed nothing")
+    }
+
+    /// Finish each removal a stopped daemon left, from the state it
+    /// recorded. One that fails is logged and stays for a retry, and the
+    /// others go on.
+    pub async fn resume_removals(&self, daemon: &dyn Daemon) {
+        let pending = match self.store.read(operation::pending).await {
+            Ok(pending) => pending,
+            Err(error) => return log!("interrupted repository removals not read: {error:#}"),
+        };
+        for id in pending {
+            // An exit waits for a removal under way rather than cut it off.
+            let _pass = self.gates.background_pass().await;
+            if let Err(error) = self.remove(daemon, &id).await {
+                log!("removal of repository {id} not finished: {error:#}");
+            }
+        }
     }
 
     /// Remove a contribution repository nothing of which is left, checked

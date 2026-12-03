@@ -123,6 +123,25 @@ async fn removal_refuses_a_repository_inside_its_local_config_directory() {
     assert!(nested.exists());
 }
 
+#[tokio::test]
+async fn a_removal_a_stopped_daemon_left_finishes_when_it_resumes() -> Result<()> {
+    let fixture = Fixture::supplying(stand_in::unused).await;
+    let (root, repositories) = (&fixture.root, &fixture.repositories);
+    let checkout = repository(root.path(), "repo");
+    let repo = repositories
+        .register(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let identity = real_directory_identity(&repo.path)?;
+    let registry = repositories.claims.registry().await?;
+    (repositories.record_removal(&repo.id, identity.as_deref(), &[], &registry)).await?;
+    drop(registry);
+
+    repositories.resume_removals(&*fixture.daemon).await;
+    assert!(!repo.path.exists());
+    assert!(repositories.list().await?.is_empty());
+    Ok(())
+}
+
 /// The workspace paths removals record.
 pub(crate) fn workspace_paths() -> Vec<Vec<PathBuf>> {
     vec![

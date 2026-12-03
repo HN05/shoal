@@ -216,6 +216,10 @@ Shoal tries to delete the workspaces' branches. It keeps a branch whose
 recorded worktree directory is already missing, since it cannot inspect what
 the branch holds.
 
+A removal that stops partway, as when the daemon stops, goes on when the
+daemon starts again, or when `repo rm` runs again. Until it finishes, the
+repository takes no new workspace or chat.
+
 ### Other machines
 
 `repo rm` finds a named repository wherever it is registered, as a named space

@@ -1088,7 +1088,7 @@ fn repository_removal_keeps_the_confirmed_target_when_a_name_is_reassigned() {
 }
 
 #[test]
-fn repository_removal_retries_partial_file_deletion_after_restart_but_rejects_replacement() {
+fn repository_removal_rejects_a_replacement_and_finishes_after_a_restart() {
     use std::os::unix::fs::MetadataExt;
     let mut fixture = Fixture::new();
     let repo = fixture.ok(&["repo", "ls"])[0].clone();
@@ -1121,7 +1121,6 @@ fn repository_removal_retries_partial_file_deletion_after_restart_but_rejects_re
     let refused = fixture.run(&["create", id, "--branch", "too-late"]);
     assert!(!refused.status.success());
     fs::remove_dir_all(fixture.repo.join(".git")).unwrap();
-    fixture.restart();
     let saved = fixture.root.path().join("original-directory");
     fs::rename(&fixture.repo, &saved).unwrap();
     fs::create_dir(&fixture.repo).unwrap();
@@ -1134,9 +1133,12 @@ fn repository_removal_retries_partial_file_deletion_after_restart_but_rejects_re
     );
     fs::remove_dir_all(&fixture.repo).unwrap();
     fs::rename(saved, &fixture.repo).unwrap();
-    fixture.ok(&["repo", "rm", id, "--yes"]);
+    // The daemon that starts next finishes the removal on its own.
+    fixture.restart();
+    support::wait::wait_until("the restarted daemon's removal", || {
+        fixture.ok(&["repo", "ls"]).as_array().unwrap().is_empty()
+    });
     assert!(!fixture.repo.exists());
-    assert!(fixture.ok(&["repo", "ls"]).as_array().unwrap().is_empty());
 }
 
 #[test]

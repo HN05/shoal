@@ -144,9 +144,10 @@ user did not see listed.
 
 The removal verifies the checkout's identity and boundaries before it deletes
 the checkout. It removes the repository directory only once that is empty. It
-removes every workspace through the shared removal path. It persists its
-progress, and until a retry finishes an interrupted removal, the repository
-takes no new workspace.
+removes every workspace through the shared removal path. It records its
+progress as an operation, which the daemon resumes when it starts, and a
+retry finishes too. Until the removal finishes, the repository takes no new
+workspace.
 
 ## Contributions
 

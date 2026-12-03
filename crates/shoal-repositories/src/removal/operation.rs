@@ -57,6 +57,16 @@ pub(super) fn recorded(db: &Connection, id: &RepositoryId) -> Result<Option<Remo
         .transpose()
 }
 
+/// The repositories whose removals began and have yet to finish.
+pub(super) fn pending(db: &Connection) -> Result<Vec<RepositoryId>> {
+    let kind = RepositoryOperationKind::Removal;
+    let removals = operations::of_kind::<RepositoryOperations>(db, kind)?;
+    Ok(removals
+        .into_iter()
+        .map(|removal| removal.subject)
+        .collect())
+}
+
 /// Record the removal of the repository `id` as `event` changes it, or
 /// begin it with what `event` checked, `claim` carrying out its step.
 pub(super) fn record(

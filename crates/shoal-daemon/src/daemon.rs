@@ -318,6 +318,12 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "interrupted moves", |manager| {
         moves::finish_interrupted(manager.daemon())
     });
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "interrupted repository removals",
+        |manager| async move { manager.repositories.resume_removals(&*manager).await },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });
