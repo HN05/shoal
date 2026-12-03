@@ -14,7 +14,12 @@ pub struct MoveArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Move every workspace and chat of the repository --repo names.
-    #[arg(short = 'A', long, requires = "repository")]
+    #[arg(
+        short = 'A',
+        long,
+        requires = "repository",
+        conflicts_with = "ItemSpace"
+    )]
     pub all: bool,
     /// Repository whose spaces --all moves.
     #[arg(short = 'r', long = "repo", requires = "all")]

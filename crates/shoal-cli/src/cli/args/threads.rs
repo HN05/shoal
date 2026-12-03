@@ -183,7 +183,10 @@ pub struct OutcomeData {
     pub issue: Option<crate::forge::items::reference::ItemInput>,
 }
 
+// Send's --pr and --issue name the space of an alert, which a post in a
+// thread has none of.
 #[derive(Debug, Default, Args)]
+#[group(conflicts_with = "ItemSpace")]
 pub struct PostArgs {
     /// Offer an interface to pick or fill in: an A2UI 1.0 createSurface
     /// message as JSON, of the components of A2UI's basic catalog, whose

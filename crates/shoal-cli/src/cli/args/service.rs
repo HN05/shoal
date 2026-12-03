@@ -95,7 +95,7 @@ pub struct ConfigShowArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show this repository's settings in its registered checkout instead of a workspace's.
-    #[arg(short = 'r', long = "repo", conflicts_with = "workspace")]
+    #[arg(short = 'r', long = "repo", conflicts_with_all = ["workspace", "ItemSpace"])]
     pub repository: Option<String>,
 }
 

@@ -209,7 +209,7 @@ pub struct DiffArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show the changes made for this thread instead, such as 3.4.
-    #[arg(long, conflicts_with = "workspace")]
+    #[arg(long, conflicts_with_all = ["workspace", "ItemSpace"])]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Only those made since this post of the thread, numbered as shoal
     /// view thread shows them.
@@ -326,7 +326,7 @@ pub struct ReviewLsArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// List the reviews of this registered repository's workspaces.
-    #[arg(short = 'r', long = "repo", conflicts_with = "space")]
+    #[arg(short = 'r', long = "repo", conflicts_with_all = ["space", "ItemSpace"])]
     pub repository: Option<String>,
 }
 

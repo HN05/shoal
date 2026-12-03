@@ -161,7 +161,7 @@ pub struct RestoreArgs {
     #[arg(
         short = 'A',
         long,
-        conflicts_with = "space",
+        conflicts_with_all = ["space", "ItemSpace"],
         requires = "discard_agent"
     )]
     pub all: bool,
@@ -173,7 +173,7 @@ pub struct RestoreArgs {
         value_name = "MACHINE",
         num_args = 0..=1,
         default_missing_value = "",
-        conflicts_with_all = ["space", "all"],
+        conflicts_with_all = ["space", "ItemSpace", "all"],
         requires = "discard_agent"
     )]
     pub machines: Vec<MachineSelector>,
@@ -543,7 +543,7 @@ pub struct ImportArgs {
     #[arg(
         long,
         value_name = "FILE",
-        conflicts_with_all = ["space", "all", "checkpoint", "execution", "discard_agent", "now", "focus", "permissions"]
+        conflicts_with_all = ["space", "ItemSpace", "all", "checkpoint", "execution", "discard_agent", "now", "focus", "permissions"]
     )]
     pub from: Vec<PathBuf>,
     /// Repository to restore into, when it does not share the written repository's origin.

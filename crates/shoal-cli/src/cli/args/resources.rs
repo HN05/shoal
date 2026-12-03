@@ -60,7 +60,7 @@ pub struct LeasesArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show every space.
-    #[arg(short = 'A', long, conflicts_with = "space")]
+    #[arg(short = 'A', long, conflicts_with_all = ["space", "ItemSpace"])]
     pub all: bool,
 }
 
@@ -105,7 +105,7 @@ pub struct HistorySimArgs {
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show every managed workspace.
-    #[arg(short = 'A', long, conflicts_with = "workspace")]
+    #[arg(short = 'A', long, conflicts_with_all = ["workspace", "ItemSpace"])]
     pub all: bool,
     #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=50))]
     pub limit: u32,

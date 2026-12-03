@@ -479,6 +479,69 @@ fn each_short_flag_stands_for_one_long_flag_everywhere() {
     );
 }
 
+/// The groups that declare their own conflict with `--pr` and `--issue`.
+const GROUPS_REFUSING_ITEMS: [&str; 1] = ["PostArgs"];
+
+#[test]
+fn a_post_in_a_thread_refuses_the_space_an_item_selects() {
+    let parse = |args: &[&str]| Cli::try_parse_from(["shoal", "send"].iter().chain(args));
+    assert!(parse(&["--pr", "21", "--wait", "3.1", "text"]).is_err());
+    assert!(parse(&["--pr", "21", "text"]).is_ok());
+}
+
+#[test]
+fn the_item_flags_conflict_with_what_their_space_argument_conflicts_with() {
+    let root = <Cli as clap::CommandFactory>::command();
+    let mut unguarded = Vec::new();
+    for (path, command) in built_in_commands(&root, &[]) {
+        if !command
+            .get_groups()
+            .any(|group| group.get_id() == "ItemSpace")
+        {
+            continue;
+        }
+        let named = |id: &str| command.get_arguments().find(|arg| arg.get_id() == id);
+        let (Some(pr), Some(issue)) = (named("pr"), named("issue")) else {
+            continue;
+        };
+        let spaces: Vec<_> = (command.get_arguments())
+            .filter(|arg| {
+                ["space", "spaces", "workspace", "target"].contains(&arg.get_id().as_str())
+            })
+            .collect();
+        let conflict = |a: &clap::Arg, b: &clap::Arg| {
+            let lists = |of: &clap::Arg, other: &clap::Arg| {
+                (command.get_arg_conflicts_with(of).iter())
+                    .any(|arg| arg.get_id() == other.get_id())
+            };
+            lists(a, b) || lists(b, a)
+        };
+        // A group's own conflicts, such as send's post options', do not
+        // show through clap's getters; their commands' parse tests cover them.
+        let grouped: Vec<_> = (command.get_groups())
+            .filter(|group| GROUPS_REFUSING_ITEMS.contains(&group.get_id().as_str()))
+            .flat_map(|group| group.get_args().cloned())
+            .collect();
+        for arg in command.get_arguments() {
+            if grouped.contains(arg.get_id()) {
+                continue;
+            }
+            let flags_or_space = [pr, issue]
+                .iter()
+                .chain(&spaces)
+                .any(|own| own.get_id() == arg.get_id());
+            let against_space = spaces.iter().any(|space| conflict(arg, space));
+            if !flags_or_space && against_space && !(conflict(arg, pr) && conflict(arg, issue)) {
+                unguarded.push(format!("{} --{}", path.join(" "), arg.get_id()));
+            }
+        }
+    }
+    assert!(
+        unguarded.is_empty(),
+        "arguments that refuse the space argument but take --pr or --issue: {unguarded:?}"
+    );
+}
+
 #[test]
 fn machine_without_a_value_names_this_machine() {
     use shoal_protocol::hub::MachineSelector;

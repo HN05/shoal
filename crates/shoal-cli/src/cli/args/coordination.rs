@@ -93,7 +93,7 @@ pub struct SendArgs {
     /// reaches, such as to tell them the network works again: running
     /// ones now, and stopped, queued or restoring ones when they next
     /// run.
-    #[arg(short = 'A', long, conflicts_with_all = ["repository", "PostArgs"])]
+    #[arg(short = 'A', long, conflicts_with_all = ["repository", "PostArgs", "ItemSpace"])]
     pub all: bool,
     /// Send to every agent of this repository's workspaces and chats,
     /// such as to have them rebase onto a fix on its default branch;
@@ -104,7 +104,7 @@ pub struct SendArgs {
         long = "repo",
         num_args = 0..=1,
         value_name = "REPOSITORY",
-        conflicts_with = "PostArgs"
+        conflicts_with_all = ["PostArgs", "ItemSpace"]
     )]
     pub repository: Option<Option<String>>,
     #[command(flatten)]
@@ -116,7 +116,7 @@ pub struct ChangesArgs {
     #[command(subcommand)]
     pub command: Option<ChangeCommand>,
     /// List this thread's changes instead, such as 3.4.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "ItemSpace")]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Space, a workspace, whose changes to list; defaults to your own.
     #[arg(short = 's', long, conflicts_with = "thread")]
@@ -316,7 +316,7 @@ pub struct FilesRmArgs {
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Delete the files of every workspace without a running agent or
     /// command, and of every removed space.
-    #[arg(short = 'A', long, conflicts_with_all = ["space", "files"])]
+    #[arg(short = 'A', long, conflicts_with_all = ["space", "ItemSpace", "files"])]
     pub all: bool,
     #[command(flatten)]
     pub confirmation: crate::cli::args::ConfirmationArgs,
@@ -365,7 +365,7 @@ pub struct AlertListArgs {
     #[arg(short = 'u', long)]
     pub unread: bool,
     /// Keep printing the user's new alerts as Shoal records them.
-    #[arg(long, conflicts_with_all = ["space", "all", "print"])]
+    #[arg(long, conflicts_with_all = ["space", "ItemSpace", "all", "print"])]
     pub follow: bool,
     /// Show alerts without marking them read.
     #[arg(long)]
