@@ -262,23 +262,9 @@ fn print_help(path: &[&str]) -> Result<()> {
 }
 
 pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
-    // The service runs without the user's tool configuration environment, and
-    // skill installation does this work itself.
-    if !cli.command.as_ref().is_some_and(Command::runs_daemon)
-        && !matches!(
-            cli.command,
-            Some(Command::Integration(IntegrationCommand::Skill {
-                command: Some(_),
-                ..
-            }))
-        )
-        && let Ok(state) = Paths::command_state_dir(cli.state_dir.clone())
-    {
-        skill::refresh_installed(&state, cli.json);
-    }
     // Skill delivery is independent of daemon state and socket-path limits.
-    if let Some(Command::Integration(IntegrationCommand::Skill { command, .. })) = &cli.command {
-        return skill::run(command.as_ref(), cli.json, cli.state_dir.clone());
+    if let Some(Command::Integration(IntegrationCommand::Skill { .. })) = &cli.command {
+        return skill::run(cli.json);
     }
     // Shell recovery must also work after cleanup, without daemon configuration.
     if let Some(Command::Integration(IntegrationCommand::Shell {

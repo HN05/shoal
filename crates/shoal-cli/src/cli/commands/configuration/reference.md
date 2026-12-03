@@ -498,8 +498,7 @@ another. A tool is an agent when it is built in or has a `command` or `base`.
 It may share a name with a [command](#commands). A tool's name, in `[agents]`
 and `[machine.agents]` alike, takes ASCII letters, digits, `-` and `_` and
 starts with a letter or digit. An agent's name takes no uppercase letters and
-starts with a lowercase one. No tool is named `all`, which
-`shoal skill install` takes for every tool.
+starts with a lowercase one.
 
 ```toml
 [agents.claude]

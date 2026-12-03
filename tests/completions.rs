@@ -120,7 +120,7 @@ fn dynamic_completion_covers_nested_commands_flags_and_paths_without_daemon() {
     fs::create_dir_all(home.path().join(".config/shoal")).unwrap();
     fs::write(
         home.path().join(".config/shoal/config.toml"),
-        "[commands]\nreview = ['tuicr']\n[agents.happy]\nenabled = true\n[agents.droid]\ncommand = ['droid']\n[machine.agents.pi]\nskill_dir = '~/pi-skills'\n",
+        "[commands]\nreview = ['tuicr']\n[agents.happy]\nenabled = true\n[agents.droid]\ncommand = ['droid']\n",
     )
     .unwrap();
     // A mode only its file beside the config defines.
@@ -142,7 +142,6 @@ fn dynamic_completion_covers_nested_commands_flags_and_paths_without_daemon() {
             vec!["shoal", "start", "--agent", "happy-cl"],
             "happy-claude",
         ),
-        (vec!["shoal", "skill", "install", "pi"], "pi"),
         (vec!["shoal", "start", "--mode", "tri"], "triage"),
     ] {
         for shell in ["bash", "zsh"] {

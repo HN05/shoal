@@ -1,10 +1,7 @@
 //! Prompts on the terminal: confirmations, questions with a few answers,
 //! and free text.
 use shoal_workers::preparation::Settling;
-use std::{
-    io::{self, Write},
-    path::Path,
-};
+use std::io::{self, Write};
 
 use anyhow::{Context as _, Result, ensure};
 
@@ -213,46 +210,6 @@ fn stopped_agent_with_io(
             Some("r" | "resume") => return Ok(StoppedAgentChoice::Resume),
             Some("p" | "replace") => return Ok(StoppedAgentChoice::Replace),
             Some(_) => writeln!(output, "Please enter r, p, or c.")?,
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum ModifiedSkillChoice {
-    Keep,
-    Replace,
-    Diff,
-}
-
-/// Ask what to do with an installed skill the user changed, as package
-/// managers do for modified configuration files.
-pub fn modified_skill_choice(name: &str, path: &Path) -> Result<ModifiedSkillChoice> {
-    modified_skill_with_io(
-        name,
-        path,
-        &mut io::stdin().lock(),
-        &mut io::stderr().lock(),
-    )
-}
-
-fn modified_skill_with_io(
-    name: &str,
-    path: &Path,
-    input: &mut impl io::BufRead,
-    output: &mut impl Write,
-) -> Result<ModifiedSkillChoice> {
-    loop {
-        write!(
-            output,
-            "Modified skill {name} at {}: [k]eep, [r]eplace, or show [d]iff [k]: ",
-            path.display()
-        )?;
-        output.flush()?;
-        match read_answer(input)?.as_deref() {
-            None | Some("" | "k" | "keep") => return Ok(ModifiedSkillChoice::Keep),
-            Some("r" | "replace") => return Ok(ModifiedSkillChoice::Replace),
-            Some("d" | "diff") => return Ok(ModifiedSkillChoice::Diff),
-            Some(_) => writeln!(output, "Please enter k, r, or d.")?,
         }
     }
 }

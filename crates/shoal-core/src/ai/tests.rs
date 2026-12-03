@@ -55,7 +55,8 @@ fn skill_delivery_follows_the_machines_references() {
         "[machine.agents]\ncodex = { same_as = \"claude\" }\n\
          [machine.agents.claude]\nskill_dir = '/skills'\n",
     );
-    let tools = crate::config::Config::load_tools(&paths.home).unwrap();
+    let config = crate::config::Config::load(&paths).unwrap();
+    let tools = config.resolve(&Default::default()).unwrap().tools;
     let directories = skill_dirs(&tools, &paths.home).unwrap();
     assert_eq!(directories["codex"], Some("/skills".into()));
 }

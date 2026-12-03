@@ -44,7 +44,6 @@ pub(crate) fn validate(agents: &Agents) -> Result<()> {
 /// single layer can be checked before it is saved.
 pub(crate) fn entry(name: &str, agent: &Agent) -> Result<()> {
     crate::validate::name("AI tool", name)?;
-    not_reserved(name)?;
     ensure!(
         agent.prompt_cache_minutes != Some(0),
         "agents.{name}.prompt_cache_minutes must be at least 1"
@@ -114,15 +113,6 @@ pub(crate) fn agent_name(name: &str) -> Result<()> {
     ensure!(
         name.parse::<crate::agent::Agent>().is_ok(),
         "{name:?} cannot name an agent; use lowercase letters, digits, '-' or '_'"
-    );
-    not_reserved(name)
-}
-
-/// `all` stands for every AI tool in skill installation, so none takes it.
-fn not_reserved(name: &str) -> Result<()> {
-    ensure!(
-        name != "all",
-        "AI tool name 'all' is reserved for skill installation"
     );
     Ok(())
 }
@@ -210,7 +200,6 @@ pub(crate) fn skill_dirs<'a>(
 ) -> Result<()> {
     for (name, directory) in directories {
         crate::validate::name("AI tool", name)?;
-        not_reserved(name)?;
         if let Some(directory) = directory {
             skill_dir(directory, home)
                 .with_context(|| format!("machine.agents.{name}.skill_dir"))?;

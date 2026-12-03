@@ -151,16 +151,6 @@ fn former_option_names_are_unknown_keys() {
 }
 
 #[test]
-fn no_agent_names_the_reserved_tool_all() {
-    for text in [
-        "[agents.all]\ncommand = ['all']\n",
-        "[agents.helper]\nbase = 'all'\n",
-    ] {
-        assert!(parse(text).is_err(), "{text}");
-    }
-}
-
-#[test]
 fn config_serializes_in_its_own_spelling() {
     let config = parse(
         "agent.default = 'happy-codex'\n[ports.web]\nport = 1\n[agents.codex]\nmodel = 'local'\n",

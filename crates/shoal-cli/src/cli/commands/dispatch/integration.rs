@@ -33,9 +33,7 @@ pub(in crate::cli::commands) async fn run(
     command: IntegrationCommand,
 ) -> Result<i32> {
     match command {
-        IntegrationCommand::Skill { command, .. } => {
-            skill::run(command.as_ref(), ctx.json, Some(ctx.paths.state.clone()))
-        }
+        IntegrationCommand::Skill { .. } => skill::run(ctx.json),
         IntegrationCommand::Shell {
             command: ShellCommand::Completions(args),
         } => {

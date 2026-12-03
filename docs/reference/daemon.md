@@ -62,8 +62,7 @@ Installing prints hints for what is missing:
   then stops the daemon and its agents when the user's last session ends.
   Installing never enables it, and skips the check where `loginctl` is
   missing or fails, as in a container without logind. `--json` sets
-  `linger`;
-- `shoal skill install`, when no AI tool has Shoal's skill.
+  `linger`.
 
 A running daemon of a compatible release keeps running, with its commands,
 until it restarts. When installing changed its definition, such as its

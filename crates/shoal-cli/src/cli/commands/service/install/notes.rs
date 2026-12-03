@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::super::super::skill;
 use crate::{
     agents,
     cli::shell,
@@ -74,10 +73,6 @@ impl Notes {
                 "\nAdd this line to ~/.zshrc or ~/.bashrc for directory navigation and tab completion:\n\n{}",
                 shell::INIT_COMMAND
             );
-        }
-        // Suggest the skill only when the lookup finds none.
-        if !skill::installed_anywhere().unwrap_or(true) {
-            outln!("\nInstall the agent skill with `shoal skill install`.");
         }
     }
 }

@@ -11,7 +11,6 @@
 "crates/shoal-cli/src/cli/commands/diff.rs" = "runs `git diff` in its terminal, through the user's own pager"
 "crates/shoal-cli/src/cli/commands/diff/elsewhere.rs" = "shows another machine's diff with this terminal's Git pager and colors"
 "crates/shoal-cli/src/cli/commands/service/install/notes.rs" = "reports what this machine lacks before the daemon it installs runs"
-"crates/shoal-cli/src/cli/commands/skill.rs" = "installs the skill into the AI tools of the user who runs it"
 "crates/shoal-cli/src/cli/commands/spaces/status.rs" = "shows which terminal host sessions show the space"
 "crates/shoal-cli/src/cli/commands/spaces/rename.rs" = "relabels the terminal host tabs and windows that show the space"
 "crates/shoal-cli/src/cli/commands/spaces/open.rs" = "opens the space in a desktop app installed on this machine"

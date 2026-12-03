@@ -225,30 +225,6 @@ impl Config {
         Self::parse_over(&text, &shared, paths).with_context(|| format!("parse {}", path.display()))
     }
 
-    /// Both files as written, layered without validating their values.
-    pub(crate) fn load_unchecked(home: &Path) -> Result<Self> {
-        let path = Shared::path_for_home(home);
-        let shared = parse::shared(&read_file(&path)?)
-            .with_context(|| format!("parse {}", path.display()))?;
-        let path = Self::path_for_home(home);
-        let own = parse::global(&read_file(&path)?)
-            .with_context(|| format!("parse {}", path.display()))?;
-        Ok(Self {
-            machine: Machine::layered(shared.machine, own.machine)?,
-            repository: own.repository,
-            shared: shared.repository,
-            ..Default::default()
-        })
-    }
-
-    /// The AI tools the global config under `home` describes, read without
-    /// the daemon's paths.
-    pub fn load_tools(home: &Path) -> Result<crate::ai::Tools> {
-        let config = Self::load_unchecked(home)?;
-        agents::validate_skill_dirs(&config.machine.agents, home)?;
-        config.tools()
-    }
-
     /// [`Self::load`] with the template files beside each file standing in
     /// for its omitted inline templates.
     pub fn load_with_templates(paths: &Paths) -> Result<Self> {

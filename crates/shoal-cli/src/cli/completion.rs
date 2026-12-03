@@ -249,25 +249,6 @@ fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> Command {
                         .map(CompletionCandidate::new)
                         .collect::<Vec<_>>()
                 }))
-            } else if parent == "skill" && name == "install" && arg.get_id() == "agent" {
-                arg.add(ArgValueCompleter::new(|current: &OsStr| {
-                    let mut names = vec!["all".to_owned()];
-                    if let Ok(home) = crate::fsutil::home::home_dir()
-                        && let Ok(agents) = crate::config::Config::load_tools(&home)
-                        && let Ok(directories) = crate::ai::skill_dirs(&agents, &home)
-                    {
-                        names.extend(
-                            directories
-                                .into_iter()
-                                .filter_map(|(name, directory)| directory.map(|_| name)),
-                        );
-                    }
-                    names
-                        .into_iter()
-                        .filter(|name| name.starts_with(current.to_string_lossy().as_ref()))
-                        .map(CompletionCandidate::new)
-                        .collect::<Vec<_>>()
-                }))
             } else if parent == "repo" && name == "add" && arg.get_id() == "source" {
                 arg.value_hint(clap::ValueHint::DirPath)
             } else {
