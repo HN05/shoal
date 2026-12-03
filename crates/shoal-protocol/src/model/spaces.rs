@@ -2,8 +2,10 @@
 //! references to them.
 use super::Workspace;
 
+mod hidden;
 mod record;
 use crate::space_names::{SpaceName, SpaceSelector};
+pub use hidden::HiddenSpaces;
 pub use record::{Instead, Nothing, Space, Workdir, WorktreePart};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -314,6 +316,22 @@ impl Spaces {
     pub fn workspaces(&self) -> Vec<Workspace> {
         (self.iter().cloned())
             .filter_map(|space| space.into_workspace().ok())
+            .collect()
+    }
+
+    /// Those among them that a list showing `hidden` shows.
+    pub fn shown(self, hidden: HiddenSpaces) -> Self {
+        let mut spaces = self.0;
+        spaces.retain(|space| hidden.shows(space.hidden));
+        Self(spaces)
+    }
+
+    /// The spaces among them without a worktree: the chats and tasks'
+    /// spaces.
+    pub fn without_worktree(&self) -> Vec<Space> {
+        (self.iter())
+            .filter(|space| space.worktree().is_none())
+            .cloned()
             .collect()
     }
 

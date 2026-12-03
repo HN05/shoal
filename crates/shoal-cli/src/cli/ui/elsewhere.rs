@@ -1,5 +1,8 @@
 //! The other joined machines' spaces a picker offers after this machine's.
-use shoal_protocol::hub::directory::{HubView, Offered};
+use shoal_protocol::{
+    hub::directory::{HubView, Offered},
+    model::HiddenSpaces,
+};
 
 use super::{
     Entries, Machines, judged_remote_rows,
@@ -29,7 +32,7 @@ fn view_entries(
     palette: Palette,
     width: Option<usize>,
 ) -> Entries {
-    let mut spaces: Vec<_> = (view.directory.shown_spaces())
+    let mut spaces: Vec<_> = (view.directory.shown_spaces(HiddenSpaces::Left))
         .filter(|listed| offered.offers(&listed.space))
         .filter_map(|listed| match offers.shown(&listed.space.id)? {
             Shown::Taken => Some((listed, None)),

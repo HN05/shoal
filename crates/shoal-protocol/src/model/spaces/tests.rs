@@ -190,3 +190,17 @@ fn a_workspace_s_schema_refuses_a_chat_and_a_space_s_takes_both() {
     assert!(valid(space_schema.clone(), &workspace));
     assert!(valid(space_schema, &chat));
 }
+
+#[test]
+fn a_list_shows_a_hidden_space_and_lists_it_without_a_worktree_only_when_asked() {
+    let mut seed = chat("seed");
+    (seed.instead.task, seed.hidden) = (Some(SpaceTask::SeedBuild), true);
+    let spaces = Spaces(vec![chat("notes"), seed, workspace("fix").into()]);
+    let ids = |hidden| {
+        let shown = spaces.clone().shown(hidden).without_worktree();
+        shown.into_iter().map(|space| space.id).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(HiddenSpaces::Left), [SpaceId::from("notes")]);
+    let both = [SpaceId::from("notes"), SpaceId::from("seed")];
+    assert_eq!(ids(HiddenSpaces::Shown), both);
+}

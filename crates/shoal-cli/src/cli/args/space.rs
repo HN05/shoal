@@ -92,6 +92,9 @@ pub struct ListArgs {
     /// Print the list instead of opening the picker, as filters and JSON do.
     #[arg(short = 'p', long)]
     pub print: bool,
+    /// Also list hidden spaces, such as space 0 and seed builds' task spaces.
+    #[arg(long)]
+    pub hidden: bool,
 }
 
 #[derive(Debug, Args)]

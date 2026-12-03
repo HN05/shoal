@@ -279,7 +279,7 @@ it.
 ## Follow progress
 
 ```sh
-shoal list            # Spaces, children below their parent; --chats for chats
+shoal list            # Spaces, children below their parent; --chats, --hidden
 shoal inbox           # Threads, approvals, waiting or failed spaces, ready marks
 shoal status 3
 shoal log 3           # Its log; --all for every event, --follow
@@ -290,7 +290,9 @@ shoal alert list      # Your alerts; --unread, --space S, --all
 watched PRs, each with its state, merge conflicts, CI results, review state
 and lookup errors. `cleanup_reason` says why cleanup keeps the workspace.
 `list` and `status` show the `agent_state` that agents' hooks report:
-`working`, `waiting` or `idle`. Outside a space, `status` shows the daemon.
+`working`, `waiting` or `idle`. `list` leaves out hidden spaces, such as a
+waiting seed build's task space, which `--hidden` adds. Outside a space,
+`status` shows the daemon.
 
 `log` lists what happened to a space, oldest first, such as its agent starts
 and exits, links, PR changes, threads, approvals, completion and removal.

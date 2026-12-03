@@ -3,6 +3,7 @@
 use shoal_protocol::{
     hub::directory::{HubView, Listed},
     list_status::ListStatus,
+    model::HiddenSpaces,
 };
 
 use crate::{
@@ -20,7 +21,7 @@ const NEEDS_USER: [ListStatus; 5] = [
 
 pub(super) fn items(view: Option<&HubView>, keeps: impl Fn(&Listed) -> bool) -> Vec<Item> {
     let spaces: Vec<&Listed> = (view.into_iter())
-        .flat_map(|view| view.directory.shown_spaces())
+        .flat_map(|view| view.directory.shown_spaces(HiddenSpaces::Left))
         .filter(|remote| keeps(remote))
         .collect();
     // Each item names its need, so it carries its space without the

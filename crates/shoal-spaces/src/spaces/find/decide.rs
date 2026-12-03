@@ -122,7 +122,7 @@ pub(super) fn owners_here(wanted: &Wanted<'_>, here: &Here<'_>) -> Vec<Owner> {
 
 /// The other machines' spaces in `view` whose own work is the wanted item.
 pub(super) fn owners_elsewhere(wanted: &Wanted<'_>, view: &HubView) -> Vec<Owner> {
-    (view.directory.shown_spaces())
+    (view.directory.spaces.iter())
         .flat_map(|listed| {
             (wanted.matches_in(&listed.space.items).into_iter()).map(|owned| Owner {
                 space: listed_space(view, listed, owned.role),

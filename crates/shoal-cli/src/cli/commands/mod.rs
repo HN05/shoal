@@ -229,6 +229,7 @@ fn picker_start(ctx: &Context, command: Option<&Command>) -> Option<Option<menu:
             repository: None,
             status,
             print: false,
+            hidden: false,
         }))) if status.is_empty() && lists_interactively(ctx) => Some(Some(menu::View::Spaces)),
         _ => None,
     }

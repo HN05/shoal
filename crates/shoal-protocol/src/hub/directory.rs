@@ -15,7 +15,7 @@ use crate::{
     config::modes::ModeName,
     forge::items::{link::LinkKind, reference::ItemRef},
     list_status::ListStatus,
-    model::{ItemRole, OwnedItem, RefWorktree, SpaceKind},
+    model::{HiddenSpaces, ItemRole, OwnedItem, RefWorktree, SpaceKind},
     progress::Progress,
     space_names::SpaceName,
     threads::Thread,
@@ -40,7 +40,7 @@ pub struct SpaceSummary {
     /// Its repository; none for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryOrigin>,
-    /// The task its machine records it for, which lists leave out.
+    /// The task its machine records it for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<crate::model::SpaceTask>,
     /// Whether lists, the inbox and pickers leave it out.
@@ -373,9 +373,10 @@ impl Listed {
 }
 
 impl Directory {
-    /// The spaces that lists and pickers show: every one but a task's.
-    pub fn shown_spaces(&self) -> impl Iterator<Item = &Listed> {
-        (self.spaces.iter()).filter(|listed| listed.space.task.is_none())
+    /// The spaces that a list, the inbox or a picker showing `hidden`
+    /// shows.
+    pub fn shown_spaces(&self, hidden: HiddenSpaces) -> impl Iterator<Item = &Listed> {
+        (self.spaces.iter()).filter(move |listed| hidden.shows(listed.space.hidden))
     }
 
     /// The machine `id`.

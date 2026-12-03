@@ -24,6 +24,7 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::model::HiddenSpaces;
 use shoal_protocol::protocol::AlertsFor;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -353,7 +354,7 @@ async fn elsewhere_rows(ctx: &Context, palette: Palette) -> Entries {
     else {
         return Entries::new();
     };
-    let spaces: Vec<_> = view.directory.shown_spaces().collect();
+    let spaces: Vec<_> = view.directory.shown_spaces(HiddenSpaces::Left).collect();
     let machines = ui::Machines::new(&view);
     let rows = ui::remote_rows(&spaces, &machines, palette, ui::picker_width());
     (spaces.iter())

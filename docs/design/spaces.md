@@ -45,6 +45,20 @@ number the hub lists for the owner's.
 `--add-blocker` is the exception, since it names blockers: a bare number there
 is an issue, as `shoal start` takes one.
 
+### Hidden spaces
+
+A space's record says whether it is hidden. Lists, the inbox, pickers and the
+hub's view of every machine's spaces leave a hidden space out, through one
+rule that reads the property, so no list leaves a space out by its kind, its
+task or its ID. The hub's summary of a space carries the property.
+
+Only the daemon sets the property, when it records the space: it hides space 0
+and task spaces. No command or creation option sets it.
+
+A hidden space keeps its number, and selection treats it as any space.
+`shoal list --hidden` also shows the hidden spaces, as far as the caller's
+scope reaches.
+
 ### Task spaces
 
 A task the daemon runs for a repository, such as a
@@ -70,9 +84,9 @@ the seed worktree or its snapshot, so removing it leaves both.
 Only `shoal status` and `shoal log` act on a task space, and `shoal queue` on
 its entry. Every other request refuses it, naming its task, wherever it names
 the space: the selector resolver refuses a task's space, and only those two
-reads resolve through the one that takes it. No space takes it as its parent. `shoal
-list` leaves it out of the tree of spaces, and pickers never offer it. It sits
-below space 0, so only the user's own scope reaches it.
+reads resolve through the one that takes it. No space takes it as its parent.
+The daemon records it [hidden](#hidden-spaces). It sits below space 0, so only
+the user's own scope reaches it.
 
 A task space stays on its machine and never enters the hub's pool. The hub
 numbers it as any space and lists it with its task.
@@ -107,9 +121,10 @@ a repository, in the built-in `root` mode. That mode holds every permission
 at `direct`, and config cannot change it, so every request has a party that
 can decide it and the user cannot lock themselves out.
 
-Space 0 holds no work of its own. Lists and `shoal status` show no row for
-it, only `--parent` selects it, and cleanup, removal, moves and conversions
-never reach it. A space restored where its parent is gone goes below it.
+Space 0 holds no work of its own. It is [hidden](#hidden-spaces).
+`shoal status` shows no row for it, only `--parent` selects it, and cleanup,
+removal, moves and conversions never reach it. A space restored where its
+parent is gone goes below it.
 
 A request without a scope token comes from the user, and acts as the root,
 the caller at space 0. Its scope and permissions come from space 0 as any

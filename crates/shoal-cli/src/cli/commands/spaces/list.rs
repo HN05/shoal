@@ -11,7 +11,7 @@ use crate::cli::{
     ui,
 };
 use crate::client::output::spaces::ListedSpace;
-use crate::model::{Space, SpaceKind, Workspace};
+use crate::model::{HiddenSpaces, Space, SpaceKind, Spaces, Workspace};
 
 impl LeafCommand for ListArgs {
     const PATH: &'static [&'static str] = &["list"];
@@ -22,15 +22,17 @@ pub(in crate::cli::commands) async fn list(
     ctx: &CommandContext<ListArgs>,
     filter: &listing::ListFilter,
     chats: bool,
+    hidden: HiddenSpaces,
 ) -> Result<i32> {
     let everywhere = everywhere::spaces(ctx).await?;
-    let (spaces, view) = (everywhere.here, everywhere.elsewhere);
-    let kept_chats = kept_chats(spaces.chats(), filter);
+    let ((workspaces, without_worktree), view) =
+        (shown_here(everywhere.here, hidden), everywhere.elsewhere);
+    let kept_chats = kept_chats(without_worktree, filter);
     let (workspaces, statuses) = match chats {
         true => (Vec::new(), ui::Statuses::default()),
-        false => kept_workspaces(ctx, spaces.into_workspaces(), filter).await?,
+        false => kept_workspaces(ctx, workspaces, filter).await?,
     };
-    let elsewhere = kept_elsewhere(view.as_ref(), filter, chats);
+    let elsewhere = kept_elsewhere(view.as_ref(), filter, chats, hidden);
     let repositories = crate::client::repositories::list(&ctx.paths).await?;
     let listing = ui::Listing {
         workspaces: &workspaces,
@@ -60,6 +62,15 @@ pub(in crate::cli::commands) async fn list(
     Ok(0)
 }
 
+/// This machine's spaces that a list showing `hidden` shows: the
+/// workspaces, then the spaces without a worktree, among which a shown task's
+/// space lists as a chat does.
+fn shown_here(spaces: Spaces, hidden: HiddenSpaces) -> (Vec<Workspace>, Vec<Space>) {
+    let spaces = spaces.shown(hidden);
+    let without_worktree = spaces.without_worktree();
+    (spaces.into_workspaces(), without_worktree)
+}
+
 fn kept_chats(mut chats: Vec<Space>, filter: &listing::ListFilter) -> Vec<Space> {
     chats.retain(|chat| filter.keeps_chat(chat));
     chats
@@ -69,10 +80,11 @@ fn kept_elsewhere<'a>(
     view: Option<&'a HubView>,
     filter: &listing::ListFilter,
     chats: bool,
+    hidden: HiddenSpaces,
 ) -> Vec<&'a Listed> {
     let spaces = view
         .into_iter()
-        .flat_map(|view| view.directory.shown_spaces());
+        .flat_map(|view| view.directory.shown_spaces(hidden));
     spaces
         .filter(|remote| !chats || remote.space.kind() == SpaceKind::Chat)
         .filter(|remote| filter.keeps_remote(remote))
@@ -91,3 +103,6 @@ async fn kept_workspaces(
     (statuses.queued).retain(|entry| filter.keeps_listed_entry(entry, &workspaces));
     Ok((workspaces, statuses))
 }
+
+#[cfg(test)]
+mod tests;

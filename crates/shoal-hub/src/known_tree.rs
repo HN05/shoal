@@ -18,7 +18,7 @@ use shoal_protocol::{
         directory::{Directory, Listed, RepositoryOrigin, SpaceSummary},
     },
     list_status::ListStatus,
-    model::{RefWorktree, ref_worktree},
+    model::{HiddenSpaces, RefWorktree, ref_worktree},
     space_names::SpaceName,
 };
 use shoal_store::Write;
@@ -80,9 +80,9 @@ impl Known {
                     name: member.name.clone(),
                 })
                 .collect(),
-            // A task's space takes no children and is gone after a restart.
-            spaces: (directory.spaces.iter())
-                .filter(|listed| listed.space.task.is_none())
+            // The tree serves lists while the hub cannot be reached, which
+            // leave a hidden space out, as they do from the hub's directory.
+            spaces: (directory.shown_spaces(HiddenSpaces::Left))
                 .map(|listed| KnownSpace {
                     id: listed.space.id.clone(),
                     number: listed.space.number,

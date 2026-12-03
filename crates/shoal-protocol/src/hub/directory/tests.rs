@@ -174,20 +174,23 @@ fn a_selector_of_digits_names_a_machine_by_its_number_only() {
 }
 
 #[test]
-fn lists_and_pickers_show_no_task_space() {
-    let listed = |id: &str, task: Option<&str>| -> Listed {
+fn lists_and_pickers_show_a_hidden_space_only_when_asked() {
+    let listed = |id: &str, hidden: bool| -> Listed {
         serde_json::from_value(json!({
             "machine": "laptop", "id": id, "number": 1, "name": id, "kind": "chat",
-            "status": "working", "reported_at": 0, "task": task,
+            "status": "working", "reported_at": 0, "hidden": hidden,
         }))
         .unwrap()
     };
     let directory = Directory {
-        spaces: vec![listed("notes", None), listed("seed", Some("seed_build"))],
+        spaces: vec![listed("notes", false), listed("seed", true)],
         ..Directory::default()
     };
-    let shown: Vec<_> = (directory.shown_spaces())
-        .map(|listed| listed.space.id.to_string())
-        .collect();
-    assert_eq!(shown, ["notes"]);
+    let shown = |hidden| -> Vec<String> {
+        (directory.shown_spaces(hidden))
+            .map(|listed| listed.space.id.to_string())
+            .collect()
+    };
+    assert_eq!(shown(HiddenSpaces::Left), ["notes"]);
+    assert_eq!(shown(HiddenSpaces::Shown), ["notes", "seed"]);
 }
