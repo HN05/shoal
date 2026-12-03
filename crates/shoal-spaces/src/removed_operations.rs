@@ -9,7 +9,7 @@ use anyhow::{Result, bail};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
+use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_store::Write;
 use shoal_store::operations::{self, OperationId, OperationsTable};
 use shoal_store::transitions::Transition;
@@ -80,6 +80,7 @@ shoal_store::stored_record! {
         RemovedOperation::Move(RecordMove {
             ticket: "ticket-1".to_owned().into(),
             machine: "laptop".to_owned(),
+            member: MemberId::from("machine-1"),
         }),
     ];
 }
@@ -106,12 +107,13 @@ pub struct Import {
     pub ticket: MoveTicket,
 }
 
-/// A record's move to `machine`, as the move names it, whose claims there
-/// carry `ticket`.
+/// A record's move to the joined machine `member`, named `machine` when it
+/// started, whose claims there carry `ticket`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RecordMove {
     pub ticket: MoveTicket,
     pub machine: String,
+    pub member: MemberId,
 }
 
 /// An operation on a removed space's record, as its row holds it.
@@ -163,13 +165,9 @@ pub fn claiming(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket) -> Result<()>
     Ok(())
 }
 
-/// Record that the record of the space `id` goes to `machine`, its claims
-/// there carrying `ticket`.
-pub fn delivering(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket, machine: &str) -> Result<()> {
-    let record = RemovedOperation::Move(RecordMove {
-        ticket: ticket.clone(),
-        machine: machine.to_owned(),
-    });
+/// Record that the record of the space `id` goes where `moved` says.
+pub fn delivering(tx: &Write<'_>, id: &SpaceId, moved: &RecordMove) -> Result<()> {
+    let record = RemovedOperation::Move(moved.clone());
     operations::start::<RemovedOperations>(
         tx,
         id,

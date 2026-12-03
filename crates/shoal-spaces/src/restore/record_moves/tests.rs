@@ -11,6 +11,7 @@ fn moved() -> RemovedOperation {
     RemovedOperation::Move(RecordMove {
         ticket: "t".to_owned().into(),
         machine: "laptop".to_owned(),
+        member: "machine-1".into(),
     })
 }
 

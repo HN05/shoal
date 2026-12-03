@@ -450,6 +450,7 @@
     "destination": {
       "kind": "machine",
       "machine": "laptop",
+      "member": "machine-1",
       "resume": false
     },
     "ticket": "ticket-1",

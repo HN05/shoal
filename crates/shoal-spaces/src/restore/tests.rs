@@ -5,8 +5,12 @@ use crate::refusal::Reason;
 use crate::restore::*;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
+use futures_util::future::BoxFuture;
 use shoal_core::test_support::{commit, git, repository};
+use shoal_daemon_base::Absent;
 use shoal_daemon_base::callers::Access;
+use shoal_ids::member_ids::MemberId;
+use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 use std::fs;
@@ -840,7 +844,11 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
 
 #[tokio::test]
 async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
-    let manager = Fixture::new().await;
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.claims = Box::new(ClaimedBy(None));
+    })
+    .await;
     let root = &manager.root;
     let checkout = repository(root.path(), "repo");
     let repo = manager
@@ -864,9 +872,13 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| {
-            let ticket = "ticket".to_owned().into();
-            crate::removed_operations::delivering(tx, &id, &ticket, "laptop")?;
-            crate::removed_operations::settling(tx, &id, &ticket)
+            let moved = crate::removed_operations::RecordMove {
+                ticket: "ticket".to_owned().into(),
+                machine: "laptop".to_owned(),
+                member: "machine-1".into(),
+            };
+            crate::removed_operations::delivering(tx, &id, &moved)?;
+            crate::removed_operations::settling(tx, &id, &moved.ticket)
         })
         .await
         .unwrap();
@@ -889,6 +901,90 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
         .restore_space(&*manager, &selector, Caller::root())
         .await
         .unwrap();
+}
+
+/// A hub that says the machine it holds claimed each space it settles a
+/// move of, and that any other did not; none when it cannot be asked.
+struct ClaimedBy(Option<MemberId>);
+
+impl crate::daemon::Claims for ClaimedBy {
+    fn claim_moved<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        ticket: &'a MoveTicket,
+    ) -> BoxFuture<'a, Result<(), crate::daemon::ClaimFailure>> {
+        crate::daemon::Claims::claim_moved(&Absent, id, ticket)
+    }
+
+    fn claim_space<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn claim_taken_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+    ) -> BoxFuture<'a, Result<(), crate::daemon::ClaimFailure>> {
+        crate::daemon::Claims::claim_taken_over(&Absent, id)
+    }
+
+    fn settle_move<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        machine: &'a MemberId,
+        _: &'a MoveTicket,
+    ) -> BoxFuture<'a, anyhow::Result<bool>> {
+        Box::pin(async move {
+            let claimant = (self.0.as_ref()).context("the hub cannot be asked")?;
+            Ok(machine == claimant)
+        })
+    }
+}
+
+#[tokio::test]
+async fn restore_settles_a_record_move_with_the_machine_it_went_to_whatever_its_name() {
+    let claimant = MemberId::from("machine-1");
+    // This machine resolves no machine's name, as once the name the move
+    // gave names no machine, or another one.
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.claims = Box::new(ClaimedBy(Some(claimant.clone())));
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let removal = UnsavedWork::All;
+    let inspection = InspectionPolicy::IncludeDirectoryProcesses;
+    (manager
+        .spaces
+        .remove_selected(&*manager, &selector, removal, inspection))
+    .await
+    .unwrap();
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            let moved = crate::removed_operations::RecordMove {
+                ticket: "ticket".to_owned().into(),
+                machine: "laptop".to_owned(),
+                member: "machine-1".into(),
+            };
+            crate::removed_operations::delivering(tx, &id, &moved)?;
+            crate::removed_operations::settling(tx, &id, &moved.ticket)
+        })
+        .await
+        .unwrap();
+
+    let refused = manager
+        .spaces
+        .restore_space(&*manager, &selector, Caller::root())
+        .await
+        .unwrap_err();
+
+    assert_eq!(Reason::of(&refused), Some(Reason::NotFound));
+    assert!(record(&manager, workspace.id.as_str()).await.is_none());
 }
 
 #[tokio::test]

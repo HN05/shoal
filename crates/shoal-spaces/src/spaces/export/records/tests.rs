@@ -34,7 +34,7 @@ pub(crate) fn samples() -> Vec<StoredMove> {
             "unsaved": {"confirmed": {"files": true, "detached_head": "a".repeat(40),
                 "files_restorable": true, "children": ["child"]}},
             "checkpoints": {"work": 3}, "saved_before": {"work": ["run-1"]}},
-        {"destination": {"kind": "machine", "machine": "laptop", "resume": false},
+        {"destination": {"kind": "machine", "machine": "laptop", "member": "machine-1", "resume": false},
             "ticket": "ticket-1", "carrying": {"selected": ["child", "grandchild"]},
             "unsaved": {"confirmed": {"files": false, "detached_head": null,
                 "files_restorable": false}}},

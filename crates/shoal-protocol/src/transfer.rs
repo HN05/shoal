@@ -19,6 +19,7 @@ use crate::{
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::member_ids::MemberId;
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
 
@@ -258,8 +259,20 @@ pub struct SshDestination {
 pub struct MachineDestination {
     /// Its name, or its ID as `shoal hub ls` shows it, as the move names it.
     pub machine: String,
+    /// The machine `machine` named once the daemon took the move. Each later
+    /// step goes to it, though another machine come to have that name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<MemberId>,
     /// Whether the import there resumes the agents.
     pub resume: bool,
+}
+
+impl MachineDestination {
+    /// What names the machine to the hub's directory: its ID once the
+    /// daemon took the move, else what the move names.
+    pub fn selector(&self) -> &str {
+        self.member.as_ref().map_or(&self.machine, MemberId::as_str)
+    }
 }
 
 impl MoveDestination {

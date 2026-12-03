@@ -65,7 +65,7 @@ impl Spaces {
             .await?;
         let (machine, _) = daemon
             .machines()
-            .named_machine(&destination.machine)
+            .named_machine(destination.selector())
             .await?;
         let settling = daemon
             .claims()
@@ -102,7 +102,9 @@ impl Spaces {
         destination: &MachineDestination,
         (ticket, removed): (Option<&MoveTicket>, bool),
     ) -> Result<ImportedMove> {
-        let machine = self.receiving_machine(daemon, &destination.machine).await?;
+        let machine = self
+            .receiving_machine(daemon, destination.selector())
+            .await?;
         self.own_parent_listed(daemon, id).await?;
         let file = self.staged_package(id);
         let receive = RemovalMethod::ReceiveMove {

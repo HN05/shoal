@@ -9,7 +9,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
-use shoal_protocol::{model::RemovedSpace, space_names::SpaceSelector};
+use shoal_protocol::{hub::Member, model::RemovedSpace, space_names::SpaceSelector};
 
 use crate::{
     refusal::{Reason, Refusal},
@@ -44,7 +44,15 @@ impl Spaces {
             self.discard_staged_package(&id);
             return Err(error);
         }
-        let machine = (destination.machine.as_str(), ticket);
+        let receiver = self.receiving_machine(daemon, destination.selector()).await;
+        let receiver = match receiver {
+            Ok(receiver) => receiver,
+            Err(error) => {
+                self.discard_staged_package(&id);
+                return Err(error);
+            }
+        };
+        let machine = (&receiver, ticket);
         self.record_moving(&moving, machine).await?;
         let delivered =
             (self.deliver_package(daemon, &id, destination, (Some(ticket), true))).await;
@@ -102,13 +110,18 @@ impl Spaces {
     async fn record_moving(
         &self,
         ids: &[SpaceId],
-        (machine, ticket): (&str, &MoveTicket),
+        (machine, ticket): (&Member, &MoveTicket),
     ) -> Result<()> {
-        let (ids, machine, ticket) = (ids.to_vec(), machine.to_owned(), ticket.clone());
+        let moved = removed_operations::RecordMove {
+            ticket: ticket.clone(),
+            machine: machine.name.clone(),
+            member: machine.id.clone(),
+        };
+        let ids = ids.to_vec();
         (self.store)
             .write(move |tx| {
                 for id in &ids {
-                    removed_operations::delivering(tx, id, &ticket, &machine)?;
+                    removed_operations::delivering(tx, id, &moved)?;
                 }
                 Ok(())
             })
@@ -200,7 +213,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         manifest: &Manifest,
-        (machine, ticket): (&str, &MoveTicket),
+        (machine, ticket): (&Member, &MoveTicket),
         delivered: Result<ImportedMove>,
     ) -> Result<(RecordArrival, Vec<String>)> {
         let arrival = match delivered {
@@ -213,10 +226,13 @@ impl Spaces {
             }
             Ok(ImportedMove::Refused { error }) => RecordArrival::Refused { error },
             Ok(ImportedMove::Failed { error }) => RecordArrival::Unknown {
-                error: format!("recording it on machine {machine} failed: {error}"),
+                error: format!("recording it on machine {} failed: {error}", machine.name),
             },
             Err(error) => RecordArrival::Unknown {
-                error: format!("machine {machine} did not say whether it took it: {error:#}"),
+                error: format!(
+                    "machine {} did not say whether it took it: {error:#}",
+                    machine.name
+                ),
             },
         };
         Ok((arrival, Vec::new()))
@@ -229,7 +245,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         (manifest, recorded): (&Manifest, &[SpaceId]),
-        (machine, ticket): (&str, &MoveTicket),
+        (machine, ticket): (&Member, &MoveTicket),
     ) -> Result<Vec<String>> {
         let mut forgotten = vec![manifest.space.record.space_id.clone()];
         let mut warnings = Vec::new();
@@ -237,23 +253,23 @@ impl Spaces {
             carried_records(manifest).filter(|record| !recorded.contains(&record.space_id));
         let (mut kept, mut unsettled) = (Vec::new(), Vec::new());
         for record in unlisted {
-            match self
-                .claimed_at_hub(daemon, &record.space_id, machine, ticket)
+            match (daemon.claims())
+                .settle_move(&record.space_id, &machine.id, ticket)
                 .await
             {
                 Ok(true) => forgotten.push(record.space_id.clone()),
                 Ok(false) => {
                     kept.push(record.space_id.clone());
                     warnings.push(format!(
-                        "the record of {} stays here, since machine {machine} recorded none of it",
-                        record.name
+                        "the record of {} stays here, since machine {} recorded none of it",
+                        record.name, machine.name
                     ));
                 }
                 Err(error) => {
                     unsettled.push(record.space_id.clone());
                     warnings.push(format!(
-                        "the record of {} stays here until the hub says whether machine {machine} has it too: {error:#}",
-                        record.name
+                        "the record of {} stays here until the hub says whether machine {} has it too: {error:#}",
+                        record.name, machine.name
                     ));
                 }
             }
@@ -263,19 +279,6 @@ impl Spaces {
         self.records_stay(&kept, ticket).await?;
         self.records_settling(&unsettled, ticket).await?;
         Ok(warnings)
-    }
-
-    /// As the hub settles it, which refuses that claim from then on when it
-    /// did not.
-    async fn claimed_at_hub(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        machine: &str,
-        ticket: &MoveTicket,
-    ) -> Result<bool> {
-        let (machine, _) = daemon.machines().named_machine(machine).await?;
-        daemon.claims().settle_move(id, &machine.id, ticket).await
     }
 }
 

@@ -251,6 +251,16 @@
         "machine": {
           "type": "string"
         },
+        "member": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MemberId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "resume": {
           "type": "boolean"
         }
@@ -260,6 +270,9 @@
         "resume"
       ],
       "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
     },
     "ModeName": {
       "type": "string"

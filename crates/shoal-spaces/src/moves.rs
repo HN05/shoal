@@ -46,7 +46,7 @@ impl Spaces {
     pub async fn start_move(
         &self,
         daemon: &dyn Daemon,
-        order: MoveOrder,
+        mut order: MoveOrder,
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<MoveStart> {
@@ -55,8 +55,11 @@ impl Spaces {
             self.ensure_movable(daemon, ordered, &order.destination)
                 .await?;
         }
-        if let MoveDestination::Machine(destination) = &order.destination {
-            self.receiving_machine(daemon, &destination.machine).await?;
+        if let MoveDestination::Machine(destination) = &mut order.destination {
+            let machine = self
+                .receiving_machine(daemon, destination.selector())
+                .await?;
+            destination.member = Some(machine.id);
             if self.move_stops_caller(daemon, caller, &order).await? {
                 return Ok(MoveStart::AfterTurn(
                     self.move_after_turn(caller, order).await?,

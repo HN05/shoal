@@ -17,6 +17,7 @@ fn order(spaces: &[&SpaceId], keep: bool) -> MoveOrder {
         spaces: spaces.iter().map(|&id| id.clone()).collect(),
         destination: MoveDestination::Machine(MachineDestination {
             machine: "desk".into(),
+            member: None,
             resume: true,
         }),
         recursive: false,

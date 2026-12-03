@@ -83,7 +83,7 @@ INSERT INTO spaces(id,name)
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-23','move','packing','{"carrying":"subtree","checkpoints":{"work":3},"destination":{"host":"far","kind":"ssh","resume":true,"shoal":"/opt/shoal/bin/shoal"},"saved_before":{"work":["run-1"]},"ticket":"ticket-0","unsaved":{"confirmed":{"children":["child"],"detached_head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":true,"files_restorable":true}}}');
 INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-24','move','packing','{"carrying":{"selected":["child","grandchild"]},"destination":{"kind":"machine","machine":"laptop","resume":false},"ticket":"ticket-1","unsaved":{"confirmed":{"detached_head":null,"files":false,"files_restorable":false}}}');
+    VALUES ('space-24','move','packing','{"carrying":{"selected":["child","grandchild"]},"destination":{"kind":"machine","machine":"laptop","member":"machine-1","resume":false},"ticket":"ticket-1","unsaved":{"confirmed":{"detached_head":null,"files":false,"files_restorable":false}}}');
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-25','move','packing','{"after_turn":true,"carrying":"subtree","destination":{"kind":"held"},"held_until":1800000000,"ticket":"ticket-2","unsaved":"all"}');
 INSERT INTO space_operations(subject,kind,state,record)

@@ -110,13 +110,9 @@ impl Spaces {
                 }
             }
             RemovedOperation::Move(moved) => {
-                let settling = async {
-                    let (machine, _) = daemon.machines().named_machine(&moved.machine).await?;
-                    daemon
-                        .claims()
-                        .settle_move(id, &machine.id, &moved.ticket)
-                        .await
-                };
+                let settling = daemon
+                    .claims()
+                    .settle_move(id, &moved.member, &moved.ticket);
                 match settling.await {
                     Ok(true) => Holder::There,
                     Ok(false) => Holder::Here,

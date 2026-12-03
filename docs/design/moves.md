@@ -291,6 +291,10 @@ there nor at the hub, so a parent created just before would otherwise be lost.
 When the hub does not list the parent in time, the space stays here, its
 agents restored.
 
+The daemon resolves the machine a move names to its ID when it takes the
+move, and records that ID. Each later step, delivering and settling alike,
+goes to that machine, though another one come to have its name.
+
 Each recorded move holds a ticket, which its destination's claims carry. A
 source may fail to learn whether the destination claimed the space. It then
 records the move as settling and asks the hub to settle it. The hub answers

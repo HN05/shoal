@@ -95,6 +95,7 @@ async fn another_machine_s_caller_has_a_package_held_as_admin_allows() {
 fn joined() -> MoveDestination {
     MoveDestination::Machine(MachineDestination {
         machine: "desk".into(),
+        member: None,
         resume: true,
     })
 }

@@ -570,6 +570,7 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
         unsaved: UnsavedWork::All,
         destination: MoveDestination::Machine(crate::transfer::MachineDestination {
             machine: "desk".into(),
+            member: None,
             resume: true,
         }),
         carrying: Carrying::Selected(Vec::new()),

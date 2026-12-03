@@ -76,6 +76,7 @@ pub(super) async fn choose(ctx: &Context, args: &MoveArgs) -> Result<(Vec<SpaceI
         Named::Machine(machine) => Chosen {
             destination: MoveDestination::Machine(MachineDestination {
                 machine,
+                member: None,
                 resume: !args.no_resume,
             }),
             _stream: None,

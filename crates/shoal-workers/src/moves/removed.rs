@@ -45,7 +45,14 @@ pub(super) async fn move_to_machine(
         RecordArrival::Unknown { error } => {
             let carried = carried_ids(&exported.manifest);
             let records = (&selector, carried);
-            settle(caller, records, (machine, &ticket), anyhow!(error), steps).await?
+            settle(
+                caller,
+                records,
+                (destination, &ticket),
+                anyhow!(error),
+                steps,
+            )
+            .await?
         }
     }
     Ok(SpaceMoved {
@@ -69,19 +76,19 @@ fn carried_ids(manifest: &Manifest) -> Vec<SpaceId> {
 
 /// Settle at the hub the move `ticket` of the record of the removed space
 /// `selector` names, with the records `carried`, to the joined machine
-/// `machine`, whose arrival `error` left unknown. Once the hub says that
+/// `destination`, whose arrival `error` left unknown. Once the hub says that
 /// machine claimed it, this machine forgets it, with each carried record it
 /// claimed. Otherwise it stays here.
 async fn settle(
     caller: Caller<'_>,
     (selector, carried): (&SpaceSelector, Vec<SpaceId>),
-    (machine, ticket): (&str, &MoveTicket),
+    (destination, ticket): (&MachineDestination, &MoveTicket),
     error: anyhow::Error,
     steps: &impl Steps,
 ) -> Result<()> {
     let paths = caller.paths;
     let ask = || {
-        let (machine, ticket) = (machine.to_owned(), ticket.clone());
+        let (machine, ticket) = (destination.selector().to_owned(), ticket.clone());
         let (space, carried) = (selector.clone(), carried.clone());
         crate::client::transfer::settle_removed_move(paths, space, carried, machine, ticket)
     };
@@ -89,7 +96,8 @@ async fn settle(
     match joined::ask_hub(ask, &error, meanwhile, steps).await? {
         MoveSettled::Arrived => {
             super::warn(&format!(
-                "warning: {error:#}; the hub says machine {machine} took it, so its record is there now"
+                "warning: {error:#}; the hub says machine {} took it, so its record is there now",
+                destination.machine
             ));
             Ok(())
         }

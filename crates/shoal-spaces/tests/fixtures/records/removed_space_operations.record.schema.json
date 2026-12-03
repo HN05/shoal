@@ -11,6 +11,9 @@
       ],
       "type": "object"
     },
+    "MemberId": {
+      "type": "string"
+    },
     "MoveTicket": {
       "type": "string"
     },
@@ -19,13 +22,17 @@
         "machine": {
           "type": "string"
         },
+        "member": {
+          "$ref": "#/$defs/MemberId"
+        },
         "ticket": {
           "$ref": "#/$defs/MoveTicket"
         }
       },
       "required": [
         "ticket",
-        "machine"
+        "machine",
+        "member"
       ],
       "type": "object"
     }

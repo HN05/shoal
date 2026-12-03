@@ -49,6 +49,7 @@ fn a_package_written_for_a_file_is_delivered_and_one_for_a_machine_is_not_yet() 
     let file = MoveDestination::File { path: "/p".into() };
     let machine = MoveDestination::Machine(MachineDestination {
         machine: "laptop".into(),
+        member: None,
         resume: true,
     });
     assert_eq!(packed(&file), MovePhase::Delivered);

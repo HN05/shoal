@@ -4,6 +4,7 @@
   },
   {
     "machine": "laptop",
+    "member": "machine-1",
     "ticket": "ticket-1"
   }
 ]

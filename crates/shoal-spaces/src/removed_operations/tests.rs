@@ -15,12 +15,21 @@ fn id() -> SpaceId {
     "s".to_owned().into()
 }
 
+/// A move of the record to the machine named `machine`, carrying `ticket`.
+fn to(ticket: &MoveTicket, machine: &str) -> RecordMove {
+    RecordMove {
+        ticket: ticket.clone(),
+        machine: machine.to_owned(),
+        member: format!("id-{machine}").into(),
+    }
+}
+
 #[test]
 fn a_record_move_settles_once_and_goes_with_its_record() {
     let mut db = store();
     let tx = write(&mut db).unwrap();
     let ticket = "t".to_owned().into();
-    delivering(&tx, &id(), &ticket, "laptop").unwrap();
+    delivering(&tx, &id(), &to(&ticket, "laptop")).unwrap();
     settling(&tx, &id(), &ticket).unwrap();
     // A second settle finds it settling already.
     settling(&tx, &id(), &ticket).unwrap();
@@ -48,9 +57,9 @@ fn a_record_move_that_ends_leaves_an_earlier_one_settling() {
     let mut db = store();
     let tx = write(&mut db).unwrap();
     let (earlier, later) = ("earlier".to_owned().into(), "later".to_owned().into());
-    delivering(&tx, &id(), &earlier, "laptop").unwrap();
+    delivering(&tx, &id(), &to(&earlier, "laptop")).unwrap();
     settling(&tx, &id(), &earlier).unwrap();
-    delivering(&tx, &id(), &later, "desk").unwrap();
+    delivering(&tx, &id(), &to(&later, "desk")).unwrap();
 
     finish_move(&tx, &id(), &later).unwrap();
 
@@ -63,7 +72,7 @@ fn a_record_is_moved_by_its_pending_ticket_alone() {
     let mut db = store();
     let tx = write(&mut db).unwrap();
     let (earlier, later) = ("earlier".to_owned().into(), "later".to_owned().into());
-    delivering(&tx, &id(), &earlier, "laptop").unwrap();
+    delivering(&tx, &id(), &to(&earlier, "laptop")).unwrap();
     assert!(moves(&tx, &id(), &earlier).unwrap());
     // As the record came back here, which forgot the earlier move.
     finish(&tx, &id()).unwrap();
@@ -78,7 +87,7 @@ fn a_claimed_import_ends_only_its_own_operation() {
     let (imported, onward) = ("imported".to_owned().into(), "onward".to_owned().into());
     claiming(&tx, &id(), &imported).unwrap();
     // As a move of the record onward that started meanwhile.
-    delivering(&tx, &id(), &onward, "desk").unwrap();
+    delivering(&tx, &id(), &to(&onward, "desk")).unwrap();
 
     finish_import(&tx, &id(), &imported).unwrap();
 
