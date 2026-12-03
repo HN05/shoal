@@ -20,7 +20,11 @@ const FILE: &str = ".shoal-skills.json";
 pub(crate) struct Record {
     /// The skills Shoal manages here, which it replaces whatever they hold.
     pub(crate) managed: BTreeSet<String>,
-    /// Built-in skills whose name a local skill here holds, which Shoal
+    /// The files besides `SKILL.md` that Shoal wrote for each managed
+    /// skill, which it removes once the skill drops them or goes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) files: BTreeMap<String, BTreeSet<String>>,
+    /// Skills Shoal installs whose name a local skill here holds, which Shoal
     /// alerted about once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) shadowed: BTreeSet<String>,
@@ -62,12 +66,18 @@ impl Record {
             Stored::Current(record) => record,
             Stored::Previous(previous) => Self {
                 managed: previous.skills.into_keys().collect(),
-                shadowed: BTreeSet::new(),
+                ..Self::default()
             },
         };
-        // Names become paths that a pass replaces or removes.
-        for name in record.managed.iter().chain(&record.shadowed) {
+        // Names and files become paths that a pass replaces or removes.
+        for name in (record.managed.iter())
+            .chain(&record.shadowed)
+            .chain(record.files.keys())
+        {
             shoal_protocol::validate::name("skill", name)?;
+        }
+        for path in record.files.values().flatten() {
+            crate::skill::check_file_path(path)?;
         }
         Ok(record)
     }

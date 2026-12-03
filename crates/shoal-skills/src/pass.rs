@@ -7,23 +7,27 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use shoal_core::{ai::SkillDirectory, skills::BUILT_IN};
+use shoal_core::ai::SkillDirectory;
 use shoal_daemon_base::log;
 
-use crate::reach::{self, Reach};
+use crate::{
+    reach::{self, Reach},
+    skill::Skill,
+};
 
-/// A built-in skill that a local skill came to take the place of.
+/// A wanted skill that a local skill came to take the place of.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Shadowed {
-    pub(crate) skill: &'static str,
+    pub(crate) skill: String,
     pub(crate) directory: PathBuf,
 }
 
-/// Install the built-in skills in each tool's directory of `directories`
-/// that `reach` allows; the skills local ones came to shadow. A directory
-/// that fails is logged, and the others go on.
+/// Install `wanted` in each tool's directory of `directories` that `reach`
+/// allows; the skills local ones came to shadow. A directory that fails is
+/// logged, and the others go on.
 pub(crate) fn install(
     directories: BTreeMap<String, SkillDirectory>,
+    wanted: &[Skill],
     reach: &Reach,
 ) -> Vec<Shadowed> {
     let mut real = BTreeSet::new();
@@ -38,9 +42,9 @@ pub(crate) fn install(
     }
     let mut shadowed = Vec::new();
     for directory in real {
-        match crate::directory::install(&directory, BUILT_IN) {
+        match crate::directory::install(&directory, wanted) {
             Ok(skills) => shadowed.extend(skills.into_iter().map(|skill| Shadowed {
-                skill,
+                skill: skill.to_owned(),
                 directory: directory.clone(),
             })),
             Err(error) => log!("skills in {}: {error:#}", directory.display()),

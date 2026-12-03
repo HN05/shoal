@@ -16,12 +16,15 @@ use shoal_daemon_base::{
 use shoal_protocol::agent::Agent;
 
 use reach::Reach;
+use shoal_core::skills::BUILT_IN;
+use skill::Skill;
 
 mod decide;
 mod directory;
 mod pass;
 mod reach;
 mod record;
+mod skill;
 
 pub struct Skills {
     config: Arc<ConfigState>,
@@ -104,7 +107,9 @@ impl Skills {
     async fn install(&self, directories: BTreeMap<String, SkillDirectory>) {
         let _pass = self.passes.lock().await;
         let reach = self.reach.clone();
-        let shadowed = tokio::task::spawn_blocking(move || pass::install(directories, &reach));
+        let wanted: Vec<Skill> = BUILT_IN.iter().map(Skill::built_in).collect();
+        let shadowed =
+            tokio::task::spawn_blocking(move || pass::install(directories, &wanted, &reach));
         let shadowed = match shadowed.await {
             Ok(shadowed) => shadowed,
             Err(error) => return log!("skills: {error}"),

@@ -1,11 +1,16 @@
-use std::os::unix::fs::symlink;
+use std::{
+    os::unix::fs::{PermissionsExt, symlink},
+    sync::LazyLock,
+};
 
 use super::*;
 
-const BUILT_IN: &[Skill] = &[Skill {
-    name: "shoal",
-    contents: "this version",
-}];
+static BUILT_IN: LazyLock<Vec<Skill>> = LazyLock::new(|| {
+    vec![Skill::built_in(&shoal_core::skills::Skill {
+        name: "shoal",
+        contents: "this version",
+    })]
+});
 
 fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap()
@@ -25,7 +30,7 @@ fn a_skill_an_earlier_release_kept_is_replaced() {
         r#"{"skills": {"shoal": "kept"}}"#,
     )
     .unwrap();
-    assert!(install(directory.path(), BUILT_IN).unwrap().is_empty());
+    assert!(install(directory.path(), &BUILT_IN).unwrap().is_empty());
     assert_eq!(
         read(&directory.path().join("shoal/SKILL.md")),
         "this version"
@@ -42,11 +47,11 @@ fn a_managed_skill_becomes_a_regular_copy_and_leaves_a_linked_target_alone() {
     symlink(elsewhere.path(), directory.path().join("shoal")).unwrap();
     Record {
         managed: ["shoal".to_owned()].into(),
-        shadowed: Default::default(),
+        ..Record::default()
     }
     .save(directory.path())
     .unwrap();
-    install(directory.path(), BUILT_IN).unwrap();
+    install(directory.path(), &BUILT_IN).unwrap();
     let entry = directory.path().join("shoal");
     assert!(fs::symlink_metadata(&entry).unwrap().is_dir());
     assert!(
@@ -66,8 +71,8 @@ fn local_skills_stay_untouched_and_a_shadowed_one_is_reported_once() {
     write_skill(&directory.path().join("notes"), "notes");
     write_skill(elsewhere.path(), "linked");
     symlink(elsewhere.path(), directory.path().join("linked")).unwrap();
-    assert_eq!(install(directory.path(), BUILT_IN).unwrap(), ["shoal"]);
-    assert!(install(directory.path(), BUILT_IN).unwrap().is_empty());
+    assert_eq!(install(directory.path(), &BUILT_IN).unwrap(), ["shoal"]);
+    assert!(install(directory.path(), &BUILT_IN).unwrap().is_empty());
     assert_eq!(
         read(&directory.path().join("shoal/SKILL.md")),
         "the user's own"
@@ -87,11 +92,11 @@ fn a_retired_skill_goes_and_leaves_the_files_beside_it() {
     fs::write(kept.join("notes.txt"), "the user's").unwrap();
     Record {
         managed: ["gone".to_owned(), "kept".to_owned()].into(),
-        shadowed: Default::default(),
+        ..Record::default()
     }
     .save(directory.path())
     .unwrap();
-    install(directory.path(), BUILT_IN).unwrap();
+    install(directory.path(), &BUILT_IN).unwrap();
     assert!(!gone.exists());
     assert!(!kept.join("SKILL.md").exists());
     assert_eq!(read(&kept.join("notes.txt")), "the user's");
@@ -105,11 +110,76 @@ fn a_pass_cut_off_after_claiming_a_skill_finishes_it_next_time() {
     // What a pass leaves when it stops after its claim, midway through
     // writing the skill.
     fs::create_dir(directory.path().join("shoal")).unwrap();
-    let plan = decide::plan(&Record::default(), BUILT_IN, &BTreeMap::new());
+    let plan = decide::plan(&Record::default(), &BUILT_IN, &BTreeMap::new());
     plan.claimed.save(directory.path()).unwrap();
-    assert!(install(directory.path(), BUILT_IN).unwrap().is_empty());
+    assert!(install(directory.path(), &BUILT_IN).unwrap().is_empty());
     assert_eq!(
         read(&directory.path().join("shoal/SKILL.md")),
         "this version"
     );
+}
+
+fn tool_skill(version: &str, files: &[(&str, bool)]) -> Skill {
+    let files = files.iter().map(|(path, executable)| {
+        let file = File {
+            contents: format!("{path} {version}").into_bytes(),
+            executable: *executable,
+        };
+        ((*path).to_owned(), file)
+    });
+    Skill {
+        name: "pdf".into(),
+        files: files.collect(),
+    }
+}
+
+#[test]
+fn a_skill_folder_is_copied_whole_and_drops_what_its_source_dropped() {
+    let directory = tempfile::tempdir().unwrap();
+    let entry = directory.path().join("pdf");
+    let first = [tool_skill(
+        "1",
+        &[
+            ("SKILL.md", false),
+            ("scripts/fill.py", true),
+            ("old/notes.md", false),
+        ],
+    )];
+    install(directory.path(), &first).unwrap();
+    assert_eq!(read(&entry.join("scripts/fill.py")), "scripts/fill.py 1");
+    let mode = fs::metadata(entry.join("scripts/fill.py"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o111, 0o111, "{mode:o}");
+    fs::write(entry.join("scripts/cache.json"), "the user's").unwrap();
+
+    let second = [tool_skill(
+        "2",
+        &[("SKILL.md", false), ("scripts/fill.py", true)],
+    )];
+    install(directory.path(), &second).unwrap();
+    assert_eq!(read(&entry.join("SKILL.md")), "SKILL.md 2");
+    assert!(!entry.join("old").exists());
+    assert_eq!(read(&entry.join("scripts/cache.json")), "the user's");
+
+    install(directory.path(), &[]).unwrap();
+    assert!(!entry.join("SKILL.md").exists());
+    assert!(!entry.join("scripts/fill.py").exists());
+    assert_eq!(read(&entry.join("scripts/cache.json")), "the user's");
+}
+
+#[test]
+fn a_changed_mode_or_file_is_written_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let skill = [tool_skill("1", &[("SKILL.md", false), ("run.sh", true)])];
+    install(directory.path(), &skill).unwrap();
+    let script = directory.path().join("pdf/run.sh");
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o644)).unwrap();
+    let record = Record::load(directory.path()).unwrap().unwrap();
+    let found = observe(directory.path(), &record, &skill).unwrap();
+    assert_eq!(found["pdf"], Found::Other);
+    install(directory.path(), &skill).unwrap();
+    let found = observe(directory.path(), &record, &skill).unwrap();
+    assert_eq!(found["pdf"], Found::Current);
 }
