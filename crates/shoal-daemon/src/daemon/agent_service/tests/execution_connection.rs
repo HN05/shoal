@@ -908,6 +908,13 @@ async fn an_agents_pause_records_the_kills_of_the_run_it_stopped() {
         "{}",
         alerts[0].message
     );
+    // The stop's event records no exit code, but its alert reads the
+    // wrapper's.
+    assert!(
+        alerts[0].message.contains("exited with code 143"),
+        "{}",
+        alerts[0].message
+    );
 }
 
 /// A stop the daemon sends names its cause on the agent's stop.

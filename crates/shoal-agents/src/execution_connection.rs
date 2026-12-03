@@ -932,14 +932,16 @@ async fn finish(
         false
     };
     if let Some(agent) = agent.as_ref().filter(|_| !requeued && !renewed) {
-        let (kind, code) = match stopped {
+        // A stop's event records no exit code; its alert still reads the
+        // reported one.
+        let (kind, event_code) = match stopped {
             true => (EventKind::AgentStopped, None),
             false => (EventKind::AgentExited, code),
         };
         let ended = AgentEvent {
             oom_kills,
             cause: stop_cause.filter(|_| stopped),
-            ..agent_event(agent, &execution_id, code)
+            ..agent_event(agent, &execution_id, event_code)
         };
         shoal_daemon_base::events::record_agent(&agents.store, &space.id, kind, ended).await;
         agents
