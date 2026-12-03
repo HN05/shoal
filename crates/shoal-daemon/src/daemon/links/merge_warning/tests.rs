@@ -293,7 +293,6 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
     });
     host.set(server.host.clone()).unwrap();
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     crate::daemon::test_support::configure(
         &manager,
         &format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n"),
@@ -370,7 +369,6 @@ async fn a_merge_binds_the_head_the_pr_has_unless_it_names_one() {
         (200, Vec::new(), pull.to_string().into())
     });
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     crate::daemon::test_support::configure(
         &manager,
         &format!(

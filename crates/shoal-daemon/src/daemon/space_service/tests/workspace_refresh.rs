@@ -311,7 +311,6 @@ async fn a_prs_workspace_at_a_commit_moves_to_the_head_its_forge_reports() {
     let served = Arc::new(std::sync::Mutex::new(String::new()));
     let server = forge_of(&origin, served.clone());
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     crate::daemon::test_support::configure(
         &f.manager,
         &format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n"),

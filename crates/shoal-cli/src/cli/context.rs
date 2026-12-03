@@ -37,18 +37,6 @@ impl Context {
         crate::cli::progress::run(self.json, message, work).await
     }
 
-    /// Classify pasted links of the forge hosts the global config pins as
-    /// their forges, reading the config only once a forge link is parsed. A
-    /// config that does not load reports itself to the command that reads it.
-    pub fn learn_pinned_forges(&self) {
-        let paths = self.paths.clone();
-        crate::forge::hosts::learn_pins(move || {
-            crate::config::Config::load(&paths)
-                .map(|config| config.machine.forges.pins())
-                .unwrap_or_default()
-        });
-    }
-
     pub fn new(paths: Paths, json: bool) -> Self {
         Self {
             paths: paths.into(),

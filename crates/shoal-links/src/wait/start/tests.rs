@@ -9,7 +9,6 @@ use serde_json::json;
 use shoal_core::test_support::{git, global_config, repository};
 use shoal_forge::test_support::Server;
 use shoal_forge_types::{
-    backends::ForgeKind,
     items::{link::Selection, reference::ItemRef},
     updates::{Update, UpdateKind},
 };
@@ -67,7 +66,6 @@ async fn served(forge: &Server) -> Served {
     .await
     .unwrap();
     let host = forge.host.clone();
-    shoal_forge_types::hosts::learn(&host, ForgeKind::Forgejo);
     let config = format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"u\"\n");
     let path = repository(root.path(), "repo");
     let origin = format!("http://{host}/team/repo");

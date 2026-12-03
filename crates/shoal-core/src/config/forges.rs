@@ -57,13 +57,6 @@ impl Forges {
         self.pinned(host).or_else(|| ForgeKind::named(host))
     }
 
-    pub fn pins(&self) -> Vec<(String, ForgeKind)> {
-        self.0
-            .iter()
-            .filter_map(|(host, forge)| Some((host.clone(), forge.kind?)))
-            .collect()
-    }
-
     /// Whether the agent account has a token of its own for `host`, rather
     /// than signing in with the user's.
     pub fn has_agent_token(&self, host: &str) -> bool {

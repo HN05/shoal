@@ -285,11 +285,6 @@ pub(crate) async fn run(cli: Cli, daemon: RunDaemon) -> Result<i32> {
     }
     let mut ctx = Context::new(Paths::of_command(cli.state_dir)?, cli.json);
     ctx.command = cli.path;
-    // The daemon pins its own config's forges and keeps them across a
-    // reload that fails, which a loader reading the file later would not.
-    if !cli.command.as_ref().is_some_and(Command::runs_daemon) {
-        ctx.learn_pinned_forges();
-    }
     let command = match picker_start(&ctx, cli.command.as_ref()) {
         Some(start) => match menu::choose(&ctx, start).await? {
             menu::Choice::Run(command) => *command,

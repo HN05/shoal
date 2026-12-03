@@ -17,7 +17,6 @@ use crate::{
         runner_service::RunnerRecords,
         test_support::{configure, git, manager, repository},
     },
-    forge::backends::ForgeKind,
     model::{QueueEntry, QueuedJob},
 };
 use shoal_agents::queue::store::seeds;
@@ -27,7 +26,7 @@ use shoal_runner::daemon::QueueRecords as _;
 /// A Forgejo whose waiting jobs are `jobs`, each in the run its `run_id`
 /// names: run 1 for PR 12, run 2 on branch `topic`.
 fn forgejo(jobs: Arc<Mutex<Vec<Value>>>) -> Server {
-    let server = Server::start(move |request| {
+    Server::start(move |request| {
         let line = request.line.as_str();
         let body = if line == "GET /api/v1/version" {
             json!({"version": "17.0.1+gitea-1.22.0"})
@@ -43,9 +42,7 @@ fn forgejo(jobs: Arc<Mutex<Vec<Value>>>) -> Server {
             return (404, Vec::new(), b"{}".to_vec());
         };
         (200, Vec::new(), body.to_string().into())
-    });
-    crate::forge::hosts::learn(&server.host, ForgeKind::Forgejo);
-    server
+    })
 }
 
 fn run(id: u64, event: &str, payload: Value) -> Value {

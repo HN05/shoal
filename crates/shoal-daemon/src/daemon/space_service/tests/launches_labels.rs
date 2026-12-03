@@ -43,7 +43,6 @@ async fn labelled_forge() -> (tempfile::TempDir, std::sync::Arc<Manager>, Server
         (200, Vec::new(), issue.to_string().into())
     });
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     let forge = format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
     configure(&manager, &format!("{LABELLED}{forge}")).await;
     let origin = format!("http://{host}/team/repo");

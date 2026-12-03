@@ -46,7 +46,6 @@ impl Forge {
         let answers_lost = Arc::<AtomicBool>::default();
         let server = server(recorded.clone(), answers_lost.clone());
         let host = server.host.clone();
-        crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
         configure(
             &manager,
             &format!(

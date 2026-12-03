@@ -3,7 +3,7 @@ use crate::paths::StateFiles;
 
 use crate::{config::Config, daemon::store::Store, paths::Paths};
 use anyhow::Result;
-use shoal_daemon_base::forge_access::{self, ForgeAccess};
+use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
@@ -23,7 +23,6 @@ impl Manager {
     pub async fn open_through(paths: Paths, http: shoal_http::Client) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
-        forge_access::learn_forge_pins(&Default::default(), &config.machine.forges);
         let store = open_store(&paths).await?;
         let config_state = Arc::new(super::config_state::ConfigState::new(config));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
@@ -221,7 +220,6 @@ impl Manager {
         if super::overload::protection_changed(&self.config(), &config) {
             self.agents.overload_recovery().reset();
         }
-        forge_access::learn_forge_pins(&self.config().machine.forges, &config.machine.forges);
         self.config_state.publish(config);
         self.runner.wake_triggers();
     }

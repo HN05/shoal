@@ -56,7 +56,7 @@ struct Parsed {
 
 impl ItemRef {
     /// The `kind` item `url` names, read by the route its kind takes on any
-    /// forge; a host Shoal has not resolved keeps the forge its route names.
+    /// forge, on the forge [`hosts::detect`](crate::hosts::detect) reads.
     pub fn parse_kind(kind: LinkKind, url: &str) -> Result<Self> {
         ensure!(
             IssueInput::parse(url) == IssueInput::Url,
@@ -139,8 +139,10 @@ impl ItemRef {
         }
     }
 
-    /// The repository the URL names, on the forge its route or host gave
-    /// when it was read; `shoal-forge`'s `forge` asks the host.
+    /// The repository the URL names, on the forge its route or its host's
+    /// name gives, which a GitHub Enterprise host's issue link misses.
+    /// Requests, and items built from a number, take the forge that
+    /// `shoal-forge`'s `forge` resolves.
     pub fn repository(&self) -> &ForgeRepo {
         &self.0.repository
     }

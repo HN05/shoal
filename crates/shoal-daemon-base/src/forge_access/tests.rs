@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use super::{Change, ForgeAccess, learn_forge_pins};
+use super::{Change, ForgeAccess};
 use crate::{
     config::Config,
     config_state::ConfigState,
@@ -10,7 +10,6 @@ use crate::{
     },
     gates::Gates,
 };
-use shoal_forge::hosts::HostType;
 
 async fn access() -> (tempfile::TempDir, Arc<ForgeAccess>) {
     let temp = tempfile::tempdir().unwrap();
@@ -50,41 +49,22 @@ async fn a_lookup_waiting_on_the_host_takes_the_answer_the_first_one_records() {
         .unwrap();
     drop(asking);
     // Asking the host itself would fail: it does not resolve.
-    assert_eq!(
-        waiting.await.unwrap().unwrap(),
-        HostType::Answered(ForgeKind::GitHub)
-    );
+    assert_eq!(waiting.await.unwrap().unwrap(), ForgeKind::GitHub);
 }
 
 #[tokio::test]
-async fn recorded_hosts_parse_as_their_forge_once_the_daemon_learns_them() {
+async fn an_item_of_a_recorded_host_derives_its_siblings_on_the_recorded_forge() {
     let (_temp, access) = access().await;
-    let url = "https://ghe.recorded.example/team/repo/issues/7";
     access
         .record_forge_host("ghe.recorded.example", ForgeKind::GitHub, "https")
         .await
         .unwrap();
-    access.learn_recorded_forge_hosts().await.unwrap();
-    let issue: ItemRef = url.parse().unwrap();
-    let pull = ItemRef::numbered(issue.repository(), LinkKind::Pr, 8).unwrap();
+    let issue: ItemRef = "https://ghe.recorded.example/team/repo/issues/7"
+        .parse()
+        .unwrap();
+    let forge = access.item_forge(&issue).await.unwrap();
+    let pull = ItemRef::numbered(&forge, LinkKind::Pr, 8).unwrap();
     assert_eq!(pull.url(), "https://ghe.recorded.example/team/repo/pull/8");
-}
-
-#[test]
-fn reloaded_pins_reach_link_parsing_and_removed_ones_leave_it() {
-    let url = "https://gitlab.reload.example/team/repo/issues/7";
-    let config =
-        Config::from_toml("[machine.forges.\"gitlab.reload.example\"]\ntype = \"forgejo\"\n")
-            .unwrap();
-    let pins = &config.machine.forges;
-    learn_forge_pins(&Default::default(), pins);
-    assert!(url.parse::<ItemRef>().is_ok());
-    // An answer a probe resolved before the reload does not replace it.
-    crate::forge::hosts::learn("gitlab.reload.example", ForgeKind::GitLab);
-    assert!(url.parse::<ItemRef>().is_ok());
-    learn_forge_pins(pins, &Default::default());
-    // Without the pin, the host parses as what it was learned to serve.
-    assert!(url.parse::<ItemRef>().is_err());
 }
 
 #[test]

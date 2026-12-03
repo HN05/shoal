@@ -61,7 +61,6 @@ async fn following(watch: bool, runs: Value) -> Following {
         (404, Vec::new(), Vec::new())
     });
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     configure(
         &manager,
         &format!(

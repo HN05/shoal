@@ -22,7 +22,6 @@ use crate::{
         runner_service::JobStop,
         test_support::{configure, git, manager, repository},
     },
-    forge::backends::ForgeKind,
     model::{QueueEntry, Workspace},
     state::{QueueKind, QueueState, WorkspaceState},
 };
@@ -166,7 +165,6 @@ pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
         };
         (200, Vec::new(), body.to_string().into())
     });
-    crate::forge::hosts::learn(&server.host, ForgeKind::Forgejo);
     *manager.runner.jobs().path.lock().unwrap() =
         Some(runner_program(root.path(), "forgejo-runner"));
     let origin = format!("http://{}/team/repo", server.host);
@@ -365,7 +363,6 @@ pub(super) async fn github_fixture() -> GitHubFixture {
         (200, Vec::new(), body.to_string().into())
     });
     host.set(server.host.clone()).unwrap();
-    crate::forge::hosts::learn(&server.host, ForgeKind::GitHub);
     let install = root.path().join("actions-runner");
     std::fs::create_dir_all(install.join("bin")).unwrap();
     std::fs::write(install.join("run.sh"), "").unwrap();
@@ -2192,7 +2189,6 @@ async fn removing_a_repository_deletes_its_runner_on_the_forge() {
         };
         (200, Vec::new(), body.to_string().into())
     });
-    crate::forge::hosts::learn(&server.host, ForgeKind::Forgejo);
     let origin = format!("http://{}/team/repo", server.host);
     git(&path, &["remote", "add", "origin", &origin]);
     *manager.runner.jobs().path.lock().unwrap() =

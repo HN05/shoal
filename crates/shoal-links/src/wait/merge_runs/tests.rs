@@ -9,7 +9,6 @@ use shoal_core::test_support::{commit, git, global_config, repository};
 use shoal_forge::test_support::Server;
 use shoal_forge::updates::Snapshot;
 use shoal_forge_types::{
-    backends::ForgeKind,
     items::link::{LinkKind, Selection},
     updates::{SnapshotState, Update, UpdateKind},
 };
@@ -87,7 +86,6 @@ async fn following_in(
     .await
     .unwrap();
     let host = &server.host;
-    shoal_forge_types::hosts::learn(host, ForgeKind::Forgejo);
     let config = format!(
         "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\n{options}"
     );

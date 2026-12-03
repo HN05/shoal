@@ -2,7 +2,6 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use serde_json::json;
 use shoal_forge::test_support::Server;
-use shoal_forge_types::backends::ForgeKind;
 use shoal_protocol::alerts::Alert;
 
 use super::*;
@@ -31,11 +30,11 @@ fn forgejo() -> (Server, Arc<Mutex<Vec<String>>>) {
     (server, changes)
 }
 
-/// The repository of `fixture` on `server`'s `kind` of forge, whose runner
-/// program the runner finds.
-fn on_forge(fixture: &Fixture, server: &Server, kind: ForgeKind, program: &str) {
+/// The repository of `fixture` on `server`, whose runner program `program`
+/// the runner finds.
+fn on_forge(fixture: &Fixture, server: &Server, program: &str) {
     let url = format!("http://{}/team/repo", server.host);
-    fixture.place_on_forge(&url, kind);
+    fixture.place_on_forge(&url);
     let bin = runner_program(fixture.root.path(), program);
     *fixture.runner.jobs.path.lock().unwrap() = Some(bin);
 }
@@ -68,7 +67,7 @@ async fn runner_notifications(fixture: &Fixture) -> Vec<Alert> {
 async fn the_runner_follows_the_setting_and_goes_with_its_repository() {
     let fixture = Fixture::new("").await;
     let (server, changes) = forgejo();
-    on_forge(&fixture, &server, ForgeKind::Forgejo, "forgejo-runner");
+    on_forge(&fixture, &server, "forgejo-runner");
 
     fixture.configure(&settings(&server.host, true));
     reconcile(&fixture).await;
@@ -115,7 +114,7 @@ async fn the_runner_follows_the_setting_and_goes_with_its_repository() {
 async fn a_repository_being_removed_registers_no_runner() {
     let fixture = Fixture::new("").await;
     let (server, changes) = forgejo();
-    on_forge(&fixture, &server, ForgeKind::Forgejo, "forgejo-runner");
+    on_forge(&fixture, &server, "forgejo-runner");
     fixture.configure(&settings(&server.host, true));
     fixture.recorded.removing.store(true, Ordering::Relaxed);
 
@@ -129,7 +128,7 @@ async fn a_repository_being_removed_registers_no_runner() {
 async fn registration_fetches_a_token_from_a_command_once() {
     let fixture = Fixture::new("").await;
     let (server, changes) = forgejo();
-    on_forge(&fixture, &server, ForgeKind::Forgejo, "forgejo-runner");
+    on_forge(&fixture, &server, "forgejo-runner");
     let fetches = fixture.root.path().join("fetches");
     let command = format!("echo >> '{}'; echo user", fetches.display());
     fixture.configure(&format!(
@@ -151,7 +150,7 @@ async fn registration_fetches_a_token_from_a_command_once() {
 async fn a_missing_runner_program_registers_nothing_and_tells_the_user_once() {
     let fixture = Fixture::new("").await;
     let (server, changes) = forgejo();
-    on_forge(&fixture, &server, ForgeKind::Forgejo, "forgejo-runner");
+    on_forge(&fixture, &server, "forgejo-runner");
     let empty = fixture.root.path().join("empty").into_os_string();
     *fixture.runner.jobs.path.lock().unwrap() = Some(empty);
     fixture.configure(&settings(&server.host, true));
@@ -175,7 +174,7 @@ async fn a_github_repository_keeps_no_runner_of_its_own() {
         }
         _ => (404, Vec::new(), b"{}".to_vec()),
     });
-    on_forge(&fixture, &server, ForgeKind::GitHub, "Runner.Listener");
+    on_forge(&fixture, &server, "Runner.Listener");
     let github = |enabled: bool| {
         format!(
             "[machine.forges.\"{}\"]\ntype = \"github\"\nuser_token = \"user\"\n[runner]\nenabled = {enabled}\n",

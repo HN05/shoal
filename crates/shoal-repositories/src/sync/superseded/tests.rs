@@ -1,7 +1,6 @@
 use serde_json::{Value, json};
 use shoal_core::test_support::{commit, git, repository};
 use shoal_forge::test_support::Server;
-use shoal_forge_types::backends::ForgeKind;
 use shoal_protocol::model::{PulledBranch, SyncedRepository};
 
 use crate::stand_in::Fixture;
@@ -41,7 +40,6 @@ async fn cancelled(cancel: bool) -> Vec<String> {
         (404, Vec::new(), Vec::new())
     });
     let host = &server.host;
-    shoal_forge_types::hosts::learn(host, ForgeKind::Forgejo);
     fixture.configure(&format!(
         "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\n\
          [ci]\ncancel_superseded = {cancel}\n"

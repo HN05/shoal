@@ -66,7 +66,6 @@ impl Fixture {
             (200, Vec::new(), pull.to_string().into())
         });
         let host = &server.host;
-        crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
         configure(
             &manager,
             &format!(

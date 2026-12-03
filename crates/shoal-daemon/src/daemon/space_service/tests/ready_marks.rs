@@ -598,8 +598,6 @@ impl FakeGitHub {
             fail,
         };
         let host = &github.server.host;
-        // Pins are this process's, which parallel tests replace; an answer stays.
-        crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::GitHub);
         configure(
             manager,
             &format!(

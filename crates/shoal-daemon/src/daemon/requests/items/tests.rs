@@ -110,7 +110,6 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
     let path = test_support::repository(root.path(), "repo");
     let server = reviewed_forge();
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     let origin = format!("http://{host}/team/repo");
     test_support::git(&path, &["remote", "add", "origin", &origin]);
     let repo = manager

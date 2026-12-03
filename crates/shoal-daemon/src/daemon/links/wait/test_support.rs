@@ -10,11 +10,8 @@ use crate::daemon::{Manager, links::pr::RegistrationKind};
 
 /// A forge that serves nothing, which every item the tests link belongs
 /// to, so a lookup of one fails at once.
-static FORGE: LazyLock<shoal_forge::test_support::Server> = LazyLock::new(|| {
-    let server = shoal_forge::test_support::Server::start(|_| (404, Vec::new(), Vec::new()));
-    crate::forge::hosts::learn(&server.host, crate::forge::backends::ForgeKind::Forgejo);
-    server
-});
+static FORGE: LazyLock<shoal_forge::test_support::Server> =
+    LazyLock::new(|| shoal_forge::test_support::Server::start(|_| (404, Vec::new(), Vec::new())));
 
 /// The URL of the item at `path` in the repository on [`FORGE`].
 pub(crate) fn item_url(path: &str) -> String {

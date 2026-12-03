@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use shoal_core::test_support::{git, global_config, repository};
 use shoal_forge::test_support::Server;
-use shoal_forge_types::backends::ForgeKind;
 use shoal_protocol::{
     model::{Actor, Workspace},
     space_names::SpaceSelector,
@@ -66,7 +65,6 @@ impl Fixture {
         let assignees = Arc::new(Mutex::new(logins(assignees)));
         let server = issue_forge(assignees.clone(), refuse.clone());
         let host = &server.host;
-        shoal_forge_types::hosts::learn(host, ForgeKind::Forgejo);
         let text = format!(
             "{config}\n[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n{settings}"
         );

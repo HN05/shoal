@@ -7,7 +7,7 @@ mod memories;
 
 use std::sync::Arc;
 
-pub use hosts::{Change, ForgeHosts, learn_forge_pins};
+pub use hosts::{Change, ForgeHosts};
 
 use crate::{config_state::ConfigState, gates::Gates, store::Store};
 

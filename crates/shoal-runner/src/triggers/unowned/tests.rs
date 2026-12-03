@@ -4,7 +4,7 @@ use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
 use shoal_forge::test_support::{Received, Server};
-use shoal_forge_types::{backends::ForgeKind, items::reference::ItemRef};
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome, WebhookRequest};
 
@@ -35,7 +35,7 @@ impl Forge {
         let fixture = Fixture::new(config).await;
         let server = Server::start(reply);
         let url = format!("http://{}/team/repo", server.host);
-        fixture.place_on_forge(&url, ForgeKind::Forgejo);
+        fixture.place_on_forge(&url);
         fixture.configure(&format!(
             "[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
             server.host

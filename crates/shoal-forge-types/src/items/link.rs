@@ -1,6 +1,5 @@
 //! Which item or repository a pasted forge link names, read without a
-//! request. A link of a host this process has not resolved names its forge
-//! by its routes.
+//! request. A link names its forge by its routes.
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

@@ -100,7 +100,6 @@ impl Fixture {
             (200, Vec::new(), body.to_string().into())
         });
         let host = &server.host;
-        crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
         let forge = format!(
             "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n{settings}"
         );

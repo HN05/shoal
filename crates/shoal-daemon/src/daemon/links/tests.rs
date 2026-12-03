@@ -374,8 +374,6 @@ fn titled_items() -> shoal_forge::test_support::Server {
 /// A workspace whose origin is the Forgejo repository `team/repo` at
 /// `host`, which the user's token reads.
 async fn forge_workspace(host: &str) -> (tempfile::TempDir, std::sync::Arc<Manager>, SpaceId) {
-    // Pins are this process's, which parallel tests replace; an answer stays.
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     let (root, manager) = manager().await;
     crate::daemon::test_support::configure(
         &manager,

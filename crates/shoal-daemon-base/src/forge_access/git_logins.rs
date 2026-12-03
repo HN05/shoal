@@ -29,7 +29,7 @@ impl ForgeAccess {
         let Some(host) = forges.agent_token_host(host).filter(|_| agent) else {
             return Ok(None);
         };
-        let username = self.host_type(host, "https").await?.kind().git_username();
+        let username = self.host_type(host, "https").await?.git_username();
         let logins = forges.logins(Whose::Agent, self.config.values());
         Ok(logins.token(host).await?.map(|password| GitCredential {
             username: username.to_owned(),

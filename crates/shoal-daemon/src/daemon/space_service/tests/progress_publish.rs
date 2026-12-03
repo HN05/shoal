@@ -92,7 +92,6 @@ impl FakePull {
             (200, Vec::new(), pull.to_string().into())
         });
         let host = &server.host;
-        crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::GitHub);
         configure(
             manager,
             &format!(

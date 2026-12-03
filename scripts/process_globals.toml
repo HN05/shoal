@@ -141,12 +141,6 @@
     "crates/shoal-protocol/src/env/scope.rs HANDED_SCOPE",
     "crates/shoal-protocol/src/env/scope.rs env::var",
 ]
-# Parse forge links with the hosts they are given.
-4248 = [
-    "crates/shoal-forge-types/src/hosts.rs LEARNED",
-    "crates/shoal-forge-types/src/hosts.rs PINNED",
-    "crates/shoal-forge-types/src/hosts.rs PINS",
-]
 # Move daemon memory and test switches out of statics.
 4249 = [
     "crates/shoal-coordination/src/approvals/row/undecodable.rs LOGGED",

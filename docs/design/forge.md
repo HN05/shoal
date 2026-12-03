@@ -124,14 +124,20 @@ pins its forge, and Shoal never asks that host. A host that answers as none
 fails with a message naming that setting. Types and tokens describe hosts
 rather than repositories, so only the global config sets them.
 
-Each process remembers the answers it resolved, so the links of a host parse
-the same way. The CLI starts out knowing the pinned ones. A pasted link of a
-host not yet resolved is classified without a request, by the forge its route
-names, such as `/pull/` for GitHub and `/-/merge_requests/` for GitLab. Several
-forges share the form of an issue or repository URL, so such a URL falls back
-to the host's name: GitLab for a `gitlab` name label, and otherwise Forgejo.
-The guess stays among the forges whose route the URL uses, so an `/issues/`
-link of a `gitlab` host reads as Forgejo.
+Only a request resolves the forge of a host, through the daemon's pins and
+recorded answers. Reading a link takes nothing but its text, so a link reads the
+same in every process and however it arrives: as an argument, a stored row or a
+protocol field. A link names its forge by its route, such as `/pull/` for
+GitHub and `/-/merge_requests/` for GitLab. Several forges share the form of an
+issue or repository URL, so such a URL falls back to the host's name: GitLab
+for a `gitlab` name label, and otherwise Forgejo. The guess stays among the
+forges whose route the URL uses, so an `/issues/` link of a `gitlab` host reads
+as Forgejo.
+
+The forge a link reads as can therefore differ from the one its host serves,
+as for an issue of a GitHub Enterprise Server. A link of a known forge reads as
+that forge instead, such as a push remote on the host of a PR. An item built
+from a number, such as a run's PR, is built on the forge the daemon resolves.
 
 ## Item references
 

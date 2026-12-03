@@ -462,8 +462,6 @@ async fn start(
     if let Err(error) = startup.step("finishing repository moves", moves).await {
         log!("{error:#}");
     }
-    let hosts = manager.forges.learn_recorded_forge_hosts();
-    startup.step("learning forge hosts", hosts).await?;
     // Before requests, so a leftover number selects no space.
     let tasks = manager.spaces.remove_leftover_tasks();
     startup

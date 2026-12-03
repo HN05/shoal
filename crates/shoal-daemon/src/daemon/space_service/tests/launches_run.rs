@@ -35,7 +35,6 @@ impl Forge {
         git(&origin, &["update-server-info"]);
         let server = server(&origin);
         let host = server.host.clone();
-        crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
         configure(
             &manager,
             &format!(

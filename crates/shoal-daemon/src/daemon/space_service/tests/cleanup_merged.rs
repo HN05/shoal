@@ -552,7 +552,6 @@ async fn watching_a_pr(f: &Fixture, merged: bool) -> (String, shoal_forge::test_
         (200, Vec::new(), pull.to_string().into())
     });
     let host = &server.host;
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     crate::daemon::test_support::configure(
         &f.manager,
         &format!(

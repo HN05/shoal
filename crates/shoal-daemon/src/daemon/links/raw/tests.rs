@@ -27,8 +27,6 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
         .unwrap();
     let server = Server::start(|_| (200, Vec::new(), r#"{"ok":true}"#.into()));
     let host = &server.host;
-    // Pins are this process's, which parallel tests replace; an answer stays.
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::GitHub);
     let origin = format!("http://{host}/team/repo");
     git(&path, &["remote", "add", "origin", &origin]);
     configure(
@@ -158,8 +156,6 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
         .unwrap();
     let server = Server::start(|_| (200, Vec::new(), r#"{"ok":true}"#.into()));
     let host = &server.host;
-    // Pins are this process's, which parallel tests replace; an answer stays.
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::GitHub);
     git(
         &path,
         &[
@@ -272,8 +268,6 @@ async fn agents_download_from_their_forge_as_their_account() {
         (200, png, b"PNG".to_vec())
     });
     let host = &server.host;
-    // Pins are this process's, which parallel tests replace; an answer stays.
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::GitHub);
     let origin = format!("http://{host}/team/repo");
     git(&path, &["remote", "add", "origin", &origin]);
     configure(

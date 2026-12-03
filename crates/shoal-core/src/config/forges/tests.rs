@@ -53,7 +53,6 @@ user_email = "me@example.com"
     .unwrap();
     forges.validate().unwrap();
     assert_eq!(forges.pinned("git.example.com"), None);
-    assert!(forges.pins().is_empty());
     // A written token never shows, though a changed one names another account.
     assert!(!format!("{forges:?}").contains("written"), "{forges:?}");
     let user = forges.identity(Whose::User);

@@ -33,8 +33,6 @@ async fn a_scoped_chat_lists_items_as_the_agent_account() {
         .unwrap();
     let server = Server::start(|_| (200, Vec::new(), r#"{"total_count":0,"items":[]}"#.into()));
     let host = &server.host;
-    // Pins are this process's, which parallel tests replace; an answer stays.
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::GitHub);
     git(
         &path,
         &[

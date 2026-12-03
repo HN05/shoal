@@ -13,30 +13,12 @@ use shoal_forge_types::{
 /// Where the forge of a host comes from: settings, a recorded answer, or
 /// [`probe`].
 pub trait HostTypes: Sync {
-    /// The forge `host` serves, reached over `scheme` (`http` or `https`),
-    /// and what decided it.
+    /// The forge `host` serves, reached over `scheme` (`http` or `https`).
     fn forge_type(
         &self,
         host: &str,
         scheme: &'static str,
-    ) -> impl Future<Output = Result<HostType>> + Send;
-}
-
-/// A host's forge and what decided it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HostType {
-    /// A pin or a well-known name, for which the host is never asked.
-    Settled(ForgeKind),
-    /// The host's own answer, now or when it was last asked.
-    Answered(ForgeKind),
-}
-
-impl HostType {
-    pub fn kind(self) -> ForgeKind {
-        match self {
-            Self::Settled(kind) | Self::Answered(kind) => kind,
-        }
-    }
+    ) -> impl Future<Output = Result<ForgeKind>> + Send;
 }
 
 /// How a forge tells a host that serves it.
@@ -78,6 +60,3 @@ pub async fn probe(host: &str, scheme: &'static str, account: &Account) -> Resul
 fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
-
-#[cfg(test)]
-mod tests;

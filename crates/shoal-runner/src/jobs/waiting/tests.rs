@@ -28,14 +28,13 @@ async fn waiting_jobs_are_read_every_interval_while_none_could_start() {
     use std::sync::atomic::Ordering;
 
     use shoal_forge::test_support::Server;
-    use shoal_forge_types::backends::ForgeKind;
 
     use crate::{jobs::INTERVAL, stand_in::Fixture};
 
     let fixture = Fixture::new("[runner]\nenabled = true\n").await;
     let server = Server::start(|_| (404, Vec::new(), b"{}".to_vec()));
     let url = format!("http://{}/team/repo", server.host);
-    fixture.place_on_forge(&url, ForgeKind::Forgejo);
+    fixture.place_on_forge(&url);
     fixture.configure(&format!(
         "[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
         server.host

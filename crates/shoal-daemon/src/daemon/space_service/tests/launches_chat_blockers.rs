@@ -35,7 +35,6 @@ impl Forge {
         let (root, manager) = manager().await;
         let server = server();
         let host = server.host.clone();
-        crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
         configure(
             &manager,
             &format!(

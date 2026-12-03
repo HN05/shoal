@@ -15,7 +15,7 @@ use shoal_daemon_base::{
     gates::Gates,
     notifications::{Coordinators, Notifications},
 };
-use shoal_forge_types::{backends::ForgeKind, items::reference::ItemRef};
+use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::reruns::CutOffJob,
@@ -62,14 +62,12 @@ pub(crate) struct Fixture {
 
 impl Fixture {
     /// Make the repository's checkout one whose `origin` is the forge
-    /// repository at `url`, on a host that serves `kind`.
-    pub(crate) fn place_on_forge(&self, url: &str, kind: ForgeKind) {
+    /// repository at `url`.
+    pub(crate) fn place_on_forge(&self, url: &str) {
         let path = &self.recorded.repository.path;
         std::fs::create_dir_all(path).unwrap();
         git(path, &["init", "-q"]);
         git(path, &["remote", "add", "origin", url]);
-        let host = url.split('/').nth(2).expect("a URL names its host");
-        shoal_forge_types::hosts::learn(host, kind);
     }
 
     /// A registered repository whose local config is `local`, under a

@@ -766,7 +766,6 @@ async fn chat_beside_served_repository(
         (200, Vec::new(), body.to_string().into())
     });
     let host = server.host.clone();
-    crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
     crate::daemon::test_support::configure(
         manager,
         &format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n"),
@@ -3686,8 +3685,6 @@ async fn the_background_poll_reads_spaces_together() {
         (200, Vec::new(), issue.to_string().into())
     });
     let host = &server.host;
-    // Pins are this process's, which parallel tests replace; an answer stays.
-    crate::forge::hosts::learn(host, crate::forge::backends::ForgeKind::Forgejo);
     crate::daemon::test_support::configure(
         &manager,
         &format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n"),

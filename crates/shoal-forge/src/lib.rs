@@ -55,7 +55,7 @@ use shoal_forge_types::{
 use shoal_refs::CommitId;
 
 use crate::{
-    hosts::{HostType, HostTypes},
+    hosts::HostTypes,
     items::{ItemShapes, Items, merging::Merging},
     transport::account::Account,
 };
@@ -64,15 +64,11 @@ use crate::{
 #[shoal_forge_derive::extension(pub RepoRequests, pub(crate) RepoSteps)]
 impl ForgeRepo {
     /// The repository `remote` names, on the forge `hosts` says its host
-    /// serves, which this process then remembers when the host answered it.
+    /// serves.
     pub async fn resolve(remote: &str, hosts: &impl HostTypes) -> Result<Self> {
         let remote = RemoteUrl::parse(remote).context("issue lookup needs a forge remote")?;
         let (host, path, web_scheme) = Self::location(&remote)?;
-        let resolved = hosts.forge_type(&host, web_scheme).await?;
-        if let HostType::Answered(kind) = resolved {
-            shoal_forge_types::hosts::learn(&host, kind);
-        }
-        let kind = resolved.kind();
+        let kind = hosts.forge_type(&host, web_scheme).await?;
         Self::on(kind, host, path, web_scheme)
     }
 

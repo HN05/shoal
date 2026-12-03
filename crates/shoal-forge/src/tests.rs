@@ -122,8 +122,8 @@ fn only_gitlab_paths_nest_groups() {
 struct Forgejo;
 
 impl HostTypes for Forgejo {
-    async fn forge_type(&self, _host: &str, _scheme: &'static str) -> Result<HostType> {
-        Ok(HostType::Settled(ForgeKind::Forgejo))
+    async fn forge_type(&self, _host: &str, _scheme: &'static str) -> Result<ForgeKind> {
+        Ok(ForgeKind::Forgejo)
     }
 }
 

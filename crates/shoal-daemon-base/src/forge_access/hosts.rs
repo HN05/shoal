@@ -6,14 +6,11 @@ use anyhow::{Context, Result, anyhow};
 use rusqlite::{OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_core::{
-    config::forges::{self, Forges},
-    repository::remote_url_from_path,
-};
+use shoal_core::{config::forges, repository::remote_url_from_path};
 use shoal_forge::{
     RepoRequests,
     ci::workflow::{WorkflowLink, WorkflowRequests},
-    hosts::{self, HostType, HostTypes},
+    hosts::{self, HostTypes},
     items::reference::ReferenceRequests,
 };
 use shoal_protocol::model::Repository;
@@ -33,7 +30,7 @@ impl HostTypes for ForgeHosts<'_> {
         &self,
         host: &str,
         scheme: &'static str,
-    ) -> impl Future<Output = Result<HostType>> + Send {
+    ) -> impl Future<Output = Result<ForgeKind>> + Send {
         self.0.host_type(host, scheme)
     }
 }
@@ -111,30 +108,21 @@ impl ForgeAccess {
         self.origin_forge(&repository.path).await
     }
 
-    /// The forge `host` serves and what decided it, asking it over
-    /// `scheme` when nothing says.
-    pub async fn host_type(&self, host: &str, scheme: &'static str) -> Result<HostType> {
+    /// The forge `host` serves, asking it over `scheme` when neither a pin,
+    /// its name nor a recorded answer says.
+    pub async fn host_type(&self, host: &str, scheme: &'static str) -> Result<ForgeKind> {
         if let Some(kind) = self.config.current().machine.forges.settled(host) {
-            return Ok(HostType::Settled(kind));
+            return Ok(kind);
         }
         if let Some(kind) = self.recorded_forge_type(host).await? {
-            return Ok(HostType::Answered(kind));
+            return Ok(kind);
         }
         // Another lookup may have asked the host while this one waited.
         let _gate = self.gates.lock_forge_host(host).await;
         if let Some(kind) = self.recorded_forge_type(host).await? {
-            return Ok(HostType::Answered(kind));
+            return Ok(kind);
         }
-        Ok(HostType::Answered(self.ask_forge_type(host, scheme).await?))
-    }
-
-    /// Remember the recorded answers for this process, as the daemon starts,
-    /// so links of those hosts parse as their forges before a lookup.
-    pub async fn learn_recorded_forge_hosts(&self) -> Result<()> {
-        for (host, kind, _) in self.recorded_forge_hosts().await? {
-            crate::forge::hosts::learn(&host, kind);
-        }
-        Ok(())
+        self.ask_forge_type(host, scheme).await
     }
 
     /// Ask `host` which forge it serves and record the answer.
@@ -149,7 +137,6 @@ impl ForgeAccess {
                 )
             })?;
         self.record_forge_host(host, kind, scheme).await?;
-        crate::forge::hosts::learn(host, kind);
         Ok(kind)
     }
 
@@ -243,15 +230,6 @@ impl ForgeAccess {
                 None
             }
         }
-    }
-}
-
-/// Make `pins` the forge types this process parses links of their hosts
-/// as when they differ from `previous`, the pins it had; a host whose pin
-/// went is parsed as what it was learned to serve.
-pub fn learn_forge_pins(previous: &Forges, pins: &Forges) {
-    if pins != previous {
-        crate::forge::hosts::pin(pins.pins());
     }
 }
 

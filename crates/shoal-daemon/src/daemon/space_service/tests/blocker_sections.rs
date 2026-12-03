@@ -39,7 +39,6 @@ impl Forge {
         let bodies = Bodies::default();
         let server = server(bodies.clone());
         let host = server.host.clone();
-        crate::forge::hosts::learn(&host, crate::forge::backends::ForgeKind::Forgejo);
         configure(
             &manager,
             &format!(

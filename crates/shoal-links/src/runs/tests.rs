@@ -49,7 +49,6 @@ async fn a_list_of_every_branchs_runs_names_no_branch() {
         (200, Vec::new(), runs.to_string().into())
     });
     let host = &server.host;
-    shoal_forge_types::hosts::learn(host, shoal_forge_types::backends::ForgeKind::Forgejo);
     let text = format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"u\"\n");
     let path = repository(root.path(), "repo");
     git(
