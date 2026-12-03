@@ -289,11 +289,15 @@ async fn branch_candidates(directory: &Path, target: Target) -> Result<Vec<Compl
     let root = shoal_core::git::worktree_root(directory).await?;
     let names = match target {
         Target::Refs => shoal_core::git::branch::selectors(&root).await?,
-        _ => (shoal_core::git::branch::names_in_use(&root)
-            .await?
-            .into_iter())
-        .map(|name| name.to_string())
-        .collect(),
+        _ => {
+            let names = shoal_core::git::branch::names_in_use(&root).await?;
+            // A clone's `origin/HEAD` names the branch it points at, not one
+            // of its own.
+            (names.into_iter())
+                .filter(|name| name.as_str() != "HEAD")
+                .map(|name| name.to_string())
+                .collect()
+        }
     };
     Ok(names.into_iter().map(CompletionCandidate::new).collect())
 }

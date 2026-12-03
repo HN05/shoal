@@ -388,6 +388,11 @@ fn refs_and_branch_names_complete_from_the_current_repository() {
     git(&["branch", "feature/login"]);
     git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(&["update-ref", "refs/remotes/origin/topic", "HEAD"]);
+    git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
     let typed = Typed {
         directory: Some(repo.clone()),
         ..Typed::default()
