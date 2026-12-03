@@ -140,7 +140,9 @@ impl Hub {
     }
 
     /// The machine that the workspace a chat follows, which `recorded`
-    /// released, went to, once its hand-over ended. None once the
+    /// released, went to, once the call that continued it there ended: the
+    /// one its hand-over records it claimed, or once that hand-over ended,
+    /// the one that claimed it as the directory says. None once the
     /// workspace stayed, and so does the chat.
     async fn where_workspace_went(
         &self,
@@ -151,8 +153,11 @@ impl Hub {
         let mut changes = self.handovers.watch();
         loop {
             match self.handover(from, workspace).await {
-                Ok(Some(handed)) if handed.standing.state != HandoverState::Claimed => {}
-                Ok(_) => break,
+                Ok(Some(handed)) if handed.standing.state == HandoverState::Claimed => {
+                    return handed.standing.handover.to;
+                }
+                Ok(Some(_)) => {}
+                Ok(None) => break,
                 Err(error) => {
                     log!("hub: could not read the hand-over of workspace {workspace}: {error:#}");
                     return None;
@@ -160,11 +165,13 @@ impl Hub {
             }
             changes.changed().await.ok()?;
         }
-        let id = workspace.clone();
-        let owner = self.store.read(move |tx| directory::owner(tx, &id)).await;
-        match owner {
-            Ok(Some(owner)) if &owner != from => Some(owner),
-            Ok(_) => {
+        let (id, member) = (workspace.clone(), from.clone());
+        let went = self
+            .store
+            .read(move |tx| directory::takeovers::taken_elsewhere(tx, &id, &member));
+        match went.await {
+            Ok(Some(went)) => Some(went),
+            Ok(None) => {
                 self.hear_handover(from, space, Event::Failed).await;
                 None
             }
