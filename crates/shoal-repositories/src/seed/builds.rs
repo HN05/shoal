@@ -27,7 +27,7 @@ use super::{
     Layout, Snapshot, Staged,
     build::{self, Build, Previous, Toolchains},
     state::SeedSlot,
-    steps::{BuildMemory, Built, SeedStopped, StepFailure, run_build},
+    steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
     worktree::check_out_seed,
 };
 use crate::{
@@ -231,11 +231,13 @@ impl Repositories {
         shoal_core::caches::directories(repo, &plan.caches)?;
         let previous = previous_build(layout, tip).await?;
         log!("seed build for {} at {tip}", repo.path.display());
+        let identity =
+            StepIdentity::prepare(&self.paths, admission.scope_token(), &layout.worktree()).await?;
         let built = measured_build(
             (plan, self.config.inherited()),
             previous.as_ref(),
             layout,
-            &slot,
+            (&slot, &identity),
             &*admission,
         )
         .await?;
@@ -384,14 +386,15 @@ impl Repositories {
 }
 
 /// Run the build `plan` describes in `layout`'s worktree, after `previous`,
-/// until `slot`'s cancel, and keep what it used for the next build's
-/// estimate through `admission`: cut short when it was cancelled or
-/// protection stopped it. The daemon, which inherited `inherited`, runs it.
+/// until `slot`'s cancel, its steps acting as `identity` says, and keep
+/// what it used for the next build's estimate through `admission`: cut
+/// short when it was cancelled or protection stopped it. The daemon, which
+/// inherited `inherited`, runs it.
 async fn measured_build(
     (plan, inherited): (&Plan, &shoal_core::env::Environment),
     previous: Option<&Previous>,
     layout: &Layout,
-    slot: &SeedSlot,
+    (slot, identity): (&SeedSlot, &StepIdentity<'_>),
     admission: &dyn SeedAdmission,
 ) -> Result<Built> {
     let memory = BuildMemory::new(admission);
@@ -401,7 +404,7 @@ async fn measured_build(
         (plan, inherited),
         previous,
         paths,
-        slot.cancelled(),
+        (slot.cancelled(), identity),
         &memory,
     )
     .await;

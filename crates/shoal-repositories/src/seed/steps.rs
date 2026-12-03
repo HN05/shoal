@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use shoal_core::{env::Environment, process::usage::tree_memory};
+use shoal_core::{env::Environment, paths::Paths, process::usage::tree_memory};
 use shoal_daemon_base::log;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::os::unix::process::ExitStatusExt as _;
@@ -140,10 +140,15 @@ pub(super) async fn run_build(
     (plan, inherited): (&Plan, &Environment),
     previous: Option<&Previous>,
     (worktree, log): (&Path, &Path),
-    cancel: watch::Receiver<bool>,
+    (cancel, identity): (watch::Receiver<bool>, &StepIdentity<'_>),
     memory: &BuildMemory<'_>,
 ) -> Result<Built> {
-    let mut steps = Steps::new((plan, inherited), worktree, log, cancel, memory)?;
+    let mut steps = Steps::new(
+        (plan, inherited),
+        (worktree, log),
+        (cancel, identity),
+        memory,
+    )?;
     let toolchains = identify_toolchains(&mut steps, &plan.build).await?;
     let resets = plan.build.resets(previous, &plan.settings()?, &toolchains);
     let mut soft_failures = Vec::new();
@@ -165,12 +170,48 @@ async fn identify_toolchains(steps: &mut Steps<'_>, build: &Build) -> Result<Too
     Ok(toolchains)
 }
 
+/// What a seed build's steps act as: its task space, through the space's
+/// scope token at the daemon that issued it, with the push gate that holds
+/// their pushes to the space's `push` permission, which the system space
+/// above it denies.
+pub(super) struct StepIdentity<'a> {
+    token: &'a ScopeToken,
+    state_dir: &'a Path,
+    gate: shoal_core::push_gates::Launch,
+}
+
+impl<'a> StepIdentity<'a> {
+    /// The identity of the steps that run in `worktree` with `token`,
+    /// which the daemon of `paths` issued.
+    pub(super) async fn prepare(
+        paths: &'a Paths,
+        token: &'a ScopeToken,
+        worktree: &Path,
+    ) -> Result<Self> {
+        Ok(Self {
+            token,
+            state_dir: &paths.state,
+            gate: shoal_core::push_gates::Launch::prepare(paths, worktree).await?,
+        })
+    }
+
+    /// Have `command` act as this identity, over `inherited`, the daemon's
+    /// environment.
+    fn apply(&self, command: &mut Command, inherited: &Environment) -> Result<()> {
+        command
+            .env(shoal_core::env::SCOPE_TOKEN, self.token.expose())
+            .env(shoal_core::env::STATE_DIR, self.state_dir);
+        self.gate.apply(command, inherited)
+    }
+}
+
 /// Runs a seed build's commands one at a time in its worktree, each in the
 /// log, until the build's deadline.
 struct Steps<'a> {
     plan: &'a Plan,
     /// The environment the daemon inherited.
     inherited: &'a Environment,
+    identity: &'a StepIdentity<'a>,
     worktree: &'a Path,
     log: &'a Path,
     output: fs::File,
@@ -184,14 +225,14 @@ struct Steps<'a> {
 impl<'a> Steps<'a> {
     fn new(
         (plan, inherited): (&'a Plan, &'a Environment),
-        worktree: &'a Path,
-        log: &'a Path,
-        cancel: watch::Receiver<bool>,
+        (worktree, log): (&'a Path, &'a Path),
+        (cancel, identity): (watch::Receiver<bool>, &'a StepIdentity<'a>),
         memory: &'a BuildMemory<'a>,
     ) -> Result<Self> {
         Ok(Self {
             plan,
             inherited,
+            identity,
             worktree,
             log,
             output: fs::File::create(log).with_context(|| format!("create {}", log.display()))?,
@@ -248,7 +289,7 @@ impl<'a> Steps<'a> {
         let mut child = step_command(
             step,
             (self.plan, self.inherited),
-            self.memory.admission.scope_token(),
+            self.identity,
             self.worktree,
             stdout,
             &self.output,
@@ -308,28 +349,28 @@ fn oom_kills(group: Option<&std::path::Path>) -> Option<u64> {
 /// `step` as its own process group in the seed worktree, with the
 /// repository's `[env]` and none of the Shoal variables or secrets of
 /// `inherited`, the daemon's environment, printing to `stdout` and `stderr`.
-/// It acts with `token`, its task space's, so the system space above that
-/// denies it every permission.
+/// It acts as `identity`, its task space, which the system space above
+/// denies every permission.
 fn step_command(
     step: &Step,
     (plan, inherited): (&Plan, &Environment),
-    token: &ScopeToken,
+    identity: &StepIdentity<'_>,
     worktree: &Path,
     stdout: &fs::File,
     stderr: &fs::File,
 ) -> Result<Command> {
     let (program, args) = step.argv.split_first().context("empty seed command")?;
     let mut command = Command::new(program);
-    command.args(args);
+    // Set first: the push gate reads relative Git config paths from it.
+    command.args(args).current_dir(worktree);
     // The daemon's own Shoal variables and repository describe no workspace
     // of the seed's.
     shoal_core::env::hand_down(command.as_std_mut());
     shoal_core::env::without_shoal_variables(command.as_std_mut(), inherited);
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
     shoal_core::env::apply_configured(&mut command, &plan.environment);
-    command.env(shoal_core::env::SCOPE_TOKEN, token.expose());
+    identity.apply(&mut command, inherited)?;
     command
-        .current_dir(worktree)
         .stdin(Stdio::null())
         .stdout(stdout.try_clone()?)
         .stderr(stderr.try_clone()?)

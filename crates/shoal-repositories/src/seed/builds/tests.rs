@@ -476,12 +476,76 @@ async fn a_build_runs_in_no_process_group_once_its_step_ended() {
 }
 
 #[tokio::test]
-async fn a_build_s_steps_act_with_its_task_space_s_token() {
+async fn a_build_s_steps_act_with_its_task_space_s_token_at_this_daemon() {
     let fixture = Fixture::new().await;
-    let script = "#!/bin/sh\necho \"token=$SHOAL_SCOPE_TOKEN\"\nexit 3\n";
+    let script = "#!/bin/sh\necho \"token=$SHOAL_SCOPE_TOKEN state=$SHOAL_STATE_DIR\"\nexit 3\n";
     let (_, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
     let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
     let token = fixture.recorded.seed_builds.scope_token.expose();
-    assert!(log.contains(&format!("token={token}\n")), "{log}");
+    let state = fixture.repositories.paths.state.display();
+    assert!(
+        log.contains(&format!("token={token} state={state}\n")),
+        "{log}"
+    );
+}
+
+/// Give `checkout` the empty bare repository `mirror` as its remote
+/// `mirror`, whose HEAD keeps the checkout's default branch known.
+fn with_remote(checkout: &std::path::Path, mirror: &std::path::Path) {
+    let parent = mirror.parent().unwrap();
+    git(parent, &["init", "--bare", "-q", mirror.to_str().unwrap()]);
+    git(
+        checkout,
+        &["remote", "add", "mirror", mirror.to_str().unwrap()],
+    );
+    let main = git(checkout, &["symbolic-ref", "--short", "HEAD"]);
+    let tracking = format!("refs/remotes/mirror/{}", main.trim());
+    git(checkout, &["update-ref", &tracking, "HEAD"]);
+    git(
+        checkout,
+        &["symbolic-ref", "refs/remotes/mirror/HEAD", &tracking],
+    );
+}
+
+#[tokio::test]
+async fn a_build_s_steps_push_nothing_past_the_gate() {
+    let fixture = Fixture::new().await;
+    let script = "#!/bin/sh\ngit push mirror HEAD:refs/heads/from-seed\nexit 3\n";
+    let (checkout, repo) = seeded(&fixture, script).await;
+    let mirror = fixture.root.path().join("mirror.git");
+    with_remote(&checkout, &mirror);
+    refresh(&fixture).await;
+    // Git hands the push to Shoal's helper, which asks the daemon; without
+    // the gate it would reach the bare repository.
+    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    assert!(log.contains("git-remote-shoal"), "{log}");
+    let refs = git(&mirror, &["for-each-ref"]);
+    assert!(refs.is_empty(), "{refs}");
+}
+
+#[tokio::test]
+async fn a_relative_git_config_of_the_seed_stays_under_the_gate() {
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    let script = "#!/bin/sh\necho \"marker=$(git config --get seed.marker)\"\nexit 3\n";
+    install_test_script(checkout.join("seed.sh"), script);
+    fs::create_dir_all(checkout.join("ci")).unwrap();
+    fs::write(checkout.join("ci/gitconfig"), "[seed]\n\tmarker = kept\n").unwrap();
+    fs::write(
+        checkout.join(".shoal.toml"),
+        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n[env]\nGIT_CONFIG_SYSTEM = 'ci/gitconfig'\n",
+    )
+    .unwrap();
+    for file in ["seed.sh", "ci/gitconfig", ".shoal.toml"] {
+        commit(&checkout, file);
+    }
+    // A remote, whose pushes the gate takes.
+    let mirror = fixture.root.path().join("mirror.git");
+    with_remote(&checkout, &mirror);
+    let repo = fixture.register(checkout.display()).await;
+    refresh(&fixture).await;
+    // The gate's config includes the step's own, which its worktree holds.
+    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    assert!(log.contains("marker=kept\n"), "{log}");
 }

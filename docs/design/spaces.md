@@ -180,7 +180,8 @@ config could name their commands, which the daemon runs as the user.
 
 Each process of that work acts as its space. A job's steps carry its
 workspace's scope token. A seed build's steps carry the token of its task
-space, which lasts as long as that space.
+space, which lasts as long as that space, and the state directory of the
+daemon that issued it.
 
 The system space has no agent, so what its children send up, such as a
 failed seed build's alert or a cut-off job's rerun notice, goes on to space
