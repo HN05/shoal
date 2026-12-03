@@ -259,7 +259,8 @@ impl Spaces {
 }
 
 /// Whether another machine's `listed` space is the workspace in the
-/// repository `origin` keys that has `branch`, or that works `issue`.
+/// repository `origin` keys that has `branch`, or, for a start that names
+/// none, that works `issue`, as a new workspace reopens its issue's.
 fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u64>) -> bool {
     let space = &listed.space;
     let in_origin = (space.repository.as_ref())
@@ -271,8 +272,9 @@ fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u6
     let on_branch = branch.is_some_and(|branch| {
         (worktree.branch.as_ref()).is_some_and(|listed| listed.as_str() == branch)
     });
-    let works =
-        issue.is_some_and(|issue| (space.issues.iter()).any(|item| item.number().get() == issue));
+    let works = branch.is_none()
+        && issue
+            .is_some_and(|issue| (space.issues.iter()).any(|item| item.number().get() == issue));
     on_branch || works
 }
 

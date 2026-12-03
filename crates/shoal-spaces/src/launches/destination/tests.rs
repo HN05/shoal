@@ -73,6 +73,8 @@ fn a_start_reopens_another_machine_s_workspace_on_its_branch_or_issue() {
     assert!(reopens(&space, &key, Some("topic"), None));
     assert!(reopens(&space, &key, None, Some(12)));
     assert!(!reopens(&space, &key, Some("topic/child"), Some(13)));
+    // A branch it names takes the place of its issue's workspace.
+    assert!(!reopens(&space, &key, Some("fresh"), Some(12)));
     let other = shoal_protocol::repository::url_key("https://forge.test/team/lib.git");
     assert!(!reopens(&space, &other, Some("topic"), Some(12)));
 }
