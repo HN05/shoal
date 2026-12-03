@@ -214,9 +214,8 @@ impl Spaces {
     }
 
     /// The placement request of the start, by what its arguments ask, which
-    /// matches machines by the origin of the repository it chose. A
-    /// repository only other machines register, which a space it goes
-    /// below gave it, is one the launch does not name.
+    /// matches machines by the origin of the repository it chose, whatever
+    /// gave it, such as the space it goes below.
     async fn chosen_request(
         &self,
         daemon: &dyn Daemon,
@@ -229,23 +228,41 @@ impl Spaces {
         let request = self
             .placement_request(daemon, &mut placed, caller, this)
             .await?;
-        let Some(Chosen::Elsewhere(url)) = chosen else {
+        let Some((url, elsewhere)) = self.chosen_origin(daemon, chosen).await? else {
             return Ok(request);
         };
-        let origin = shoal_protocol::repository::url_key(url);
         if let Some(mut request) = request {
-            if request.origin.is_none() {
-                request.origin = Some(origin);
-                request.origin_elsewhere = true;
-            }
+            request.origin = Some(shoal_protocol::repository::url_key(&url));
+            request.origin_elsewhere = elsewhere;
             return Ok(Some(request));
         }
         // Its arguments need a repository, which it then names.
         let mut named = launch.clone();
         unname_repository(&mut named);
-        named.repository = Some(url.clone());
+        named.repository = Some(url);
         self.placement_request(daemon, &mut named, caller, this)
             .await
+    }
+
+    /// The URL of the origin of the repository the start chose, and
+    /// whether only other machines register it; none for one without an
+    /// origin.
+    async fn chosen_origin(
+        &self,
+        daemon: &dyn Daemon,
+        chosen: Option<&Chosen>,
+    ) -> Result<Option<(String, bool)>> {
+        Ok(match chosen {
+            None => None,
+            Some(Chosen::Elsewhere(url)) => Some((url.clone(), true)),
+            Some(Chosen::Here(id)) => {
+                let repository = (daemon.repositories())
+                    .repository(crate::repository::Selector::from(id.clone()))
+                    .await?;
+                let url = crate::repository::remote_url_from_source(&repository.source).await?;
+                url.map(|url| (url, false))
+            }
+        })
     }
 
     /// Forwards the round to the machine that settles the rest, carrying

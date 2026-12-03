@@ -20,6 +20,8 @@ use crate::cli::{
 mod arguments;
 mod located;
 mod machine;
+#[cfg(test)]
+mod tests;
 
 pub(in crate::cli::commands) use located::{launch_args, starting};
 
@@ -40,6 +42,7 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
     mut launch: Launch,
     options: &StartOptions,
 ) -> Result<i32> {
+    let given = launch.clone();
     let mut skipped = Vec::new();
     loop {
         let settled = match settled(ctx, &mut launch, options, &skipped).await? {
@@ -50,7 +53,10 @@ pub(in crate::cli::commands) async fn settle<C: Resumes + Starts>(
         };
         match send(ctx, &launch, *settled, options).await? {
             Sent::Done(code) => return Ok(code),
-            Sent::DroppedOut(machine) => skipped.push(machine),
+            Sent::DroppedOut(machine) => {
+                skipped.push(machine);
+                forget_settled_answers(&mut launch, &given);
+            }
         }
     }
 }
@@ -62,6 +68,7 @@ pub(in crate::cli::commands) async fn settle_new<C: Starts>(
     mut launch: Launch,
     options: &StartOptions,
 ) -> Result<i32> {
+    let given = launch.clone();
     let mut skipped = Vec::new();
     loop {
         let settled = match settled(ctx, &mut launch, options, &skipped).await? {
@@ -72,9 +79,23 @@ pub(in crate::cli::commands) async fn settle_new<C: Starts>(
         };
         match send(ctx, &launch, *settled, options).await? {
             Sent::Done(code) => return Ok(code),
-            Sent::DroppedOut(machine) => skipped.push(machine),
+            Sent::DroppedOut(machine) => {
+                skipped.push(machine);
+                forget_settled_answers(&mut launch, &given);
+            }
         }
     }
+}
+
+/// Takes back the answers the machine that dropped out offered, its mode,
+/// agent, branch and stopped agent, so the machine placement chooses next
+/// offers its own. What every machine reads alike, such as the repository
+/// and the spaces the start names, stays answered.
+fn forget_settled_answers(launch: &mut Launch, given: &Launch) {
+    launch.mode = given.mode.clone();
+    launch.agent = given.agent.clone();
+    launch.branch = given.branch.clone();
+    launch.replace = given.replace;
 }
 
 /// How sending a settled start ended.
