@@ -45,6 +45,9 @@ fn a_copy_a_fork_and_blockers_need_no_machine_of_their_own() {
 }
 
 fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {
+    let assigned: Vec<_> = (issues.iter())
+        .map(|url| serde_json::json!({"url": url, "role": "assigned"}))
+        .collect();
     serde_json::from_value(serde_json::json!({
         "machine": "desk",
         "reported_at": 0,
@@ -59,7 +62,7 @@ fn listed(origin: &str, branch: &str, issues: &[&str]) -> Listed {
             name: "app".to_owned(),
         },
         "status": "inactive",
-        "issues": issues,
+        "items": assigned,
     }))
     .expect("listed")
 }

@@ -318,7 +318,7 @@ fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u6
     });
     let works = branch.is_none()
         && issue
-            .is_some_and(|issue| (space.issues.iter()).any(|item| item.number().get() == issue));
+            .is_some_and(|issue| (space.worked_issues()).any(|item| item.number().get() == issue));
     on_branch || works
 }
 
