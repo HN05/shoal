@@ -75,6 +75,9 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         .env("TMUX_TMPDIR", root.join("t"))
         // Nor a Zellij one the user's sessions.
         .env("ZELLIJ_SOCKET_DIR", root.join("z"))
+        // A test's terminal answers no escape sequences, whatever terminal
+        // the runner's own TERM names; a test that needs one sets TERM.
+        .env_remove("TERM")
         .env("PATH", path);
     // Every forge request goes to the scripted forge, so none leaves the
     // machine.
