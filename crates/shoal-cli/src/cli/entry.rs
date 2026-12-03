@@ -30,6 +30,7 @@ pub fn run(daemon: RunDaemon) {
     let completing = env.clone();
     clap_complete::CompleteEnv::with_factory(move || cli::completion::command(completing.clone()))
         .var(env::COMPLETE)
+        .shells(cli::completion::SHELLS)
         .complete();
     build::keep_user_files_choice(&env);
     cli::output::keep_terminal(&env);

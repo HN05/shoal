@@ -147,8 +147,7 @@ pub fn recovery_directory(path: &Path, state: &Path) -> Result<PathBuf> {
 
 pub fn completions(shell: clap_complete::Shell) -> Result<String> {
     let mut script = Vec::new();
-    let shells = clap_complete::env::Shells::builtins();
-    let adapter = shells
+    let adapter = super::completion::SHELLS
         .completer(&shell.to_string())
         .context("unsupported completion shell")?;
     let executable = crate::service::executable(None)?;

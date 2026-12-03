@@ -1,9 +1,11 @@
 //! Shell completion. It runs before the normal CLI: read-only, scoped and
 //! time-bounded.
 use clap::{Command, CommandFactory};
+use clap_complete::env::{Elvish, Fish, Powershell, Shells, Zsh};
 
 use crate::env;
 
+mod bash;
 mod candidates;
 mod decorate;
 mod settings;
@@ -22,6 +24,9 @@ pub fn command(env: env::Environment) -> Command {
     command.build();
     decorate::decorate(command, &[], typed)
 }
+
+/// The shells completion registers for, each with clap's adapter but bash.
+pub const SHELLS: Shells<'static> = Shells(&[&bash::Bash, &Elvish, &Fish, &Powershell, &Zsh]);
 
 #[cfg(test)]
 mod tests;
