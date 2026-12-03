@@ -10,7 +10,7 @@ use super::super::{
     Manager,
     answer::{Answer, OperationGuard},
     moves::MoveStart,
-    scope::{Caller, Scoped},
+    scope::{Caller, Scoped, confine_target},
     starts::{Child, Opening, Preparing},
     target_checks::{Checked, TargetCheck},
     workspace::NewWorkspace,
@@ -20,6 +20,7 @@ use crate::protocol::{
     operations::{OperationSpec, Started},
 };
 use shoal_daemon_base::operations::Entry;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(in crate::daemon) mod entries;
@@ -251,13 +252,19 @@ impl Scoped for OperationMethod {
                     .await?;
                 None
             }
+            // The copy's source and the parent are refused together, so
+            // that the command asks to reach both at once.
             OperationMethod::StartChild { parent, copy, .. } => {
-                if let Some(copy) = copy {
-                    manager
-                        .coordination
-                        .copy_within(manager, caller, copy)
-                        .await?;
-                }
+                let copied = match copy {
+                    Some(copy) => {
+                        (manager.coordination)
+                            .copy_within(manager, caller, copy)
+                            .await
+                    }
+                    None => Ok(()),
+                };
+                let placed = confine_target(manager, caller, parent, false).await;
+                OutsideReach::together(copied, placed)?;
                 Some(parent)
             }
             // A creation confines what it places to the caller's tree, as a

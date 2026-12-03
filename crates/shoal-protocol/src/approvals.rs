@@ -888,5 +888,29 @@ impl fmt::Display for OutsideReach {
 
 impl std::error::Error for OutsideReach {}
 
+impl OutsideReach {
+    /// The outcome of two checks of one request: their refusals of outside
+    /// spaces as one, so that its command asks to reach every such space
+    /// together, else the other refusal, which no approval lets through.
+    pub fn together(first: anyhow::Result<()>, second: anyhow::Result<()>) -> anyhow::Result<()> {
+        let (first, second) = match (first, second) {
+            (Ok(()), second) => return second,
+            (first, Ok(())) => return first,
+            (Err(first), Err(second)) => (first, second),
+        };
+        match (first.downcast::<Self>(), second.downcast::<Self>()) {
+            (Ok(mut first), Ok(second)) => {
+                for space in second.spaces {
+                    if !first.spaces.contains(&space) {
+                        first.spaces.push(space);
+                    }
+                }
+                Err(first.into())
+            }
+            (Err(other), _) | (_, Err(other)) => Err(other),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
 use anyhow::Result;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::Launch;
 
 use super::{Settled, Settling};
@@ -107,16 +108,19 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<()> {
         // A scope that reaches every space copies any workspace, removed
-        // ones too.
-        if let Some(copy) = &mut creation.copy
-            && !caller.reaches_every_space()
-        {
-            daemon
-                .coordination()
-                .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)
-                .await?;
-        }
-        (self.check_launch_parent(daemon, launch, Some(&repo.id), caller)).await?;
+        // ones too. The copy's source and the parent are refused together,
+        // so that the command asks to reach both at once.
+        let copied = match &mut creation.copy {
+            Some(copy) if !caller.reaches_every_space() => {
+                daemon
+                    .coordination()
+                    .copy_within(daemon.coordination_daemon(), caller, &mut copy.source)
+                    .await
+            }
+            _ => Ok(()),
+        };
+        let placed = self.check_launch_parent(daemon, launch, Some(&repo.id), caller);
+        OutsideReach::together(copied, placed.await)?;
         let repository: crate::repository::Selector = (&repo.id).into();
         let (branch, existing) = (creation.branch.as_deref(), creation.existing.as_deref());
         let mut options = worktree_options(&creation);

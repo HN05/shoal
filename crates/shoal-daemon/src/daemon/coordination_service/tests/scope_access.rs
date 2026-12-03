@@ -472,3 +472,42 @@ fn undecided<T>(result: anyhow::Result<T>) -> Box<crate::daemon::approvals::Appr
         Err(error) => panic!("expected an approval request: {error:#}"),
     }
 }
+
+/// A start that copies one space outside the subtree into another is
+/// refused naming both, so that its command asks to reach them together.
+#[tokio::test]
+async fn a_start_refuses_an_outside_copy_and_parent_together() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let mut outside_ids = Vec::new();
+    for name in ["source", "parent"] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        outside_ids.push(created.await.unwrap().id);
+    }
+    let given = any_space(Acting::Propose);
+    let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
+    (manager.agents.executions())
+        .issue_scope("scope".into(), caller(&lead.id))
+        .await;
+    let mut start = crate::protocol::OperationMethod::StartChild {
+        parent: SpaceSelector::id(&outside_ids[1]),
+        name: None,
+        copy: Some(crate::protocol::CopySource {
+            workspace: SpaceSelector::id(&outside_ids[0]),
+            checkpoint: None,
+        }),
+        base: None,
+        options: Default::default(),
+        issue: None,
+        claim: Default::default(),
+        agent: None,
+        env: None,
+    };
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut start).await;
+    assert_eq!(outside(refused.map(drop)), Some(outside_ids));
+}

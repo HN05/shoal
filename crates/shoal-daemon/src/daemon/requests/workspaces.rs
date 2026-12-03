@@ -14,6 +14,7 @@ use super::super::{
 };
 use crate::config::permissions::PermissionKey;
 use crate::protocol::{Body, WorkspaceMethod};
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
 pub(super) async fn handle(
@@ -284,15 +285,21 @@ impl Scoped for WorkspaceMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
+        // The copy's source and the parent are refused together, so that
+        // the command asks to reach both at once.
         if let WorkspaceMethod::CreateCommitWorkspace {
             start: crate::protocol::CommitStart::Copy(source),
+            parent,
             ..
         } = self
         {
-            manager
-                .coordination
+            let copied = (manager.coordination)
                 .copy_within(manager, caller, source)
-                .await?;
+                .await;
+            let placed = (manager.coordination)
+                .parent_below(manager, caller, parent)
+                .await;
+            OutsideReach::together(copied, placed)?;
         }
         Ok(match self {
             // A copy's source is confined as a copy that starts a space is,

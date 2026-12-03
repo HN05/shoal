@@ -6,6 +6,7 @@ use rusqlite::OptionalExtension;
 use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::approvals::OutsideReach;
 use std::collections::HashMap;
 
 use super::{Caller, Requester, unreached};
@@ -455,11 +456,12 @@ impl Coordination {
         start: &mut crate::protocol::operations::WorkspaceStart,
     ) -> Result<()> {
         use crate::protocol::operations::WorkspaceStart;
-        self.confine_workspace_source(daemon, caller, start).await?;
-        match start {
+        let source = self.confine_workspace_source(daemon, caller, start).await;
+        let placed = match start {
             WorkspaceStart::Workspace(_) => Ok(()),
             _ => self.parent_below(daemon, caller, parent).await,
-        }
+        };
+        OutsideReach::together(source, placed)
     }
 
     /// Confine what a workspace start of `caller` opens to its own tree: a

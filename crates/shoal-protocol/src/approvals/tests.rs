@@ -246,3 +246,40 @@ fn a_push_from_another_workspace_branch_is_another_push() {
     };
     assert!(!from("topic").is_same_push(&from("fix")));
 }
+
+fn outside(spaces: &[&SpaceId]) -> anyhow::Result<()> {
+    Err(OutsideReach {
+        spaces: spaces.iter().map(|&id| id.clone()).collect(),
+        message: "outside".into(),
+    }
+    .into())
+}
+
+fn spaces(result: anyhow::Result<()>) -> Option<Vec<SpaceId>> {
+    Some(result.err()?.downcast::<OutsideReach>().ok()?.spaces)
+}
+
+/// Two checks' refusals of outside spaces are one, naming each space once.
+#[test]
+fn outside_refusals_join_together() {
+    let (a, b) = (SpaceId::generate(), SpaceId::generate());
+    let joined = OutsideReach::together(outside(&[&a]), outside(&[&b, &a]));
+    assert_eq!(spaces(joined), Some(vec![a.clone(), b]));
+    assert_eq!(
+        spaces(OutsideReach::together(Ok(()), outside(&[&a]))),
+        Some(vec![a])
+    );
+}
+
+/// A refusal no approval lets through wins over one to ask to reach.
+#[test]
+fn another_refusal_wins_over_outside_spaces() {
+    let a = SpaceId::generate();
+    for joined in [
+        OutsideReach::together(outside(&[&a]), Err(anyhow::anyhow!("missing"))),
+        OutsideReach::together(Err(anyhow::anyhow!("missing")), outside(&[&a])),
+    ] {
+        let error = joined.unwrap_err();
+        assert!(error.downcast_ref::<OutsideReach>().is_none(), "{error:#}");
+    }
+}
