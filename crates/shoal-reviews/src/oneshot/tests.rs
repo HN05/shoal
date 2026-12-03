@@ -34,7 +34,9 @@ async fn run_tracked(
     run(
         &Run {
             runs,
-            inherited: &Default::default(),
+            // The run inherits this test process's environment, which the
+            // daemon's stands for.
+            inherited: &crate::env::Environment::inherited(),
             command,
             directory: root,
             files: root,

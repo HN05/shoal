@@ -336,9 +336,10 @@ async fn push_urls(repo: &Path, config: Option<&SystemConfig>, remote: &str) -> 
     let directory = tempfile::tempdir().unwrap();
     if let Some(config) = config {
         let file = directory.path().join("gitconfig");
-        config
-            .apply(&mut command, &file, &Default::default())
-            .unwrap();
+        // The command inherits this test process's environment, whose
+        // `PATH` finds the Git it runs.
+        let inherited = crate::env::Environment::inherited();
+        config.apply(&mut command, &file, &inherited).unwrap();
     }
     let output = command.output().await.unwrap();
     assert!(output.status.success(), "{output:?}");

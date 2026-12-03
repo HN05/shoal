@@ -208,28 +208,12 @@ async fn prompt_cache_child() {
 
 #[tokio::test]
 async fn a_proxy_without_an_upstream_reads_the_environment_as_the_agent_sees_it() {
-    // The variable the agent's own environment removes is this process's.
-    let root = tempfile::tempdir().unwrap();
-    let mut child = crate::test_support::isolated_test(
-        root.path(),
-        "execution::spawn::tests::removed_base_url_child",
-    );
-    child.env("ANTHROPIC_BASE_URL", "http://inherited");
-    let output = tokio::time::timeout(std::time::Duration::from_secs(60), child.output())
-        .await
-        .expect("base URL check stalled")
-        .unwrap();
-    assert!(output.status.success(), "{}", printed(&output));
-}
-
-#[tokio::test]
-#[ignore = "isolated environment launched by the removed base URL test"]
-async fn removed_base_url_child() {
-    if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
-        return;
-    }
+    // The variable the agent's own environment removes is the wrapper's.
     let home = tempfile::tempdir().unwrap();
-    let mut launch = launch(home.path());
+    let mut launch = AgentLaunch {
+        inherited: crate::env::Environment::from_iter([("ANTHROPIC_BASE_URL", "http://inherited")]),
+        ..launch(home.path())
+    };
     let retrying: shoal_core::proxy::Proxy = toml::from_str("").unwrap();
     let upstream = async |launch: &mut AgentLaunch| {
         let proxy = Some(retrying.clone());
