@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_protocol::time::UnixTime;
 use tokio::time::sleep;
 
 pub use shoal_spaces::cleanup::*;
@@ -81,6 +82,10 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
     );
     step("release copies", manager.sweep_releases().await);
     step("leftovers", spaces.find_leftovers(manager).await);
+    step(
+        "change log packing",
+        shoal_store::log::pack(&manager.store, UnixTime::now()).await,
+    );
     step("free pages", manager.store.release_free_pages().await);
     step("grace periods", spaces.end_unclaimed_grace().await);
     failed.into_result()

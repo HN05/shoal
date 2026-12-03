@@ -319,6 +319,18 @@ CREATE TABLE "moving_spaces" (
     PRIMARY KEY(space_id, operation_id)
 );
 
+CREATE TABLE log_blocks (
+    id INTEGER PRIMARY KEY,
+    space TEXT,
+    class TEXT NOT NULL CHECK(class IN ('journal','edit')),
+    first_sequence INTEGER NOT NULL,
+    last_sequence INTEGER NOT NULL CHECK(last_sequence >= first_sequence),
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL CHECK(last_at >= first_at),
+    dictionary INTEGER NOT NULL REFERENCES dictionaries(id),
+    body BLOB NOT NULL CHECK(length(body) > 0)
+);
+
 CREATE INDEX agent_handoffs_space ON agent_handoffs(space_id, session);
 
 CREATE INDEX simulators_effective_owner ON simulators(coalesce(workspace_id, last_workspace_id), id);
@@ -400,6 +412,10 @@ CREATE INDEX repository_operations_ages ON repository_operations(created_at);
 CREATE INDEX moving_spaces_operation ON moving_spaces(operation_id);
 
 CREATE INDEX log_by_class ON log(class, sequence);
+
+CREATE INDEX log_blocks_by_space ON log_blocks(space, last_sequence);
+
+CREATE INDEX log_blocks_by_sequence ON log_blocks(last_sequence);
 
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL

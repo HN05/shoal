@@ -636,6 +636,9 @@ compresses that class's new bodies. A dictionary stays while an entry names
 it, so an ID is never reused, and a store that keeps another dictionary under
 a shipped ID refuses to open.
 
+Each thread keeps its own zstd contexts, and the process prepares each
+dictionary once, since an ID never names other content.
+
 `scripts/train_log_dictionaries.py` trains a dictionary from samples of
 today's shapes: the record pins, the journal's pins and the hunks of this
 repository's history. The samples are public, so no user's data ships in the
@@ -644,6 +647,31 @@ binary.
 `shoal daemon dump` prints the log's entries for the user, as
 [the change log](../reference/daemon.md#the-change-log) describes. It is a
 daemon request, so the CLI never reads the store.
+
+#### Blocks
+
+The log keeps its tail, the entries of the last 24 hours, one row each:
+appends, resumes and `--follow` read rows. Within that resume window the log
+is append-only. Older than that, the store may change how an entry is stored,
+never what it says.
+
+The cleanup sweep packs older history entries into blocks. A block holds the
+entries of one space, class and UTC day as one zstd frame against the class's
+dictionary. Entries of a group share far more than one body shares with a
+dictionary, so a block keeps a fraction of what its entries kept one by one.
+The sweep packs a day once all of it has left the resume window, in a write
+of its own. A day whose entries outgrow a few MiB fills more than one block,
+so a read of a few entries decompresses little.
+
+A block keeps each entry's sequence number and header. Its row records its
+space, class, sequence range and time range, by which reads select blocks. A
+read merges the blocks it selects with the rows, and returns entries in
+sequence order as it returns rows. A packed entry's header names its block. A
+reference to an entry, such as a post's to an edit, finds it by its sequence
+number in its block.
+
+State entries are not packed: they go once they are older than the resume
+window and the latest snapshot.
 
 ## Journal
 

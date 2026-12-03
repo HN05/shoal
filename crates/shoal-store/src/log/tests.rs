@@ -109,6 +109,7 @@ fn entries_read_back_in_order_with_their_headers_and_bodies() -> Result<()> {
             thread: Some(7),
             dictionary: None,
             compressed: false,
+            block: None,
         }
     );
     assert_eq!(entries[0].body.as_ref().unwrap().decode::<Record>()?, put);

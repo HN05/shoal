@@ -1,22 +1,32 @@
 //! The store's change log: entries a write appends in its transaction, and
 //! the reads of them in order. `docs/design/daemon.md`, under Change log,
 //! says what it keeps and how it encodes their bodies.
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use rusqlite::params;
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
-pub use read::{entries, headers, last_sequence};
+pub use pack::pack;
+pub use read::{entries, entry, headers, last_sequence};
 pub use shoal_protocol::change_log::{EntryClass, Sequence};
 
 use crate::Write;
 
+mod blocks;
 mod bodies;
 pub(crate) mod dictionaries;
 mod frames;
 mod json;
+mod pack;
 mod read;
+
+/// How long the log keeps each entry as it was appended, one row each: a
+/// reader that resumes within it reads the rows, and older history is
+/// packed into blocks.
+pub const RESUME_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What an entry records.
 pub enum Change<'a, T> {
@@ -109,6 +119,9 @@ pub struct Header {
     /// The dictionary its stored body was compressed against.
     pub dictionary: Option<i64>,
     pub compressed: bool,
+    /// The block that keeps the entry, once it is packed. Its body is then
+    /// compressed with the block's other entries.
+    pub block: Option<i64>,
 }
 
 /// An entry with its body, which a remove lacks.

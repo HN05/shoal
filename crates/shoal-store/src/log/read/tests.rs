@@ -1,0 +1,202 @@
+use anyhow::Result;
+use rusqlite::Connection;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::time::UnixTime;
+
+use super::*;
+use crate::{
+    log::{
+        Change, EntryClass, NewEntry, append,
+        pack::tests::{NOW, pack_at},
+    },
+    migrations::CORE,
+    test_support,
+};
+
+const DAY: i64 = 24 * 60 * 60;
+
+/// What an entry says, whether a row or a block keeps it: its header but
+/// for how its body is stored, and its body.
+type Said = (
+    i64,
+    UnixTime,
+    EntryClass,
+    Option<String>,
+    Option<SpaceId>,
+    Option<i64>,
+    Option<Vec<String>>,
+);
+
+fn said(entries: Vec<Entry>) -> Result<Vec<Said>> {
+    (entries.into_iter())
+        .map(|entry| {
+            let header = entry.header;
+            let body = entry.body.map(|body| body.decode()).transpose()?;
+            Ok((
+                header.sequence.get(),
+                header.at,
+                header.class,
+                header.key,
+                header.space,
+                header.thread,
+                body,
+            ))
+        })
+        .collect()
+}
+
+/// A log of two spaces' and Shoal's own entries of every class, over days
+/// that packing at [`NOW`] packs and days it leaves, with bodies that tell
+/// them apart.
+fn varied() -> Result<Connection> {
+    let mut db = test_support::migrated()?;
+    let (worker, other) = (SpaceId::from("worker"), SpaceId::from("other"));
+    let tx = test_support::write(&mut db)?;
+    let spaces = [Some(&worker), Some(&other), None, Some(&worker)];
+    for (number, day) in [26, 27, 28, 28, 29, 30].into_iter().enumerate() {
+        for (offset, space) in spaces.iter().enumerate() {
+            let body: Vec<String> = (0..number + offset * 7)
+                .map(|line| format!("line {line} of entry {number}.{offset}"))
+                .collect();
+            let change = match (number + offset) % 3 {
+                0 => Change::Journal(&body),
+                1 => Change::Edit(&body),
+                _ => Change::Put {
+                    kind: "records",
+                    key: "key",
+                    value: &body,
+                },
+            };
+            let thread = space.and(Some(offset as i64));
+            let entry = NewEntry {
+                at: UnixTime::from_seconds(day * DAY + offset as i64),
+                space: *space,
+                thread,
+                change,
+            };
+            append(&tx, &entry)?;
+        }
+    }
+    tx.commit()?;
+    Ok(db)
+}
+
+/// Every read of `db`'s entries by each space, class, cursor and limit.
+fn every_read(db: &Connection) -> Result<Vec<(Query, Vec<Said>)>> {
+    let last = last_sequence(db)?.get();
+    let mut reads = Vec::new();
+    for space in [None, Some("worker"), Some("other")] {
+        for class in [
+            None,
+            Some(EntryClass::Journal),
+            Some(EntryClass::Edit),
+            Some(EntryClass::State),
+        ] {
+            for after in 0..=last {
+                for limit in [1, 2, 5, 100] {
+                    let query = Query {
+                        after: Sequence::new(after),
+                        space: space.map(SpaceId::from),
+                        class,
+                        limit,
+                    };
+                    let read = said(entries(db, &query)?)?;
+                    reads.push((query, read));
+                }
+            }
+        }
+    }
+    Ok(reads)
+}
+
+#[test]
+fn every_read_returns_the_same_entries_once_history_is_packed() -> Result<()> {
+    let mut db = varied()?;
+    let unpacked = every_read(&db)?;
+
+    pack_at(&mut db, NOW)?;
+
+    let blocks: i64 = db.query_row("SELECT count(*) FROM log_blocks", [], |row| row.get(0))?;
+    assert!(blocks > 1, "{blocks} blocks");
+    for ((query, before), (_, after)) in unpacked.iter().zip(every_read(&db)?) {
+        assert_eq!(before, &after, "{query:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_packed_entry_s_header_names_its_block() -> Result<()> {
+    let mut db = varied()?;
+    pack_at(&mut db, NOW)?;
+
+    let all = Query {
+        after: Sequence::START,
+        space: None,
+        class: None,
+        limit: 100,
+    };
+    let headers = headers(&db, &all)?;
+    let first = &headers[0];
+    assert!(first.block.is_some() && first.compressed, "{first:?}");
+    let entries: Vec<Header> = (entries(&db, &all)?.into_iter())
+        .map(|entry| entry.header)
+        .collect();
+    assert_eq!(headers, entries);
+    Ok(())
+}
+
+#[test]
+fn a_reference_finds_its_entry_in_a_block_or_a_row() -> Result<()> {
+    let mut db = varied()?;
+    let all = Query {
+        after: Sequence::START,
+        space: None,
+        class: None,
+        limit: 100,
+    };
+    let unpacked = said(entries(&db, &all)?)?;
+    pack_at(&mut db, NOW)?;
+
+    for said_before in &unpacked {
+        let found = entry(&db, Sequence::new(said_before.0))?;
+        assert_eq!(
+            said(found.into_iter().collect())?,
+            std::slice::from_ref(said_before)
+        );
+    }
+    let after_last = Sequence::new(last_sequence(&db)?.get() + 1);
+    assert!(entry(&db, after_last)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_block_keeps_fewer_bytes_than_its_entries_did() -> Result<()> {
+    let mut db = test_support::migrated()?;
+    let path = test_support::records::records_dir(&CORE)?.join("space_events.record.samples.json");
+    let samples: Vec<serde_json::Value> = serde_json::from_slice(&std::fs::read(path)?)?;
+    let worker = SpaceId::from("worker");
+    let tx = test_support::write(&mut db)?;
+    for sample in &samples {
+        let entry = NewEntry {
+            at: UnixTime::from_seconds(28 * DAY),
+            space: Some(&worker),
+            thread: None,
+            change: Change::Journal(sample),
+        };
+        append(&tx, &entry)?;
+    }
+    tx.commit()?;
+    let rows: i64 = db.query_row("SELECT sum(length(body)) FROM log", [], |row| row.get(0))?;
+
+    pack_at(&mut db, NOW)?;
+
+    let block: i64 = db.query_row("SELECT sum(length(body)) FROM log_blocks", [], |row| {
+        row.get(0)
+    })?;
+    let shown = format!(
+        "{} entries kept {rows} bytes in rows, and {block} in their block",
+        samples.len()
+    );
+    assert!(block * 5 < rows, "{shown}");
+    Ok(())
+}
