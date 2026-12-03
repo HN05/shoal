@@ -7,7 +7,7 @@ use super::{Removal, Stage};
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
-use crate::stops::StopRequest;
+use crate::stops::{HandoverHold, StopRequest};
 use crate::{
     model::{Completion, Space, SpaceRef},
     process::DirectoryUsers,
@@ -214,6 +214,7 @@ impl Spaces {
             confirmed,
             moved: None,
             lives_on: false,
+            handovers: HandoverHold::Free,
         };
         self.remove_requested(daemon, selector, removal).await
     }
@@ -558,7 +559,8 @@ impl Spaces {
                 worktree.stop_request()
             }
             None => StopRequest::restorable_removal(),
-        };
+        }
+        .within(removal.handover_hold());
         (self.stop_space_agent(daemon, space, removal.stop_policy(), &request)).await
     }
 

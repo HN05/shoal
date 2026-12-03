@@ -19,6 +19,7 @@ use shoal_daemon_base::{
     alerts::{About, AlertKind},
     callers::Caller,
     jobs::{JobCost, JobStop},
+    stops::HandoverHold,
 };
 use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
 use shoal_ids::{
@@ -302,11 +303,13 @@ pub trait Openings: Send + Sync {
 #[interface]
 pub trait Conversions: Send + Sync {
     /// Stop the agent a conversion of the space `id` waits to hand over,
-    /// keeping it down until `shoal resume` when `holds`; whether one was.
+    /// keeping it down until `shoal resume` when `holds`, within
+    /// `handovers`; whether one was.
     fn stop_converting_agent<'a>(
         &'a self,
         id: &'a SpaceId,
         holds: bool,
+        handovers: HandoverHold,
     ) -> BoxFuture<'a, Result<bool>>;
 
     /// Refuse an agent of the workspace `selector` names while it converts
@@ -314,8 +317,13 @@ pub trait Conversions: Send + Sync {
     /// admissions.
     fn ensure_takes_agents<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<()>>;
 
-    /// Hand over the agent of the space `id` before its removal.
-    fn hand_over_before_removal<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+    /// Hand over the agent of the space `id` before its removal, within
+    /// `handovers`.
+    fn hand_over_before_removal<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        handovers: HandoverHold,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// Whether a conversion moves the agent of the space `id` to its new
     /// place: one that restarts it there waits, or moves it now.

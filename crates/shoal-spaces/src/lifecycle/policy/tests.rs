@@ -1,5 +1,6 @@
 use super::*;
 use crate::conversions::pending::ConvertedChat;
+use crate::stops::HandoverHold;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::test_support::workspace;
 use std::path::Path;
@@ -27,6 +28,9 @@ struct Decisions {
     elsewhere: Option<Elsewhere>,
     /// The cause of the removal of a space below it.
     child_cause: EventCause,
+    handovers: HandoverHold,
+    /// The hand-overs the removal of a space below it runs within.
+    child_handovers: HandoverHold,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +61,8 @@ fn decide(removal: Removal<'_>) -> Decisions {
             cause: below.cause,
         }),
         child_cause: removal.of_child().cause(),
+        handovers: removal.handover_hold(),
+        child_handovers: removal.of_child().handover_hold(),
     }
 }
 
@@ -150,6 +156,29 @@ impl Samples {
         }
     }
 
+    /// `removal`, a parent's, within the hand-overs its repository's
+    /// removal holds.
+    fn within_handovers(removal: Removal<'static>) -> Removal<'static> {
+        match removal {
+            Removal::Parent {
+                cause,
+                refuse_holds,
+                confirmed,
+                moved,
+                lives_on,
+                ..
+            } => Removal::Parent {
+                cause,
+                refuse_holds,
+                confirmed,
+                moved,
+                lives_on,
+                handovers: HandoverHold::Held,
+            },
+            removal => removal,
+        }
+    }
+
     fn parent(cause: EventCause) -> Removal<'static> {
         Removal::Parent {
             cause,
@@ -157,6 +186,7 @@ impl Samples {
             confirmed: None,
             moved: None,
             lives_on: false,
+            handovers: HandoverHold::Free,
         }
     }
 }
@@ -202,6 +232,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             cause: EventCause::Pr,
         }),
         child_cause: EventCause::Parent,
+        handovers: HandoverHold::Free,
+        child_handovers: HandoverHold::Free,
     };
     let completed = Decisions {
         cause: EventCause::Completion,
@@ -233,6 +265,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             cause: EventCause::Manual,
         }),
         child_cause: EventCause::Parent,
+        handovers: HandoverHold::Free,
+        child_handovers: HandoverHold::Free,
     };
     let idle = Decisions {
         cause: EventCause::Idle,
@@ -255,6 +289,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             cause: EventCause::Idle,
         }),
         child_cause: EventCause::Parent,
+        handovers: HandoverHold::Free,
+        child_handovers: HandoverHold::Free,
     };
     let parent = Decisions {
         cause: EventCause::Parent,
@@ -277,6 +313,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             cause: EventCause::Completion,
         }),
         child_cause: EventCause::Parent,
+        handovers: HandoverHold::Free,
+        child_handovers: HandoverHold::Free,
     };
     vec![
         ("merged", Removal::Merged { head: "abc" }, merged.clone()),
@@ -376,6 +414,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     cause: EventCause::Repository,
                 }),
                 child_cause: EventCause::Repository,
+                handovers: HandoverHold::Held,
+                child_handovers: HandoverHold::Held,
                 ..manual.clone()
             },
         ),
@@ -449,6 +489,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     cause: EventCause::MissingDirectory,
                 }),
                 child_cause: EventCause::Parent,
+                handovers: HandoverHold::Free,
+                child_handovers: HandoverHold::Free,
             },
         ),
         (
@@ -477,6 +519,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     cause: EventCause::ParentCompletion,
                 }),
                 child_cause: EventCause::Parent,
+                handovers: HandoverHold::Free,
+                child_handovers: HandoverHold::Free,
             },
         ),
         (
@@ -492,6 +536,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 confirmed: Some(&samples.seen),
                 moved: Some(&samples.moved),
                 lives_on: true,
+                handovers: HandoverHold::Free,
             },
             Decisions {
                 ends_space: false,
@@ -507,7 +552,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         ),
         (
             "parent, with its repository",
-            Samples::parent(EventCause::Repository),
+            Samples::within_handovers(Samples::parent(EventCause::Repository)),
             Decisions {
                 cause: EventCause::Repository,
                 announces_children: false,
@@ -516,6 +561,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     cause: EventCause::Repository,
                 }),
                 child_cause: EventCause::Repository,
+                handovers: HandoverHold::Held,
+                child_handovers: HandoverHold::Held,
                 ..parent.clone()
             },
         ),
@@ -542,6 +589,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 moved: false,
                 elsewhere: None,
                 child_cause: EventCause::Parent,
+                handovers: HandoverHold::Held,
+                child_handovers: HandoverHold::Held,
             },
         ),
     ]

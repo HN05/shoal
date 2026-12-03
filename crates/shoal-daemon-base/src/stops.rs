@@ -25,6 +25,16 @@ pub struct StopRequest {
     pub save: Save,
     /// What the stopped agent's `agent_stopped` event names as its cause.
     pub cause: StopCause,
+    pub handovers: HandoverHold,
+}
+
+/// Whether a stop runs within a hold of the conversions' hand-overs, as the
+/// stops a conversion, a repair or a repository's removal makes do. Handing
+/// over the agent of a converting space then takes them no more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoverHold {
+    Free,
+    Held,
 }
 
 /// What a stop saves for `shoal resume`.
@@ -52,7 +62,13 @@ impl StopRequest {
             },
             reason,
             save,
+            handovers: HandoverHold::Free,
         }
+    }
+
+    /// This stop, running within `handovers`.
+    pub fn within(self, handovers: HandoverHold) -> Self {
+        Self { handovers, ..self }
     }
 
     /// The stop `shoal stop` requests.
@@ -61,6 +77,7 @@ impl StopRequest {
             reason: "stopped by shoal stop".into(),
             save: Save::Everything,
             cause: StopCause::UserStop,
+            handovers: HandoverHold::Free,
         }
     }
 
@@ -96,8 +113,9 @@ impl StopRequest {
         Self::requested("another machine took its space over", Save::Everything)
     }
 
+    /// The stop a repair makes, within the hand-overs it holds.
     pub fn repair() -> Self {
-        Self::requested("stopped to repair the workspace", Save::Nothing)
+        Self::requested("stopped to repair the workspace", Save::Nothing).within(HandoverHold::Held)
     }
 
     /// The stop before the system or the daemon shuts down, for `reason`.
@@ -106,22 +124,26 @@ impl StopRequest {
             reason: reason.into(),
             save: Save::Shutdown,
             cause: StopCause::Shutdown,
+            handovers: HandoverHold::Free,
         }
     }
 
     /// The agent of a chat that became a workspace, whose session its
-    /// conversion keeps to continue in the worktree.
+    /// conversion keeps to continue in the worktree, within the hand-overs
+    /// the conversion holds.
     pub fn conversion() -> Self {
-        Self::requested("its chat became a workspace", Save::Nothing)
+        Self::requested("its chat became a workspace", Save::Nothing).within(HandoverHold::Held)
     }
 
     /// The agent of a space whose work another agent tool takes over from
-    /// the copies of its sessions the handoff made.
+    /// the copies of its sessions the handoff made, within the hand-overs
+    /// the handoff holds.
     pub fn handoff() -> Self {
         Self::requested(
             "another agent tool takes its space's work over",
             Save::Nothing,
         )
+        .within(HandoverHold::Held)
     }
 
     /// Removal of a missing worktree, which keeps no checkpoint or record.
@@ -130,6 +152,7 @@ impl StopRequest {
             reason: "the workspace is being removed".into(),
             save: Save::Nothing,
             cause: StopCause::Removal,
+            handovers: HandoverHold::Free,
         }
     }
 

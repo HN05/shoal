@@ -336,7 +336,7 @@ impl Agents {
                 let holds = matches!(stopping.keep, Keep::LastSessions { .. });
                 daemon
                     .conversions()
-                    .stop_converting_agent(&chat.id, holds)
+                    .stop_converting_agent(&chat.id, holds, stopping.request.handovers)
                     .await?;
                 let stopped = self.stop_and_keep(daemon, &chat.id, stopping).await;
                 release_stopped_leases(daemon, &chat.id, &chat.name).await;
@@ -361,7 +361,7 @@ impl Agents {
         if workspace.state == WorkspaceState::Preparing
             && daemon
                 .conversions()
-                .stop_converting_agent(&workspace.id, holds)
+                .stop_converting_agent(&workspace.id, holds, stopping.request.handovers)
                 .await?
         {
             return Ok(Vec::new());
@@ -383,7 +383,7 @@ impl Agents {
             // a ready workspace, is found here.
             daemon
                 .conversions()
-                .stop_converting_agent(&workspace.id, holds)
+                .stop_converting_agent(&workspace.id, holds, stopping.request.handovers)
                 .await?;
             self.stop_and_keep(daemon, &workspace.id, stopping).await
         }
@@ -612,7 +612,9 @@ impl Agents {
         request: &StopRequest,
         protected: Protected,
     ) -> Result<()> {
-        daemon.conversions().hand_over_before_removal(id).await?;
+        (daemon.conversions())
+            .hand_over_before_removal(id, request.handovers)
+            .await?;
         self.stop_recorded_executions(daemon, id, policy, request, protected)
             .await
     }

@@ -1,14 +1,9 @@
-//! The hand-overs of converted spaces' agents, one at a time. A task that
-//! holds them may take them again within, as a relocation's removal stops
-//! the agents of the spaces below it. Whatever takes both these and a
-//! repository's gates, such as a conversion, a repository's removal or a
-//! repair, takes these first.
+//! The hand-overs of converted spaces' agents, one at a time. A stop within
+//! them, such as a relocation's removal makes of the agents of the spaces
+//! below it, says so in its request and takes them no more. Whatever takes
+//! both these and a repository's gates, such as a conversion, a
+//! repository's removal or a repair, takes these first.
 use std::future::Future;
-
-tokio::task_local! {
-    /// Set within a hand-over this task holds.
-    static HELD: ();
-}
 
 #[derive(Default)]
 pub struct Handovers {
@@ -19,11 +14,7 @@ pub struct Handovers {
 }
 
 impl Handovers {
-    /// A task that holds them already goes on holding them.
     pub async fn hold<F: Future>(&self, work: F) -> F::Output {
-        if HELD.try_with(|()| ()).is_ok() {
-            return work.await;
-        }
         let _held = match self.held.try_lock() {
             Ok(held) => held,
             Err(_) => {
@@ -32,7 +23,7 @@ impl Handovers {
                 self.held.lock().await
             }
         };
-        HELD.scope((), work).await
+        work.await
     }
 
     /// Returns once a hold has waited for another.

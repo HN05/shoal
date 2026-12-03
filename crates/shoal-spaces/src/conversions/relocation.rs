@@ -5,6 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::RunningAgent;
+use crate::stops::HandoverHold;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -359,15 +360,20 @@ impl Spaces {
     /// a conversion into a chat. The agent of a chat that became the
     /// workspace, which the stop finds nowhere else, is handed over to it,
     /// once its session is kept as the workspace's last session, which
-    /// `shoal resume` continues. Returns whether it had such an agent.
+    /// `shoal resume` continues. Returns whether it had such an agent. A
+    /// stop within `handovers` held finds them held already.
     pub async fn stop_converting_agent(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         stop: ConversionStop,
+        handovers: HandoverHold,
     ) -> Result<bool> {
-        let handovers = &self.conversion_handovers;
-        handovers.hold(self.settle_for_stop(daemon, id, stop)).await
+        let settled = self.settle_for_stop(daemon, id, stop);
+        match handovers {
+            HandoverHold::Held => settled.await,
+            HandoverHold::Free => self.conversion_handovers.hold(settled).await,
+        }
     }
 
     /// Call once the hand-overs are held. Hands the agent over under the
@@ -427,9 +433,13 @@ impl Spaces {
         Ok(true)
     }
 
-    /// As [`Self::stop_converting_agent`] does, also within a relocation's
-    /// removal of the spaces above it.
-    pub async fn hand_over_before_removal(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
+    /// As [`Self::stop_converting_agent`] does, within `handovers`.
+    pub async fn hand_over_before_removal(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        handovers: HandoverHold,
+    ) -> Result<()> {
         let space = id.to_owned();
         let pending = self
             .store
@@ -440,7 +450,8 @@ impl Spaces {
                 holds: false,
                 removes: true,
             };
-            self.stop_converting_agent(daemon, id, stop).await?;
+            self.stop_converting_agent(daemon, id, stop, handovers)
+                .await?;
         }
         Ok(())
     }

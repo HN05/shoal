@@ -4,7 +4,7 @@ use crate::daemon::BelowElsewhere;
 use crate::model::EventCause;
 use crate::refusal::{Reason, Refusal};
 use crate::space_processes::WorktreeTies;
-use crate::stops::StopPolicy;
+use crate::stops::{HandoverHold, StopPolicy};
 use crate::{
     cleanup::{Rule, Snapshot},
     model::CleanupReason,
@@ -166,6 +166,7 @@ pub enum Removal<'a> {
         confirmed: Option<&'a [SpaceId]>,
         moved: Option<&'a BTreeMap<SpaceId, CheckpointNumber>>,
         lives_on: bool,
+        handovers: HandoverHold,
     },
     /// The worktree goes once a checkpoint keeps its unsaved files. Its
     /// branch, its record under the chat's kind and the spaces below it
@@ -351,6 +352,22 @@ impl<'a> Removal<'a> {
             confirmed: self.confirmed_children(),
             moved: self.moved(),
             lives_on: self.lives_on(),
+            handovers: self.handover_hold(),
+        }
+    }
+
+    /// Whether it runs within a hold of the conversions' hand-overs: a
+    /// conversion and a repository's removal take them first, and the
+    /// removals of the spaces they take run within.
+    pub(super) fn handover_hold(self) -> HandoverHold {
+        match self {
+            Removal::Converted { .. }
+            | Removal::Manual {
+                for_repository: true,
+                ..
+            } => HandoverHold::Held,
+            Removal::Parent { handovers, .. } => handovers,
+            _ => HandoverHold::Free,
         }
     }
 

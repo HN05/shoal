@@ -60,10 +60,6 @@
     "crates/shoal-protocol/src/env/scope.rs HANDED_SCOPE",
     "crates/shoal-protocol/src/env/scope.rs env::var",
 ]
-# Move daemon memory and test switches out of statics.
-4249 = [
-    "crates/shoal-spaces/src/conversions/handovers.rs HELD",
-]
 # Move the remaining changing statics into values.
 4526 = [
     "crates/shoal-client/src/connection.rs ANSWERED_CHANGE",
