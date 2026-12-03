@@ -26,7 +26,7 @@ pub async fn previous(ctx: &Context) -> Result<SpaceId> {
 /// spaces, for a command that returns only to some.
 pub fn previous_among(ctx: &Context, spaces: &Spaces, elsewhere: &[SpaceId]) -> Result<SpaceId> {
     let command = command(ctx)?;
-    let current = history::current(spaces, &ctx.env)?;
+    let current = history::current(spaces, &ctx.env, ctx.workspace_scoping())?;
     let listed: Vec<&SpaceId> = (spaces.iter().map(|space| &space.id))
         .chain(elsewhere)
         .collect();

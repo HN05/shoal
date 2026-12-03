@@ -24,7 +24,6 @@ use crate::{
     model::Workspace,
     named_commands::Commands,
     protocol::ConfigTarget,
-    scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
 
@@ -165,11 +164,7 @@ pub(in crate::cli) fn current_workspace<'a>(
 ) -> Result<Option<&'a Workspace>> {
     let current = ui::current_directory()?;
     let context = WorkspaceContext::from_directory(workspaces, current.as_deref());
-    Ok(context.resolve(
-        None,
-        Scoping::of_workspace(&ctx.env),
-        ScopeOrder::AfterDirectory,
-    ))
+    Ok(context.resolve(None, ctx.workspace_scoping(), ScopeOrder::AfterDirectory))
 }
 
 async fn defines(ctx: &Context, workspace: &SpaceId, name: &str) -> Result<bool> {

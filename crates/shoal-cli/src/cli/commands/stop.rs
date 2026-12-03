@@ -49,7 +49,7 @@ pub(super) async fn run(ctx: &CommandContext<StopArgs>, args: StopArgs) -> Resul
         return Ok(code);
     }
     // A process of a space that cleared its token is still that space's.
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         targets::ensure_scoped(ctx)?;
     }
     // Every target is found, wherever it runs, and checked before any
@@ -61,7 +61,7 @@ pub(super) async fn run(ctx: &CommandContext<StopArgs>, args: StopArgs) -> Resul
     if located.is_empty() {
         return batch::nothing_to_stop(ctx);
     }
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         ensure_below(ctx, &targets::here(&located))?;
     }
     let checked = targets::checked(&located);

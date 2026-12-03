@@ -41,7 +41,7 @@ async fn reopen(
     removed: Vec<RemovedSpace>,
     resume: Option<resume::Options>,
 ) -> Result<i32> {
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         resume::ensure_queued()?;
     }
     if resume.as_ref().is_some_and(|options| options.focus) {

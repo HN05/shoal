@@ -61,7 +61,7 @@ pub(super) async fn scope(
             let workspaces = crate::client::spaces::list(&ctx.paths)
                 .await?
                 .into_workspaces();
-            crate::workspace_context::of_directory(&workspaces, &ctx.env)?
+            crate::workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?
                 .map(|workspace| SpaceSelector::id(&workspace.id))
         }
     };

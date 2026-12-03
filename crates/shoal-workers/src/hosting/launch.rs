@@ -36,7 +36,7 @@ pub async fn start_place(
     space: &Space,
 ) -> Result<bool> {
     ensure!(
-        !crate::process::scoped::inherits_scope(&caller.paths.state),
+        !crate::caller::inherits_scope(caller.paths),
         "workspace processes open no place beside a terminal"
     );
     let host = caller.launcher().host(settings, caller.env);

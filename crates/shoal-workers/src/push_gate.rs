@@ -13,6 +13,7 @@ use crate::{
     client::connection::CommandPaths,
     env::Environment,
     git::push_gate as git,
+    scoping::Scoping,
     workspace_context::{self, ScopeOrder},
 };
 use shoal_protocol::{
@@ -276,10 +277,12 @@ fn one_line(message: &str) -> String {
 }
 
 /// The workspace the push comes from: the one Git runs in, else the
-/// caller's own, which a workspace's scope, in `env`, lists first.
+/// caller's own, which a workspace's scope, of `paths` in `env`, lists
+/// first.
 async fn workspace(paths: &CommandPaths, env: &Environment) -> Result<SpaceSelector> {
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
-    let workspace = workspace_context::current(&workspaces, ScopeOrder::AfterDirectory, env)?
+    let scoping = Scoping::of_workspace(env, crate::env::is_scoped());
+    let workspace = workspace_context::current(&workspaces, ScopeOrder::AfterDirectory, scoping)?
         .context("the push comes from no workspace")?;
     Ok(SpaceSelector::id(&workspace.id))
 }

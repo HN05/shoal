@@ -104,7 +104,7 @@ async fn print(ctx: &Context, file: &AttachedFile) -> Result<i32> {
 /// path. Workspace processes cannot.
 async fn open(ctx: &Context, file: &AttachedFile) -> Result<i32> {
     ensure!(
-        !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        !ctx.inherits_scope(),
         "workspace processes cannot open files on the user's screen; ask the user"
     );
     let path = fetching::local_path(ctx, file).await?;

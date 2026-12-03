@@ -38,7 +38,8 @@ async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Resul
 async fn own_workspace(caller: Caller<'_>) -> Result<SpaceSelector> {
     let paths = caller.paths;
     let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
-    match workspace_context::current(&workspaces, ScopeOrder::BeforeDirectory, caller.env)? {
+    let scoping = caller.workspace_scoping();
+    match workspace_context::current(&workspaces, ScopeOrder::BeforeDirectory, scoping)? {
         Some(workspace) => Ok(SpaceSelector::id(&workspace.id)),
         None => Err(NoCurrentWorkspace.into()),
     }

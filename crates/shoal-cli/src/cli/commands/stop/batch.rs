@@ -25,7 +25,7 @@ pub(super) async fn stop_all(ctx: &CommandContext<StopArgs>) -> Result<i32> {
     let running = crate::client::stopping::targets(&ctx.paths).await?;
     // A scoped process that cleared its token gets every space from the
     // daemon, its own among them.
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         super::ensure_below(ctx, &running)?;
     }
     if running.is_empty() {

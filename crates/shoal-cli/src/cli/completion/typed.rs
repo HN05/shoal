@@ -10,7 +10,11 @@ use std::{
 use clap::{Command, FromArgMatches};
 
 use super::{decorate::Target, settings::Settings};
-use crate::{agent::Agent, cli::ui::Acting, env};
+use crate::paths::PathsExt;
+use crate::{
+    agent::Agent, cli::ui::Acting, client::connection::CommandPaths, env, paths::Paths,
+    scoping::Scoping,
+};
 use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Default)]
@@ -137,6 +141,19 @@ impl Typed {
     /// argument `id`'s values.
     pub(super) fn completes_second_of_pair(&self, id: &str) -> bool {
         (self.paired_before.get(id)).is_some_and(|before| !before.is_multiple_of(2))
+    }
+
+    /// The daemon of the command being completed, reached in the scope it
+    /// inherited.
+    pub(super) fn paths(&self) -> anyhow::Result<CommandPaths> {
+        let paths = Paths::of_command(&self.env, self.state.clone())?;
+        Ok(CommandPaths::from(paths))
+    }
+
+    /// Whether the command being completed carries a scope that names its
+    /// own workspace.
+    pub(super) fn workspace_scoping(&self) -> Scoping {
+        Scoping::of_workspace(&self.env, env::is_scoped())
     }
 }
 

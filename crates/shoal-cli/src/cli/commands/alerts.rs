@@ -191,7 +191,7 @@ pub(super) async fn clear(ctx: &CommandContext<AlertClearArgs>) -> Result<i32> {
 /// its scope token, which the daemon would take for the user.
 pub(super) fn refuse_workspace_processes(ctx: &Context) -> Result<()> {
     ensure!(
-        crate::env::is_scoped() || !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        crate::env::is_scoped() || !ctx.inherits_scope(),
         "workspace processes read, send and withdraw alerts only with their scope token"
     );
     Ok(())

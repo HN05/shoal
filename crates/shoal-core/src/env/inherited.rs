@@ -10,7 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use super::{
     Environment, OUTPUT, PORT_PREFIX, PREFIX, PROTECTED, RESERVED_PORT_ENV, SECRET_ENV,
-    SECRET_TOOLS, SPACE, WORKSPACE_PATH, is_scoped,
+    SECRET_TOOLS, SPACE, WORKSPACE_PATH,
 };
 
 /// Whether an inherited variable named in [`RESERVED_PORT_ENV`] may be dropped
@@ -141,11 +141,11 @@ pub fn own_chat(env: &Environment) -> Option<SpaceId> {
     own_space(env).filter(|_| !env.is_nonempty(WORKSPACE_PATH))
 }
 
-/// Whether the process that inherited `env` carries a scope other than its
-/// own chat's, which names its own workspace, as a scope a starter handed
-/// it does.
-pub fn workspace_scope(env: &Environment) -> bool {
-    is_scoped() && own_chat(env).is_none()
+/// Whether the process that inherited `env`, `scoped` when its requests
+/// carry a space's scope, carries a scope other than its own chat's, which
+/// names its own workspace, as a scope a starter handed it does.
+pub fn workspace_scope(env: &Environment, scoped: bool) -> bool {
+    scoped && own_chat(env).is_none()
 }
 
 #[cfg(test)]

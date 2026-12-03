@@ -22,7 +22,7 @@ pub(in crate::cli::commands) async fn cancel(
     let selector = targets.all || !targets.machines.is_empty();
     let spaces = selection::spaces(ctx, targets, &cancelling()).await?;
     let spaces = selection::into_targets(spaces);
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         selection::ensure_below(ctx, &spaces)?;
     }
     let mut cancelled = CancelledRestarts {

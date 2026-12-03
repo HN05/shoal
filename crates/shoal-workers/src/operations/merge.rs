@@ -7,7 +7,6 @@ use anyhow::{Context as _, Result};
 use super::Reporter;
 use crate::{
     caller::Caller,
-    env,
     execution::{self, MergeResult},
     model::{MergeOptions, MergePlan, MergedBranch},
     protocol::operations::Step,
@@ -54,7 +53,7 @@ pub async fn merge_worker(caller: Caller<'_>, plan: String, result: PathBuf) -> 
 
 async fn finish(caller: Caller<'_>, plan: String) -> Result<MergedBranch> {
     anyhow::ensure!(
-        env::is_scoped(),
+        crate::env::is_scoped(),
         "merge worker requires a tracked execution"
     );
     crate::client::executions::check_merge(caller.paths).await?;

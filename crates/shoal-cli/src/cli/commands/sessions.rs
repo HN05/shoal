@@ -58,7 +58,7 @@ pub(super) async fn attach<C: Prints<QueueEntry>>(
 /// Refuse an attach from a scoped execution, or without a terminal.
 fn require_attachable(ctx: &Context) -> Result<()> {
     ensure!(
-        !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        !ctx.inherits_scope(),
         "attach to sessions outside scoped executions"
     );
     ensure!(ctx.on_terminal(), "attach requires a terminal");

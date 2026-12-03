@@ -200,9 +200,7 @@ async fn registered_target(ctx: &Context, repo: Option<&str>) -> Result<Option<R
     let Some(named) = repo else {
         return Ok(None);
     };
-    if crate::process::scoped::inherits_scope(&ctx.paths.state)
-        && !in_chat_outside_repositories(ctx).await?
-    {
+    if ctx.inherits_scope() && !in_chat_outside_repositories(ctx).await? {
         return Ok(None);
     }
     let Some(checkout) = registered(ctx, named).await? else {

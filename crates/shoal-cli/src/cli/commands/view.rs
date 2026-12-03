@@ -168,7 +168,7 @@ pub(super) fn open_urls<C: Prints<Vec<String>>>(
 /// Refuse workspace processes, whose user may be elsewhere.
 pub(super) fn may_open_browser(ctx: &Context) -> Result<()> {
     ensure!(
-        !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        !ctx.inherits_scope(),
         "workspace processes cannot open a browser; ask the user"
     );
     Ok(())

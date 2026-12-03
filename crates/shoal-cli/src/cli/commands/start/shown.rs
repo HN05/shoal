@@ -16,7 +16,7 @@ pub(in crate::cli::commands) async fn start<C: super::Starts>(
 ) -> Result<i32> {
     let launch = &mut sending.launch;
     ensure!(
-        !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        !ctx.inherits_scope(),
         "--here and --focus attach your terminal to the agent on machine {}, as shoal attach does, which workspace processes do not; leave them out to start it there in the background",
         launch.machine.as_deref().unwrap_or_default()
     );

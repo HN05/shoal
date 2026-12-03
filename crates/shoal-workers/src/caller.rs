@@ -7,6 +7,7 @@ use crate::{
     env::{Environment, Launch},
     hosting::Place,
     places::Launcher,
+    scoping::Scoping,
 };
 
 /// What the workers read of the process they run in: its paths, the
@@ -31,6 +32,12 @@ impl Caller<'_> {
         std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
     }
 
+    /// Whether this process carries a scope that names its own workspace;
+    /// a chat's scope names none.
+    pub fn workspace_scoping(&self) -> Scoping {
+        Scoping::of_workspace(self.env, crate::env::is_scoped())
+    }
+
     /// What starts the work this process opens places for beside its
     /// terminal. A place a host opened for this process, or a terminal
     /// without a user, keeps work in place; a call that asked for JSON
@@ -41,6 +48,13 @@ impl Caller<'_> {
             false => Launcher::Plain,
         }
     }
+}
+
+/// Whether the process that reaches the daemon through `paths`, or an
+/// ancestor, carries a space's scope, so a child that cleared its scope
+/// token is still bound by it.
+pub fn inherits_scope(paths: &CommandPaths) -> bool {
+    crate::process::scoped::inherits_scope(&paths.state, crate::env::is_scoped())
 }
 
 #[cfg(test)]

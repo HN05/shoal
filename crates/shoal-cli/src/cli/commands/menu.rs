@@ -38,7 +38,7 @@ impl crate::cli::leaf::LeafCommand for Menu {
 }
 
 pub(super) async fn choose(ctx: &Context, start: Option<View>) -> Result<Choice> {
-    let scoping = Scoping::inherited(&ctx.paths.state);
+    let scoping = ctx.scoping();
     let views = View::available(scoping);
     let (view, entries) = first_view(ctx, start, views, scoping).await?;
     let query = match start {
@@ -67,7 +67,9 @@ async fn current_items(ctx: &Context, entries: &Entries) -> Result<Option<String
     let workspaces = crate::client::spaces::list(&ctx.paths)
         .await?
         .into_workspaces();
-    let Some(current) = crate::workspace_context::of_directory(&workspaces, &ctx.env)? else {
+    let Some(current) =
+        crate::workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?
+    else {
         return Ok(None);
     };
     let has_items = entries.iter().any(|(id, _)| {
@@ -98,7 +100,7 @@ async fn first_view(
 /// Print `view`'s rows for the picker to reload, refusing the views a
 /// workspace process may not see, whatever variables it cleared.
 pub(super) async fn print_rows(ctx: &Context, view: View) -> Result<i32> {
-    let scoping = Scoping::inherited(&ctx.paths.state);
+    let scoping = ctx.scoping();
     ensure!(
         View::available(scoping).contains(&view),
         "workspace processes cannot see the inbox or notifications; ask the user"
@@ -112,7 +114,7 @@ pub(super) async fn print_rows(ctx: &Context, view: View) -> Result<i32> {
 /// Print the fzf actions that switch from the view fzf shows, named by its
 /// prompt, to the next one.
 pub(super) fn print_next(ctx: &Context) -> Result<i32> {
-    let scoping = Scoping::inherited(&ctx.paths.state);
+    let scoping = ctx.scoping();
     let views = View::available(scoping);
     let next = *ui::next_picker_view(views, &ctx.env, |view| view.prompt())?;
     let name = next.to_possible_value().context("views have names")?;

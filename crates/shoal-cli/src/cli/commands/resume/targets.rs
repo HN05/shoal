@@ -240,7 +240,7 @@ impl Target {
 
 async fn in_reach(ctx: &Context) -> Result<Vec<ResumableSpace>> {
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
-    let scoping = crate::scoping::Scoping::inherited(&ctx.paths.state);
+    let scoping = ctx.scoping();
     resumable(ctx, &Spaces(scoping.reached_below(spaces, &ctx.env))).await
 }
 

@@ -219,11 +219,7 @@ fn picker_start(ctx: &Context, command: Option<&Command>) -> Option<Option<menu:
         Some(Command::Space(SpaceCommand::Inbox(InboxArgs {
             repository: None,
             print: false,
-        }))) if lists_interactively(ctx)
-            && !crate::process::scoped::inherits_scope(&ctx.paths.state) =>
-        {
-            Some(Some(menu::View::Inbox))
-        }
+        }))) if lists_interactively(ctx) && !ctx.inherits_scope() => Some(Some(menu::View::Inbox)),
         Some(Command::Space(SpaceCommand::List(ListArgs {
             chats: false,
             repository: None,
@@ -275,8 +271,10 @@ pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemo
     })) = &cli.command
     {
         let state = crate::paths::Paths::command_state_dir(&env, cli.state_dir.clone())?;
+        let inherits_scope =
+            crate::process::scoped::inherits_scope(&state, crate::env::is_scoped());
         // The shell function reads the path, whatever format it inherits.
-        let destination = shell::recovery_directory(path, &state)?;
+        let destination = shell::recovery_directory(path, inherits_scope)?;
         outln!("{}", destination.display());
         return Ok(0);
     }

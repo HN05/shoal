@@ -39,11 +39,11 @@ fn is_init_line(line: &str) -> bool {
     )
 }
 
-/// The integration the calling shell loads: none in a scoped process, such
-/// as an agent's, whose shell never moves and whose agent tool may replay its
-/// startup functions in another shell.
-pub fn init_script(state: &Path) -> &'static str {
-    match crate::process::scoped::inherits_scope(state) {
+/// The integration the calling shell loads: none in a process that
+/// `inherits_scope`, such as an agent's, whose shell never moves and whose
+/// agent tool may replay its startup functions in another shell.
+pub fn init_script(inherits_scope: bool) -> &'static str {
+    match inherits_scope {
         true => "",
         false => INIT,
     }
@@ -126,12 +126,10 @@ fi
 "#;
 
 /// Cleanup may already have released the workspace record. Recover using only
-/// the shell's last path, without needing a daemon or a usable current directory.
-pub fn recovery_directory(path: &Path, state: &Path) -> Result<PathBuf> {
-    ensure!(
-        !crate::process::scoped::inherits_scope(state),
-        "a scoped process's shell never moves"
-    );
+/// the shell's last path, without needing a daemon or a usable current
+/// directory, for a process that does not `inherit_scope`.
+pub fn recovery_directory(path: &Path, inherits_scope: bool) -> Result<PathBuf> {
+    ensure!(!inherits_scope, "a scoped process's shell never moves");
     ensure!(path.is_absolute(), "recovery path must be absolute");
     let destination = path
         .ancestors()

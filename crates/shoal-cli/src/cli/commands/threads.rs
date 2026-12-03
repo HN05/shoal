@@ -42,7 +42,7 @@ pub(super) use switching::{Switch, add, remove, switch};
 /// The daemon would take a process that cleared its scope token for the user.
 fn refuse_workspace_processes(ctx: &Context) -> Result<()> {
     ensure!(
-        crate::env::is_scoped() || !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        crate::env::is_scoped() || !ctx.inherits_scope(),
         "workspace processes open, post in and resolve threads only with their scope token"
     );
     Ok(())

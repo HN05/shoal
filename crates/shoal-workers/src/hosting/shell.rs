@@ -4,15 +4,19 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result, ensure};
 
-use crate::paths::Paths;
+use crate::client::connection::CommandPaths;
 
 /// Ask the calling shell to enter `path`, whatever the output format, through
 /// the directive `env`, this process's environment, names. Whether it can:
 /// without shell integration it cannot. A scoped process's shell, including
 /// one that cleared its token, is its agent's, which keeps its own working
 /// directory, so it is never moved.
-pub fn enter_directory(paths: &Paths, path: &Path, env: &crate::env::Environment) -> Result<bool> {
-    if crate::process::scoped::inherits_scope(&paths.state) {
+pub fn enter_directory(
+    paths: &CommandPaths,
+    path: &Path,
+    env: &crate::env::Environment,
+) -> Result<bool> {
+    if crate::caller::inherits_scope(paths) {
         return Ok(true);
     }
     let Some(destination) = env.var_os(crate::env::SHELL_DIRECTIVE) else {

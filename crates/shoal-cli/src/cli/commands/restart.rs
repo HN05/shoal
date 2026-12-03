@@ -43,7 +43,7 @@ pub(super) async fn run(
     let restarting = restarting();
     let selection = selection::load(ctx, targets, agent.as_ref(), &restarting);
     let selection = selection.await?;
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         selection::ensure_below(ctx, &selection.spaces)?;
     }
     if selection.spaces.is_empty() && selection.skipped.is_empty() {

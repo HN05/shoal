@@ -18,7 +18,7 @@ pub(in crate::cli::commands) async fn run(
     targets: SpaceTargets,
     execution: Option<ExecutionId>,
 ) -> Result<i32> {
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         resume::ensure_queued()?;
     }
     let Some(selected) = Selected::load(ctx, targets, Taking::Discards).await? else {

@@ -63,7 +63,7 @@ pub(super) async fn spaces(
 /// The spaces of `spaces` that `--all` selects: every one the caller's
 /// scope reaches but its own.
 fn reached(ctx: &Context, spaces: Spaces) -> Vec<Space> {
-    crate::scoping::Scoping::inherited(&ctx.paths.state).reached_below(spaces, &ctx.env)
+    ctx.scoping().reached_below(spaces, &ctx.env)
 }
 
 /// The daemon tells why it skips a named space; one that runs no `agent` agent

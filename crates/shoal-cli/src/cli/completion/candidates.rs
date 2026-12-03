@@ -6,14 +6,11 @@ use anyhow::{Context as _, Result};
 use clap_complete::engine::CompletionCandidate;
 
 use super::{decorate::Target, typed::Typed};
-use crate::paths::PathsExt;
 use crate::{
     cli::ui,
     client::connection::CommandPaths,
     client::leases,
     model::{Space, Workspace},
-    paths::Paths,
-    scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -68,7 +65,7 @@ impl Typed {
             let directory = self.directory.as_deref().context("no current directory")?;
             return branch_candidates(directory, target).await;
         }
-        let paths = CommandPaths::from(Paths::of_command(&self.env, self.state.clone())?);
+        let paths = self.paths()?;
         if matches!(target, Target::Repositories) {
             return Ok(repository_candidates(
                 &crate::client::repositories::list(&paths).await?,
@@ -215,7 +212,7 @@ impl Typed {
     fn workspace<'a>(&self, workspaces: &'a [Workspace]) -> Option<&'a Workspace> {
         WorkspaceContext::from_directory(workspaces, self.directory.as_deref()).resolve(
             self.workspace.as_ref(),
-            Scoping::of_workspace(&self.env),
+            self.workspace_scoping(),
             ScopeOrder::AfterDirectory,
         )
     }

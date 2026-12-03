@@ -12,6 +12,7 @@ use crate::{
     client::connection::CommandPaths,
     env::{Environment, Launch},
     paths::Paths,
+    scoping::Scoping,
 };
 
 mod typed;
@@ -57,6 +58,24 @@ impl Context {
             recent: None,
             command: Vec::new(),
         }
+    }
+
+    /// Whether this process, or an ancestor, carries a space's scope, so a
+    /// child that cleared its scope token is still bound by it.
+    pub fn inherits_scope(&self) -> bool {
+        shoal_workers::caller::inherits_scope(&self.paths)
+    }
+
+    /// Whether this process acts for a space, as [`Self::inherits_scope`]
+    /// says.
+    pub fn scoping(&self) -> Scoping {
+        Scoping::inherited(&self.paths.state, crate::env::is_scoped())
+    }
+
+    /// Whether this process carries a scope that names its own workspace;
+    /// a chat's scope names none.
+    pub fn workspace_scoping(&self) -> Scoping {
+        Scoping::of_workspace(&self.env, crate::env::is_scoped())
     }
 
     /// This context for a launch that takes the slot of the queue entry

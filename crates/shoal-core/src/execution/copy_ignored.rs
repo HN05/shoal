@@ -4,16 +4,17 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
 
-use crate::{env, git};
+use crate::git;
 
 /// Copy the main checkout's ignored files but those `exclude` matches inside
-/// tracked setup, then become the setup command so its exit status and
-/// signals are the execution's.
-pub async fn copy_ignored_worker(exclude: &[String], setup_cmd: Option<PathBuf>) -> Result<i32> {
-    ensure!(
-        env::is_scoped(),
-        "copy-ignored worker requires a tracked execution"
-    );
+/// tracked setup, which `scoped` says the process runs in, then become the
+/// setup command so its exit status and signals are the execution's.
+pub async fn copy_ignored_worker(
+    exclude: &[String],
+    setup_cmd: Option<PathBuf>,
+    scoped: bool,
+) -> Result<i32> {
+    ensure!(scoped, "copy-ignored worker requires a tracked execution");
     // Tracked setup runs in the workspace root.
     let workspace = std::env::current_dir()?;
     let copied = git::ignored::copy(&workspace, exclude).await?;

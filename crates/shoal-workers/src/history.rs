@@ -11,6 +11,7 @@ use crate::{
     fsutil::atomic::{Permissions, ReplaceOptions},
     model::{Space, Spaces},
     paths::Paths,
+    scoping::Scoping,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -85,11 +86,16 @@ impl History {
     }
 }
 
-/// The spaces a command here, run by the process that inherited `env`,
-/// runs in, the one it leaves first: the workspace the current directory
-/// is in, then the space the process belongs to.
-pub fn current(spaces: &Spaces, env: &crate::env::Environment) -> Result<Vec<SpaceId>> {
-    let workspace = crate::workspace_context::of_directory(&spaces.workspaces(), env)?
+/// The spaces a command here, run by the process that inherited `env`
+/// with the workspace scope `scoping`, runs in, the one it leaves first:
+/// the workspace the current directory is in, then the space the process
+/// belongs to.
+pub fn current(
+    spaces: &Spaces,
+    env: &crate::env::Environment,
+    scoping: Scoping,
+) -> Result<Vec<SpaceId>> {
+    let workspace = crate::workspace_context::of_directory(&spaces.workspaces(), scoping)?
         .map(|workspace| workspace.id.clone());
     Ok(workspace
         .into_iter()
@@ -132,7 +138,10 @@ pub async fn remember(
     let Some(target) = spaces.find(selector).filter(|space| accepts(space)) else {
         return;
     };
-    let current = from_current.and_then(|env| current(&spaces, env).ok()?.into_iter().next());
+    let current = from_current.and_then(|env| {
+        let scoping = Scoping::of_workspace(env, crate::env::is_scoped());
+        current(&spaces, env, scoping).ok()?.into_iter().next()
+    });
     let _ = History::update(paths, |history| {
         if let Some(current) = current {
             history.record(command, &current);
@@ -142,8 +151,8 @@ pub async fn remember(
 }
 
 /// Whether this caller keeps a history: scoped callers keep none.
-pub fn keeps_history(paths: &Paths) -> bool {
-    !crate::process::scoped::inherits_scope(&paths.state)
+pub fn keeps_history(paths: &CommandPaths) -> bool {
+    !crate::caller::inherits_scope(paths)
 }
 
 #[cfg(test)]

@@ -274,11 +274,12 @@ async fn current_workspace_or_chat(
     let spaces = crate::client::spaces::list(&ctx.paths).await?;
     let below = spaces.below(&chat);
     let workspaces = spaces.workspaces();
-    let current =
-        workspace_context::of_directory(&workspaces, &ctx.env)?.filter(|workspace| match which {
+    let current = workspace_context::of_directory(&workspaces, ctx.workspace_scoping())?.filter(
+        |workspace| match which {
             Workspaces::Below => below.iter().any(|space| space.id == workspace.id),
             Workspaces::Any => true,
-        });
+        },
+    );
     let Some(workspace) = current else {
         return Ok(SpaceSelector::Id(chat));
     };

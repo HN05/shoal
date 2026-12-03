@@ -13,16 +13,18 @@ pub enum Scoping {
 }
 
 impl Scoping {
-    /// Scoped when this process or an ancestor carries scope for the `state`
-    /// directory, so a cleared scope token does not unscope it.
-    pub fn inherited(state: &Path) -> Self {
-        Self::when(crate::process::scoped::inherits_scope(state))
+    /// Scoped when this process, `scoped` when its requests carry a space's
+    /// scope, or an ancestor carries scope for the `state` directory, so a
+    /// cleared scope token does not unscope it.
+    pub fn inherited(state: &Path, scoped: bool) -> Self {
+        Self::when(crate::process::scoped::inherits_scope(state, scoped))
     }
 
-    /// Scoped when the process that inherited `env` carries a scope that
-    /// names its own workspace; a chat's scope names none.
-    pub fn of_workspace(env: &crate::env::Environment) -> Self {
-        Self::when(crate::env::workspace_scope(env))
+    /// Scoped when the process that inherited `env`, `scoped` when its
+    /// requests carry a space's scope, carries a scope that names its own
+    /// workspace; a chat's scope names none.
+    pub fn of_workspace(env: &crate::env::Environment, scoped: bool) -> Self {
+        Self::when(crate::env::workspace_scope(env, scoped))
     }
 
     /// The spaces among `spaces`, those this process sees, that it acts on

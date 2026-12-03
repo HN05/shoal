@@ -13,13 +13,13 @@ use crate::{
 /// a permission asks for.
 pub(super) async fn authorize(ctx: &Context, command: &Command) -> Result<()> {
     ensure!(
-        !(command.rewrites_config() && crate::process::scoped::inherits_scope(&ctx.paths.state)),
+        !(command.rewrites_config() && ctx.inherits_scope()),
         "a scoped process changes Shoal's config only key by key, which it may check gives only the permissions it holds; ask the user to run this command"
     );
     // The daemon refuses a request with a scope token; ancestry also
     // catches a process that cleared its token.
     ensure!(
-        !(command.belongs_to_user() && crate::process::scoped::inherits_scope(&ctx.paths.state)),
+        !(command.belongs_to_user() && ctx.inherits_scope()),
         "only the user's own terminal, or a command it runs, such as over ssh, changes the hub's machines or the shared config, or relays to the daemon"
     );
     if command.needs_scope_token() {
@@ -68,7 +68,7 @@ async fn authorize_in(ctx: &Context, key: PermissionKey, repository: Option<&str
 /// below a scoped process, refused when it cleared the scope token, without
 /// which the daemon would take it for the user.
 pub(in crate::cli::commands) fn scoped(ctx: &Context) -> Result<bool> {
-    if !crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if !ctx.inherits_scope() {
         return Ok(false);
     }
     ensure!(
@@ -81,7 +81,7 @@ pub(in crate::cli::commands) fn scoped(ctx: &Context) -> Result<bool> {
 /// Whether this process may take what the permission `key` governs, at once
 /// or after approval: always for the user.
 pub(in crate::cli::commands) async fn permits(ctx: &Context, key: PermissionKey) -> Result<bool> {
-    if !crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if !ctx.inherits_scope() {
         return Ok(true);
     }
     let held = crate::client::permissions::held_permissions(&ctx.paths, None).await?;

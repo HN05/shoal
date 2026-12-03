@@ -37,7 +37,7 @@ pub(super) async fn run<C: Resumes + Starts>(
 /// start would create a space outside its own.
 pub(super) fn ensure_scope_token(ctx: &Context) -> Result<()> {
     ensure!(
-        crate::env::is_scoped() || !crate::process::scoped::inherits_scope(&ctx.paths.state),
+        crate::env::is_scoped() || !ctx.inherits_scope(),
         "workspace processes start and ask agents only with their scope token"
     );
     Ok(())

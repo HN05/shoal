@@ -51,7 +51,7 @@ pub(super) async fn run<C: Resumes>(
     targets: SpaceTargets,
     options: Options,
 ) -> Result<i32> {
-    if crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if ctx.inherits_scope() {
         ensure_queued()?;
     }
     let Some(selected) = Selected::load(ctx, targets, Taking::Resumes).await? else {
@@ -116,7 +116,7 @@ async fn resume<C: Resumes>(
     options: Options,
 ) -> Result<i32> {
     ensure_resumable(ctx, &resuming, &options).await?;
-    if options.focus && !crate::process::scoped::inherits_scope(&ctx.paths.state) {
+    if options.focus && !ctx.inherits_scope() {
         return focus::here(ctx, resuming, options).await;
     }
     let resume = agent_resume(ctx, &resuming, options);

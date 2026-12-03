@@ -5,7 +5,6 @@ use std::ffi::OsStr;
 use anyhow::Context as _;
 
 use super::{candidates::live, typed::Typed};
-use crate::paths::PathsExt;
 use crate::{
     agent::Agent,
     ai,
@@ -13,7 +12,6 @@ use crate::{
     client::connection::CommandPaths,
     config::{Config, modes::ModeName, repo::ConfigLayers, resolve::Stack},
     named_commands::Commands,
-    paths::Paths,
     protocol::ConfigTarget,
     scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
@@ -50,8 +48,7 @@ impl Typed {
     }
 
     fn load_settings(&self) -> Settings {
-        let Ok(paths) = Paths::of_command(&self.env, self.state.clone()).map(CommandPaths::from)
-        else {
+        let Ok(paths) = self.paths() else {
             return Settings {
                 commands: Commands::new(),
                 launchers: ai::default_commands(),
@@ -96,7 +93,7 @@ impl Typed {
         let workspace = context
             .resolve(
                 self.workspace.as_ref(),
-                Scoping::of_workspace(&self.env),
+                self.workspace_scoping(),
                 ScopeOrder::AfterDirectory,
             )
             // Command names remain available from cwd while a typed
