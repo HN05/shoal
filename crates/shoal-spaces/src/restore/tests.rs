@@ -961,6 +961,36 @@ async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
     assert_eq!(request.target, Target::Action(PermissionKey::Admin));
 }
 
+/// A caller whose scope reaches space 0 restores a top-level chat only with
+/// the permissions it holds, as below any other parent.
+#[tokio::test]
+async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let given = crate::config::permissions::PermissionsConfig {
+        admin: Some(crate::config::permissions::Acting::Direct),
+        ..Default::default()
+    };
+    let chat = manager.given_chat("trusted", Some(&repo), given).await;
+    remove(&manager, &chat.id).await;
+    let reaching = Caller {
+        granted: Some(shoal_protocol::approvals::Grant {
+            key: None,
+            reach: vec![SpaceId::root()],
+        }),
+        ..Caller::of_space(manager.chat("lead", "chat", Some(&repo), None).await.id)
+    };
+    let selector = SpaceSelector::id(&chat.id);
+    let restoring = manager
+        .spaces
+        .ensure_restorable_by(&*manager, &selector, &reaching);
+    let refused = restoring.await.unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("permissions"),
+        "{refused:#}"
+    );
+}
+
 async fn restore_chat(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredChat {
     match (manager.spaces)
         .restore_space(&**manager, &SpaceSelector::id(id), Caller::root())

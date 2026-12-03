@@ -238,7 +238,10 @@ impl Spaces {
         let Some(parent) = &removed.parent else {
             let root = SpaceId::root();
             let message = format!("{name} was at the top level, so restoring it is the user's");
-            return self.unless_reached(daemon, caller, &root, message).await;
+            return match self.unless_reached(daemon, caller, &root, message).await? {
+                Some(refusal) => Ok(Some(refusal)),
+                None => self.scoped_chat_refusal(daemon, removed, caller).await,
+            };
         };
         let here = self.find_space(&parent.id).await?;
         if here.is_none() && daemon.hub().runs_elsewhere(&parent.id).await {

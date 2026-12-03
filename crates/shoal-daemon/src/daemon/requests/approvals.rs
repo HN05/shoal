@@ -14,6 +14,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{ApprovalMethod, Body};
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::links::BranchPush;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -91,12 +92,11 @@ pub(super) async fn handle(
             )
         }
         ApprovalMethod::AuthorizeReach { action, space } => {
-            let selector = SpaceSelector::id(&space);
-            let space = manager.spaces.space_anywhere(&**manager, &selector).await?;
+            let number = reached_number(manager, &space).await?;
             Body::Granted(
                 manager
                     .coordination
-                    .grant_reach(&**manager, caller, &action, &space)
+                    .grant_reach(&**manager, caller, &action, (&space, number))
                     .await?,
             )
         }
@@ -123,6 +123,20 @@ pub(super) async fn handle(
                 .await?,
         )),
     }))
+}
+
+/// The number of the space `space` a command asks to reach: space 0's, which
+/// no lookup of spaces lists, or that of one here or on another machine.
+async fn reached_number(manager: &Manager, space: &SpaceId) -> Result<SpaceNumber> {
+    if space.is_root() {
+        return Ok(SpaceNumber::from(0));
+    }
+    let selector = SpaceSelector::id(space);
+    Ok(manager
+        .spaces
+        .space_anywhere(manager, &selector)
+        .await?
+        .number())
 }
 
 impl Checked for ApprovalMethod {
@@ -189,3 +203,6 @@ async fn show_approval(
     inspect_owner(manager, caller, &request.space_id, "approval requests").await?;
     Ok(request)
 }
+
+#[cfg(test)]
+mod tests;

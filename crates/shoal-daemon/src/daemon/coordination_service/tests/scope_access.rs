@@ -15,7 +15,6 @@ use crate::state::{QueueKind, QueueState};
 use shoal_agents::queue::store::seeds;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::approvals::OutsideReach;
-use shoal_protocol::model::Located;
 use shoal_protocol::space_names::SpaceSelector;
 
 fn caller(space: &SpaceId) -> Caller {
@@ -213,10 +212,13 @@ async fn proposing_any_space_grants_a_command_reach_to_the_approved_space() {
     let given = any_space(Acting::Propose);
     let lead = given_chat(&manager, "lead", "chat", Some(&repo), None, given).await;
     let lead = caller(&lead.id);
-    let target = Located::Here(Box::new(manager.spaces.space_by_id(&top.id).await.unwrap()));
+    let target = (
+        &top.id,
+        manager.spaces.space_by_id(&top.id).await.unwrap().number,
+    );
     let grant = async || {
         (manager.coordination)
-            .grant_reach(&*manager, &lead, "shoal stop", &target)
+            .grant_reach(&*manager, &lead, "shoal stop", target)
             .await
     };
     let request = undecided(grant().await);

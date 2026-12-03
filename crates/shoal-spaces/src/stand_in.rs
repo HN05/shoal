@@ -503,6 +503,23 @@ impl StandIn {
             .await
     }
 
+    /// [`Self::chat`] whose agent `--permission` gives `given`.
+    pub(crate) async fn given_chat(
+        &self,
+        name: &str,
+        repository: Option<&Repository>,
+        given: crate::config::permissions::PermissionsConfig,
+    ) -> Space {
+        let new = crate::chats::NewChat {
+            narrowing: given,
+            ..new_chat(name, crate::model::chat_mode(), None, false)
+        };
+        let repository = repository.map(|repository| repository.id.clone().into());
+        (self.spaces.start_new_chat(self, repository, None, new))
+            .await
+            .unwrap()
+    }
+
     /// Records the chat as a `--disposable` start does before its agent
     /// runs.
     pub(crate) async fn disposable_chat(
@@ -522,17 +539,7 @@ impl StandIn {
         (repository, parent): (Option<&Repository>, Option<&SpaceId>),
         disposable: bool,
     ) -> Space {
-        let new = crate::chats::NewChat {
-            priority: None,
-            disposable,
-            pooled: None,
-            name: name.into(),
-            agent: "claude".into(),
-            mode,
-            narrowing: Default::default(),
-            origin: None,
-            parent: parent.cloned(),
-        };
+        let new = new_chat(name, mode, parent, disposable);
         let repository = repository.map(|repository| repository.id.clone().into());
         (self.spaces.start_new_chat(self, repository, None, new))
             .await
@@ -879,5 +886,26 @@ impl shoal_coordination::daemon::Daemon for StandIn {
 
     fn coordinators(&self) -> &dyn shoal_daemon_base::notifications::Coordinators {
         self
+    }
+}
+
+/// A chat `name` in `mode` below `parent`, given no permissions, as a
+/// start records it.
+fn new_chat(
+    name: &str,
+    mode: crate::config::modes::ModeName,
+    parent: Option<&SpaceId>,
+    disposable: bool,
+) -> crate::chats::NewChat {
+    crate::chats::NewChat {
+        priority: None,
+        disposable,
+        pooled: None,
+        name: name.into(),
+        agent: "claude".into(),
+        mode,
+        narrowing: Default::default(),
+        origin: None,
+        parent: parent.cloned(),
     }
 }

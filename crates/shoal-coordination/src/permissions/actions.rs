@@ -18,9 +18,9 @@ use crate::{
         ActionSpecification, ApprovalRequest, Specification, Target, Undecided, request_action,
     },
     config::permissions::{Acting, PermissionKey, Permissions},
-    model::Located,
     scope::Caller,
 };
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::approvals::Grant;
 
 impl Coordination {
@@ -176,17 +176,17 @@ impl Coordination {
         daemon: &dyn Daemon,
         caller: &Caller,
         command: &str,
-        space: &Located,
+        (space, number): (&SpaceId, SpaceNumber),
     ) -> Result<Option<ScopeToken>> {
-        if self.reaches(daemon, caller, space.id()).await? {
+        if self.reaches(daemon, caller, space).await? {
             return Ok(None);
         }
         let action = Action {
-            space: Some(space.id().clone()),
-            ..Action::new(PermissionKey::AnySpace, reaching(command, space))
+            space: Some(space.clone()),
+            ..Action::new(PermissionKey::AnySpace, reaching(command, space, number))
         };
         let mut grant = caller.granted.clone().unwrap_or_default();
-        grant.reach.push(space.id().clone());
+        grant.reach.push(space.clone());
         Ok(
             match self.take_action(daemon, caller, action, Use::Take).await? {
                 Taken::Approved => Some(self.grants.issue(caller, grant)),
@@ -368,12 +368,8 @@ impl Grants {
 
 /// The action of `command` reaching `space`, which names the space by ID
 /// too, so that a request for another space of the same number is another.
-fn reaching(command: &str, space: &Located) -> String {
-    format!(
-        "{command}, reaching space {} ({})",
-        space.number(),
-        space.id()
-    )
+fn reaching(command: &str, space: &SpaceId, number: SpaceNumber) -> String {
+    format!("{command}, reaching space {number} ({space})")
 }
 
 /// The request `caller`'s space makes for `action`, which names the

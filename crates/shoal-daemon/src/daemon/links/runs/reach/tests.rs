@@ -7,7 +7,7 @@ use crate::daemon::{
 };
 
 /// A scope reaches the runs of the default branch and of the branches of
-/// the workspaces it reaches; a master session's reaches every workspace's.
+/// the workspaces it reaches; an `orchestrate` chat's reaches every workspace's.
 #[tokio::test]
 async fn a_scope_reaches_the_default_branch_and_its_workspaces_branches() {
     let (temp, manager) = manager().await;
@@ -41,4 +41,39 @@ async fn a_scope_reaches_the_default_branch_and_its_workspaces_branches() {
     assert!(reaches(&worker.id, "main").await);
     assert!(!reaches(&worker.id, other.as_str()).await);
     assert!(reaches(&master.id, other.as_str()).await);
+}
+
+/// An approval of the command that let it reach a workspace outside its
+/// scope reaches that workspace's branch, and no other's.
+#[tokio::test]
+async fn a_granted_reach_reaches_the_granted_workspace_s_branch() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    let create = |name: &str| manager.create_workspace(&repo.id, name.into(), None, None, None);
+    let worker = create("worker").await.unwrap();
+    let granted = create("granted").await.unwrap();
+    let other = create("other").await.unwrap();
+    let caller = Caller {
+        space_id: worker.id.clone(),
+        execution: None,
+        granted: Some(shoal_protocol::approvals::Grant {
+            key: None,
+            reach: vec![granted.id.clone()],
+        }),
+        access: Access::Full,
+        vouched: None,
+    };
+    let reaches = async |workspace: &crate::model::Workspace| {
+        let branch = workspace.branch().cloned().unwrap();
+        (branch_in_reach(&*manager, &caller, &repo.id, branch.as_str()))
+            .await
+            .unwrap()
+    };
+    assert!(reaches(&granted).await);
+    assert!(!reaches(&other).await);
 }

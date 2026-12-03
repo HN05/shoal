@@ -28,8 +28,13 @@ impl Hub {
             let reached = daemon.spaces().spaces_within(Some(&root)).await?;
             let mut reached: HashSet<SpaceId> = reached.into_iter().map(|space| space.id).collect();
             // The spaces an approval of its command let it reach, wherever
-            // they run.
-            reached.extend(caller.granted_reach().iter().cloned());
+            // they run, with this machine's below them, through which the
+            // other machines' below those are reached.
+            for granted in caller.granted_reach() {
+                reached.insert(granted.clone());
+                let below = daemon.spaces().spaces_within(Some(granted)).await?;
+                reached.extend(below.into_iter().map(|space| space.id));
+            }
             within_reach(&mut directory, &reached);
         }
         let records = self.records.clone();
