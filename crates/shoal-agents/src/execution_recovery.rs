@@ -588,6 +588,7 @@ impl Resumes<'_> {
         {
             return Ok(Action::Stop(requested_cancel(agents, execution_id).await));
         }
+        (agents.install_resumed_skills(daemon, execution_id, workspace_id, &ports)).await;
         if let Some(narrowing) = narrowing {
             agents.give_agent_narrowing(execution_id, narrowing).await;
         }

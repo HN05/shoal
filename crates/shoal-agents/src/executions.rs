@@ -5,6 +5,7 @@ pub mod homes;
 pub mod lifecycle;
 pub mod records;
 pub mod reregistration;
+mod skills;
 pub mod stopping;
 pub(crate) mod tier;
 
@@ -156,6 +157,15 @@ impl ProcessDirectories {
             caches: crate::caches::directories(repository, caches)?,
             tmp_dir: Some(crate::tmp_dirs::directory(repository, workspace_id)?),
         })
+    }
+
+    /// No directories, for a plan that needs only the variables naming
+    /// none of them.
+    fn none() -> Self {
+        Self {
+            caches: BTreeMap::new(),
+            tmp_dir: None,
+        }
     }
 
     /// The directories of a chat's processes: its repository's caches,

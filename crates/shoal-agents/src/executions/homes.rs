@@ -286,6 +286,13 @@ impl Home {
         }
     }
 
+    /// The settings of the space, as its config layers resolve them.
+    pub fn settings(&self) -> &Effective {
+        match self {
+            Self::Workspace { settings, .. } | Self::Chat { settings, .. } => settings,
+        }
+    }
+
     /// The environment the space gives the execution's processes: its
     /// configured `[env]` with its ports and directories, a chat's without
     /// the variables that name a worktree.
