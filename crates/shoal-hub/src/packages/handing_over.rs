@@ -251,7 +251,8 @@ impl Hub {
             log!("hub: could not end the release of space {id}: {error:#}");
         }
         if let Err(error) = cancelled {
-            self.record_handing(id, Event::Stays).await;
+            // Some restores may have gone before the cancelling failed.
+            self.stays_after_leaving(daemon, id).await;
             return Err(format!("its restores here stay: {error:#}"));
         }
         Ok(())
