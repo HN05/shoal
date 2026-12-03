@@ -3,7 +3,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
-use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
+use shoal_daemon_base::claims::{Claim, ClaimId, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -115,16 +115,13 @@ impl Spaces {
             .context("a move takes at least one space")?
             .clone();
         let id = self.operations.spawn(first, spec, env, caller).await?;
-        let (claimed, carrier) = (spaces.to_vec(), claim.id());
-        (self.store)
-            .write(move |tx| {
-                for space in &claimed {
-                    crate::spaces::export::records::carried_by(tx, space, carrier)?;
-                }
-                Ok(())
-            })
-            .await?;
+        let carrier = claim.id();
+        // Handed over before anything else can fail: the claim stays with
+        // the worker, which runs from here on, until it and its steps end.
         self.release_when_ended(claim, id.clone());
+        if let Err(error) = self.record_carrier(spaces, carrier).await {
+            log!("the move of worker {id} records no claim: {error:#}");
+        }
         Ok(id)
     }
 
@@ -181,6 +178,20 @@ impl Spaces {
         let space = self.space(selector).await?;
         let wanted = Wanted::exclusive(ClaimKind::OperationStep, [space.id.as_str()]);
         Ok(MoveStep::Claimed(self.claims.take(wanted).await?))
+    }
+
+    /// Records that `claim` carries the step of the move of each of
+    /// `spaces`.
+    async fn record_carrier(&self, spaces: &[SpaceId], claim: ClaimId) -> Result<()> {
+        let spaces = spaces.to_vec();
+        (self.store)
+            .write(move |tx| {
+                for space in &spaces {
+                    crate::spaces::export::records::carried_by(tx, space, claim)?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// Releases `claim` once the worker `worker`, which it carries, ends,
