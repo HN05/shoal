@@ -46,6 +46,7 @@ pub mod removal;
 pub mod repositories;
 pub mod reviews;
 pub mod saved;
+pub mod skills;
 pub mod sleep;
 pub mod slow_units;
 pub mod spaces;

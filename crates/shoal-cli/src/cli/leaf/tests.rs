@@ -210,6 +210,7 @@ pins! {
     send: coordination::SendArgs,
     setup: workspace::SetupArgs,
     skill: integration::SkillArgs,
+    skill_ls: integration::SkillLsArgs,
     sleep: coordination::SleepArgs,
     start: create::StartArgs,
     status: space::StatusArgs,

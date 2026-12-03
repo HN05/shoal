@@ -3,6 +3,7 @@ use anyhow::Result;
 use crate::cli::{
     args::integration::{
         IntegrationCommand, ShellCommand, ShellCompletionsArgs, ShellInitArgs, ShellRecoverArgs,
+        SkillCommand,
     },
     commands::skill,
     context::Context,
@@ -33,7 +34,11 @@ pub(in crate::cli::commands) async fn run(
     command: IntegrationCommand,
 ) -> Result<i32> {
     match command {
-        IntegrationCommand::Skill { .. } => skill::run(ctx.json),
+        IntegrationCommand::Skill { command: None, .. } => skill::run(ctx.json),
+        IntegrationCommand::Skill {
+            command: Some(SkillCommand::Ls(args)),
+            ..
+        } => skill::list(&ctx.typed(&args)).await,
         IntegrationCommand::Shell {
             command: ShellCommand::Completions(args),
         } => {

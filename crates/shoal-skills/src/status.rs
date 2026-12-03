@@ -40,6 +40,11 @@ impl Problem {
 }
 
 impl Status {
+    /// The error `shoal skill ls` shows: the fetch's, else the read's.
+    pub(crate) fn error(&self) -> Option<&str> {
+        (self.fetch.error.as_deref()).or(self.read.error.as_deref())
+    }
+
     pub(crate) fn due(&self, now: Instant) -> bool {
         self.next_fetch.is_none_or(|next| next <= now)
     }

@@ -1,16 +1,31 @@
-//! `shoal skill`, which prints Shoal's skill. It needs no daemon, repository
-//! or agent process.
+//! `shoal skill`, which prints Shoal's skill and needs no daemon,
+//! repository or agent process, and `shoal skill ls`, which asks the daemon
+//! what it installed.
 use anyhow::Result;
 use shoal_core::skills::SHOAL;
+use shoal_protocol::skills::SkillListing;
 
 use crate::{
-    cli::{args::integration::SkillArgs, context::json_line, leaf::LeafCommand},
+    cli::{
+        args::integration::{SkillArgs, SkillLsArgs},
+        context::{CommandContext, json_line},
+        leaf::LeafCommand,
+        output::Palette,
+    },
     client::output::skill::Skill,
+    time::UnixTime,
 };
+
+mod listing;
 
 impl LeafCommand for SkillArgs {
     const PATH: &'static [&'static str] = &["skill"];
     type Output = Skill;
+}
+
+impl LeafCommand for SkillLsArgs {
+    const PATH: &'static [&'static str] = &["skill", "ls"];
+    type Output = SkillListing;
 }
 
 pub(super) fn run(json_output: bool) -> Result<i32> {
@@ -23,5 +38,16 @@ pub(super) fn run(json_output: bool) -> Result<i32> {
     } else {
         out!("{}", SHOAL.contents);
     }
+    Ok(0)
+}
+
+pub(super) async fn list(ctx: &CommandContext<SkillLsArgs>) -> Result<i32> {
+    let listing = crate::client::skills::list(&ctx.paths).await?;
+    let lines = listing::lines(&listing, Palette::stdout(ctx.json), UnixTime::now());
+    ctx.show(listing, |_| {
+        for line in &lines {
+            outln!("{line}");
+        }
+    })?;
     Ok(0)
 }

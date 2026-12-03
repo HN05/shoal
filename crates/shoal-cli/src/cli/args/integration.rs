@@ -8,6 +8,8 @@ use clap::{Args, Subcommand};
 pub enum IntegrationCommand {
     /// Print Shoal's instructions for agents.
     Skill {
+        #[command(subcommand)]
+        command: Option<SkillCommand>,
         #[command(flatten)]
         args: SkillArgs,
     },
@@ -22,6 +24,15 @@ pub enum IntegrationCommand {
 // the command's description.
 #[derive(Debug, Args)]
 pub struct SkillArgs {}
+
+#[derive(Debug, Subcommand)]
+pub enum SkillCommand {
+    /// List the skill sources and the skills in the AI tools' directories.
+    Ls(SkillLsArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct SkillLsArgs {}
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]

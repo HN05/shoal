@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "ContentKind": {
+      "enum": [
+        "skills"
+      ],
+      "type": "string"
+    },
+    "SkillOrigin": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "shoal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "source",
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "source"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "kept",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "local",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "built_in": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "clash",
+              "type": "string"
+            },
+            "sources": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "sources",
+            "built_in"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SkillStatus": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/SkillOrigin"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "origin",
+        "tools"
+      ],
+      "type": "object"
+    },
+    "SourceStatus": {
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ContentKind"
+          },
+          "type": "array"
+        },
+        "last_fetch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "location": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "location",
+        "kinds"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "skills": {
+      "items": {
+        "$ref": "#/$defs/SkillStatus"
+      },
+      "type": "array"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceStatus"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "sources",
+    "skills"
+  ],
+  "title": "SkillListing",
+  "type": "object"
+}

@@ -28,6 +28,7 @@ mod clones;
 mod decide;
 mod directory;
 mod fetch;
+mod listing;
 mod pass;
 mod reach;
 mod read;

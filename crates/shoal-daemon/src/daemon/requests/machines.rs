@@ -1,5 +1,5 @@
-//! The daemon's answers to [`MachineMethod`] requests, which only the user
-//! sends, since each acts on every space of a machine.
+//! The daemon's answers to [`MachineMethod`] requests. Only the user sends
+//! those that act on every space of a machine.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -32,6 +32,7 @@ pub(super) async fn handle(manager: &Arc<Manager>, method: MachineMethod) -> Res
         MachineMethod::ReadKeepAwake { machine } => {
             Body::KeepAwake(manager.keep_awake(machine.as_deref()).await?)
         }
+        MachineMethod::ListSkills => Body::Skills(manager.skills.list().await?),
     }))
 }
 
@@ -41,7 +42,8 @@ impl Checked for MachineMethod {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
-            | Self::ReadKeepAwake { .. } => None,
+            | Self::ReadKeepAwake { .. }
+            | Self::ListSkills => None,
         }
     }
 }
@@ -52,20 +54,26 @@ impl Scoped for MachineMethod {
         _manager: &Manager,
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        Err(Refusal::new(Reason::NotReady, users_only(self)).into())
+        match users_only(self) {
+            // What the user-wide skill directories hold is no space's.
+            None => Ok(None),
+            Some(reason) => Err(Refusal::new(Reason::NotReady, reason).into()),
+        }
     }
 }
 
-/// Why only the user sends `method`.
-fn users_only(method: &MachineMethod) -> &'static str {
-    match method {
+/// Why only the user sends `method`; `None` when any caller may.
+fn users_only(method: &MachineMethod) -> Option<&'static str> {
+    let reason = match method {
         MachineMethod::PauseMachine { .. } | MachineMethod::UnpauseMachine { .. } => {
             "only the user pauses and unpauses a machine, since that acts on every space there"
         }
         MachineMethod::CaffeinateMachine { .. } | MachineMethod::ReadKeepAwake { .. } => {
             "only the user caffeinates a machine, since a laptop kept awake in a bag drains its battery and heats up"
         }
-    }
+        MachineMethod::ListSkills => return None,
+    };
+    Some(reason)
 }
 
 #[cfg(test)]

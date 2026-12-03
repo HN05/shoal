@@ -264,7 +264,9 @@ fn print_help(path: &[&str]) -> Result<()> {
 
 pub(crate) async fn run(cli: Cli, env: crate::env::Environment, daemon: RunDaemon) -> Result<i32> {
     // Skill delivery is independent of daemon state and socket-path limits.
-    if let Some(Command::Integration(IntegrationCommand::Skill { .. })) = &cli.command {
+    if let Some(Command::Integration(IntegrationCommand::Skill { command: None, .. })) =
+        &cli.command
+    {
         return skill::run(cli.json);
     }
     // Shell recovery must also work after cleanup, without daemon configuration.

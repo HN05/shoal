@@ -1,6 +1,7 @@
 use std::{fs, path::Path, time::Duration};
 
 use shoal_core::skills::BUILT_IN;
+use shoal_protocol::skills::{ContentKind, SkillOrigin};
 
 use super::*;
 
@@ -171,6 +172,23 @@ async fn a_sources_skill_reaches_every_tool_and_leaves_with_the_source() {
         let file = fixture.home.path().join(directory).join("pdf/SKILL.md");
         assert_eq!(fs::read_to_string(file).unwrap(), "pdf");
     }
+    let listing = fixture.skills.list().await.unwrap();
+    let pdf = listing
+        .skills
+        .iter()
+        .find(|skill| skill.name == "pdf")
+        .unwrap();
+    assert_eq!(
+        pdf.origin,
+        SkillOrigin::Source {
+            source: "mine".into()
+        }
+    );
+    for tool in ["claude", "codex"] {
+        assert!(pdf.tools.iter().any(|held| held == tool), "{pdf:?}");
+    }
+    assert_eq!(listing.sources[0].kinds, [ContentKind::Skills]);
+
     fixture
         .config
         .publish(shoal_core::test_support::global_config(""));
@@ -215,6 +233,8 @@ async fn an_unreadable_source_keeps_what_it_installed() {
     let alerts = fixture.alerts().await;
     assert_eq!(alerts.len(), 1, "{alerts:?}");
     assert!(alerts[0].contains("could not read"), "{alerts:?}");
+    let listing = fixture.skills.list().await.unwrap();
+    assert!(listing.sources[0].error.is_some(), "{listing:?}");
 }
 
 #[tokio::test]
@@ -240,4 +260,6 @@ async fn a_git_sources_skill_is_installed_once_fetched() {
     .await
     .expect("the source's skill was never installed");
     running.abort();
+    let listing = fixture.skills.list().await.unwrap();
+    assert!(listing.sources[0].last_fetch.is_some(), "{listing:?}");
 }

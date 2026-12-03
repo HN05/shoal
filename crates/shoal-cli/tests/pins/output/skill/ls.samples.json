@@ -1,0 +1,79 @@
+[
+  {
+    "skills": [
+      {
+        "name": "notes",
+        "origin": {
+          "kind": "local"
+        },
+        "tools": [
+          "claude"
+        ]
+      },
+      {
+        "name": "old",
+        "origin": {
+          "kind": "kept"
+        },
+        "tools": [
+          "codex"
+        ]
+      },
+      {
+        "name": "pdf",
+        "origin": {
+          "kind": "source",
+          "source": "team"
+        },
+        "tools": [
+          "claude",
+          "codex"
+        ]
+      },
+      {
+        "name": "shoal",
+        "origin": {
+          "kind": "shoal"
+        },
+        "tools": [
+          "claude",
+          "codex"
+        ]
+      },
+      {
+        "name": "xlsx",
+        "origin": {
+          "built_in": false,
+          "kind": "clash",
+          "sources": [
+            "team",
+            "mine"
+          ]
+        },
+        "tools": []
+      }
+    ],
+    "sources": [
+      {
+        "kinds": [
+          "skills"
+        ],
+        "last_fetch": 1795900000,
+        "location": "https://forge.example/team/skills",
+        "name": "team"
+      },
+      {
+        "error": "read /home/me/my-skills: No such file or directory (os error 2)",
+        "kinds": [
+          "skills"
+        ],
+        "location": "/home/me/my-skills",
+        "name": "mine"
+      }
+    ]
+  },
+  {
+    "skills": [],
+    "sources": []
+  }
+]

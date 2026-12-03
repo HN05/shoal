@@ -38,6 +38,9 @@ pub enum MachineMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
     },
+    /// This machine's content sources and the skills in its AI tools'
+    /// skill directories. Answers with [`super::Body::Skills`].
+    ListSkills,
 }
 
 impl MachineMethod {
@@ -46,13 +49,13 @@ impl MachineMethod {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. } => false,
-            Self::ReadKeepAwake { .. } => true,
+            Self::ReadKeepAwake { .. } | Self::ListSkills => true,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ReadKeepAwake { .. } => true,
+            Self::ReadKeepAwake { .. } | Self::ListSkills => true,
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. } => false,
@@ -68,7 +71,8 @@ impl MachineMethod {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
-            | Self::ReadKeepAwake { .. } => Forwarding::Never,
+            | Self::ReadKeepAwake { .. }
+            | Self::ListSkills => Forwarding::Never,
         }
     }
 
@@ -77,7 +81,8 @@ impl MachineMethod {
             Self::PauseMachine { .. }
             | Self::UnpauseMachine { .. }
             | Self::CaffeinateMachine { .. }
-            | Self::ReadKeepAwake { .. } => None,
+            | Self::ReadKeepAwake { .. }
+            | Self::ListSkills => None,
         }
     }
 }

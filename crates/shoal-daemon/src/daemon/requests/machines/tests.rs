@@ -74,3 +74,21 @@ async fn only_the_user_caffeinates_a_machine() {
     assert_eq!(manager.agents.caffeine(), Some(caffeine));
     assert_eq!(manager.agents.keep_awake(), KeepAwake::Off);
 }
+
+#[tokio::test]
+async fn any_caller_lists_this_machines_skills() {
+    let (_temp, manager) = manager().await;
+    let space = chat(&manager, "talk", "worker", None, None).await;
+    let caller = Caller {
+        space_id: space.id.clone(),
+        execution: None,
+        granted: None,
+        access: Access::Full,
+        vouched: None,
+    };
+    let mut list = MachineMethod::ListSkills;
+    assert!(list.scope(&manager, &caller).await.unwrap().is_none());
+    let Answer::Body(Body::Skills(_)) = handle(&manager, list).await.unwrap() else {
+        panic!("not a listing of skills");
+    };
+}
