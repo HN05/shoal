@@ -337,12 +337,12 @@ pub(super) async fn handle(
                 .settle_removed_move(&**manager, &space, &carried, &machine, &ticket)
                 .await?,
         ),
-        RemovalMethod::ReleaseHeldMove { space } => {
-            manager.spaces.release_held_move(&space).await?;
+        RemovalMethod::ReleaseHeldMove { space, ticket } => {
+            manager.spaces.release_held_move(&space, &ticket).await?;
             Body::Ok
         }
-        RemovalMethod::ReadHeldPackage { space, copy } => {
-            let package = manager.spaces.held_package(&space, copy).await?;
+        RemovalMethod::ReadHeldPackage { space, of } => {
+            let package = manager.spaces.held_package(&space, &of).await?;
             let manager = manager.clone();
             return Ok(Answer::connection(
                 move |stream, request_id, guard| async move {
@@ -731,7 +731,7 @@ fn administered(method: &mut RemovalMethod) -> Option<&mut SpaceSelector> {
         | RemovalMethod::DeliverCopy { space, .. }
         | RemovalMethod::SettleMove { space, .. }
         | RemovalMethod::ReadHeldPackage { space, .. }
-        | RemovalMethod::ReleaseHeldMove { space }
+        | RemovalMethod::ReleaseHeldMove { space, .. }
         | RemovalMethod::DropRestoredSessions { space } => Some(space),
         RemovalMethod::StopTargets
         | RemovalMethod::StopSpace { .. }

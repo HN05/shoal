@@ -148,8 +148,8 @@ pub(super) fn delivered(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) ->
 
 /// Record that nothing of the package of the move of `space` left this
 /// machine, so the move ends as one that packed only.
-pub(super) fn unread(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
-    ensure_changed(change(tx, (space, None), &Event::Unread, |_| {})?)
+pub(super) fn unread(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+    ensure_changed(change(tx, (space, Some(ticket)), &Event::Unread, |_| {})?)
 }
 
 /// Record that `claim`, which the worker of a move holds, carries the step
@@ -172,8 +172,13 @@ pub(crate) fn settling(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> 
 
 /// Does nothing when that machine ended the space already. The move then
 /// waits for the machine until `until`.
-pub(super) fn read_whole(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Result<()> {
-    change(tx, (space, None), &Event::ReadWhole, |stored| {
+pub(super) fn read_whole(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    ticket: &MoveTicket,
+    until: UnixTime,
+) -> Result<()> {
+    change(tx, (space, Some(ticket)), &Event::ReadWhole, |stored| {
         stored.held_until = Some(until);
     })?;
     Ok(())
@@ -192,7 +197,7 @@ pub(crate) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Re
 
 /// What forgetting a move found of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Forgotten {
+pub(crate) enum Forgotten {
     /// It forgot the move, which waited for the turn of its space's agent or
     /// not.
     Ended { after_turn: bool },
@@ -203,7 +208,7 @@ pub(super) enum Forgotten {
 }
 
 /// Forgets the move `ticket` of `space`, leaving a later one as it is.
-pub(super) fn forget(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<Forgotten> {
+pub(crate) fn forget(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<Forgotten> {
     let Some(recorded) = recorded(tx, space)? else {
         return Ok(Forgotten::Absent);
     };

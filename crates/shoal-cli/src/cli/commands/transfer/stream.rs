@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::cli::context::Context;
 use crate::transfer::{MoveDestination, MoveOrder, MoveReport, SpaceMoved};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{protocol::HeldPackageOf, space_names::SpaceSelector};
 use shoal_workers::moves::{self, Planned};
 
 pub(super) struct Streaming {
@@ -75,8 +75,10 @@ fn copy_to_stdout(path: &Path) -> Result<()> {
 /// while this command still copies it.
 async fn read_to_stdout(ctx: &Context, moved: &SpaceMoved) -> Result<()> {
     let space = SpaceSelector::id(&moved.id);
+    let ticket = (moved.ticket.clone()).context("the move named no package to read")?;
     let mut stdout = Stdout;
-    let read = crate::client::transfer::read_held_package(&ctx.paths, space, false, &mut stdout);
+    let of = HeldPackageOf::Move(ticket);
+    let read = crate::client::transfer::read_held_package(&ctx.paths, space, of, &mut stdout);
     match read.await {
         Ok(()) => crate::stdout::flush(),
         // A reader that went ends the command as a closed standard output

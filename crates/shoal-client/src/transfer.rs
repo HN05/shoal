@@ -12,7 +12,7 @@ use tokio::net::UnixStream;
 use crate::connection::{Daemon, Prepared, open_buffered, request};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    protocol::{self, RemovalMethod},
+    protocol::{self, HeldPackageOf, RemovalMethod},
     removal::{RemovalResult, UnsavedWork},
     transfer::PackageSource,
 };
@@ -101,16 +101,16 @@ pub async fn abandon_move(
     request(daemon, method).await
 }
 
-/// Writes into `into` the package of `space` that its machine holds for the
-/// machine that started the move: the move's, or with `copy` a copy's, which
-/// that machine deletes once read. Refuses a stream that ends early.
+/// Writes into `into` the package `of` of `space` that its machine holds
+/// for what started the move or copy. That machine deletes a copy's once
+/// read. Refuses a stream that ends early.
 pub async fn read_held_package(
     daemon: &impl Daemon,
     space: SpaceSelector,
-    copy: bool,
+    of: HeldPackageOf,
     into: &mut impl std::io::Write,
 ) -> Result<()> {
-    let method = RemovalMethod::ReadHeldPackage { space, copy };
+    let method = RemovalMethod::ReadHeldPackage { space, of };
     let (mut stream, first) = open_buffered(daemon, method).await?;
     let size = match first.into_result()? {
         protocol::Body::HeldPackage(size) => size,
@@ -141,11 +141,15 @@ async fn receive_package(
     Ok(())
 }
 
-/// Gives back the move of `space` whose package this machine could not
-/// take. `space` stays where it runs, with its agents' restores queued
-/// there.
-pub async fn release_held_move(daemon: &impl Daemon, space: SpaceSelector) -> Result<()> {
-    request(daemon, RemovalMethod::ReleaseHeldMove { space }).await
+/// Gives back the move `ticket` of `space`, whose package this machine
+/// could not take. `space` stays where it runs, with its agents' restores
+/// queued there.
+pub async fn release_held_move(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    ticket: MoveTicket,
+) -> Result<()> {
+    request(daemon, RemovalMethod::ReleaseHeldMove { space, ticket }).await
 }
 
 /// Delivers the package of the move `ticket` of `space` to the machine it

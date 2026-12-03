@@ -5,7 +5,7 @@ use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::move_tickets::MoveTicket;
 use std::time::{Duration, SystemTime};
 
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{protocol::HeldPackageOf, space_names::SpaceSelector};
 
 use crate::{removal::UnsavedWork, spaces::MovePacking, transfer::MoveDestination};
 
@@ -82,7 +82,8 @@ async fn a_read_of_a_held_package_waits_for_the_claim_its_packing_worker_holds()
         .unwrap();
 
     let refused = manager.spaces.claims.refused.notified();
-    let reading = manager.spaces.held_package(&selector, false);
+    let of = HeldPackageOf::Move(MoveTicket::from("ticket".to_owned()));
+    let reading = manager.spaces.held_package(&selector, &of);
     tokio::pin!(reading);
     // The read waits for the claim rather than failing.
     tokio::select! {
@@ -92,6 +93,63 @@ async fn a_read_of_a_held_package_waits_for_the_claim_its_packing_worker_holds()
     packer.release().await.unwrap();
 
     reading.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_read_or_release_of_a_held_package_never_takes_a_later_move_s() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let path = repository(root.path(), "repo");
+    let repo = (manager.register_repository(path.to_str().unwrap().into(), None, None))
+        .await
+        .unwrap();
+    let work = (manager.create_workspace(&repo.id, "work".into(), None, None, None))
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&work.id);
+    let (earlier, later) = (MoveTicket::from("earlier"), MoveTicket::from("later"));
+    let held = |ticket: &MoveTicket| MovePacking {
+        unsaved: UnsavedWork::All,
+        destination: MoveDestination::Held,
+        carrying: Default::default(),
+        again: false,
+        ticket: ticket.clone(),
+    };
+    (manager.spaces)
+        .export_moving_space(&*manager, &selector, held(&earlier))
+        .await
+        .unwrap();
+    // As a finisher that holds the move's claim while the read waits.
+    let wanted = Wanted::exclusive(ClaimKind::OperationStep, [work.id.as_str()]);
+    let finisher = manager.spaces.claims.try_take(wanted).await.unwrap();
+    let refused = manager.spaces.claims.refused.notified();
+    let of = HeldPackageOf::Move(earlier.clone());
+    let reading = manager.spaces.held_package(&selector, &of);
+    tokio::pin!(reading);
+    tokio::select! {
+        read = &mut reading => panic!("the read did not wait: {:?}", read.err()),
+        () = refused => {}
+    }
+    // The finisher gives the move up, and a later move takes its place.
+    let (id, ticket) = (work.id.clone(), earlier.clone());
+    (manager.store)
+        .write(move |tx| crate::spaces::export::records::forget(tx, &id, &ticket))
+        .await
+        .unwrap();
+    std::fs::remove_file(manager.spaces.staged_package(&work.id)).unwrap();
+    (manager.spaces)
+        .export_moving_space(&*manager, &selector, held(&later))
+        .await
+        .unwrap();
+    finisher.unwrap().release().await.unwrap();
+
+    assert!(reading.await.is_err());
+    let released = manager.spaces.release_held_move(&selector, &earlier);
+    assert!(released.await.is_err());
+    let recorded = manager.spaces.move_record(&work.id).await.unwrap();
+    assert_eq!(recorded.map(|record| record.ticket), Some(later.clone()));
+    let of = HeldPackageOf::Move(later);
+    assert!(manager.spaces.held_package(&selector, &of).await.is_ok());
 }
 
 #[test]

@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, bail};
 use crate::client::connection::CommandPaths;
 use shoal_core::transfer::{MoveDestination, MoveOrder, SpaceMoved, package_name};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{protocol::HeldPackageOf, space_names::SpaceSelector};
 
 /// The new file the package of one space goes to, created before anything
 /// ends.
@@ -75,7 +75,13 @@ pub(super) async fn deliver(
     reserved: Reserved,
 ) -> Result<SpaceMoved> {
     let selector = SpaceSelector::id(&packed.id);
-    let file = take_package(paths, selector.clone(), stays, reserved).await?;
+    let file = take_package(
+        paths,
+        selector.clone(),
+        held_package_of(&packed, stays)?,
+        reserved,
+    )
+    .await?;
     let streamed = matches!(order.destination, MoveDestination::Client { .. });
     if !stays && !streamed {
         let ticket =
@@ -94,26 +100,39 @@ pub(super) async fn deliver(
     Ok(packed)
 }
 
-/// Write the package the machine of the space `space` holds into
-/// `reserved`, a `copy`'s, which a removed space's is, or a move's; one
-/// that does not arrive whole
-/// leaves no file, and gives a move back there, where the space stays with
-/// its agents' restores queued.
+/// Write the package `of` that the machine of the space `space` holds into
+/// `reserved`: a copy's, which a removed space's is, or a move's. One that
+/// does not arrive whole leaves no file, and gives a move back there, where
+/// the space stays with its agents' restores queued.
 async fn take_package(
     paths: &CommandPaths,
     space: SpaceSelector,
-    copy: bool,
+    of: HeldPackageOf,
     mut reserved: Reserved,
 ) -> Result<PathBuf> {
     let reading = crate::client::transfer::read_held_package;
-    let Err(error) = reading(paths, space.clone(), copy, &mut reserved.file).await else {
+    let Err(error) = reading(paths, space.clone(), of.clone(), &mut reserved.file).await else {
         return Ok(reserved.path);
     };
-    if !copy && let Err(released) = crate::client::transfer::release_held_move(paths, space).await {
+    if let HeldPackageOf::Move(ticket) = of
+        && let Err(released) =
+            crate::client::transfer::release_held_move(paths, space, ticket).await
+    {
         super::super::warn(&format!("warning: {released:#}"));
     }
     let error = error.context("its package did not arrive, so it stays where it runs");
     Err(reserved.discard(error))
+}
+
+/// The package of `packed` its machine holds: a copy's, when its space
+/// `stays` there, or else that of the move its ticket names.
+fn held_package_of(packed: &SpaceMoved, stays: bool) -> Result<HeldPackageOf> {
+    if stays {
+        return Ok(HeldPackageOf::Copy);
+    }
+    let ticket = packed.ticket.clone();
+    let ticket = ticket.context("the machine that packed it named no move to read")?;
+    Ok(HeldPackageOf::Move(ticket))
 }
 
 /// What a move of the space `space` selects, whose package went to `file`,

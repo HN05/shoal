@@ -164,7 +164,7 @@ fn a_move_and_the_read_of_its_package_reach_the_machine_that_keeps_a_removed_rec
     assert_eq!(moving.kept(), Some(Keeps::Record));
     let reading = Operation::Removal(RemovalMethod::ReadHeldPackage {
         space: space.clone(),
-        copy: true,
+        of: crate::protocol::HeldPackageOf::Copy,
     });
     assert_eq!(reading.kept(), Some(Keeps::Record));
     let stopping = Operation::Removal(RemovalMethod::CheckStop { space });

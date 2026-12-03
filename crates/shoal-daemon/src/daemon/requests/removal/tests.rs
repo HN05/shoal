@@ -75,7 +75,7 @@ async fn a_removed_record_s_package_goes_to_a_caller_that_may_restore_it() {
     .unwrap();
     let reading = || RemovalMethod::ReadHeldPackage {
         space: selector.clone(),
-        copy: true,
+        of: shoal_protocol::protocol::HeldPackageOf::Copy,
     };
     let direct = vouched_admin(&manager, &planner.id, Acting::Direct).await;
     let denied = vouched_admin(&manager, &planner.id, Acting::Deny).await;

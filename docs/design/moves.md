@@ -203,10 +203,12 @@ worker of its own. It takes the move's claim before it reads that state:
 
 A worker that outlives a daemon restart carries no claim of the new run, so
 the daemon finishes its move as any other, and refuses each step the old
-worker asks for. Each step names its move's ticket,
-which the worker chose when it recorded the move. So a step the old worker
-still asks for finds its own move where the new run left it, and never acts
-on a later move of the space.
+worker asks for. Each step names its move's ticket, which the worker chose
+when it recorded the move. So does a reader's read of a held package, and
+its giving the move back. Each checks the ticket again once it holds the
+move's claim. So a step that waited, or that the old worker still asks for,
+finds its own move where the new run left it, and never acts on a later move
+of the space.
 
 #### The destination
 

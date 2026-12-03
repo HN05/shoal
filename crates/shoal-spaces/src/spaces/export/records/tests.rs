@@ -102,7 +102,7 @@ fn a_delivered_move_is_not_returned_to_packing() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
-    let error = unread(&tx, &record.space).unwrap_err();
+    let error = unread(&tx, &record.space, &record.ticket).unwrap_err();
     assert!(error.to_string().contains("delivered"), "{error:#}");
     assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
     Ok(())
@@ -123,7 +123,7 @@ fn a_whole_read_of_a_delivered_move_keeps_it_delivered() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivered)?;
-    read_whole(&tx, &record.space, UnixTime::now())?;
+    read_whole(&tx, &record.space, &record.ticket, UnixTime::now())?;
     assert_eq!(phase(&tx)?, Some(MovePhase::Delivered));
     Ok(())
 }
@@ -134,7 +134,7 @@ fn a_move_that_ended_is_not_recorded_again() -> Result<()> {
     let tx = shoal_store::test_support::write(&mut db)?;
     let record = recorded(&tx, MovePhase::Delivering)?;
     forget(&tx, &record.space, &record.ticket)?;
-    read_whole(&tx, &record.space, UnixTime::now())?;
+    read_whole(&tx, &record.space, &record.ticket, UnixTime::now())?;
     let error = delivered(&tx, &record.space, &record.ticket).unwrap_err();
     assert!(error.to_string().contains("ended"), "{error:#}");
     assert_eq!(phase(&tx)?, None);

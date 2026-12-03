@@ -34,6 +34,17 @@ pub enum UntrackedProcesses {
     Keep,
 }
 
+/// Which package a machine holds for what reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldPackageOf {
+    /// A copy's, which goes once read.
+    Copy,
+    /// That of the move this ticket names, and of no later move of the
+    /// space.
+    Move(MoveTicket),
+}
+
 /// Requests that stop, remove, clean up, export and restore spaces.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -205,18 +216,19 @@ pub enum RemovalMethod {
         space: SpaceSelector,
         destination: crate::transfer::MachineDestination,
     },
-    /// The package of `space` held here for the machine that started its
-    /// move, or with `copy` a copy's, which goes once read. Answered with
-    /// its size, then its bytes on the request's connection.
+    /// The package of `space` held here for what started its move or
+    /// copy, which `of` names. Answered with its size, then its bytes on the
+    /// request's connection.
     ReadHeldPackage {
         space: SpaceSelector,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        copy: bool,
+        of: HeldPackageOf,
     },
-    /// Give back the move of `space` whose package the machine that started
-    /// it could not take. `space` stays here, its agents' restores queued.
+    /// Give back the move `ticket` of `space`, whose package the machine
+    /// that started it could not take. `space` stays here, its agents'
+    /// restores queued. Another move of the space stays.
     ReleaseHeldMove {
         space: SpaceSelector,
+        ticket: MoveTicket,
     },
     /// Ask the hub whether the machine the move `ticket` of `space` goes to
     /// claimed the space. When it did not, it no longer can.
@@ -395,7 +407,7 @@ impl RemovalMethod {
             | Self::AbandonMove { space, .. }
             | Self::DeliverMove { space, .. }
             | Self::DeliverCopy { space, .. }
-            | Self::ReleaseHeldMove { space }
+            | Self::ReleaseHeldMove { space, .. }
             | Self::SettleMove { space, .. } => Some(Target::Space(space)),
             // A removed space's record exports where it is kept.
             Self::ReadHeldPackage { space, .. } => Some(Target::Removable(space)),

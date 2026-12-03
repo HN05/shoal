@@ -172,10 +172,10 @@ impl Spaces {
     }
 
     /// Nothing of the package of the move of `space` left this machine.
-    pub async fn record_unread_move(&self, space: &SpaceId) -> Result<()> {
-        let space = space.clone();
+    pub async fn record_unread_move(&self, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+        let (space, ticket) = (space.clone(), ticket.clone());
         (self.store)
-            .write(move |tx| records::unread(tx, &space))
+            .write(move |tx| records::unread(tx, &space, &ticket))
             .await
     }
 
@@ -197,10 +197,11 @@ impl Spaces {
 
     /// That machine may now have the package, so the move waits for it to
     /// end the space from now on.
-    pub async fn held_package_read(&self, space: &SpaceId) -> Result<()> {
-        let (space, until) = (space.clone(), UnixTime::now() + HELD_FOR_READER);
+    pub async fn held_package_read(&self, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
+        let (space, ticket) = (space.clone(), ticket.clone());
+        let until = UnixTime::now() + HELD_FOR_READER;
         (self.store)
-            .write(move |tx| records::read_whole(tx, &space, until))
+            .write(move |tx| records::read_whole(tx, &space, &ticket, until))
             .await
     }
 
