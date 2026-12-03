@@ -168,7 +168,13 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<Option<Located>> {
-        let issue = launches::named_issue(launch).ok().flatten();
+        // A copy starts a new workspace, which reopens no issue's.
+        let copies =
+            launch.copy.is_some() || launch.checkpoint.is_some() || launch.carried_copy.is_some();
+        let issue = launches::named_issue(launch)
+            .ok()
+            .flatten()
+            .filter(|_| !copies);
         if launch.branch.is_none() && issue.is_none() {
             return Ok(None);
         }

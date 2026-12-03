@@ -34,7 +34,7 @@ impl Spaces {
             return found;
         }
         let listed = self.listed_elsewhere(daemon, caller).await;
-        match named_elsewhere(named, &listed).and_then(|listed| listed.url.clone()) {
+        match named_elsewhere(named, &listed)?.and_then(|listed| listed.url.clone()) {
             Some(url) => Ok(Some(Found::Elsewhere(url))),
             None => found,
         }

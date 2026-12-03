@@ -172,12 +172,13 @@ impl Spaces {
         };
         let elsewhere_only = matches!(chosen, Some(Chosen::Elsewhere(_)));
         let Some(decision) = decision else {
-            if let Some(Chosen::Elsewhere(url)) = chosen {
-                bail!(
-                    "no connected machine of the hub registers repository {url}; start it once one connects, or register it here with shoal repo add {url}"
-                );
-            }
-            return Ok(Settles::Here);
+            return match chosen {
+                Some(Chosen::Elsewhere(url)) => {
+                    self.registering_machine(daemon, url, dialogue, caller)
+                        .await
+                }
+                _ => Ok(Settles::Here),
+            };
         };
         // A start that waits in the hub's pool settles here, which holds it
         // there. One in a repository only other machines register waits in
@@ -186,6 +187,38 @@ impl Spaces {
             return Ok(Settles::Here);
         }
         Ok(Settles::Placed(Box::new(decision)))
+    }
+
+    /// A connected machine that registers the origin of `url`, where a
+    /// start placement found no room for waits in that machine's queue;
+    /// refused where none is connected.
+    async fn registering_machine(
+        &self,
+        daemon: &dyn Daemon,
+        url: &str,
+        dialogue: &Dialogue,
+        caller: &Caller,
+    ) -> Result<Settles> {
+        let key = shoal_protocol::repository::url_key(url);
+        let listed = self.listed_elsewhere(daemon, caller).await;
+        let machines = daemon.machines().joined_machines().await?;
+        let registering = (machines.into_iter()).find(|machine| {
+            machine.connected
+                && !dialogue.skipped.contains(&machine.id)
+                && (listed.iter()).any(|listed| {
+                    listed.machine_id == machine.id
+                        && listed.origin.as_deref() == Some(key.as_str())
+                })
+        });
+        match registering {
+            Some(machine) => Ok(Settles::Elsewhere(Elsewhere {
+                machine: Box::new(machine),
+                placement: None,
+            })),
+            None => bail!(
+                "no connected machine of the hub registers repository {url}; start it once one connects, or register it here with shoal repo add {url}"
+            ),
+        }
     }
 
     /// Forwards the round to the machine that settles the rest, carrying

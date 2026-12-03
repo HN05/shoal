@@ -14,9 +14,28 @@ fn listed(name: &str, url: &str) -> Listed {
 #[test]
 fn a_start_names_another_machine_s_repository_by_its_name_or_origin() {
     let listed = [listed("app", "https://forge.test/team/app.git")];
-    let by_name = named_elsewhere("app", &listed).map(|listed| listed.name.as_str());
+    let by_name = named_elsewhere("app", &listed)
+        .unwrap()
+        .map(|listed| listed.name.as_str());
     assert_eq!(by_name, Some("app"));
-    let by_origin = named_elsewhere("git@forge.test:team/app.git", &listed);
+    let by_origin = named_elsewhere("git@forge.test:team/app.git", &listed).unwrap();
     assert_eq!(by_origin.map(|listed| listed.name.as_str()), Some("app"));
-    assert!(named_elsewhere("lib", &listed).is_none());
+    assert!(named_elsewhere("lib", &listed).unwrap().is_none());
+}
+
+#[test]
+fn a_name_several_origins_carry_names_none_of_them() {
+    let listed = [
+        listed("app", "https://forge.test/team/app.git"),
+        listed("app", "git@forge.test:team/app.git"),
+        listed("app", "https://forge.test/other/app.git"),
+    ];
+    let refused = named_elsewhere("app", &listed).unwrap_err().to_string();
+    assert!(refused.contains("other/app.git"), "{refused}");
+    // Its origin's URL names one.
+    let named = named_elsewhere("https://forge.test/other/app.git", &listed).unwrap();
+    assert_eq!(
+        named.and_then(|listed| listed.url.as_deref()),
+        Some("https://forge.test/other/app.git")
+    );
 }

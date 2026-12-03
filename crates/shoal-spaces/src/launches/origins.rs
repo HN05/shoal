@@ -4,7 +4,7 @@
 //! `docs/design/hub.md` (Starting on another machine).
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::repository::{is_remote_url, url_key};
@@ -80,7 +80,7 @@ impl Spaces {
             return Ok(None);
         }
         let listed = self.listed_elsewhere(daemon, caller).await;
-        if let Some(listed) = named_elsewhere(named, &listed) {
+        if let Some(listed) = named_elsewhere(named, &listed)? {
             return Ok(listed.url.clone());
         }
         let url = is_remote_url(named) || named.contains("://");
@@ -98,13 +98,29 @@ pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
 }
 
 /// The one among `listed`, other machines' repositories, that `named`
-/// names by its name or its origin's URL.
-pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Option<&'a Listed> {
+/// names by its name or its origin's URL. A name that several origins
+/// carry names none of them, so the start names one by its origin.
+pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<Option<&'a Listed>> {
     let key = url_key(named);
-    (listed.iter()).find(|listed| {
-        listed.url.is_some()
-            && (listed.name == named || listed.origin.as_deref() == Some(key.as_str()))
-    })
+    let named: Vec<&Listed> = (listed.iter())
+        .filter(|listed| {
+            listed.url.is_some()
+                && (listed.name == named || listed.origin.as_deref() == Some(key.as_str()))
+        })
+        .collect();
+    let mut urls: Vec<&str> = named
+        .iter()
+        .filter_map(|listed| listed.url.as_deref())
+        .collect();
+    urls.sort_by_key(|url| url_key(url));
+    urls.dedup_by_key(|url| url_key(url));
+    if let [_, _, ..] = urls.as_slice() {
+        bail!(
+            "several repositories of other machines have that name: {}; name one by its origin's URL",
+            urls.join(", ")
+        );
+    }
+    Ok(named.into_iter().next())
 }
 
 #[cfg(test)]
