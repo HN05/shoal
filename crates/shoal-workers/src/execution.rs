@@ -23,6 +23,7 @@ mod tree_memory;
 mod wake;
 
 use anyhow::{Context as _, Result, ensure};
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
@@ -108,8 +109,9 @@ pub async fn run_command(
     }
 }
 
-/// Consume the selected recovery records only after the replacement process is
-/// recorded, so failed launches remain recoverable without duplicating sessions.
+/// Restore the saved agents and commands of the executions it `restores`,
+/// which the daemon forgets only once it records the restored child's start,
+/// so failed launches remain recoverable without duplicating sessions.
 /// `source` says what made a restore the user runs here, which counts as
 /// their interaction with the agent.
 pub async fn run_recovery(
@@ -117,18 +119,33 @@ pub async fn run_recovery(
     workspace: SpaceSelector,
     command: Vec<OsString>,
     agent: TrackedAgent,
-    (records, source): (Vec<PathBuf>, Option<shoal_protocol::launches::LaunchSource>),
+    (restores, source): (
+        Vec<ExecutionId>,
+        Option<shoal_protocol::launches::LaunchSource>,
+    ),
 ) -> Result<i32> {
     ensure!(!command.is_empty(), "a restore command is required");
-    run_tracked(
-        caller,
-        workspace,
-        command,
-        Mode::Recovery { records, source },
-        Some(agent),
-    )
-    .await
-    .map(|code| caller.launch.session_exit_code(code))
+    let claimed = (workspace.clone(), restores.clone());
+    let mode = Mode::Recovery { restores, source };
+    let ran = run_tracked(caller, workspace, command, mode, Some(agent)).await;
+    release_unstarted(caller.paths, claimed).await;
+    ran.map(|code| caller.launch.session_exit_code(code))
+}
+
+/// Release what a restore in `space` claimed of `restores`, once it ended:
+/// a restored agent that started had the daemon forget them already, so this
+/// frees only those of one that did not.
+async fn release_unstarted(
+    paths: &crate::client::connection::CommandPaths,
+    (space, restores): (SpaceSelector, Vec<ExecutionId>),
+) {
+    if restores.is_empty() {
+        return;
+    }
+    let released = crate::client::saved::release(space, restores).send(paths);
+    if let Err(error) = released.await {
+        eprintln!("warning: the claims of a restore that did not start stay: {error:#}");
+    }
 }
 
 /// The background half of a detached launch: an ordinary tracked wrapper whose
@@ -180,8 +197,8 @@ pub struct TakenOver {
     pub agent: TrackedAgent,
     /// The descriptor of the wrapper's daemon connection.
     pub connection: i32,
-    /// The recovery record the agent resumes from.
-    pub record: Option<PathBuf>,
+    /// The agent as the daemon saved it, which it restores.
+    pub saved: Option<shoal_protocol::executions::LastSession>,
     /// The log a detached agent writes to.
     pub log: Option<PathBuf>,
     /// The command of the agent's launch that began its session, which a

@@ -1,7 +1,6 @@
 //! The places a space's agent left, such as those of the saved agents it
 //! restores once it runs elsewhere. Shoal closes the ones it created, and keeps
 //! those where another saved agent waits for its restore.
-use std::path::PathBuf;
 
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
@@ -24,7 +23,7 @@ impl Agents {
         &self,
         space: &SpaceId,
         execution: &ExecutionId,
-        restored_from: &[PathBuf],
+        restored_from: &[ExecutionId],
     ) -> Vec<Origin> {
         if restored_from.is_empty() {
             return Vec::new();
@@ -38,7 +37,7 @@ impl Agents {
         };
         let (restored, waiting): (Vec<_>, Vec<_>) = (saved.agents.into_iter())
             .chain(saved.sessions)
-            .partition(|session| restored_from.contains(&session.path));
+            .partition(|session| restored_from.contains(&session.id));
         let mut kept: Vec<Origin> = (waiting.into_iter())
             .filter_map(|session| session.origin)
             .collect();

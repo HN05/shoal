@@ -73,18 +73,21 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
         .unwrap();
     fs::write(workspace.path.join("work"), "work\n").unwrap();
     commit(&workspace.path, "work");
-    recovery::save_record(
-        &manager.paths,
-        &workspace.id,
-        &ExecutionId::from("stopped-agent"),
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        Some(&shoal_protocol::agent_ends::EndCause::Pressure {
+    {
+        use crate::execution::recovery::RecordExt as _;
+        let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+        let stage = shoal_protocol::executions::Stage::Stopping;
+        let cause = shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
-        }),
-        None,
-    )
-    .unwrap();
-    manager.agents.record_saved(&workspace.id).await;
+        };
+        let record = recovery::Record::new(&agent, Some(&cause), stage, None);
+        let execution = ExecutionId::from("stopped-agent");
+        (manager
+            .agents
+            .seed_saved_record(&workspace.id, &execution, record, None))
+        .await
+        .unwrap();
+    }
     workspace
 }
 

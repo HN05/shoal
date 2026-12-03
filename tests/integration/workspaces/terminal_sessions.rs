@@ -126,15 +126,10 @@ fn assert_failed_labelling_refuses_launches(
     environment: impl Fn(&mut Command),
 ) -> anyhow::Result<()> {
     let workspace = fixture.add("new-owner");
-    let state = fixture.root.path().join("state/workspaces").join(
-        workspace["id"]
-            .as_str()
-            .ok_or_else(|| anyhow::anyhow!("workspace ID"))?,
-    );
-    fs::create_dir_all(&state)?;
-    let recovery = state.join("saved.recovery.json");
+    let id = (workspace["id"].as_str()).ok_or_else(|| anyhow::anyhow!("workspace ID"))?;
     let saved = r#"{"agent":"claude","mode":"worker","session":"previous-session"}"#;
-    fs::write(&recovery, saved)?;
+    fixture.save_agent(id, "saved", saved);
+    let record = fixture.saved_record(id, "saved");
     install_test_script(
         fixture.root.path().join("bin/claude"),
         "#!/bin/sh\ntouch \"$HOME/new-agent-started\"\n",
@@ -188,7 +183,7 @@ fn assert_failed_labelling_refuses_launches(
             printed(&output)
         );
         assert!(!fixture.root.path().join("new-agent-started").exists());
-        assert_eq!(fs::read_to_string(&recovery)?, saved);
+        assert_eq!(fixture.saved_record(id, "saved"), record);
         assert_eq!(
             fixture.ok(&["status", &fixture.id("new-owner")])["executions"],
             serde_json::json!([])
@@ -428,13 +423,7 @@ fn a_resumed_session_ends_once_a_kept_completion_resolves_its_agent() -> anyhow:
     let id = workspace["id"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("workspace ID"))?;
-    let state = home.join("state/workspaces").join(id);
-    fs::create_dir_all(&state)?;
-    fs::write(
-        state.join("resumed-agent.recovery.json"),
-        r#"{"agent":"pi","mode":"worker"}"#,
-    )?;
-    fixture.record_saved(id);
+    fixture.save_agent(id, "resumed-agent", r#"{"agent":"pi","mode":"worker"}"#);
     fixture.ok(&["resume", &fixture.id("resumed")]);
     // The watcher has the daemon close the session Shoal recorded creating.
     let watched = || fs::read_to_string(home.join("zmx-calls")).unwrap_or_default();

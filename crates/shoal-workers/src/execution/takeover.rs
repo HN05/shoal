@@ -80,8 +80,8 @@ pub(super) fn ensure_restorable(recovery: &super::recovery::Recovery) -> Result<
 pub(super) struct Handover<'a> {
     pub(crate) workspace: &'a SpaceId,
     pub(crate) agent: &'a super::TrackedAgent,
-    /// The recovery record the agent resumes from.
-    pub(crate) record: Option<&'a Path>,
+    /// The agent as the daemon saved it, which it restores.
+    pub(crate) saved: Option<&'a shoal_protocol::executions::LastSession>,
     /// As [`super::TakenOver::first_launch`].
     pub(crate) first_launch: Option<&'a [std::ffi::OsString]>,
     /// Whether the wrapper ends the session it runs in.
@@ -127,7 +127,7 @@ fn continue_with(
             workspace: handover.workspace,
             agent: handover.agent,
             connection,
-            record: handover.record,
+            saved: handover.saved,
             log,
             first_launch: handover.first_launch,
         },

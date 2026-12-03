@@ -2379,23 +2379,14 @@ fn start_gives_the_agent_permissions_and_records_them() {
     );
 }
 
-/// Save a stopped agent of `waiter` that started with `push=propose` for
-/// the workspace `workspace` of `fixture`, returning its record.
-fn stop_narrowed_agent(fixture: &Fixture, workspace: &Value) -> PathBuf {
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
-    fs::create_dir_all(&state).unwrap();
-    let record = state.join("stopped-agent.recovery.json");
-    fs::write(
-        &record,
+/// Save a stopped agent of `waiter`, as `stopped-agent`, that started with
+/// `push=propose` for the workspace `workspace` of `fixture`.
+fn stop_narrowed_agent(fixture: &Fixture, workspace: &Value) {
+    fixture.save_agent(
+        workspace["id"].as_str().unwrap(),
+        "stopped-agent",
         r#"{"agent":"waiter","mode":"worker","narrowing":{"push":"propose"}}"#,
-    )
-    .unwrap();
-    fixture.record_saved(workspace["id"].as_str().unwrap());
-    record
+    );
 }
 
 /// `shoal resume --permission` changes the permissions a stopped agent was
@@ -2426,8 +2417,11 @@ fn resume_changes_the_permissions_a_stopped_agent_was_given() {
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(narrowing(), serde_json::json!({"push": "propose"}));
 
-    let record = stop_narrowed_agent(&fixture, &workspace);
-    let kept = || -> Value { serde_json::from_slice(&fs::read(&record).unwrap()).unwrap() };
+    stop_narrowed_agent(&fixture, &workspace);
+    let kept = || {
+        let record = fixture.saved_record(workspace["id"].as_str().unwrap(), "stopped-agent");
+        serde_json::to_value(record.unwrap()).unwrap()
+    };
     // A resume refused once the change fits, here because no host can start
     // the restore in the background, changes nothing.
     let output = fixture
@@ -3787,18 +3781,7 @@ fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
     let mut paths = Vec::new();
     for (name, record) in [("first", "recovery"), ("second", "last-session")] {
         let workspace = fixture.add(name);
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.{record}.json")),
-            format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        save_waiter(&fixture, &workspace, name, record == "last-session");
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     // A last session never waits for a slot, so it needs no --now.
@@ -3826,15 +3809,8 @@ fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
         "{NO_BACKGROUND_HOST}[agents.waiter]\ncommand = ['sh', '-c', 'exit 0']\n"
     )));
     let workspace = fixture.add("stopped");
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
-    fs::create_dir_all(&state).unwrap();
-    let record = state.join("stopped-agent.recovery.json");
-    fs::write(&record, r#"{"agent":"waiter","mode":"worker"}"#).unwrap();
-    fixture.record_saved(workspace["id"].as_str().unwrap());
+    let id = workspace["id"].as_str().unwrap();
+    fixture.save_agent(id, "stopped-agent", r#"{"agent":"waiter","mode":"worker"}"#);
     let output = fixture
         .command()
         .args(["resume", &fixture.id("stopped"), "--now"])
@@ -3851,7 +3827,20 @@ fn resume_without_a_terminal_or_host_is_refused_before_queuing() {
         support::queued_entries(fixture.ok(&["queue"])),
         serde_json::json!([])
     );
-    assert!(record.exists());
+    assert!(fixture.saved_record(id, "stopped-agent").is_some());
+}
+
+/// Save `waiter` as the agent `{name}-agent` of `workspace` stopped, or as
+/// its last session when `last`.
+fn save_waiter(fixture: &Fixture, workspace: &Value, name: &str, last: bool) {
+    let id = workspace["id"].as_str().unwrap();
+    if last {
+        let last = format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#);
+        fixture.save_last_session(id, &last);
+    } else {
+        let record = r#"{"agent":"waiter","mode":"worker"}"#;
+        fixture.save_agent(id, &format!("{name}-agent"), record);
+    }
 }
 
 /// Config under which no host takes the starts the daemon opens in the
@@ -3871,24 +3860,8 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
     for name in ["first", "second", "third", "finished"] {
         let workspace = fixture.add(name);
         numbers.push(workspace["number"].to_string());
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
         // The third agent is a last session, which `--all` queues too.
-        let kind = if name == "third" {
-            "last-session"
-        } else {
-            "recovery"
-        };
-        fs::write(
-            state.join(format!("{name}-agent.{kind}.json")),
-            format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        save_waiter(&fixture, &workspace, name, name == "third");
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     fixture.ok(&["done", &fixture.id("finished")]);

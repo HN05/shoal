@@ -3,7 +3,7 @@
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result};
-use std::path::PathBuf;
+use shoal_ids::execution_ids::ExecutionId;
 
 use super::reports;
 use crate::{
@@ -17,20 +17,20 @@ use shoal_workers::launch::{LaunchOptions, ModelRequest, Opening};
 /// Start the agent `session` saved in `space` in a new session, in its mode,
 /// on the issue the space works, with the model and permissions it ran
 /// with. The new session is told nothing of the stopped `commands`, which
-/// the user hears of instead. It consumes `records`, and the commands'
-/// records, once it has started.
+/// the user hears of instead. It takes the saved agents of the executions
+/// it `restores`, and the commands, once it has started.
 pub(super) async fn start_anew<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     space: &Space,
     session: LastSession,
-    mut records: Vec<PathBuf>,
+    mut restores: Vec<ExecutionId>,
     commands: Vec<SavedCommand>,
 ) -> Result<i32> {
     reports::starting_anew(&session.agent);
     if !commands.is_empty() {
         reports::commands_not_told(space, &commands);
     }
-    records.extend(commands.into_iter().map(|command| command.path));
+    restores.extend(commands.into_iter().map(|command| command.id));
     let agent: crate::agent::Agent = (session.agent.name().parse())
         .with_context(|| format!("cannot start agent {} of {}", session.agent, space.name))?;
     let selector = SpaceSelector::id(&space.id);
@@ -39,7 +39,7 @@ pub(super) async fn start_anew<C: Prints<Started>>(
         subject: subject(ctx, &selector, &space.links).await?,
     };
     let options = LaunchOptions {
-        replaces: records,
+        replaces: restores,
         fork: None,
         model: ModelRequest::Kept(session.model),
         narrowing: session.narrowing,

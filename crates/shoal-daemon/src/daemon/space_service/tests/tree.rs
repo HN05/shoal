@@ -1,6 +1,5 @@
 use crate::daemon::approvals::ApprovalRequestExt;
 use crate::daemon::scope::Access;
-use crate::execution::recovery::LastSessionExt;
 use crate::{
     daemon::{
         scope::{Caller, ScopedExecution},
@@ -306,23 +305,7 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
         )
         .await;
     for workspace in [&child, &grandchild] {
-        crate::execution::recovery::LastSession {
-            narrowing: Default::default(),
-            mode: "worker".into(),
-            model: Default::default(),
-            turn: None,
-            execution: "stopped".into(),
-            agent: "claude".into(),
-            session: None,
-            moved: false,
-            copied: None,
-            origin: None,
-            stop: None,
-            converted: false,
-            handoff: None,
-        }
-        .write(&manager.paths, &workspace.id)
-        .unwrap();
+        crate::daemon::test_support::save_last_session(&manager, &workspace.id).await;
     }
     let stop = |workspace: &str, acknowledge_unproven| {
         Operation::from(RemovalMethod::StopSpace {
@@ -332,30 +315,31 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
             processes: crate::protocol::UntrackedProcesses::Keep,
         })
     };
-    let restore_now = |workspace: &str, execution: &str, now| {
+    // The execution `test_support::save_last_session` saved there.
+    let restore_now = |workspace: &str, now| {
         Operation::from(AgentMethod::ResumeAgent {
             space: workspace.into(),
             resume: crate::model::AgentResume {
-                executions: [execution.into()].into(),
+                executions: [format!("stopped-{workspace}").into()].into(),
                 now,
                 ..Default::default()
             },
         })
     };
-    let restore = |workspace: &str, execution: &str| restore_now(workspace, execution, false);
+    let restore = |workspace: &str| restore_now(workspace, false);
     for (target, allowed) in [
         (child.id.as_str(), true),
         (grandchild.id.as_str(), true),
         (parent.id.as_str(), false),
         (sibling.id.as_str(), false),
     ] {
-        for mut method in [stop(target, false), restore(target, "stopped")] {
+        for mut method in [stop(target, false), restore(target)] {
             let authorized =
                 crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method).await;
             assert_eq!(authorized.is_ok(), allowed, "{target}: {method:?}");
         }
         // Only the user starts a restore regardless of the limits.
-        let mut now = restore_now(target, "stopped", true);
+        let mut now = restore_now(target, true);
         let authorized =
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut now).await;
         assert!(authorized.is_err(), "{target}");
@@ -375,11 +359,11 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
             },
         )
         .await;
-    let mut method = restore(grandchild.id.as_str(), "stopped");
+    let mut method = restore(grandchild.id.as_str());
     crate::daemon::scope::authorize(&manager, Some(&"child".into()), &mut method)
         .await
         .unwrap();
-    let mut method = restore(child.id.as_str(), "stopped");
+    let mut method = restore(child.id.as_str());
     assert!(
         crate::daemon::scope::authorize(&manager, Some(&"child".into()), &mut method)
             .await

@@ -99,7 +99,7 @@ fn persisted_slots(db: &rusqlite::Connection, records: &dyn Records) -> Result<P
     let stopped = (crate::saved_agents::rows::by_space(db)?.into_iter())
         .flat_map(|(space, files)| {
             (files.into_iter())
-                .filter(|file| file.kind == SavedKind::Stopped)
+                .filter(|file| file.kind() == SavedKind::Stopped)
                 .map(move |file| (space.clone(), file.execution))
         })
         .collect();

@@ -1,5 +1,4 @@
 use super::*;
-use crate::execution::recovery::RecordExt;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
 use crate::state::ExecutionState;
@@ -278,7 +277,6 @@ async fn workspace(fixture: &Arc<Fixture>) -> crate::model::Workspace {
 
 #[tokio::test]
 async fn a_forgotten_execution_keeps_its_turn_in_the_record_it_saved() {
-    use crate::execution::recovery::{Record, record_path, save_record};
     let fixture = Arc::new(Fixture::new().await);
     let workspace = workspace(&fixture).await;
     let id = workspace.id.clone();
@@ -293,14 +291,11 @@ async fn a_forgotten_execution_keeps_its_turn_in_the_record_it_saved() {
         })
         .await
         .unwrap();
-    save_record(
-        &fixture.agents.paths,
-        &workspace.id,
-        &ExecutionId::from("stopped"),
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    (fixture
+        .agents
+        .seed_stopping(&workspace.id, &"stopped".into(), &agent))
+    .await
     .unwrap();
     for execution in [ExecutionId::from("stopped"), ExecutionId::from("exited")] {
         fixture
@@ -321,21 +316,20 @@ async fn a_forgotten_execution_keeps_its_turn_in_the_record_it_saved() {
             .unwrap();
     }
 
-    let path = record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        &ExecutionId::from("stopped"),
-    );
-    let record = Record::load(&path).unwrap().unwrap();
+    let record = fixture
+        .agents
+        .saved_record(&"stopped".into())
+        .await
+        .unwrap();
     assert_eq!(record.turn, Some(AgentState::Idle));
     // An execution that saved no record stopped nothing to keep a turn for.
     assert!(
-        !record_path(
-            &fixture.agents.paths,
-            &workspace.id,
-            &ExecutionId::from("exited")
-        )
-        .exists(),
+        fixture
+            .agents
+            .saved_of(&"exited".into())
+            .await
+            .unwrap()
+            .is_none(),
         "a turn alone must not make a recovery record"
     );
 }

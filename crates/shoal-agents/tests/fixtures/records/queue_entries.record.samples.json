@@ -527,6 +527,19 @@
     "entry": {
       "agent": "claude",
       "cause": {
+        "kind": "unreported"
+      },
+      "created_at": 1795721037,
+      "name": "fix-login"
+    },
+    "env": {},
+    "kind": "restore"
+  },
+  {
+    "automatic": true,
+    "entry": {
+      "agent": "claude",
+      "cause": {
         "kind": "signal",
         "reached": "wrapper",
         "signal": "SIGHUP"

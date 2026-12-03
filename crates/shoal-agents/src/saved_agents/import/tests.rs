@@ -1,0 +1,63 @@
+use std::fs;
+
+use super::*;
+use crate::execution::recovery::{SavedKind, SavedValue};
+use crate::stand_in::Fixture;
+use shoal_protocol::executions::Restorer;
+
+#[tokio::test]
+async fn startup_imports_what_earlier_releases_saved_in_files_and_deletes_them() {
+    let fixture = Fixture::new().await;
+    let space = fixture.workspace("saved").await.id;
+    let directory = fixture.agents.paths.space_state(&space);
+    fs::create_dir_all(&directory).unwrap();
+    let write = |name: &str, contents: &str| fs::write(directory.join(name), contents).unwrap();
+    write(
+        "stopped.recovery.json",
+        r#"{"agent":"claude","mode":"worker","stage":"stopped","cause":{"kind":"pressure","load":"memory"}}"#,
+    );
+    write("stopped.restore-request.json", r#"{"HERDR_ENV":"1"}"#);
+    write("stopped.carried.json", r#"{"session":"carried"}"#);
+    write(
+        "exited.last-session.json",
+        r#"{"execution":"exited","agent":"codex","mode":"worker"}"#,
+    );
+    write("command.command.json", r#"{"argv":["make","test"]}"#);
+    write("running.session", "reported");
+    write("unreadable.recovery.json", "not json");
+
+    fixture.agents.import_saved_files().await.unwrap();
+
+    let saved = fixture.agents.saved_entries(&space).await.unwrap();
+    let kinds: Vec<_> = (saved.iter())
+        .map(|entry| (entry.execution.as_str(), entry.kind()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("stopped", SavedKind::Stopped),
+            ("exited", SavedKind::LastSession),
+            ("command", SavedKind::Command),
+        ]
+    );
+    assert_eq!(saved[0].restorer, Restorer::Queue);
+    let SavedValue::Stopped(record) = &saved[0].value else {
+        panic!("a stopped agent: {:?}", saved[0]);
+    };
+    let memory = shoal_protocol::agent_ends::EndCause::Pressure {
+        load: shoal_protocol::agent_ends::Load::Memory,
+    };
+    assert_eq!(record.cause, Some(memory));
+    // A record that kept no session takes the one its execution carried.
+    assert_eq!(record.session, Some("carried".into()));
+    let running = ExecutionId::from("running");
+    let continued = (fixture.agents.store)
+        .read(move |db| sessions::continued(db, &running))
+        .await
+        .unwrap();
+    assert_eq!(continued.session, Some("reported".into()));
+    let left: Vec<_> = (fs::read_dir(&directory).unwrap())
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(left, ["unreadable.recovery.json"]);
+}

@@ -106,13 +106,13 @@ impl Spaces {
 
     /// Those stopped first, then those its executions run.
     pub(super) async fn agents_now(&self, id: &SpaceId) -> Result<Vec<StoppedAgent>> {
-        let mut agents = recovery::stopped_agents(&self.saved(id).await?)?;
+        let mut agents = recovery::stopped_agents(&self.saved_entries(id).await?);
         let now = UnixTime::now();
         for execution in self.workspace_executions(id).await? {
             if agents.iter().any(|agent| agent.execution == execution.id) {
                 continue;
             }
-            let carried = recovery::carried::continued(&self.paths, id, &execution.id);
+            let carried = self.continued(&execution.id).await?;
             let Some(record) = running_record(&execution, carried) else {
                 continue;
             };
@@ -127,7 +127,7 @@ impl Spaces {
 }
 
 /// `None` for an execution without an agent.
-fn running_record(execution: &Execution, carried: recovery::carried::Carried) -> Option<Record> {
+fn running_record(execution: &Execution, carried: recovery::Carried) -> Option<Record> {
     Some(
         carried.kept_in(Record {
             narrowing: execution.narrowing,

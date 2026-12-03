@@ -3,7 +3,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::executions::{Stage, TrackedAgent};
 use shoal_protocol::space_names::SpaceSelector;
 
-use crate::execution::recovery::{self, Record, RecordExt as _};
+use crate::execution::recovery::{Record, RecordExt as _};
 use crate::executions::{ExecutionKind, ExecutionRequest};
 use crate::places::ExecutionPlace;
 use crate::sessions::tests::rex_fixture;
@@ -26,12 +26,13 @@ async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
         let cause = shoal_protocol::agent_ends::EndCause::Unknown;
         let record = Record::new(&agent, Some(&cause), Stage::Stopped, Some(origin));
         let execution = format!("saved-{block}").into();
-        let saved = recovery::save_stopped(&agents.paths, &workspace.id, &execution, record, None);
+        (agents.seed_saved_record(&workspace.id, &execution, record, None))
+            .await
+            .unwrap();
         if block != "waiting" {
-            records.push(saved.unwrap());
+            records.push(execution);
         }
     }
-    agents.record_saved(&workspace.id).await;
     let at = |block: &str, agent: bool| ExecutionRequest {
         place: Some(ExecutionPlace {
             origin: Origin::created(HostName::Rex, block.into()),

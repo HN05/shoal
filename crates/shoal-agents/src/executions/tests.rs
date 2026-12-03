@@ -118,7 +118,6 @@ async fn setup_executions_cannot_reattach() {
 /// The turn the record of an idle agent keeps once its exit stops a
 /// command it started, which runs `background` work of its own.
 async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
-    use crate::execution::recovery::{Record, RecordExt, record_path, save_record};
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("execution").await;
@@ -140,9 +139,10 @@ async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
         .unwrap();
     // A signal stop saved the agent, which leaves a background command
     // it started running in a process group of its own.
-    let paths = &fixture.agents.paths;
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
-    save_record(paths, &workspace.id, &id, &agent, None, None).unwrap();
+    (fixture.agents.seed_stopping(&workspace.id, &id, &agent))
+        .await
+        .unwrap();
     let mut command = background_process(background.then_some(id.as_str()));
 
     // The agent's exit stops that command before the execution ends.
@@ -154,8 +154,7 @@ async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
         .await
         .unwrap();
 
-    let record = Record::load(&record_path(paths, &workspace.id, &id));
-    record.unwrap().unwrap().turn
+    fixture.agents.saved_record(&id).await.unwrap().turn
 }
 
 #[tokio::test]

@@ -7,7 +7,7 @@ pub use shoal_protocol::executions::DiscardedAgent;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{self, Saved, SavedExt as _};
+use crate::execution::recovery::{Saved, SavedExt as _};
 use crate::model::Space;
 use crate::protocol::SavedAgent;
 use shoal_daemon_base::callers::Caller;
@@ -40,8 +40,8 @@ impl Agents {
         let spaces = daemon.scope().visible_spaces(caller).await?;
         let listed = self.store.read(crate::saved_agents::rows::by_space).await?;
         let summary = |space: Space| {
-            let files = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
-            let saved = Saved::listed(&self.paths, &space.id, files).ok()?;
+            let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
+            let saved = Saved::of_entries(entries);
             (!saved.is_empty()).then(|| saved.summary(space.id))
         };
         Ok(spaces.into_iter().filter_map(summary).collect())
@@ -60,16 +60,19 @@ impl Agents {
         let executions = self.space_executions(&space.id).await?;
         let mut saved = self.saved(&space.id).await?;
         saved.retain_unattended();
-        for recovery::SavedSession { id, path, .. } in saved.agents {
-            if executions.iter().any(|execution| execution.id == id) {
-                continue;
+        let ended: Vec<ExecutionId> = (saved.agents.into_iter())
+            .map(|agent| agent.id)
+            .filter(|id| !executions.iter().any(|execution| execution.id == *id))
+            .collect();
+        (self.write_saved(move |tx| {
+            let mut follow_ups = crate::follow_ups::FollowUps::default();
+            for id in &ended {
+                let (_, kept) = crate::saved_agents::rows::keep_as_last_session(tx, id)?;
+                follow_ups = follow_ups.and(kept);
             }
-            if let Err(error) = recovery::keep_as_last_session(&self.paths, &space.id, &id, &path) {
-                crate::log!("stopped agent {id} not kept as a last session: {error:#}");
-            }
-        }
-        self.record_saved(&space.id).await;
-        Ok(())
+            Ok(((), follow_ups))
+        }))
+        .await
     }
 
     /// Discard the space's stopped agents, last sessions and commands, only
@@ -134,13 +137,24 @@ impl Agents {
     }
 
     /// Forget what `saved` keeps of `space`, refusing a stopped agent whose
-    /// execution is still recorded, and return the executions forgotten.
+    /// execution is still recorded and anything a restore holds, and return
+    /// the executions forgotten.
     async fn forget_saved(&self, space: &Space, saved: &Saved) -> Result<Vec<ExecutionId>> {
         let executions = self.space_executions(&space.id).await?;
-        let active = |id: &ExecutionId| executions.iter().any(|e| e.id == *id);
-        let forgotten = recovery::forget_saved(saved, active);
-        self.record_saved(&space.id).await;
-        forgotten
+        for agent in &saved.agents {
+            ensure!(
+                !executions.iter().any(|execution| execution.id == agent.id),
+                "stopped agent {} is active or unknown; stop or reconcile it first",
+                agent.id
+            );
+        }
+        let ids = saved.execution_ids();
+        (self.write_saved(move |tx| {
+            crate::saved_agents::rows::refuse_claimed(tx, &ids)?;
+            let follow_ups = crate::saved_agents::rows::forget(tx, &ids)?;
+            Ok((ids, follow_ups))
+        }))
+        .await
     }
 
     /// Make `change` to the permissions each of the stopped agents and
@@ -165,15 +179,31 @@ impl Agents {
                     .await?,
             );
         }
+        // A restore that holds an agent refuses the change before any of it.
+        let agents: Vec<ExecutionId> = (changed.iter())
+            .flat_map(|saved| saved.agent_ids().cloned().collect::<Vec<_>>())
+            .collect();
+        let checked = agents.clone();
+        (self.store)
+            .read(move |db| crate::saved_agents::rows::refuse_claimed(db, &checked))
+            .await?;
         // The launches change together, refusing one started or removed
-        // since, while the agents' claims keep their restores out.
-        let claimed = recovery::ClaimedChange::claim(&changed)?;
+        // since.
         let (failed, waiting): (Vec<_>, Vec<_>) = (launches.into_iter())
             .map(|launch| (launch.state, launch.id, change.applied_to(launch.narrowing)))
             .partition(|(state, ..)| *state == crate::state::QueueState::Failed);
         let given = |launches: Vec<_>| (launches.into_iter()).map(|(_, id, given)| (id, given));
         (self.give_launches(given(waiting).collect(), given(failed).collect())).await?;
-        claimed.make(change)
+        let change = change.clone();
+        (self.write_saved(move |tx| {
+            let mut follow_ups = crate::follow_ups::FollowUps::default();
+            for execution in &agents {
+                let changed = crate::saved_agents::rows::change_permission(tx, execution, &change)?;
+                follow_ups = follow_ups.and(changed);
+            }
+            Ok(((), follow_ups))
+        }))
+        .await
     }
 
     /// The launch waiting for the failed setup of the workspace `selector`

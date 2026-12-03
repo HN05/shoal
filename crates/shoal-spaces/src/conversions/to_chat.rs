@@ -94,7 +94,8 @@ impl Spaces {
         // replace once the worktree is gone.
         let space = crate::model::Space::from(workspace.clone());
         daemon.agents().ensure_replaceable(&space).await?;
-        let saved = crate::spaces::sessions::newest_saved(&self.saved(&workspace.id).await?)?;
+        let saved =
+            crate::spaces::sessions::newest_saved(&self.saved_entries(&workspace.id).await?);
         Ok(ConvertedChat {
             agent: (saved.as_ref().map(|saved| saved.agent.clone()))
                 .unwrap_or_else(|| taking.agent.clone()),

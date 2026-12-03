@@ -1,6 +1,6 @@
 //! What the spaces need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
-use shoal_core::execution::recovery::SavedFile;
+use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedAgent};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 use shoal_store::among::Among;
@@ -27,6 +27,7 @@ use shoal_forge_types::items::link::{ItemKind, LinkKind, Selection};
 use shoal_forge_types::items::list::Search;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_forge_types::{ForgeRepo, PullRequest};
+use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::move_tickets::MoveTicket;
@@ -437,9 +438,26 @@ pub trait Agents: Send + Sync {
 
     fn forget_reports(&self, id: &SpaceId);
 
-    /// Records anew which stopped agents and last sessions the space's
-    /// files save, once they changed.
-    fn record_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+    /// Forgets what the space's agents saved and the sessions its running
+    /// agents report.
+    fn forget_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
+    /// Saves a restored space's stopped agents and last sessions for
+    /// `shoal resume`.
+    fn save_restored<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        agents: Vec<StoppedAgent>,
+        last_sessions: Vec<LastSession>,
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Saves `last` as one of the space's last sessions, replacing what its
+    /// execution saved before.
+    fn save_last_session<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        last: LastSession,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// The executions whose agent stopped between turns and waits idle to
     /// be restored.
@@ -1282,17 +1300,28 @@ pub trait QueueRecords: Send + Sync {
 /// as the agents record them.
 #[interface]
 pub trait SavedRecords: Send + Sync {
-    /// The stopped agents and then the last sessions the space saved.
-    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedFile>>;
+    /// The stopped agents, then the last sessions, then the stopped
+    /// commands the space saved.
+    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedEntry>>;
 
     /// What each space `among` covers that saved anything saved, as
     /// [`Self::of_space`] lists it.
-    fn of_spaces(&self, db: &Connection, among: &Among)
-    -> Result<HashMap<SpaceId, Vec<SavedFile>>>;
+    fn of_spaces(
+        &self,
+        db: &Connection,
+        among: &Among,
+    ) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
 
     /// What each space that saved anything saved, as [`Self::of_space`]
     /// lists it.
-    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>>;
+    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedEntry>>>;
+
+    /// The session the running agent `execution` continues, with how its
+    /// space changed since the agent that reported it ran.
+    fn continued(&self, db: &Connection, execution: &ExecutionId) -> Result<Carried>;
+
+    /// The sessions the space's running agents continue.
+    fn running_sessions(&self, db: &Connection, id: &SpaceId) -> Result<Vec<AgentSessionId>>;
 }
 
 /// The alerts queued for spaces' agents and the files they hold.

@@ -1,6 +1,7 @@
 //! Resuming the stopped agents of spaces. The caller passes in what it does
 //! its own way through [`Resuming`].
 pub mod commands;
+pub mod launch;
 pub mod permissions;
 mod picker;
 pub mod space;

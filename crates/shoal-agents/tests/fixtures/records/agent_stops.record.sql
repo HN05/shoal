@@ -82,3 +82,6 @@ INSERT INTO executions(id,space_id,state) VALUES ('cause-37','space-0','running'
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-37','{"cause":{"kind":"job_rerun","cause":{"kind":"user_stop"}}}');
 INSERT INTO executions(id,space_id,state) VALUES ('cause-38','space-0','running');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-38','{"cause":{"kind":"unknown"}}');
+-- At agents migration 10, which adds the cause of an execution that ended without reporting:
+INSERT INTO executions(id,space_id,state) VALUES ('unreported','space-0','running');
+INSERT INTO agent_stops(execution_id,record) VALUES ('unreported','{"cause":{"kind":"unreported"}}');

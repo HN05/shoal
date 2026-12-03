@@ -14,10 +14,11 @@ pub(super) enum Mode {
     Admitted {
         admission: super::admission::Admission,
     },
-    /// A restored agent session; `records` are consumed once it starts.
-    /// `source` says what made a restore the user runs here.
+    /// A restored agent session, which takes the saved agents and commands
+    /// of the executions it `restores` once it starts. `source` says what
+    /// made a restore the user runs here.
     Recovery {
-        records: Vec<PathBuf>,
+        restores: Vec<shoal_ids::execution_ids::ExecutionId>,
         source: Option<shoal_protocol::launches::LaunchSource>,
     },
     /// A caller-chosen command without a terminal: no stdin, output appended

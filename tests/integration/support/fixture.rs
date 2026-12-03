@@ -250,17 +250,60 @@ impl Base {
         support::daemon_client::space_id(self.root.path(), name)
     }
 
-    /// Have the daemon record what the space `id` saved, once a test wrote
-    /// its recovery records or last sessions as a wrapper does.
-    pub fn record_saved(&self, id: &str) {
-        let root = self.root.path();
-        let request = json!({
-            "protocol": support::daemon_client::protocol(root),
-            "id": 1,
-            "method": {"record_saved": {"space": id}},
-        });
-        let response = support::daemon_client::exchange(root, &request);
-        assert_eq!(response["type"], "ok", "{response}");
+    /// The daemon's store, opened beside it.
+    pub fn database(&self) -> rusqlite::Connection {
+        shoal_store::test_support::open_database(self.root.path().join("state/state.db")).unwrap()
+    }
+
+    /// Save the recovery record `json` as what `execution` saved in the
+    /// space `id`, as a stop does.
+    pub fn save_agent(&self, id: &str, execution: &str, json: &str) {
+        let (space, execution) = (id.into(), execution.into());
+        shoal_agents::saved_agents::seeds::saved_json_into(
+            &mut self.database(),
+            &space,
+            &execution,
+            json,
+        )
+        .unwrap();
+    }
+
+    /// Save the last session `json` in the space `id`, as an agent's exit
+    /// does.
+    pub fn save_last_session(&self, id: &str, json: &str) {
+        shoal_agents::saved_agents::seeds::last_session_into(
+            &mut self.database(),
+            &id.into(),
+            json,
+        )
+        .unwrap();
+    }
+
+    /// Forget what `execution` saved.
+    pub fn forget_saved(&self, execution: &str) {
+        shoal_agents::saved_agents::seeds::forget_in(&mut self.database(), &execution.into())
+            .unwrap();
+    }
+
+    /// The record of the agent stopped as `execution` in the space `id`,
+    /// while it waits for `shoal resume`.
+    pub fn saved_record(
+        &self,
+        id: &str,
+        execution: &str,
+    ) -> Option<shoal_core::execution::recovery::Record> {
+        use shoal_core::execution::recovery::SavedValue;
+        (self.saved(id).into_iter())
+            .find(|entry| entry.execution.as_str() == execution)
+            .and_then(|entry| match entry.value {
+                SavedValue::Stopped(record) => Some(*record),
+                _ => None,
+            })
+    }
+
+    /// What the space `id` keeps saved.
+    pub fn saved(&self, id: &str) -> Vec<shoal_core::execution::recovery::SavedEntry> {
+        shoal_agents::saved_agents::seeds::saved_in(&self.database(), &id.into()).unwrap()
     }
 }
 

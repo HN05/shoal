@@ -2,11 +2,9 @@ use crate::daemon::scope::Caller;
 use std::time::Duration;
 
 use super::queue::{add, create, register};
-use crate::paths::StateFiles as _;
 use crate::{
     config::permissions::PermissionChange,
     daemon::{Manager, executions::ExecutionKind, test_support::manager},
-    execution::recovery::{self, LastSession, LastSessionExt, RecordExt as _},
     model::{AgentResume, QueueEntry, ResumeOutcome, Workspace},
     sessions::{HostName, Origin},
     state::{AgentState, QueueKind, QueueState, WorkspaceState},
@@ -44,19 +42,21 @@ fn queued(outcome: ResumeOutcome) -> Vec<QueueEntry> {
 
 /// Save the record of a claude agent stopped as `execution` in `workspace`.
 async fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
-    let path = recovery::record_path(&manager.paths, &workspace.id, &execution.into());
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
-    std::fs::write(path, record).unwrap();
-    manager.agents.record_saved(&workspace.id).await;
+    (manager
+        .agents
+        .seed_saved_json(&workspace.id, &execution.into(), record))
+    .await
+    .unwrap();
 }
 
 /// Save a stopped command of `workspace` that runs `argv`.
-fn stop_command(manager: &Manager, workspace: &Workspace, argv: &[&str]) {
-    let state = manager.paths.space_state(&workspace.id);
-    std::fs::create_dir_all(&state).unwrap();
-    let record = serde_json::json!({ "argv": argv });
-    std::fs::write(state.join("make.command.json"), record.to_string()).unwrap();
+async fn stop_command(manager: &Manager, workspace: &Workspace, argv: &[&str]) {
+    (manager
+        .agents
+        .seed_stopped_command(&workspace.id, &"make".into(), argv))
+    .await
+    .unwrap();
 }
 
 /// A claude agent of `workspace` running in the zmx session `session`.
@@ -211,8 +211,7 @@ async fn a_stopped_agent_queues_its_restore() {
         described(&now_entries),
         [(restore, "now-agent".into(), QueueState::Starting)]
     );
-    let path = recovery::record_path(&manager.paths, &later.id, &later_agent);
-    let record = recovery::Record::load(&path).unwrap().unwrap();
+    let record = manager.agents.saved_record(&later_agent).await.unwrap();
     assert_eq!(record.narrowing, change.set);
 }
 
@@ -249,8 +248,11 @@ async fn a_last_session_resumed_alone_continues_at_once() {
     let agent = TrackedAgent::named("claude");
     for (workspace, execution) in [(&alone, "alone-last"), (&together, "together-last")] {
         let execution = ExecutionId::from(execution);
-        LastSession::save(&manager.paths, &workspace.id, &agent, &execution, None).unwrap();
-        manager.agents.record_saved(&workspace.id).await;
+        (manager
+            .agents
+            .seed_exited(&workspace.id, &execution, &agent))
+        .await
+        .unwrap();
     }
 
     let resumed_alone = AgentResume {
@@ -274,7 +276,7 @@ async fn a_last_session_resumed_alone_continues_at_once() {
 async fn stopped_commands_alone_are_reported_once() {
     let (root, manager) = manager().await;
     let workspace = workspace(&manager, &root, "fix").await;
-    stop_command(&manager, &workspace, &["make", "test"]);
+    stop_command(&manager, &workspace, &["make", "test"]).await;
 
     let first = resume(&manager, &workspace, AgentResume::default()).await;
     let second = resume(&manager, &workspace, AgentResume::default()).await;
@@ -399,13 +401,13 @@ async fn a_discard_leaves_an_agent_its_wrapper_waits_to_restore() {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let path = recovery::record_path(&manager.paths, &workspace.id, &"asleep-agent".into());
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let record = serde_json::json!({
         "agent": "claude", "mode": "worker", "stage": "stopped", "waiting": wrapper,
     });
-    std::fs::write(&path, record.to_string()).unwrap();
-    manager.agents.record_saved(&workspace.id).await;
+    (manager.agents)
+        .seed_saved_json(&workspace.id, &"asleep-agent".into(), &record.to_string())
+        .await
+        .unwrap();
 
     let selector = SpaceSelector::id(&workspace.id);
     let discarded = (manager.agents)
@@ -414,5 +416,6 @@ async fn a_discard_leaves_an_agent_its_wrapper_waits_to_restore() {
         .unwrap();
 
     assert!(discarded.is_empty());
-    assert!(path.exists());
+    let asleep = ExecutionId::from("asleep-agent");
+    assert!(manager.agents.saved_record(&asleep).await.is_some());
 }

@@ -10,6 +10,7 @@ use shoal_daemon_base::stops::StopRequest;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::model::{HeldBy, Space, StoppedSpace};
 use shoal_protocol::protocol::QueuedLaunches;
 use shoal_protocol::space_names::SpaceSelector;
@@ -71,8 +72,25 @@ impl Agents for Unsaved {
 
     fn forget_reports(&self, _: &SpaceId) {}
 
-    fn record_saved<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+    fn forget_saved<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
         Box::pin(async {})
+    }
+
+    fn save_restored<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: Vec<StoppedAgent>,
+        _: Vec<LastSession>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn save_last_session<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: LastSession,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
     }
 
     fn idle_restores<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<HashSet<ExecutionId>>> {

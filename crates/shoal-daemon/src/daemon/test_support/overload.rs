@@ -14,7 +14,7 @@ use tokio::{net::UnixListener, task::JoinSet, time::timeout};
 
 use super::{install_test_script, manager, repository};
 use crate::daemon::{Manager, Server, connections, notifications::AlertKind, serve, store};
-use crate::execution::recovery::{Record, RecordExt as _, record_path};
+use crate::execution::recovery::Record;
 use crate::model::Execution;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -373,13 +373,9 @@ pub async fn executions(manager: &Manager, workspace: &crate::model::Workspace) 
         .executions
 }
 
-/// The recovery record of the execution `id` in `workspace`.
-pub fn record(
-    manager: &Manager,
-    workspace: &crate::model::Workspace,
-    id: &ExecutionId,
-) -> Option<Record> {
-    Record::load(&record_path(&manager.paths, &workspace.id, id)).unwrap()
+/// The recovery record of the execution `id`.
+pub async fn record(manager: &Manager, id: &ExecutionId) -> Option<Record> {
+    manager.agents.saved_record(id).await
 }
 
 /// The messages of the notifications that a recovery is blocked.

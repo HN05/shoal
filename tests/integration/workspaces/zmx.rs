@@ -372,14 +372,11 @@ fn terminal_resume_all_starts_each_agent_in_a_detached_session() {
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
         assert_ne!(name, branch);
         let id = workspace["id"].as_str().unwrap().to_owned();
-        let state = fixture.root.path().join("state/workspaces").join(&id);
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.recovery.json")),
+        fixture.save_agent(
+            &id,
+            &format!("{name}-agent"),
             r#"{"agent":"claude","mode":"worker"}"#,
-        )
-        .unwrap();
-        fixture.record_saved(&id);
+        );
         let execution = format!("{name}-agent");
         expected.push((name, id, execution));
     }
@@ -441,11 +438,8 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     );
     let workspace = fixture.add("single");
     let id = workspace["id"].as_str().unwrap().to_owned();
-    let state = fixture.root.path().join("state/workspaces").join(&id);
-    fs::create_dir_all(&state).unwrap();
-    let record = state.join("single-agent.recovery.json");
-    fs::write(&record, r#"{"agent":"claude","mode":"worker"}"#).unwrap();
-    fixture.record_saved(&id);
+    let record = r#"{"agent":"claude","mode":"worker"}"#;
+    fixture.save_agent(&id, "single-agent", record);
     let shell = fixture.root.path().join("bin/test-shell");
     install_test_script(&shell, "#!/bin/sh\necho \"$@\" >> \"$HOME/login-shells\"\n");
     let (output, transcript) = fixture.terminal_command(
@@ -487,7 +481,7 @@ fn terminal_resume_of_one_agent_runs_in_a_detached_session_unless_focused() {
     // Focused, the agent's session takes this terminal; its restore fails
     // as the detached one did, so only the zmx calls show the path taken.
     fs::remove_file(fixture.root.path().join("zmx-calls")).unwrap();
-    fs::write(&record, r#"{"agent":"claude","mode":"worker"}"#).unwrap();
+    fixture.save_agent(&id, "single-agent", record);
     fixture.terminal_command(
         fixture
             .command()
@@ -992,16 +986,10 @@ fn attach_resumes_an_exited_agent_and_attaches_to_its_restored_session() {
     // zmx lists the sessions the daemon opens.
     fs::write(home.join("zmx-keep-sessions"), "").unwrap();
     let workspace = fixture.add("exited");
-    let state = home
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("exited-agent.last-session.json"),
+    fixture.save_last_session(
+        workspace["id"].as_str().unwrap(),
         r#"{"execution":"exited-agent","agent":"waiter","mode":"worker"}"#,
-    )
-    .unwrap();
-    fixture.record_saved(workspace["id"].as_str().unwrap());
+    );
 
     let (output, transcript) = fixture.terminal_command(
         fixture.command().args(["attach", &fixture.id("exited")]),

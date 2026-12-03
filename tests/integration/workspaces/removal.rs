@@ -338,18 +338,12 @@ impl RemovedWithAgent {
 
     /// The recovery and command records the reopened workspace keeps.
     fn saved(&self, reopened: &Value) -> Vec<String> {
-        let state = self
+        let saved = self
             .fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(reopened["space"]["id"].as_str().unwrap());
-        let Ok(entries) = fs::read_dir(&state) else {
-            return Vec::new();
-        };
-        entries
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(".recovery.json") || name.ends_with(".command.json"))
+            .saved(reopened["space"]["id"].as_str().unwrap());
+        (saved.into_iter())
+            .filter(|entry| entry.kind() != shoal_core::execution::recovery::SavedKind::LastSession)
+            .map(|entry| entry.execution.to_string())
             .collect()
     }
 }
@@ -377,8 +371,10 @@ fn restoring_a_removed_workspace_without_agents_keeps_them_for_a_later_resume() 
     assert_eq!(restored["queued"], serde_json::json!([]), "{restored}");
     assert_eq!(reopened["agents_saved"], true, "{restored}");
     // The interrupted command is not saved, so only the agent restores.
-    let record = format!("{}.recovery.json", removed.execution);
-    assert_eq!(removed.saved(&reopened), [record]);
+    assert_eq!(
+        removed.saved(&reopened),
+        std::slice::from_ref(&removed.execution)
+    );
     let resumed = removed
         .fixture
         .run(&["resume", &removed.fixture.id("removed"), "--focus"]);

@@ -1,4 +1,3 @@
-use crate::execution::recovery::record_path;
 use shoal_store::test_support::seeds;
 
 use super::*;
@@ -51,26 +50,21 @@ async fn a_stopped_light_agent_waiting_for_its_restore_holds_no_slot() {
     fixture.configure("[modes.triage]\nweight = 'light'\n");
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("stopped").await;
-    // Stopped agents keep only their saved records, each with its mode; one
-    // that does not read counts as heavy.
+    // Stopped agents keep only their saved records, each with its mode.
     let saved = |mode| serde_json::json!({"agent": "claude", "mode": mode}).to_string();
-    for (execution, record) in [
-        ("heavy", saved("worker")),
-        ("light", saved("triage")),
-        ("unreadable", "{".into()),
-    ] {
+    for (execution, record) in [("heavy", saved("worker")), ("light", saved("triage"))] {
         let execution = ExecutionId::from(execution);
-        let path = record_path(&fixture.agents.paths, &workspace.id, &execution);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, record).unwrap();
+        (fixture
+            .agents
+            .seed_saved_json(&workspace.id, &execution, &record))
+        .await
+        .unwrap();
     }
-    fixture.agents.record_saved(&workspace.id).await;
     let light = fixture.agents.light(daemon).await.unwrap();
-    let heavy = ["heavy", "unreadable"].map(|id| !light.execution(&id.into()));
-    assert!(light.execution(&"light".into()) && heavy == [true, true]);
+    assert!(light.execution(&"light".into()) && !light.execution(&"heavy".into()));
     let slots = (fixture
         .agents
         .occupied_slots(daemon, &HashSet::new(), &light))
     .await;
-    assert_eq!(slots.unwrap().len(), 2);
+    assert_eq!(slots.unwrap().len(), 1);
 }

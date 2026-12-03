@@ -229,6 +229,7 @@ impl StandIn {
             agents: agents.clone(),
             connections: Default::default(),
             closed_places: Arc::clone(&closed_places),
+            sessions: Default::default(),
             removing: removing.clone(),
             spaces: OnceLock::new(),
         }));
@@ -582,8 +583,8 @@ impl StandIn {
     /// As an agent's hooks report the session it continues.
     pub(crate) fn report_session(&self, id: &SpaceId, session: &str) {
         let [(_, execution)] = self.agents.executions(Some(id)).try_into().unwrap();
-        let session = session.into();
-        crate::execution::recovery::save_session(&self.paths, id, &execution, &session).unwrap();
+        let mut sessions = self.supplied.recorded.sessions.lock().unwrap();
+        sessions.insert(execution, (id.clone(), session.into()));
     }
 
     /// As `shoal move -o` does. `file` must not exist, and `unsaved` is the

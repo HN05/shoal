@@ -8,13 +8,16 @@ use anyhow::Result;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{
-    self, LastSession, LastSessionExt, Record, RecordExt, Stage, record_path,
-};
+use crate::execution::recovery::{Record, RecordExt as _, Restorer, SavedValue, Stage};
+use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::Execution;
+use crate::saved_agents::rows::{self, Restore};
+use crate::saved_agents::sessions;
 use crate::state::ExecutionState;
 use crate::terminal::detached_start_environment;
+use crate::time::UnixTime;
+use shoal_core::env::Environment;
 use shoal_daemon_base::events::{AgentEvent, EventKind};
 use shoal_protocol::agent_ends::EndCause;
 
@@ -33,7 +36,6 @@ impl Agents {
             .await?;
         for execution in ended {
             self.save_ended_agent(&execution).await?;
-            self.record_saved(&execution.space_id).await;
             self.forget_execution(daemon, &execution.id).await?;
             log!("forgot execution {} of an earlier boot", execution.id);
         }
@@ -41,50 +43,39 @@ impl Agents {
     }
 
     /// Save the agent of `execution`, which its machine going down ended, as
-    /// a shutdown's stop saves it: with a request for the agent queue to
-    /// restore it, unless no session to resume is known, which leaves it for
-    /// `shoal resume`, in its terminal host's place. A record a stop, or an
-    /// interrupted pass, left half done gets the request too, as does one a
-    /// waiting wrapper was to restore; a finished stop's, and a last session
-    /// an earlier release's pass kept, stay.
+    /// [`save_ended`] saves it. A record a stop, or an interrupted pass, left
+    /// half done is saved so too, as is one a waiting wrapper was to
+    /// restore; a finished stop's, and a last session, stay.
     async fn save_ended_agent(&self, execution: &Execution) -> Result<()> {
-        let (paths, space) = (&self.paths, &execution.space_id);
-        let saved = match Record::load(&record_path(paths, space, &execution.id)) {
-            Ok(saved) => saved,
-            // Saving over it would lose the session and handoff it may hold.
-            Err(error) => {
-                log!(
-                    "kept the unreadable record of execution {}: {error:#}",
-                    execution.id
-                );
-                return Ok(());
-            }
-        };
-        let record = match saved {
-            // A wrapper that waited to restore it ended with its boot.
-            Some(record) if record.stage == Some(Stage::Stopping) || record.waiting.is_some() => {
-                record
-            }
-            Some(_) => return Ok(()),
-            None if LastSession::path(paths, space, &execution.id).exists() => return Ok(()),
-            None => match self.ended_agent_record(execution).await? {
-                Some(record) => record,
-                None => return Ok(()),
-            },
-        };
-        let record = Record {
-            origin: record.origin.or_else(|| execution.origin.clone()),
-            ..record
-        };
-        let resumable = record.session.is_some()
-            || recovery::carried::continued(paths, space, &execution.id)
-                .session
-                .is_some();
-        let env = resumable
-            .then(|| detached_start_environment(record.origin.as_ref(), self.config.inherited()));
-        let (agent, mode) = (record.agent.clone(), record.mode.clone());
-        recovery::save_stopped(paths, space, &execution.id, record, env)?;
-        self.record_machine_down(execution, agent, mode).await;
+        let unsaved = self
+            .unsaved_agent_record(execution, &EndCause::MachineDown)
+            .await?;
+        let (space, id) = (execution.space_id.clone(), execution.id.clone());
+        let place = execution.origin.clone();
+        let inherited = self.config.inherited().clone();
+        let saved = self.write_saved(move |tx| {
+            let record = match rows::of_execution(tx, &id)? {
+                Some((_, entry)) => match entry.value {
+                    SavedValue::Stopped(record)
+                        if record.stage == Some(Stage::Stopping)
+                            || entry.restorer == Restorer::Wrapper =>
+                    {
+                        *record
+                    }
+                    _ => return Ok((None, FollowUps::default())),
+                },
+                None => match unsaved {
+                    Some(record) => record,
+                    None => return Ok((None, FollowUps::default())),
+                },
+            };
+            let stopped = (record.agent.clone(), record.mode.clone());
+            let ended = save_ended(tx, (&space, &id), (place, &inherited), record)?;
+            Ok((Some(stopped), ended))
+        });
+        if let Some((agent, mode)) = saved.await? {
+            self.record_machine_down(execution, agent, mode).await;
+        }
         Ok(())
     }
 
@@ -110,10 +101,14 @@ impl Agents {
         shoal_daemon_base::events::record_agent(&self.store, space, kind, stopped).await;
     }
 
-    /// Save the record of the agent `execution` ran, which saved none, at the
-    /// turn it last reported and in its terminal host's place, as a stop it
-    /// has yet to finish; none for an execution that ran no agent.
-    async fn ended_agent_record(&self, execution: &Execution) -> Result<Option<Record>> {
+    /// The record of the agent `execution` ran, at the turn it last reported
+    /// and in its terminal host's place, as a stop for `cause` it has yet
+    /// to finish; none for an execution that ran no agent.
+    pub(super) async fn unsaved_agent_record(
+        &self,
+        execution: &Execution,
+        cause: &EndCause,
+    ) -> Result<Option<Record>> {
         let id = execution.id.clone();
         let agent = self
             .store
@@ -130,14 +125,41 @@ impl Agents {
             new_session: false,
         };
         let place = execution.origin.clone();
-        let record = Record {
+        Ok(Some(Record {
             turn: self.reported_turn(&execution.id).await,
-            ..Record::new(&agent, Some(&EndCause::MachineDown), Stage::Stopping, place)
-        };
-        let (paths, space) = (&self.paths, &execution.space_id);
-        let path = recovery::save_stopping(paths, space, &execution.id, record)?;
-        Record::load(&path)
+            ..Record::new(&agent, Some(cause), Stage::Stopping, place)
+        }))
     }
+}
+
+/// Save `record`, of the agent execution `id` ran in `space`, which ended
+/// without a stop that restores it, as a shutdown's stop saves it: stopped,
+/// with a request for the agent queue to restore it from a terminal that
+/// inherited `inherited`, unless no session to resume is known, which leaves
+/// it for `shoal resume`, in the place it ran, else `place`.
+pub(super) fn save_ended(
+    tx: &shoal_store::Write<'_>,
+    (space, id): (
+        &shoal_ids::space_ids::SpaceId,
+        &shoal_ids::execution_ids::ExecutionId,
+    ),
+    (place, inherited): (Option<shoal_protocol::sessions::Origin>, &Environment),
+    record: Record,
+) -> Result<FollowUps> {
+    let record = Record {
+        origin: record.origin.or(place),
+        stage: Some(Stage::Stopped),
+        ..record
+    };
+    let resumable = record.session.is_some() || (sessions::continued(tx, id)?.session).is_some();
+    let restore = match resumable {
+        true => Restore::Queue(detached_start_environment(
+            record.origin.as_ref(),
+            inherited,
+        )),
+        false => Restore::User,
+    };
+    rows::save_agent(tx, (space, id), record, Some(restore), UnixTime::now())
 }
 
 /// Whether the execution's wrapper, and its child when recorded, ran in an

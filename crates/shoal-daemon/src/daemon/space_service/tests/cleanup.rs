@@ -6,6 +6,7 @@ use crate::model::CleanupReason;
 use crate::model::EventCause;
 use crate::model::Workspace;
 use anyhow::Result;
+use shoal_ids::execution_ids::ExecutionId;
 use std::collections::HashMap;
 use std::fs;
 use std::sync::Arc;
@@ -98,19 +99,17 @@ async fn chat_with_workspace(
 }
 
 /// Save a stopped agent for `shoal resume` in the space `id`, returning
-/// its record.
-async fn save_agent(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> std::path::PathBuf {
-    use crate::paths::StateFiles;
-    let directory = manager.paths.space_state(id);
-    std::fs::create_dir_all(&directory).unwrap();
-    let record = directory.join("saved.recovery.json");
-    std::fs::write(
-        &record,
+/// the execution it stopped as.
+async fn save_agent(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> ExecutionId {
+    let execution = ExecutionId::from("saved");
+    (manager.agents.seed_saved_json(
+        id,
+        &execution,
         r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#,
-    )
+    ))
+    .await
     .unwrap();
-    manager.agents.record_saved(id).await;
-    record
+    execution
 }
 #[tokio::test]
 async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
@@ -1272,8 +1271,9 @@ async fn a_chat_shoal_saved_or_with_assignment_state_is_kept_from_idle_cleanup()
     // Once its agent exited instead, its completion still keeps it from
     // idle cleanup, which merged cleanup disregards, but not the workspace
     // below it.
-    std::fs::remove_file(saved).unwrap();
-    manager.agents.record_saved(&chat.id).await;
+    (manager.agents.forget_saved_for_test(&[saved]))
+        .await
+        .unwrap();
     assert_eq!(idle().await, CleanupReason::Completed { integrated: false });
     assert!(
         manager
@@ -1507,8 +1507,9 @@ async fn a_chat_in_a_workspace_keeps_it_while_it_runs_and_from_idle_cleanup_whil
     assert!(merged().await.is_some());
 
     // One whose agent exited keeps it from neither.
-    std::fs::remove_file(saved).unwrap();
-    manager.agents.record_saved(&chat.id).await;
+    (manager.agents.forget_saved_for_test(&[saved]))
+        .await
+        .unwrap();
     assert_eq!(reason().await, CleanupReason::Idle { minutes: 10 });
 }
 

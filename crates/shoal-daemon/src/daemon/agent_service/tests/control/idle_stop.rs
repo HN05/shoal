@@ -2,7 +2,6 @@ use crate::daemon::agents::ProtectionExt;
 use crate::daemon::agents::idle_stop::*;
 use crate::daemon::scope::Caller;
 use crate::daemon::{Manager, agents::Protection};
-use crate::execution::recovery::RecordExt;
 use crate::time::UnixTime;
 use crate::{
     daemon::{
@@ -10,7 +9,6 @@ use crate::{
         notifications::AlertKind,
         test_support::{manager, repository},
     },
-    execution::recovery::Record,
     model::Workspace,
     state::{AgentState, Sleep},
 };
@@ -110,7 +108,7 @@ async fn an_idle_agent_the_user_is_away_from_sleeps_seconds_after_its_turn() {
         .register(repo.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let (workspace, execution) = agent(&manager, &repo.id, "idle", IDLE).await;
+    let (_, execution) = agent(&manager, &repo.id, "idle", IDLE).await;
     let ended = turn_end(&manager, &execution).await;
     manager
         .agents
@@ -129,9 +127,11 @@ async fn an_idle_agent_the_user_is_away_from_sleeps_seconds_after_its_turn() {
         stop_reason(&manager, &execution).await,
         Some(EndCause::IdleSleep)
     );
-    let path =
-        crate::execution::recovery::record_path(&manager.paths, &workspace.id, &execution.plan.id);
-    let record = Record::load(&path).unwrap().unwrap();
+    let record = manager
+        .agents
+        .saved_record(&execution.plan.id)
+        .await
+        .unwrap();
     assert_eq!(record.turn, Some(AgentState::Idle));
     let notifications = manager.notifications.list(false, 10).await.unwrap();
     let stopped: Vec<_> = notifications
@@ -330,8 +330,7 @@ async fn a_wake_after_an_idle_stop_leaves_its_update_for_the_restore() {
         .unwrap();
     assert!(*execution.stop.borrow());
     // An update restores it, not recovery.
-    let path = crate::execution::recovery::record_path(&manager.paths, &workspace.id, &id);
-    assert!(!Record::load(&path).unwrap().unwrap().for_load);
+    assert!(!manager.agents.saved_record(&id).await.unwrap().for_load);
     let woken = manager
         .agents
         .start_woken_turn(&*manager, &SpaceSelector::id(&workspace.id), Some(id))
@@ -471,7 +470,9 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
     assert!(
         manager
             .agents
-            .restore_waits_for_unblock(&workspace.id, &execution.plan.id)
+            .restore_waits_for_unblock(&execution.plan.id)
+            .await
+            .unwrap()
     );
     // A message waits for its restore, which starts its turn however the
     // space clears.
@@ -672,7 +673,9 @@ async fn a_blocked_chats_idle_agent_stops_until_its_space_clears() {
     assert!(
         manager
             .agents
-            .restore_waits_for_unblock(&chat.id, &execution.plan.id)
+            .restore_waits_for_unblock(&execution.plan.id)
+            .await
+            .unwrap()
     );
 }
 

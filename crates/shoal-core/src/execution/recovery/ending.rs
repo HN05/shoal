@@ -1,24 +1,22 @@
 //! How a restored agent's session ended, and what its restore tells it.
-use std::path::Path;
-
 use super::{Record, Stop};
 use crate::state::AgentState;
 use shoal_protocol::agent_ends::EndCause;
 
 /// Operations on the client type [`Stop`] that only the `shoal` command uses.
 pub trait StopExt {
-    /// The stop of the agent `record`, saved at `path`, keeps.
-    fn of(record: &Record, path: &Path) -> Self;
+    /// The stop of the agent `record`, saved `at`, keeps.
+    fn of(record: &Record, at: Option<crate::time::UnixTime>) -> Self;
 
     /// The sentence telling the restored agent about the stop.
     fn describe(&self) -> String;
 }
 
 impl StopExt for Stop {
-    fn of(record: &Record, path: &Path) -> Self {
+    fn of(record: &Record, at: Option<crate::time::UnixTime>) -> Self {
         Self {
             cause: record.cause.clone(),
-            at: saved_at(path),
+            at,
         }
     }
 
@@ -32,13 +30,6 @@ impl StopExt for Stop {
             .unwrap_or_default();
         format!("This session stopped{at}{reason}; its subagents and background commands ended.")
     }
-}
-
-/// When the file at `path` was last saved, which is when a saved agent
-/// stopped.
-pub(crate) fn saved_at(path: &Path) -> Option<crate::time::UnixTime> {
-    let modified = std::fs::metadata(path).and_then(|metadata| metadata.modified());
-    Some(crate::time::UnixTime::from_system_time(modified.ok()?))
 }
 
 /// How a restored agent's session ended, which decides whether it is told

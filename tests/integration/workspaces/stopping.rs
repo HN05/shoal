@@ -2,6 +2,7 @@
 //! processes.
 use super::recovery::{crashed_execution, launched_wrapper};
 use super::*;
+use shoal_core::execution::recovery::SavedKind;
 
 /// Stopping takes chats, so completion offers them to plain `stop` as to
 /// the stop levels.
@@ -334,18 +335,11 @@ fn resume_all_skips_the_agents_of_done_workspaces() {
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     for name in ["active", "finished"] {
         let workspace = fixture.add(name);
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.recovery.json")),
+        fixture.save_agent(
+            workspace["id"].as_str().unwrap(),
+            &format!("{name}-agent"),
             r#"{"agent":"claude","mode":"worker"}"#,
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        );
     }
     fixture.ok(&["done", &fixture.id("finished")]);
     // Without a terminal the daemon starts the restore at once.
@@ -368,18 +362,11 @@ fn resuming_several_goes_on_after_one_fails() {
     let fixture = Fixture::new();
     for name in ["good", "broken"] {
         let workspace = fixture.add(name);
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.recovery.json")),
+        fixture.save_agent(
+            workspace["id"].as_str().unwrap(),
+            &format!("{name}-agent"),
             r#"{"agent":"claude","mode":"worker"}"#,
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        );
         if name == "broken" {
             // Its config file cannot be read, so its agent cannot start.
             let path = Path::new(workspace["path"].as_str().unwrap());
@@ -419,14 +406,12 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
             .as_str()
             .unwrap()
             .to_owned();
-        let state = fixture.root.path().join("state/workspaces").join(&id);
-        fs::create_dir_all(&state).unwrap();
-        let record = state.join(format!("{name}-agent.recovery.json"));
-        fs::write(&record, r#"{"agent":"claude","mode":"worker"}"#).unwrap();
-        fixture.record_saved(&id);
-        record
+        let record = r#"{"agent":"claude","mode":"worker"}"#;
+        fixture.save_agent(&id, &format!("{name}-agent"), record);
+        id
     };
-    let records = ["parent", "other", "child"].map(save_agent);
+    let spaces = ["parent", "other", "child"].map(save_agent);
+    let kept = |id: &String| !fixture.saved(id).is_empty();
     for args in [
         &["restore", &fixture.id("parent"), "--discard-agent"][..],
         &["restore", &fixture.id("other"), "--discard-agent"],
@@ -469,14 +454,14 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
         .output()
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
-    assert!(records.iter().all(|record| record.exists()));
+    assert!(spaces.iter().all(kept));
     // Every space below it is the parent's, whoever stopped its agent.
     let output = scoped_command(&fixture, "parent", &["restore", "--all", "--discard-agent"]);
     assert!(output.status.success(), "{}", printed(&output));
     let discarded: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(discarded["discarded"], serde_json::json!(["child-agent"]));
-    assert!(!records[2].exists());
-    assert!(records[..2].iter().all(|record| record.exists()));
+    assert!(!kept(&spaces[2]));
+    assert!(spaces[..2].iter().all(kept));
 }
 
 /// `--yes` acknowledges only a stop the daemon cannot prove, so a parent's
@@ -509,18 +494,10 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     assert!(split.status.success(), "{}", printed(&split));
     let paths = ["child", "grandchild"].map(|name| {
         let workspace = fixture.ok(&["status", &fixture.id(name)])["workspace"].clone();
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.last-session.json")),
-            format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        fixture.save_last_session(
+            workspace["id"].as_str().unwrap(),
+            &format!(r#"{{"execution":"{name}-agent","agent":"waiter","mode":"worker"}}"#),
+        );
         PathBuf::from(workspace["path"].as_str().unwrap())
     });
     let restored = || paths.iter().all(|path| path.join("restored").exists());
@@ -579,18 +556,11 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
     assert!(split.status.success(), "{}", printed(&split));
     // Only the child has an agent, stopped so its restore queues.
     let child = fixture.ok(&["status", &fixture.id("child")])["workspace"].clone();
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(child["id"].as_str().unwrap());
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("child-agent.recovery.json"),
+    fixture.save_agent(
+        child["id"].as_str().unwrap(),
+        "child-agent",
         r#"{"agent":"waiter","mode":"worker"}"#,
-    )
-    .unwrap();
-    fixture.record_saved(child["id"].as_str().unwrap());
+    );
     let path = PathBuf::from(child["path"].as_str().unwrap());
     fixture.ok(&["resume", &fixture.id("child")]);
     wait_until("the restore", || path.join("restored").exists());
@@ -707,28 +677,20 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
     for child in children.drain(..) {
         child.wait_with_output().unwrap();
     }
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
+    let space = workspace["id"].as_str().unwrap();
+    let saved_as = |kind| {
+        let saved = fixture.saved(space);
+        (saved.into_iter())
+            .filter(|entry| entry.kind() == kind)
+            .map(|entry| entry.execution.to_string())
+            .collect::<Vec<_>>()
+    };
     // The agents stay down as last sessions; the command is stopped work.
     for id in &ids {
-        assert!(state.join(format!("{id}.last-session.json")).exists());
-        assert!(!state.join(format!("{id}.recovery.json")).exists());
+        assert!(saved_as(SavedKind::LastSession).contains(id), "{id}");
     }
-    let commands = fs::read_dir(&state)
-        .unwrap()
-        .filter(|entry| {
-            entry
-                .as_ref()
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .ends_with(".command.json")
-        })
-        .count();
-    assert_eq!(commands, 1);
+    assert!(saved_as(SavedKind::Stopped).is_empty());
+    assert_eq!(saved_as(SavedKind::Command).len(), 1);
     for id in &ids {
         assert!(
             fixture
@@ -742,7 +704,7 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
                 .status
                 .success()
         );
-        assert!(!state.join(format!("{id}.last-session.json")).exists());
+        assert!(!saved_as(SavedKind::LastSession).contains(id), "{id}");
     }
     // The stopped command reaches the first restored session only.
     let restored = fs::read_to_string(path.join("restored")).unwrap();
@@ -759,13 +721,11 @@ fn stop_saves_agents_and_commands_and_resumes_agent_sessions() {
         "json|"
     );
     // The restored agent exited on its own, leaving only its session.
-    let left = fs::read_dir(&state)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect::<Vec<_>>();
+    let left = fixture.saved(space);
     assert_eq!(left.len(), 1, "{left:?}");
     assert!(
-        left.iter().all(|name| name.ends_with(".last-session.json")),
+        left.iter()
+            .all(|entry| entry.kind() == SavedKind::LastSession),
         "{left:?}"
     );
 }

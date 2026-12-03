@@ -39,7 +39,7 @@ async fn restart_in_place_restores_the_agent_in_its_wrapper_without_waiting_for_
         "restored"
     );
     assert!(queue_is_empty(&manager).await);
-    assert!(!shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(!manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -73,9 +73,8 @@ async fn a_restart_in_place_that_cannot_start_the_agent_leaves_it_for_shoal_resu
     let restarted = bounded(manager.agents.restart_agent(&execution, true, None)).await;
     assert!(restarted.is_err());
     bounded(launched).await.unwrap().unwrap();
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
-    let mut saved =
-        shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap();
+    assert!(manager.agents.saved_pending(&workspace.id).await);
+    let mut saved = manager.agents.saved(&workspace.id).await.unwrap();
     saved.retain_unattended();
     assert_eq!(saved.agents.len(), 1, "{saved:?}");
     serving.abort();
@@ -95,7 +94,7 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
     assert!(restarted.is_err());
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -170,7 +169,7 @@ async fn restart_starts_the_agent_in_a_new_wrapper_in_the_slot_it_kept() {
         }
     })
     .await;
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     // No wrapper runs the agent now, and its slot stays the restore's.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let state = |entries: &[QueueEntry], id: &str| {
@@ -247,7 +246,7 @@ async fn a_restart_whose_new_wrapper_fails_to_start_leaves_the_agent_for_shoal_r
         format!("{error}"),
         "no terminal host can start queued agents"
     );
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     assert!(manager.agents.running_agents().await.unwrap().is_empty());
     serving.abort();
 }
@@ -323,15 +322,13 @@ async fn a_restart_in_a_new_wrapper_keeps_a_done_workspaces_completion() {
     });
     bounded(launched).await.unwrap().unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
-    let record =
-        shoal_core::execution::recovery::record_path(&manager.paths, &workspace.id, &execution);
     let mut renewed = child_command(
         &manager,
         &workspace,
         "execution::tests::overload::resumed_agent_child",
     );
     renewed
-        .env("SHOAL_TEST_RECORD", &record)
+        .env("SHOAL_TEST_RESTORES", execution.as_str())
         .env("SHOAL_TEST_QUEUE_ENTRY", &restore.id);
     let renewed = run_child(renewed);
     bounded(restarted).await.unwrap().unwrap();

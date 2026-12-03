@@ -1,5 +1,6 @@
 //! The command lines that start Shoal's workers, the hidden `internal`
 //! commands Shoal runs in processes of their own.
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
@@ -91,13 +92,13 @@ pub enum Worker<'a> {
     /// the operation.
     GitCredential,
     /// A tracked agent of a workspace or a chat inside a new place a host
-    /// opened; `records` are recovery records the launch consumes once it
-    /// starts. With `close_in`, the place of that host closes once the
-    /// workspace is done.
+    /// opened, which takes the saved agents and commands of the executions
+    /// it `restores` once it starts. With `close_in`, the place of that host
+    /// closes once the workspace is done.
     Session {
         space: &'a SpaceId,
         agent: &'a TrackedAgent,
-        records: &'a [PathBuf],
+        restores: &'a [ExecutionId],
         command: &'a [OsString],
         host: HostName,
         close_in: Option<HostName>,
@@ -202,14 +203,15 @@ pub enum Worker<'a> {
         app: Option<&'a str>,
     },
     /// Continue an agent's wrapper whose binary an upgrade replaced: resume
-    /// the agent of `workspace` from `record` over the daemon connection
-    /// at descriptor `connection`, writing to `log` when detached. Wrappers
-    /// of earlier releases start it, so it only gains optional arguments.
+    /// the agent of `workspace` as the daemon `saved` it, over the daemon
+    /// connection at descriptor `connection`,
+    /// writing to `log` when detached. Wrappers of earlier releases start
+    /// it, so it only gains optional arguments.
     TakeOver {
         workspace: &'a SpaceId,
         agent: &'a TrackedAgent,
         connection: i32,
-        record: Option<&'a Path>,
+        saved: Option<&'a shoal_protocol::executions::LastSession>,
         log: Option<&'a Path>,
         /// The command of the agent's launch that began its session, which
         /// a restore runs again once the session it saved is gone.
@@ -390,7 +392,7 @@ pub(crate) fn internal_command_for(
         Worker::Session {
             space,
             agent,
-            records,
+            restores,
             command,
             host,
             close_in,
@@ -406,8 +408,8 @@ pub(crate) fn internal_command_for(
             args.extend(narrowing_args(agent));
             args.extend(new_session_arg(agent));
             args.extend(["--host".into(), host.as_str().into()]);
-            for record in records {
-                args.extend(["--record".into(), record.as_os_str().to_owned()]);
+            for restored in restores {
+                args.extend(["--restores".into(), restored.as_str().into()]);
             }
             if let Some(host) = close_in {
                 args.extend(["--close-in".into(), host.as_str().into()]);
@@ -547,7 +549,7 @@ pub(crate) fn internal_command_for(
             workspace,
             agent,
             connection,
-            record,
+            saved,
             log,
             first_launch,
         } => {
@@ -561,8 +563,9 @@ pub(crate) fn internal_command_for(
             args.extend(["--mode".into(), agent.mode.as_str().into()]);
             args.extend(narrowing_args(agent));
             args.extend(["--connection".into(), connection.to_string().into()]);
-            if let Some(record) = record {
-                args.extend(["--record".into(), record.as_os_str().to_owned()]);
+            if let Some(saved) = saved {
+                let saved = serde_json::to_string(saved).expect("a saved agent serializes");
+                args.extend(["--saved".into(), saved.into()]);
             }
             if let Some(log) = log {
                 args.extend(["--log".into(), log.as_os_str().to_owned()]);

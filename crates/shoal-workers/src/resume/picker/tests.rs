@@ -4,7 +4,6 @@ use shoal_protocol::agent_ends::{EndCause, Load};
 fn stopped(cause: Option<EndCause>, idle: bool) -> SavedSession {
     SavedSession {
         id: "execution".into(),
-        path: "execution.recovery.json".into(),
         agent: Some("claude".into()),
         stopped_at: Some(crate::time::UnixTime::now()),
         cause,

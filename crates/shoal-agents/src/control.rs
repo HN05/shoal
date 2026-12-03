@@ -2,7 +2,6 @@
 //! their ended sessions. What the daemon tracks of a connected agent stays in
 //! memory, so a daemon restart never turns an unknown execution into an
 //! automatic signal target.
-use crate::execution::recovery::LastSessionExt;
 use rusqlite::OptionalExtension;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -254,19 +253,36 @@ pub struct OverloadEnd<'a> {
 }
 
 impl Agents {
-    /// Keep, for the agent `execution` of the space `space_id`, the session
-    /// that the saved agent among the records at `restored_from` it
-    /// restores carries, so it stays the space's until the agent reports its
-    /// own. Read it before the start is acknowledged: the wrapper then
-    /// consumes the records.
-    pub fn carry_restored_session(
+    /// Keep, for the agent `execution` of the space `space_id`, what the
+    /// saved agent of the executions `restored_from` it restores carries, so
+    /// its session stays the space's until the agent reports its own. Read
+    /// it before the restored records go.
+    pub async fn carry_restored_session(
         &self,
         space_id: &SpaceId,
         execution: &ExecutionId,
-        restored_from: &[std::path::PathBuf],
+        restored_from: &[ExecutionId],
     ) {
-        use crate::execution::recovery::carried;
-        if let Err(error) = carried::carry(&self.paths, space_id, execution, restored_from) {
+        use crate::execution::recovery::{Carried, SavedValue};
+        use crate::saved_agents::{rows, sessions};
+        let (space, restoring) = (space_id.clone(), execution.clone());
+        let restored_from = restored_from.to_vec();
+        let carried = self.write_saved(move |tx| {
+            for restored in &restored_from {
+                let carried = match rows::of_execution(tx, restored)? {
+                    Some((_, entry)) => match entry.value {
+                        SavedValue::Stopped(record) => Carried::of_record(&record),
+                        SavedValue::LastSession(last) => Carried::of_last_session(&last),
+                        SavedValue::Command(_) => continue,
+                    },
+                    None => continue,
+                };
+                sessions::carry(tx, (&space, &restoring), carried)?;
+                break;
+            }
+            Ok(((), crate::follow_ups::FollowUps::default()))
+        });
+        if let Err(error) = carried.await {
             log!("session that {execution} restores not carried: {error:#}");
         }
     }
@@ -284,45 +300,55 @@ impl Agents {
         exited: bool,
         turn: Option<AgentState>,
     ) {
-        let kept = if exited {
-            self.keep_agent_session(daemon, space_id, agent, execution, turn)
-                .await
-        } else {
-            crate::execution::recovery::forget_session(&self.paths, space_id, execution)
+        let kept = async {
+            // Its last session goes only with an unfinished assignment.
+            let keeps = exited && daemon.completions().completion(space_id).await?.is_none();
+            let (space, agent, execution) = (space_id.clone(), agent.clone(), execution.clone());
+            self.write_saved(move |tx| {
+                use crate::saved_agents::{rows, sessions};
+                let mut follow_ups = crate::follow_ups::FollowUps::default();
+                if keeps {
+                    let carried = sessions::continued(tx, &execution)?;
+                    let last = crate::execution::recovery::LastSession {
+                        execution: execution.clone(),
+                        agent: agent.name.normalized(),
+                        session: carried.session,
+                        moved: carried.moved,
+                        copied: carried.copied,
+                        converted: carried.converted,
+                        handoff: carried.handoff,
+                        origin: None,
+                        stop: None,
+                        turn,
+                        model: agent.model,
+                        mode: agent.mode,
+                        narrowing: agent.narrowing,
+                    };
+                    let at = crate::time::UnixTime::now();
+                    follow_ups = rows::save_last_session(tx, &space, last, at)?;
+                }
+                sessions::forget(tx, &execution)?;
+                Ok(((), follow_ups))
+            })
+            .await
         };
-        if let Err(error) = kept {
+        if let Err(error) = kept.await {
             log!("agent session of {execution} not kept: {error:#}");
         }
     }
 
-    /// Forget an ended agent's reported session, first keeping it, with the
-    /// `turn` it ended in, as one of the last sessions of the space
-    /// `space_id` while its assignment is unfinished.
-    pub async fn keep_agent_session(
-        &self,
-        daemon: &dyn Daemon,
-        space_id: &SpaceId,
-        agent: &TrackedAgent,
-        execution: &ExecutionId,
-        turn: Option<AgentState>,
-    ) -> anyhow::Result<()> {
-        use crate::execution::recovery::{self, LastSession};
-        if daemon.completions().completion(space_id).await?.is_none() {
-            LastSession::save(&self.paths, space_id, agent, execution, turn)?;
-            self.record_saved(space_id).await;
-        }
-        recovery::forget_session(&self.paths, space_id, execution)
-    }
-
     /// A new agent or a finished assignment replaces the last sessions.
     pub async fn forget_last_sessions(&self, workspace_id: &SpaceId) {
-        use crate::execution::recovery::{LastSession, LastSessionExt as _};
-        let saved = self.saved(workspace_id).await;
-        let forgotten = saved.and_then(|saved| LastSession::forget_all(&saved));
-        if let Err(error) = forgotten {
+        let space = workspace_id.clone();
+        let forgotten = self.write_saved(move |tx| {
+            Ok((
+                (),
+                crate::saved_agents::rows::forget_last_sessions(tx, &space)?,
+            ))
+        });
+        if let Err(error) = forgotten.await {
             log!("last agent sessions of {workspace_id} not forgotten: {error:#}");
         }
-        self.record_saved(workspace_id).await;
     }
 
     /// What follows the exit of the agent of `space`: a workspace keeps a

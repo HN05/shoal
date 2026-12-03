@@ -1,5 +1,3 @@
-use crate::execution::recovery::SavedExt as _;
-use crate::paths::StateFiles;
 use crate::{
     config::permissions::{PermissionChange, PermissionsConfig},
     daemon::{
@@ -7,10 +5,10 @@ use crate::{
         stopped_work::PermissionTargets,
         test_support::{chat, manager, repository},
     },
-    execution::recovery::{LastSession, LastSessionExt},
     protocol::SavedAgent,
 };
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -52,20 +50,18 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         let execution = ExecutionId::from(format!("{name}-agent"));
         if name != "running" {
             let agent = TrackedAgent::named("claude");
-            LastSession::save(&manager.paths, space, &agent, &execution, None).unwrap();
-            manager.agents.record_saved(space).await;
+            (manager.agents.seed_exited(space, &execution, &agent))
+                .await
+                .unwrap();
         }
         agents.push(SavedAgent {
             workspace: SpaceSelector::id(space),
             execution,
         });
     }
-    let stopped = |manager: &crate::daemon::Manager, space| {
-        LastSession::all(
-            &crate::execution::recovery::Saved::from_files(&manager.paths, space).unwrap(),
-        )[0]
-        .narrowing
-    };
+    async fn stopped(manager: &crate::daemon::Manager, space: &SpaceId) -> PermissionsConfig {
+        crate::daemon::test_support::last_sessions(manager, space).await[0].narrowing
+    }
     let change = PermissionChange::assigned("merge=direct").unwrap();
 
     // The running workspace saved no agent, so the others keep their own.
@@ -76,7 +72,10 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         Caller::root(),
     );
     assert!(changed.await.is_err());
-    assert_eq!(stopped(&manager, &talk.id), PermissionsConfig::default());
+    assert_eq!(
+        stopped(&manager, &talk.id).await,
+        PermissionsConfig::default()
+    );
     // A space's process gives only what it holds: no workspace's mode merges
     // directly here.
     let giver = Caller::of_space(running.id.clone());
@@ -88,7 +87,7 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
     );
     assert!(changed.await.is_err());
     assert_eq!(
-        stopped(&manager, &workspace.id),
+        stopped(&manager, &workspace.id).await,
         PermissionsConfig::default()
     );
     // The user gives any, to a stopped chat's agent as to a workspace's.
@@ -100,8 +99,8 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
     ))
     .await
     .unwrap();
-    assert_eq!(stopped(&manager, &workspace.id), change.set);
-    assert_eq!(stopped(&manager, &talk.id), change.set);
+    assert_eq!(stopped(&manager, &workspace.id).await, change.set);
+    assert_eq!(stopped(&manager, &talk.id).await, change.set);
 }
 
 #[tokio::test]
@@ -117,11 +116,12 @@ async fn saved_work_larger_than_a_frame_is_read_whole() {
         .create_workspace(&repo.id, "long".into(), None, None, None)
         .await
         .unwrap();
-    let state = manager.paths.space_state(&workspace.id);
-    std::fs::create_dir_all(&state).unwrap();
     let argv = ["sh", "-c", &"x".repeat(2 * crate::protocol::MAX_FRAME)];
-    let record = serde_json::json!({ "argv": argv });
-    std::fs::write(state.join("long.command.json"), record.to_string()).unwrap();
+    (manager
+        .agents
+        .seed_stopped_command(&workspace.id, &"long".into(), &argv))
+    .await
+    .unwrap();
 
     let method = serde_json::json!({"saved": {"space": workspace.id}});
     let pages = crate::daemon::tests::serve_pages(&manager, method).await;
@@ -145,16 +145,11 @@ async fn a_chats_stopped_agent_is_its_saved_work() {
         .unwrap();
     let talk = chat(&manager, "talk", "chat", Some(&repo), None).await;
     let execution = ExecutionId::from("agent");
-    crate::execution::recovery::save_record(
-        &manager.paths,
-        &talk.id,
-        &execution,
-        &TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    (manager
+        .agents
+        .seed_stopping(&talk.id, &execution, &TrackedAgent::named("claude")))
+    .await
     .unwrap();
-    manager.agents.record_saved(&talk.id).await;
 
     let saved = manager
         .agents
@@ -172,45 +167,4 @@ async fn a_chats_stopped_agent_is_its_saved_work() {
         .map(|summary| (&summary.space, summary.unfinished))
         .collect();
     assert_eq!(summarized, [(&talk.id, true)]);
-}
-
-#[tokio::test]
-async fn a_chat_whose_stopped_agent_cannot_be_read_costs_only_its_own_summary() {
-    let (root, manager) = manager().await;
-    let checkout = repository(root.path(), "repo");
-    let repo = manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None)
-        .await
-        .unwrap();
-    let mut chats = Vec::new();
-    for name in ["broken", "healthy"] {
-        let stopped = chat(&manager, name, "chat", Some(&repo), None).await;
-        manager.agents.end_executions(&*manager, &stopped.id).await;
-        let record = crate::execution::recovery::save_record(
-            &manager.paths,
-            &stopped.id,
-            &ExecutionId::from("agent"),
-            &TrackedAgent::named("claude"),
-            None,
-            None,
-        )
-        .unwrap();
-        chats.push((stopped, record));
-    }
-    std::fs::write(&chats[0].1, "{").unwrap();
-    for (chat, _) in &chats {
-        manager.agents.record_saved(&chat.id).await;
-    }
-
-    let summaries = manager
-        .agents
-        .saved_summaries(&*manager, Caller::root())
-        .await
-        .unwrap();
-    let healthy = &chats[1].0.id;
-    assert!(
-        summaries.iter().any(|summary| summary.space == *healthy),
-        "{summaries:?}"
-    );
 }

@@ -83,16 +83,13 @@ async fn an_exit_answers_again_with_the_spaces_of_the_work_it_stopped() {
     let mut chats = Vec::new();
     for name in ["stopped", "earlier"] {
         let chat = test_support::chat(&manager, name, "chat", None, None).await;
-        crate::execution::recovery::save_record(
-            &manager.paths,
+        (manager.agents.seed_stopping(
             &chat.id,
             &format!("{name}-agent").into(),
             &shoal_protocol::executions::TrackedAgent::named("claude"),
-            None,
-            None,
-        )
+        ))
+        .await
         .unwrap();
-        manager.agents.record_saved(&chat.id).await;
         chats.push(chat);
     }
     let number = chats[0].number;
@@ -131,16 +128,13 @@ async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
     let mut chats = Vec::new();
     for name in ["cut-off", "earlier"] {
         let chat = test_support::chat(&manager, name, "chat", None, None).await;
-        crate::execution::recovery::save_record(
-            &manager.paths,
+        (manager.agents.seed_stopping(
             &chat.id,
             &format!("{name}-agent").into(),
             &shoal_protocol::executions::TrackedAgent::named("claude"),
-            None,
-            None,
-        )
+        ))
+        .await
         .unwrap();
-        manager.agents.record_saved(&chat.id).await;
         chats.push(chat);
     }
     let mut restart = async || {

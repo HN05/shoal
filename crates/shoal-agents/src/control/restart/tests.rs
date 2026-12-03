@@ -2,7 +2,6 @@ use crate::config::permissions::PermissionChange;
 use crate::control::Requested;
 use crate::control::RestartWaits;
 use crate::execution::recovery;
-use crate::execution::recovery::RecordExt;
 use crate::executions::ExecutionKind;
 use crate::model::RunningAgent;
 use crate::model::Workspace;
@@ -202,7 +201,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
         .unwrap_err();
     assert!(!*custom.stop.borrow());
     // A refused restart saves no handoff.
-    assert!(!recovery::record_path(&fixture.agents.paths, &workspace.id, &custom.plan.id).exists());
+    assert!(fixture.agents.saved_record(&custom.plan.id).await.is_none());
     // The agent waits for its restore, which is no stop in progress.
     let refused = fixture
         .agents
@@ -255,13 +254,7 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     stop.wait_for(|stopping| *stopping).await.unwrap();
     assert!(fixture.agents.restart_requested(&id).await);
     // The handoff is saved before the stop reaches the wrapper.
-    let handoff = recovery::Record::load(&recovery::record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        &id,
-    ))
-    .unwrap()
-    .unwrap();
+    let handoff = fixture.agents.saved_record(&id).await.unwrap();
     assert_eq!(handoff.stage, Some(recovery::Stage::Stopping));
     assert_eq!(
         handoff.cause,
@@ -669,7 +662,6 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
     assert_eq!(restores_of(&fixture, after.as_str()).await, 0);
 
     for id in [&before, &after] {
-        let paths = &fixture.agents.paths;
-        assert!(recovery::record_path(paths, &workspace.id, id).is_file());
+        assert!(fixture.agents.saved_record(id).await.is_some());
     }
 }

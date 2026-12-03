@@ -1,0 +1,585 @@
+[
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "environment": {
+      "HERDR_ENV": "1"
+    },
+    "for_load": true,
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000000,
+    "session": "s1",
+    "turn": "idle"
+  },
+  {
+    "agent": "codex",
+    "converted": true,
+    "copied": {
+      "earlier_files": true
+    },
+    "exited": true,
+    "handoff": {
+      "note": "note",
+      "told": "Carry on"
+    },
+    "kind": "agent",
+    "mode": "plan",
+    "model": {
+      "effort": "high",
+      "model": "m1"
+    },
+    "saved_at": 1700000100
+  },
+  {
+    "agent": "claude",
+    "copied": {
+      "held_elsewhere": true
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "model": {
+      "model": "m2"
+    },
+    "moved": true,
+    "origin": {
+      "data": {
+        "socket": "/run/zmx"
+      },
+      "group": "shoal",
+      "host": "zmx",
+      "instance": "16435:1795721037",
+      "nested": {
+        "host": "herdr",
+        "place": "pane-1"
+      },
+      "owned": true,
+      "place": "demo"
+    },
+    "saved_at": 1700000150,
+    "turn": "working",
+    "waiting": {
+      "birth": "Sat Nov 28 10:00:00 2026",
+      "pid": 123,
+      "unique": {
+        "boot": "b1",
+        "id": 9
+      }
+    }
+  },
+  {
+    "agent": "claude",
+    "copied": {},
+    "handoff": {
+      "told": "Carry on"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "model": {
+      "effort": "low"
+    },
+    "saved_at": 1700000160,
+    "turn": "waiting",
+    "waiting": {
+      "birth": "Sat Nov 28 10:00:01 2026",
+      "pid": 456
+    }
+  },
+  {
+    "argv": [
+      "make",
+      "test"
+    ],
+    "kind": "command",
+    "saved_at": 1700000200
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "narrowing": {
+      "admin": "deny",
+      "any_space": "propose",
+      "api_writes": "direct",
+      "ci_approve": "propose",
+      "daemon": "deny",
+      "decide": "deny",
+      "issue_open": "direct",
+      "issue_other_repositories": "deny",
+      "limits": "direct",
+      "merge": "gate",
+      "notifications": "direct",
+      "pr_open": "propose",
+      "pr_review": "propose",
+      "push": "deny",
+      "triggers": "deny",
+      "user_holds": "propose"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "narrowing": {
+      "admin": "direct",
+      "decide": "direct",
+      "issue_open": "gate",
+      "issue_other_repositories": "gate",
+      "merge": "propose",
+      "push": "gate"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "narrowing": {
+      "issue_other_repositories": "direct",
+      "pr_open": "direct",
+      "push": "direct"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "narrowing": {
+      "issue_other_repositories": "propose",
+      "push": "propose"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "narrowing": {
+      "pr_open": "gate"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "origin": {
+      "host": "rex"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "origin": {
+      "host": "tmux"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "origin": {
+      "host": "zellij"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "kind": "agent",
+    "mode": "worker",
+    "origin": {
+      "host": "terminal"
+    },
+    "saved_at": 1700000250
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "idle_sleep"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "making_room"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "blocked"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "rate_limited"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "turn_retry"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "cpu"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "free_bytes": 1073741824,
+      "kind": "disk_space",
+      "path": "/home",
+      "resume_gib": 5,
+      "stop_gib": 2
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "restart"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "kind": "unrecorded"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "user_stop"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "restore_cancelled"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "moving"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "taken_over"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "repair"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "conversion"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "handoff"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "removal"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "shutdown"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "daemon_stop"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "walked_away"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "machine_sleep"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "machine_pause"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "machine_down"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "unreported"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "signal",
+      "reached": "wrapper",
+      "signal": "SIGHUP"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGTERM"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGKILL"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "oom_kill"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "error": "execution run-1 is unknown",
+      "kind": "refused"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "recovery_disabled"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "error": "the session is gone",
+      "kind": "restore_failed"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "work_done"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "restarts_elsewhere"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "demo_stop"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "demo_replaced",
+      "name": "web"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "job_run_finished"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "job_untaken"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "cause": {
+        "kind": "user_stop"
+      },
+      "kind": "job_rerun"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "unknown"
+    },
+    "kind": "agent",
+    "mode": "worker",
+    "saved_at": 1700000300
+  }
+]

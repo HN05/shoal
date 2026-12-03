@@ -1,6 +1,4 @@
 use crate::daemon::scope::Caller;
-use crate::execution::recovery::{self, Saved, SavedExt as _};
-use crate::paths::StateFiles;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::execution_ids::ExecutionId;
 use std::time::Duration;
@@ -84,14 +82,12 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
     assert!(matches!(read(&mut connection).await, Control::Started));
 
     // An agent stopped earlier whose restore is already in the queue.
-    recovery::save_record(
-        &manager.paths,
+    (manager.agents.seed_stopping(
         &workspace.id,
         &ExecutionId::from("earlier"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    ))
+    .await
     .unwrap();
     manager
         .agents
@@ -127,20 +123,18 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         "an update must wait for the stop"
     );
     // The wrapper saves its agent and requests the restore.
-    recovery::save_record(
-        &manager.paths,
+    (manager.agents.seed_stopping(
         &workspace.id,
         &plan.id,
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    ))
+    .await
     .unwrap();
-    let request = manager
-        .paths
-        .space_state(&workspace.id)
-        .join(format!("{}.restore-request.json", plan.id));
-    std::fs::write(&request, "{}").unwrap();
+    (manager
+        .agents
+        .seed_restore_request(&plan.id, Default::default()))
+    .await
+    .unwrap();
     let finished = ExecutionEvent::Finished {
         exit_code: 143,
         error: None,
@@ -164,10 +158,14 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         .collect();
     assert_eq!(stopped.len(), 1, "{stopped:?}");
     // The stopped agent stays stopped work with its request, not a last session.
-    let saved = Saved::from_files(&manager.paths, &workspace.id).unwrap();
+    let saved = manager.agents.saved(&workspace.id).await.unwrap();
     assert_eq!(saved.agents.len(), 2);
     assert!(saved.sessions.is_empty());
-    assert!(request.exists());
+    let requested = manager.agents.restore_requests_of(&workspace.id).await;
+    assert!(
+        requested.iter().any(|(id, _)| *id == plan.id),
+        "{requested:?}"
+    );
 
     // Both restores queue, but the queue starts them only once the shutdown
     // is cancelled, the earlier first.

@@ -3,7 +3,6 @@
 use shoal_store::Write;
 use shoal_store::among::Among;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -14,7 +13,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::records::Json;
 
-use crate::execution::recovery::{self, RecordExt};
+use crate::execution::recovery;
 use crate::model::{Asleep, OomBackoff};
 use crate::state::AgentState;
 use crate::time::UnixTime;
@@ -211,12 +210,9 @@ impl crate::Agents {
     /// an agent starting in the space `id` restores from and its wrapper
     /// consumes once the start is acknowledged; a failure is logged, as it
     /// must not fail the start.
-    pub async fn count_restored_oom_kills(&self, id: &SpaceId, restored_from: &[PathBuf]) {
-        for execution in restored_from
-            .iter()
-            .filter_map(|path| recovery::record_execution(path))
-        {
-            if let Err(error) = self.count_recorded_oom_kill(id, &execution).await {
+    pub async fn count_restored_oom_kills(&self, id: &SpaceId, restored_from: &[ExecutionId]) {
+        for execution in restored_from {
+            if let Err(error) = self.count_recorded_oom_kill(id, execution).await {
                 crate::log!("OOM kill of execution {execution} not counted: {error:#}");
             }
         }
@@ -231,14 +227,21 @@ impl crate::Agents {
         id: &SpaceId,
         execution: &ExecutionId,
     ) -> Result<()> {
-        let path = recovery::record_path(&self.paths, id, execution);
-        let saved = recovery::Record::load(&path).ok().flatten();
-        if !saved.is_some_and(|saved| saved.cause == Some(EndCause::OomKill)) {
-            return Ok(());
-        }
         let (space, ended) = (id.to_owned(), execution.to_owned());
         let new = (self.store)
-            .write(move |tx| record(tx, &space, &ended, UnixTime::now()))
+            .write(move |tx| {
+                let saved = crate::saved_agents::rows::of_execution(tx, &ended)?;
+                let killed = saved.is_some_and(|(_, entry)| match entry.value {
+                    recovery::SavedValue::Stopped(record) => {
+                        record.cause == Some(EndCause::OomKill)
+                    }
+                    _ => false,
+                });
+                match killed {
+                    true => record(tx, &space, &ended, UnixTime::now()),
+                    false => Ok(false),
+                }
+            })
             .await?;
         if new {
             self.overload_recovery.reset();

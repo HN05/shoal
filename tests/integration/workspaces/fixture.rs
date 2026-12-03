@@ -286,13 +286,14 @@ impl Fixture {
 
     /// Save an interrupted command for `shoal resume`, as `shoal stop` does.
     pub(crate) fn save_stopped_command(&self, workspace: &Value) {
-        let state = self
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(state.join("saved.command.json"), r#"{"argv":["true"]}"#).unwrap();
+        let space = workspace["id"].as_str().unwrap();
+        shoal_agents::saved_agents::seeds::command_into(
+            &mut self.database(),
+            &space.into(),
+            &"saved".into(),
+            &["true"],
+        )
+        .unwrap();
     }
 
     /// Interactive commands open pickers for whatever agents and fzf they find,

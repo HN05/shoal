@@ -4,6 +4,7 @@ use crate::space_names::SpaceSelector;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
+use shoal_ids::execution_ids::ExecutionId;
 
 /// A piece of the JSON of a workspace's saved work, which the client joins:
 /// a saved command's arguments alone may outgrow a frame.
@@ -34,9 +35,32 @@ pub enum RecoveryMethod {
     },
     /// What an existing space saved for `shoal resume`.
     Saved { space: SpaceSelector },
-    /// Record anew what an existing space saved, after the caller consumed
-    /// some of it, as a launch that replaces a stopped agent does.
-    RecordSaved { space: SpaceSelector },
+    /// The caller restored the saved agents and stopped commands of
+    /// `executions` in an existing space without a tracked wrapper, as an
+    /// agent that runs its own way does: the daemon forgets them.
+    Restored {
+        space: SpaceSelector,
+        executions: Vec<ExecutionId>,
+    },
+    /// Claim, for a restore the caller runs, the saved agent or last
+    /// session of `execution` in an existing space, with the stopped
+    /// commands no other restore holds. The daemon answers with them as the
+    /// restore reads them, in [`SavedPiece`]s of their JSON. The claim lasts
+    /// until the restored agent starts, the caller releases it or the daemon
+    /// starts.
+    ClaimSaved {
+        space: SpaceSelector,
+        execution: ExecutionId,
+    },
+    /// Release what a restore that did not start claimed of `executions`.
+    ReleaseSaved {
+        space: SpaceSelector,
+        executions: Vec<ExecutionId>,
+    },
+    /// Take the stopped commands of an existing space that no restore
+    /// holds, which the caller reports to its user once: the daemon answers
+    /// with them, in [`SavedPiece`]s of their JSON, and forgets them.
+    TakeCommands { space: SpaceSelector },
     /// What each visible space that saved anything saved, in brief.
     SavedSummaries,
     /// Inspect one workspace, or all, and with `options` repair what verifies.
@@ -52,7 +76,10 @@ impl RecoveryMethod {
             Self::Checkpoints { .. } | Self::Saved { .. } | Self::SavedSummaries => true,
             Self::Checkpoint { .. }
             | Self::RestoreCheckpoint { .. }
-            | Self::RecordSaved { .. }
+            | Self::Restored { .. }
+            | Self::ClaimSaved { .. }
+            | Self::ReleaseSaved { .. }
+            | Self::TakeCommands { .. }
             | Self::Reconcile { .. } => false,
         }
     }
@@ -61,11 +88,14 @@ impl RecoveryMethod {
         match self {
             Self::Checkpoints { .. }
             | Self::Saved { .. }
-            | Self::RecordSaved { .. }
+            | Self::Restored { .. }
+            | Self::ReleaseSaved { .. }
             | Self::SavedSummaries => true,
-            Self::Checkpoint { .. } | Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => {
-                false
-            }
+            Self::Checkpoint { .. }
+            | Self::RestoreCheckpoint { .. }
+            | Self::ClaimSaved { .. }
+            | Self::TakeCommands { .. }
+            | Self::Reconcile { .. } => false,
         }
     }
 }
@@ -79,7 +109,10 @@ impl RecoveryMethod {
             | Self::Checkpoints { .. }
             | Self::RestoreCheckpoint { .. }
             | Self::Saved { .. }
-            | Self::RecordSaved { .. }
+            | Self::Restored { .. }
+            | Self::ClaimSaved { .. }
+            | Self::ReleaseSaved { .. }
+            | Self::TakeCommands { .. }
             | Self::Reconcile { .. } => Forwarding::Online,
             Self::SavedSummaries => Forwarding::Never,
         }
@@ -91,7 +124,16 @@ impl RecoveryMethod {
             | Self::Checkpoints { workspace, .. }
             | Self::RestoreCheckpoint { workspace, .. }
             | Self::Saved { space: workspace }
-            | Self::RecordSaved { space: workspace } => Some(Target::Space(workspace)),
+            | Self::Restored {
+                space: workspace, ..
+            }
+            | Self::ClaimSaved {
+                space: workspace, ..
+            }
+            | Self::ReleaseSaved {
+                space: workspace, ..
+            }
+            | Self::TakeCommands { space: workspace } => Some(Target::Space(workspace)),
             Self::Reconcile { workspace, .. } => workspace.as_ref().map(Target::Space),
             Self::SavedSummaries => None,
         }

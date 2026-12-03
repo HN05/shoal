@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "CarriedDetails": {
+      "properties": {
+        "converted": {
+          "type": "boolean"
+        },
+        "copied": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Copied"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "handoff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandoffBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "moved": {
+          "type": "boolean"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Copied": {
+      "properties": {
+        "earlier_files": {
+          "type": "boolean"
+        },
+        "held_elsewhere": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "HandoffBrief": {
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "told": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "told"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "carried": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CarriedDetails"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reported": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "SessionDetails",
+  "type": "object"
+}

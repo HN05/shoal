@@ -56,6 +56,7 @@ impl SleepReason {
             | EndCause::MachinePause
             | EndCause::MachineDown => Self::Shutdown,
             EndCause::Signal(_)
+            | EndCause::Unreported
             | EndCause::Unknown
             | EndCause::Refused { .. }
             | EndCause::RecoveryDisabled
@@ -123,6 +124,7 @@ impl StopCause {
             | EndCause::MachineSleep
             | EndCause::MachinePause
             | EndCause::Signal(_)
+            | EndCause::Unreported
             | EndCause::OomKill
                 if done =>
             {
@@ -141,6 +143,7 @@ impl StopCause {
             | EndCause::MachineSleep
             | EndCause::MachinePause
             | EndCause::Signal(_)
+            | EndCause::Unreported
             | EndCause::OomKill => Self::UserStop,
         }
     }

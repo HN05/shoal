@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     agent::{Agent, ModelChoice},
     config::{modes::ModeName, permissions::PermissionsConfig},
-    execution::recovery::{HandoffBrief, LastSession, LastSessionExt as _, StagedLastSession},
+    execution::recovery::{HandoffBrief, LastSession},
     sessions::Origin,
     spaces::sessions::Leaving,
     stops::StopRequest,
@@ -88,8 +88,8 @@ impl Spaces {
         self.carry_out_handoff(daemon, handoff).await
     }
 
-    /// Settles what can fail before `leaving` is stopped, staging `taking`
-    /// beside the space's last sessions.
+    /// Settles what can fail before `leaving` is stopped, and the last
+    /// session `taking` is saved as.
     async fn plan_handoff(
         &self,
         daemon: &dyn Daemon,
@@ -110,9 +110,7 @@ impl Spaces {
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
         let execution =
             (leaving.map(|leaving| leaving.execution)).unwrap_or_else(ExecutionId::generate);
-        let taking = taking
-            .saved(execution.clone(), origin, told)
-            .stage(&self.paths, id)?;
+        let taking = taking.saved(execution.clone(), origin, told);
         Ok(Handoff {
             space,
             execution,
@@ -122,9 +120,9 @@ impl Spaces {
     }
 
     /// Stops and discards the leaving agent, then puts `taking` in its place.
-    /// Only renaming the staged session and recording the handoff follow
-    /// the discard, so the space is left without an agent only when the file
-    /// system or the store fails.
+    /// Only saving its last session and recording the handoff follow the
+    /// discard, so the space is left without an agent only when the store
+    /// fails.
     async fn carry_out_handoff(
         &self,
         daemon: &dyn Daemon,
@@ -137,8 +135,7 @@ impl Spaces {
             sides,
         } = handoff;
         self.retire_leaving(daemon, &space).await?;
-        taking.commit()?;
-        daemon.agents().record_saved(&space.id).await;
+        daemon.agents().save_last_session(&space.id, taking).await?;
         if let Some((from, to)) = sides {
             let space = space.id;
             (self.store)
@@ -189,7 +186,7 @@ impl Spaces {
 struct Handoff {
     space: crate::model::Space,
     execution: ExecutionId,
-    taking: StagedLastSession,
+    taking: LastSession,
     sides: Option<(HandedOverSession, HandedOverSession)>,
 }
 

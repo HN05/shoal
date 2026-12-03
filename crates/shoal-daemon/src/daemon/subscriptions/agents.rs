@@ -113,10 +113,15 @@ async fn queued(manager: &Manager) -> Result<HashMap<SpaceId, QueueEntry>> {
 
 /// The agent each space can resume: its first stopped agent, which
 /// protection or a restart stopped, or else its first last session, which a
-/// normal stop or exit keeps. One whose file cannot be read names none.
+/// normal stop or exit keeps.
 async fn stopped(manager: &Manager) -> Result<HashMap<SpaceId, crate::agent::Agent>> {
     let saved = manager.store.read(saved_agents::by_space).await?;
     Ok((saved.into_iter())
-        .filter_map(|(space, files)| Some((space, files.into_iter().find_map(|file| file.agent)?)))
+        .filter_map(|(space, saved)| {
+            Some((
+                space,
+                saved.iter().find_map(|entry| entry.agent().cloned())?,
+            ))
+        })
         .collect())
 }

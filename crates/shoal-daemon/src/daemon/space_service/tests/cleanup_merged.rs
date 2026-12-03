@@ -1,9 +1,7 @@
 use crate::daemon::Manager;
 use crate::daemon::cleanup::merged::*;
-use crate::execution::recovery::RecordExt;
 use crate::forge::updates::SnapshotState;
 use crate::model::EventCause;
-use crate::paths::StateFiles;
 use crate::time::UnixTime;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -13,10 +11,7 @@ use std::{fs, sync::Arc};
 use tokio::time::Instant;
 
 use crate::daemon::test_support::{commit, git, manager, repository};
-use crate::{
-    execution::recovery,
-    model::{CleanupReason, Workspace},
-};
+use crate::model::{CleanupReason, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -172,31 +167,38 @@ async fn a_space_below_keeps_a_merged_workspace_until_it_goes() {
 
 #[tokio::test]
 async fn a_saved_command_keeps_idle_and_unmerged_workspaces_only() {
-    saved_work_keeps_idle_and_unmerged_workspaces_only(
-        "saved.command.json",
-        r#"{"argv":["cargo","test"]}"#,
-    )
-    .await;
+    saved_work_keeps_idle_and_unmerged_workspaces_only(Saved::Command).await;
 }
 
 #[tokio::test]
 async fn a_saved_agent_keeps_idle_and_unmerged_workspaces_only() {
-    saved_work_keeps_idle_and_unmerged_workspaces_only(
-        "saved.recovery.json",
-        r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#,
-    )
-    .await;
+    saved_work_keeps_idle_and_unmerged_workspaces_only(Saved::Agent).await;
 }
 
-/// Save `record` as the workspace's state file `name` and check that only a
-/// requested cleanup removes the workspace, merged or not.
-async fn saved_work_keeps_idle_and_unmerged_workspaces_only(name: &str, record: &str) {
+/// What a stop saved for `shoal resume`.
+enum Saved {
+    Command,
+    Agent,
+}
+
+/// Save `saved` in the workspace and check that only a requested cleanup
+/// removes the workspace, merged or not.
+async fn saved_work_keeps_idle_and_unmerged_workspaces_only(saved: Saved) {
     let f = Fixture::new().await;
     f.unlink_issue().await;
-    let directory = f.manager.paths.space_state(&f.workspace.id);
-    fs::create_dir_all(&directory).unwrap();
-    fs::write(directory.join(name), record).unwrap();
-    f.manager.agents.record_saved(&f.workspace.id).await;
+    let (agents, space, execution) = (&f.manager.agents, &f.workspace.id, &"saved".into());
+    match saved {
+        Saved::Command => {
+            agents
+                .seed_stopped_command(space, execution, &["cargo", "test"])
+                .await
+        }
+        Saved::Agent => {
+            let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+            agents.seed_saved_json(space, execution, record).await
+        }
+    }
+    .unwrap();
     assert_eq!(
         f.manager
             .spaces
@@ -243,16 +245,14 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
         )
         .await
         .unwrap();
-    let path = recovery::record_path(
-        &f.manager.paths,
-        &f.workspace.id,
-        &ExecutionId::from("saved"),
-    );
-    fs::create_dir_all(f.manager.paths.space_state(&f.workspace.id)).unwrap();
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"kept-session","cause":{"kind":"pressure","load":"memory"}}"#;
-    fs::write(&path, record).unwrap();
-    f.manager.agents.record_saved(&f.workspace.id).await;
-    let saved = recovery::Record::load(&path).unwrap().unwrap();
+    let execution = ExecutionId::from("saved");
+    (f.manager
+        .agents
+        .seed_saved_json(&f.workspace.id, &execution, record))
+    .await
+    .unwrap();
+    let saved = f.manager.agents.saved_record(&execution).await.unwrap();
     let queued = f
         .manager
         .agents
@@ -274,7 +274,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
             .unwrap()
             .is_some()
     );
-    assert!(path.exists());
+    assert!(f.manager.agents.saved_record(&execution).await.is_some());
     assert!(
         f.manager
             .agents
@@ -286,7 +286,7 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
     );
     f.manager.spaces.end_grace(&f.workspace.id).await.unwrap();
     assert!(!f.kept_after(5).await);
-    assert!(!path.exists());
+    assert!(f.manager.agents.saved_record(&execution).await.is_none());
     assert!(
         f.manager
             .agents
@@ -310,13 +310,12 @@ async fn merged_cleanup_waits_for_grace_and_keeps_saved_agents_for_restore() {
         .unwrap();
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
     let workspace = restored.opened.workspace;
+    let _ = &workspace;
     assert_eq!(
-        recovery::Record::load(&recovery::record_path(
-            &f.manager.paths,
-            &workspace.id,
-            &ExecutionId::from("saved")
-        ))
-        .unwrap(),
+        f.manager
+            .agents
+            .saved_record(&ExecutionId::from("saved"))
+            .await,
         Some(saved)
     );
     assert!(

@@ -71,6 +71,8 @@ pub enum EndCause {
     MachinePause,
     /// Its machine crashed, lost power or never woke from a suspend.
     MachineDown,
+    /// Its wrapper ended without reporting how its agent stopped.
+    Unreported,
     /// A signal Shoal did not send ended its session.
     Signal(SessionEnd),
     /// The kernel's OOM killer killed the agent.
@@ -255,6 +257,7 @@ impl fmt::Display for EndCause {
             Self::MachineSleep => f.write_str("this machine is going to sleep"),
             Self::MachinePause => f.write_str("the user paused this machine"),
             Self::MachineDown => f.write_str("its machine went down"),
+            Self::Unreported => f.write_str("its wrapper ended without reporting its stop"),
             Self::Signal(end) => f.write_str(match end.signal {
                 EndingSignal::Hangup => "its terminal closed",
                 EndingSignal::Terminate => "its session was terminated",

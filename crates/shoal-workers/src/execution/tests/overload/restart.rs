@@ -31,13 +31,18 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
     let reopened = restart(&manager).await;
     // The waiting wrapper restores the agent, so only cleanup counts it as
     // stopped work.
-    let saved = record(&reopened, &workspace, &id).unwrap();
+    let saved = record(&reopened, &id).await.unwrap();
     assert_eq!(saved.stage, Some(Stage::Stopped));
     assert!(saved.waiting.is_some());
-    assert!(shoal_core::execution::recovery::pending(&reopened.paths, &workspace.id).unwrap());
-    assert!(!shoal_core::execution::recovery::any_pending(
-        &reopened.paths
-    ));
+    assert!(reopened.agents.saved_pending(&workspace.id).await);
+    assert!(
+        !reopened
+            .agents
+            .saved(&workspace.id)
+            .await
+            .unwrap()
+            .is_restorable()
+    );
     let serving = serve_fixture(reopened.clone());
     // Reattachment restores the protection stop after recording the execution
     // as running.
@@ -61,7 +66,7 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
     );
-    assert!(record(&reopened, &workspace, &id).is_none());
+    assert!(record(&reopened, &id).await.is_none());
     assert!(blocked(&reopened).await.is_empty());
     reopened.store.shutdown().await;
     serving.abort();
@@ -118,17 +123,19 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
     let id = executions(&manager, &workspace).await[0].id.clone();
-    shoal_core::execution::recovery::save_record(
-        &manager.paths,
-        &workspace.id,
-        &id,
-        &shoal_protocol::executions::TrackedAgent::named("fixture"),
-        Some(&shoal_protocol::agent_ends::EndCause::Pressure {
+    {
+        use shoal_core::execution::recovery::{Record, RecordExt as _};
+        let agent = shoal_protocol::executions::TrackedAgent::named("fixture");
+        let cause = shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
-        }),
-        None,
-    )
-    .unwrap();
+        };
+        let record = Record::new(&agent, Some(&cause), Stage::Stopping, None);
+        (manager
+            .agents
+            .seed_saved_record(&workspace.id, &id, record, None))
+        .await
+        .unwrap();
+    }
     // A daemon stops accepting before it shuts down; the next one serves the
     // reattachment.
     fs::remove_file(&manager.paths.socket).unwrap();
@@ -147,7 +154,7 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
         1
     );
     assert_eq!(
-        record(&reopened, &workspace, &id).unwrap().stage,
+        record(&reopened, &id).await.unwrap().stage,
         Some(Stage::Stopping)
     );
     let serving = serve_fixture(reopened.clone());
@@ -158,7 +165,7 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
     })
     .await;
     drop(reopened.agents.executions().connections().await);
-    assert!(record(&reopened, &workspace, &id).is_none());
+    assert!(record(&reopened, &id).await.is_none());
     assert!(blocked(&reopened).await.is_empty());
     // A stop the agent receives saves the wrapper's record as usual.
     bounded(reopened.agents.stop_space(
@@ -170,7 +177,7 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
     .unwrap();
     assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
     assert_eq!(
-        record(&reopened, &workspace, &id).unwrap().stage,
+        record(&reopened, &id).await.unwrap().stage,
         Some(Stage::Stopped)
     );
     reopened.store.shutdown().await;

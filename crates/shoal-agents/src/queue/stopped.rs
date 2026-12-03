@@ -1,6 +1,5 @@
 //! Restores of stopped agents and last sessions that the daemon starts, rather
 //! than a waiting wrapper. `docs/design/queue.md` says what each waits for.
-use crate::execution::recovery::LastSessionExt;
 use crate::execution::recovery::RecordExt;
 use shoal_core::env::Environment;
 use shoal_ids::execution_ids::ExecutionId;
@@ -11,10 +10,7 @@ use shoal_ids::{
 };
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
-use std::{
-    collections::{BTreeMap, HashSet},
-    path::PathBuf,
-};
+use std::collections::{BTreeMap, HashSet};
 
 use anyhow::{Context as _, Result, ensure};
 use rusqlite::{Connection, params};
@@ -29,7 +25,6 @@ use crate::execution::recovery;
 use crate::model::Asleep;
 use crate::model::QueueEntry;
 use crate::model::Space;
-use crate::paths::Paths;
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use shoal_protocol::alerts::AlertKind;
@@ -350,21 +345,29 @@ fn automatic_restores(db: &Connection, state: QueueState) -> Result<Vec<Automati
         .collect())
 }
 
-/// The IDs of the `waiting` restores whose recovery record or last session
-/// is gone. A file whose existence cannot be read counts as kept.
-fn resolved_restores(
-    paths: &Paths,
-    waiting: Vec<(QueueEntryId, SpaceId, ExecutionId)>,
-) -> Vec<QueueEntryId> {
-    waiting
-        .into_iter()
-        .filter(|(_, workspace, execution)| {
-            let gone = |path: PathBuf| !path.try_exists().unwrap_or(true);
-            gone(recovery::record_path(paths, workspace, execution))
-                && gone(recovery::LastSession::path(paths, workspace, execution))
-        })
-        .map(|(id, _, _)| id)
-        .collect()
+/// The IDs of the waiting restores whose stopped agent or last session is
+/// gone.
+fn resolved_restores(db: &Connection) -> Result<Vec<QueueEntryId>> {
+    let mut resolved = Vec::new();
+    for (id, _, execution) in waiting_restores(db)? {
+        if saved_agent(db, &execution)?.is_none() {
+            resolved.push(id);
+        }
+    }
+    Ok(resolved)
+}
+
+/// The record of the agent stopped as `execution`, if it saved one.
+fn saved_record(db: &Connection, execution: &ExecutionId) -> Result<Option<recovery::Record>> {
+    Ok(
+        match crate::saved_agents::rows::of_execution(db, execution)? {
+            Some((_, entry)) => match entry.value {
+                recovery::SavedValue::Stopped(record) => Some(*record),
+                _ => None,
+            },
+            None => None,
+        },
+    )
 }
 
 /// Why the agent whose stop saved `record` is asleep, for a restore Shoal
@@ -376,19 +379,20 @@ fn asleep(record: &recovery::Record) -> Asleep {
     Asleep::new(cause, between_turns)
 }
 
-/// The agent stopped as `execution` in `workspace_id`, from its recovery
-/// record or else its last session.
-fn stopped_agent(
-    paths: &Paths,
-    workspace_id: &SpaceId,
-    execution: &ExecutionId,
-) -> Result<Option<crate::agent::Agent>> {
-    let record = recovery::Record::load(&recovery::record_path(paths, workspace_id, execution))?;
-    if let Some(record) = record {
-        return Ok(Some(record.agent));
-    }
-    let path = recovery::LastSession::path(paths, workspace_id, execution);
-    Ok(recovery::LastSession::load(&path)?.map(|last| last.agent))
+/// Whether the last session `execution` kept is one a conversion kept, to
+/// continue in the space's new place.
+fn converted(db: &Connection, execution: &ExecutionId) -> Result<bool> {
+    let saved = crate::saved_agents::rows::of_execution(db, execution)?;
+    Ok(saved.is_some_and(|(_, entry)| {
+        matches!(entry.value, recovery::SavedValue::LastSession(last) if last.converted)
+    }))
+}
+
+/// The agent stopped as `execution`, from its recovery record or else its
+/// last session.
+fn saved_agent(db: &Connection, execution: &ExecutionId) -> Result<Option<crate::agent::Agent>> {
+    let saved = crate::saved_agents::rows::of_execution(db, execution)?;
+    Ok(saved.and_then(|(_, entry)| entry.agent().cloned()))
 }
 
 /// Delete the restores the daemon starts of `workspace_id`'s stopped agents,
@@ -492,7 +496,8 @@ impl Agents {
         env: BTreeMap<String, String>,
         now: bool,
     ) -> Result<QueueEntry> {
-        let agent = stopped_agent(&self.paths, &space.id, execution)?
+        let query = execution.clone();
+        let agent = (self.store.read(move |db| saved_agent(db, &query)).await?)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
         // Read the entry before dispatch can start it and its agent take it.
@@ -520,8 +525,8 @@ impl Agents {
         execution: &ExecutionId,
         id: QueueEntryId,
     ) -> Result<Start> {
-        let path = recovery::record_path(&self.paths, &space.id, execution);
-        let record = recovery::Record::load(&path)?
+        let query = execution.clone();
+        let record = (self.store.read(move |db| saved_record(db, &query)).await?)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let env = crate::terminal::detached_start_environment(
             record.origin.as_ref(),
@@ -552,8 +557,9 @@ impl Agents {
         code: i32,
         error: Option<&str>,
     ) -> bool {
-        let path = recovery::record_path(&self.paths, &space.id, execution);
-        let Some(record) = recovery::Record::load(&path).ok().flatten() else {
+        let query = execution.clone();
+        let record = self.store.read(move |db| saved_record(db, &query)).await;
+        let Some(record) = record.ok().flatten() else {
             return false;
         };
         let env = crate::terminal::detached_start_environment(
@@ -561,8 +567,6 @@ impl Agents {
             self.config.inherited(),
         );
         let queued = async {
-            // Healthy readings admitted the restore that failed.
-            recovery::clear_load_mark(&self.paths, &space.id, execution)?;
             let restore = Restore::new(
                 Target::of(space),
                 execution,
@@ -571,7 +575,14 @@ impl Agents {
                 Some(asleep(&record)),
             )?;
             let _gate = self.claim_admission().await?;
-            self.store.write(move |tx| insert(tx, &restore)).await
+            let execution = execution.clone();
+            (self.write_saved(move |tx| {
+                // Healthy readings admitted the restore that failed.
+                let follow_ups = crate::saved_agents::rows::clear_load_mark(tx, &execution)?;
+                insert(tx, &restore)?;
+                Ok(((), follow_ups))
+            }))
+            .await
         };
         if let Err(error) = queued.await {
             crate::log!("agent queue: cannot queue failed restore of {execution}: {error:#}");
@@ -593,42 +604,50 @@ impl Agents {
     /// has ended. A done space's agent waits until `shoal resume` names its
     /// space.
     pub async fn queue_requested_restores(&self) -> Result<()> {
-        let (spaces, recorded) = self
-            .store
-            .read(move |db| Ok((open_spaces(db)?, recorded_executions(db)?)))
-            .await?;
-        for space in spaces {
-            for (execution, env) in recovery::restore_requests(&self.paths, &space.id)? {
-                if !recorded.contains(&execution) {
-                    self.queue_requested_restore(&space, &execution, &env)
-                        .await?;
+        let requested = (self.store)
+            .read(move |db| {
+                let recorded = recorded_executions(db)?;
+                let mut requested = Vec::new();
+                for space in open_spaces(db)? {
+                    let requests = crate::saved_agents::rows::restore_requests(db, &space.id)?;
+                    for (execution, env) in requests {
+                        if !recorded.contains(&execution) {
+                            requested.push((space.clone(), execution, env));
+                        }
+                    }
                 }
-            }
+                Ok(requested)
+            })
+            .await?;
+        for (space, execution, env) in requested {
+            self.queue_requested_restore(space, execution, env).await;
         }
         Ok(())
     }
 
     /// Queue the restore requested for the agent stopped as `execution` in
-    /// `space`, which starts with `env`, then forget the request. One whose
-    /// record is gone, resumed or forgotten, is only forgotten; one that
-    /// cannot be queued stays without holding back the others.
+    /// `space`, which starts with `env`, and forget the request in the same
+    /// transaction. One that cannot be queued stays without holding back the
+    /// others.
     async fn queue_requested_restore(
         &self,
-        space: &Target,
-        execution: &ExecutionId,
-        env: &BTreeMap<String, String>,
-    ) -> Result<()> {
-        let path = recovery::record_path(&self.paths, &space.id, execution);
-        if let Some(record) = recovery::Record::load(&path).ok().flatten() {
+        space: Target,
+        execution: ExecutionId,
+        env: BTreeMap<String, String>,
+    ) {
+        let queued = self.write_saved(move |tx| {
+            let Some(record) = saved_record(tx, &execution)? else {
+                return Ok(((), crate::follow_ups::FollowUps::default()));
+            };
             let asleep = Some(asleep(&record));
-            let restore = Restore::new(space.clone(), execution, &record.agent, env, asleep)?;
-            let queued = (self.store).write(move |tx| insert(tx, &restore));
-            if let Err(error) = queued.await {
-                crate::log!("agent queue: cannot queue restore of {execution}: {error:#}");
-                return Ok(());
-            }
+            let restore = Restore::new(space, &execution, &record.agent, &env, asleep)?;
+            insert(tx, &restore)?;
+            let follow_ups = crate::saved_agents::rows::clear_restore_request(tx, &execution)?;
+            Ok(((), follow_ups))
+        });
+        if let Err(error) = queued.await {
+            crate::log!("agent queue: cannot queue a requested restore: {error:#}");
         }
-        recovery::forget_restore_request(&self.paths, &space.id, execution)
     }
 
     /// Hand the restores whose waiting wrapper is gone to the daemon, which
@@ -636,18 +655,16 @@ impl Agents {
     /// its execution has ended. A restore whose record is gone is forgotten,
     /// and one whose record cannot be read waits.
     pub async fn adopt_orphaned_restores(&self) -> Result<()> {
-        let orphaned = self.store.read(orphaned_restores).await?;
-        for (space, execution) in orphaned {
-            let path = recovery::record_path(&self.paths, &space, &execution);
-            let Ok(record) = recovery::Record::load(&path) else {
-                continue;
-            };
-            let inherited = self.config.inherited().clone();
-            (self.store)
-                .write(move |db| take_over(db, &execution, record.as_ref(), &inherited))
-                .await?;
-        }
-        Ok(())
+        let inherited = self.config.inherited().clone();
+        (self.store)
+            .write(move |db| {
+                for (_, execution) in orphaned_restores(db)? {
+                    let record = saved_record(db, &execution)?;
+                    take_over(db, &execution, record.as_ref(), &inherited)?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// Leave the waiting restores the daemon starts of agents load or disk
@@ -695,15 +712,16 @@ impl Agents {
     /// The restores in `state` the daemon starts of agents load or disk
     /// space stopped mid-turn, which Shoal queued on its own.
     async fn load_restores(&self, state: QueueState) -> Result<Vec<AutomaticRestore>> {
-        let restores = self
-            .store
-            .read(move |db| automatic_restores(db, state))
-            .await?;
-        Ok((restores.into_iter())
-            .filter(|restore| {
-                self.stopped_as(&restore.space, &restore.execution) == super::wake::Stopped::ForLoad
+        (self.store)
+            .read(move |db| {
+                let mut restores = automatic_restores(db, state)?;
+                restores.retain(|restore| {
+                    let stopped = super::wake::stopped_in(db, &restore.execution).ok();
+                    stopped == Some(super::wake::Stopped::ForLoad)
+                });
+                Ok(restores)
             })
-            .collect())
+            .await
     }
 
     /// Tell the space of `restore`, which recovery no longer restores, that
@@ -724,13 +742,8 @@ impl Agents {
     /// Forget the waiting restores whose stopped agent's record is gone, as
     /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
-        let waiting = self.store.read(waiting_restores).await?;
-        let resolved = resolved_restores(&self.paths, waiting);
-        if resolved.is_empty() {
-            return Ok(());
-        }
         self.store
-            .write(move |db| delete_waiting(db, &resolved))
+            .write(|db| delete_waiting(db, &resolved_restores(db)?))
             .await
     }
 
@@ -748,31 +761,27 @@ impl Agents {
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
         self.cancel_renewals(workspace_id).await;
-        let mut cancelled = self.clear_restore_requests(workspace_id)?;
         let id = workspace_id.to_owned();
-        cancelled.extend(
-            (self.store)
-                .write(move |db| delete_stopped_restores(db, &id))
-                .await?,
-        );
-        self.name_cancellation(workspace_id, &cancelled, cause)
-            .await;
+        let cause = cause.clone();
+        (self.write_saved(move |db| {
+            let mut follow_ups = crate::follow_ups::FollowUps::default();
+            let mut cancelled = Vec::new();
+            for (execution, _) in crate::saved_agents::rows::restore_requests(db, &id)? {
+                let cleared = crate::saved_agents::rows::clear_restore_request(db, &execution)?;
+                follow_ups = follow_ups.and(cleared);
+                cancelled.push(execution);
+            }
+            cancelled.extend(delete_stopped_restores(db, &id)?);
+            for execution in &cancelled {
+                let named = crate::saved_agents::rows::name_cancellation(db, execution, &cause)?;
+                follow_ups = follow_ups.and(named);
+            }
+            Ok(((), follow_ups))
+        }))
+        .await?;
         // An agent no longer asleep no longer works its issues.
         daemon.links().settle_agent(workspace_id);
         Ok(())
-    }
-
-    /// Forget the restore requests of `workspace_id`'s stopped agents,
-    /// returning their executions.
-    fn clear_restore_requests(&self, workspace_id: &SpaceId) -> Result<Vec<ExecutionId>> {
-        let requested = recovery::restore_requests(&self.paths, workspace_id)?;
-        for (execution, _) in &requested {
-            recovery::forget_restore_request(&self.paths, workspace_id, execution)?;
-        }
-        Ok(requested
-            .into_iter()
-            .map(|(execution, _)| execution)
-            .collect())
     }
 
     /// Name `shoal queue cancel` in the record of the agent whose restore
@@ -781,31 +790,17 @@ impl Agents {
         if entry.kind != QueueKind::Restore {
             return;
         }
-        if let (Some(space), Some(execution)) = (entry.space(), &entry.execution) {
-            let cancelled = std::slice::from_ref(execution);
-            (self.name_cancellation(space, cancelled, &EndCause::RestoreCancelled)).await;
-        }
-    }
-
-    /// Name `cause` in the records of the agents of `workspace_id` stopped
-    /// as `cancelled`, whose restores it cancelled, and record them anew.
-    async fn name_cancellation(
-        &self,
-        workspace_id: &SpaceId,
-        cancelled: &[ExecutionId],
-        cause: &EndCause,
-    ) {
-        if cancelled.is_empty() {
+        let Some(execution) = entry.execution.clone() else {
             return;
+        };
+        let named = self.write_saved(move |db| {
+            let cause = EndCause::RestoreCancelled;
+            let follow_ups = crate::saved_agents::rows::name_cancellation(db, &execution, &cause)?;
+            Ok(((), follow_ups))
+        });
+        if let Err(error) = named.await {
+            crate::log!("why a restore was cancelled is unsaved: {error:#}");
         }
-        for execution in cancelled {
-            if let Err(error) =
-                recovery::save_cancellation(&self.paths, workspace_id, execution, cause)
-            {
-                crate::log!("why the restore of {execution} was cancelled is unsaved: {error:#}");
-            }
-        }
-        self.record_saved(workspace_id).await;
     }
 
     /// The workspaces with a stopped agent whose restore is requested or in
@@ -813,22 +808,18 @@ impl Agents {
     /// queue gate, which keeps restores in the queue, and a restart from
     /// recording its own, until it is released.
     pub async fn pending_restore_workspaces(&self) -> Result<HashSet<SpaceId>> {
-        let (spaces, queued) = self
-            .store
+        let mut pending = (self.store)
             .read(move |db| {
-                let spaces = shoal_store::spaces::all_facts(db)?
-                    .into_iter()
-                    .map(|space| space.id);
-                Ok((spaces.collect::<Vec<_>>(), restoring_workspaces(db)?))
+                let mut pending = restoring_workspaces(db)?;
+                for space in shoal_store::spaces::all_facts(db)? {
+                    if !crate::saved_agents::rows::restore_requests(db, &space.id)?.is_empty() {
+                        pending.insert(space.id);
+                    }
+                }
+                Ok(pending)
             })
             .await?;
-        let mut pending = queued;
         pending.extend(self.renewing_workspaces().await);
-        for space in spaces {
-            if !recovery::restore_requests(&self.paths, &space)?.is_empty() {
-                pending.insert(space);
-            }
-        }
         Ok(pending)
     }
 
@@ -843,22 +834,16 @@ impl Agents {
     /// the session a conversion kept for its new place.
     pub async fn restores_moved_agent(&self, id: &SpaceId) -> Result<bool> {
         let space = id.to_owned();
-        let restores = self
-            .store
-            .read(move |tx| space_restores(tx, &space))
-            .await?;
-        Ok((restores.iter())
-            .any(|(execution, starting)| *starting || self.converted(id, execution)))
-    }
-
-    /// Whether the last session `execution` of the space `id` kept is one a
-    /// conversion kept, to continue in the space's new place.
-    fn converted(&self, id: &SpaceId, execution: &ExecutionId) -> bool {
-        let path = recovery::LastSession::path(&self.paths, id, execution);
-        recovery::LastSession::load(&path)
-            .ok()
-            .flatten()
-            .is_some_and(|last| last.converted)
+        (self.store)
+            .read(move |tx| {
+                for (execution, starting) in space_restores(tx, &space)? {
+                    if starting || converted(tx, &execution)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            })
+            .await
     }
 
     /// Whether the entry `id` restores a stopped agent the daemon starts.

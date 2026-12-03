@@ -121,6 +121,21 @@ states!(
     }
 );
 
+states!(
+    /// What brings a stopped agent back besides `shoal resume`, which the
+    /// daemon decides when it saves the agent.
+    Restorer {
+        /// Nothing: it stays stopped until the user resumes it.
+        User => "user",
+        /// The wrapper that ran it, which waits to restore it once
+        /// protection lets it.
+        Wrapper => "wrapper",
+        /// The agent queue, which starts it in a new place once its
+        /// execution has ended.
+        Queue => "queue",
+    }
+);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     pub agent: crate::agent::Agent,

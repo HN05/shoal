@@ -95,12 +95,10 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
         Duration::ZERO,
     ))
     .await;
-    crate::execution::recovery::save_session(
-        &manager.paths,
-        &workspace.id,
-        &execution,
-        &"followed".into(),
-    )
+    (manager
+        .agents
+        .seed_reported_session(&workspace.id, &execution, "followed"))
+    .await
     .unwrap();
     let repository = Some(&daemon.repository.id);
     let caller = Vouched::Space(VouchedSpace {

@@ -284,14 +284,7 @@ fn herdr_resume_all_reuses_stopped_panes_and_labels_new_tabs_as_add_does() {
     for (name, pane) in [("first", "w1:p5"), ("second", "w1:p6")] {
         let workspace = fixture.add(name);
         let id = workspace["id"].as_str().unwrap();
-        let state = fixture.root.path().join("state/workspaces").join(id);
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.recovery.json")),
-            format!(r#"{{"agent":"claude","mode":"worker","origin":{{"host":"herdr","place":"{pane}"}}}}"#),
-        )
-        .unwrap();
-        fixture.record_saved(id);
+        fixture.save_agent(id, &format!("{name}-agent"), &format!(r#"{{"agent":"claude","mode":"worker","origin":{{"host":"herdr","place":"{pane}"}}}}"#));
         expected.push((
             workspace["path"].as_str().unwrap().to_owned(),
             id.to_owned(),
@@ -360,18 +353,7 @@ fn herdr_stopped_agents(fixture: &Fixture) {
     fs::write(fixture.root.path().join("idle-panes"), "w1:p5\n").unwrap();
     for (name, pane) in [("first", "w1:p5"), ("second", "w1:p6")] {
         let workspace = fixture.add(name);
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join(format!("{name}-agent.recovery.json")),
-            format!(r#"{{"agent":"claude","mode":"worker","origin":{{"host":"herdr","place":"{pane}"}}}}"#),
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        fixture.save_agent(workspace["id"].as_str().unwrap(), &format!("{name}-agent"), &format!(r#"{{"agent":"claude","mode":"worker","origin":{{"host":"herdr","place":"{pane}"}}}}"#));
     }
 }
 

@@ -1,5 +1,3 @@
-use crate::execution::recovery::LastSession;
-use crate::execution::recovery::LastSessionExt;
 use crate::stand_in::Fixture;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
@@ -18,18 +16,13 @@ async fn only_stopped_agents_or_commands_are_unfinished_work() {
     let (stopped, exited) = (&ids[0], &ids[1]);
     let agent = TrackedAgent::named("claude");
     let execution = ExecutionId::from("agent");
-    crate::execution::recovery::save_record(
-        &fixture.agents.paths,
-        stopped,
-        &execution,
-        &agent,
-        None,
-        None,
-    )
-    .unwrap();
-    LastSession::save(&fixture.agents.paths, exited, &agent, &execution, None).unwrap();
-    fixture.agents.record_saved(stopped).await;
-    fixture.agents.record_saved(exited).await;
+    (fixture.agents.seed_stopping(stopped, &execution, &agent))
+        .await
+        .unwrap();
+    let last = ExecutionId::from("last");
+    (fixture.agents.seed_exited(exited, &last, &agent))
+        .await
+        .unwrap();
 
     let summaries = fixture
         .agents

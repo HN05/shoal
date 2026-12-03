@@ -21,8 +21,11 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
         converted,
         handoff: None,
     };
-    last.write(&fixture.agents.paths, &SpaceId::from("workspace"))
-        .unwrap();
+    (fixture
+        .agents
+        .save_last_session(&SpaceId::from("workspace"), last))
+    .await
+    .unwrap();
     let state = if starting {
         QueueState::Starting
     } else {

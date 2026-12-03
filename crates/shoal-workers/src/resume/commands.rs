@@ -1,54 +1,33 @@
 //! The commands stopped with a workspace's agents.
 use anyhow::Result;
 
-use shoal_core::execution::recovery::{self, RecoveryClaim, SavedCommand, consume};
+use shoal_core::execution::recovery::SavedCommand;
+use shoal_protocol::space_names::SpaceSelector;
 
 use super::Resuming;
-use crate::{client::output::resume::StoppedCommands, model::Space};
+use crate::{
+    client::{connection::CommandPaths, output::resume::StoppedCommands},
+    model::Space,
+};
 
-/// Only one restore reports a command; another holding its lock skips it.
-pub fn claim(commands: &mut Vec<SavedCommand>) -> Vec<RecoveryClaim> {
-    let mut claims = Vec::new();
-    commands.retain(|command| match recovery::claim(&command.path) {
-        Ok(file) => {
-            claims.push(file);
-            true
-        }
-        Err(_) => false,
-    });
-    claims
-}
-
-/// Report the stopped `commands` of `space` that no other restore holds
-/// to the user, as [`report`] does, claiming them meanwhile.
-pub fn report_claimed(
+/// Take the stopped commands of `space` that no restore holds from the
+/// daemon and report them to the user once, as `resuming` tells them,
+/// without an agent to receive them.
+pub async fn report_taken(
+    paths: &CommandPaths,
     resuming: &impl Resuming,
     space: &Space,
-    commands: &mut Vec<SavedCommand>,
 ) -> Result<StoppedCommands> {
-    let _claims = claim(commands);
-    report(resuming, space, commands)
-}
-
-/// Without an agent to receive them, interrupted commands go to the user
-/// once, as `resuming` tells them.
-fn report(
-    resuming: &impl Resuming,
-    space: &Space,
-    commands: &[SavedCommand],
-) -> Result<StoppedCommands> {
+    let selector = SpaceSelector::id(&space.id);
+    let commands = crate::client::saved::take_commands(paths, selector).await?;
     let report = StoppedCommands {
         workspace: space.name.clone(),
-        commands: commands
-            .iter()
+        commands: (commands.iter())
             .map(|command| command.argv.clone())
             .collect(),
         machine: None,
     };
     resuming.stopped_commands(space, &report.commands);
-    for command in commands {
-        consume(&command.path)?;
-    }
     Ok(report)
 }
 

@@ -366,7 +366,6 @@ async fn inspect(
     if stopped {
         saved.commands.push(shoal_protocol::saved::SavedCommand {
             id: "command".into(),
-            path: "command.json".into(),
             argv: vec!["true".into()],
         });
     }

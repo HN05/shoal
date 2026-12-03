@@ -3,43 +3,42 @@
 use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use anyhow::{Context as _, Result};
-use std::path::PathBuf;
+use shoal_ids::execution_ids::ExecutionId;
 
 use super::reports;
 use crate::{
     execution::recovery::{LastSession, LastSessionExt as _, changes::Change},
     model::Space,
-    protocol::ConfigTarget,
     subject::Subject,
 };
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// How the agent of a changed space starts: as `session` saved it, told
-/// `told`, from a fork of the session `fork` when given, replacing
-/// `records`, which it consumes once it has started.
+/// `told`, from a fork of the session `fork` when given, replacing the
+/// saved agents and commands of the executions it `restores` once it has
+/// started.
 struct ChangedStart {
     session: LastSession,
     change: Change,
     fork: Option<AgentSessionId>,
     told: Subject,
-    records: Vec<PathBuf>,
+    restores: Vec<ExecutionId>,
 }
 
 /// From a fork of its session where it may and its agent can, otherwise as a
-/// new agent told how the space changed. It consumes `records` once it has
-/// started.
+/// new agent told how the space changed. It takes what it `restores` once
+/// it has started.
 pub(super) async fn start_changed<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     space: &Space,
     session: LastSession,
     change: Change,
     handoff: Option<&str>,
-    records: Vec<PathBuf>,
+    restores: Vec<ExecutionId>,
 ) -> Result<i32> {
-    let target = ConfigTarget::Space(SpaceSelector::id(&space.id));
-    let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
-    let forks = change.forks() && crate::agents::ensure_forks(&settings, &session.agent).is_ok();
+    let forks = shoal_workers::resume::launch::forks(&ctx.paths, space, &change, &session.agent);
+    let forks = forks.await?;
     let fork = session.session.clone().filter(|_| forks);
     reports::starting_changed(&session.agent, space.kind(), &change, fork.is_some());
     let start = ChangedStart {
@@ -47,7 +46,7 @@ pub(super) async fn start_changed<C: Prints<Started>>(
         session,
         change,
         fork,
-        records,
+        restores,
     };
     launch_in(ctx, space, start).await
 }
@@ -64,7 +63,7 @@ async fn launch_in<C: Prints<Started>>(
         change,
         fork,
         told,
-        records,
+        restores,
     } = start;
     let agent = &session.agent;
     let launch: crate::agent::Agent = agent
@@ -76,7 +75,7 @@ async fn launch_in<C: Prints<Started>>(
         _ => shoal_workers::launch::ModelRequest::Kept,
     };
     let options = shoal_workers::launch::LaunchOptions {
-        replaces: records,
+        replaces: restores,
         fork,
         model: model(session.model.clone()),
         narrowing: session.narrowing,

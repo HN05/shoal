@@ -4,7 +4,6 @@ use shoal_store::test_support::seeds;
 use std::fs;
 
 use super::*;
-use crate::execution::recovery::{LastSessionExt, Saved, SavedExt as _};
 use crate::model::Workspace;
 use crate::process::identity::{Identity, IdentityExt};
 use crate::stand_in::Fixture;
@@ -95,17 +94,25 @@ async fn interrupted(
         "stage": stage,
         "mode": "worker",
     });
-    let path = record_path(&locked.fixture.agents.paths, &workspace_id, &id);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, saved.to_string()).unwrap();
+    (locked.fixture.agents)
+        .seed_saved_json(&workspace_id, &id, &saved.to_string())
+        .await
+        .unwrap();
 }
 
 /// Record an execution whose wrapper never started its command: unknown,
 /// with no child and no recovery record.
 async fn unstarted(locked: &Locked, id: &str, wrapper: &Identity) {
     interrupted(locked, id, wrapper, None, None).await;
-    let paths = &locked.fixture.agents.paths;
-    fs::remove_file(record_path(paths, &locked.workspace.id, &id.into())).unwrap();
+    forgotten(locked, &[id]).await;
+}
+
+/// Forget what the executions `ids` saved.
+async fn forgotten(locked: &Locked, ids: &[&str]) {
+    let ids: Vec<ExecutionId> = ids.iter().map(|id| (*id).into()).collect();
+    (locked.fixture.agents.forget_saved_for_test(&ids))
+        .await
+        .unwrap();
 }
 
 /// `identity` as a process born just before the one now at its PID.
@@ -127,9 +134,20 @@ async fn kept(locked: &Locked) -> Vec<String> {
 }
 
 /// The recovery record of the execution `id`.
-fn record(locked: &Locked, id: &str) -> Option<Record> {
-    let paths = &locked.fixture.agents.paths;
-    Record::load(&record_path(paths, &locked.workspace.id, &id.into())).unwrap()
+async fn record(locked: &Locked, id: &str) -> Option<Record> {
+    locked.fixture.agents.saved_record(&id.into()).await
+}
+
+/// The executions whose restore the workspace's stopped agents ask the
+/// agent queue for.
+async fn requested(locked: &Locked) -> Vec<String> {
+    let requests = locked
+        .fixture
+        .agents
+        .restore_requests_of(&locked.workspace.id);
+    (requests.await.into_iter())
+        .map(|(id, _)| id.into())
+        .collect()
 }
 
 /// The messages of the alerts that a recovery is blocked.
@@ -157,9 +175,9 @@ async fn reconcile_once(fixture: &Fixture) -> Pending {
 /// too.
 #[tokio::test]
 async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_saved() {
-    use crate::execution::recovery::{LastSession, restore_requests, save_session};
+    use crate::execution::recovery::LastSession;
     let locked = locked().await;
-    let (paths, workspace) = (&locked.fixture.agents.paths, &locked.workspace);
+    let workspace = &locked.workspace;
     let (_alive, live) = sleeper();
     let earlier = live.recorded_in("an-earlier-boot");
     let stopping = Some(Stage::Stopping);
@@ -184,23 +202,19 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
         origin: None,
         stop: None,
     };
-    kept_session.write(paths, &workspace.id).unwrap();
-    // A recorded child keeps an execution of this boot that saved nothing.
-    let wrapper = exited().await;
-    interrupted(&locked, "this-boot", &wrapper, Some(&wrapper), None).await;
-    for id in ["unrecorded", "sessionless", "kept", "this-boot"] {
-        fs::remove_file(record_path(paths, &workspace.id, &id.into())).unwrap();
-    }
+    forgotten(&locked, &["unrecorded", "sessionless", "kept"]).await;
+    let agents = &locked.fixture.agents;
+    (agents.save_last_session(&workspace.id, kept_session.clone()))
+        .await
+        .unwrap();
     let unrecorded = ExecutionId::from("unrecorded");
-    save_session(
-        paths,
-        &workspace.id,
-        &unrecorded,
-        &"rebooted-session".into(),
-    )
-    .unwrap();
+    (agents.seed_reported_session(&workspace.id, &unrecorded, "rebooted-session"))
+        .await
+        .unwrap();
     let rebooted = ExecutionId::from("rebooted");
-    save_session(paths, &workspace.id, &rebooted, &"half-stopped".into()).unwrap();
+    (agents.seed_reported_session(&workspace.id, &rebooted, "half-stopped"))
+        .await
+        .unwrap();
     // The reboot ended its agent mid-turn, which its last session keeps.
     let selector = SpaceSelector::id(&workspace.id);
     let fixture = &locked.fixture;
@@ -220,8 +234,8 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
         _lock,
     };
     reconcile_once(&locked.fixture).await;
-    assert_eq!(kept(&locked).await, ["this-boot"]);
-    let rebooted = record(&locked, "rebooted").unwrap();
+    assert!(kept(&locked).await.is_empty());
+    let rebooted = record(&locked, "rebooted").await.unwrap();
     assert_eq!(
         rebooted.cause,
         Some(shoal_protocol::agent_ends::EndCause::Pressure {
@@ -229,57 +243,19 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
         })
     );
     // The one that saved nothing is saved as stopped mid-turn, with its session.
-    let unrecorded = record(&locked, "unrecorded").unwrap();
+    let unrecorded = record(&locked, "unrecorded").await.unwrap();
     assert_eq!(unrecorded.stage, Some(Stage::Stopped));
     assert_eq!(unrecorded.turn, Some(AgentState::Working));
     assert_eq!(unrecorded.session, Some("rebooted-session".into()));
-    let requested: Vec<String> = (restore_requests(paths_of(&locked), &locked.workspace.id))
-        .unwrap()
-        .into_iter()
-        .map(|(id, _)| id.into())
-        .collect();
-    assert_eq!(requested, ["rebooted", "unrecorded"]);
-    assert!(record(&locked, "sessionless").is_some());
-    let saved = Saved::from_files(paths_of(&locked), &locked.workspace.id).unwrap();
-    let last = LastSession::all(&saved);
-    assert_eq!(last, [kept_session]);
+    assert_eq!(requested(&locked).await, ["rebooted", "unrecorded"]);
+    assert!(record(&locked, "sessionless").await.is_some());
+    let last = locked
+        .fixture
+        .agents
+        .saved_last_session(&"kept".into())
+        .await;
+    assert_eq!(last, Some(kept_session));
     assert!(blocked(&locked.fixture).is_empty());
-}
-
-/// A pass interrupted before it requested the restore of an earlier boot's
-/// agent leaves its record stopping, and the next pass requests it.
-#[tokio::test]
-async fn an_interrupted_save_of_an_earlier_boots_agent_is_finished_by_the_next_pass() {
-    use crate::execution::recovery::{restore_requests, save_session};
-    let locked = locked().await;
-    let (paths, workspace) = (paths_of(&locked), &locked.workspace);
-    let (_alive, live) = sleeper();
-    let earlier = live.recorded_in("an-earlier-boot");
-    interrupted(&locked, "rebooted", &earlier, None, None).await;
-    fs::remove_file(record_path(paths, &workspace.id, &"rebooted".into())).unwrap();
-    let rebooted = ExecutionId::from("rebooted");
-    save_session(paths, &workspace.id, &rebooted, &"session".into()).unwrap();
-    // A directory where the request goes makes its write fail.
-    let record_file = record_path(paths, &workspace.id, &rebooted);
-    let request = record_file.with_file_name("rebooted.restore-request.json");
-    fs::create_dir_all(request.join("blocked")).unwrap();
-
-    let agents = &locked.fixture.agents;
-    let failed = agents.reconcile_interrupted_agents(&*locked.fixture.daemon);
-    assert!(failed.await.is_err());
-    assert_eq!(
-        record(&locked, "rebooted").unwrap().stage,
-        Some(Stage::Stopping)
-    );
-
-    fs::remove_dir_all(&request).unwrap();
-    reconcile_once(&locked.fixture).await;
-    assert_eq!(
-        record(&locked, "rebooted").unwrap().stage,
-        Some(Stage::Stopped)
-    );
-    let requested = restore_requests(paths, &workspace.id).unwrap();
-    assert_eq!(requested.len(), 1);
 }
 
 /// Record an execution of an earlier boot, run by `wrapper`, whose agent ran
@@ -300,60 +276,60 @@ async fn ended_in_place(locked: &Locked, id: &str, wrapper: &Identity, origin: &
 }
 
 /// An earlier boot's agent is saved in its terminal host's place, whether it
-/// saved no record or one without that place, and a record that cannot be
-/// read stays as it is.
+/// saved no record or one without that place.
 #[tokio::test]
-async fn an_earlier_boots_agent_keeps_its_place_and_an_unreadable_record() {
+async fn an_earlier_boots_agent_keeps_its_place() {
     let locked = locked().await;
-    let (paths, workspace) = (paths_of(&locked), &locked.workspace);
+    let workspace = &locked.workspace;
     let (_alive, live) = sleeper();
     let earlier = live.recorded_in("an-earlier-boot");
     let origin = Origin::created(HostName::Zmx, "shared".into());
     ended_in_place(&locked, "placed", &earlier, &origin).await;
     ended_in_place(&locked, "stopping", &earlier, &origin).await;
     let stopping = serde_json::json!({"agent": "fixture", "stage": "stopping", "mode": "worker"});
-    let stopping_path = record_path(paths, &workspace.id, &"stopping".into());
-    fs::create_dir_all(stopping_path.parent().unwrap()).unwrap();
-    fs::write(stopping_path, stopping.to_string()).unwrap();
-    interrupted(&locked, "unreadable", &earlier, None, None).await;
-    let unreadable = record_path(paths, &workspace.id, &"unreadable".into());
-    fs::write(&unreadable, "{").unwrap();
+    (locked.fixture.agents)
+        .seed_saved_json(&workspace.id, &"stopping".into(), &stopping.to_string())
+        .await
+        .unwrap();
 
     reconcile_once(&locked.fixture).await;
 
     assert_eq!(
-        record(&locked, "placed").unwrap().origin,
+        record(&locked, "placed").await.unwrap().origin,
         Some(origin.clone())
     );
-    assert_eq!(record(&locked, "stopping").unwrap().origin, Some(origin));
-    assert_eq!(fs::read_to_string(&unreadable).unwrap(), "{");
+    assert_eq!(
+        record(&locked, "stopping").await.unwrap().origin,
+        Some(origin)
+    );
 }
 
 /// A protection stop whose wrapper saved its record but ended with its boot
 /// before the restore was queued is saved for the agent queue.
 #[tokio::test]
 async fn an_earlier_boots_agent_its_wrapper_waited_to_restore_is_requested() {
-    use crate::execution::recovery::{restore_requests, save_session};
     let locked = locked().await;
-    let (paths, workspace) = (paths_of(&locked), &locked.workspace);
+    let workspace = &locked.workspace;
     let (_alive, live) = sleeper();
     let earlier = live.recorded_in("an-earlier-boot");
     interrupted(&locked, "waited", &earlier, None, Some(Stage::Stopped)).await;
-    let path = record_path(paths, &workspace.id, &"waited".into());
-    let mut saved: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    saved["waiting"] = serde_json::to_value(&earlier).unwrap();
-    fs::write(&path, saved.to_string()).unwrap();
-    save_session(paths, &workspace.id, &"waited".into(), &"session".into()).unwrap();
+    let waited = serde_json::json!({
+        "agent": "fixture",
+        "stage": "stopped",
+        "mode": "worker",
+        "waiting": earlier,
+    });
+    let agents = &locked.fixture.agents;
+    (agents.seed_saved_json(&workspace.id, &"waited".into(), &waited.to_string()))
+        .await
+        .unwrap();
+    (agents.seed_reported_session(&workspace.id, &"waited".into(), "session"))
+        .await
+        .unwrap();
 
     reconcile_once(&locked.fixture).await;
 
-    let requested = restore_requests(paths, &workspace.id).unwrap();
-    assert_eq!(requested.len(), 1);
-}
-
-fn paths_of(locked: &Locked) -> &crate::paths::Paths {
-    &locked.fixture.agents.paths
+    assert_eq!(requested(&locked).await, ["waited"]);
 }
 
 #[tokio::test]
@@ -375,7 +351,16 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
         .unwrap();
     let pending = reconcile_once(&locked.fixture).await;
     assert!(pending.waiting.is_empty() && !pending.unresolved);
-    assert_eq!(kept(&locked).await, ["started"]);
+    assert!(kept(&locked).await.is_empty());
+    // The one that started its command saved nothing, so its agent is
+    // saved as its wrapper ended unreported; the other started none.
+    let started = record(&locked, "started").await.unwrap();
+    assert_eq!(started.stage, Some(Stage::Stopped));
+    assert_eq!(
+        started.cause,
+        Some(shoal_protocol::agent_ends::EndCause::Unreported)
+    );
+    assert!(record(&locked, "unstarted").await.is_none());
     assert!(blocked(&locked.fixture).is_empty());
 }
 
@@ -440,6 +425,6 @@ async fn unresolved_stopped_agents_are_reconciled_once_their_survivors_exit() {
     tokio::time::timeout(Duration::from_secs(60), forgotten)
         .await
         .expect("the execution was never forgotten");
-    assert!(record(&locked, "survivor").is_some());
+    assert!(record(&locked, "survivor").await.is_some());
     reconciling.abort();
 }

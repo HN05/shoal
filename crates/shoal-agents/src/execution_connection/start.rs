@@ -1,8 +1,6 @@
 //! Recording the child a wrapper reports starting and acknowledging it, with
 //! keepalives meanwhile, so the wrapper waits for a busy daemon instead of
 //! stopping its child.
-use std::path::PathBuf;
-
 use anyhow::Result;
 use shoal_core::sessions::Origin;
 use shoal_ids::execution_ids::ExecutionId;
@@ -13,7 +11,6 @@ use tokio::sync::OwnedRwLockReadGuard;
 use super::{Controls, agent_event, keepalive::keeping_alive};
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::RecoveryClaim;
 use crate::execution_recovery;
 use crate::model::Space;
 use crate::process::identity::Identity;
@@ -26,9 +23,9 @@ pub(super) struct StartedChild {
     pub(super) group_id: u32,
     /// The child restores a saved agent.
     pub(super) restored: bool,
-    /// The saved records it restores from, which the wrapper consumes once
-    /// the start is acknowledged.
-    pub(super) restored_from: Vec<PathBuf>,
+    /// The executions whose saved agents and commands it restores, which
+    /// go as its start is recorded.
+    pub(super) restored_from: Vec<ExecutionId>,
 }
 
 /// The execution whose child started, as its connection knows it.
@@ -36,9 +33,9 @@ pub(super) struct Starting<'a> {
     pub(super) execution_id: &'a ExecutionId,
     pub(super) space: &'a Space,
     pub(super) agent: Option<StartingAgent<'a>>,
-    /// The record the child restores from, claimed until its start is
-    /// recorded.
-    pub(super) restored_record: Option<RecoveryClaim>,
+    /// The daemon claimed the record the child restores from until its
+    /// start is recorded.
+    pub(super) restored_record: bool,
     /// The daemon update hold the connection kept for the start, if any.
     pub(super) update_hold: Option<OwnedRwLockReadGuard<()>>,
 }
@@ -96,11 +93,9 @@ async fn record(
         restored_record,
         update_hold,
     } = starting;
-    // The started agent restored from the record, which goes while claimed:
-    // the wrapper consumes it only once this start is acknowledged.
-    if let Some(claim) = restored_record {
-        execution_recovery::discard_handoff(agents, &space.id, execution_id);
-        drop(claim);
+    // The started agent restored from the record, whose claim goes with it.
+    if restored_record {
+        execution_recovery::discard_handoff(agents, execution_id).await;
     }
     let update_hold = match update_hold {
         Some(update_hold) => update_hold,
@@ -109,7 +104,7 @@ async fn record(
     agents
         .record_execution_child(execution_id.clone(), child.child.clone(), child.group_id)
         .await?;
-    // Before the wrapper consumes the records once acknowledged.
+    // Before the restored records go.
     agents
         .count_restored_oom_kills(&space.id, &child.restored_from)
         .await;
@@ -122,7 +117,7 @@ async fn record(
         None => Vec::new(),
     };
     agents
-        .record_saved_without(&space.id, &child.restored_from)
+        .forget_restored(&space.id, &child.restored_from)
         .await;
     Ok(Recorded { update_hold, left })
 }
@@ -141,7 +136,7 @@ async fn record_agent_start(
     if !child.restored {
         agents.forget_last_sessions(&space.id).await;
     } else {
-        agents.carry_restored_session(&space.id, execution_id, &child.restored_from);
+        (agents.carry_restored_session(&space.id, execution_id, &child.restored_from)).await;
         if !agent.resumed_here && agent.unqueued {
             // A restore the agent queue starts withdrew it when queued if
             // `shoal resume` asked for it.

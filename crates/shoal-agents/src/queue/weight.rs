@@ -9,10 +9,8 @@ use crate::Agents;
 use crate::config::modes::ModeName;
 use crate::config::modes::Weight;
 use crate::daemon::Daemon;
-use crate::execution::recovery;
-use crate::execution::recovery::{RecordExt, SavedFile, SavedKind};
+use crate::execution::recovery::{SavedEntry, SavedValue};
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::executions::Record;
 
 /// The light modes of the repositories asked about, under `None` those of
 /// the global config, where a chat without a repository resolves its mode,
@@ -110,23 +108,20 @@ impl Agents {
     fn stopped_modes(
         &self,
         spaces: &[(SpaceId, Option<RepositoryId>)],
-        saved: &HashMap<SpaceId, Vec<SavedFile>>,
+        saved: &HashMap<SpaceId, Vec<SavedEntry>>,
         executions: &[ExecutionMode],
     ) -> Vec<ExecutionMode> {
         let known: HashSet<&ExecutionId> = executions.iter().map(|(id, ..)| id).collect();
         let mut stopped = Vec::new();
         for (space, repository) in spaces {
-            let files = saved.get(space).map_or(&[][..], Vec::as_slice);
-            for file in files.iter().filter(|file| file.kind == SavedKind::Stopped) {
-                let execution = file.execution.clone();
-                if known.contains(&execution) {
+            let entries = saved.get(space).map_or(&[][..], Vec::as_slice);
+            for entry in entries {
+                let SavedValue::Stopped(record) = &entry.value else {
                     continue;
-                }
-                let path = recovery::record_path(&self.paths, space, &execution);
-                // An unreadable record counts as heavy rather than failing
-                // every admission pass.
-                if let Some(record) = Record::load(&path).ok().flatten() {
-                    stopped.push((execution, repository.clone(), Some(record.mode)));
+                };
+                if !known.contains(&entry.execution) {
+                    let mode = Some(record.mode.clone());
+                    stopped.push((entry.execution.clone(), repository.clone(), mode));
                 }
             }
         }

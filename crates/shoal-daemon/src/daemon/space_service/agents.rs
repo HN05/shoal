@@ -11,7 +11,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::agent_ends::EndCause;
-use shoal_protocol::executions::ProxyRetry;
+use shoal_protocol::executions::{LastSession, ProxyRetry, StoppedAgent};
 use shoal_protocol::model::{
     Execution, QueueAdmission, QueueEntry, RunningAgent, Space, StoppedSpace,
 };
@@ -99,8 +99,25 @@ impl shoal_spaces::daemon::Agents for Manager {
         self.agents.forget_reports(id)
     }
 
-    fn record_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(self.agents.record_saved(id))
+    fn forget_saved<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()> {
+        Box::pin(self.agents.forget_space_saved(id))
+    }
+
+    fn save_restored<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        agents: Vec<StoppedAgent>,
+        last_sessions: Vec<LastSession>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.save_restored(id, agents, last_sessions))
+    }
+
+    fn save_last_session<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        last: LastSession,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.save_last_session(id, last))
     }
 
     fn idle_restores<'a>(

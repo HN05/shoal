@@ -1086,13 +1086,15 @@ impl Agents {
     /// A reattaching wrapper still runs its command, so a stop the previous
     /// daemon saved but never delivered no longer describes the agent.
     async fn discard_undelivered_stop(&self, space: &Space, execution: &ExecutionId) {
-        match crate::execution::recovery::discard_undelivered(&self.paths, &space.id, execution) {
+        let id = execution.clone();
+        let discarded =
+            self.write_saved(move |tx| crate::saved_agents::rows::discard_undelivered(tx, &id));
+        match discarded.await {
             Ok(true) => {
                 log!(
                     "discarded an undelivered stop for execution {execution} in {}",
                     &space.name
                 );
-                self.record_saved(&space.id).await;
             }
             Ok(false) => {}
             Err(error) => {

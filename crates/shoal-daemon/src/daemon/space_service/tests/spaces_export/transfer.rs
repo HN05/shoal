@@ -1,5 +1,3 @@
-use crate::execution::recovery::RecordExt;
-use crate::execution::recovery::SavedExt as _;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_refs::BranchName;
 use std::{fs, path::Path, sync::Arc};
@@ -11,7 +9,7 @@ use crate::{
         Manager,
         test_support::{commit, git, manager, repository},
     },
-    execution::recovery::{self, Copied, Record},
+    execution::recovery::{self, Copied},
     model::{RemovedSpace, Repository},
     removal::UnsavedWork,
     transfer::*,
@@ -185,25 +183,26 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     let head = git(&workspace.path, &["rev-parse", "HEAD"]);
     fs::write(workspace.path.join("scratch"), "notes\n").unwrap();
     let status = git(&workspace.path, &["status", "--porcelain"]);
-    recovery::save_session(
-        &exporting.paths,
-        &workspace.id,
-        &ExecutionId::from("stopped-agent"),
-        &"s1".into(),
-    )
+    (exporting
+        .agents
+        .seed_reported_session(&workspace.id, &"stopped-agent".into(), "s1"))
+    .await
     .unwrap();
-    recovery::save_record(
-        &exporting.paths,
-        &workspace.id,
-        &ExecutionId::from("stopped-agent"),
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        Some(&shoal_protocol::agent_ends::EndCause::Pressure {
+    {
+        use crate::execution::recovery::RecordExt as _;
+        let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+        let stage = shoal_protocol::executions::Stage::Stopping;
+        let cause = shoal_protocol::agent_ends::EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
-        }),
-        None,
-    )
-    .unwrap();
-    exporting.agents.record_saved(&workspace.id).await;
+        };
+        let record = recovery::Record::new(&agent, Some(&cause), stage, None);
+        let execution = ExecutionId::from("stopped-agent");
+        (exporting
+            .agents
+            .seed_saved_record(&workspace.id, &execution, record, None))
+        .await
+        .unwrap();
+    }
 
     let file = export_removed(&exporting, &workspace.id).await;
     let read = Import::read(&mut &file[..]).unwrap();
@@ -242,10 +241,17 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     assert_eq!(checkpoints.len(), 1);
     assert_eq!(checkpoints[0].repository_id, target_repo.id);
     // The stopped agent starts a new session on another machine.
-    let saved =
-        recovery::Saved::from_files(&importing.paths, &restored.opened.workspace.id).unwrap();
+    let saved = importing
+        .agents
+        .saved(&restored.opened.workspace.id)
+        .await
+        .unwrap();
     assert_eq!(saved.agents.len(), 1);
-    let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
+    let record = importing
+        .agents
+        .saved_record(&saved.agents[0].id)
+        .await
+        .unwrap();
     assert_eq!(record.agent, "claude");
     assert!(record.moved);
     assert_eq!(record.session, None);
@@ -507,23 +513,18 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
         )
         .await
         .unwrap();
-    recovery::save_session(
-        &manager.paths,
-        &workspace.id,
-        &ExecutionId::from("stopped-agent"),
-        &"s1".into(),
-    )
+    (manager
+        .agents
+        .seed_reported_session(&workspace.id, &"stopped-agent".into(), "s1"))
+    .await
     .unwrap();
-    recovery::save_record(
-        &manager.paths,
+    (manager.agents.seed_stopping(
         &workspace.id,
         &ExecutionId::from("stopped-agent"),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    ))
+    .await
     .unwrap();
-    manager.agents.record_saved(&workspace.id).await;
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("topic.shoal");
 
@@ -542,7 +543,10 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
     let kept = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(kept.path, workspace.path);
     assert_eq!(
-        recovery::Saved::from_files(&manager.paths, &workspace.id)
+        manager
+            .agents
+            .saved(&workspace.id)
+            .await
             .unwrap()
             .agents
             .len(),
@@ -570,8 +574,12 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
     // Its agent starts from a fork of the session it reported here, which
     // only a machine with an ID knows it exported; without one, nor any of
     // the session's files, it starts anew.
-    let saved = recovery::Saved::from_files(&manager.paths, &copy.id).unwrap();
-    let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
+    let saved = manager.agents.saved(&copy.id).await.unwrap();
+    let record = manager
+        .agents
+        .saved_record(&saved.agents[0].id)
+        .await
+        .unwrap();
     let forked = crate::process::machine::id().map(|_| "s1");
     assert_eq!(record.session.as_ref().map(AgentSessionId::as_str), forked);
     assert_eq!(record.copied, Some(Copied::default()));

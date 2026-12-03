@@ -1,11 +1,9 @@
 //! Starting Shoal work beside this terminal.
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
-use std::{
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
+use std::{ffi::OsString, path::Path};
 
 use anyhow::{Result, ensure};
 
@@ -170,14 +168,14 @@ impl<'a> AgentSpace<'a> {
 
 /// Run a tracked agent's `command` for `space` apart from this process,
 /// where the host for this terminal runs agents so, and show it here.
-/// `None` means the agent runs in place in this process. `records` are
-/// recovery records the launch consumes once it starts.
+/// `None` means the agent runs in place in this process. It takes the saved
+/// agents and commands of the executions it `restores` once it starts.
 pub async fn run_agent(
     caller: Caller<'_>,
     settings: &Effective,
     space: &AgentSpace<'_>,
     agent: &TrackedAgent,
-    (records, manual): (&[PathBuf], bool),
+    (restores, manual): (&[ExecutionId], bool),
     command: &[OsString],
 ) -> Result<Option<i32>> {
     let current = current(settings, caller.env);
@@ -191,7 +189,7 @@ pub async fn run_agent(
         (run.host(&current), current.closes_when_done),
         space.owner,
         agent,
-        (records, manual),
+        (restores, manual),
         command,
     )?;
     let mut env = place_env(caller.paths, caller.env)?;
@@ -246,7 +244,7 @@ fn agent_worker(
     (name, closes_when_done): (HostName, bool),
     owner: Owner<'_>,
     agent: &TrackedAgent,
-    (records, manual): (&[PathBuf], bool),
+    (restores, manual): (&[ExecutionId], bool),
     command: &[OsString],
 ) -> Result<Vec<OsString>> {
     let closes = closes_when_done && matches!(owner, Owner::Workspace(_));
@@ -256,7 +254,7 @@ fn agent_worker(
         crate::workers::Worker::Session {
             space: owner.id(),
             agent,
-            records,
+            restores,
             command,
             host: name,
             close_in: closes.then_some(name),

@@ -310,12 +310,15 @@ async fn a_working_chat_takes_the_workspace_whose_worktree_it_runs_in() {
 #[tokio::test]
 async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
     let (fixture, working, idle) = handing_over().await;
-    crate::execution::recovery::request_restore(
-        &fixture.agents.paths,
-        &idle.id,
-        &shoal_ids::execution_ids::ExecutionId::from("stopped"),
-        &Default::default(),
-    )
+    let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+    (fixture.agents.seed_saved_json(&idle.id, &stopped, record))
+        .await
+        .unwrap();
+    (fixture
+        .agents
+        .seed_restore_request(&stopped, Default::default()))
+    .await
     .unwrap();
     let spaces = (fixture.agents.spaces_to_hand_over(&*fixture.daemon))
         .await
@@ -327,21 +330,27 @@ async fn a_space_whose_restore_waits_for_the_queue_has_something_to_do() {
 async fn a_done_space_s_restore_request_waits_for_resume() {
     let fixture = Fixture::new().await;
     let mut finished = fixture.workspace("finished").await;
-    crate::execution::recovery::request_restore(
-        &fixture.agents.paths,
-        &finished.id,
-        &shoal_ids::execution_ids::ExecutionId::from("stopped"),
-        &Default::default(),
-    )
+    let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+    (fixture
+        .agents
+        .seed_saved_json(&finished.id, &stopped, record))
+    .await
+    .unwrap();
+    (fixture
+        .agents
+        .seed_restore_request(&stopped, Default::default()))
+    .await
     .unwrap();
     let open = Space::from(finished.clone());
     assert_eq!(
-        fixture.agents.restores_requested(&[open]),
+        fixture.agents.restores_requested(&[open]).await.unwrap(),
         [finished.id.clone()]
     );
     shoal_protocol::test_support::finish(&mut finished);
     let done = Space::from(finished);
-    assert!(fixture.agents.restores_requested(&[done]).is_empty());
+    let requested = fixture.agents.restores_requested(&[done]).await.unwrap();
+    assert!(requested.is_empty(), "{requested:?}");
 }
 
 #[tokio::test]

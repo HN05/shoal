@@ -5,8 +5,6 @@ use crate::daemon::{
     test_support::{install_test_script, manager, repository},
     workspace_files::Attacher,
 };
-use crate::execution::recovery::LastSessionExt;
-use crate::execution::recovery::RecordExt;
 use crate::model::PortRequest;
 use crate::model::Protection;
 use crate::model::Space;
@@ -308,19 +306,24 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
                 .stop_for_overload(&*manager, crate::daemon::overload::Pressure::Memory)
                 .await
         );
-        let record = crate::execution::recovery::record_path(&manager.paths, &workspace.id, id);
-        assert!(record.is_file());
+        let record = manager.agents.saved_record(id).await.unwrap();
+        assert_eq!(record.agent, "codex");
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&std::fs::read(&record).unwrap()).unwrap(),
-            serde_json::json!({
-                "agent": "codex",
-                "cause": {"kind": "pressure", "load": "memory"},
-                "stage": "stopping",
-                "mode": "worker",
-                "for_load": true,
+            record.cause,
+            Some(shoal_protocol::agent_ends::EndCause::Pressure {
+                load: shoal_protocol::agent_ends::Load::Memory,
             })
         );
-        std::fs::remove_file(&record).unwrap();
+        assert_eq!(
+            record.stage,
+            Some(crate::execution::recovery::Stage::Stopping)
+        );
+        assert!(record.for_load);
+        (manager
+            .agents
+            .forget_saved_for_test(std::slice::from_ref(id)))
+        .await
+        .unwrap();
         let events = manager.notifications.list(false, 1).await.unwrap();
         assert!(
             events[0].message.contains(expected),
@@ -579,7 +582,7 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
 
 #[tokio::test]
 async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
-    use crate::{execution::recovery::Record, state::AgentState};
+    use crate::state::AgentState;
     let (_root, manager) = manager().await;
     let repo = repository(_root.path(), "repo");
     let repo = manager
@@ -669,12 +672,9 @@ async fn overload_stops_idle_agents_lowest_rank_first_before_working_ones() {
         );
         assert!(stopped(index), "agent {index} stops next");
         let (workspace, execution) = &agents[index];
-        let path = crate::execution::recovery::record_path(
-            &manager.paths,
-            &workspace.id,
-            &execution.plan.id,
-        );
-        assert_eq!(Record::load(&path).unwrap().unwrap().turn, Some(turn));
+        let _ = workspace;
+        let record = manager.agents.saved_record(&execution.plan.id).await;
+        assert_eq!(record.unwrap().turn, Some(turn));
     }
 }
 
@@ -763,7 +763,7 @@ async fn overload_stops_the_agent_the_user_interacted_with_longest_ago_first() {
 
 #[tokio::test]
 async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
-    use crate::{execution::recovery::Record, state::AgentState};
+    use crate::state::AgentState;
     let (_root, manager) = manager().await;
     let repo = repository(_root.path(), "repo");
     let repo = manager
@@ -820,9 +820,8 @@ async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
         )
         .await;
     assert_eq!(stopped.len(), 1);
-    let path = crate::execution::recovery::record_path(&manager.paths, &workspace.id, &id);
     assert_eq!(
-        Record::load(&path).unwrap().unwrap().turn,
+        manager.agents.saved_record(&id).await.unwrap().turn,
         Some(AgentState::Working)
     );
 }
@@ -891,17 +890,10 @@ async fn an_agent_records_its_mode_with_its_execution_workspace_and_last_session
         .with_agent(&id, |agent| agent.tracked())
         .await
         .unwrap();
-    crate::execution::recovery::LastSession::save(
-        &manager.paths,
-        &workspace.id,
-        &tracked,
-        &id,
-        None,
-    )
-    .unwrap();
-    let path = crate::execution::recovery::LastSession::path(&manager.paths, &workspace.id, &id);
-    let saved: crate::execution::recovery::LastSession =
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    (manager.agents.seed_exited(&workspace.id, &id, &tracked))
+        .await
+        .unwrap();
+    let saved = manager.agents.saved_last_session(&id).await.unwrap();
     assert_eq!(saved.mode, "plan");
     // One saved before modes started in the default mode.
     let earlier: crate::execution::recovery::LastSession = serde_json::from_value(

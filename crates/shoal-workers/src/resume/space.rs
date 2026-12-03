@@ -1,7 +1,7 @@
 //! Choosing the stopped agent or last session of one space a resume
 //! restores.
 use anyhow::{Context as _, Result, ensure};
-use shoal_core::execution::recovery::{Saved, SavedCommand, SavedSession};
+use shoal_core::execution::recovery::{Saved, SavedSession};
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::BTreeSet;
 
@@ -39,9 +39,6 @@ pub struct Restore {
     /// `picked` is the last session of an agent that exited, not a stopped
     /// agent.
     pub last_session: bool,
-    /// The commands stopped with the space's agents, which its restore
-    /// claims.
-    pub commands: Vec<SavedCommand>,
 }
 
 /// Choose the stopped agent of `space` to restore, the `execution` one when
@@ -56,21 +53,20 @@ pub async fn choose(
     resuming: &impl Resuming,
 ) -> Result<Choice> {
     let paths = caller.paths;
-    let mut saved = saved(paths, &space, execution).await?;
+    let saved = saved(paths, &space, execution).await?;
     if saved.agents.is_empty() && !saved.sessions.is_empty() {
         let picked = picker::select_agent(resuming, &saved.sessions, picker::session_label)?;
         let restore = Restore {
             space,
             picked,
             last_session: true,
-            commands: saved.commands,
         };
         return restore.chosen(caller, change).await;
     }
     let recovery_id = execution.or_else(|| (saved.agents.len() == 1).then(|| &saved.agents[0].id));
     let active = active_executions(paths, &space, recovery_id).await?;
     if saved.agents.is_empty() {
-        let report = commands::report_claimed(resuming, &space, &mut saved.commands)?;
+        let report = commands::report_taken(paths, resuming, &space).await?;
         return Ok(Choice::Commands(report));
     }
     let picked = picker::select_agent(resuming, &saved.agents, picker::agent_label)?;
@@ -87,7 +83,6 @@ pub async fn choose(
         space,
         picked,
         last_session: false,
-        commands: saved.commands,
     };
     restore.chosen(caller, change).await
 }

@@ -1,115 +1,225 @@
-//! The rows of `saved_agents`: the record each keeps, the reads other
-//! subsystems reach through their interfaces, and the writer.
-use std::collections::HashMap;
+//! The rows of `saved_work`: one per stopped agent, last session or stopped
+//! command, and the reads other subsystems reach through their interfaces.
+//! Its submodules hold the writers, which return the agents' follow-ups.
+use std::collections::{BTreeMap, HashMap};
 
-use crate::execution::recovery::{SavedFile, SavedKind};
-use anyhow::Result;
-use rusqlite::{Connection, Row, params};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use anyhow::{Result, bail};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use shoal_daemon_base::claims::ClaimId;
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{agent::Agent, agent_ends::EndCause, time::UnixTime};
+use shoal_protocol::executions::{Restorer, Stage};
+use shoal_store::among::Among;
+use shoal_store::records::Json;
+use shoal_store::transitions::Transition;
+use shoal_store::{Write, exists};
 
-use shoal_daemon_base::signals::Wake;
-use shoal_store::{Write, among::Among, records::Json};
+use super::stored::{AgentDetails, SavedDetails, SavedWorkRecord};
+use crate::execution::recovery::{SavedEntry, SavedStage, SavedValue};
 
-use crate::follow_ups::FollowUps;
+mod changes;
+mod claims;
+mod forgetting;
+mod saving;
 
-shoal_store::stored_record! {
-    /// A saved agent, as its row keeps it.
-    pub SavedAgentRecord(SavedDetails) in saved_agents.record;
+pub use changes::{
+    change_permission, clear_load_mark, clear_restore_request, keep_as_last_session, keep_turn,
+    name_cancellation, request_restore,
+};
+pub use claims::{claim, refuse_claimed, release};
+pub use forgetting::{discard_undelivered, forget, forget_last_sessions};
+pub use saving::{Restore, save_agent, save_command, save_last_session};
+
+shoal_store::lifecycle! {
+    pub SavedLifecycle(SavedStage) in saved_work.stage by execution_id: ExecutionId {
+        Stopping => Stopped, LastSession;
+        Stopped => LastSession;
+    }
     schema = crate::migrations::SCHEMA;
-    samples = tests::samples();
 }
 
-/// What a row keeps of a saved agent besides its key.
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct SavedDetails {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    agent: Option<Agent>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    stopped_at: Option<UnixTime>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    cause: Option<EndCause>,
+/// A row as its writers read it back.
+struct Saved {
+    space: SpaceId,
+    stage: SavedStage,
+    restorer: Restorer,
+    claim: Option<ClaimId>,
+    details: SavedDetails,
 }
 
-/// The record of the saved agent `file` lists.
-fn record(file: &SavedFile) -> Json<SavedAgentRecord> {
-    Json::new(SavedDetails {
-        agent: file.agent.clone(),
-        stopped_at: file.stopped_at,
-        cause: file.cause.clone(),
-    })
+/// Stopped agents before last sessions before stopped commands, each by
+/// execution.
+const ORDER: &str = "ORDER BY space_id, stage IN ('stopping','stopped') DESC, \
+     stage='last_session' DESC, execution_id";
+
+const COLUMNS: &str = "execution_id,space_id,stage,restorer,claim,record";
+
+fn saved(row: &Row<'_>) -> rusqlite::Result<(ExecutionId, Saved)> {
+    let details = row.get::<_, Json<SavedWorkRecord>>("record")?.into_inner();
+    let saved = Saved {
+        space: row.get("space_id")?,
+        stage: row.get("stage")?,
+        restorer: row.get("restorer")?,
+        claim: row.get("claim")?,
+        details,
+    };
+    Ok((row.get("execution_id")?, saved))
 }
 
-/// Stopped agents before last sessions, each by execution, as
-/// [`crate::execution::recovery::saved_files`] lists them.
-const ORDER: &str = "ORDER BY space_id, kind='last_session', execution_id";
+impl Saved {
+    /// This row as other code reads it.
+    fn entry(self, execution: ExecutionId) -> SavedEntry {
+        let saved_at = self.details.saved_at();
+        let value = match (self.details, self.stage) {
+            (SavedDetails::Command { argv, .. }, _) => SavedValue::Command(argv),
+            (SavedDetails::Agent(agent), SavedStage::LastSession) => {
+                SavedValue::LastSession(Box::new(agent.last_session(execution.clone())))
+            }
+            (SavedDetails::Agent(agent), stage) => {
+                SavedValue::Stopped(Box::new(agent.record(stop_stage(stage))))
+            }
+        };
+        SavedEntry {
+            execution,
+            saved_at,
+            restorer: self.restorer,
+            claimed: self.claim.is_some(),
+            value,
+        }
+    }
 
-fn saved_file(row: &Row<'_>) -> rusqlite::Result<SavedFile> {
-    let SavedDetails {
-        agent,
-        stopped_at,
-        cause,
-    } = row.get::<_, Json<SavedAgentRecord>>("record")?.into_inner();
-    Ok(SavedFile {
-        execution: row.get("execution_id")?,
-        kind: row.get::<_, SavedKind>("kind")?,
-        agent,
-        stopped_at,
-        cause,
-    })
+    fn agent(&self) -> Option<&AgentDetails> {
+        match &self.details {
+            SavedDetails::Agent(agent) => Some(agent),
+            SavedDetails::Command { .. } => None,
+        }
+    }
 }
 
-/// The stopped agents and then the last sessions the space saved.
-pub fn of_space(db: &Connection, space: &SpaceId) -> Result<Vec<SavedFile>> {
-    let mut saved = of_spaces(db, &Among::new([space]))?;
-    Ok(saved.remove(space).unwrap_or_default())
+/// The stop's stage a stopped agent's row at `stage` records.
+fn stop_stage(stage: SavedStage) -> Stage {
+    match stage {
+        SavedStage::Stopping => Stage::Stopping,
+        _ => Stage::Stopped,
+    }
+}
+
+/// The row's stage for a stopped agent whose record says `stage`.
+fn saved_stage(stage: Option<Stage>) -> SavedStage {
+    match stage {
+        Some(Stage::Stopping) => SavedStage::Stopping,
+        Some(Stage::Stopped) | None => SavedStage::Stopped,
+    }
+}
+
+/// What the space saved: its stopped agents, then its last sessions, then
+/// its stopped commands.
+pub fn of_space(db: &Connection, space: &SpaceId) -> Result<Vec<SavedEntry>> {
+    Ok((of_space_rows(db, space)?.into_iter())
+        .map(|(execution, saved)| saved.entry(execution))
+        .collect())
 }
 
 /// What each space `among` covers that saved anything saved, as
 /// [`of_space`] lists it.
-pub fn of_spaces(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
+pub fn of_spaces(db: &Connection, among: &Among) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
     let condition = Among::condition("space_id");
-    let sql = format!(
-        "SELECT space_id,execution_id,kind,record FROM saved_agents WHERE {condition} {ORDER}"
-    );
-    grouped(db.prepare_cached(&sql)?.query([among])?)
+    let sql = format!("SELECT {COLUMNS} FROM saved_work WHERE {condition} {ORDER}");
+    grouped(db.prepare_cached(&sql)?.query_map([among], saved)?)
 }
 
 /// What each space that saved anything saved, as [`of_space`] lists it.
-pub fn by_space(db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
-    let sql = format!("SELECT space_id,execution_id,kind,record FROM saved_agents {ORDER}");
-    grouped(db.prepare_cached(&sql)?.query([])?)
+pub fn by_space(db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
+    let sql = format!("SELECT {COLUMNS} FROM saved_work {ORDER}");
+    grouped(db.prepare_cached(&sql)?.query_map([], saved)?)
 }
 
-/// The saved files `rows` hold, by space.
-fn grouped(mut rows: rusqlite::Rows<'_>) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
-    let mut saved: HashMap<SpaceId, Vec<SavedFile>> = HashMap::new();
-    while let Some(row) = rows.next()? {
-        let space: SpaceId = row.get("space_id")?;
-        saved.entry(space).or_default().push(saved_file(row)?);
+/// The entries `rows` hold, by space.
+fn grouped(
+    rows: impl Iterator<Item = rusqlite::Result<(ExecutionId, Saved)>>,
+) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
+    let mut by_space: HashMap<SpaceId, Vec<SavedEntry>> = HashMap::new();
+    for row in rows {
+        let (execution, saved) = row?;
+        let space = saved.space.clone();
+        by_space
+            .entry(space)
+            .or_default()
+            .push(saved.entry(execution));
     }
-    Ok(saved)
+    Ok(by_space)
 }
 
-/// Make `files` the saved agents of `space`, waking the waits on agents when
-/// that changes them. A space the store does not have keeps none.
-pub fn replace(db: &Write<'_>, space: &SpaceId, files: &[SavedFile]) -> Result<FollowUps> {
-    if !shoal_store::exists(db, "SELECT 1 FROM spaces WHERE id=?1", [space])? {
-        return Ok(FollowUps::default());
-    }
-    if of_space(db, space)? == files {
-        return Ok(FollowUps::default());
-    }
-    db.execute("DELETE FROM saved_agents WHERE space_id=?1", [space])?;
-    let mut insert = db.prepare_cached(
-        "INSERT INTO saved_agents(space_id,execution_id,kind,record) VALUES (?1,?2,?3,?4)",
+/// What `execution` saved, in the space it saved it in.
+pub fn of_execution(
+    db: &Connection,
+    execution: &ExecutionId,
+) -> Result<Option<(SpaceId, SavedEntry)>> {
+    Ok(read(db, execution)?.map(|saved| (saved.space.clone(), saved.entry(execution.clone()))))
+}
+
+fn read(db: &Connection, execution: &ExecutionId) -> Result<Option<Saved>> {
+    let sql = format!("SELECT {COLUMNS} FROM saved_work WHERE execution_id=?1");
+    let row = db.query_row(&sql, [execution], saved).optional()?;
+    Ok(row.map(|(_, saved)| saved))
+}
+
+/// The variables each of the space's agents that the agent queue restores
+/// starts with, by execution.
+pub fn restore_requests(
+    db: &Connection,
+    space: &SpaceId,
+) -> Result<Vec<(ExecutionId, BTreeMap<String, String>)>> {
+    Ok((of_space_rows(db, space)?.into_iter())
+        .filter(|(_, saved)| saved.restorer == Restorer::Queue)
+        .filter_map(|(execution, saved)| Some((execution, saved.agent()?.environment.clone())))
+        .collect())
+}
+
+fn of_space_rows(db: &Connection, space: &SpaceId) -> Result<Vec<(ExecutionId, Saved)>> {
+    let sql = format!("SELECT {COLUMNS} FROM saved_work WHERE space_id=?1 {ORDER}");
+    let mut statement = db.prepare(&sql)?;
+    let rows = statement.query_map([space], saved)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+fn insert(
+    tx: &Write<'_>,
+    (space, execution): (&SpaceId, &ExecutionId),
+    stage: SavedStage,
+    restorer: Restorer,
+    record: &Json<SavedWorkRecord>,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO saved_work(execution_id,space_id,stage,restorer,record) VALUES (?1,?2,?3,?4,?5)",
+        params![execution, space, stage, restorer, record],
     )?;
-    for file in files {
-        insert.execute(params![space, file.execution, file.kind, record(file)])?;
+    Ok(())
+}
+
+fn update(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    restorer: Restorer,
+    record: &Json<SavedWorkRecord>,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE saved_work SET restorer=?2, record=?3 WHERE execution_id=?1",
+        params![execution, restorer, record],
+    )?;
+    Ok(())
+}
+
+/// Refuse a stage the row did not move to; a row already there is fine.
+fn moved(transition: Transition<SavedStage>, execution: &ExecutionId) -> Result<()> {
+    match transition {
+        Transition::Moved | Transition::Stale(_) => Ok(()),
+        Transition::Gone => bail!("what execution {execution} saved is gone"),
     }
-    Ok(FollowUps::wake(Wake::Agents))
+}
+
+fn space_exists(db: &Connection, space: &SpaceId) -> Result<bool> {
+    exists(db, "SELECT 1 FROM spaces WHERE id=?1", [space])
 }
 
 #[cfg(test)]

@@ -3,7 +3,6 @@ use super::*;
 fn session(id: &str) -> SavedSession {
     SavedSession {
         id: id.into(),
-        path: format!("{id}.json").into(),
         agent: None,
         stopped_at: None,
         cause: None,
@@ -31,7 +30,6 @@ fn an_agent_its_wrapper_restores_is_not_restorable_work() {
 fn command(id: &str) -> SavedCommand {
     SavedCommand {
         id: id.into(),
-        path: format!("{id}.command.json").into(),
         argv: vec![id.to_owned()],
     }
 }

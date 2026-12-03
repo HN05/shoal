@@ -1,12 +1,9 @@
 //! The execution wrapper under a daemon's overload protection.
 use crate::client::connection::CommandPaths;
 use crate::model::Space;
-use crate::paths::StateFiles;
 use crate::test_support::install_test_script;
 use anyhow::Result;
 use shoal_core::execution::recovery::LastSessionExt;
-use shoal_core::execution::recovery::RecordExt;
-use shoal_core::execution::recovery::SavedExt as _;
 use shoal_daemon::test_daemon::{
     Manager, StopRequest,
     overload::{
@@ -19,13 +16,28 @@ use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{alerts::AlertKind, files::Attacher};
-use std::{fs, future::Future, os::unix::fs::PermissionsExt, time::Duration};
+use std::{fs, future::Future, time::Duration};
 
 mod admitted_commands;
 mod agent_restart;
 mod idle_cleanup;
 mod idle_stop;
 mod restart;
+
+/// The last sessions `workspace` keeps.
+async fn last_sessions(
+    manager: &Manager,
+    workspace: &crate::model::Workspace,
+) -> Vec<shoal_core::execution::recovery::LastSession> {
+    use shoal_core::execution::recovery::SavedValue;
+    let saved = manager.agents.saved_entries(&workspace.id).await.unwrap();
+    (saved.into_iter())
+        .filter_map(|entry| match entry.value {
+            SavedValue::LastSession(last) => Some(*last),
+            _ => None,
+        })
+        .collect()
+}
 
 fn launch(
     manager: &Manager,
@@ -776,9 +788,7 @@ async fn an_agent_that_exits_keeps_the_turn_it_ended_in_with_its_last_session() 
     report_session(&manager, &workspace, "idle-session").await;
     fs::write(workspace.path.join("exit"), "").unwrap();
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 0);
-    let saved =
-        shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap();
-    let last = shoal_core::execution::recovery::LastSession::all(&saved);
+    let last = last_sessions(&manager, &workspace).await;
     let [last] = &last[..] else {
         panic!("{last:?}");
     };
@@ -789,7 +799,6 @@ async fn an_agent_that_exits_keeps_the_turn_it_ended_in_with_its_last_session() 
 
 #[tokio::test]
 async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
-    use shoal_core::execution::recovery::{LastSession, Record, Saved};
     let (_root, manager, workspace, serving) = fixture().await;
     let agent = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
@@ -805,15 +814,13 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
         .unwrap();
     crate::process::identity::signal(&wrapper, libc::SIGHUP).unwrap();
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 129);
-    assert_eq!(
-        LastSession::all(
-            &shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id)
-                .unwrap()
-        ),
-        []
-    );
-    let saved = Saved::from_files(&manager.paths, &workspace.id).unwrap();
-    let record = Record::load(&saved.agents[0].path).unwrap().unwrap();
+    assert_eq!(last_sessions(&manager, &workspace).await, []);
+    let saved = manager.agents.saved(&workspace.id).await.unwrap();
+    let record = manager
+        .agents
+        .saved_record(&saved.agents[0].id)
+        .await
+        .unwrap();
     let cause = record.cause.as_ref().map(ToString::to_string);
     assert_eq!(cause.as_deref(), Some("its terminal closed"));
     assert_eq!(record.session, Some("closed-session".into()));
@@ -825,7 +832,6 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
 /// last session.
 #[tokio::test]
 async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
-    use shoal_core::execution::recovery::{LastSession, Record, record_path};
     let (_root, manager, workspace, serving) = fixture().await;
     let agent = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
@@ -842,15 +848,8 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
         libc::kill(-(execution.group_id.unwrap() as i32), libc::SIGKILL);
     }
     assert_eq!(bounded(agent).await.unwrap().unwrap(), 128 + libc::SIGKILL);
-    assert_eq!(
-        LastSession::all(
-            &shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id)
-                .unwrap()
-        ),
-        []
-    );
-    let path = record_path(&manager.paths, &workspace.id, &execution.id);
-    let record = Record::load(&path).unwrap().unwrap();
+    assert_eq!(last_sessions(&manager, &workspace).await, []);
+    let record = manager.agents.saved_record(&execution.id).await.unwrap();
     assert_eq!(record.session, Some("killed-session".into()));
     // The daemon's queue turns the wrapper's restore request into an entry
     // once the execution ends, so the request itself may already be gone.
@@ -864,11 +863,10 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
     serving.abort();
 }
 
-/// A shutdown terminates the wrapper and may kill it before its agent exits,
-/// so the record is saved before the agent is stopped.
+/// A shutdown terminates the wrapper and may kill it before it reports its
+/// agent's stop. Reconciliation saves the agent once its processes are gone.
 #[tokio::test]
-async fn an_agent_whose_session_ends_is_saved_before_it_stops() {
-    use shoal_core::execution::recovery::{Record, record_path, restore_requests};
+async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
     let (_root, manager, workspace, serving) = fixture().await;
     let agent = launch_child(
         &manager,
@@ -893,8 +891,8 @@ async fn an_agent_whose_session_ends_is_saved_before_it_stops() {
     );
     let wrapper = execution.wrapper.clone().unwrap();
     crate::process::identity::signal(&wrapper, libc::SIGTERM).unwrap();
-    // The agent traps the stop the wrapper sends it, which follows the save,
-    // and suspends the wrapper before it could save once the agent stopped.
+    // The agent traps the stop the wrapper sends it and suspends the wrapper
+    // before it reports the stop.
     bounded(async {
         while !workspace.path.join("terminated").is_file() {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -907,15 +905,27 @@ async fn an_agent_whose_session_ends_is_saved_before_it_stops() {
     unsafe {
         libc::kill(-(execution.group_id.unwrap() as i32), libc::SIGKILL);
     }
-    let path = record_path(&manager.paths, &workspace.id, &execution.id);
-    let record = Record::load(&path).unwrap().unwrap();
+    bounded(async {
+        while only_execution_record(&manager, &workspace).await.state
+            != crate::state::ExecutionState::Unknown
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    (manager.agents)
+        .reconcile_interrupted_agents(&*manager)
+        .await
+        .unwrap();
+    let record = manager.agents.saved_record(&execution.id).await.unwrap();
     assert_eq!(record.agent, "fixture");
-    let cause = record.cause.as_ref().map(ToString::to_string);
-    assert_eq!(cause.as_deref(), Some("its session was terminated"));
+    assert_eq!(
+        record.cause,
+        Some(shoal_protocol::agent_ends::EndCause::Unreported)
+    );
     assert_eq!(record.session, Some("ending-session".into()));
     // It comes back through the agent queue once its execution has ended.
-    let requested: Vec<_> = restore_requests(&manager.paths, &workspace.id)
-        .unwrap()
+    let requested: Vec<_> = (manager.agents.restore_requests_of(&workspace.id).await)
         .into_iter()
         .map(|(id, _)| id)
         .collect();
@@ -953,7 +963,7 @@ async fn overload_restores_the_configured_session_and_keeps_waiting_execution_ow
     // The restored agent took over the slot its restore kept.
     assert!(queue_is_empty(&manager).await);
     drop(bounded(manager.gates.quiesce()).await);
-    assert!(!shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(!manager.agents.saved_pending(&workspace.id).await);
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -1059,7 +1069,6 @@ async fn a_waiting_wrapper_restores_its_agent_under_a_permission_change() {
 /// keeping the agent as one that exited on its own.
 #[tokio::test]
 async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
-    use shoal_core::execution::recovery::{LastSession, record_path};
     let (_root, manager, workspace, serving) = fixture().await;
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
@@ -1091,14 +1100,8 @@ async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
         restore.map(|entry| entry.kind),
         Some(crate::state::QueueKind::Restore)
     );
-    assert!(record_path(&manager.paths, &workspace.id, &execution).is_file());
-    assert_eq!(
-        LastSession::all(
-            &shoal_core::execution::recovery::Saved::from_files(&manager.paths, &workspace.id)
-                .unwrap()
-        ),
-        []
-    );
+    assert!(manager.agents.saved_record(&execution).await.is_some());
+    assert_eq!(last_sessions(&manager, &workspace).await, []);
     let messages: Vec<_> = manager
         .notifications
         .list(false, 10)
@@ -1203,7 +1206,6 @@ async fn an_idle_agent_waiting_for_an_update_lets_a_daemon_update_through() {
 /// agent queue, which starts it elsewhere once the execution has ended.
 #[tokio::test]
 async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue() {
-    use shoal_core::execution::recovery::restore_requests;
     let (_root, manager, workspace, serving) = fixture().await;
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
@@ -1243,8 +1245,7 @@ async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue()
     crate::process::identity::signal(&wrapper, libc::SIGHUP).unwrap();
 
     bounded(launched).await.unwrap().unwrap();
-    let requested: Vec<_> = restore_requests(&manager.paths, &workspace.id)
-        .unwrap()
+    let requested: Vec<_> = (manager.agents.restore_requests_of(&workspace.id).await)
         .into_iter()
         .map(|(id, _)| id)
         .collect();
@@ -1495,7 +1496,7 @@ async fn overload_without_recovery_stops_commands_outside_the_agent_group() {
             .executions
             .is_empty()
     );
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -1522,7 +1523,7 @@ async fn cancelling_a_restore_still_stops_commands_outside_the_agent_group() {
             .executions
             .is_empty()
     );
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -1607,37 +1608,34 @@ async fn manual_stop_cancels_waiting_recovery_and_leaves_a_restore_record() {
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
-    let records = fs::read_dir(manager.paths.space_state(&workspace.id))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.to_string_lossy().ends_with(".recovery.json"))
-        .collect::<Vec<_>>();
-    assert_eq!(records.len(), 1);
-    assert_eq!(
-        fs::metadata(&records[0]).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
+    let saved = manager.agents.saved(&workspace.id).await.unwrap();
+    assert_eq!(saved.agents.len(), 1, "{saved:?}");
     // A manual stop never restores automatically.
     publish_recovery(&manager);
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
-    let text = fs::read_to_string(&records[0]).unwrap();
-    let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let record = manager
+        .agents
+        .saved_record(&saved.agents[0].id)
+        .await
+        .unwrap();
     // The wrapper that waited has exited, so resume restores the agent.
-    let waiting = record.as_object_mut().unwrap().remove("waiting").unwrap();
-    let waiting: crate::process::identity::Identity = serde_json::from_value(waiting).unwrap();
+    let waiting = record.waiting.clone().unwrap();
     assert!(!crate::process::identity::alive(&waiting).unwrap());
-    assert!(shoal_core::execution::recovery::any_pending(&manager.paths));
+    let saved = manager.agents.saved(&workspace.id).await.unwrap();
+    assert!(saved.is_restorable(), "{saved:?}");
+    assert_eq!(record.agent, "fixture");
     assert_eq!(
-        record,
-        serde_json::json!({
-            "agent": "fixture",
-            "cause": {"kind": "pressure", "load": "memory"},
-            "stage": "stopped",
-            "mode": "worker",
-            "for_load": true,
+        record.cause,
+        Some(shoal_protocol::agent_ends::EndCause::Pressure {
+            load: shoal_protocol::agent_ends::Load::Memory,
         })
     );
+    assert_eq!(
+        record.stage,
+        Some(shoal_core::execution::recovery::Stage::Stopped)
+    );
+    assert!(record.for_load);
     assert!(
         manager
             .spaces
@@ -1679,7 +1677,7 @@ async fn failed_restore_expansion_does_not_block_launch_or_manual_recovery_recor
     );
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     assert!(
         manager
             .spaces
@@ -1723,7 +1721,7 @@ async fn refused_recovery_finishes_the_stopped_execution_and_retains_manual_reco
     );
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     // The agent's exit says why Shoal cancelled its restore, and what
     // restores it.
     let alerts = manager.notifications.list(false, 10).await.unwrap();
@@ -1765,7 +1763,7 @@ async fn a_done_workspace_does_not_restore_its_stopped_agent() {
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -1796,14 +1794,12 @@ async fn resuming_a_done_workspaces_agent_lets_a_later_stop_restore_it() {
     );
     bounded(launched).await.unwrap().unwrap();
     fs::remove_file(workspace.path.join("started")).unwrap();
-    let record =
-        shoal_core::execution::recovery::record_path(&manager.paths, &workspace.id, &execution);
     let mut command = child_command(
         &manager,
         &workspace,
         "execution::tests::overload::resumed_agent_child",
     );
-    command.env("SHOAL_TEST_RECORD", &record);
+    command.env("SHOAL_TEST_RESTORES", execution.as_str());
     let resumed = run_child(command);
     wait_started(&manager, &workspace).await;
     wait_withdrawn(&manager, &workspace).await;
@@ -1923,15 +1919,13 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
             .await
     );
     let restore = starting_restore(&manager, execution.as_str()).await;
-    let record =
-        shoal_core::execution::recovery::record_path(&manager.paths, &workspace.id, &execution);
     let mut command = child_command(
         &manager,
         &workspace,
         "execution::tests::overload::resumed_agent_child",
     );
     command
-        .env("SHOAL_TEST_RECORD", &record)
+        .env("SHOAL_TEST_RESTORES", execution.as_str())
         .env("SHOAL_TEST_QUEUE_ENTRY", &restore.id);
     let restored = run_child(command);
     wait_started(&manager, &workspace).await;
@@ -1966,7 +1960,7 @@ async fn only_execution(manager: &Manager, workspace: &crate::model::Workspace) 
     executions.remove(0).id
 }
 
-/// The agent saved at `SHOAL_TEST_RECORD`, restored in a new wrapper as
+/// The agent execution `SHOAL_TEST_RESTORES` saved, restored in a new wrapper as
 /// `shoal resume` restores it, taking over the queue entry
 /// `SHOAL_TEST_QUEUE_ENTRY` names, if any, as a restart's new wrapper does.
 #[tokio::test]
@@ -1978,14 +1972,14 @@ async fn resumed_agent_child() {
     let entry = std::env::var("SHOAL_TEST_QUEUE_ENTRY").ok();
     let wrapper = super::Wrapper::here(entry.map(QueueEntryId::from));
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
-    let record = std::env::var_os("SHOAL_TEST_RECORD").unwrap();
+    let restores = std::env::var("SHOAL_TEST_RESTORES").unwrap();
     let script = "trap 'exit 0' TERM; touch started; while :; do sleep 1; done";
     let code = crate::execution::run_recovery(
         wrapper.caller(),
         id,
         vec!["sh".into(), "-c".into(), script.into()],
         shoal_protocol::executions::TrackedAgent::named("fixture"),
-        (vec![record.into()], None),
+        (vec![restores.into()], None),
     )
     .await
     .unwrap_or_else(|error| {
@@ -2022,7 +2016,7 @@ async fn finishing_the_assignment_cancels_a_waiting_restore() {
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -2055,7 +2049,7 @@ async fn disabling_recovery_while_an_agent_waits_finishes_it_with_a_restore_reco
     set_recovery(&manager, false).await;
     bounded(launched).await.unwrap().unwrap();
     assert!(!workspace.path.join("restored").exists());
-    assert!(shoal_core::execution::recovery::pending(&manager.paths, &workspace.id).unwrap());
+    assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
 }
 
@@ -2161,17 +2155,14 @@ async fn critical_disk_space_stops_commands_and_restores_agents_once_space_recov
     bounded(monitor.check(&manager, now, empty)).await.unwrap();
     bounded(command).await.unwrap().unwrap();
     wait_paused(&manager, &workspace).await;
-    let records = fs::read_dir(manager.paths.space_state(&workspace.id))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.to_string_lossy().ends_with(".recovery.json"))
-        .collect::<Vec<_>>();
-    assert_eq!(records.len(), 1);
-    let record: serde_json::Value =
-        serde_json::from_slice(&fs::read(&records[0]).unwrap()).unwrap();
-    let cause: shoal_protocol::agent_ends::EndCause =
-        serde_json::from_value(record["cause"].clone()).unwrap();
-    let reason = cause.to_string();
+    let saved = manager.agents.saved(&workspace.id).await.unwrap();
+    assert_eq!(saved.agents.len(), 1, "{saved:?}");
+    let record = manager
+        .agents
+        .saved_record(&saved.agents[0].id)
+        .await
+        .unwrap();
+    let reason = record.cause.unwrap().to_string();
     assert!(reason.contains("0.0 GiB free"), "{reason}");
     let messages = manager
         .notifications

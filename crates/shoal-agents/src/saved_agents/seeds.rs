@@ -1,0 +1,232 @@
+//! What tests save as spaces' saved agents and read back, through the
+//! writers and reads the daemon uses.
+use std::collections::BTreeMap;
+
+use anyhow::Result;
+use shoal_ids::agent_session_ids::AgentSessionId;
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::time::UnixTime;
+
+use super::rows::{self, Restore};
+use super::sessions;
+use crate::Agents;
+use crate::execution::recovery::{LastSession, Record, SavedValue};
+
+impl Agents {
+    /// Save `record` as what `execution` saved in `space`, restored by what
+    /// `restore` names, else as before.
+    pub async fn seed_saved_record(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        record: Record,
+        restore: Option<Restore>,
+    ) -> Result<()> {
+        let (space, execution) = (space.clone(), execution.clone());
+        (self.write_saved(move |tx| {
+            let key = (&space, &execution);
+            Ok((
+                (),
+                rows::save_agent(tx, key, record, restore, UnixTime::now())?,
+            ))
+        }))
+        .await
+    }
+
+    /// Save `agent`, which runs as `execution` in `space`, as a stop saves
+    /// it before it is delivered.
+    pub async fn seed_stopping(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        agent: &shoal_protocol::executions::TrackedAgent,
+    ) -> Result<()> {
+        use crate::execution::recovery::{RecordExt as _, Stage};
+        let record = Record::new(agent, None, Stage::Stopping, None);
+        self.seed_saved_record(space, execution, record, None).await
+    }
+
+    /// Save `agent`, which exited on its own as `execution` in `space`, as a
+    /// last session.
+    pub async fn seed_exited(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        agent: &shoal_protocol::executions::TrackedAgent,
+    ) -> Result<()> {
+        let last = LastSession {
+            execution: execution.clone(),
+            agent: agent.name.normalized(),
+            session: None,
+            moved: false,
+            copied: None,
+            converted: false,
+            handoff: None,
+            origin: None,
+            stop: None,
+            turn: None,
+            model: agent.model.clone(),
+            mode: agent.mode.clone(),
+            narrowing: agent.narrowing,
+        };
+        self.save_last_session(space, last).await
+    }
+
+    /// Save the record `json`, as a stop's file kept it, as what
+    /// `execution` saved in `space`.
+    pub async fn seed_saved_json(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        json: &str,
+    ) -> Result<()> {
+        let record: Record = serde_json::from_str(json)?;
+        let restore = record.waiting.clone().map(Restore::Wrapper);
+        self.seed_saved_record(space, execution, record, restore)
+            .await
+    }
+
+    /// Have the agent queue restore the agent stopped as `execution` with
+    /// `environment`.
+    pub async fn seed_restore_request(
+        &self,
+        execution: &ExecutionId,
+        environment: BTreeMap<String, String>,
+    ) -> Result<()> {
+        let execution = execution.clone();
+        (self.write_saved(move |tx| rows::request_restore(tx, &execution, environment))).await?;
+        Ok(())
+    }
+
+    /// Save the command `argv`, which a pause stopped as `execution`.
+    pub async fn seed_stopped_command(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        argv: &[&str],
+    ) -> Result<()> {
+        let argv = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        self.save_stopped_command(space, execution, argv).await
+    }
+
+    /// Record `session` as the one the hooks of the agent `execution` runs
+    /// in `space` reported.
+    pub async fn seed_reported_session(
+        &self,
+        space: &SpaceId,
+        execution: &ExecutionId,
+        session: &str,
+    ) -> Result<()> {
+        let (space, execution) = (space.clone(), execution.clone());
+        let session = AgentSessionId::from(session);
+        (self.write_saved(move |tx| {
+            sessions::report(tx, (&space, &execution), &session)?;
+            Ok(((), crate::follow_ups::FollowUps::default()))
+        }))
+        .await
+    }
+
+    /// Forget what `executions` saved, as a restore that took it does.
+    pub async fn forget_saved_for_test(&self, executions: &[ExecutionId]) -> Result<()> {
+        self.try_forget(executions).await
+    }
+
+    /// The record of the agent stopped as `execution`, if it saved one.
+    pub async fn saved_record(&self, execution: &ExecutionId) -> Option<Record> {
+        match self.saved_of(execution).await.unwrap()?.1.value {
+            SavedValue::Stopped(record) => Some(*record),
+            _ => None,
+        }
+    }
+
+    /// The last session `execution` kept, if it kept one.
+    pub async fn saved_last_session(&self, execution: &ExecutionId) -> Option<LastSession> {
+        match self.saved_of(execution).await.unwrap()?.1.value {
+            SavedValue::LastSession(last) => Some(*last),
+            _ => None,
+        }
+    }
+
+    /// Whether the space keeps a stopped agent or command, which is
+    /// unfinished work.
+    pub async fn saved_pending(&self, space: &SpaceId) -> bool {
+        let saved = self.saved(space).await.unwrap();
+        crate::execution::recovery::pending_except(&saved, |_| false)
+    }
+
+    /// The restores the space's stopped agents ask the agent queue for, by
+    /// execution, with the variables each starts with.
+    pub async fn restore_requests_of(
+        &self,
+        space: &SpaceId,
+    ) -> Vec<(ExecutionId, BTreeMap<String, String>)> {
+        let space = space.clone();
+        (self.store)
+            .read(move |db| rows::restore_requests(db, &space))
+            .await
+            .unwrap()
+    }
+}
+
+/// Save the record `json`, as a stop's file kept it, as what `execution`
+/// saved in `space`, in the store of a running daemon that `db` opened, as
+/// a test of the binary does. The daemon reads it at its next request.
+pub fn saved_json_into(
+    db: &mut rusqlite::Connection,
+    space: &SpaceId,
+    execution: &ExecutionId,
+    json: &str,
+) -> Result<()> {
+    let record: Record = serde_json::from_str(json)?;
+    let restore = record.waiting.clone().map(Restore::Wrapper);
+    let tx = shoal_store::test_support::write(db)?;
+    let follow_ups = rows::save_agent(&tx, (space, execution), record, restore, UnixTime::now())?;
+    drop(follow_ups);
+    tx.commit()
+}
+
+/// Save the last session `json`, as an agent's exit kept it, in `space`, in
+/// the store of a running daemon that `db` opened.
+pub fn last_session_into(db: &mut rusqlite::Connection, space: &SpaceId, json: &str) -> Result<()> {
+    let last: LastSession = serde_json::from_str(json)?;
+    let tx = shoal_store::test_support::write(db)?;
+    drop(rows::save_last_session(&tx, space, last, UnixTime::now())?);
+    tx.commit()
+}
+
+/// What `space` keeps saved in the store a running daemon serves, which
+/// `db` opened.
+pub fn saved_in(
+    db: &rusqlite::Connection,
+    space: &SpaceId,
+) -> Result<Vec<crate::execution::recovery::SavedEntry>> {
+    rows::of_space(db, space)
+}
+
+/// Forget what `execution` saved, in the store of a running daemon that
+/// `db` opened.
+pub fn forget_in(db: &mut rusqlite::Connection, execution: &ExecutionId) -> Result<()> {
+    let tx = shoal_store::test_support::write(db)?;
+    drop(rows::forget(&tx, std::slice::from_ref(execution))?);
+    tx.commit()
+}
+
+/// Save `argv` as the command `execution` ran in `space` when a stop ended
+/// it, in the store of a running daemon that `db` opened.
+pub fn command_into(
+    db: &mut rusqlite::Connection,
+    space: &SpaceId,
+    execution: &ExecutionId,
+    argv: &[&str],
+) -> Result<()> {
+    let argv = argv.iter().map(|arg| (*arg).to_owned()).collect();
+    let tx = shoal_store::test_support::write(db)?;
+    drop(rows::save_command(
+        &tx,
+        (space, execution),
+        argv,
+        UnixTime::now(),
+    )?);
+    tx.commit()
+}

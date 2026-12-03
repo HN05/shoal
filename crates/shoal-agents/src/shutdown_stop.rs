@@ -14,7 +14,6 @@ use tokio::time::Instant;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery;
 use crate::execution::recovery::Saved;
 use crate::executions::StopRequest;
 use crate::log;
@@ -440,9 +439,15 @@ impl Agents {
             });
         let mut awaiting = Vec::new();
         for space in stopped {
-            let saved = self.saved(&space.id).await;
-            let waits =
-                saved.and_then(|saved| waits_for_resume(&self.paths, space, &saved, &queued));
+            let waits = async {
+                let saved = self.saved(&space.id).await?;
+                let requested = match space.done() {
+                    true => HashSet::new(),
+                    false => self.restore_requested(&space.id).await?,
+                };
+                anyhow::Ok(waits_for_resume(&saved, &requested, &queued))
+            };
+            let waits = waits.await;
             let waits = waits.unwrap_or_else(|error| {
                 log!(
                     "shutdown stop: stopped work of {} unreadable: {error:#}",
@@ -460,25 +465,16 @@ impl Agents {
 
 /// Whether `saved`, what the space saved, holds work only `shoal resume`
 /// continues: a command, or an agent or last session whose restore is
-/// neither `queued` nor requested. A done space's requests wait for `shoal
-/// resume` to name it.
+/// neither `queued` nor `requested`. A done space's requests wait for
+/// `shoal resume` to name it, so its caller requests none.
 pub fn waits_for_resume(
-    paths: &crate::paths::Paths,
-    space: &Space,
     saved: &Saved,
+    requested: &HashSet<ExecutionId>,
     queued: &HashSet<ExecutionId>,
-) -> Result<bool> {
-    let requested: HashSet<ExecutionId> = if space.done() {
-        HashSet::new()
-    } else {
-        recovery::restore_requests(paths, &space.id)?
-            .into_iter()
-            .map(|(execution, _)| execution)
-            .collect()
-    };
-    Ok(!saved.commands.is_empty()
+) -> bool {
+    !saved.commands.is_empty()
         || (saved.agents.iter().chain(&saved.sessions))
-            .any(|agent| !requested.contains(&agent.id) && !queued.contains(&agent.id)))
+            .any(|agent| !requested.contains(&agent.id) && !queued.contains(&agent.id))
 }
 
 /// What a stop before `shutdown` does with the spaces `busy` that have

@@ -5,9 +5,10 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use rusqlite::Connection;
-use shoal_core::execution::recovery::SavedFile;
+use shoal_core::execution::recovery::{Carried, SavedEntry};
 use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::ItemRef;
+use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -255,7 +256,7 @@ impl QueueRecords for SpaceRecords {
 }
 
 impl SavedRecords for SpaceRecords {
-    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedFile>> {
+    fn of_space(&self, db: &Connection, id: &SpaceId) -> Result<Vec<SavedEntry>> {
         shoal_agents::saved_agents::rows::of_space(db, id)
     }
 
@@ -263,12 +264,20 @@ impl SavedRecords for SpaceRecords {
         &self,
         db: &Connection,
         among: &Among,
-    ) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
+    ) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
         shoal_agents::saved_agents::rows::of_spaces(db, among)
     }
 
-    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedFile>>> {
+    fn by_space(&self, db: &Connection) -> Result<HashMap<SpaceId, Vec<SavedEntry>>> {
         shoal_agents::saved_agents::rows::by_space(db)
+    }
+
+    fn continued(&self, db: &Connection, execution: &ExecutionId) -> Result<Carried> {
+        shoal_agents::saved_agents::sessions::continued(db, execution)
+    }
+
+    fn running_sessions(&self, db: &Connection, id: &SpaceId) -> Result<Vec<AgentSessionId>> {
+        shoal_agents::saved_agents::sessions::of_space(db, id)
     }
 }
 

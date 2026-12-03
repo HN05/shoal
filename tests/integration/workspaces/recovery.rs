@@ -1,6 +1,7 @@
 //! The daemon's restarts and recovery: reconciling interrupted state,
 //! quarantined operations, moved or deleted worktrees and orphaned processes.
 use super::*;
+use shoal_core::execution::recovery::SavedKind;
 use shoal_store::records::Json;
 use shoal_store::{ExecutionRecord, StoredExecution};
 
@@ -33,18 +34,8 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
     )
     .unwrap();
     fs::write(path.join("resume.sh"), "printf restored > restored\n").unwrap();
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join(format!("{execution}.recovery.json")),
-        r#"{"agent":"claude","mode":"worker"}"#,
-    )
-    .unwrap();
-    fixture.record_saved(workspace["id"].as_str().unwrap());
+    let id = workspace["id"].as_str().unwrap();
+    fixture.save_agent(id, execution, r#"{"agent":"claude","mode":"worker"}"#);
 
     let output = fixture.run(&[
         "resume",
@@ -58,7 +49,7 @@ fn resume_reconciles_a_quarantined_execution_from_a_saved_handoff() {
         fs::read_to_string(path.join("restored")).unwrap(),
         "restored"
     );
-    assert!(!state.join(format!("{execution}.recovery.json")).exists());
+    assert!(fixture.saved(id).is_empty());
     assert!(
         fixture.ok(&["status", &fixture.id("quarantined")])["executions"]
             .as_array()
@@ -82,25 +73,7 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
         "touch command-started; while [ ! -f release ]; do sleep 0.1; done; touch command-exited; exit 3",
     );
     let [agent, command] = &mut launches;
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
-    let saved = || {
-        let mut saved = fs::read_dir(&state)
-            .map(|entries| {
-                entries
-                    .map(|entry| {
-                        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-                        name[name.find('.').unwrap()..].to_owned()
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        saved.sort();
-        saved
-    };
+    let saved = |fixture: &Fixture| saved_kinds(fixture, workspace["id"].as_str().unwrap());
     let running = |fixture: &Fixture| {
         fixture.ok(&["status", &workspace_id])["executions"]
             .as_array()
@@ -116,7 +89,7 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     assert!(fixture.daemon.child.wait().unwrap().success());
     assert!(agent.exited().is_none(), "{}", agent.printed());
     assert!(command.exited().is_none(), "{}", command.printed());
-    assert!(saved().is_empty(), "{:?}", saved());
+    assert!(saved(&fixture).is_empty(), "{:?}", saved(&fixture));
     // A command that exits while the daemon is away reports to the next one.
     fs::write(path.join("release"), "").unwrap();
     wait_until("command to exit", || path.join("command-exited").exists());
@@ -136,7 +109,7 @@ fn daemon_restarts_keep_tracked_agents_and_commands_running() {
     // down as a last session.
     fixture.ok(&["stop", &workspace_id]);
     assert!(agent.wait_exited().success(), "{}", agent.printed());
-    assert_eq!(saved(), [".last-session.json"]);
+    assert_eq!(saved(&fixture), [SavedKind::LastSession]);
     assert!(
         fixture.ok(&["status", &workspace_id])["executions"]
             .as_array()
@@ -154,11 +127,6 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
     let workspace = fixture.add("stopped");
     let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
     install_fake_agent(&path);
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(workspace["id"].as_str().unwrap());
     let start = |fixture: &Fixture| {
         let _ = fs::remove_file(path.join("agent-started"));
         let agent = fixture
@@ -179,17 +147,7 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
         wait_until("agent to start", || path.join("agent-started").exists());
         agent
     };
-    let saved = || {
-        let mut saved = fs::read_dir(&state)
-            .map(|entries| {
-                entries
-                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        saved.sort();
-        saved
-    };
+    let saved = |fixture: &Fixture| saved_kinds(fixture, workspace["id"].as_str().unwrap());
     // `shoal daemon stop` stops the agent as `shoal stop` does, so it stays
     // down until `shoal resume`.
     let agent = start(&fixture);
@@ -198,12 +156,9 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
     assert!(fixture.daemon.child.wait().unwrap().success());
     let output = agent.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let stopped = saved();
+    let stopped = saved(&fixture);
     assert!(
-        !stopped.is_empty()
-            && stopped
-                .iter()
-                .all(|name| name.ends_with(".last-session.json")),
+        !stopped.is_empty() && stopped.iter().all(|kind| *kind == SavedKind::LastSession),
         "{stopped:?}"
     );
     // A signal stops the agent saved first, as a system shutdown does.
@@ -216,13 +171,16 @@ fn daemon_stop_and_signals_stop_tracked_agents() {
     assert!(fixture.daemon.child.wait().unwrap().success());
     let output = agent.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let saved = saved();
+    let saved = saved(&fixture);
     assert!(
-        saved
-            .iter()
-            .any(|name| !name.ends_with(".last-session.json")),
+        saved.iter().any(|kind| *kind != SavedKind::LastSession),
         "{saved:?}"
     );
+}
+
+/// The kinds of what the space `id` keeps saved.
+fn saved_kinds(fixture: &Fixture, id: &str) -> Vec<SavedKind> {
+    fixture.saved(id).iter().map(|entry| entry.kind()).collect()
 }
 
 pub(crate) fn repaired_workspaces(fixture: &Fixture, args: &[&str]) -> Value {

@@ -9,18 +9,17 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
     daemon::test_support::{global_config, manager, repository},
-    execution::recovery,
     refusal::Reason,
 };
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::launches::StartTarget;
 
 /// A workspace whose agent stopped and awaits `shoal resume`, on a machine
-/// that starts agents without limits, with the path of its agent's record.
+/// that starts agents without limits, with its agent's execution.
 async fn stopped_workspace(
     manager: &Manager,
     temp: &tempfile::TempDir,
-) -> (Workspace, std::path::PathBuf) {
+) -> (Workspace, ExecutionId) {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
          [agents.claude]\ncommand = ['sh']\n",
@@ -34,17 +33,20 @@ async fn stopped_workspace(
         .unwrap();
     let workspace = manager.create_workspace(&repo.id, "work".into(), None, None, None);
     let workspace = workspace.await.unwrap();
-    let record = recovery::save_record(
-        &manager.paths,
+    let execution = ExecutionId::from("stopped-agent".to_owned());
+    (manager.agents.seed_stopping(
         &workspace.id,
-        &ExecutionId::from("stopped-agent".to_owned()),
+        &execution,
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    ))
+    .await
     .unwrap();
-    manager.agents.record_saved(&workspace.id).await;
-    (workspace, record)
+    (workspace, execution)
+}
+
+/// Whether the agent of `execution` stays saved.
+async fn kept(manager: &Manager, execution: &ExecutionId) -> bool {
+    manager.agents.saved_record(execution).await.is_some()
 }
 
 /// A start of the agent of `workspace` on a task in the worker mode, as
@@ -64,7 +66,7 @@ fn start_in(workspace: &Workspace, replace: bool) -> Launch {
 #[tokio::test]
 async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
     let (temp, manager) = manager().await;
-    let (workspace, record) = stopped_workspace(&manager, &temp).await;
+    let (workspace, stopped) = stopped_workspace(&manager, &temp).await;
     let launch = start_in(&workspace, false);
 
     let checked = manager
@@ -89,13 +91,13 @@ async fn a_start_without_replace_is_refused_by_a_stopped_agent() {
             "{refused:?}"
         );
     }
-    assert!(record.exists());
+    assert!(kept(&manager, &stopped).await);
 }
 
 #[tokio::test]
 async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
     let (temp, manager) = manager().await;
-    let (workspace, record) = stopped_workspace(&manager, &temp).await;
+    let (workspace, stopped) = stopped_workspace(&manager, &temp).await;
     let launch = start_in(&workspace, true);
 
     let checked = manager
@@ -103,7 +105,10 @@ async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
         .check_launch(&*manager, launch.clone(), Caller::root())
         .await
         .unwrap();
-    assert!(record.exists(), "the check discarded the stopped agent");
+    assert!(
+        kept(&manager, &stopped).await,
+        "the check discarded the stopped agent"
+    );
     let launched = manager
         .spaces
         .launch(
@@ -116,13 +121,13 @@ async fn a_replacing_start_discards_the_stopped_agent_and_queues_its_own() {
 
     assert_eq!(checked.map(|checked| checked.id), Some(workspace.id));
     assert!(launched.unwrap().entry.is_some());
-    assert!(!record.exists());
+    assert!(!kept(&manager, &stopped).await);
 }
 
 #[tokio::test]
 async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
     let (temp, manager) = manager().await;
-    let (workspace, record) = stopped_workspace(&manager, &temp).await;
+    let (workspace, stopped) = stopped_workspace(&manager, &temp).await;
     let launch = Launch {
         agent: Some("missing".into()),
         ..start_in(&workspace, true)
@@ -139,7 +144,7 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
         .await;
 
     assert!(refused.is_err(), "an unknown agent started");
-    assert!(record.exists());
+    assert!(kept(&manager, &stopped).await);
 }
 
 /// A creation on an existing workspace's branch starts no agent, so the
@@ -147,7 +152,7 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
 #[tokio::test]
 async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
     let (temp, manager) = manager().await;
-    let (workspace, _record) = stopped_workspace(&manager, &temp).await;
+    let (workspace, _stopped) = stopped_workspace(&manager, &temp).await;
     let branch = workspace.branch().map(ToString::to_string);
     let launch = Launch {
         target: Some(StartTarget::Repository(workspace.repository().to_string())),
@@ -178,7 +183,7 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
 #[tokio::test]
 async fn a_chat_in_the_worktree_replaces_nothing() {
     let (temp, manager) = manager().await;
-    let (workspace, record) = stopped_workspace(&manager, &temp).await;
+    let (workspace, stopped) = stopped_workspace(&manager, &temp).await;
     let launch = Launch {
         mode: Some("chat".into()),
         ..start_in(&workspace, true)
@@ -196,13 +201,13 @@ async fn a_chat_in_the_worktree_replaces_nothing() {
 
     let refused = format!("{:#}", refused.expect_err("a chat replaced the agent"));
     assert!(refused.contains("--replace"), "{refused}");
-    assert!(record.exists());
+    assert!(kept(&manager, &stopped).await);
 }
 
 #[tokio::test]
 async fn a_scoped_caller_replaces_no_stopped_agent_of_its_own_space() {
     let (temp, manager) = manager().await;
-    let (workspace, record) = stopped_workspace(&manager, &temp).await;
+    let (workspace, stopped) = stopped_workspace(&manager, &temp).await;
     let caller = Caller {
         space_id: workspace.id.clone(),
         execution: None,
@@ -218,5 +223,5 @@ async fn a_scoped_caller_replaces_no_stopped_agent_of_its_own_space() {
         .launch(&daemon, launched, LaunchSource::Manual, &caller);
 
     assert!(refused.await.is_err());
-    assert!(record.exists());
+    assert!(kept(&manager, &stopped).await);
 }

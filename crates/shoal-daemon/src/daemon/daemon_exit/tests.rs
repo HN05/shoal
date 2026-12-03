@@ -1,5 +1,4 @@
 use crate::daemon::scope::Caller;
-use crate::execution::recovery::SavedExt as _;
 use shoal_ids::execution_ids::ExecutionId;
 use std::{sync::Arc, time::Duration};
 
@@ -13,7 +12,6 @@ use crate::{
         notifications::AlertKind,
         test_support::{manager, repository},
     },
-    execution::recovery,
     model::Workspace,
     protocol::{self, Body, Control, ExecutionEvent, Response},
 };
@@ -95,16 +93,13 @@ impl Running {
             .await
             .unwrap();
         assert!(matches!(read(&mut connection).await, Control::Started));
-        recovery::save_record(
-            &manager.paths,
+        (manager.agents.seed_stopping(
             &workspace.id,
             &ExecutionId::from("earlier"),
             &shoal_protocol::executions::TrackedAgent::named("claude"),
-            None,
-            None,
-        )
+        ))
+        .await
         .unwrap();
-        manager.agents.record_saved(&workspace.id).await;
         manager
             .agents
             .queue_stopped_restore(
@@ -217,7 +212,12 @@ async fn daemon_stop_stops_work_as_stop_all_does() {
     );
     // Agents stay down until `shoal resume`.
     assert!(!running.queued_restore().await);
-    let saved = recovery::Saved::from_files(&running.manager.paths, &running.workspace.id).unwrap();
+    let saved = running
+        .manager
+        .agents
+        .saved(&running.workspace.id)
+        .await
+        .unwrap();
     assert!(saved.agents.is_empty(), "{:?}", saved.agents);
     assert!(
         running

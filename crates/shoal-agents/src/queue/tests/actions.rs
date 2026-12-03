@@ -155,8 +155,7 @@ async fn cancelling_a_restore_leaves_its_agent_stopped() {
     assert!(!fixture.agents.agent_was_overloaded(execution).await);
     let request = fixture.agents.executions().stop_request(execution).await;
     assert!(request.is_some());
-    let paths = &fixture.agents.paths;
-    assert!(crate::execution::recovery::record_path(paths, &workspace.id, execution).is_file());
+    assert!(fixture.agents.saved_record(execution).await.is_some());
 }
 
 #[tokio::test]

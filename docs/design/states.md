@@ -64,10 +64,10 @@ its own counts the agent of the nearest space above it here that has one.
 Live checks stay outside the state: a dirty or unpushed worktree, processes
 using its directory, a missing directory, idle settings, whether a completed
 ancestor's completion stands at its HEAD, whether a saved agent's restore
-waits only for an update, stopped commands, which only the space's files
-keep, and threads that wait on other machines. The agent queue tells such a
-restore from its recovery record and the restores it holds in memory, and
-the hub counts other machines' threads in memory.
+waits only for an update, stopped commands, and threads that wait on other
+machines. The agent queue tells such a restore from the restorer its
+recovery record names, and the hub counts other machines' threads in
+memory.
 
 Cleanup takes the first claim of the state that keeps the space from its
 rule. A claim that a live check qualifies, such as a saved agent or a

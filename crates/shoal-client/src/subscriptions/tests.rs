@@ -3,7 +3,6 @@
 use crate::connection::Connector;
 use crate::forge::items::link::LinkKind;
 use crate::test_daemon::Connect as _;
-use shoal_core::execution::recovery::LastSessionExt as _;
 use shoal_core::removal::{InspectionPolicy, UnsavedWork};
 use shoal_daemon::test_daemon::Access;
 use shoal_daemon::test_daemon::{
@@ -697,15 +696,14 @@ async fn a_revoked_scope_token_ends_its_subscriptions() {
 async fn discarding_a_stopped_session_reaches_a_subscription() {
     let daemon = TestDaemon::start().await;
     let workspace = daemon.workspace("paused").await;
-    shoal_core::execution::recovery::LastSession::save(
-        &daemon.manager.paths,
-        &workspace.id,
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        &shoal_ids::execution_ids::ExecutionId::from("execution"),
-        None,
-    )
-    .unwrap();
-    daemon.manager.agents.record_saved(&workspace.id).await;
+    (daemon.manager.agents)
+        .seed_exited(
+            &workspace.id,
+            &shoal_ids::execution_ids::ExecutionId::from("execution"),
+            &shoal_protocol::executions::TrackedAgent::named("claude"),
+        )
+        .await
+        .unwrap();
     let mut subscription = subscribe(daemon.connector(), &[Topic::Spaces]).await;
     snapshot(&mut subscription).await;
     daemon

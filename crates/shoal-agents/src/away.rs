@@ -15,9 +15,10 @@ use tokio::{sync::watch, time::Instant};
 use crate::{
     Agents,
     daemon::Daemon,
-    execution::recovery::{self, RecordExt as _},
+    execution::recovery::{RecordExt as _, SavedValue},
     model::Space,
     queue::store::restoring,
+    saved_agents,
     shutdown_stop::{HandoverWindow, Shutdown},
     state::AgentState,
     turn_state,
@@ -248,7 +249,8 @@ impl Agents {
     /// Those of `spaces` whose agent's work waits to be restored: requested,
     /// then queued or starting, read in that order.
     pub(crate) async fn restores_pending(&self, spaces: &[Space]) -> Result<HashSet<SpaceId>> {
-        let mut saved: HashSet<SpaceId> = self.restores_requested(spaces).into_iter().collect();
+        let mut saved: HashSet<SpaceId> =
+            self.restores_requested(spaces).await?.into_iter().collect();
         saved.extend(self.queued_restores().await?);
         Ok(saved)
     }
@@ -256,15 +258,22 @@ impl Agents {
     /// Those of `spaces` whose agent's restore a wrapper requested and the
     /// queue has yet to take, as once a stop saved it. A done space's
     /// requests wait for `shoal resume`, so it has nothing to do.
-    pub(crate) fn restores_requested(&self, spaces: &[Space]) -> Vec<SpaceId> {
-        (spaces.iter())
+    pub(crate) async fn restores_requested(&self, spaces: &[Space]) -> Result<Vec<SpaceId>> {
+        let open: Vec<SpaceId> = (spaces.iter())
             .filter(|space| !space.done())
-            .filter(|space| {
-                let requested = recovery::restore_requests(&self.paths, &space.id);
-                requested.is_ok_and(|requested| !requested.is_empty())
-            })
             .map(|space| space.id.clone())
-            .collect()
+            .collect();
+        (self.store)
+            .read(move |db| {
+                let mut requested = Vec::new();
+                for space in open {
+                    if !saved_agents::rows::restore_requests(db, &space)?.is_empty() {
+                        requested.push(space);
+                    }
+                }
+                Ok(requested)
+            })
+            .await
     }
 
     /// The spaces whose agent works on a turn.
@@ -288,33 +297,26 @@ impl Agents {
         let spaces: Vec<&Space> = spaces.iter().filter(|space| !space.done()).collect();
         // The queue enters a requested restore before it deletes the
         // request, so the requests go first.
-        let mut restores = Vec::new();
-        for space in &spaces {
-            let requested = recovery::restore_requests(&self.paths, &space.id)?;
-            let requested = requested.into_iter().map(|(execution, _)| Some(execution));
-            restores.extend(requested.map(|execution| (space.id.clone(), execution)));
-        }
-        let present: HashSet<&SpaceId> = spaces.iter().map(|space| &space.id).collect();
-        let queued = self.store.read(restoring).await?;
-        restores.extend(queued.into_iter().filter(|(id, _)| present.contains(id)));
-        Ok((restores.into_iter())
-            .filter(|(id, execution)| self.restores_mid_turn(id, execution.as_ref()))
-            .map(|(id, _)| id)
-            .collect())
-    }
-
-    /// Whether the restore of `execution` in the space `id` continues a turn:
-    /// one whose record says its agent stopped mid-turn, or that names no
-    /// execution or record to tell.
-    fn restores_mid_turn(&self, id: &SpaceId, execution: Option<&ExecutionId>) -> bool {
-        let Some(execution) = execution else {
-            return true;
-        };
-        let path = recovery::record_path(&self.paths, id, execution);
-        match recovery::Record::load(&path) {
-            Ok(Some(record)) => !record.between_turns(),
-            _ => true,
-        }
+        let spaces: Vec<SpaceId> = spaces.iter().map(|space| space.id.clone()).collect();
+        (self.store)
+            .read(move |db| {
+                let mut restores = Vec::new();
+                for space in &spaces {
+                    let requested = saved_agents::rows::restore_requests(db, space)?;
+                    let requested = requested.into_iter().map(|(execution, _)| Some(execution));
+                    restores.extend(requested.map(|execution| (space.clone(), execution)));
+                }
+                let queued = restoring(db)?;
+                restores.extend(queued.into_iter().filter(|(id, _)| spaces.contains(id)));
+                let mut mid_turn = HashSet::new();
+                for (id, execution) in restores {
+                    if restores_mid_turn(db, execution.as_ref())? {
+                        mid_turn.insert(id);
+                    }
+                }
+                Ok(mid_turn)
+            })
+            .await
     }
 
     /// The spaces whose agent waits in the queue to be restored, or whose
@@ -324,6 +326,22 @@ impl Agents {
         let restoring = self.store.read(restoring).await?;
         Ok(restoring.into_iter().map(|(id, _)| id).collect())
     }
+}
+
+/// Whether the restore of `execution` continues a turn: one whose record
+/// says its agent stopped mid-turn, or that names no execution or record to
+/// tell.
+fn restores_mid_turn(db: &rusqlite::Connection, execution: Option<&ExecutionId>) -> Result<bool> {
+    let Some(execution) = execution else {
+        return Ok(true);
+    };
+    Ok(match saved_agents::rows::of_execution(db, execution)? {
+        Some((_, entry)) => match entry.value {
+            SavedValue::Stopped(record) => !record.between_turns(),
+            _ => true,
+        },
+        None => true,
+    })
 }
 
 #[cfg(test)]

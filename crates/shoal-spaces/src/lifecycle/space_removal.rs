@@ -313,16 +313,16 @@ impl Spaces {
     }
 
     /// Runs once the record is deleted or, for a workspace, converted.
-    /// Forgets its agents' recovery records and session logs, and a
-    /// workspace's state.
+    /// Forgets what its agents saved, their session logs, and a workspace's
+    /// state.
     pub async fn forget_removed_space(&self, daemon: &dyn Daemon, space: &Space) {
         daemon.agents().forget_reports(&space.id);
         if space.worktree().is_some() {
             self.forget_workspace(daemon, &space.id).await;
         }
         self.delete_session_logs(&space.id);
-        // A converted workspace keeps its row.
-        daemon.agents().record_saved(&space.id).await;
+        // A converted workspace keeps its row, and with it what it saved.
+        daemon.agents().forget_saved(&space.id).await;
     }
 
     /// Discards what a chat the space converts into would keep: its places,

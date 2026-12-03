@@ -26,8 +26,8 @@ impl Agents {
         if !asleep {
             self.ensure_no_live_worker(space).await?;
         }
-        let saved = self.saved_files(&space.id).await?;
-        if asleep || saved.iter().any(|file| file.kind == SavedKind::Stopped) {
+        let saved = self.saved_entries(&space.id).await?;
+        if asleep || saved.iter().any(|entry| entry.kind() == SavedKind::Stopped) {
             bail!(stopped_agent(space));
         }
         Ok(())

@@ -527,8 +527,8 @@ reports such a workspace as failed.
 
 A hangup or terminate signal to an agent's wrapper or agent process saves the
 agent as stopped work, with the signal as its stop reason. Closing its
-terminal, logging out and shutting down send such signals. The wrapper saves
-the agent before it stops it. So does a SIGKILL that kills the agent itself,
+terminal, logging out and shutting down send such signals. The daemon saves
+the agent once its wrapper reports the stop. So does a SIGKILL that kills the agent itself,
 which the wrapper cannot catch: the agent did not quit, though its exit code is
 137. The agent's stop in [`shoal log`](log.md) names the signal and what it
 reached, or the OOM killer when the agent's scope counted an OOM kill.

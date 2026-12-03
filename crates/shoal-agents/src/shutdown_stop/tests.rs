@@ -1,7 +1,6 @@
-use crate::execution::recovery::{self, SavedExt as _};
+use crate::execution::recovery::{self, Saved, SavedSession};
 use crate::executions::ExecutionKind;
 use crate::model::Space;
-use crate::paths::StateFiles;
 use crate::shutdown_stop::*;
 use crate::stand_in::Fixture;
 use shoal_daemon_base::callers::Caller;
@@ -10,10 +9,23 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Whether the space's saved files hold work only `shoal resume` continues.
-fn waits(paths: &crate::paths::Paths, space: &Space, queued: &HashSet<ExecutionId>) -> bool {
-    let saved = recovery::Saved::from_files(paths, &space.id).unwrap();
-    waits_for_resume(paths, space, &saved, queued).unwrap()
+/// A space's saved work: stopped agents of `agents` and last sessions of
+/// `sessions`.
+fn saved(agents: &[&str], sessions: &[&str]) -> Saved {
+    let session = |id: &&str| SavedSession {
+        id: (*id).into(),
+        agent: Some("claude".into()),
+        stopped_at: None,
+        cause: None,
+        idle: false,
+        waits_in_wrapper: false,
+        origin: None,
+    };
+    Saved {
+        agents: agents.iter().map(session).collect(),
+        sessions: sessions.iter().map(session).collect(),
+        commands: Vec::new(),
+    }
 }
 
 fn workspace(root: &std::path::Path, name: &str, done: bool) -> Space {
@@ -33,51 +45,23 @@ fn workspace(root: &std::path::Path, name: &str, done: bool) -> Space {
 
 #[test]
 fn only_requested_or_queued_restores_continue_without_the_user() {
-    let root = tempfile::tempdir_in("/tmp").unwrap();
-    let paths = crate::paths::Paths::for_test(root.path());
-    let open = workspace(root.path(), "open", false);
     let none = HashSet::new();
-    assert!(!waits(&paths, &open, &none));
-    recovery::save_record(
-        &paths,
-        &open.id,
-        &ExecutionId::from("requested"),
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
-    .unwrap();
-    let request = paths
-        .space_state(&open.id)
-        .join("requested.restore-request.json");
-    std::fs::write(&request, "{}").unwrap();
-    assert!(!waits(&paths, &open, &none));
-    // A done workspace's request waits for `shoal resume` to name it.
-    let mut done = open.clone();
-    shoal_protocol::test_support::finish(&mut done);
-    assert!(waits(&paths, &done, &none));
-    recovery::save_record(
-        &paths,
-        &open.id,
-        &ExecutionId::from("unattended"),
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
-    .unwrap();
-    assert!(waits(&paths, &open, &none));
+    assert!(!waits_for_resume(&saved(&[], &[]), &none, &none));
+    let requested = HashSet::from([ExecutionId::from("requested")]);
+    assert!(!waits_for_resume(
+        &saved(&["requested"], &[]),
+        &requested,
+        &none
+    ));
+    // A done workspace's request waits for `shoal resume` to name it, so
+    // its caller reads none.
+    assert!(waits_for_resume(&saved(&["requested"], &[]), &none, &none));
+    let both = saved(&["requested", "unattended"], &[]);
+    assert!(waits_for_resume(&both, &requested, &none));
     let queued = HashSet::from([ExecutionId::from("unattended")]);
-    assert!(!waits(&paths, &open, &queued));
+    assert!(!waits_for_resume(&both, &requested, &queued));
     // A last session, as `shoal daemon stop` keeps a stopped agent, waits.
-    let kept = workspace(root.path(), "kept", false);
-    let state = paths.space_state(&kept.id);
-    std::fs::create_dir_all(&state).unwrap();
-    std::fs::write(
-        state.join("kept.last-session.json"),
-        r#"{"agent":"claude","mode":"worker"}"#,
-    )
-    .unwrap();
-    assert!(waits(&paths, &kept, &none));
+    assert!(waits_for_resume(&saved(&[], &["kept"]), &none, &none));
 }
 
 #[test]
@@ -246,10 +230,22 @@ async fn a_shutdown_names_work_its_stop_saved_mid_turn_that_the_snapshot_missed(
         (&idle, "idle", Some(crate::state::AgentState::Idle)),
     ];
     for (space, execution, turn) in saved {
-        let (paths, execution) = (&fixture.agents.paths, ExecutionId::from(execution));
+        let execution = ExecutionId::from(execution);
         let agent = shoal_protocol::executions::TrackedAgent::named("claude");
-        recovery::save_record(paths, &space.id, &execution, &agent, None, turn).unwrap();
-        recovery::request_restore(paths, &space.id, &execution, &Default::default()).unwrap();
+        let record = recovery::Record {
+            turn,
+            ..recovery::RecordExt::new(&agent, None, recovery::Stage::Stopping, None)
+        };
+        (fixture
+            .agents
+            .seed_saved_record(&space.id, &execution, record, None))
+        .await
+        .unwrap();
+        (fixture
+            .agents
+            .seed_restore_request(&execution, Default::default()))
+        .await
+        .unwrap();
     }
     let missed = Leave::ShutDown {
         busy: HashSet::new(),

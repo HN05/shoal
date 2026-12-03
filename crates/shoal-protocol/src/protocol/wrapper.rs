@@ -6,6 +6,7 @@ use crate::processes::Identity;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
+use std::collections::BTreeMap;
 
 /// The first protocol whose wrappers read [`Control::RestoreWaits`].
 pub const RESTORE_WAITS: u32 = 174;
@@ -83,10 +84,10 @@ pub enum ExecutionEvent {
         /// other last sessions; a new agent replaces them.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         restored: bool,
-        /// The saved records the child restores from, which the wrapper
-        /// consumes once the start is acknowledged.
+        /// The executions whose saved agents and stopped commands the child
+        /// restores, which the daemon forgets as it records the start.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        restored_from: Vec<std::path::PathBuf>,
+        restored_from: Vec<ExecutionId>,
         /// The terminal the child runs in reads the Program Status
         /// Protocol, so the wrapper writes the [`Control::ProgramStatus`]
         /// reports it receives there.
@@ -115,7 +116,22 @@ pub enum ExecutionEvent {
         /// paused it rather than the daemon.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ended: Option<crate::agent_ends::SessionEnd>,
+        /// The variables of the agent's terminal host, which a restore the
+        /// agent queue starts runs with. The daemon answers
+        /// [`Control::Saved`] once it saved the agent.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        environment: BTreeMap<String, String>,
     },
+    /// The session the wrapper waited in to restore its agent ended, which
+    /// leaves the restore to the agent queue, started with `environment`.
+    /// The daemon answers [`Control::Saved`].
+    WaitEnded {
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        environment: BTreeMap<String, String>,
+    },
+    /// A pause stopped the command `argv`, which `shoal resume` reports
+    /// instead of running it again.
+    CommandStopped { argv: Vec<String> },
     /// The user woke the agent whose restore the wrapper waits for: start
     /// that restore now, whatever the limits. Ignored while no restore of it
     /// waits.
@@ -221,9 +237,19 @@ pub enum Control {
         /// and later read.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         narrowing: Option<crate::config::permissions::PermissionsConfig>,
+        /// The agent as the daemon saved it, which the wrapper restores; none
+        /// when it saved none, which restores it as its launch resolved.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        saved: Option<Box<crate::executions::LastSession>>,
     },
     Finished {
         complete: bool,
+    },
+    /// The daemon saved the paused agent, which `restorer` brings back
+    /// besides `shoal resume`: the wrapper waits to restore it only when it
+    /// names the wrapper.
+    Saved {
+        restorer: crate::executions::Restorer,
     },
     /// What the exited child left is stopped and the worktree is still the
     /// recorded one, so the wrapper may start its next run.

@@ -1,7 +1,7 @@
 //! What a space saved for `shoal resume` when its agents and commands
 //! stopped.
 use shoal_ids::execution_ids::ExecutionId;
-use std::{collections::BTreeSet, path::PathBuf};
+use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,7 @@ use shoal_ids::space_ids::SpaceId;
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSummary {
     pub space: SpaceId,
-    /// The agent of each stopped agent and then each last session, `None`
-    /// for one whose file cannot be read.
+    /// The agent of each stopped agent and then each last session.
     pub agents: Vec<Option<Agent>>,
     /// How many stopped commands it saved.
     pub commands: usize,
@@ -40,10 +39,6 @@ pub struct Saved {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSession {
     pub id: ExecutionId,
-    /// The file that keeps it, which its restore claims and consumes.
-    pub path: PathBuf,
-    /// Its agent, `None` once a restore consumed it or when its file cannot
-    /// be read.
     pub agent: Option<Agent>,
     /// When it stopped, when known.
     pub stopped_at: Option<UnixTime>,
@@ -58,12 +53,18 @@ pub struct SavedSession {
     pub origin: Option<Origin>,
 }
 
+/// A saved agent a restore claimed, as the restore reads it, with the
+/// stopped commands it claimed alongside, which its agent is told of.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ClaimedSaved {
+    pub agent: crate::executions::LastSession,
+    pub commands: Vec<SavedCommand>,
+}
+
 /// A stopped command, which a restored agent of its workspace is told about.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SavedCommand {
     pub id: ExecutionId,
-    /// The file that keeps it, which the restore that reports it consumes.
-    pub path: PathBuf,
     pub argv: Vec<String>,
 }
 

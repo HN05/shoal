@@ -25,7 +25,7 @@ use crate::protocol::operations::{Ended, Failure};
 use crate::{
     agent::Agent,
     config::modes::ModeName,
-    execution::recovery::{self, LastSession, LastSessionExt},
+    execution::recovery::{LastSession, SavedValue},
     sessions::Origin,
     spaces::sessions::Leaving,
     state::WorkspaceState,
@@ -494,8 +494,7 @@ impl Spaces {
             }
             (None, Some(leaving)) => {
                 let forked = forked(leaving, mode, carrying.model, chat.narrowing());
-                forked.write(&self.paths, id)?;
-                daemon.agents().record_saved(id).await;
+                daemon.agents().save_last_session(id, forked).await?;
             }
             (None, None) => {}
         }
@@ -520,13 +519,13 @@ impl Spaces {
     }
 
     /// With the session it continues.
-    fn converted_agent(&self, id: &SpaceId, chat: &ConvertedChat) -> Leaving {
-        Leaving {
+    async fn converted_agent(&self, id: &SpaceId, chat: &ConvertedChat) -> Result<Leaving> {
+        Ok(Leaving {
             agent: chat.agent.clone(),
-            session: self.latest_session(id, &chat.execution),
+            session: self.latest_session(id, &chat.execution).await?,
             execution: chat.execution.clone(),
             origin: chat.origin.clone(),
-        }
+        })
     }
 
     /// The one that runs or ran as `execution`, with the session it
@@ -537,11 +536,13 @@ impl Spaces {
         execution: &ExecutionId,
     ) -> Result<Option<Leaving>> {
         let Some((agent, origin)) = self.converting_agent(id, execution).await? else {
-            return crate::spaces::sessions::newest_saved(&self.saved(id).await?);
+            return Ok(crate::spaces::sessions::newest_saved(
+                &self.saved_entries(id).await?,
+            ));
         };
         Ok(Some(Leaving {
             agent,
-            session: self.latest_session(id, execution),
+            session: self.latest_session(id, execution).await?,
             execution: execution.clone(),
             origin,
         }))
@@ -562,8 +563,21 @@ impl Spaces {
         {
             return Ok(Some((agent, recorded.origin)));
         }
-        let path = LastSession::path(&self.paths, id, execution);
-        Ok(LastSession::load(&path)?.map(|last| (last.agent, last.origin)))
+        let last = self.last_session_of(id, execution).await?;
+        Ok(last.map(|last| (last.agent, last.origin)))
+    }
+
+    /// The last session `execution` of the space `id` kept, if it kept one.
+    async fn last_session_of(
+        &self,
+        id: &SpaceId,
+        execution: &ExecutionId,
+    ) -> Result<Option<LastSession>> {
+        let saved = self.saved_entries(id).await?;
+        Ok(saved.into_iter().find_map(|entry| match entry.value {
+            SavedValue::LastSession(last) if entry.execution == *execution => Some(*last),
+            _ => None,
+        }))
     }
 
     /// Stops the agent, removes the worktree as `shoal rm` does, and restores
@@ -586,7 +600,7 @@ impl Spaces {
                 self.leaving_agent(id, &chat.execution).await?,
                 self.copies_for_taking(daemon, id).await?,
             ),
-            None => (Some(self.converted_agent(id, &chat)), Vec::new()),
+            None => (Some(self.converted_agent(id, &chat).await?), Vec::new()),
         };
         self.convert_worktree_to_chat(daemon, id, &chat).await?;
         match (carrying.taking, leaving) {
@@ -595,8 +609,7 @@ impl Spaces {
             }
             (None, Some(leaving)) => {
                 let forked = forked(leaving, chat.mode.clone(), carrying.model, chat.narrowing);
-                forked.write(&self.paths, id)?;
-                daemon.agents().record_saved(id).await;
+                daemon.agents().save_last_session(id, forked).await?;
             }
             (None, None) => {}
         }
@@ -618,12 +631,22 @@ impl Spaces {
     /// While the agent runs, the one it reported last, or else carried from
     /// the agent it restored. Otherwise as its last session kept it when it
     /// exited.
-    fn latest_session(&self, id: &SpaceId, execution: &ExecutionId) -> Option<AgentSessionId> {
-        let carried = recovery::carried::continued(&self.paths, id, execution);
-        carried.session.or_else(|| {
-            let path = LastSession::path(&self.paths, id, execution);
-            LastSession::load(&path).ok().flatten()?.session
-        })
+    async fn latest_session(
+        &self,
+        id: &SpaceId,
+        execution: &ExecutionId,
+    ) -> Result<Option<AgentSessionId>> {
+        let (records, query) = (self.records.clone(), execution.clone());
+        let carried = (self.store)
+            .read(move |db| records.saved().continued(db, &query))
+            .await?;
+        if let Some(session) = carried.session {
+            return Ok(Some(session));
+        }
+        Ok(self
+            .last_session_of(id, execution)
+            .await?
+            .and_then(|last| last.session))
     }
 
     /// Forgets the conversion, which is not tried again.

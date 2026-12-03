@@ -1,6 +1,5 @@
 use crate::daemon::conversions::relocation::fake::resumed;
 use crate::daemon::scope::Caller;
-use crate::execution::recovery::SavedExt as _;
 
 /// Notified once a relocation pass has listed the pending conversions.
 use crate::{
@@ -10,7 +9,7 @@ use crate::{
         conversions::Converting,
         test_support::{ProcessGroup, manager, repository},
     },
-    execution::recovery::{LastSession, LastSessionExt},
+    execution::recovery::LastSession,
     model::Workspace,
     state::AgentState,
 };
@@ -123,9 +122,7 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
 
     process.wait().unwrap();
     assert_eq!(resumed(&manager.paths), std::slice::from_ref(&workspace.id));
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -198,9 +195,7 @@ async fn a_working_agent_finishes_its_turn_where_it_runs() {
             .unwrap()
             .is_some()
     );
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     assert!(sessions.is_empty(), "{sessions:?}");
 }
 
@@ -264,9 +259,7 @@ async fn a_stop_of_the_workspace_keeps_the_converting_agents_session() {
 
     process.wait().unwrap();
     assert!(resumed(&manager.paths).is_empty());
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -378,7 +371,9 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
         mode: ModeName::DEFAULT,
         narrowing: Default::default(),
     };
-    exited.write(&manager.paths, &workspace.id).unwrap();
+    (manager.agents.save_last_session(&workspace.id, exited))
+        .await
+        .unwrap();
     let chat = crate::daemon::conversions::pending::ConvertedChat {
         agent: "claude".into(),
         execution,
@@ -401,9 +396,7 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
         .unwrap()
         .unwrap();
     assert!(chat.worktree().is_none());
-    let last = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &chat.id).unwrap(),
-    );
+    let last = crate::daemon::test_support::last_sessions(&manager, &chat.id).await;
     assert!(last.iter().all(|last| last.converted), "{last:?}");
     let sessions = manager.spaces.reported_sessions(&chat.id).await.unwrap();
     let sessions: Vec<_> = (sessions.iter())
@@ -483,9 +476,7 @@ async fn a_stop_keeps_the_chat_a_workspace_becomes_down() {
         .unwrap();
     assert!(chat.worktree().is_none() && !chat.space_state.runs());
     assert!(!restore_queued(&manager, &workspace.id).await);
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     assert_eq!(sessions.len(), 1, "{sessions:?}");
 }
 
@@ -571,9 +562,7 @@ async fn the_hand_over_continues_the_session_reported_after_the_conversion() {
         .unwrap();
 
     process.wait().unwrap();
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let reported: Vec<_> = (sessions.iter())
         .map(|last| last.session.as_ref().map(ToString::to_string))
         .collect();
@@ -597,19 +586,13 @@ async fn a_restart_that_exits_before_reporting_a_session_keeps_the_converted_one
         .await
         .unwrap();
     process.wait().unwrap();
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let [handed] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
-    let record = LastSession::path(&manager.paths, &workspace.id, &handed.execution);
+    exit_before_reporting(&manager, &workspace.id, handed.execution.clone()).await;
 
-    exit_before_reporting(&manager, &workspace.id, record).await;
-
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
     };
@@ -622,12 +605,12 @@ async fn a_restart_that_exits_before_reporting_a_session_keeps_the_converted_one
 }
 
 /// Run, as `shoal resume` would, the restore of the agent of the space `id`
-/// saved at `record`, whose agent exits with 1 before its hooks report a
-/// session.
+/// that execution `saved` saved, whose agent exits with 1 before its hooks
+/// report a session.
 async fn exit_before_reporting(
     manager: &std::sync::Arc<Manager>,
     id: &shoal_ids::space_ids::SpaceId,
-    record: std::path::PathBuf,
+    saved: shoal_ids::execution_ids::ExecutionId,
 ) {
     use crate::daemon::execution_connection::{ExecutionContext, execute};
     use crate::protocol::{self, Control, ExecutionEvent, Response};
@@ -669,7 +652,7 @@ async fn exit_before_reporting(
         child: None,
         group_id: wrapper.pid,
         restored: true,
-        restored_from: vec![record.clone()],
+        restored_from: vec![saved],
         reports_status: false,
     };
     protocol::write(wrapper_side.get_mut(), &started)
@@ -677,9 +660,6 @@ async fn exit_before_reporting(
         .unwrap();
     let control: Control = protocol::read_buffered(&mut wrapper_side).await.unwrap();
     assert!(matches!(control, Control::Started), "{control:?}");
-    // The wrapper consumes the record it restores once its start is
-    // acknowledged.
-    crate::execution::recovery::consume(&record).unwrap();
     let finished = ExecutionEvent::Finished {
         exit_code: 1,
         error: None,
@@ -890,9 +870,7 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
             .is_none()
     );
     assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, &workspace.id).unwrap(),
-    );
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     assert_eq!(sessions.len(), 1, "{sessions:?}");
 }
 

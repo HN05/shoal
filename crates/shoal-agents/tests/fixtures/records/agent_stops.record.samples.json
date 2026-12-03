@@ -138,6 +138,11 @@
   },
   {
     "cause": {
+      "kind": "unreported"
+    }
+  },
+  {
+    "cause": {
       "kind": "signal",
       "reached": "wrapper",
       "signal": "SIGHUP"

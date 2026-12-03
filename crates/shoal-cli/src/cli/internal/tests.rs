@@ -1,3 +1,4 @@
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::Claim;
@@ -5,10 +6,7 @@ use std::os::unix::ffi::OsStringExt;
 
 use clap::Parser;
 
-use std::{
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
+use std::{ffi::OsString, path::Path};
 
 use crate::{
     cli::{
@@ -359,7 +357,7 @@ fn secret_tool_round_trips_launchers_and_tool() {
 }
 
 #[test]
-fn session_round_trips_records_and_literal_arguments() {
+fn session_round_trips_restores_and_literal_arguments() {
     let command = vec![
         "claude".into(),
         "--".into(),
@@ -370,10 +368,10 @@ fn session_round_trips_records_and_literal_arguments() {
         model: None,
         effort: Some("low".into()),
     };
-    for (records, close_in, model, new) in [
+    for (restores, close_in, model, new) in [
         (vec![], None, Default::default(), true),
         (
-            vec![PathBuf::from("/state/a record.json"), "/b".into()],
+            vec![ExecutionId::from("stopped"), "command".into()],
             Some(HostName::Zmx),
             effort,
             false,
@@ -386,7 +384,7 @@ fn session_round_trips_records_and_literal_arguments() {
             mode,
             narrowing,
             new_session,
-            records: parsed_records,
+            restores: parsed_restores,
             command: parsed_command,
             host,
             close_in: parsed_close_in,
@@ -401,7 +399,7 @@ fn session_round_trips_records_and_literal_arguments() {
                     model: model.clone(),
                     new_session: new,
                 },
-                records: &records,
+                restores: &restores,
                 command: &command,
                 host: HostName::Rex,
                 close_in,
@@ -418,7 +416,7 @@ fn session_round_trips_records_and_literal_arguments() {
         assert!(narrowing.is_empty());
         assert_eq!(new_session, new);
         assert_eq!(crate::agent::ModelChoice::from(parsed_model), model);
-        assert_eq!(parsed_records, records);
+        assert_eq!(parsed_restores, restores);
         assert_eq!(parsed_command, command);
         assert_eq!(host, HostName::Rex);
         assert_eq!(parsed_close_in, close_in);
@@ -503,7 +501,6 @@ fn proxy_report_round_trips_its_json() {
 
 #[test]
 fn take_over_round_trips_the_agent_and_its_connection() {
-    let record = Path::new("/state/a record.json");
     let log = Path::new("/logs/session log");
     let agent = shoal_protocol::executions::TrackedAgent {
         narrowing: crate::config::permissions::PermissionsConfig::assigned(
@@ -522,9 +519,29 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         ["claude", "--append-system-prompt", "rules", "Issue #1"]
             .map(Into::into)
             .into();
-    for (record, log, first_launch) in [
+    let saved = crate::execution::recovery::LastSession {
+        execution: "execution-id".into(),
+        agent: "happy codex".into(),
+        session: Some("session-id".into()),
+        moved: false,
+        copied: None,
+        converted: false,
+        handoff: None,
+        origin: None,
+        stop: Some(crate::execution::recovery::Stop {
+            cause: Some(shoal_protocol::agent_ends::EndCause::Pressure {
+                load: shoal_protocol::agent_ends::Load::Memory,
+            }),
+            at: None,
+        }),
+        turn: None,
+        model: agent.model.clone(),
+        mode: agent.mode.clone(),
+        narrowing: agent.narrowing,
+    };
+    for (saved, log, first_launch) in [
         (None, None, None),
-        (Some(record), Some(log), Some(launched.as_slice())),
+        (Some(&saved), Some(log), Some(launched.as_slice())),
     ] {
         let InternalCommand::TakeOver(TakeOverArgs {
             workspace,
@@ -533,7 +550,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
             mode,
             narrowing,
             connection,
-            record: parsed_record,
+            saved: parsed_saved,
             log: parsed_log,
             first_launch: parsed_first_launch,
         }) = parse(
@@ -541,7 +558,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
                 workspace: &SpaceId::from("workspace-id"),
                 agent: &agent,
                 connection: 7,
-                record,
+                saved,
                 log,
                 first_launch,
             },
@@ -556,7 +573,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         assert_eq!(mode, "plan");
         assert_eq!(narrowing, agent.narrowing);
         assert_eq!(connection, 7);
-        assert_eq!(parsed_record.as_deref(), record);
+        assert_eq!(parsed_saved.as_deref(), saved);
         assert_eq!(parsed_log.as_deref(), log);
         assert_eq!(parsed_first_launch, first_launch.unwrap_or_default());
     }

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use rusqlite::Connection;
-use shoal_core::execution::recovery::{SavedFile, SavedKind};
+use shoal_core::execution::recovery::{SavedEntry, SavedKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{AgentRecords, PendingStart};
 use shoal_protocol::state::ExecutionState;
@@ -18,7 +18,7 @@ pub(super) struct Agents {
     turns: HashMap<SpaceId, AgentTurn>,
     executions: HashMap<SpaceId, Vec<ExecutionState>>,
     queued: HashMap<SpaceId, PendingStart>,
-    saved: HashMap<SpaceId, Vec<SavedFile>>,
+    saved: HashMap<SpaceId, Vec<SavedEntry>>,
 }
 
 impl Agents {
@@ -45,8 +45,8 @@ impl Agents {
             last_session: self.saved(id, SavedKind::LastSession),
             // The store lists stopped agents before last sessions.
             stop_cause: (self.saved.get(id))
-                .and_then(|files| files.first())
-                .and_then(|file| file.cause.clone()),
+                .and_then(|saved| saved.first())
+                .and_then(SavedEntry::cause),
         }
     }
 
@@ -57,6 +57,6 @@ impl Agents {
     }
 
     fn saved(&self, id: &SpaceId, kind: SavedKind) -> bool {
-        (self.saved.get(id)).is_some_and(|files| files.iter().any(|file| file.kind == kind))
+        (self.saved.get(id)).is_some_and(|saved| saved.iter().any(|entry| entry.kind() == kind))
     }
 }

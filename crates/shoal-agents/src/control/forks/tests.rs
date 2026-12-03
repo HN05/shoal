@@ -1,4 +1,3 @@
-use crate::execution::recovery;
 use crate::executions::ExecutionKind;
 use crate::model::AgentSession;
 use crate::model::Workspace;
@@ -42,7 +41,11 @@ async fn agent(
         )
         .await;
     if let Some(session) = session {
-        recovery::save_session(&fixture.agents.paths, &workspace.id, &id, &session.into()).unwrap();
+        (fixture
+            .agents
+            .seed_reported_session(&workspace.id, &id, session))
+        .await
+        .unwrap();
     }
     id
 }
@@ -68,7 +71,11 @@ async fn a_fork_starts_from_the_callers_agent_or_the_only_one() {
     let quiet = agent(&fixture, &workspace, "claude", None).await;
     assert!(refused(&fixture, &workspace, None).await);
 
-    recovery::save_session(&fixture.agents.paths, &workspace.id, &quiet, &"s1".into()).unwrap();
+    (fixture
+        .agents
+        .seed_reported_session(&workspace.id, &quiet, "s1"))
+    .await
+    .unwrap();
     let only = AgentSession {
         agent: "claude".into(),
         session: "s1".into(),

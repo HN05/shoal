@@ -123,7 +123,6 @@ async fn a_stop_request_cancels_the_recorded_stop() {
 
 #[tokio::test]
 async fn a_stop_that_loses_leaves_the_winners_handoff() {
-    use crate::execution::recovery::{Record, RecordExt};
     let fixture = Arc::new(Fixture::new().await);
     let execution = idle_agent(&fixture).await;
     let id = &execution.plan.id;
@@ -143,12 +142,7 @@ async fn a_stop_that_loses_leaves_the_winners_handoff() {
         )
         .await;
     assert!(lost.is_none());
-    let workspace = (fixture.agents.executions())
-        .with_agent(id, |agent| agent.workspace_id.clone())
-        .await
-        .unwrap();
-    let path = crate::execution::recovery::record_path(&fixture.agents.paths, &workspace, id);
-    let record = Record::load(&path).unwrap().unwrap();
+    let record = fixture.agents.saved_record(id).await.unwrap();
     assert_eq!(
         record.cause,
         Some(crate::overload::Pressure::Memory.cause())

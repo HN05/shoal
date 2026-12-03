@@ -1,10 +1,6 @@
 //! Supervising a tracked command until it exits or is stopped.
-use std::{
-    ffi::OsString,
-    os::unix::process::ExitStatusExt,
-    path::{Path, PathBuf},
-    process::ExitStatus,
-};
+use shoal_ids::execution_ids::ExecutionId;
+use std::{ffi::OsString, os::unix::process::ExitStatusExt, process::ExitStatus};
 
 use anyhow::{Context, Result, bail, ensure};
 use tokio::{
@@ -19,14 +15,13 @@ use super::{
     link::{Link, Received, Refused},
     pause::Halt,
     program_status::Reporter,
-    recovery, scope_memory,
+    scope_memory,
     signal_report::SignalReport,
     spawn::{AgentLaunch, spawn},
     tree_memory,
 };
 use crate::{
     caller::Caller,
-    client::connection::CommandPaths,
     env::Environment,
     model::ExecutionPlan,
     paths::Paths,
@@ -89,16 +84,9 @@ impl Outcome {
     /// refused its reattachment or went away.
     fn stopped_by(control: Result<Control>, code: i32) -> Result<Self> {
         Ok(match control {
-            Ok(Control::OverloadStop {
-                recover,
-                protection,
-                ..
-            }) => Self::Paused {
+            Ok(Control::OverloadStop { protection, .. }) => Self::Paused {
                 code,
-                stop: Halt::Protection {
-                    recover,
-                    protection,
-                },
+                stop: Halt::Protection { protection },
             },
             Ok(Control::Pause {
                 cause,
@@ -152,15 +140,11 @@ impl Outcome {
     }
 }
 
-/// How a supervised command is restored from a saved record and saved for a
-/// later restore.
-pub(super) struct Saving<'a, F> {
-    /// The saved record a restored agent consumes once it is registered.
-    pub(crate) restored_from: Option<&'a Path>,
-    /// Saves what restores the command before a stop that may end this
-    /// wrapper first, a signal ending its session or a system shutdown,
-    /// stops it.
-    pub(crate) ending: F,
+/// How a supervised command is restored from a saved agent.
+pub(super) struct Saving<'a> {
+    /// The execution whose saved agent a restored agent takes once it is
+    /// registered.
+    pub(crate) restored_from: Option<&'a ExecutionId>,
 }
 
 /// Launch the command, register its process group, and wait for it to exit
@@ -173,7 +157,7 @@ pub(super) async fn supervise(
     command: &[OsString],
     mode: &Mode,
     auth: Option<&AgentLaunch>,
-    saving: Saving<'_, impl Fn(&Halt)>,
+    saving: Saving<'_>,
 ) -> Result<(Outcome, Option<ScopeMemory>)> {
     let paths: &Paths = caller.paths;
     let signals = ExecutionSignals::new(mode)?;
@@ -190,9 +174,9 @@ pub(super) async fn supervise(
         link.status(),
     )?;
     let watch = MemoryWatch::start(baseline, mode, group.pid());
-    register_child(link, caller.paths, plan, mode, &group, saving.restored_from).await?;
+    register_child(link, plan, mode, &group, saving.restored_from).await?;
     let report = SignalReport { paths, plan };
-    let outcome = wait_for_child(link, &mut child, &group, signals, saving.ending, report).await?;
+    let outcome = wait_for_child(link, &mut child, &group, signals, report).await?;
     if let Outcome::Exited(code) | Outcome::Interrupted(code) = outcome {
         link.status().agent_exited(code).await;
     }
@@ -245,19 +229,14 @@ async fn launcher(tier: Tier, env: &Environment) -> &'static [OsString] {
 /// Register the process group of the child `mode` started with the daemon.
 async fn register_child(
     link: &mut Link,
-    paths: &CommandPaths,
     plan: &ExecutionPlan,
     mode: &Mode,
     group: &ProcessGroup,
-    recovery_record: Option<&Path>,
+    resumed: Option<&ExecutionId>,
 ) -> Result<()> {
-    let restored = matches!(mode, Mode::Recovery { .. }) || recovery_record.is_some();
-    let records = restored_records(mode, recovery_record);
-    register_process(link, group, restored, &records).await?;
-    consume_recovery_records(&records)?;
-    if !records.is_empty() {
-        record_consumed(paths, plan).await;
-    }
+    let restored = matches!(mode, Mode::Recovery { .. }) || resumed.is_some();
+    let restores = restored_executions(mode, resumed);
+    register_process(link, group, restored, restores).await?;
     report_detached_launch(plan, mode, group)
 }
 
@@ -307,14 +286,14 @@ async fn register_process(
     link: &mut Link,
     group: &ProcessGroup,
     restored: bool,
-    records: &[&Path],
+    restored_from: Vec<ExecutionId>,
 ) -> Result<()> {
     let identity = process::identity::capture(group.pid())?;
     link.send(&ExecutionEvent::Started {
         child: identity.clone(),
         group_id: group.pid(),
         restored,
-        restored_from: records.iter().map(|record| record.to_path_buf()).collect(),
+        restored_from,
         reports_status: link.status().reports(),
     })
     .await?;
@@ -368,33 +347,15 @@ fn handoff_terminal(terminal: &mut Option<Terminal>, group: &ProcessGroup) -> Re
     Ok(())
 }
 
-/// The saved records the child of `mode` restores from: a restore's, and
-/// the `recovery_record` an agent resumed in place restores from.
-fn restored_records<'a>(mode: &'a Mode, recovery_record: Option<&'a Path>) -> Vec<&'a Path> {
-    let records = match mode {
-        Mode::Recovery { records, .. } => records.as_slice(),
+/// The executions whose saved agents and commands the child of `mode`
+/// restores: a restore's, and the execution an agent `resumed` in place
+/// saved.
+fn restored_executions(mode: &Mode, resumed: Option<&ExecutionId>) -> Vec<ExecutionId> {
+    let restores = match mode {
+        Mode::Recovery { restores, .. } => restores.as_slice(),
         _ => &[],
     };
-    (records.iter().map(PathBuf::as_path))
-        .chain(recovery_record)
-        .collect()
-}
-
-/// Have the daemon record what the space saved once this restore consumed
-/// its records: a refresh meanwhile, such as another restore's start in the
-/// space, may have recorded them again. The agent runs either way.
-async fn record_consumed(paths: &CommandPaths, plan: &ExecutionPlan) {
-    let space = shoal_protocol::space_names::SpaceSelector::id(&plan.space.id);
-    if let Err(error) = crate::client::saved::record(space).send(paths).await {
-        eprintln!("warning: the daemon did not hear the restore consumed its records: {error:#}");
-    }
-}
-
-fn consume_recovery_records(records: &[&Path]) -> Result<()> {
-    for record in records {
-        recovery::consume(record)?;
-    }
-    Ok(())
+    restores.iter().chain(resumed).cloned().collect()
 }
 
 /// Wait for the child, daemon controls, or a signal and classify the stop;
@@ -404,7 +365,6 @@ async fn wait_for_child(
     child: &mut Child,
     group: &ProcessGroup,
     mut signals: ExecutionSignals,
-    ending: impl Fn(&Halt),
     report: SignalReport<'_>,
 ) -> Result<Outcome> {
     // While the daemon is away the link reattaches in the background and the
@@ -414,8 +374,8 @@ async fn wait_for_child(
             // A hangup reaches the command and this wrapper together, so the
             // wrapper's signal goes first when both are ready.
             biased;
-            _ = signals.hangup.recv() => return end_session(child, group, libc::SIGHUP, &ending, &report).await,
-            _ = signals.terminate.recv() => return end_session(child, group, libc::SIGTERM, &ending, &report).await,
+            _ = signals.hangup.recv() => return end_session(child, group, libc::SIGHUP, &report).await,
+            _ = signals.terminate.recv() => return end_session(child, group, libc::SIGTERM, &report).await,
             _ = signals.interrupt.recv() => return interrupted(child, group, libc::SIGINT).await,
             _ = signals.quit.recv() => return interrupted(child, group, libc::SIGQUIT).await,
             _ = signals.cancelled.wait_for(|cancelled| *cancelled) => {
@@ -436,9 +396,6 @@ async fn wait_for_child(
                 if let Ok(Control::OverloadStop { protection, .. }) = &control {
                     eprintln!("shoal: stopping agent: {}; workspace and resource leases retained", protection.cause);
                 }
-                if let Ok(Control::Pause { cause, shutdown: true, .. }) = &control {
-                    ending(&Halt::Shutdown { cause: cause.clone() });
-                }
                 let status = stop(child, group, libc::SIGTERM).await?;
                 return Outcome::stopped_by(control, exit_code(status));
             }
@@ -446,21 +403,15 @@ async fn wait_for_child(
     }
 }
 
-/// Stop the command whose session `signal` ended. It runs after `ending`
-/// saved what restores the command and `report` told the daemon, since the
-/// session's end, such as a shutdown, may kill this wrapper before the
-/// command exits.
+/// Stop the command whose session `signal` ended, once `report` told the
+/// daemon.
 async fn end_session(
     child: &mut Child,
     group: &ProcessGroup,
     signal: i32,
-    ending: impl Fn(&Halt),
     report: &SignalReport<'_>,
 ) -> Result<Outcome> {
     let halt = Halt::ended_by(signal, SignalTarget::Wrapper);
-    if let Some(halt) = &halt {
-        ending(halt);
-    }
     report.send(signal).await;
     let status = stop(child, group, signal).await?;
     Ok(Outcome::ended(status, halt))

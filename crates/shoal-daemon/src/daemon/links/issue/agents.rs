@@ -5,10 +5,7 @@ use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::SpaceAgent;
 
-use crate::{
-    daemon::{Manager, agent_queue},
-    execution::recovery,
-};
+use crate::daemon::{Manager, agent_queue};
 
 /// What the store records of a space's agent.
 struct AgentRecord {
@@ -24,18 +21,20 @@ impl Manager {
     /// settling the agent account on its issues reads.
     pub(in crate::daemon::links) async fn issue_agent(&self, id: &SpaceId) -> Result<SpaceAgent> {
         let owned = id.to_owned();
-        let record = self.store.read(move |tx| agent_record(tx, &owned)).await?;
+        let (record, sleeps) = (self.store)
+            .read(move |tx| Ok((agent_record(tx, &owned)?, agent_sleeps(tx, &owned)?)))
+            .await?;
         Ok(SpaceAgent {
             done: record.done,
-            present: record.present || self.agent_sleeps(id)?,
+            present: record.present || sleeps,
         })
     }
+}
 
-    /// Whether the agent of the space `id` is asleep, stopped by Shoal with
-    /// a restore requested that the agent queue has yet to take.
-    fn agent_sleeps(&self, id: &SpaceId) -> Result<bool> {
-        Ok(!recovery::restore_requests(&self.paths, id)?.is_empty())
-    }
+/// Whether the agent of the space `id` is asleep, stopped by Shoal with a
+/// restore requested that the agent queue has yet to take.
+fn agent_sleeps(db: &Connection, id: &SpaceId) -> Result<bool> {
+    Ok(!shoal_agents::saved_agents::rows::restore_requests(db, id)?.is_empty())
 }
 
 /// What the store records of the agent of the space `id`.

@@ -1,5 +1,4 @@
 use crate::daemon::scope::Caller;
-use crate::execution::recovery::SavedExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,7 +8,7 @@ use crate::{
         Manager,
         test_support::{global_config, manager, repository},
     },
-    execution::recovery::{LastSession, LastSessionExt},
+    execution::recovery::LastSession,
     model::Workspace,
     protocol::AgentChange,
     state::AgentState,
@@ -85,16 +84,15 @@ async fn stopped_workspace(root: &Path, manager: &Arc<Manager>) -> Workspace {
         mode: ModeName::DEFAULT,
         narrowing: Default::default(),
     };
-    exited.write(&manager.paths, &workspace.id).unwrap();
-    manager.agents.record_saved(&workspace.id).await;
+    (manager.agents.save_last_session(&workspace.id, exited))
+        .await
+        .unwrap();
     workspace
 }
 
 /// The space's last session, which a handoff leaves as its only one.
-fn only_last_session(manager: &Manager, id: &SpaceId) -> LastSession {
-    let sessions = LastSession::all(
-        &crate::execution::recovery::Saved::from_files(&manager.paths, id).unwrap(),
-    );
+async fn only_last_session(manager: &Manager, id: &SpaceId) -> LastSession {
+    let sessions = crate::daemon::test_support::last_sessions(manager, id).await;
     let [last] = sessions.as_slice() else {
         panic!("one last session: {sessions:?}");
     };
@@ -126,38 +124,8 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
         .unwrap_err();
 
     assert!(format!("{refused:#}").contains("already"), "{refused:#}");
-    let last = only_last_session(&manager, &workspace.id);
+    let last = only_last_session(&manager, &workspace.id).await;
     assert_eq!(last.session.as_ref().map(|s| s.as_str()), Some("s1"));
-    assert!(!restore_queued(&manager, &workspace.id).await);
-}
-
-/// A switch that cannot save the agent taking over fails before the leaving
-/// agent goes, so the space keeps it to resume.
-#[tokio::test]
-async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
-    let (root, manager) = manager().await;
-    manager.publish_config(global_config(TOOLS));
-    let workspace = stopped_workspace(root.path(), &manager).await;
-    let leaving = only_last_session(&manager, &workspace.id);
-    // A directory where the new agent's session is staged refuses it.
-    let path = LastSession::path(&manager.paths, &workspace.id, &leaving.execution);
-    std::fs::create_dir(format!("{}.staged", path.display())).unwrap();
-    let selector = SpaceSelector::id(&workspace.id);
-
-    let switching = (manager.spaces).convert_agent(
-        &*manager,
-        &selector,
-        None,
-        to("codex", None),
-        Caller::root(),
-    );
-    switching.await.unwrap_err();
-
-    let last = only_last_session(&manager, &workspace.id);
-    assert_eq!(
-        (last.agent.name(), last.session.as_ref().map(|s| s.as_str())),
-        ("claude", Some("s1"))
-    );
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
@@ -203,7 +171,7 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
 
     // Codex replaces Claude as the space's stopped agent, told where the
     // copy is, and starts at once.
-    let last = only_last_session(&manager, &workspace.id);
+    let last = only_last_session(&manager, &workspace.id).await;
     assert_eq!((last.agent.name(), last.session), ("codex", None));
     let brief = last.handoff.expect("the handoff brief");
     let shown = copy.path().unwrap().display().to_string();
@@ -269,7 +237,7 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
 
     process.wait().unwrap();
     assert!(!manager.spaces.converting(&talk.id).await.unwrap());
-    let last = only_last_session(&manager, &talk.id);
+    let last = only_last_session(&manager, &talk.id).await;
     assert_eq!(last.agent.name(), "codex");
     assert_eq!(last.mode, crate::model::chat_mode());
     let files = manager.spaces.attached_files(&selector).await.unwrap();
@@ -320,7 +288,7 @@ async fn a_workspace_whose_agent_stopped_becomes_a_chat_another_tool_takes_over(
         chat.is_some_and(|chat| chat.worktree().is_none()),
         "the workspace became a chat"
     );
-    let last = only_last_session(&manager, &workspace.id);
+    let last = only_last_session(&manager, &workspace.id).await;
     assert_eq!((last.agent.name(), last.mode), ("codex", chat_mode));
     assert!(last.handoff.is_some() && !last.converted);
     let files = manager.spaces.attached_files(&selector).await.unwrap();

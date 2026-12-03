@@ -73,7 +73,8 @@ stops the agent. It stops it as `shoal stop` does and leaves it for
 `shoal resume`.
 
 A record names the stop's stage. The daemon saves `stopping` before it
-delivers a stop, and the wrapper saves `stopped` after it ends the agent.
+delivers a stop, and `stopped` once the wrapper reports that the agent
+stopped.
 
 A saved record stands for unfinished work until a restore uses it or the user
 discards it. Records persist across daemon restarts, so manual recovery does
@@ -84,24 +85,46 @@ automatic restore from manual recovery, and both from a missing record.
 
 ### Where saved agents are recorded
 
-A space's recovery records and [last sessions](#last-sessions) are files
-under its state directory, which keep what a restore reads. The store's
-`saved_agents` table has a row for each of them, with its execution, its
-kind, its agent, its cause and when it stopped. Listings, subscriptions and
-`shoal resume` find a space's saved agents in the table, so one read of the
-store tells a stopped agent from none. They read a file only for what it
-keeps, such as a session.
+The store keeps what each space saved for `shoal resume`: a row for each
+stopped agent, [last session](#last-sessions) and stopped command, keyed by
+its execution. A row's stage moves from `stopping` to `stopped`, or to a last
+session, through its transition. A space's rows go with it. The agent tool's
+own transcripts stay in its files.
 
-The execution wrapper and `shoal resume` change the files in their own
-processes, and the wrapper saves its agent even when no daemon runs. The
-daemon therefore records a space's rows anew from its files after it changes
-them itself, after a wrapper reports a pause or ends, verified or not, and
-when a process that consumed a record, such as a restore's wrapper, tells it
-so. A restore's records also leave the table as its agent starts, since its
-wrapper consumes them only once the daemon acknowledges that start.
-Reconciliation records the spaces whose unknown executions saved records, and
-startup records every space's rows, which covers what a wrapper saved while
-no daemon ran. A space's rows go with it.
+Only the daemon writes these rows, so each decision about a saved agent
+reads one transaction. The wrapper reports its pause, the end of the session
+it waits in and a command a pause stopped over its connection. The daemon
+saves what each report says, and answers a pause with what restores the
+agent. `Control::Resume` carries the record the wrapper restores from.
+
+The daemon records the agent, its mode, narrowing, place and session as the
+agent runs. A wrapper that cannot reach the daemon therefore saves nothing:
+once its processes are proven stopped, reconciliation saves an agent whose
+wrapper ended unreported, as it saves an earlier boot's agents.
+
+The session each running agent's hooks report is recorded in the transaction
+that records the report. A restored agent carries the session of the record
+it restores until its hooks report one.
+
+A restore's start forgets the records it takes in the transaction that
+records the start. `shoal resume` asks the daemon to claim the agent it
+restores, which [claims](daemon.md#claims) record in the store. The claim
+lasts until the restored agent starts, the restore releases it, or the daemon
+starts.
+
+Startup imports the files earlier releases saved under each space's state
+directory, then deletes them. A wrapper of an earlier release that an upgrade
+left running is not supported: what it writes later is not read, so an agent
+whose session ended under it, without a stop from the daemon, starts anew.
+
+### What restores a saved agent
+
+What brings a stopped agent back besides `shoal resume` is a decision of the
+daemon, over the stop's cause and whether the agent restores without the
+user. Its waiting wrapper restores an agent protection stopped to restore.
+The agent queue restores one a signal or a shutdown ended, which needs no
+user but has no wrapper left. Otherwise the user restores it. A wrapper
+whose session ends while it waits leaves the restore to the agent queue.
 
 ## Automatic restore
 
@@ -364,10 +387,10 @@ them. Each stopped agent of the workspace whose execution ended thus becomes a
 last session, including one a signal or protection stopped before. To take
 agents down briefly, the user runs `shoal restart`.
 
-The wrapper saves its recovery record as for any stop. The daemon converts it
-into a last session once the stop finishes, so wrappers of earlier releases
-stop the same way. `shoal repo move` stops agents as `shoal stop` does but
-leaves them stopped work, since it starts that work again after the move.
+The daemon saves the agent's recovery record as for any stop, and converts it
+into a last session once the stop finishes. `shoal repo move` stops agents as
+`shoal stop` does but leaves them stopped work, since it starts that work
+again after the move.
 
 A launch that waits in the agent queue to start in the workspace has no session
 to save. A manual stop cancels it before it stops anything, and reports it. It

@@ -209,7 +209,7 @@ impl Agents {
         let (Some(workspace), Some(execution)) = (&entry.space_id, &entry.execution) else {
             return Ok(None);
         };
-        if !self.restore_waits_for_unblock(workspace, execution) {
+        if !self.restore_waits_for_unblock(execution).await? {
             return Ok(None);
         }
         let progress = daemon

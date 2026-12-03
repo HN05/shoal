@@ -184,13 +184,9 @@ impl Spaces {
         let Some(agent) = daemon.callers().caller_agent(caller).await else {
             return Attacher::User;
         };
+        let continued = self.continued(&agent.execution).await;
         Attacher::Agent {
-            session: crate::execution::recovery::carried::continued(
-                &self.paths,
-                &agent.space_id,
-                &agent.execution,
-            )
-            .session,
+            session: continued.ok().and_then(|continued| continued.session),
             agent: agent.name,
             execution: agent.execution,
         }

@@ -1,12 +1,9 @@
 use crate::cleanup::merged::*;
-use crate::execution::recovery;
 use crate::model::Workspace;
 use crate::notifications::AlertKind;
-use crate::paths::StateFiles;
 use crate::stand_in;
 use crate::time::UnixTime;
 use shoal_core::test_support::{commit, git, repository};
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::ExecutionState;
 use shoal_store::test_support::seeds;
@@ -131,17 +128,6 @@ async fn merged_workspace_is_removed_once_idle_whatever_its_assignment() {
 async fn saved_agents_do_not_hide_active_commands_from_merged_cleanup() {
     let f = Fixture::new().await;
     f.squash_merge();
-    let path = recovery::record_path(
-        &f.manager.paths,
-        &f.workspace.id,
-        &ExecutionId::from("saved"),
-    );
-    fs::create_dir_all(f.manager.paths.space_state(&f.workspace.id)).unwrap();
-    fs::write(
-        path,
-        r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#,
-    )
-    .unwrap();
     let id = f.workspace.id.clone();
     f.manager
         .store

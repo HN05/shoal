@@ -4,7 +4,6 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery;
 use crate::model::AgentSession;
 use crate::model::Space;
 use shoal_ids::execution_ids::ExecutionId;
@@ -22,7 +21,9 @@ impl Agents {
     ) -> Result<AgentSession> {
         let space = daemon.spaces().space(selector).await?;
         let (execution, agent) = self.forked_agent(&space, caller).await?;
-        let carried = recovery::carried::continued(&self.paths, &space.id, &execution);
+        let continued = crate::saved_agents::sessions::continued;
+        let query = execution.clone();
+        let carried = self.store.read(move |db| continued(db, &query)).await?;
         let session = carried.session.with_context(|| {
             format!(
                 "{agent} in {} has not reported a session to fork",

@@ -1,7 +1,7 @@
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, SignalTarget};
 use shoal_protocol::model::Protection;
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use super::*;
 use crate::test_support::printed;
@@ -111,7 +111,7 @@ async fn adjacent_controls_child() {
             outcome,
             Outcome::Paused {
                 code: 143,
-                stop: Halt::Protection { recover: true, protection },
+                stop: Halt::Protection { protection },
             } if protection.cause == EndCause::Pressure { load: Load::Memory }
         ));
         assert!(matches!(
@@ -494,10 +494,9 @@ async fn ended_session_child() {
         "{outcome:?}"
     );
 
-    // A stop before a system shutdown saves the session before the command
-    // sees it, since the shutdown may end the wrapper first.
+    // A stop before a system shutdown pauses the command as a shutdown.
     let (mut link, mut daemon) = connected(&paths, &plan);
-    let (ready, saved) = (root.join("ready"), root.join("saved"));
+    let ready = root.join("ready");
     let shutdown = async {
         acknowledge_start(&mut daemon).await;
         // The command traps the stop only once it has said so.
@@ -519,16 +518,12 @@ async fn ended_session_child() {
             crate::caller::Caller::of(&paths),
             &plan,
             &run(&format!(
-                "trap 'test -f {} && exit 3; exit 4' TERM; touch {}; while :; do sleep 0.05; done",
-                saved.display(),
+                "trap 'exit 3' TERM; touch {}; while :; do sleep 0.05; done",
                 ready.display()
             )),
             &mode,
             None,
-            Saving {
-                restored_from: None,
-                ending: |stop: &Halt| std::fs::write(&saved, format!("{stop:?}")).unwrap(),
-            },
+            unsaved(),
         )
         .await
         .map(|(outcome, _)| outcome)
@@ -546,15 +541,6 @@ async fn ended_session_child() {
             }
         ),
         "{outcome:?}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(&saved).unwrap(),
-        format!(
-            "{:?}",
-            Halt::Shutdown {
-                cause: EndCause::Shutdown
-            }
-        )
     );
 }
 
@@ -778,11 +764,10 @@ fn plan(root: &Path) -> ExecutionPlan {
     }
 }
 
-/// Nothing restores the supervised command or saves it.
-fn unsaved() -> Saving<'static, fn(&Halt)> {
+/// The supervised command restores no saved record.
+fn unsaved() -> Saving<'static> {
     Saving {
         restored_from: None,
-        ending: |_| {},
     }
 }
 

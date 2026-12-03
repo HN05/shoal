@@ -2,7 +2,7 @@
 //! until the record expires.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{LastSession, LastSessionExt, StoppedAgent};
+use crate::execution::recovery::{LastSession, SavedValue, StoppedAgent};
 use crate::model::EventCause;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -175,11 +175,15 @@ impl Spaces {
         id: &SpaceId,
         carried_on: Option<&ExecutionId>,
     ) -> Result<(Vec<StoppedAgent>, Vec<LastSession>)> {
-        let saved = self.saved(id).await?;
-        let mut agents = crate::execution::recovery::stopped_agents(&saved)?;
+        let saved = self.saved_entries(id).await?;
+        let mut agents = crate::execution::recovery::stopped_agents(&saved);
         agents.retain(|agent| Some(&agent.execution) != carried_on);
-        // An unreadable last session is not worth keeping the space for.
-        let mut last_sessions = LastSession::all(&saved);
+        let mut last_sessions: Vec<LastSession> = (saved.into_iter())
+            .filter_map(|entry| match entry.value {
+                SavedValue::LastSession(last) => Some(*last),
+                _ => None,
+            })
+            .collect();
         last_sessions.retain(|last| Some(&last.execution) != carried_on);
         Ok((agents, last_sessions))
     }

@@ -255,16 +255,13 @@ async fn a_stopped_agent_is_resumed_or_replaced() {
     let workspace =
         manager.create_workspace(&repo.id, "work".into(), Some("main".into()), None, None);
     let workspace = workspace.await.unwrap();
-    crate::execution::recovery::save_record(
-        &manager.paths,
+    (manager.agents.seed_stopping(
         &workspace.id,
         &shoal_ids::execution_ids::ExecutionId::from("stopped-agent".to_owned()),
         &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    ))
+    .await
     .unwrap();
-    manager.agents.record_saved(&workspace.id).await;
     let mut start = Start {
         manager: &manager,
         launch: Launch {

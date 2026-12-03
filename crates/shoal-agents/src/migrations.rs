@@ -12,7 +12,7 @@ mod typed_end_causes;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 9,
+    version: 10,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -51,6 +51,7 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0009_typed_end_causes.sql"),
         Some(Step::Before(typed_end_causes::type_causes)),
     ),
+    (10, include_str!("migrations/0010_saved_work.sql"), None),
 ];
 
 #[cfg(test)]

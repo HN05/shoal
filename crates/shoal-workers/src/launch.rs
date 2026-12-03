@@ -8,10 +8,7 @@ mod tracked;
 mod trust;
 
 use crate::{client::output::starts::Started, report::Report};
-use std::{
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
+use std::{ffi::OsString, path::Path};
 
 use anyhow::{Context as _, Result};
 
@@ -27,6 +24,7 @@ use crate::{
     protocol::ConfigTarget,
     subject::Subject,
 };
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub use desktop::{ensure_opens, hand_off};
@@ -53,9 +51,9 @@ pub struct Launch {
     pub mode: modes::ModeName,
     /// The permissions `--permission` gives the agent, whatever the mode's.
     pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// Recovery records of stopped agents this one replaces, consumed once
-    /// it has started.
-    pub replaces: Vec<PathBuf>,
+    /// The executions whose saved agents and commands this one replaces,
+    /// which go once it has started.
+    pub replaces: Vec<ExecutionId>,
     /// Whether it begins a new session, rather than continuing or forking one.
     pub new_session: bool,
 }
@@ -178,7 +176,7 @@ fn delivered(
 #[derive(Default)]
 pub struct LaunchOptions {
     /// As [`Launch::replaces`].
-    pub replaces: Vec<PathBuf>,
+    pub replaces: Vec<ExecutionId>,
     /// The session the agent starts from a fork of, which stays unchanged.
     pub fork: Option<shoal_ids::agent_session_ids::AgentSessionId>,
     /// The model and effort the launch asks for.
@@ -272,11 +270,8 @@ pub async fn launch_agent(
     };
     let code = detached::start(caller, report, integration, detached, launch).await?;
     // A launch of its own returns once its agent has started.
-    for record in &replaces {
-        shoal_core::execution::recovery::consume(record)?;
-    }
     if !replaces.is_empty() {
-        crate::client::saved::record(selector)
+        crate::client::saved::restored(selector, replaces)
             .send(caller.paths)
             .await?;
     }

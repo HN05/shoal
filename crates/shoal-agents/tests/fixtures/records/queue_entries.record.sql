@@ -187,3 +187,8 @@ INSERT INTO agent_queue(id,kind,state,space_id,execution_id)
     VALUES ('cause-38','restore','queued','work','cause-run-38');
 INSERT INTO queue_entries(entry_id,record)
     VALUES ('cause-38','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"unknown"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
+-- At agents migration 10, which adds the cause of an execution that ended without reporting:
+INSERT INTO agent_queue(id,kind,state,space_id,execution_id)
+    VALUES ('unreported','restore','queued','work','unreported-run');
+INSERT INTO queue_entries(entry_id,record)
+    VALUES ('unreported','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"unreported"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');

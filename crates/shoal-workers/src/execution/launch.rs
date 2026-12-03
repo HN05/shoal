@@ -1,9 +1,10 @@
 //! A tracked execution from its daemon record to its reported completion: the
 //! launch it prepares, the runs of its command, and what follows each run.
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
     ffi::OsString,
-    path::{Path, PathBuf},
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -14,7 +15,7 @@ use super::{
     completion::{End, report_completion},
     demo, input,
     link::Link,
-    pause::{AfterPause, Halt, Restores, pause_agent, record_stopped_command, save_ending_agent},
+    pause::{AfterPause, Halt, Restores, pause_agent, record_stopped_command},
     recovery,
     spawn::AgentLaunch,
     supervise::{Outcome, Saving, supervise},
@@ -49,8 +50,9 @@ pub(super) struct TrackedLaunch {
     command: Vec<OsString>,
     auth: Option<AgentLaunch>,
     recovery: Option<recovery::Recovery>,
-    /// The saved record a restored agent consumes once it is registered.
-    record: Option<PathBuf>,
+    /// The execution whose saved agent a restored agent takes once it is
+    /// registered.
+    restores: Option<ExecutionId>,
     /// The agent, as the execution registered it.
     agent: Option<super::TrackedAgent>,
     /// The command of the agent's launch, when that began a new session,
@@ -164,7 +166,6 @@ impl TrackedLaunch {
         mode: &Mode,
         wake: Option<wake::Wake>,
     ) -> Result<Outcome> {
-        let paths = caller.paths;
         if mode.is_setup() && self.command.is_empty() {
             return Ok(Outcome::Exited(0));
         }
@@ -174,7 +175,7 @@ impl TrackedLaunch {
         // Prompts only while this child runs, which reports its state.
         let _waker = wake.map(|wake| wake::start(caller, &self.plan, wake));
         let _input = self.input(caller);
-        let (plan, recovery) = (&self.plan, self.recovery.as_ref());
+        let plan = &self.plan;
         if let Some(admission) = mode.admission() {
             admission.runs_as(&plan.id);
         }
@@ -187,10 +188,7 @@ impl TrackedLaunch {
             mode,
             self.auth.as_ref(),
             Saving {
-                restored_from: self.record.as_deref(),
-                ending: |stop: &Halt| {
-                    save_ending_agent((paths, caller.env), plan, mode, recovery, stop)
-                },
+                restored_from: self.restores.as_ref(),
             },
         )
         .await?;
@@ -293,7 +291,7 @@ impl TrackedLaunch {
         let paths = caller.paths;
         let Some(recovery) = &self.recovery else {
             if mode.records_stopped_command() {
-                record_stopped_command(paths, &self.plan, &self.command, stop);
+                record_stopped_command(&mut self.link, &self.plan, &self.command, stop).await;
             }
             return Ok(false);
         };
@@ -303,17 +301,7 @@ impl TrackedLaunch {
             recovery,
             first_launch: self.first_launch.as_deref(),
         };
-        match pause_agent(
-            &mut self.link,
-            caller,
-            &self.plan,
-            mode,
-            restores,
-            stop,
-            memory,
-        )
-        .await?
-        {
+        match pause_agent(&mut self.link, caller, &self.plan, restores, stop, memory).await? {
             AfterPause::Finish => Ok(false),
             AfterPause::Moved => {
                 self.keeps_place = true;
@@ -321,7 +309,7 @@ impl TrackedLaunch {
             }
             AfterPause::TakeOver {
                 installed,
-                record,
+                saved,
                 narrowing,
             } => {
                 // The installed binary prepares the agent's launch again
@@ -330,14 +318,14 @@ impl TrackedLaunch {
                     self.keep_narrowing(narrowing);
                 }
                 Err(self
-                    .hand_over(caller, mode, &installed, record.as_deref())
+                    .hand_over(caller, mode, &installed, saved.as_deref())
                     .await)
             }
             AfterPause::Restart {
                 command,
                 proxy,
                 ports,
-                record,
+                restores,
                 narrowing,
             } => {
                 if let Some(narrowing) = narrowing {
@@ -358,7 +346,7 @@ impl TrackedLaunch {
                 }
                 self.plan.ports = ports;
                 self.command = command;
-                self.record = record;
+                self.restores = restores;
                 Ok(true)
             }
         }
@@ -394,15 +382,15 @@ impl TrackedLaunch {
         self.link.keep_narrowing(narrowing);
     }
 
-    /// Continue from `installed`, which restores the agent from `record`.
-    /// The agent's proxy and secrets go first, since this process never
-    /// exits to release them. Returns only on failure.
+    /// Continue from `installed`, which restores the agent as the daemon
+    /// `saved` it. The agent's proxy and secrets go first, since this
+    /// process never exits to release them. Returns only on failure.
     async fn hand_over(
         &mut self,
         caller: Caller<'_>,
         mode: &Mode,
         installed: &Path,
-        record: Option<&Path>,
+        saved: Option<&shoal_protocol::executions::LastSession>,
     ) -> anyhow::Error {
         let paths = caller.paths;
         let Some(agent) = self.agent.clone() else {
@@ -417,7 +405,7 @@ impl TrackedLaunch {
         let handover = takeover::Handover {
             workspace,
             agent: &agent,
-            record,
+            saved,
             first_launch: self.first_launch.as_deref(),
             ends_session: self.ends_session,
         };
@@ -534,7 +522,7 @@ pub(super) async fn prepare_tracked_launch(
         command,
         auth,
         recovery,
-        record: None,
+        restores: None,
         agent,
         first_launch,
         memory: None,
@@ -557,7 +545,7 @@ async fn prepare_taken_over_launch(
         workspace,
         agent,
         connection,
-        record,
+        saved,
         first_launch,
         ..
     } = taken;
@@ -583,7 +571,7 @@ async fn prepare_taken_over_launch(
     let restoring = super::restore::Restoring {
         recovery: &recovery,
         plan: &plan,
-        record: record.as_deref(),
+        saved: saved.as_ref(),
         first_launch: first_launch.as_deref(),
     };
     let (command, proxy) = super::restore::restore_command(restoring, caller).await;
@@ -602,7 +590,7 @@ async fn prepare_taken_over_launch(
         command,
         auth,
         recovery: Some(recovery),
-        record,
+        restores: saved.map(|saved| saved.execution),
         agent: Some(agent),
         first_launch,
         memory: None,

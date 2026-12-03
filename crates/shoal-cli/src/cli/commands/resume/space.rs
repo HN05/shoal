@@ -4,22 +4,18 @@ use crate::cli::{context::CommandContext, leaf::Prints};
 use crate::client::output::starts::Started;
 use crate::env::Launch;
 use anyhow::{Result, ensure};
-use shoal_workers::hosting;
-use std::path::PathBuf;
 
 use super::reports::{self, Reporting};
 use super::{anew, changed};
-use crate::execution::recovery::{LastSessionExt as _, RecordExt};
+use crate::execution::recovery::LastSessionExt as _;
 use crate::{
     cli::context::Context,
     config::permissions::PermissionChange,
-    execution::recovery::{
-        LastSession, Recovery, SavedCommand, changes::Change, claim_last_session, claim_record,
-    },
+    execution::recovery::{LastSession, Recovery, SavedCommand, changes::Change},
     model::Space,
-    protocol::ConfigTarget,
 };
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::saved::ClaimedSaved;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_workers::execution::{RestoreFrom, Restored};
 use shoal_workers::resume::{
@@ -44,8 +40,7 @@ pub(super) async fn here<C: Resumes>(
             Ok(0)
         }
         Choice::Queued(queued) => reports::resumed(ctx, &queued),
-        Choice::Restore(chosen) if chosen.last_session => continue_last_session(ctx, *chosen).await,
-        Choice::Restore(chosen) => restore_agent(ctx, *chosen).await,
+        Choice::Restore(chosen) => restore_claimed(ctx, *chosen).await,
     }
 }
 
@@ -53,67 +48,67 @@ pub(super) async fn present_space(ctx: &Context, selector: &SpaceSelector) -> Re
     resume::space::present_space(&ctx.paths, selector).await
 }
 
-async fn restore_agent<C: Prints<Started>>(
+/// Claim the agent `chosen` names from the daemon, with the stopped commands
+/// no other restore holds, and restore it, releasing what it claimed when
+/// the restore fails.
+async fn restore_claimed<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     chosen: Restore,
 ) -> Result<i32> {
     let Restore {
         space,
         picked,
-        mut commands,
-        ..
+        last_session,
     } = chosen;
-    // The restore claims the commands it reports, which a restore started
-    // elsewhere claims for itself.
-    let _commands = commands::claim(&mut commands);
-    let (_claim, recorded) = claim_record(&picked.path)?;
-    if let Some(cause) = &recorded.cause {
-        reports::restoring(&recorded.agent, cause);
+    let selector = SpaceSelector::id(&space.id);
+    let claim = crate::client::saved::claim(&ctx.paths, selector.clone(), picked.id);
+    let ClaimedSaved { agent, commands } = claim.await?;
+    tell_restoring(&agent, last_session);
+    let claimed = std::iter::once(agent.execution.clone())
+        .chain(commands.iter().map(|command| command.id.clone()))
+        .collect();
+    let restored = restore(ctx, &space, agent, commands).await;
+    if restored.is_err() {
+        let released = crate::client::saved::release(selector, claimed).send(&ctx.paths);
+        if let Err(error) = released.await {
+            eprintln!("warning: the agent's restore stays claimed: {error:#}");
+        }
     }
-    let session = recorded.into_last_session(picked.id, &picked.path);
-    restore(ctx, &space, session, picked.path, commands).await
+    restored
 }
 
-async fn continue_last_session<C: Prints<Started>>(
-    ctx: &CommandContext<C>,
-    chosen: Restore,
-) -> Result<i32> {
-    let Restore {
-        space,
-        picked,
-        mut commands,
-        ..
-    } = chosen;
-    let (_claim, last) = claim_last_session(&picked.path)?;
-    let _commands = commands::claim(&mut commands);
-    if !last.moved && last.handoff.is_none() {
-        reports::continuing(&last.agent);
+/// Tell the user which agent the restore brings back: a stopped one with
+/// why it stopped, or the `last_session` of one, unless its space changed.
+fn tell_restoring(agent: &LastSession, last_session: bool) {
+    let cause = (agent.stop.as_ref()).and_then(|stop| stop.cause.as_ref());
+    match (last_session, cause) {
+        (false, Some(cause)) => reports::restoring(&agent.agent, cause),
+        (true, _) if !agent.moved && agent.handoff.is_none() => reports::continuing(&agent.agent),
+        _ => {}
     }
-    restore(ctx, &space, last, picked.path, commands).await
 }
 
-/// The caller claimed the stopped `commands`. It consumes their records once
-/// the agent runs.
+/// The caller claimed the stopped `commands`, which the daemon forgets with
+/// the agent once it runs.
 async fn restore<C: Prints<Started>>(
     ctx: &CommandContext<C>,
     space: &Space,
     session: LastSession,
-    path: PathBuf,
     commands: Vec<SavedCommand>,
 ) -> Result<i32> {
     let handoff = commands::handoff(&commands);
-    let mut records = vec![path];
+    let mut restores = vec![session.execution.clone()];
     if let Some(change) = Change::of(&session) {
-        records.extend(commands.into_iter().map(|command| command.path));
+        restores.extend(commands.into_iter().map(|command| command.id));
         let handoff = handoff.as_deref();
-        return changed::start_changed(ctx, space, session, change, handoff, records).await;
+        return changed::start_changed(ctx, space, session, change, handoff, restores).await;
     }
     let selector = SpaceSelector::id(&space.id);
     let saved = session.session.as_ref();
     if RestoreFrom::look_up_in(ctx.caller(), space, &session.agent, saved).await
         == RestoreFrom::FirstLaunch
     {
-        return anew::start_anew(ctx, space, session, records, commands).await;
+        return anew::start_anew(ctx, space, session, restores, commands).await;
     }
     let home = shoal_workers::homes::records(&ctx.paths, &selector).await?;
     let restored = Restored {
@@ -134,15 +129,15 @@ async fn restore<C: Prints<Started>>(
     if !commands.is_empty() && !recovery.handoff_delivered {
         reports::commands_not_told(space, &commands);
     }
-    records.extend(commands.into_iter().map(|command| command.path));
-    launch(ctx, space, recovery, records).await
+    restores.extend(commands.into_iter().map(|command| command.id));
+    launch(ctx, space, recovery, restores).await
 }
 
 async fn launch(
     ctx: &Context,
     space: &Space,
     recovery: Recovery,
-    records: Vec<PathBuf>,
+    restores: Vec<ExecutionId>,
 ) -> Result<i32> {
     ensure!(
         !recovery.command.is_empty(),
@@ -156,27 +151,8 @@ async fn launch(
             recovery.agent
         );
     }
-    let agent = recovery.tracked();
-    // A host that runs agents in places of its own runs the space's there.
-    let target = ConfigTarget::Space(SpaceSelector::id(&space.id));
-    let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
-    let placed = hosting::AgentSpace::of(space);
-    let command = &recovery.command;
     let source = restore_source(&ctx.launch);
-    let restore = (records.as_slice(), source.is_some());
-    let ran = hosting::run_agent(ctx.caller(), &settings, &placed, &agent, restore, command);
-    if let Some(code) = ran.await? {
-        return Ok(code);
-    }
-    hosting::label_current(ctx.caller(), placed.owner()).await?;
-    shoal_workers::execution::run_recovery(
-        ctx.caller(),
-        SpaceSelector::id(&space.id),
-        recovery.command,
-        agent,
-        (records, source),
-    )
-    .await
+    resume::launch::run_restore(ctx.caller(), space, recovery, (restores, source)).await
 }
 
 /// The queue decided the interaction of a restore it started for an admitted

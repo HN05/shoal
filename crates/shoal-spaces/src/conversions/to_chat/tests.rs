@@ -1,4 +1,3 @@
-use crate::execution::recovery::LastSessionExt;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::{
@@ -127,22 +126,6 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     .await
     .unwrap();
     let execution = ExecutionId::generate();
-    let carried_on = crate::execution::recovery::LastSession {
-        turn: None,
-        execution: execution.clone(),
-        agent: "claude".into(),
-        session: Some("s1".into()),
-        moved: false,
-        copied: None,
-        converted: false,
-        handoff: None,
-        origin: None,
-        stop: None,
-        model: Default::default(),
-        mode: crate::config::modes::ModeName::DEFAULT,
-        narrowing: Default::default(),
-    };
-    carried_on.write(&manager.paths, &workspace.id).unwrap();
     let chat = ConvertedChat {
         agent: "claude".into(),
         execution,

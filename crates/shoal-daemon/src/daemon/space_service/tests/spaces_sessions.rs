@@ -1,5 +1,4 @@
 use crate::daemon::scope::Caller;
-use crate::execution::recovery::LastSessionExt;
 use shoal_ids::execution_ids::ExecutionId;
 use std::time::Duration;
 
@@ -11,7 +10,7 @@ use crate::{
         executions::ExecutionKind,
         test_support::{manager, repository},
     },
-    execution::recovery::{self, LastSession},
+    execution::recovery::LastSession,
     model::Workspace,
     state::AgentState,
 };
@@ -25,7 +24,10 @@ pub(crate) async fn agent(
     session: &str,
 ) -> Result<ExecutionId> {
     let id = tracked(manager, workspace, name).await?;
-    recovery::save_session(&manager.paths, &workspace.id, &id, &session.into())?;
+    (manager
+        .agents
+        .seed_reported_session(&workspace.id, &id, session))
+    .await?;
     Ok(id)
 }
 
@@ -86,13 +88,18 @@ async fn a_restored_agent_lists_the_session_it_carries_until_it_reports_one() ->
         "mode": "worker",
         "session": "s1",
     }))?;
-    last.write(&manager.paths, &workspace.id)?;
-    manager.agents.record_saved(&workspace.id).await;
-    let restored = LastSession::path(&manager.paths, &workspace.id, &last.execution);
+    let restored = last.execution.clone();
+    manager
+        .agents
+        .save_last_session(&workspace.id, last)
+        .await?;
     let restoring = tracked(&manager, &workspace, "claude").await?;
     let from = std::slice::from_ref(&restored);
-    recovery::carried::carry(&manager.paths, &workspace.id, &restoring, from)?;
-    recovery::consume(&restored)?;
+    (manager
+        .agents
+        .carry_restored_session(&workspace.id, &restoring, from))
+    .await;
+    manager.agents.forget_saved_for_test(from).await?;
 
     let sessions = manager
         .spaces
@@ -136,7 +143,7 @@ async fn a_workspace_lists_each_reported_session_once_the_running_ones_first() -
         .await?;
     // An agent that exited, and one whose session a running agent goes on.
     for (execution, session) in [("ended", "s3"), ("again", "s1")] {
-        LastSession {
+        let last = LastSession {
             narrowing: Default::default(),
             mode: "worker".into(),
             model: Default::default(),
@@ -150,10 +157,12 @@ async fn a_workspace_lists_each_reported_session_once_the_running_ones_first() -
             stop: None,
             converted: false,
             handoff: None,
-        }
-        .write(&manager.paths, &workspace.id)?;
+        };
+        manager
+            .agents
+            .save_last_session(&workspace.id, last)
+            .await?;
     }
-    manager.agents.record_saved(&workspace.id).await;
 
     let sessions = manager
         .spaces

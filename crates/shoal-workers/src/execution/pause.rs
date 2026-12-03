@@ -10,23 +10,17 @@ use anyhow::Result;
 use shoal_protocol::agent_ends::{EndCause, EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::protocol::ScopeMemory;
 
-use super::{
-    Mode,
-    link::Link,
-    recovery::{self, Restorer},
-    takeover,
-};
+use super::{link::Link, recovery, takeover};
 use crate::{
     caller::Caller,
     config::permissions::PermissionsConfig,
     env::Environment,
     model::{ExecutionPlan, PortReservation, Protection},
-    paths::Paths,
-    process,
     protocol::ExecutionEvent,
 };
 use place::Key;
 pub(super) use place::Place;
+use shoal_protocol::executions::Restorer;
 
 /// How the wrapper continues after its agent paused.
 pub(super) enum AfterPause {
@@ -36,21 +30,22 @@ pub(super) enum AfterPause {
     /// waited in.
     Moved,
     /// The daemon resumed the agent: run `command` through `proxy`, from
-    /// the same settings, with `ports`, consuming `record` once the restored
-    /// child is registered, under `narrowing` when the daemon changed it.
+    /// the same settings, with `ports`, taking the saved agent of `restores`
+    /// once the restored child is registered, under `narrowing` when the
+    /// daemon changed it.
     Restart {
         command: Vec<OsString>,
         proxy: Option<shoal_core::proxy::Proxy>,
         ports: Vec<PortReservation>,
-        record: Option<PathBuf>,
+        restores: Option<ExecutionId>,
         narrowing: Option<PermissionsConfig>,
     },
     /// The daemon resumed the agent, which `installed`, the binary an
-    /// upgrade put in place of this wrapper's, restores from `record`,
-    /// under `narrowing` when the daemon changed it.
+    /// upgrade put in place of this wrapper's, restores as the daemon
+    /// `saved` it, under `narrowing` when the daemon changed it.
     TakeOver {
         installed: PathBuf,
-        record: Option<PathBuf>,
+        saved: Option<Box<recovery::LastSession>>,
         narrowing: Option<PermissionsConfig>,
     },
 }
@@ -63,65 +58,67 @@ pub(super) struct Restores<'a> {
     pub(super) first_launch: Option<&'a [OsString]>,
 }
 
-/// Save the paused agent's recovery record before reporting the pause, with
-/// what its scope recorded of its `memory`, then, when protection stopped
-/// it, wait for the daemon to restore it as `restores` says.
+/// Report the paused agent, with what its scope recorded of its `memory`,
+/// then, when the daemon has this wrapper restore it, wait for that restore
+/// as `restores` says.
 pub(super) async fn pause_agent(
     link: &mut Link,
     caller: Caller<'_>,
     plan: &ExecutionPlan,
-    mode: &Mode,
     restores: Restores<'_>,
     stop: &Halt,
     memory: Option<ScopeMemory>,
 ) -> Result<AfterPause> {
-    let paths = caller.paths;
-    let recovery = restores.recovery;
     let oom_killed = stop.killed_for_memory(memory);
     let stop = oom_killed.as_ref().unwrap_or(stop);
-    let automatic = recovery.automatic && stop.recovers();
-    let restorer = restorer(recovery, stop, automatic, caller.env);
-    let queued = matches!(restorer, Restorer::Queue(_));
-    let saved = save_paused_agent((paths, caller.env), plan, mode, recovery, stop, restorer);
-    match &saved {
-        // The terminal may have closed with the session.
-        Ok(_) if queued => {
-            let _ = writeln!(
-                std::io::stderr(),
-                "shoal: agent stopped{}; its restore waits in the agent queue",
-                stop.stated_reason()
-            );
-        }
-        Ok(_) if !automatic => {
-            // The plan's number, not a lookup: a stopping daemon serves no
-            // new connection, which would hold the pause past its deadline.
-            let restore = stop.manual_restore(&plan.space.id, plan.space.number, &plan.id);
-            let _ = writeln!(std::io::stderr(), "{restore}");
-        }
-        Ok(_) => {}
-        Err(error) => eprintln!("warning: cannot save recovery command: {error:#}"),
-    }
     if link.refusal().is_some() {
         return Ok(AfterPause::Finish);
     }
-    let awaited = stop.protection().filter(|_| automatic);
-    report_pause(link, awaited.clone(), memory, stop.session_end()).await?;
-    let Some(protection) = awaited else {
-        return Ok(AfterPause::Finish);
+    let restorer = report_pause(
+        link,
+        stop.protection(),
+        memory,
+        stop.session_end(),
+        caller.env,
+    )
+    .await?;
+    let protection = match (restorer, stop.protection()) {
+        (Some(Restorer::Wrapper), Some(protection)) => protection,
+        (restorer, _) => {
+            link.disarm();
+            tell_stopped(plan, stop, restorer);
+            return Ok(AfterPause::Finish);
+        }
     };
     let place = Place::show(&protection);
-    await_restore(link, caller, plan, restores, stop, saved, place).await
+    await_restore(link, caller, plan, restores, stop, place).await
+}
+
+/// Tell the user that the agent stopped as `stop` says, and how it comes
+/// back, as `restorer`, which the daemon decided, says; `None` when the
+/// daemon could not say.
+fn tell_stopped(plan: &ExecutionPlan, stop: &Halt, restorer: Option<Restorer>) {
+    let line = match restorer {
+        Some(Restorer::Queue) => format!(
+            "shoal: agent stopped{}; its restore waits in the agent queue",
+            stop.stated_reason()
+        ),
+        // The plan's number, not a lookup: a stopping daemon serves no new
+        // connection, which would hold the pause past its deadline.
+        _ => stop.manual_restore(&plan.space.id, plan.space.number, &plan.id),
+    };
+    // The terminal may have closed with the session.
+    let _ = writeln!(std::io::stderr(), "{line}");
 }
 
 /// Wait in `place` for the daemon to restore an agent protection stopped,
-/// restarting it from its saved `record` when it resumes.
+/// restarting it from its saved record when it resumes.
 async fn await_restore(
     link: &mut Link,
     caller: Caller<'_>,
     plan: &ExecutionPlan,
     restores: Restores<'_>,
     stop: &Halt,
-    record: Result<PathBuf>,
     mut place: Place,
 ) -> Result<AfterPause> {
     let waited = wait(link, &mut place).await?;
@@ -132,20 +129,20 @@ async fn await_restore(
             ports,
             executable,
             narrowing,
+            saved,
         } => {
-            let record = record.ok();
             eprintln!("shoal: restoring agent session");
             if let Some(installed) = takeover::installed(link, executable) {
                 return Ok(AfterPause::TakeOver {
                     installed,
-                    record,
+                    saved,
                     narrowing,
                 });
             }
             let restored = super::restore::Restoring {
                 recovery: restores.recovery,
                 plan,
-                record: record.as_deref(),
+                saved: saved.as_deref(),
                 first_launch: restores.first_launch,
             };
             let (command, proxy) = super::restore::restore_command(restored, caller).await;
@@ -153,12 +150,12 @@ async fn await_restore(
                 command,
                 proxy,
                 ports,
-                record,
+                restores: saved.map(|saved| saved.execution),
                 narrowing,
             })
         }
         Waited::Ended(ended) => {
-            leave_to_queue(caller, plan, ended, record.is_ok());
+            leave_to_queue(link, caller.env, plan, ended).await;
             Ok(AfterPause::Finish)
         }
         Waited::Cancelled {
@@ -166,15 +163,13 @@ async fn await_restore(
             removed,
             keep_place,
         } => {
-            if record.is_ok() {
-                let cancelled = reason.map(|reason| format!(": {reason}"));
-                eprintln!(
-                    "shoal: agent stopped{}; automatic restore cancelled{}; {}",
-                    stop.stated_reason(),
-                    cancelled.unwrap_or_default(),
-                    restore_steps(&plan.space.id, plan.space.number, &plan.id, removed)
-                );
-            }
+            let cancelled = reason.map(|reason| format!(": {reason}"));
+            eprintln!(
+                "shoal: agent stopped{}; automatic restore cancelled{}; {}",
+                stop.stated_reason(),
+                cancelled.unwrap_or_default(),
+                restore_steps(&plan.space.id, plan.space.number, &plan.id, removed)
+            );
             Ok(match keep_place {
                 true => AfterPause::Moved,
                 false => AfterPause::Finish,
@@ -184,138 +179,90 @@ async fn await_restore(
 }
 
 /// Leave the restore of the agent this wrapper waited for, whose session
-/// `ended`, to the agent queue. The queue starts it in a new place once
-/// this execution has ended, as for an agent whose session ends while it
-/// runs. Without a `saved` record there is nothing to restore.
-fn leave_to_queue(caller: Caller<'_>, plan: &ExecutionPlan, ended: Halt, saved: bool) {
-    let paths = caller.paths;
-    if !saved {
-        return;
-    }
-    let env = crate::terminal::start_environment(caller.env);
-    let requested = recovery::request_restore(paths, &plan.space.id, &plan.id, &env);
-    // The terminal may have closed with the session.
-    let _ = match requested {
-        Ok(()) => writeln!(
-            std::io::stderr(),
-            "shoal: agent stopped{}; its restore waits in the agent queue",
-            ended.stated_reason()
-        ),
-        Err(error) => writeln!(
-            std::io::stderr(),
-            "warning: cannot queue the agent's restore: {error:#}"
-        ),
+/// `ended`, to the agent queue, which starts it in a new place once this
+/// execution has ended, as for an agent whose session ends while it runs.
+async fn leave_to_queue(link: &mut Link, env: &Environment, plan: &ExecutionPlan, ended: Halt) {
+    link.disarm();
+    let environment = crate::terminal::start_environment(env);
+    let restorer = match link.send(&ExecutionEvent::WaitEnded { environment }).await {
+        Ok(()) => saved_answer(link).await,
+        Err(error) => Err(error),
     };
-}
-
-/// What restores the paused agent besides `shoal resume`. This wrapper does
-/// when protection stopped the agent to restore it `automatic`ally. The
-/// agent queue does when a signal ended its session or the system shut
-/// down, and its restore needs no user, starting it as a start from the
-/// terminal of this wrapper, which inherited `env`. Otherwise nothing does.
-fn restorer(
-    recovery: &recovery::Recovery,
-    stop: &Halt,
-    automatic: bool,
-    env: &Environment,
-) -> Restorer {
-    if automatic {
-        return this_wrapper().map_or(Restorer::User, Restorer::Wrapper);
-    }
-    match stop {
-        Halt::Ended { .. } | Halt::Shutdown { .. } if recovery.automatic => {
-            Restorer::Queue(crate::terminal::start_environment(env))
-        }
-        _ => Restorer::User,
-    }
-}
-
-/// The recovery record of a paused agent, naming where it ran and what
-/// restores it.
-fn save_paused_agent(
-    (paths, env): (&Paths, &Environment),
-    plan: &ExecutionPlan,
-    mode: &Mode,
-    recovery: &recovery::Recovery,
-    stop: &Halt,
-    restorer: Restorer,
-) -> Result<PathBuf> {
-    recovery.save(
-        paths,
-        &plan.space.id,
-        &plan.id,
-        Some(stop.cause()),
-        agent_place(mode, env),
-        restorer,
-    )
-}
-
-/// Save the recovery record of an agent before `stop`, the end of its session
-/// or a system shutdown, stops it, as protection saves one before its stop:
-/// either may kill this wrapper before the agent exits. Pausing the stopped
-/// agent completes the record.
-pub(super) fn save_ending_agent(
-    (paths, env): (&Paths, &Environment),
-    plan: &ExecutionPlan,
-    mode: &Mode,
-    recovery: Option<&recovery::Recovery>,
-    stop: &Halt,
-) {
-    let Some(recovery) = recovery else {
-        return;
-    };
-    let saved = recovery.save_stopping(
-        paths,
-        &plan.space.id,
-        &plan.id,
-        Some(stop.cause()),
-        agent_place(mode, env),
-        restorer(recovery, stop, recovery.automatic && stop.recovers(), env),
-    );
-    if let Err(error) = saved {
+    let restorer = restorer.unwrap_or_else(|error| {
         // The terminal may have closed with the session.
         let _ = writeln!(
             std::io::stderr(),
-            "warning: cannot save recovery command: {error:#}"
+            "warning: cannot leave the agent's restore to the agent queue: {error:#}"
         );
-    }
-}
-
-/// Where the agent runs, as the terminal host of this wrapper, which
-/// inherited `env`, names it. A detached agent never ran in the launching
-/// terminal.
-fn agent_place(mode: &Mode, env: &Environment) -> Option<crate::sessions::Origin> {
-    (!matches!(mode, Mode::Detached { .. }))
-        .then(|| crate::terminal::current_origin(env))
-        .flatten()
+        None
+    });
+    tell_stopped(plan, &ended, restorer);
 }
 
 /// Tell the daemon the agent paused, with what its scope recorded of its
-/// `memory` and the signal that `ended` its session. Awaiting a restore
-/// keeps the link armed to reattach; otherwise the daemon may forget the
-/// stopped child.
+/// `memory` and the signal that `ended` its session, and return what the
+/// daemon has restore it, `None` when it did not say. A stop by protection,
+/// whose restore may wait here, keeps the link armed to reattach meanwhile;
+/// otherwise the daemon may forget the stopped child.
 async fn report_pause(
     link: &mut Link,
-    awaited: Option<Protection>,
+    protection: Option<Protection>,
     memory: Option<ScopeMemory>,
     ended: Option<SessionEnd>,
-) -> Result<()> {
-    match awaited {
+    env: &Environment,
+) -> Result<Option<Restorer>> {
+    match protection {
         Some(protection) => link.await_restore(protection),
         None => link.disarm(),
     }
-    link.send(&ExecutionEvent::Paused { memory, ended }).await
+    let environment = crate::terminal::start_environment(env);
+    (link.send(&ExecutionEvent::Paused {
+        memory,
+        ended,
+        environment,
+    }))
+    .await?;
+    Ok(saved_answer(link).await.unwrap_or_else(|error| {
+        eprintln!("warning: the daemon did not say how the agent comes back: {error:#}");
+        None
+    }))
+}
+
+/// The daemon's answer to a pause it saved: what restores the agent. A
+/// daemon that took the link over while it waited continues the wrapper's
+/// wait for the restore.
+async fn saved_answer(link: &mut Link) -> Result<Option<Restorer>> {
+    use super::link::Received;
+    loop {
+        match link.recv().await? {
+            Received::Control(crate::protocol::Control::Saved { restorer }) => {
+                return Ok(Some(restorer));
+            }
+            Received::Detached => {}
+            Received::Reattached => return Ok(Some(Restorer::Wrapper)),
+            Received::Control(_) => anyhow::bail!("unexpected control before the pause was saved"),
+        }
+    }
 }
 
 /// Keep a stopped command for `shoal resume` to report.
-pub(super) fn record_stopped_command(
-    paths: &Paths,
+pub(super) async fn record_stopped_command(
+    link: &mut Link,
     plan: &ExecutionPlan,
     command: &[OsString],
     stop: &Halt,
 ) {
-    match recovery::save_command(paths, &plan.space.id, &plan.id, command) {
-        Ok(_) => eprintln!(
+    // A lossy record would report a different command than the one stopped.
+    let argv = (command.iter())
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| anyhow::anyhow!("an argument is not valid UTF-8"));
+    let sent = match argv {
+        Ok(argv) => link.send(&ExecutionEvent::CommandStopped { argv }).await,
+        Err(error) => Err(error),
+    };
+    match sent {
+        Ok(()) => eprintln!(
             "shoal: command stopped{}; shoal resume {} lists it",
             stop.stated_reason(),
             plan.space.number
@@ -324,22 +271,11 @@ pub(super) fn record_stopped_command(
     }
 }
 
-/// This wrapper, as a recovery record names the one restoring its agent.
-fn this_wrapper() -> Option<process::identity::Identity> {
-    process::identity::capture(std::process::id())
-        .ok()
-        .flatten()
-}
-
-/// Why the daemon stopped a command it expects to be restored. Each saves
-/// its cause for `shoal resume`.
+/// Why the daemon stopped a command it expects to be restored.
 #[derive(Debug)]
 pub(super) enum Halt {
-    /// Protection, which restores the agent when `recover`.
-    Protection {
-        recover: bool,
-        protection: Protection,
-    },
+    /// Overload or disk space protection.
+    Protection { protection: Protection },
     /// `shoal stop`, workspace removal, a daemon shutdown or a refused
     /// reattachment.
     Pause {
@@ -369,10 +305,6 @@ impl Halt {
         )
     }
 
-    fn recovers(&self) -> bool {
-        matches!(self, Self::Protection { recover: true, .. })
-    }
-
     /// The protection the daemon restores the agent after.
     fn protection(&self) -> Option<Protection> {
         match self {
@@ -381,7 +313,7 @@ impl Halt {
         }
     }
 
-    /// Why it stopped, which its saved record keeps.
+    /// Why it stopped.
     fn cause(&self) -> &EndCause {
         match self {
             Self::Protection { protection, .. } => &protection.cause,
@@ -493,6 +425,8 @@ pub(super) enum Waited {
         executable: Option<crate::fsutil::FileIdentity>,
         /// The narrowing the agent restores under, when the daemon changed it.
         narrowing: Option<crate::config::permissions::PermissionsConfig>,
+        /// The agent as the daemon saved it.
+        saved: Option<Box<recovery::LastSession>>,
     },
     /// The session the wrapper waited in ended, as `Halt::Ended` says, so
     /// the agent queue restores the agent elsewhere.
@@ -539,10 +473,10 @@ pub(super) async fn wait(link: &mut Link, place: &mut Place) -> Result<Waited> {
         tokio::select! {
             received = link.recv() => match received {
                 Ok(Received::Detached | Received::Reattached) => {}
-                Ok(Received::Control(Control::Resume { ports, executable, narrowing })) => {
+                Ok(Received::Control(Control::Resume { ports, executable, narrowing, saved })) => {
                     // The restored child reattaches once it is registered.
                     link.disarm();
-                    return Ok(Waited::Resume { ports, executable, narrowing });
+                    return Ok(Waited::Resume { ports, executable, narrowing, saved });
                 }
                 Ok(Received::Control(Control::Stop { cause, removed, keep_place, .. })) => {
                     let reason = cause.map(|cause| cause.to_string());

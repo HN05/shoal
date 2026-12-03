@@ -41,11 +41,14 @@ use crate::protocol::ExecutionEvent;
 use crate::protocol::Reattach;
 use crate::protocol::Response;
 use crate::protocol::ScopeMemory;
+use crate::saved_agents::pauses::Halt;
+use crate::saved_agents::saving::PausedAgent;
 use keepalive::keeping_alive;
 use registration::Registered;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::events::AgentEvent;
 use shoal_daemon_base::events::EventKind;
+use shoal_protocol::executions::Restorer;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub struct ExecutionContext {
@@ -467,18 +470,24 @@ async fn relay(
         reattach,
     };
     let mut awaiting_started = !*started;
-    // A wrapper that reattached while waiting continues its pause here.
+    // A wrapper that reattached while waiting continues its pause here,
+    // whose agent the daemon saved before.
     let mut resumed_pause = std::mem::take(awaiting_restore);
+    let mut saved_before = false;
     let mut sent_stop = resumed_pause;
     let mut recovering = resumed_pause;
-    // Keeps permission changes out of the record a resumed agent restores
-    // from until it starts.
-    let mut restored_record = None;
+    // What the stop the daemon sent saves of the agent it pauses.
+    let mut sent_halt = None;
+    // The daemon claimed the record a resumed agent restores from, which
+    // keeps permission changes out until it starts.
+    let mut restored_record = false;
     loop {
         let event = if std::mem::take(&mut resumed_pause) {
+            saved_before = true;
             ExecutionEvent::Paused {
                 memory: None,
                 ended: None,
+                environment: Default::default(),
             }
         } else if awaiting_started {
             incoming.recv().await.context("execution disconnected")??
@@ -499,6 +508,7 @@ async fn relay(
                                     *unattachable = recovery.update_hold;
                                 }
                             }
+                            sent_halt = Halt::sent(&control);
                             controls.send(&control).await?;
                             if matches!(control, Control::Detach) {
                                 return Ok(Ended::Detached);
@@ -532,7 +542,7 @@ async fn relay(
                         unqueued: *unqueued,
                         source: source.take(),
                     }),
-                    restored_record: restored_record.take(),
+                    restored_record: std::mem::take(&mut restored_record),
                     update_hold: unattachable.take(),
                 };
                 let child = start::StartedChild {
@@ -582,6 +592,20 @@ async fn relay(
             // A wake that crossed the restore it asks for, or reached a
             // wrapper no restore waits for, has nothing left to start.
             ExecutionEvent::Wake => {}
+            ExecutionEvent::CommandStopped { argv } => {
+                if let Err(error) = agents
+                    .save_stopped_command(&space.id, execution_id, argv)
+                    .await
+                {
+                    crate::log!("stopped command of {execution_id} not kept: {error:#}");
+                }
+            }
+            // A wrapper whose session ended as the daemon resumed its agent
+            // leaves the restore to the agent queue all the same.
+            ExecutionEvent::WaitEnded { environment } => {
+                let restorer = (agents.leave_restore_to_queue(execution_id, &environment)).await;
+                controls.send(&Control::Saved { restorer }).await?;
+            }
             ExecutionEvent::Register { origin } => {
                 // As for a start, a daemon update waits until the next child
                 // runs, since the wrapper cannot reattach before it does.
@@ -606,10 +630,9 @@ async fn relay(
             ExecutionEvent::Paused {
                 memory: reported,
                 ended,
+                environment,
             } => {
                 *handoff_claimed = true;
-                // The wrapper saved its agent before it reported the pause.
-                agents.record_saved(&space.id).await;
                 // Named again by the stop's alert once the wrapper finishes
                 // without a restore; a restored run reports its own.
                 memory.paused(reported);
@@ -621,6 +644,20 @@ async fn relay(
                         sent,
                     };
                     record_pause(agents, &space.id, execution_id, tracked, pause).await;
+                    if !std::mem::take(&mut saved_before) {
+                        let oom_kills = reported.map_or(0, |memory| memory.oom_kills);
+                        let paused = PausedAgent {
+                            space: &space.id,
+                            execution: execution_id,
+                            agent: tracked,
+                            halt: &Halt::reported(sent_halt.as_ref(), ended, oom_kills),
+                            restores: *recover,
+                            environment,
+                        };
+                        let restorer = agents.save_paused_agent(paused).await;
+                        recovering = restorer == Restorer::Wrapper;
+                        controls.send(&Control::Saved { restorer }).await?;
+                    }
                 }
                 // A wrapper whose own session ended saves its agent unasked,
                 // which stops the agent as a requested pause does.
@@ -637,6 +674,7 @@ async fn relay(
                     *unattachable = agents.gates.try_owned_operation();
                 }
                 let wrapper = execution_recovery::Wrapper {
+                    controls,
                     notices: hears_restore_waits.then_some(controls),
                     runs_under: agent.as_ref().map(|agent| agent.narrowing),
                     takes_narrowing: *takes_narrowing,
@@ -662,9 +700,9 @@ async fn relay(
                         let Resumed {
                             ports,
                             narrowing,
-                            claim,
+                            saved,
                         } = resumed;
-                        restored_record = claim;
+                        restored_record = saved.is_some();
                         if let (Some(tracked), Some(narrowing)) = (agent.as_mut(), narrowing) {
                             tracked.narrowing = narrowing;
                         }
@@ -673,6 +711,7 @@ async fn relay(
                             ports,
                             executable,
                             narrowing,
+                            saved,
                         };
                         controls.send(&resume).await?;
                     }
@@ -924,9 +963,13 @@ async fn finish(
             .await;
     }
     if (overload_cause.is_some() || restarting) && !handoff_claimed && complete {
-        execution_recovery::discard_handoff(agents, &space.id, &execution_id);
-        agents.record_saved(&space.id).await;
+        execution_recovery::discard_handoff(agents, &execution_id).await;
         overload_cause = None;
+    }
+    // A restore of the agent here that never started leaves its record
+    // claimed for it.
+    if failed_restore.is_some() {
+        execution_recovery::release_restore(agents, &execution_id).await;
     }
     let requeued = if let Some(agent) = &agent
         && let Some(exit) = failed_restore

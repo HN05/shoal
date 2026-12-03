@@ -561,7 +561,6 @@ async fn a_removal_interrupted_after_deleting_files_stays_restorable() {
 
 #[tokio::test]
 async fn a_restored_agent_forks_the_session_another_space_holds() {
-    use crate::paths::StateFiles;
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let repo = manager
@@ -573,14 +572,13 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
         .create_workspace(&repo.id, "topic".into(), None, None, None)
         .await
         .unwrap();
-    let state = manager.paths.space_state(&workspace.id);
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("saved.recovery.json"),
+    (manager.agents.seed_saved_json(
+        &workspace.id,
+        &"saved".into(),
         r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"s1"}"#,
-    )
+    ))
+    .await
     .unwrap();
-    manager.agents.record_saved(&workspace.id).await;
     let selector = SpaceSelector::id(&workspace.id);
     (manager.spaces.remove_selected(
         &*manager,
@@ -603,8 +601,8 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
         restored.warnings[0]
     );
     let agents = {
-        use crate::execution::recovery::{Saved, SavedExt as _, stopped_agents};
-        stopped_agents(&Saved::from_files(&manager.paths, &workspace.id).unwrap()).unwrap()
+        let saved = manager.agents.saved_entries(&workspace.id).await.unwrap();
+        crate::execution::recovery::stopped_agents(&saved)
     };
     let [agent] = agents.as_slice() else {
         panic!("{agents:?}");

@@ -33,10 +33,9 @@ pub enum Grant {
     Queue,
 }
 
-/// A restore entry with the workspace and execution of its agent.
+/// A restore entry with the execution of its agent.
 struct RestoreRow {
     id: QueueEntryId,
-    workspace: SpaceId,
     execution: ExecutionId,
 }
 
@@ -48,7 +47,6 @@ fn restore_rows(db: &Connection) -> Result<Vec<RestoreRow>> {
         .filter(|queued| queued.restore.automatic)
         .map(|queued| RestoreRow {
             id: queued.id,
-            workspace: queued.space,
             execution: queued.execution,
         })
         .collect())
@@ -114,7 +112,15 @@ impl Agents {
         workspace_id: &SpaceId,
     ) -> Result<HashSet<ExecutionId>> {
         let id = workspace_id.to_owned();
-        let queued = self.store.read(move |db| queued_restores(db, &id)).await?;
+        let queued = (self.store)
+            .read(move |db| {
+                let mut queued = queued_restores(db, &id)?;
+                queued.retain(|restore| {
+                    stopped_in(db, &restore.execution).ok() == Some(Stopped::BetweenTurns)
+                });
+                Ok(queued)
+            })
+            .await?;
         let carriers = self.carriers();
         let mut idle: HashSet<ExecutionId> = (queued.into_iter())
             .filter(|restore| {
@@ -122,7 +128,6 @@ impl Agents {
                     && carriers
                         .of(restore.started_here, &restore.execution)
                         .is_some()
-                    && self.stopped_as(workspace_id, &restore.execution) == Stopped::BetweenTurns
             })
             .map(|restore| restore.execution)
             .collect();
@@ -139,11 +144,17 @@ impl Agents {
     /// The IDs of the restore entries that wait for an update, whose agent
     /// stopped between turns.
     pub async fn restores_waiting_for_updates(&self) -> Result<HashSet<QueueEntryId>> {
-        let restores = self.store.read(restore_rows).await?;
-        Ok((restores.into_iter())
-            .filter(|row| self.stopped_as(&row.workspace, &row.execution) == Stopped::BetweenTurns)
-            .map(|row| row.id)
-            .collect())
+        (self.store)
+            .read(|db| {
+                let mut waiting = HashSet::new();
+                for row in restore_rows(db)? {
+                    if stopped_in(db, &row.execution)? == Stopped::BetweenTurns {
+                        waiting.insert(row.id);
+                    }
+                }
+                Ok(waiting)
+            })
+            .await
     }
 
     /// What held back the restore of the asleep agent of the space `id` at
@@ -180,7 +191,7 @@ impl Agents {
         if !automatic {
             return Ok(Wake::Slot);
         }
-        let stopped = self.stopped_as(id, execution);
+        let stopped = self.stopped_as(execution).await?;
         if let Some(kills) = self.oom_kills(id, execution).await? {
             return self
                 .oom_restore_wake(daemon, id, execution, stopped, kills)
@@ -203,7 +214,7 @@ impl Agents {
         id: &SpaceId,
         execution: &ExecutionId,
     ) -> Result<bool> {
-        if self.stopped_as(id, execution) == Stopped::ForLoad {
+        if self.stopped_as(execution).await? == Stopped::ForLoad {
             return Ok(true);
         }
         let readings = self.config.current().machine.overload.recovery.enabled;
@@ -250,7 +261,7 @@ impl Agents {
         if !self.restore_disk_ready() {
             return Ok(false);
         }
-        if self.restore_waits_for_unblock(workspace_id, execution) {
+        if self.restore_waits_for_unblock(execution).await? {
             return Ok(!daemon.completions().space_blocked(workspace_id).await?);
         }
         daemon
@@ -265,21 +276,30 @@ impl Agents {
         !self.config.current().machine.overload.disk.enabled || self.config.disk_space_recovered()
     }
 
-    /// Why Shoal stopped the agent of `execution` in the space `id`, as its
-    /// recovery record says, in a workspace or a chat alike.
-    pub fn stopped_as(&self, id: &SpaceId, execution: &ExecutionId) -> Stopped {
-        let path = recovery::record_path(&self.paths, id, execution);
-        Stopped::of(recovery::Record::load(&path).ok().flatten().as_ref())
+    /// Why Shoal stopped the agent of `execution`, as its recovery record
+    /// says, in a workspace or a chat alike.
+    pub async fn stopped_as(&self, execution: &ExecutionId) -> Result<Stopped> {
+        let execution = execution.clone();
+        self.store.read(move |db| stopped_in(db, &execution)).await
     }
 
     /// Whether the recovery record of `execution` says Shoal stopped it
     /// because its space was blocked, so its restore waits until nothing
     /// blocks the space.
-    pub fn restore_waits_for_unblock(
-        &self,
-        workspace_id: &SpaceId,
-        execution: &ExecutionId,
-    ) -> bool {
-        self.stopped_as(workspace_id, execution) == Stopped::Blocked
+    pub async fn restore_waits_for_unblock(&self, execution: &ExecutionId) -> Result<bool> {
+        Ok(self.stopped_as(execution).await? == Stopped::Blocked)
     }
+}
+
+/// Why Shoal stopped the agent of `execution`, as the record `db` keeps of
+/// it says.
+pub fn stopped_in(db: &rusqlite::Connection, execution: &ExecutionId) -> Result<Stopped> {
+    let saved = crate::saved_agents::rows::of_execution(db, execution)?;
+    Ok(Stopped::of(match &saved {
+        Some((_, entry)) => match &entry.value {
+            recovery::SavedValue::Stopped(record) => Some(&**record),
+            _ => None,
+        },
+        None => None,
+    }))
 }

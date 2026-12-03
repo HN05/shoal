@@ -3,8 +3,8 @@
 //! no process of its execution survives, its saved recovery record alone stands
 //! for the agent. Survivors and incomplete evidence keep the execution, which
 //! is checked again.
-use crate::execution::recovery::RecordExt;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -12,8 +12,8 @@ use anyhow::Result;
 
 use crate::Agents;
 use crate::execution::recovery::Record;
+use crate::execution::recovery::SavedValue;
 use crate::execution::recovery::Stage;
-use crate::execution::recovery::record_path;
 use crate::log;
 use crate::model::Execution;
 use crate::model::Space;
@@ -23,6 +23,8 @@ use crate::state::ExecutionState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_store;
 
+/// The stop reason of an agent whose wrapper ended without reporting its
+/// stop, which its restore tells it.
 /// How often to look again at wrappers that were alive during a pass.
 const WRAPPER_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// How long to wait before repeating a pass that failed.
@@ -36,11 +38,14 @@ pub mod never_started;
 use crate::daemon::{Daemon, Records};
 use never_started::Unstarted;
 
-/// An unknown execution of an agent whose stop saved a recovery record.
+/// An unknown execution of an agent whose stop saved a recovery record, or
+/// whose wrapper ended without reporting its stop, which saved none yet.
 struct Interrupted {
     space: Space,
     execution: Execution,
     record: Record,
+    /// The record is saved, rather than made for an agent that saved none.
+    saved: bool,
 }
 
 /// The unknown executions of present spaces, by what reconciles them.
@@ -48,14 +53,6 @@ struct Interrupted {
 struct Unknown {
     interrupted: Vec<Interrupted>,
     unstarted: Vec<Unstarted>,
-    unreadable: Vec<Unreadable>,
-}
-
-/// An unknown execution whose saved recovery record cannot be read.
-struct Unreadable {
-    space: Space,
-    execution: ExecutionId,
-    error: anyhow::Error,
 }
 
 /// A wrapper that was alive during reconciliation, so it may still reattach
@@ -180,17 +177,7 @@ impl Agents {
         let Unknown {
             interrupted,
             unstarted,
-            unreadable,
         } = self.unknown_executions(daemon).await?;
-        // Their wrappers saved those records with no daemon to tell.
-        let saving = (interrupted.iter().map(|interrupted| &interrupted.space.id))
-            .chain(unreadable.iter().map(|unreadable| &unreadable.space.id));
-        for space in saving.collect::<HashSet<_>>() {
-            self.record_saved(space).await;
-        }
-        for unreadable in &unreadable {
-            self.notify_unreadable(daemon, unreadable).await;
-        }
         let mut pending = Pending::default();
         let ids: HashSet<_> = (interrupted.iter().map(|i| i.execution.id.clone()))
             .chain(unstarted.iter().map(Unstarted::id))
@@ -265,25 +252,46 @@ impl Agents {
                 if execution.state != ExecutionState::Unknown {
                     continue;
                 }
-                let path = record_path(&self.paths, &space.id, &execution.id);
-                match Record::load(&path) {
-                    Ok(Some(record)) => unknown.interrupted.push(Interrupted {
+                let saved = self.saved_of(&execution.id).await?;
+                let record = saved.and_then(|(_, entry)| match entry.value {
+                    SavedValue::Stopped(record) => Some(*record),
+                    _ => None,
+                });
+                match record {
+                    Some(record) => unknown.interrupted.push(Interrupted {
                         space: space.clone(),
                         execution,
                         record,
+                        saved: true,
                     }),
-                    Ok(None) => unknown
-                        .unstarted
-                        .extend(Unstarted::of(space.clone(), execution)),
-                    Err(error) => unknown.unreadable.push(Unreadable {
-                        space: space.clone(),
-                        execution: execution.id,
-                        error,
-                    }),
+                    None if execution.child.is_none() && execution.group_id.is_none() => {
+                        unknown
+                            .unstarted
+                            .extend(Unstarted::of(space.clone(), execution));
+                    }
+                    None => {
+                        let unreported = self.unreported(&space, execution).await?;
+                        unknown.interrupted.extend(unreported);
+                    }
                 }
             }
         }
         Ok(unknown)
+    }
+
+    /// The agent of `execution`, which started its command and saved no
+    /// record, as an interrupted one whose wrapper ended unreported; none for
+    /// an execution that ran no agent.
+    async fn unreported(&self, space: &Space, execution: Execution) -> Result<Option<Interrupted>> {
+        let record = self
+            .unsaved_agent_record(&execution, &EndCause::Unreported)
+            .await?;
+        Ok(record.map(|record| Interrupted {
+            space: space.clone(),
+            execution,
+            record,
+            saved: false,
+        }))
     }
 
     async fn forget_stopped_agent(
@@ -291,6 +299,18 @@ impl Agents {
         daemon: &dyn Daemon,
         interrupted: &Interrupted,
     ) -> Result<()> {
+        if !interrupted.saved {
+            let execution = &interrupted.execution;
+            let (space, id) = (execution.space_id.clone(), execution.id.clone());
+            let (place, record) = (execution.origin.clone(), interrupted.record.clone());
+            let inherited = self.config.inherited().clone();
+            (self.write_saved(move |tx| {
+                let ended = (place, &inherited);
+                let follow_ups = earlier_boot::save_ended(tx, (&space, &id), ended, record)?;
+                Ok(((), follow_ups))
+            }))
+            .await?;
+        }
         self.keep_stopped_turn(&interrupted.execution.id, None)
             .await;
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
@@ -315,6 +335,7 @@ impl Agents {
             space,
             execution,
             record,
+            ..
         } = interrupted;
         let reason = (record.cause.as_ref()).map_or(String::new(), |cause| format!(" ({cause})"));
         daemon.alerts().notify_space(&space.name, &space.id,
@@ -322,22 +343,6 @@ impl Agents {
             format!(
                 "{} stopped{reason}, but its execution {} is not proven stopped: {issue}; Shoal reconciles it once those processes exit, or stop them with shoal stop {}; then run shoal resume {} --execution {}",
                 record.agent, execution.id, space.number, space.number, execution.id
-            ),
-        )
-        .await;
-    }
-
-    async fn notify_unreadable(&self, daemon: &dyn Daemon, unreadable: &Unreadable) {
-        let Unreadable {
-            space,
-            execution,
-            error,
-        } = unreadable;
-        daemon.alerts().notify_space(&space.name, &space.id,
-            AlertKind::RecoveryBlocked,
-            format!(
-                "The recovery record of execution {execution} cannot be read: {error:#}; check or remove {}",
-                crate::execution::recovery::record_path(&self.paths, &space.id, execution).display()
             ),
         )
         .await;

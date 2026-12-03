@@ -810,18 +810,16 @@ async fn running_agent_from(
     let mut wrapper_side = BufReader::new(client);
     let response: Response = read(&mut wrapper_side).await;
     assert!(matches!(response.body, Body::Execution(_)));
-    let restored_from: Vec<_> = (record.into_iter())
-        .map(|record| {
-            let path = crate::execution::recovery::record_path(
-                &manager.paths,
-                &workspace.id,
-                &"stopped".into(),
-            );
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, record).unwrap();
-            path
-        })
-        .collect();
+    let mut restored_from = Vec::new();
+    if let Some(record) = record {
+        let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
+        (manager
+            .agents
+            .seed_saved_json(&workspace.id, &stopped, record))
+        .await
+        .unwrap();
+        restored_from.push(stopped);
+    }
     let started = ExecutionEvent::Started {
         child: None,
         group_id: wrapper.pid,
@@ -845,6 +843,16 @@ impl RunningAgent {
         protocol::write(self.wrapper_side.get_mut(), event)
             .await
             .unwrap();
+    }
+
+    /// Report the pause `paused`, and return what the daemon answers
+    /// restores the agent.
+    async fn pause(&mut self, paused: &ExecutionEvent) -> shoal_protocol::executions::Restorer {
+        self.send(paused).await;
+        match read(&mut self.wrapper_side).await {
+            Control::Saved { restorer } => restorer,
+            control => panic!("the pause was answered with {control:?}"),
+        }
     }
 
     /// Finish the run, its pause already reported, and return what the
@@ -898,8 +906,9 @@ async fn an_agents_pause_records_the_kills_of_the_run_it_stopped() {
             peak: 1 << 30,
         }),
         ended: None,
+        environment: Default::default(),
     };
-    run.send(&paused).await;
+    run.pause(&paused).await;
     let ends = run.finish(&manager).await;
     assert_eq!(ends, [("agent_stopped".to_owned(), Some(2), None)]);
     let alerts = manager.notifications.list(false, 1).await.unwrap();
@@ -938,8 +947,9 @@ async fn an_agents_stop_records_the_cause_the_daemon_stopped_it_for() {
     let paused = ExecutionEvent::Paused {
         memory: None,
         ended: None,
+        environment: Default::default(),
     };
-    run.send(&paused).await;
+    run.pause(&paused).await;
     let ends = run.finish(&manager).await;
     bounded(stopping).await.unwrap().unwrap();
     let cause = serde_json::json!({"kind":"user_stop"});
@@ -959,8 +969,9 @@ async fn an_agents_pause_records_the_signal_that_ended_its_session() {
     let paused = ExecutionEvent::Paused {
         memory: None,
         ended: Some(ended),
+        environment: Default::default(),
     };
-    run.send(&paused).await;
+    run.pause(&paused).await;
     let ends = run.finish(&manager).await;
     let cause = serde_json::json!({"kind":"signal","signal":"SIGTERM","reached":"agent"});
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
@@ -984,8 +995,9 @@ async fn an_agents_pause_after_an_oom_kill_counts_the_kill() {
             signal: EndingSignal::Kill,
             reached: SignalTarget::Agent,
         }),
+        environment: Default::default(),
     };
-    run.send(&paused).await;
+    run.pause(&paused).await;
     let id = run.workspace.id.clone();
     let ends = run.finish(&manager).await;
     let cause = serde_json::json!({"kind":"oom_kill"});

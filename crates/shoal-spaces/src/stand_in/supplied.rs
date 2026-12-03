@@ -166,7 +166,7 @@ impl Supplied {
         self.lease_records = Box::new(lease_records::Unleased);
         self.wake_records = Box::new(wake_records::Unscheduled);
         self.queue_records = Box::new(queue_records::Unqueued);
-        self.saved_records = Box::new(saved_records::Unsaved);
+        self.saved_records = Box::new(saved_records::Unsaved(self.recorded.clone()));
         self.alert_records = Box::new(alert_records::Unread);
         self.review_records = Box::new(review_records::Unreviewed);
         self.repository_records = Box::new(repository_records::Untouched(self.recorded.clone()));

@@ -1,6 +1,7 @@
 //! The session worker a host runs in the place it opens for a tracked
 //! agent's session.
-use std::{ffi::OsString, path::PathBuf};
+use shoal_ids::execution_ids::ExecutionId;
+use std::ffi::OsString;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
@@ -19,8 +20,8 @@ pub struct Session {
     pub host: HostName,
     /// The host whose place closes once the workspace is done, if it does.
     pub close_in: Option<HostName>,
-    /// Recovery records of the agents it replaces, consumed once it starts.
-    pub records: Vec<PathBuf>,
+    /// The executions whose saved agents and commands it restores.
+    pub restores: Vec<ExecutionId>,
     /// Whether the user restored the agent by hand.
     pub manual: bool,
     pub command: Vec<OsString>,
@@ -32,7 +33,7 @@ pub async fn run_session(caller: Caller<'_>, session: Session) -> Result<i32> {
         agent,
         host,
         close_in,
-        records,
+        restores,
         manual,
         command,
     } = session;
@@ -41,9 +42,9 @@ pub async fn run_session(caller: Caller<'_>, session: Session) -> Result<i32> {
         close_here_when_done(caller, host, &space).await;
     }
     let selector = SpaceSelector::Id(space);
-    if records.is_empty() {
+    if restores.is_empty() {
         return crate::execution::run(caller, selector, command, Some(agent)).await;
     }
     let source = manual.then_some(LaunchSource::Manual);
-    crate::execution::run_recovery(caller, selector, command, agent, (records, source)).await
+    crate::execution::run_recovery(caller, selector, command, agent, (restores, source)).await
 }

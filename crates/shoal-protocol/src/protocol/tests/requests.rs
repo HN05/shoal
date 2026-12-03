@@ -124,7 +124,10 @@ const REQUESTS: &[&str] = &[
     r#"{"checkpoint":{"workspace":"fix","name":"before rebase"}}"#,
     r#"{"checkpoints":{"workspace":"fix","after":null}}"#,
     r#"{"saved":{"space":"fix"}}"#,
-    r#"{"record_saved":{"space":"fix"}}"#,
+    r#"{"restored":{"space":"fix","executions":["e1"]}}"#,
+    r#"{"claim_saved":{"space":"fix","execution":"e1"}}"#,
+    r#"{"release_saved":{"space":"fix","executions":["e1"]}}"#,
+    r#"{"take_commands":{"space":"fix"}}"#,
     r#""saved_summaries""#,
     r#"{"restore_checkpoint":{"workspace":"fix","checkpoint":2}}"#,
     // Assignments and agents.

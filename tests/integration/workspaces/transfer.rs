@@ -80,16 +80,10 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     );
     // The agent never reported a session, so it starts as a new agent
     // does, told the workspace moved.
-    let record = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(imported["space"]["id"].as_str().unwrap())
-        .join(format!(
-            "{}.recovery.json",
-            agents[0]["execution"].as_str().unwrap()
-        ));
-    assert!(record.exists());
+    let space = imported["space"]["id"].as_str().unwrap();
+    let execution = agents[0]["execution"].as_str().unwrap();
+    let saved = || (fixture.saved(space).iter()).any(|entry| entry.execution.as_str() == execution);
+    assert!(saved());
     let resumed = fixture
         .command()
         .args(["resume", &fixture.id("moving"), "--focus"])
@@ -101,7 +95,7 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     wait_until("agent started again", || path.join("agent-args").exists());
     // Its wrapper consumes the moved record once the agent registers, while
     // the agent still runs.
-    wait_until("moved record consumed", || !record.exists());
+    wait_until("moved record consumed", || !saved());
     fs::write(path.join("release"), "").unwrap();
     let resumed = resumed.wait_with_output().unwrap();
     assert!(resumed.status.success(), "{}", printed(&resumed));

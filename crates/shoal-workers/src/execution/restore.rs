@@ -5,7 +5,6 @@ use std::{
     borrow::Cow,
     collections::BTreeMap,
     ffi::{OsStr, OsString},
-    path::Path,
 };
 
 use anyhow::Result;
@@ -19,7 +18,7 @@ use crate::{
     protocol::ConfigTarget,
 };
 use shoal_core::execution::recovery::{
-    Ending, Record, RecordExt as _, Recovery, Stop, StopExt as _, resumed_prompt,
+    Ending, LastSession, LastSessionExt as _, Recovery, resumed_prompt,
 };
 use shoal_core::named_commands::{self, Commands};
 use shoal_core::terminal::WAKE_PROMPT;
@@ -365,12 +364,12 @@ async fn launch_environment(
 }
 
 /// What a wrapper restores its stopped agent from: the restore its launch
-/// resolved, the `record` the stop saved, and the command of its first
-/// launch, when that began a new session.
+/// resolved, the agent as the daemon `saved` it, and the command of its
+/// first launch, when that began a new session.
 pub(super) struct Restoring<'a> {
     pub(super) recovery: &'a Recovery,
     pub(super) plan: &'a ExecutionPlan,
-    pub(super) record: Option<&'a Path>,
+    pub(super) saved: Option<&'a LastSession>,
     pub(super) first_launch: Option<&'a [OsString]>,
 }
 
@@ -385,17 +384,15 @@ pub(super) async fn restore_command(
     let Restoring {
         recovery,
         plan,
-        record,
+        saved,
         first_launch,
     } = restoring;
     let launched = || (recovery.command.clone(), recovery.proxy.clone());
-    let Some((path, record)) =
-        record.and_then(|path| Some((path, Record::load(path).ok().flatten()?)))
-    else {
+    let Some(saved) = saved else {
         return launched();
     };
     let space = SpaceSelector::id(&plan.space.id);
-    let session = record.session.as_ref();
+    let session = saved.session.as_ref();
     let environment = &plan.environment;
     if let Some(first_launch) = first_launch
         && RestoreFrom::look_up(caller, &space, environment, &recovery.agent, session).await
@@ -404,7 +401,6 @@ pub(super) async fn restore_command(
         eprintln!("shoal: the agent's saved session is gone; starting it as it first started");
         return (first_launch.to_vec(), recovery.proxy.clone());
     }
-    let stop = Stop::of(&record, path);
     let restored = Restored {
         narrowing: recovery.narrowing,
         agent: &recovery.agent,
@@ -412,11 +408,7 @@ pub(super) async fn restore_command(
         mode: &recovery.mode,
         session,
     };
-    let ending = Ending {
-        stop: Some(&stop),
-        turn: record.turn,
-    };
-    match restore_in(caller, &space, restored, ending).await {
+    match restore_in(caller, &space, restored, saved.ending()).await {
         Ok(resolved) if !resolved.command.is_empty() => (resolved.command, resolved.proxy),
         Ok(_) => launched(),
         Err(error) => {

@@ -33,7 +33,6 @@ pub struct Gates {
     simulators: Mutex<()>,
     containers: Keyed<Mutex<()>>,
     changes: Keyed<Mutex<()>>,
-    saved: Keyed<Mutex<()>>,
     proposal_files: Mutex<()>,
     git: Keyed<Mutex<()>>,
     fetches: Keyed<Mutex<()>>,
@@ -233,14 +232,6 @@ impl Gates {
     pub async fn lock_changes(&self, id: &SpaceId) -> Gate {
         let gate = self.changes.gate(id.as_str());
         held::wait("changes", gate.lock_owned()).await
-    }
-
-    /// Serialize recording what the space `id` saved, from the read of its
-    /// files through the write of its rows, so an older read never
-    /// overwrites a newer one.
-    pub async fn lock_saved(&self, id: &SpaceId) -> Gate {
-        let gate = self.saved.gate(id.as_str());
-        held::wait("saved agents", gate.lock_owned()).await
     }
 
     /// [`Self::lock_simulators`] when no transition is in progress.

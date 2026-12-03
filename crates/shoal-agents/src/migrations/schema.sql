@@ -64,14 +64,6 @@ CREATE TABLE queue_entries (
     record TEXT NOT NULL CHECK (json_valid(record))
 );
 
-CREATE TABLE saved_agents (
-    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
-    execution_id TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('stopped','last_session')),
-    record TEXT NOT NULL CHECK (json_valid(record)),
-    PRIMARY KEY(space_id, execution_id, kind)
-);
-
 CREATE TABLE "agent_stops" (
     execution_id TEXT PRIMARY KEY REFERENCES executions(id) ON DELETE CASCADE,
     record TEXT NOT NULL CHECK (json_valid(record))
@@ -173,6 +165,21 @@ CREATE TABLE agent_operations (
     claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
     record TEXT NOT NULL CHECK (json_valid(record)),
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE saved_work (
+    execution_id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    stage TEXT NOT NULL CHECK(stage IN ('stopping','stopped','last_session','command')),
+    restorer TEXT NOT NULL CHECK(restorer IN ('user','wrapper','queue')),
+    claim INTEGER REFERENCES claims(id) ON DELETE SET NULL,
+    record TEXT NOT NULL CHECK (json_valid(record))
+);
+
+CREATE TABLE agent_sessions (
+    execution_id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    record TEXT NOT NULL CHECK (json_valid(record))
 );
 
 CREATE INDEX agent_queue_blocker_targets ON agent_queue_blockers(kind, target);

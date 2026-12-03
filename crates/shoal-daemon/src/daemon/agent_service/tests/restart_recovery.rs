@@ -3,7 +3,7 @@
 use crate::daemon::Manager;
 use crate::daemon::test_support::overload::{blocked, executions, fixture, record, restart};
 use crate::{
-    execution::recovery::{Stage, record_path},
+    execution::recovery::Stage,
     model::Workspace,
     process::identity::{self as process, Identity},
     state::ExecutionState,
@@ -11,7 +11,6 @@ use crate::{
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
-use std::fs;
 
 /// A process whose identity stays verifiable until it is killed.
 fn sleeper() -> (tokio::process::Child, Identity) {
@@ -62,9 +61,11 @@ async fn interrupted(
         "stage": stage,
         "mode": "worker",
     });
-    let path = record_path(&manager.paths, &workspace_id, &id);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, saved.to_string()).unwrap();
+    (manager
+        .agents
+        .seed_saved_json(&workspace_id, &id, &saved.to_string()))
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -93,7 +94,8 @@ async fn restart_forgets_a_stopped_agent_whose_wrapper_exited_and_keeps_its_reco
     );
     assert!(executions(&reopened, &workspace).await.is_empty());
     assert_eq!(
-        record(&reopened, &workspace, &ExecutionId::from("paused"))
+        record(&reopened, &ExecutionId::from("paused"))
+            .await
             .unwrap()
             .cause,
         Some(shoal_protocol::agent_ends::EndCause::Pressure {
@@ -129,17 +131,6 @@ async fn restart_keeps_uncertain_stopped_agents_and_notifies_once() {
         Some(Stage::Stopping),
     )
     .await;
-    interrupted(&manager, &workspace, "legacy", &wrapper, None, None).await;
-    interrupted(&manager, &workspace, "unreadable", &wrapper, None, None).await;
-    fs::write(
-        record_path(
-            &manager.paths,
-            &workspace.id,
-            &ExecutionId::from("unreadable"),
-        ),
-        "not json",
-    )
-    .unwrap();
     let (_alive, live) = sleeper();
     interrupted(
         &manager,
@@ -166,25 +157,20 @@ async fn restart_keeps_uncertain_stopped_agents_and_notifies_once() {
         .map(|execution| execution.id)
         .collect();
     kept.sort();
-    assert_eq!(
-        kept,
-        [
-            "legacy",
-            "reattaching",
-            "survivor",
-            "unproven",
-            "unreadable"
-        ]
-    );
+    assert_eq!(kept, ["reattaching", "survivor", "unproven"]);
     let messages = blocked(&reopened).await;
-    assert_eq!(messages.len(), 4, "{messages:?}");
+    assert_eq!(messages.len(), 2, "{messages:?}");
     // Each blocked execution is named, and a survivor by its process.
-    for id in ["survivor", "unproven", "legacy", "unreadable"] {
+    for id in ["survivor", "unproven"] {
         assert!(messages.iter().any(|m| m.contains(id)), "{messages:?}");
     }
     let survivor = messages.iter().find(|m| m.contains("survivor")).unwrap();
     assert!(survivor.contains(&child.pid.to_string()), "{survivor}");
-    assert!(record(&reopened, &workspace, &ExecutionId::from("survivor")).is_some());
+    assert!(
+        record(&reopened, &ExecutionId::from("survivor"))
+            .await
+            .is_some()
+    );
     reopened.store.shutdown().await;
     serving.abort();
 }

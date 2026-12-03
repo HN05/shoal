@@ -105,6 +105,9 @@ shoal_states::states! {
         /// Carrying out a step of an operation its subsystem records, whose
         /// row names the claim, by the operation's subject.
         OperationStep => "operation_step",
+        /// Restoring what an execution saved for `shoal resume`, from the
+        /// restore's claim until its agent starts, by execution ID.
+        SavedWork => "saved_work",
     }
 }
 
@@ -154,6 +157,13 @@ pub struct ClaimId(i64);
 impl rusqlite::ToSql for ClaimId {
     fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
         self.0.to_sql()
+    }
+}
+
+/// A column that references a claim, which its row reads back to release it.
+impl rusqlite::types::FromSql for ClaimId {
+    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        i64::column_result(value).map(Self)
     }
 }
 

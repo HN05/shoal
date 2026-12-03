@@ -103,30 +103,29 @@ without the agent choosing to quit. The daemon may already be gone by then.
 So a hangup or terminate signal to an agent's wrapper or agent saves the agent,
 as a manual stop does.
 
-The wrapper saves the agent before it stops it, as the daemon does before a
-protection stop. A shutdown may kill the wrapper before the agent.
+The wrapper stops the agent and reports the stop, which the daemon saves. A
+shutdown may kill the wrapper before it reports. Reconciliation then saves the
+agent once its processes are proven stopped, and the next boot saves one its
+machine going down ended.
 
 ### The agent comes back on its own
 
 Unlike after a manual stop, a signalled agent comes back on its own through the
-[agent queue](queue.md). A request beside its recovery record asks for the
-restore, and the daemon queues it once the execution has ended. So agents a
-reboot interrupted return without a command.
-
-The request is a file of its own. Forgetting it, as a stop does, thus never
-replaces a record a restore holds.
+[agent queue](queue.md). The daemon records the queue as what restores it, and
+queues the restore once the execution has ended. So agents a reboot
+interrupted return without a command.
 
 ### The save-first stop
 
-Signals alone depend on each wrapper receiving one and saving before the
-session ends. So on Linux the daemon holds logind's shutdown delay lock. Once a
-shutdown starts, the daemon stops running work itself while it and the
-wrappers still run. Each wrapper saves its agent before it stops it, as for a
-signal. The daemon then releases the lock.
+Signals alone depend on each wrapper receiving one and reporting its stop
+before the session ends. So on Linux the daemon holds logind's shutdown delay
+lock. Once a shutdown starts, the daemon stops running work itself while it
+and the wrappers still run. Each wrapper reports its agent's stop, which the
+daemon saves, as for a signal. The daemon then releases the lock.
 
 The lock delays a shutdown and never blocks it. So a shutdown never waits on
-Shoal beyond logind's limit. The records saved first survive a stop that
-outlasts that limit.
+Shoal beyond logind's limit. An agent whose report a stop that outlasts that
+limit cut off is saved at the next boot.
 
 Without logind's announcement, the signal that ends the daemon starts the same
 stop, as [Exits](daemon.md#exits) says. The service definition's

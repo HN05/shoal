@@ -3,6 +3,7 @@
 //! `shoal restart`. Failed ownership checks never authorize a replacement
 //! process.
 use crate::control::ProtectionExt;
+use crate::execution::recovery::RecordExt as _;
 use anyhow::{Context, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -36,12 +37,12 @@ pub enum Action {
 
 /// A resume of the waiting agent: the workspace's ports, the narrowing its
 /// saved record gives it in place of the one it ran with, from a permission
-/// change made while it waited, and the claim on that record, which keeps
-/// such changes out until the restored agent starts.
+/// change made while it waited, and the record it restores from, which the
+/// daemon claims, so such changes stay out until the restored agent starts.
 pub struct Resumed {
     pub ports: Vec<PortReservation>,
     pub narrowing: Option<PermissionsConfig>,
-    pub claim: Option<recovery::RecoveryClaim>,
+    pub saved: Option<Box<recovery::LastSession>>,
 }
 
 /// A cancelled restore, as the wrapper reports it.
@@ -94,6 +95,8 @@ impl Cancel {
 /// restore back, when its release reads that, the narrowing its agent runs
 /// under, and whether it restores the agent under another.
 pub struct Wrapper<'a> {
+    /// What reaches the wrapper, which hears what saved its agent.
+    pub controls: &'a Controls,
     pub notices: Option<&'a Controls>,
     pub runs_under: Option<PermissionsConfig>,
     pub takes_narrowing: bool,
@@ -119,6 +122,7 @@ pub async fn pause(
     hold: &mut Option<OwnedRwLockReadGuard<()>>,
 ) -> Result<Action> {
     let Wrapper {
+        controls,
         notices,
         runs_under,
         takes_narrowing,
@@ -134,7 +138,7 @@ pub async fn pause(
         skills,
     };
     if agents.restart_requested(execution_id).await {
-        return restart(resumes, incoming, stop, notices).await;
+        return restart(resumes, controls, incoming, stop, notices).await;
     }
     let Some(protection) = agents.agent_overload(execution_id).await else {
         return Ok(Action::Stop(requested_cancel(agents, execution_id).await));
@@ -157,7 +161,7 @@ pub async fn pause(
     loop {
         let ready = tokio::select! {
             biased;
-            action = interrupted(agents, daemon, execution_id, incoming, stop) => return action,
+            action = interrupted(resumes, controls, incoming, stop) => return action,
             () = recovery_disabled(agents), if follows_policy => {
                 return Ok(Action::Stop(Cancel::because(EndCause::RecoveryDisabled)));
             }
@@ -297,12 +301,13 @@ impl Setbacks {
 /// neither.
 async fn restart(
     resumes: Resumes<'_>,
+    controls: &Controls,
     incoming: &mut mpsc::Receiver<Result<ExecutionEvent>>,
     stop: &mut watch::Receiver<bool>,
     notices: Option<&Controls>,
 ) -> Result<Action> {
     let (agents, execution_id) = (resumes.agents, resumes.execution_id);
-    let action = restart_once_stopped(resumes, incoming, stop, notices).await;
+    let action = restart_once_stopped(resumes, controls, incoming, stop, notices).await;
     if let Ok(Action::Stop(cancel)) = &action {
         let reason = (cancel.cause.as_ref())
             .map_or_else(|| "the restart was cancelled".into(), ToString::to_string);
@@ -313,6 +318,7 @@ async fn restart(
 
 async fn restart_once_stopped(
     resumes: Resumes<'_>,
+    controls: &Controls,
     incoming: &mut mpsc::Receiver<Result<ExecutionEvent>>,
     stop: &mut watch::Receiver<bool>,
     notices: Option<&Controls>,
@@ -337,7 +343,7 @@ async fn restart_once_stopped(
     };
     let ready = tokio::select! {
         biased;
-        action = interrupted(agents, daemon, execution_id, incoming, stop) => return action,
+        action = interrupted(resumes, controls, incoming, stop) => return action,
         ready = async {
             await_stopped(agents, daemon, execution_id, workspace_id, stopped, notices).await?;
             daemon.checkpoints().checkpoint_after_agent(workspace_id).await;
@@ -368,14 +374,16 @@ async fn hand_over(agents: &Agents, execution_id: &ExecutionId) -> Result<Action
 
 /// Resolves when the wrapper finishes or a stop cancels the restore it waits
 /// for, starting that restore when the user wakes the agent meanwhile: at
-/// once, or once the agent's processes have stopped.
+/// once, or once the agent's processes have stopped. A wrapper whose session
+/// ends leaves the restore to the agent queue, telling it so through
+/// `controls`, then finishes.
 async fn interrupted(
-    agents: &Agents,
-    daemon: &dyn Daemon,
-    execution_id: &ExecutionId,
+    resumes: Resumes<'_>,
+    controls: &Controls,
     incoming: &mut mpsc::Receiver<Result<ExecutionEvent>>,
     stop: &mut watch::Receiver<bool>,
 ) -> Result<Action> {
+    let (agents, daemon, execution_id) = (resumes.agents, resumes.daemon, resumes.execution_id);
     let mut woken = false;
     loop {
         tokio::select! {
@@ -389,6 +397,10 @@ async fn interrupted(
                     // A key on the agent's sleep screen is the user's.
                     agents.record_agent_interaction(execution_id).await;
                     woken = !wake_restore(agents, daemon, execution_id).await;
+                }
+                ExecutionEvent::WaitEnded { environment } => {
+                    let restorer = agents.leave_restore_to_queue(execution_id, &environment).await;
+                    controls.send(&Control::Saved { restorer }).await?;
                 }
                 _ => return Err(anyhow::anyhow!("unexpected event while the agent waits for its restore")),
             },
@@ -523,10 +535,20 @@ pub async fn stop_survivors(
 
 /// A completed execution no longer needs the restore record its protection
 /// stop left; removal is best effort.
-pub fn discard_handoff(agents: &Agents, workspace_id: &SpaceId, execution_id: &ExecutionId) {
-    let record = recovery::record_path(&agents.paths, workspace_id, execution_id);
-    if let Err(error) = recovery::consume(&record) {
+pub async fn discard_handoff(agents: &Agents, execution_id: &ExecutionId) {
+    if let Err(error) = agents.try_forget(std::slice::from_ref(execution_id)).await {
         log!("unused overload recovery handoff not removed: {error:#}");
+    }
+}
+
+/// Release the claim a resume of the agent of `execution_id` in its wrapper
+/// took on its record, once that restore did not start.
+pub async fn release_restore(agents: &Agents, execution_id: &ExecutionId) {
+    let execution = execution_id.clone();
+    let released = agents
+        .write_saved(move |tx| Ok(((), crate::saved_agents::rows::release(tx, &[execution])?)));
+    if let Err(error) = released.await {
+        log!("claim of a restore that did not start not released: {error:#}");
     }
 }
 
@@ -590,11 +612,12 @@ impl Resumes<'_> {
             ..
         } = self;
         let ports = daemon.leases().reserved_ports(workspace_id).await?;
-        let (claim, narrowing) = self.saved_narrowing().await?;
-        if !agents
-            .resume_agent_execution(daemon, execution_id, grant)
-            .await?
-        {
+        let (narrowing, saved) = self.saved_narrowing().await?;
+        let resumed = (agents.resume_agent_execution(daemon, execution_id, grant)).await;
+        if saved.is_some() && !matches!(resumed, Ok(true)) {
+            release_restore(agents, execution_id).await;
+        }
+        if !resumed? {
             return Ok(Action::Stop(requested_cancel(agents, execution_id).await));
         }
         (agents.install_resumed_skills(daemon, execution_id, workspace_id, skills)).await;
@@ -604,56 +627,52 @@ impl Resumes<'_> {
         Ok(Action::Resume(Resumed {
             ports,
             narrowing,
-            claim,
+            saved,
         }))
     }
 
-    /// The claim on the agent's saved record, when it saved one, and the
-    /// narrowing the record gives it when that differs from the one it ran
-    /// with, which only a wrapper that `takes_narrowing` restores it
-    /// under; an older one leaves it to a new wrapper.
-    async fn saved_narrowing(
-        self,
-    ) -> Result<(Option<recovery::RecoveryClaim>, Option<PermissionsConfig>)> {
-        let path = recovery::record_path(&self.agents.paths, self.workspace_id, self.execution_id);
-        let Some((claim, record)) = claim_saved(&path).await? else {
+    /// The narrowing the agent's saved record gives it when that differs
+    /// from the one it ran with, which only a wrapper that `takes_narrowing`
+    /// restores it under, as an older one leaves it to a new wrapper, and
+    /// the record as its restore reads it, which this claims until the
+    /// agent starts. An agent that saved nothing restores from its launch.
+    async fn saved_narrowing(self) -> Result<SavedNarrowing> {
+        let (run, execution) = (self.agents.claims.run().clone(), self.execution_id.clone());
+        let claimed = (self.agents.store)
+            .write(move |tx| {
+                if crate::saved_agents::rows::of_execution(tx, &execution)?.is_none() {
+                    return Ok(None);
+                }
+                crate::saved_agents::rows::claim(tx, &run, &execution).map(Some)
+            })
+            .await
+            .context("claim the agent's saved record")?;
+        let Some(entry) = claimed else {
+            return Ok((None, None));
+        };
+        let recovery::SavedValue::Stopped(record) = entry.value else {
             return Ok((None, None));
         };
         let narrowing = (self.runs_under)
             .filter(|ran| *ran != record.narrowing)
             .map(|_| record.narrowing);
         if narrowing.is_some() && !self.takes_narrowing {
+            release_restore(self.agents, self.execution_id).await;
             let space = self.agents.shown_space(self.workspace_id).await;
             anyhow::bail!(
                 "the agent's wrapper runs an earlier Shoal, which cannot restore it under the permissions it was given since; shoal resume {space} restores it in a new one"
             );
         }
-        Ok((Some(claim), narrowing))
+        let saved = record.into_last_session(entry.execution, Some(entry.saved_at));
+        Ok((narrowing, Some(Box::new(saved))))
     }
 }
 
-/// How often a resume tries to claim a saved record that a permission
-/// change holds for the moment it rewrites it.
-const CLAIM_ATTEMPTS: u32 = 20;
-
-/// Claim the saved record at `path` and read it, unless the wrapper saved
-/// none.
-async fn claim_saved(
-    path: &std::path::Path,
-) -> Result<Option<(recovery::RecoveryClaim, recovery::Record)>> {
-    let mut attempts = 1;
-    loop {
-        if !path.exists() {
-            return Ok(None);
-        }
-        match recovery::claim_record(path) {
-            Ok(claimed) => return Ok(Some(claimed)),
-            Err(_) if attempts < CLAIM_ATTEMPTS => attempts += 1,
-            Err(error) => return Err(error.context("claim the agent's saved record")),
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
+/// What [`Resumes::saved_narrowing`] returns.
+type SavedNarrowing = (
+    Option<PermissionsConfig>,
+    Option<Box<recovery::LastSession>>,
+);
 
 #[cfg(test)]
 mod tests;

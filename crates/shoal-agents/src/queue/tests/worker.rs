@@ -178,9 +178,7 @@ async fn replacing_an_asleep_agent_stops_the_wrapper_waiting_for_it() {
     let entries = live(&fixture).await;
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0].id, admission.entry.unwrap().id);
-    let paths = &fixture.agents.paths;
-    use crate::execution::recovery::{Saved, SavedExt as _};
-    let saved = Saved::from_files(paths, &workspace.id).unwrap();
+    let saved = fixture.agents.saved(&workspace.id).await.unwrap();
     assert!(saved.agents.is_empty());
 }
 
@@ -204,31 +202,28 @@ fn wrapper_ending_when_stopped(
 }
 
 /// Record a stopped agent of `workspace` awaiting `shoal resume`,
-/// returning its record's path.
-async fn stopped_agent(fixture: &Fixture, workspace: &Workspace) -> std::path::PathBuf {
+/// returning its execution.
+async fn stopped_agent(fixture: &Fixture, workspace: &Workspace) -> ExecutionId {
     let execution = ExecutionId::from("stopped-agent".to_owned());
-    let record = crate::execution::recovery::save_record(
-        &fixture.agents.paths,
-        &workspace.id,
-        &execution,
-        &shoal_protocol::executions::TrackedAgent::named("claude"),
-        None,
-        None,
-    )
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    (fixture
+        .agents
+        .seed_stopping(&workspace.id, &execution, &agent))
+    .await
     .unwrap();
-    fixture.agents.record_saved(&workspace.id).await;
-    record
+    execution
 }
 
 #[tokio::test]
 async fn a_stopped_agent_refuses_another_worker_until_it_is_resumed_or_forgotten() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("stopped").await;
-    let record = stopped_agent(&fixture, &workspace).await;
+    let stopped = stopped_agent(&fixture, &workspace).await;
     let refused = queue_worker(&fixture, &workspace).await;
     assert!(refused_for_stopped_agent(&refused), "{refused:?}");
-    std::fs::remove_file(record).unwrap();
-    fixture.agents.record_saved(&workspace.id).await;
+    (fixture.agents.forget_saved_for_test(&[stopped]))
+        .await
+        .unwrap();
     queue_worker(&fixture, &workspace).await.unwrap();
 }
 
@@ -239,7 +234,10 @@ async fn replacing_a_stopped_agent_discards_it_and_takes_a_worker() {
     let record = stopped_agent(&fixture, &workspace).await;
     let space = fixture.space(&workspace.id);
     replace(&fixture, &space).await.unwrap();
-    assert!(!record.exists(), "the stopped agent's record stayed");
+    assert!(
+        fixture.agents.saved_record(&record).await.is_none(),
+        "the stopped agent's record stayed"
+    );
     queue_worker(&fixture, &workspace).await.unwrap();
 }
 
@@ -267,7 +265,10 @@ async fn a_start_s_agent_that_replaces_discards_the_stopped_agent() {
         .unwrap();
 
     assert!(admission.entry.is_some());
-    assert!(!record.exists(), "the stopped agent's record stayed");
+    assert!(
+        fixture.agents.saved_record(&record).await.is_none(),
+        "the stopped agent's record stayed"
+    );
 }
 
 /// A replacing launch the queue refuses for another reason, such as a
@@ -292,7 +293,7 @@ async fn a_replacing_launch_the_queue_refuses_keeps_the_stopped_agent() {
         refused.is_err(),
         "a launch in a failed workspace was queued"
     );
-    assert!(record.exists());
+    assert!(fixture.agents.saved_record(&record).await.is_some());
 }
 
 #[tokio::test]

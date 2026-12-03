@@ -37,6 +37,7 @@ pub fn samples() -> Vec<EndCause> {
         EndCause::MachineSleep,
         EndCause::MachinePause,
         EndCause::MachineDown,
+        EndCause::Unreported,
         signal(EndingSignal::Hangup, SignalTarget::Wrapper),
         signal(EndingSignal::Terminate, SignalTarget::Agent),
         signal(EndingSignal::Kill, SignalTarget::Agent),

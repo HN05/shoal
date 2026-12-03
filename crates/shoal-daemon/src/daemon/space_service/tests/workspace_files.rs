@@ -12,7 +12,6 @@ use crate::{
         scope::Caller,
         test_support::{manager, repository},
     },
-    execution::recovery,
     model::Workspace,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -127,7 +126,11 @@ async fn an_agents_files_name_its_kind_and_session() {
             session: None,
         }
     );
-    recovery::save_session(&manager.paths, &workspace.id, &execution, &"s1".into()).unwrap();
+    (manager
+        .agents
+        .seed_reported_session(&workspace.id, &execution, "s1"))
+    .await
+    .unwrap();
     let attacher = manager.spaces.attacher(&*manager, &caller).await;
     assert_eq!(
         serde_json::to_value(&attacher).unwrap(),
@@ -812,7 +815,11 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
     manager.agents.end_executions(&*manager, &chat.id).await;
     let caller = agent_caller(&manager, &chat.id, &chat.name, "claude").await;
     let execution = caller.execution_id().unwrap().to_owned();
-    recovery::save_session(&manager.paths, &chat.id, &execution, &"s1".into()).unwrap();
+    (manager
+        .agents
+        .seed_reported_session(&chat.id, &execution, "s1"))
+    .await
+    .unwrap();
     let as_agent = Attacher::Agent {
         agent: "claude".into(),
         execution: execution.clone(),

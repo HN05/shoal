@@ -35,7 +35,7 @@ module spaces {
 
   // Ends that leave a last session rather than a recovery record. A space
   // keeps last sessions only while its assignment is unfinished
-  // (`keep_agent_session`), and `done` forgets them.
+  // (`end_agent_session`), and `done` forgets them.
   pure def leavesLastSession(c: StopCause): bool =
     c == UserStop or c == OwnExit or c == CrashSignal
 
@@ -880,7 +880,7 @@ module spaces {
   // and restores waiting or admitted (`cancel_stopped_restores`); a
   // starting launch belongs to its agent.
   // An agent that exits on its own, or crashes, keeps nothing to resume
-  // once its assignment is done (`keep_agent_session`).
+  // once its assignment is done (`end_agent_session`).
   def ended(s: str, cause: StopCause): Agent =
     if (leavesLastSession(cause) and isDone(st.work.get(s))) NoAgent else Stopped(cause)
 

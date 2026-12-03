@@ -2,8 +2,7 @@
 //! differs by kind.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::execution::recovery::LastSessionExt;
-use crate::execution::recovery::{Copied, LastSession, Saved, SavedExt as _, StoppedAgent};
+use crate::execution::recovery::{Copied, LastSession, SavedEntry, SavedValue, StoppedAgent};
 use crate::follow_ups::{FollowUp, FollowUps};
 use crate::opened_elsewhere::Followed;
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -331,21 +330,12 @@ impl Spaces {
         let (agents, last_sessions) = self
             .forking_held_sessions(daemon, removed, id, warnings)
             .await;
-        let saved = crate::execution::recovery::save_stopped_agents(&self.paths, id, &agents);
-        if let Err(error) = saved {
+        let saved = daemon.agents().save_restored(id, agents, last_sessions);
+        if let Err(error) = saved.await {
             warnings.push(format!(
-                "cannot save stopped agents for shoal resume: {error:#}"
+                "cannot save stopped agents and last sessions for shoal resume: {error:#}"
             ));
         }
-        for last in &last_sessions {
-            if let Err(error) = last.write(&self.paths, id) {
-                warnings.push(format!(
-                    "cannot save the last {} session for shoal resume: {error:#}",
-                    last.agent
-                ));
-            }
-        }
-        daemon.agents().record_saved(id).await;
         session_files
     }
 
@@ -389,20 +379,26 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<HashMap<AgentSessionId, SpaceName>> {
         let spaces = self.present_spaces(daemon).await?;
-        let records = self.records.clone();
-        let listed = (self.store)
-            .read(move |db| records.saved().by_space(db))
-            .await?;
-        let mut held = HashMap::new();
-        for space in spaces.iter().filter(|space| space.id != *id) {
-            let files = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
-            let saved = Saved::agents_listed(&self.paths, &space.id, files);
-            for session in crate::execution::recovery::held_sessions(&self.paths, &space.id, &saved)
-            {
-                held.entry(session).or_insert_with(|| space.name.clone());
-            }
-        }
-        Ok(held)
+        let (records, others) = (self.records.clone(), spaces.clone());
+        let id = id.clone();
+        (self.store)
+            .read(move |db| {
+                let saved = records.saved();
+                let listed = saved.by_space(db)?;
+                let mut held = HashMap::new();
+                for space in others.iter().filter(|space| space.id != id) {
+                    let entries = listed.get(&space.id).map_or(&[][..], Vec::as_slice);
+                    let sessions = saved.running_sessions(db, &space.id)?;
+                    for session in sessions
+                        .into_iter()
+                        .chain(entries.iter().filter_map(session_of))
+                    {
+                        held.entry(session).or_insert_with(|| space.name.clone());
+                    }
+                }
+                Ok(held)
+            })
+            .await
     }
 
     /// The recorded parent while it exists and takes the space, as a start
@@ -529,6 +525,15 @@ pub use records::{kept_record_ids, rehome_removed_chat};
 /// That `name` was below `parent`, which the caller's scope does not reach.
 fn outside_parent(name: &impl std::fmt::Display, parent: &impl std::fmt::Display) -> String {
     format!("{name} was below {parent}, outside this space's scope, so restoring it is the user's")
+}
+
+/// The session the stopped agent or last session `entry` keeps, if any.
+fn session_of(entry: &SavedEntry) -> Option<AgentSessionId> {
+    match &entry.value {
+        SavedValue::Stopped(record) => record.session.clone(),
+        SavedValue::LastSession(last) => last.session.clone(),
+        SavedValue::Command(_) => None,
+    }
 }
 
 #[cfg(test)]

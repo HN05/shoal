@@ -1,4 +1,4 @@
-use crate::execution::recovery::{self, LastSessionExt, SavedExt as _, record_path};
+use crate::execution::recovery;
 use crate::protocol::QueuedLaunches;
 use crate::{executions::StopRequest, state::QueueKind::Restore};
 
@@ -16,13 +16,26 @@ fn herdr() -> BTreeMap<String, String> {
     BTreeMap::from([("HERDR_ENV".into(), "1".into())])
 }
 
-/// Save the record of an agent stopped as `execution` in the space `id`, as
-/// its wrapper does, and record it, as the daemon then does.
+/// Save the record of an agent stopped as `execution` in the space `id`.
 async fn stop(fixture: &Fixture, id: &SpaceId, execution: &str, record: &str) {
-    let path = record_path(&fixture.agents.paths, id, &execution.into());
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, record).unwrap();
-    fixture.agents.record_saved(id).await;
+    let execution = ExecutionId::from(execution);
+    (fixture.agents.seed_saved_json(id, &execution, record))
+        .await
+        .unwrap();
+}
+
+/// Forget what `execution` saved, as a restore that took it does.
+async fn restored(fixture: &Fixture, execution: &str) {
+    let execution = ExecutionId::from(execution);
+    (fixture.agents.forget_saved_for_test(&[execution]))
+        .await
+        .unwrap();
+}
+
+/// Whether the agent stopped as `execution` is still saved.
+async fn saved(fixture: &Fixture, execution: &str) -> bool {
+    let execution = ExecutionId::from(execution);
+    fixture.agents.saved_record(&execution).await.is_some()
 }
 
 const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
@@ -30,19 +43,20 @@ const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
 /// Save the record and restore request a signal stop leaves.
 async fn signal_stop(fixture: &Fixture, id: &SpaceId, execution: &str) {
     stop(fixture, id, execution, STOPPED).await;
-    let request = record_path(&fixture.agents.paths, id, &execution.into())
-        .with_file_name(format!("{execution}.restore-request.json"));
-    std::fs::write(request, r#"{"HERDR_ENV":"1"}"#).unwrap();
+    (fixture
+        .agents
+        .seed_restore_request(&execution.into(), herdr()))
+    .await
+    .unwrap();
 }
 
 /// The variables the restore requested for `execution` starts with.
-fn requested(
+async fn requested(
     fixture: &Fixture,
     workspace: &Workspace,
     execution: &str,
 ) -> Option<BTreeMap<String, String>> {
-    recovery::restore_requests(&fixture.agents.paths, &workspace.id)
-        .unwrap()
+    (fixture.agents.restore_requests_of(&workspace.id).await)
         .into_iter()
         .find_map(|(id, env)| (id == execution).then_some(env))
 }
@@ -108,13 +122,7 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
         .agents
         .consume_queue_entry(&entries[0].id, &workspaces[0].id)
         .await;
-    std::fs::remove_file(record_path(
-        &fixture.agents.paths,
-        &workspaces[0].id,
-        &ExecutionId::from("one-agent"),
-    ))
-    .unwrap();
-    fixture.agents.record_saved(&workspaces[0].id).await;
+    restored(&fixture, "one-agent").await;
     dispatch(&fixture).await;
     assert!(started(&entries[2].id));
 }
@@ -501,8 +509,7 @@ async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_resto
 
     // An idle stop's restore does not follow the recovery policy.
     assert_eq!(queue(&fixture).await, [("idle".into(), Restore, Queued)]);
-    let record = record_path(&fixture.agents.paths, &loaded.id, &"loaded-agent".into());
-    assert!(record.exists());
+    assert!(saved(&fixture, "loaded-agent").await);
     let blocked = told(&fixture, AlertKind::RecoveryBlocked);
     assert!(
         (blocked.iter())
@@ -617,12 +624,7 @@ async fn restores_leave_the_queue_once_resolved_or_cancelled() {
             .unwrap();
     }
     // Resuming the agent another way consumes its record.
-    std::fs::remove_file(record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        &ExecutionId::from("resumed"),
-    ))
-    .unwrap();
+    restored(&fixture, "resumed").await;
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await, [("work".into(), Restore, Queued)]);
 
@@ -637,14 +639,7 @@ async fn restores_leave_the_queue_once_resolved_or_cancelled() {
         .await
         .unwrap();
     assert!(queue(&fixture).await.is_empty());
-    assert!(
-        record_path(
-            &fixture.agents.paths,
-            &workspace.id,
-            &ExecutionId::from("kept")
-        )
-        .exists()
-    );
+    assert!(saved(&fixture, "kept").await);
 }
 
 #[tokio::test]
@@ -688,14 +683,7 @@ async fn a_restore_whose_agent_never_starts_expires_and_says_so() {
     assert!(queue(&fixture).await.is_empty());
     assert!(!told(&fixture, AlertKind::QueueFailed).is_empty());
     // The agent stays stopped for `shoal resume`.
-    assert!(
-        record_path(
-            &fixture.agents.paths,
-            &workspace.id,
-            &ExecutionId::from("agent")
-        )
-        .exists()
-    );
+    assert!(saved(&fixture, "agent").await);
 }
 
 #[tokio::test]
@@ -718,21 +706,11 @@ async fn a_manual_stop_keeps_stopped_agents_as_last_sessions() {
         .unwrap();
     // Nothing restores it, and it holds no slot or cleanup back.
     assert!(queue(&fixture).await.is_empty());
-    assert!(
-        !record_path(
-            &fixture.agents.paths,
-            &workspace.id,
-            &ExecutionId::from("signalled")
-        )
-        .exists()
-    );
-    assert!(!recovery::pending(&fixture.agents.paths, &workspace.id).unwrap());
-    let saved = recovery::Saved::from_files(&fixture.agents.paths, &workspace.id).unwrap();
-    let [last] = recovery::LastSession::all(&saved).try_into().unwrap();
-    assert_eq!(
-        (last.execution.as_str(), last.agent.name()),
-        ("signalled", "claude")
-    );
+    assert!(!saved(&fixture, "signalled").await);
+    let left = fixture.agents.saved(&workspace.id).await.unwrap();
+    assert!(!recovery::pending_except(&left, |_| false), "{left:?}");
+    let last = fixture.agents.saved_last_session(&"signalled".into()).await;
+    assert_eq!(last.map(|last| last.agent), Some("claude".into()));
 }
 
 #[tokio::test]
@@ -743,7 +721,7 @@ async fn a_last_session_queues_and_takes_a_slot_once_admitted() {
     for name in ["one", "two"] {
         let workspace = fixture.workspace(name).await;
         let execution = ExecutionId::from(format!("{name}-agent"));
-        recovery::LastSession {
+        let last = recovery::LastSession {
             narrowing: Default::default(),
             mode: "worker".into(),
             model: Default::default(),
@@ -757,9 +735,10 @@ async fn a_last_session_queues_and_takes_a_slot_once_admitted() {
             stop: None,
             converted: false,
             handoff: None,
-        }
-        .write(&fixture.agents.paths, &workspace.id)
-        .unwrap();
+        };
+        (fixture.agents.save_last_session(&workspace.id, last))
+            .await
+            .unwrap();
         let entry = fixture
             .agents
             .queue_stopped_restore(
@@ -868,12 +847,13 @@ async fn a_stop_forgets_a_request_while_a_resume_holds_its_record() {
         .configure("[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false");
     let workspace = fixture.workspace("work").await;
     signal_stop(&fixture, &workspace.id, "agent").await;
-    let path = record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        &ExecutionId::from("agent"),
-    );
-    let resuming = crate::execution::recovery::claim(&path).unwrap();
+    let agent = ExecutionId::from("agent");
+    let run = fixture.agents.claims.run().clone();
+    let claimed = agent.clone();
+    (fixture.agents.store)
+        .write(move |tx| crate::saved_agents::rows::claim(tx, &run, &claimed).map(drop))
+        .await
+        .unwrap();
     fixture
         .agents
         .stop_space(
@@ -884,10 +864,14 @@ async fn a_stop_forgets_a_request_while_a_resume_holds_its_record() {
         .await
         .unwrap();
     // The resume fails and keeps the record, yet nothing restores the agent.
-    drop(resuming);
+    let released = agent.clone();
+    (fixture.agents.store)
+        .write(move |tx| crate::saved_agents::rows::release(tx, &[released]).map(drop))
+        .await
+        .unwrap();
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());
-    assert!(path.exists());
+    assert!(saved(&fixture, "agent").await);
 }
 
 #[tokio::test]
@@ -898,15 +882,10 @@ async fn a_request_whose_record_is_gone_is_forgotten() {
     let workspace = fixture.workspace("work").await;
     signal_stop(&fixture, &workspace.id, "agent").await;
     // A resume consumed the record before dispatch saw the request.
-    std::fs::remove_file(record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        &ExecutionId::from("agent"),
-    ))
-    .unwrap();
+    restored(&fixture, "agent").await;
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());
-    assert_eq!(requested(&fixture, &workspace, "agent"), None);
+    assert_eq!(requested(&fixture, &workspace, "agent").await, None);
 }
 
 #[tokio::test]

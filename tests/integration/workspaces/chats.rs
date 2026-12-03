@@ -187,18 +187,11 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
         chat["id"].as_str().unwrap().to_owned()
     };
     let stop_agent = |fixture: &Fixture, workspace: &Value| {
-        let state = fixture
-            .root
-            .path()
-            .join("state/workspaces")
-            .join(workspace["id"].as_str().unwrap());
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join("worker-agent.recovery.json"),
+        fixture.save_agent(
+            workspace["id"].as_str().unwrap(),
+            "worker-agent",
             r#"{"agent":"claude","mode":"worker"}"#,
-        )
-        .unwrap();
-        fixture.record_saved(workspace["id"].as_str().unwrap());
+        );
     };
     // The chat stays, its stopped agent discarded, so the next round
     // removes it before it starts another.
@@ -246,17 +239,11 @@ fn restore_all_skips_a_done_chat_beside_a_stopped_workspace() {
     let mut fixture = chat_session_fixture_with("[cleanup.done]\nenabled = false\n");
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     let worker = fixture.add("worker");
-    let state = fixture
-        .root
-        .path()
-        .join("state/workspaces")
-        .join(worker["id"].as_str().unwrap());
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("worker-agent.recovery.json"),
+    fixture.save_agent(
+        worker["id"].as_str().unwrap(),
+        "worker-agent",
         r#"{"agent":"claude","mode":"worker"}"#,
-    )
-    .unwrap();
+    );
     let mut stopped = Value::Null;
     let chat = save_running_chat(&fixture, |fixture| {
         let chat = fixture.ok(&["list", "--chats"])[0]["id"].clone();

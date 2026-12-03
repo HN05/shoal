@@ -446,8 +446,9 @@ pub struct SessionArgs {
     /// The agent begins a new session.
     #[arg(long)]
     pub new_session: bool,
-    #[arg(long = "record")]
-    pub records: Vec<PathBuf>,
+    /// The executions whose saved agents and commands the agent restores.
+    #[arg(long)]
+    pub restores: Vec<shoal_ids::execution_ids::ExecutionId>,
     /// The host that opened the place.
     #[arg(long)]
     pub host: HostName,
@@ -501,9 +502,9 @@ pub struct TakeOverArgs {
     /// The descriptor of the wrapper's daemon connection.
     #[arg(long)]
     pub connection: i32,
-    /// The recovery record the agent resumes from.
-    #[arg(long)]
-    pub record: Option<PathBuf>,
+    /// The agent as the daemon saved it, as JSON.
+    #[arg(long, value_parser = saved)]
+    pub saved: Option<Box<crate::execution::recovery::LastSession>>,
     /// The log a detached agent writes to.
     #[arg(long)]
     pub log: Option<PathBuf>,
@@ -535,6 +536,10 @@ fn place(json: &str) -> Result<crate::sessions::Origin, String> {
 }
 
 fn narrowing(json: &str) -> Result<crate::config::permissions::PermissionsConfig, String> {
+    serde_json::from_str(json).map_err(|error| error.to_string())
+}
+
+fn saved(json: &str) -> Result<Box<crate::execution::recovery::LastSession>, String> {
     serde_json::from_str(json).map_err(|error| error.to_string())
 }
 

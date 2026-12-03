@@ -168,7 +168,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             mode,
             narrowing,
             connection,
-            record,
+            saved,
             log,
             first_launch,
         }) => {
@@ -183,7 +183,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                     new_session: false,
                 },
                 connection,
-                record,
+                saved: saved.map(|saved| *saved),
                 log,
                 first_launch: (!first_launch.is_empty()).then_some(first_launch),
             };
@@ -232,7 +232,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
             mode,
             narrowing,
             new_session,
-            records,
+            restores,
             command,
             host,
             close_in,
@@ -250,7 +250,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: InternalCommand
                 agent,
                 host,
                 close_in,
-                records,
+                restores,
                 manual,
                 command,
             };

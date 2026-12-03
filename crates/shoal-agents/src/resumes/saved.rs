@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{self, Saved, SavedCommand};
+use crate::execution::recovery::Saved;
 use crate::model::{AgentResume, QueueEntry, ResumeOutcome, Space};
 use crate::protocol::SavedAgent;
 use crate::state::ExecutionState;
@@ -32,7 +32,7 @@ impl Agents {
             return Ok(ResumeOutcome::Nothing { reason });
         }
         if saved.agents.is_empty() && saved.sessions.is_empty() {
-            let commands = take_commands(&mut saved.commands)?;
+            let commands = self.take_commands(&saved.commands).await?;
             return Ok(ResumeOutcome::Commands { commands });
         }
         self.ensure_restores_start(daemon, space, &saved, &resume)
@@ -52,7 +52,7 @@ impl Agents {
         (self.record_user_interaction(daemon, caller, &selector)).await;
         let commands = match saved.restores_outside_wrappers() {
             true => Vec::new(),
-            false => take_commands(&mut saved.commands)?,
+            false => self.take_commands(&saved.commands).await?,
         };
         Ok(ResumeOutcome::Queued { entries, commands })
     }
@@ -160,19 +160,4 @@ fn saved_agents(space: &Space, saved: &Saved) -> Vec<SavedAgent> {
             execution: session.id.clone(),
         })
         .collect()
-}
-
-/// Take the stopped `commands` that no other restore holds, which go to the
-/// user rather than to a restored agent, each as its arguments.
-fn take_commands(commands: &mut Vec<SavedCommand>) -> Result<Vec<Vec<String>>> {
-    let mut taken = Vec::new();
-    for command in commands.drain(..) {
-        // Another restore holding the command reports it.
-        let Ok(_claim) = recovery::claim(&command.path) else {
-            continue;
-        };
-        recovery::consume(&command.path)?;
-        taken.push(command.argv);
-    }
-    Ok(taken)
 }

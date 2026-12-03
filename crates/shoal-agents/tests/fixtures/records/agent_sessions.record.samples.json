@@ -1,0 +1,33 @@
+[
+  {
+    "reported": "s1"
+  },
+  {
+    "carried": {
+      "converted": true,
+      "moved": true,
+      "session": "s0"
+    }
+  },
+  {
+    "carried": {
+      "copied": {
+        "earlier_files": true,
+        "held_elsewhere": true
+      },
+      "handoff": {
+        "note": "note",
+        "told": "Carry on"
+      }
+    }
+  },
+  {
+    "carried": {
+      "copied": {},
+      "handoff": {
+        "told": "Carry on"
+      }
+    }
+  },
+  {}
+]

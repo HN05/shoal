@@ -165,7 +165,6 @@ pub(crate) fn reported_untracked(db: &Connection) -> Result<HashSet<SpaceId>> {
 
 /// The turn a stopped execution last reported, while its record lasts.
 struct StoppedTurn {
-    workspace: SpaceId,
     state: AgentState,
     execution: Option<Execution>,
     /// Whether its agent ran a subagent.
@@ -195,11 +194,10 @@ impl StoppedTurn {
 }
 
 fn reported_by(db: &Connection, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
-    let Some((workspace, recorded)) = store::reported_by(db, id)? else {
+    let Some((_, recorded)) = store::reported_by(db, id)? else {
         return Ok(None);
     };
     Ok(Some(StoppedTurn {
-        workspace,
         state: recorded.state,
         execution: shoal_store::find_execution(db, id)?,
         subagent: crate::subagents::runs_one(db, id, UnixTime::now())?,
@@ -235,8 +233,12 @@ impl Agents {
                 Some(_) => Some(self.agent_trees().await?),
                 None => None,
             };
-            let scan = scan.zip(agents.as_ref());
-            recovery::save_turn(&self.paths, &turn.workspace, id, turn.kept(scan))
+            let (scan, id) = (scan.zip(agents.as_ref()), id.clone());
+            let kept = turn.kept(scan);
+            (self.write_saved(move |tx| {
+                Ok(((), crate::saved_agents::rows::keep_turn(tx, &id, kept)?))
+            }))
+            .await
         }
         .await;
         if let Err(error) = kept {
@@ -549,16 +551,21 @@ impl Agents {
             recovery::valid_session(session.as_str()),
             "invalid agent session ID"
         );
-        // A subscription follows the session, which the store leaves out.
-        if let Some(execution) = execution
-            && recovery::save_session(&self.paths, id, execution, &session)?
-        {
-            let (space, execution) = (id.to_owned(), execution.to_owned());
-            let follow_ups = (self.store)
-                .write(move |tx| record_handoff_session(tx, &space, &execution, &session))
-                .await?;
-            self.follow_up(follow_ups);
-        }
+        let Some(execution) = execution else {
+            return Ok(());
+        };
+        let (space, execution) = (id.to_owned(), execution.to_owned());
+        let follow_ups = (self.store)
+            .write(move |tx| {
+                let reported = (space.clone(), execution.clone());
+                let key = (&reported.0, &reported.1);
+                if !crate::saved_agents::sessions::report(tx, key, &session)? {
+                    return Ok(crate::follow_ups::FollowUps::default());
+                }
+                record_handoff_session(tx, &space, &execution, &session)
+            })
+            .await?;
+        self.follow_up(follow_ups);
         Ok(())
     }
 

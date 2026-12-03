@@ -258,7 +258,7 @@ pub(crate) async fn dispatch(fixture: &Fixture) {
 }
 
 /// Discard a stopped agent as `shoal restore --discard-agent` does once its wrapper ended.
-async fn forget(fixture: &Fixture, workspace: &Workspace, execution: &ExecutionId) {
+async fn forget(fixture: &Fixture, execution: &ExecutionId) {
     // No marked process belongs to the agent. A host scan would also count
     // every same-user process whose environment it cannot read, such as
     // ssh-agent on Linux, as a survivor and keep the slot.
@@ -272,13 +272,11 @@ async fn forget(fixture: &Fixture, workspace: &Workspace, execution: &ExecutionI
         )
         .await
         .unwrap();
-    std::fs::remove_file(crate::execution::recovery::record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        execution,
-    ))
+    (fixture
+        .agents
+        .forget_saved_for_test(std::slice::from_ref(execution)))
+    .await
     .unwrap();
-    fixture.agents.record_saved(&workspace.id).await;
 }
 
 use QueueKind::{Launch, Restore};
@@ -454,13 +452,13 @@ async fn each_agent_execution_uses_its_own_slot() {
         .await
         .unwrap();
     // A resume record of the same execution is the same agent.
-    let record = crate::execution::recovery::record_path(
-        &fixture.agents.paths,
-        &workspace.id,
-        &ExecutionId::from("first"),
-    );
-    std::fs::create_dir_all(record.parent().unwrap()).unwrap();
-    std::fs::write(&record, "{\"agent\":\"claude\"}").unwrap();
+    let first = ExecutionId::from("first");
+    let record = r#"{"agent":"claude","mode":"worker"}"#;
+    (fixture
+        .agents
+        .seed_saved_json(&workspace.id, &first, record))
+    .await
+    .unwrap();
     assert_eq!(occupied(&fixture).await.len(), 2);
     assert!(!admitted(&add(&fixture, "waiting").await));
 }
@@ -578,7 +576,7 @@ async fn stopped_agents_restore_in_queue_order_before_later_launches() {
     // Both agents have their slots back, so the launch keeps waiting.
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await, [("later".into(), Launch, Queued)]);
-    forget(&fixture, &first, &agents[0].0).await;
+    forget(&fixture, &agents[0].0).await;
     dispatch(&fixture).await;
     assert!(started(&launch.id));
 }
@@ -667,13 +665,9 @@ async fn lowered_limits_hold_restores_until_a_stopped_agent_is_forgotten() {
         .unwrap();
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await, [("first".into(), Restore, Queued)]);
-    std::fs::remove_file(crate::execution::recovery::record_path(
-        &fixture.agents.paths,
-        &second.id,
-        &agents[1].0,
-    ))
-    .unwrap();
-    fixture.agents.record_saved(&second.id).await;
+    (fixture.agents.forget_saved_for_test(&[agents[1].0.clone()]))
+        .await
+        .unwrap();
     dispatch(&fixture).await;
     bounded(restoring).await.unwrap().unwrap();
     assert_eq!(queue(&fixture).await, [("first".into(), Restore, Starting)]);
@@ -1099,10 +1093,9 @@ pub(crate) async fn queue_saved_restore(fixture: &Fixture, id: &SpaceId, mode: &
         mode: mode.into(),
         ..shoal_protocol::executions::TrackedAgent::named("claude")
     };
-    let paths = &fixture.agents.paths;
-    let saved = crate::execution::recovery::save_record(paths, id, &execution, &agent, None, None);
-    saved.unwrap();
-    fixture.agents.record_saved(id).await;
+    (fixture.agents.seed_stopping(id, &execution, &agent))
+        .await
+        .unwrap();
     let env = BTreeMap::from([("HERDR_ENV".into(), "1".into())]);
     (fixture.agents)
         .queue_stopped_restore(&*fixture.daemon, &SpaceSelector::id(id), &execution, env)

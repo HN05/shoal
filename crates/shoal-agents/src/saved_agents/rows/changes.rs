@@ -1,0 +1,157 @@
+//! The writers that change a saved agent: what restores it, the marks and
+//! permissions it restores with, and whether it stays stopped.
+use std::collections::BTreeMap;
+
+use anyhow::Result;
+use shoal_daemon_base::signals::Wake;
+use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::executions::Restorer;
+use shoal_store::Write;
+use shoal_store::records::Json;
+
+use super::claims::refuse_claimed;
+use super::saving::{Restore, applied};
+use super::{SavedLifecycle, moved, read, update};
+use crate::execution::recovery::SavedStage;
+use crate::follow_ups::FollowUps;
+use crate::saved_agents::stored::{AgentDetails, SavedDetails, SavedWorkRecord};
+
+/// Keep `turn`, the state the agent of `execution` last reported, in the
+/// record it saved, unless that has one. An execution that saved nothing
+/// stopped nothing.
+pub fn keep_turn(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    turn: shoal_protocol::state::AgentState,
+) -> Result<FollowUps> {
+    change_agent(tx, execution, |agent| {
+        let unset = agent.turn.is_none();
+        agent.turn = agent.turn.or(Some(turn));
+        unset
+    })
+}
+
+/// Name `cause`, which cancelled the restore of the agent of `execution`,
+/// as why it stays stopped. An execution that saved no agent stopped
+/// nothing.
+pub fn name_cancellation(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    cause: &EndCause,
+) -> Result<FollowUps> {
+    change_agent(tx, execution, |agent| {
+        let changed = agent.cause.as_ref() != Some(cause);
+        agent.cause = Some(cause.clone());
+        changed
+    })
+}
+
+/// Clear the mark of an agent stopped for load or free disk space, whose
+/// restore healthy readings admitted already. Refuses one a restore holds.
+pub fn clear_load_mark(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+    refuse_claimed(tx, std::slice::from_ref(execution))?;
+    change_agent(tx, execution, |agent| std::mem::take(&mut agent.for_load))
+}
+
+/// Make `change` to the permissions the saved agent of `execution` restores
+/// under. Refuses one a restore holds.
+pub fn change_permission(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    change: &shoal_protocol::config::permissions::PermissionChange,
+) -> Result<FollowUps> {
+    refuse_claimed(tx, std::slice::from_ref(execution))?;
+    change_agent(tx, execution, |agent| {
+        let narrowing = change.applied_to(agent.narrowing);
+        let changed = narrowing != agent.narrowing;
+        agent.narrowing = narrowing;
+        changed
+    })
+}
+
+/// Have the agent queue restore the stopped agent of `execution` with
+/// `environment`, the variables of its terminal host, once its execution
+/// has ended. Whether it saved an agent to restore.
+pub fn request_restore(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    environment: BTreeMap<String, String>,
+) -> Result<(bool, FollowUps)> {
+    set_restorer(tx, execution, Restore::Queue(environment))
+}
+
+/// Leave the stopped agent of `execution` to `shoal resume`.
+pub fn clear_restore_request(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+    Ok(set_restorer(tx, execution, Restore::User)?.1)
+}
+
+fn set_restorer(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    restore: Restore,
+) -> Result<(bool, FollowUps)> {
+    let Some(saved) = read(tx, execution)? else {
+        return Ok((false, FollowUps::default()));
+    };
+    let SavedDetails::Agent(mut agent) = saved.details else {
+        return Ok((false, FollowUps::default()));
+    };
+    if saved.stage == SavedStage::LastSession {
+        return Ok((false, FollowUps::default()));
+    }
+    let restorer = applied(&mut agent, restore);
+    if restorer == Restorer::User {
+        agent.environment.clear();
+    }
+    let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
+    update(tx, execution, restorer, &record)?;
+    Ok((true, FollowUps::wake(Wake::Agents)))
+}
+
+/// Keep the stopped agent of `execution` as a last session, which holds no
+/// heavy slot and nothing restores on its own. Whether it did: an agent a
+/// restore holds stays stopped.
+pub fn keep_as_last_session(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, FollowUps)> {
+    let Some(saved) = read(tx, execution)? else {
+        return Ok((false, FollowUps::default()));
+    };
+    let SavedDetails::Agent(mut agent) = saved.details else {
+        return Ok((false, FollowUps::default()));
+    };
+    if saved.claim.is_some() || saved.stage == SavedStage::LastSession {
+        return Ok((false, FollowUps::default()));
+    }
+    agent.waiting = None;
+    agent.environment.clear();
+    agent.for_load = false;
+    let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
+    update(tx, execution, Restorer::User, &record)?;
+    let from = [SavedStage::Stopping, SavedStage::Stopped];
+    moved(
+        SavedLifecycle::transition(tx, execution, &from, SavedStage::LastSession)?,
+        execution,
+    )?;
+    Ok((true, FollowUps::wake(Wake::Agents)))
+}
+
+/// Change the saved agent of `execution` as `change` does, which says
+/// whether it changed anything.
+fn change_agent(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    change: impl FnOnce(&mut AgentDetails) -> bool,
+) -> Result<FollowUps> {
+    let Some(saved) = read(tx, execution)? else {
+        return Ok(FollowUps::default());
+    };
+    let SavedDetails::Agent(mut agent) = saved.details else {
+        return Ok(FollowUps::default());
+    };
+    if !change(&mut agent) {
+        return Ok(FollowUps::default());
+    }
+    let record = Json::<SavedWorkRecord>::new(SavedDetails::Agent(agent));
+    update(tx, execution, saved.restorer, &record)?;
+    Ok(FollowUps::wake(Wake::Agents))
+}

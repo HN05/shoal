@@ -127,8 +127,7 @@ pub async fn given_chat(
 /// Save a last session of the space `id`, as an agent that `shoal resume`
 /// restores leaves when it stops.
 pub(crate) async fn save_last_session(manager: &Manager, id: &SpaceId) {
-    use crate::execution::recovery::LastSessionExt as _;
-    crate::execution::recovery::LastSession {
+    let last = crate::execution::recovery::LastSession {
         narrowing: Default::default(),
         mode: "worker".into(),
         model: Default::default(),
@@ -142,10 +141,22 @@ pub(crate) async fn save_last_session(manager: &Manager, id: &SpaceId) {
         stop: None,
         converted: false,
         handoff: None,
-    }
-    .write(&manager.paths, id)
-    .unwrap();
-    manager.agents.record_saved(id).await;
+    };
+    manager.agents.save_last_session(id, last).await.unwrap();
+}
+
+/// The last sessions the space `id` keeps.
+pub async fn last_sessions(
+    manager: &Manager,
+    id: &SpaceId,
+) -> Vec<crate::execution::recovery::LastSession> {
+    let saved = manager.agents.saved_entries(id).await.unwrap();
+    (saved.into_iter())
+        .filter_map(|entry| match entry.value {
+            crate::execution::recovery::SavedValue::LastSession(last) => Some(*last),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Discard the stopped agent of the space `id`, as
@@ -215,8 +226,11 @@ pub async fn report_session(manager: &Manager, id: &SpaceId, session: &str) {
     let (Some(execution), None) = (agents.next(), agents.next()) else {
         panic!("one execution runs the agent: {executions:?}");
     };
-    let session = session.into();
-    crate::execution::recovery::save_session(&manager.paths, id, &execution.id, &session).unwrap();
+    (manager
+        .agents
+        .seed_reported_session(id, &execution.id, session))
+    .await
+    .unwrap();
 }
 
 /// Run a sleep as the process of the agent running in the space `id`,

@@ -12,12 +12,13 @@ use shoal_store::Write;
 use shoal_store::records::Json;
 use std::collections::HashMap;
 
-use super::{Agent, Protection, ProtectionExt, restart};
+use super::{Protection, ProtectionExt, restart};
 use crate::Agents;
+use crate::execution::recovery::{Record, RecordExt as _, Stage};
 use crate::log;
+use crate::saved_agents::rows;
 use crate::state::AgentState;
 use crate::time::UnixTime;
-use std::path::{Path, PathBuf};
 
 shoal_store::stored_record! {
     /// Why protection stopped an agent, which its restore follows.
@@ -115,13 +116,13 @@ pub struct Handoff<'a> {
     pub required: bool,
 }
 
-/// Remove the recovery handoff of a stop that could not be delivered.
-fn discard_handoff(handoff: Option<&Path>) {
-    if let Some(handoff) = handoff
-        && let Err(error) = crate::execution::recovery::consume(handoff)
-    {
-        log!("unused recovery handoff not removed: {error:#}");
-    }
+/// How sending a stop to an agent's wrapper went.
+enum Sent {
+    Delivered,
+    /// Another stop of the agent, named here, came first and keeps the
+    /// handoff.
+    Overtaken(crate::agent::Agent),
+    Disconnected,
 }
 
 /// What still holds when a stop chosen between turns is recorded: the agent
@@ -303,33 +304,48 @@ impl Agents {
 
     /// Send the stop recorded for the agent of `id` to its wrapper, unless
     /// something else stops it meanwhile, such as `shoal restart`, saving
-    /// its `handoff` first, so a wrapper terminated before it saves its own
-    /// can still be resumed, and holding back a daemon update until the
-    /// wrapper's connection takes over. Both happen under the lock every
-    /// stop of the agent takes, so no other stop overwrites or removes the
-    /// handoff meanwhile. Whether the handoff was saved.
+    /// its `handoff` first, so a wrapper terminated before it reports the
+    /// stop can still be resumed, and holding back a daemon update until the
+    /// wrapper's connection takes over. A stop that another stop overtakes
+    /// leaves the handoff to it. Whether the handoff was saved.
     pub async fn deliver_stop(&self, id: &ExecutionId, handoff: Handoff<'_>) -> Result<bool> {
-        let delivered = self
-            .executions
+        let stopping = (self.executions)
             .with_agent(id, |agent| {
                 anyhow::ensure!(
                     agent.running() && agent.restarts.current.is_none(),
                     "{} is already stopping",
                     agent.name
                 );
-                let saved = self.save_handoff(id, agent, &handoff)?;
-                // The monitor holds an operation, so no update can take the lock.
-                agent.update_hold = self.gates.try_owned_operation();
-                if let Err(error) = agent.stop.send(true) {
-                    discard_handoff(saved.as_deref());
-                    return Err(error).with_context(|| format!("{} disconnected", agent.name));
-                }
-                Ok(saved.is_some())
+                Ok((agent.workspace_id.clone(), agent.tracked()))
             })
             .await
-            .context("the agent disconnected")?;
-        self.record_saved_of(id).await;
-        delivered
+            .context("the agent disconnected")??;
+        let saved = self.save_handoff(id, stopping, &handoff).await?;
+        let sent = self
+            .executions
+            .with_agent(id, |agent| {
+                if !agent.running() || agent.restarts.current.is_some() {
+                    return Sent::Overtaken(agent.name.clone());
+                }
+                // The monitor holds an operation, so no update can take the lock.
+                agent.update_hold = self.gates.try_owned_operation();
+                match agent.stop.send(true) {
+                    Ok(()) => Sent::Delivered,
+                    Err(_) => Sent::Disconnected,
+                }
+            })
+            .await
+            .unwrap_or(Sent::Disconnected);
+        match sent {
+            Sent::Delivered => Ok(saved),
+            Sent::Overtaken(name) => anyhow::bail!("{name} is already stopping"),
+            Sent::Disconnected => {
+                if saved {
+                    self.discard_handoff(id).await;
+                }
+                anyhow::bail!("the agent disconnected")
+            }
+        }
     }
 
     /// The restart the daemon recorded and began for the agent of `id`,
@@ -352,34 +368,42 @@ impl Agents {
         })
     }
 
-    /// Save the recovery `handoff` of `agent`, the agent of `id`: its path,
-    /// or none when it could not be saved and the stop goes without one.
-    fn save_handoff(
+    /// Save the recovery `handoff` of the agent of `id`, which runs as
+    /// `tracked` in `space`: whether it was saved, which a stop that does
+    /// not require it goes without.
+    async fn save_handoff(
         &self,
         id: &ExecutionId,
-        agent: &Agent,
+        (space, tracked): (SpaceId, shoal_protocol::executions::TrackedAgent),
         handoff: &Handoff<'_>,
-    ) -> Result<Option<PathBuf>> {
-        let save = match handoff.for_load {
-            true => crate::execution::recovery::save_load_record,
-            false => crate::execution::recovery::save_record,
+    ) -> Result<bool> {
+        let id = id.clone();
+        let record = Record {
+            turn: handoff.turn,
+            for_load: handoff.for_load,
+            ..Record::new(&tracked, Some(handoff.cause), Stage::Stopping, None)
         };
-        let saved = save(
-            &self.paths,
-            &agent.workspace_id,
-            id,
-            &agent.tracked(),
-            Some(handoff.cause),
-            handoff.turn,
-        )
-        .context("save the agent's recovery record");
-        match saved {
-            Ok(path) => Ok(Some(path)),
+        let saved = self.write_saved(move |tx| {
+            let follow_ups = rows::save_agent(tx, (&space, &id), record, None, UnixTime::now())?;
+            Ok(((), follow_ups))
+        });
+        match saved.await.context("save the agent's recovery record") {
+            Ok(()) => Ok(true),
             Err(error) if handoff.required => Err(error),
             Err(error) => {
                 log!("recovery handoff not saved: {error:#}");
-                Ok(None)
+                Ok(false)
             }
+        }
+    }
+
+    /// Remove the recovery handoff of a stop of `id` that could not be
+    /// delivered.
+    async fn discard_handoff(&self, id: &ExecutionId) {
+        let id = id.clone();
+        let discarded = self.write_saved(move |tx| rows::discard_undelivered(tx, &id));
+        if let Err(error) = discarded.await {
+            log!("unused recovery handoff not removed: {error:#}");
         }
     }
 

@@ -2,7 +2,6 @@ use super::{connected_agent, create, limit_globally, queue, register, started};
 use crate::daemon::scope::Caller;
 use crate::{
     daemon::Manager,
-    execution::recovery,
     model::{Asleep, QueueEntry},
 };
 use crate::{
@@ -10,7 +9,6 @@ use crate::{
         test_support::{global_config, manager},
         workspace_files::Attacher,
     },
-    execution::recovery::{RecordExt as _, record_path},
     model::Workspace,
     state::QueueState::Queued,
 };
@@ -28,10 +26,18 @@ fn herdr() -> BTreeMap<String, String> {
 
 /// Save the record of an agent stopped as `execution` in the space `id`.
 async fn stop(manager: &Manager, id: &SpaceId, execution: &str, record: &str) {
-    let path = record_path(&manager.paths, id, &execution.into());
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, record).unwrap();
-    manager.agents.record_saved(id).await;
+    let execution = ExecutionId::from(execution);
+    (manager.agents.seed_saved_json(id, &execution, record))
+        .await
+        .unwrap();
+}
+
+/// Forget what `execution` saved, as a restore that took it does.
+async fn restored(manager: &Manager, execution: &str) {
+    let execution = ExecutionId::from(execution);
+    (manager.agents.forget_saved_for_test(&[execution]))
+        .await
+        .unwrap();
 }
 
 const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
@@ -39,19 +45,20 @@ const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
 /// Save the record and restore request a signal stop leaves.
 async fn signal_stop(manager: &Manager, id: &SpaceId, execution: &str) {
     stop(manager, id, execution, STOPPED).await;
-    let request = record_path(&manager.paths, id, &execution.into())
-        .with_file_name(format!("{execution}.restore-request.json"));
-    std::fs::write(request, r#"{"HERDR_ENV":"1"}"#).unwrap();
+    (manager
+        .agents
+        .seed_restore_request(&execution.into(), herdr()))
+    .await
+    .unwrap();
 }
 
 /// The variables the restore requested for `execution` starts with.
-fn requested(
+async fn requested(
     manager: &Manager,
     workspace: &Workspace,
     execution: &str,
 ) -> Option<BTreeMap<String, String>> {
-    recovery::restore_requests(&manager.paths, &workspace.id)
-        .unwrap()
+    (manager.agents.restore_requests_of(&workspace.id).await)
         .into_iter()
         .find_map(|(id, env)| (id == execution).then_some(env))
 }
@@ -90,10 +97,13 @@ async fn signal_stops_queue_their_restore_once_the_execution_has_ended() {
         Some("ended")
     );
     assert!(started(&entries[0].id));
-    assert_eq!(requested(&manager, &open, "ended"), None);
+    assert_eq!(requested(&manager, &open, "ended").await, None);
     // The running execution, like a done workspace's agent, keeps its request.
-    assert_eq!(requested(&manager, &open, running.as_str()), Some(herdr()));
-    assert_eq!(requested(&manager, &done, "finished"), Some(herdr()));
+    assert_eq!(
+        requested(&manager, &open, running.as_str()).await,
+        Some(herdr())
+    );
+    assert_eq!(requested(&manager, &done, "finished").await, Some(herdr()));
 }
 
 /// The record of an agent stopped between turns.
@@ -188,13 +198,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         .agents
         .consume_queue_entry(&working.id, &workspaces[2].id)
         .await;
-    std::fs::remove_file(record_path(
-        &manager.paths,
-        &workspaces[2].id,
-        &ExecutionId::from("working-agent"),
-    ))
-    .unwrap();
-    manager.agents.record_saved(&workspaces[2].id).await;
+    restored(&manager, "working-agent").await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let resumed = entry(&manager, "resumed-agent").await;
     assert!(started(&resumed.id));
@@ -205,13 +209,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         .agents
         .consume_queue_entry(&resumed.id, &workspaces[1].id)
         .await;
-    std::fs::remove_file(record_path(
-        &manager.paths,
-        &workspaces[1].id,
-        &ExecutionId::from("resumed-agent"),
-    ))
-    .unwrap();
-    manager.agents.record_saved(&workspaces[1].id).await;
+    restored(&manager, "resumed-agent").await;
     manager
         .coordination
         .send_space_message(
@@ -302,12 +300,9 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(queue(&manager).await.is_empty());
-    assert_eq!(requested(&manager, &signalled, "requested"), None);
+    assert_eq!(requested(&manager, &signalled, "requested").await, None);
     // The record stays, naming the stop that cancelled its restore.
-    assert_eq!(
-        cause(&manager, &signalled, "requested"),
-        Some(EndCause::UserStop)
-    );
+    assert_eq!(cause(&manager, "requested").await, Some(EndCause::UserStop));
 
     // A restore waiting when its assignment is done is cancelled.
     let finished = create(&manager, &repo, "finished").await;
@@ -333,10 +328,7 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
         .await
         .unwrap();
     assert!(queue(&manager).await.is_empty());
-    assert_eq!(
-        cause(&manager, &finished, "waiting"),
-        Some(EndCause::WorkDone)
-    );
+    assert_eq!(cause(&manager, "waiting").await, Some(EndCause::WorkDone));
 }
 
 /// Cancelling a stopped agent's restore in the queue names that
@@ -359,14 +351,13 @@ async fn a_restore_cancelled_in_the_queue_names_its_cancellation() {
     .await
     .unwrap();
     assert_eq!(
-        cause(&manager, &signalled, "requested"),
+        cause(&manager, "requested").await,
         Some(EndCause::RestoreCancelled)
     );
 }
 
 /// The cause the record of the agent stopped as `execution` names; none
 /// without a record.
-fn cause(manager: &Manager, workspace: &Workspace, execution: &str) -> Option<EndCause> {
-    let path = record_path(&manager.paths, &workspace.id, &execution.into());
-    recovery::Record::load(&path).unwrap()?.cause
+async fn cause(manager: &Manager, execution: &str) -> Option<EndCause> {
+    manager.agents.saved_record(&execution.into()).await?.cause
 }

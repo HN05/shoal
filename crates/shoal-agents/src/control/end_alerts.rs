@@ -31,7 +31,10 @@ impl Agents {
         overload: Option<OverloadEnd<'_>>,
         oom_kills: u64,
     ) {
-        let stop = overload.map(|end| self.stop_end(&space.id, end));
+        let stop = match overload {
+            Some(end) => Some(self.stop_end(end).await),
+            None => None,
+        };
         let exit = Exit {
             agent,
             space: space.number,
@@ -69,15 +72,16 @@ impl Agents {
             .await;
     }
 
-    /// The protection stop `end` that an execution of the space `id` ended
-    /// after, with whether its recovery record is saved.
-    fn stop_end<'a>(&self, id: &SpaceId, end: OverloadEnd<'a>) -> StopEnd<'a> {
-        let record = crate::execution::recovery::record_path(&self.paths, id, end.execution);
+    /// The protection stop `end` that an execution ended after, with
+    /// whether its agent is saved as stopped.
+    async fn stop_end<'a>(&self, end: OverloadEnd<'a>) -> StopEnd<'a> {
+        let saved = self.saved_of(end.execution).await;
+        let kind = saved.ok().flatten().map(|(_, entry)| entry.kind());
         StopEnd {
             execution: end.execution,
             cause: end.cause,
             restore_cancelled: end.restore_cancelled,
-            recovery_record: record.is_file(),
+            recovery_record: kind == Some(crate::execution::recovery::SavedKind::Stopped),
         }
     }
 

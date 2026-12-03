@@ -131,10 +131,28 @@ async fn a_moved_space_leaves_the_agent_account_to_the_other_machine() {
 
 /// Save the stop of the agent `execution` ran in `workspace`, with a
 /// restore request when Shoal stopped it to restore it on its own.
-fn save_stop(manager: &Manager, workspace: &Workspace, execution: &ExecutionId, asleep: bool) {
-    let record = recovery::Record::new(&TrackedAgent::named("claude"), None, Stage::Stopped, None);
-    let restore = asleep.then(Default::default);
-    recovery::save_stopped(&manager.paths, &workspace.id, execution, record, restore).unwrap();
+async fn save_stop(
+    manager: &Manager,
+    workspace: &Workspace,
+    execution: &ExecutionId,
+    asleep: bool,
+) {
+    use shoal_agents::saved_agents::rows::Restore;
+    let record = crate::execution::recovery::Record::new(
+        &TrackedAgent::named("claude"),
+        None,
+        Stage::Stopped,
+        None,
+    );
+    let restore = match asleep {
+        true => Restore::Queue(Default::default()),
+        false => Restore::User,
+    };
+    (manager
+        .agents
+        .seed_saved_record(&workspace.id, execution, record, Some(restore)))
+    .await
+    .unwrap();
 }
 
 async fn finish(manager: &Manager, execution: ExecutionId) {
@@ -152,7 +170,7 @@ async fn an_asleep_agent_keeps_the_agent_account() {
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
     fixture.link(workspace).await;
     let execution = run_agent(manager, workspace).await;
-    save_stop(manager, workspace, &execution, true);
+    save_stop(manager, workspace, &execution, true).await;
     finish(manager, execution).await;
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
 }
@@ -163,7 +181,7 @@ async fn a_stopped_agent_gives_up_the_issue_an_agent_assigned_until_restored() {
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
     fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
-    save_stop(manager, workspace, &execution, false);
+    save_stop(manager, workspace, &execution, false).await;
     finish(manager, execution.clone()).await;
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
     let selector = SpaceSelector::id(&workspace.id);
@@ -277,7 +295,7 @@ async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
     fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
-    save_stop(manager, workspace, &execution, false);
+    save_stop(manager, workspace, &execution, false).await;
     finish(manager, execution).await;
     std::fs::remove_dir_all(manager.paths.space_state(&workspace.id)).unwrap();
     // Another space's link settles the issue again.
@@ -307,7 +325,7 @@ async fn stopping_an_asleep_agent_takes_the_agent_account_off() {
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
     fixture.link(workspace).await;
     let execution = run_agent(manager, workspace).await;
-    save_stop(manager, workspace, &execution, true);
+    save_stop(manager, workspace, &execution, true).await;
     finish(manager, execution).await;
     let stop = crate::daemon::executions::StopRequest::manual();
     (manager

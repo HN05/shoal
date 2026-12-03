@@ -1,94 +1,163 @@
-//! The store's rows of what each space saved for `shoal resume`: one for each
-//! stopped agent and last session its files keep. The execution wrapper and
-//! `shoal resume` change those files in their own processes, so the daemon
-//! records a space's rows anew from its files wherever they may have changed.
+//! What each space saved for `shoal resume`, which the store keeps and only
+//! the daemon writes: its stopped agents, last sessions and stopped
+//! commands, and the sessions of its running agents.
+//! [`docs/design/agent-lifecycle.md`](../../../docs/design/agent-lifecycle.md#recovery-records)
+//! says who saves what.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-use std::path::PathBuf;
 
 use anyhow::Result;
 
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution::recovery::{self, Saved, SavedExt as _, SavedFile};
+use crate::execution::recovery::{
+    LastSession, Record, Saved, SavedEntry, SavedExt as _, StoppedAgent,
+};
+use crate::follow_ups::FollowUps;
 use crate::log;
+use crate::time::UnixTime;
 
 impl Agents {
-    /// The stopped agents and then the last sessions the store records of
-    /// the space.
-    pub async fn saved_files(&self, space: &SpaceId) -> Result<Vec<SavedFile>> {
+    /// What the space saved: its stopped agents, then its last sessions,
+    /// then its stopped commands.
+    pub async fn saved_entries(&self, space: &SpaceId) -> Result<Vec<SavedEntry>> {
         let space = space.clone();
         (self.store)
             .read(move |db| rows::of_space(db, &space))
             .await
     }
 
-    /// What the space saved: the agents the store records, as their files
-    /// keep them, and its stopped commands.
+    /// What the space saved, as listings and restores read it.
     pub async fn saved(&self, space: &SpaceId) -> Result<Saved> {
-        let listed = self.saved_files(space).await?;
-        Saved::listed(&self.paths, space, &listed)
+        Ok(Saved::of_entries(&self.saved_entries(space).await?))
     }
 
-    /// Record anew what the space's files save. A failure leaves the rows as
-    /// they were until the space's next record, or the next startup.
-    pub async fn record_saved(&self, space: &SpaceId) {
-        self.record_saved_without(space, &[]).await;
+    /// What `execution` saved, in the space it saved it in.
+    pub async fn saved_of(&self, execution: &ExecutionId) -> Result<Option<(SpaceId, SavedEntry)>> {
+        let execution = execution.clone();
+        (self.store)
+            .read(move |db| rows::of_execution(db, &execution))
+            .await
     }
 
-    /// Record anew what the space's files save, leaving out the files at
-    /// `consumed`, which a restore that started consumes.
-    pub async fn record_saved_without(&self, space: &SpaceId, consumed: &[PathBuf]) {
-        if let Err(error) = self.try_record_saved(space, consumed).await {
-            log!("saved agents of {space} not recorded: {error:#}");
+    /// The executions of the space's stopped agents whose restore the agent
+    /// queue is asked to start.
+    pub async fn restore_requested(
+        &self,
+        space: &SpaceId,
+    ) -> Result<std::collections::HashSet<ExecutionId>> {
+        let space = space.clone();
+        let requested = (self.store)
+            .read(move |db| rows::restore_requests(db, &space))
+            .await?;
+        Ok(requested
+            .into_iter()
+            .map(|(execution, _)| execution)
+            .collect())
+    }
+
+    /// Run `write`, a change of what spaces saved, and its follow-ups once
+    /// it commits.
+    pub(crate) async fn write_saved<T: Send + 'static>(
+        &self,
+        write: impl FnOnce(&shoal_store::Write<'_>) -> Result<(T, FollowUps)> + Send + 'static,
+    ) -> Result<T> {
+        let (value, follow_ups) = self.store.write(write).await?;
+        self.follow_up(follow_ups);
+        Ok(value)
+    }
+
+    /// Save `last` as one of the space's last sessions, replacing what its
+    /// execution saved before.
+    pub async fn save_last_session(&self, space: &SpaceId, last: LastSession) -> Result<()> {
+        let space = space.clone();
+        (self.write_saved(move |tx| {
+            let follow_ups = rows::save_last_session(tx, &space, last, UnixTime::now())?;
+            Ok(((), follow_ups))
+        }))
+        .await
+    }
+
+    /// Save a restored space's stopped `agents`, which wait for `shoal
+    /// resume`, and its `last_sessions`.
+    pub async fn save_restored(
+        &self,
+        space: &SpaceId,
+        agents: Vec<StoppedAgent>,
+        last_sessions: Vec<LastSession>,
+    ) -> Result<()> {
+        let space = space.clone();
+        (self.write_saved(move |tx| {
+            let mut follow_ups = FollowUps::default();
+            for agent in agents {
+                let record = Record {
+                    waiting: None,
+                    ..agent.record
+                };
+                let key = (&space, &agent.execution);
+                let saved =
+                    rows::save_agent(tx, key, record, Some(rows::Restore::User), agent.stopped_at)?;
+                follow_ups = follow_ups.and(saved);
+            }
+            for last in last_sessions {
+                let saved = rows::save_last_session(tx, &space, last, UnixTime::now())?;
+                follow_ups = follow_ups.and(saved);
+            }
+            Ok(((), follow_ups))
+        }))
+        .await
+    }
+
+    /// Forget the saved agents and stopped commands of `executions`, which
+    /// an agent that started in `space` restores, releasing the claims on
+    /// them.
+    pub async fn forget_restored(&self, space: &SpaceId, executions: &[ExecutionId]) {
+        if let Err(error) = self.try_forget(executions).await {
+            log!("saved agents a restore in {space} took not forgotten: {error:#}");
         }
     }
 
-    /// Record anew what the space of the running agent `execution` saved.
-    pub async fn record_saved_of(&self, execution: &ExecutionId) {
-        let space = (self.executions)
-            .with_agent(execution, |agent| agent.workspace_id.clone())
-            .await;
-        if let Some(space) = space {
-            self.record_saved(&space).await;
+    pub(super) async fn try_forget(&self, executions: &[ExecutionId]) -> Result<()> {
+        let executions = executions.to_vec();
+        (self.write_saved(move |tx| Ok(((), rows::forget(tx, &executions)?)))).await
+    }
+
+    /// Forget what the space's agents saved and the sessions its running
+    /// agents report, as its state goes.
+    pub async fn forget_space_saved(&self, space: &SpaceId) {
+        let id = space.clone();
+        let forgotten = self.write_saved(move |tx| {
+            sessions::forget_space(tx, &id)?;
+            let executions: Vec<ExecutionId> = (rows::of_space(tx, &id)?.into_iter())
+                .map(|entry| entry.execution)
+                .collect();
+            Ok(((), rows::forget(tx, &executions)?))
+        });
+        if let Err(error) = forgotten.await {
+            log!("what {space} saved not forgotten: {error:#}");
         }
     }
 
-    /// Record anew what the existing space `selector` names saved.
-    pub async fn record_saved_of_space(
+    /// Forget what [`Self::forget_restored`] forgets, for a restore in the
+    /// existing space `selector` names that runs without a tracked wrapper.
+    pub async fn forget_restored_in(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
+        executions: &[ExecutionId],
     ) -> Result<()> {
-        let space = daemon.spaces().space(selector).await?;
-        self.try_record_saved(&space.id, &[]).await
-    }
-
-    async fn try_record_saved(&self, space: &SpaceId, consumed: &[PathBuf]) -> Result<()> {
-        let _gate = self.gates.lock_saved(space).await;
-        let mut files = recovery::saved_files(&self.paths, space)?;
-        files.retain(|file| !consumed.contains(&file.path(&self.paths, space)));
-        let space = space.clone();
-        let follow_ups = (self.store)
-            .write(move |db| rows::replace(db, &space, &files))
-            .await?;
-        self.follow_up(follow_ups);
-        Ok(())
-    }
-
-    /// Record what every space's files save, which a wrapper may have changed
-    /// while no daemon ran, such as when the system shut down.
-    pub async fn record_all_saved(&self) -> Result<()> {
-        let spaces = self.store.read(shoal_store::spaces::all_facts).await?;
-        for space in spaces {
-            self.try_record_saved(&space.id, &[]).await?;
-        }
-        Ok(())
+        daemon.spaces().space(selector).await?;
+        self.try_forget(executions).await
     }
 }
 
+pub mod claims;
+pub mod import;
+pub mod pauses;
 pub mod rows;
-
-#[cfg(test)]
-mod tests;
+pub mod saving;
+#[cfg(any(test, feature = "test-support"))]
+pub mod seeds;
+pub mod sessions;
+pub mod stored;

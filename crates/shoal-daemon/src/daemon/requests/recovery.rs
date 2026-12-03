@@ -10,7 +10,6 @@ use super::super::{
     scope::{Caller, Scoped},
     target_checks::{Checked, TargetCheck},
 };
-use crate::execution::recovery::Saved;
 use crate::protocol::{self, Body, RecoveryMethod, SavedPiece};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -42,12 +41,30 @@ pub(super) async fn handle(
             let saved = manager.agents.saved_work(&**manager, &space).await;
             return Ok(Answer::pages(pieces(saved), Body::SavedPieces));
         }
-        RecoveryMethod::RecordSaved { space } => {
+        RecoveryMethod::Restored { space, executions } => {
             manager
                 .agents
-                .record_saved_of_space(&**manager, &space)
+                .forget_restored_in(&**manager, &space, &executions)
                 .await?;
             Body::Ok
+        }
+        RecoveryMethod::ClaimSaved { space, execution } => {
+            let claimed = (manager.agents)
+                .claim_saved(&**manager, &space, &execution)
+                .await;
+            return Ok(Answer::pages(pieces(claimed), Body::SavedPieces));
+        }
+        RecoveryMethod::ReleaseSaved { space, executions } => {
+            (manager.agents)
+                .release_saved(&**manager, &space, &executions)
+                .await?;
+            Body::Ok
+        }
+        RecoveryMethod::TakeCommands { space } => {
+            let commands = (manager.agents)
+                .take_stopped_commands(&**manager, &space)
+                .await;
+            return Ok(Answer::pages(pieces(commands), Body::SavedPieces));
         }
         RecoveryMethod::SavedSummaries => {
             let summaries = manager.agents.saved_summaries(&**manager, caller).await;
@@ -63,7 +80,7 @@ pub(super) async fn handle(
 }
 
 /// `saved` as pieces of its JSON, each fitting a frame.
-fn pieces(saved: Result<Saved>) -> Result<Vec<SavedPiece>> {
+fn pieces(saved: Result<impl serde::Serialize>) -> Result<Vec<SavedPiece>> {
     let json = serde_json::to_string(&saved?)?;
     Ok(protocol::text_pieces(&json)
         .into_iter()
@@ -74,9 +91,12 @@ fn pieces(saved: Result<Saved>) -> Result<Vec<SavedPiece>> {
 impl Checked for RecoveryMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::Checkpoints { .. } | Self::Saved { .. } | Self::RecordSaved { .. } => {
-                Some(TargetCheck::Space)
-            }
+            Self::Checkpoints { .. }
+            | Self::Saved { .. }
+            | Self::Restored { .. }
+            | Self::ClaimSaved { .. }
+            | Self::ReleaseSaved { .. }
+            | Self::TakeCommands { .. } => Some(TargetCheck::Space),
             Self::Checkpoint { .. } => Some(TargetCheck::CheckpointedWorkspace),
             Self::RestoreCheckpoint { .. } | Self::Reconcile { .. } => Some(TargetCheck::Workspace),
             Self::SavedSummaries => None,
@@ -115,7 +135,16 @@ impl Scoped for RecoveryMethod {
             | RecoveryMethod::Checkpoints { workspace, .. }
             | RecoveryMethod::RestoreCheckpoint { workspace, .. }
             | RecoveryMethod::Saved { space: workspace }
-            | RecoveryMethod::RecordSaved { space: workspace } => Some(workspace),
+            | RecoveryMethod::Restored {
+                space: workspace, ..
+            }
+            | RecoveryMethod::ClaimSaved {
+                space: workspace, ..
+            }
+            | RecoveryMethod::ReleaseSaved {
+                space: workspace, ..
+            }
+            | RecoveryMethod::TakeCommands { space: workspace } => Some(workspace),
             RecoveryMethod::Reconcile { workspace, .. } => workspace.as_mut(),
             RecoveryMethod::SavedSummaries => None,
         })

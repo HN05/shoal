@@ -39,6 +39,14 @@ pub(crate) struct State {
     /// Held while an execution registers or stops.
     pub(super) connections: tokio::sync::Mutex<()>,
     pub(super) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
+    /// The session each running agent's hooks reported, by execution, with
+    /// its space.
+    pub(super) sessions: std::sync::Mutex<
+        std::collections::HashMap<
+            ExecutionId,
+            (SpaceId, shoal_ids::agent_session_ids::AgentSessionId),
+        >,
+    >,
     /// The removals the service holds.
     pub(super) removing: Removing,
     /// The service, which the settings of a selected space read it through.
