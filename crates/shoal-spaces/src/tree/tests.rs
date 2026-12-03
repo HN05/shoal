@@ -865,3 +865,29 @@ fn children_elsewhere_join_those_here_by_name() {
     let names: Vec<_> = children.iter().map(|child| child.name.as_str()).collect();
     assert_eq!(names, ["a", "b", "c", "d"]);
 }
+
+#[tokio::test]
+async fn another_machine_takes_a_parent_here_only_once_the_hub_lists_it() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let parent = manager
+        .create_workspace(&repo.id, "parent".into(), None, None, None)
+        .await
+        .unwrap();
+    let refused = (manager.spaces)
+        .parent_listed(&*manager, Some(&parent.id))
+        .await
+        .unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("has not listed the parent"), "{refused}");
+    // A parent another machine runs is that machine's to report.
+    let elsewhere = SpaceId::generate();
+    (manager.spaces)
+        .parent_listed(&*manager, Some(&elsewhere))
+        .await
+        .unwrap();
+}

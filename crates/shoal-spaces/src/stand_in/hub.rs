@@ -47,8 +47,9 @@ impl Hub for Alone {
         Hub::kept_package(&Absent, id)
     }
 
-    fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Hub::listed(&Absent, id)
+    /// No hub lists the spaces of a machine in none.
+    fn listed<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
     }
 
     fn waiting_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, usize> {

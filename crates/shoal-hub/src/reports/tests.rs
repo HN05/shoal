@@ -56,3 +56,16 @@ async fn a_machine_whose_report_cannot_be_built_tells_the_hub_why() {
         "{unreported}"
     );
 }
+
+#[tokio::test]
+async fn a_space_is_listed_only_once_the_hub_took_its_report() {
+    use shoal_core::config::Config;
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, Config::default()).await;
+    let id = SpaceId::from("parent".to_owned());
+    tokio::time::pause();
+    assert!(!hub.listed(&id).await);
+    hub.reported.0.send_replace(HashSet::from([id.clone()]));
+    assert!(hub.listed(&id).await);
+}
