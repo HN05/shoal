@@ -604,7 +604,8 @@ wrapper hands the terminal to the agent, it sends the query followed by a
 primary device attributes request, which every terminal answers. A device
 attributes reply that arrives first thus means the terminal does not read the
 protocol. A generous time limit guards only against a terminal that answers
-neither.
+neither. A terminal whose `TERM` is unset or `dumb` takes no escape
+sequences, so Shoal sends it no query and no reports.
 
 tmux, zmx and Zellij answer only the device attributes request. So Shoal sends
 nothing into a host that would drop the report. No host declares support, and

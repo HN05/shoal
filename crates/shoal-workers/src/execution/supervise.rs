@@ -262,8 +262,10 @@ fn spawn_registered_child(
     // including failures before the terminal handoff.
     let mut terminal = Terminal::capture(true, env)?;
     // An agent's terminal is asked again for each child; a launch without
-    // one reports nothing.
-    if terminal.is_some() && auth.is_some_and(|auth| auth.reads_terminal) {
+    // one, or with one that takes no escape sequences, reports nothing.
+    if terminal.as_ref().is_some_and(Terminal::takes_escapes)
+        && auth.is_some_and(|auth| auth.reads_terminal)
+    {
         status.query();
     }
     // Descendants that clear their scope token find the wrapper's record from

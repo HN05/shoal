@@ -12,6 +12,37 @@ async fn a_command_takes_the_terminal_as_it_starts() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
+/// A terminal takes escape sequences only when its `TERM` names one that
+/// is not `dumb`.
+#[tokio::test]
+async fn only_a_terminal_term_names_takes_escape_sequences() {
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let output = crate::test_support::in_new_terminal(
+        root.path(),
+        "execution::terminal::tests::escapes_taken",
+    )
+    .await;
+    assert!(output.status.success(), "{}", printed(&output));
+}
+
+#[tokio::test]
+#[ignore = "isolated terminal owner launched by the escape sequence test"]
+async fn escapes_taken() {
+    if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
+        return;
+    }
+    for (term, takes) in [
+        (Some("xterm-256color"), true),
+        (Some("dumb"), false),
+        (Some(""), false),
+        (None, false),
+    ] {
+        let env: crate::env::Environment = term.map(|term| ("TERM", term)).into_iter().collect();
+        let terminal = Terminal::capture(true, &env).unwrap().unwrap();
+        assert_eq!(terminal.takes_escapes(), takes, "TERM={term:?}");
+    }
+}
+
 #[tokio::test]
 #[ignore = "isolated terminal owner launched by handoff regression"]
 async fn foreground_child() {

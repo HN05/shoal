@@ -119,6 +119,12 @@ impl Drop for Terminal {
 }
 
 impl Terminal {
+    /// Whether the terminal takes escape sequences: its `TERM` names a
+    /// terminal other than `dumb`, and its output opened.
+    pub fn takes_escapes(&self) -> bool {
+        self.output.is_some()
+    }
+
     /// Where to reset the input modes of the terminal `TERM` in `env`
     /// names, unless it has none.
     fn input_mode_output(env: &Environment) -> Option<std::fs::File> {
