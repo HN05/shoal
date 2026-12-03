@@ -135,6 +135,15 @@ parsing refuses any other. Values that are not a plain list get a completer in
 the completion module instead, such as a priority's names, which leave out the
 numbers it also takes. Free text and numbers complete nothing.
 
+Completion offers Shoal's records, such as threads, checkpoints, queue entries
+and hub members, from the daemon request that lists them, and never reads the
+store. The daemon decides what a scoped caller sees, and completion keeps only
+the values that start with the typed word. Each candidate is the value the
+argument selects the record by, described by what names the record for people,
+as a space's number comes with its name. An argument that names an issue
+completes the issues its space links; the forge's other issues do not
+complete.
+
 ## Prompts
 
 A prompt needs a person on stdin and stderr, and no JSON output. A flow that

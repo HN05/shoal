@@ -11,10 +11,13 @@ use crate::{
     model::{Space, Spaces, Workspace},
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
+pub(super) mod agents;
 pub(super) mod coordination;
-mod leases;
+pub(super) mod leases;
+pub(super) mod machines;
 mod repository;
 pub(super) mod spaces;
 
@@ -76,6 +79,9 @@ impl Typed {
             Target::Threads => coordination::threads(&paths).await,
             Target::Reviews => coordination::reviews(&paths).await,
             Target::RemovedSpaces => spaces::removed(&paths).await,
+            Target::QueueEntries => agents::queue_entries(&paths).await,
+            Target::Machines => machines::members(&paths, true).await,
+            Target::HubMembers => machines::members(&paths, false).await,
             _ => self.space_candidates(&paths, target).await,
         }
     }
@@ -97,14 +103,34 @@ impl Typed {
             }
             Target::ResumeSpaces => spaces::resumable(paths, workspaces).await,
             Target::Edits => coordination::edits(paths, selected).await,
-            Target::LinkedIssues | Target::AttachedFiles | Target::Blockers => {
+            Target::Triggers => agents::triggers(paths, selected).await,
+            Target::LinkedIssues | Target::Holds | Target::AttachedFiles | Target::Blockers => {
                 let space = self.space(&spaces, workspace).context("no current space")?;
                 space_records(paths, space, target).await
             }
             _ => {
                 let workspace = workspace.context("no current workspace")?;
-                self.lease_names(paths, &workspace.id, target).await
+                self.workspace_candidates(paths, &workspace.id, target)
+                    .await
             }
+        }
+    }
+
+    /// The candidates of `target` in `workspace`.
+    async fn workspace_candidates(
+        &self,
+        paths: &CommandPaths,
+        workspace: &SpaceId,
+        target: Target,
+    ) -> Result<Vec<CompletionCandidate>> {
+        let selector = SpaceSelector::id(workspace);
+        match target {
+            Target::Checkpoints => agents::checkpoints(paths, &selector).await,
+            Target::RunningDemos => agents::running_demos(paths, selector).await,
+            Target::SimulatorRuntimes | Target::SimulatorDevices => {
+                leases::simulator_inventory(paths, workspace, target).await
+            }
+            _ => self.lease_names(paths, workspace, target).await,
         }
     }
 
@@ -140,6 +166,7 @@ async fn space_records(
 ) -> Result<Vec<CompletionCandidate>> {
     let selector = SpaceSelector::id(&space.id);
     match target {
+        Target::Holds => leases::holds(paths, &space.id).await,
         Target::AttachedFiles => coordination::attached_files(paths, selector).await,
         Target::Blockers => coordination::blockers(paths, selector).await,
         _ => Ok(coordination::linked_issue_candidates(&space.links)),

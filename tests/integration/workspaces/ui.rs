@@ -37,6 +37,31 @@ fn setup_completion_exempts_only_the_callers_own_execution() {
 }
 
 #[test]
+fn restore_completes_a_workspaces_checkpoints_with_their_names() {
+    let fixture = Fixture::new();
+    fixture.add("first");
+    fixture.ok(&[
+        "checkpoint",
+        &fixture.id("first"),
+        "--name",
+        "before the rebase",
+    ]);
+    let output = fixture
+        .command()
+        .args(["--", "shoal", "restore", "1", "--checkpoint", ""])
+        .env("SHOAL_COMPLETE", "zsh")
+        .env("_CLAP_COMPLETE_INDEX", "4")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", printed(&output));
+    let choices = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        choices.lines().any(|line| line == "1:before the rebase"),
+        "{choices}"
+    );
+}
+
+#[test]
 fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     let fixture = Fixture::with_config(Some(RESOURCE_CONFIG));
     fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "project"]);

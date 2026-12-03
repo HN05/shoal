@@ -37,6 +37,17 @@ pub(super) enum Target {
     Reviews,
     /// The issues the current space links.
     LinkedIssues,
+    QueueEntries,
+    Checkpoints,
+    Triggers,
+    RunningDemos,
+    /// The hub's machines.
+    Machines,
+    /// The hub's machines and devices.
+    HubMembers,
+    Holds,
+    SimulatorRuntimes,
+    SimulatorDevices,
     /// The files attached to the current or typed space.
     AttachedFiles,
     Blockers,
@@ -212,6 +223,9 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("name", "release", "port") => Some(Target::ReservedPorts),
         ("name", "release", "sim") => Some(Target::SimNames),
         ("lease", "release", _) => Some(Target::ResourceNames),
+        ("name", "release", "hold") => Some(Target::Holds),
+        ("runtime", "acquire", "sim") => Some(Target::SimulatorRuntimes),
+        ("device", "acquire", "sim") => Some(Target::SimulatorDevices),
         ("edits", "edits", "claim" | "unclaim") | ("edits", "thread", "add" | "remove") => {
             Some(Target::Edits)
         }
@@ -220,6 +234,14 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("issue", "", "start" | "create" | "progress") | ("issue", "convert", "workspace") => {
             Some(Target::LinkedIssues)
         }
+        ("entry", "queue", _) => Some(Target::QueueEntries),
+        ("checkpoint", "", "restore" | "start" | "create" | "move") => Some(Target::Checkpoints),
+        ("name", "trigger", _) => Some(Target::Triggers),
+        ("name", "", "demo") | ("name", "demo", "stop" | "screen" | "send") => {
+            Some(Target::RunningDemos)
+        }
+        ("machine" | "machines", _, _) => Some(Target::Machines),
+        ("member", "hub", _) => Some(Target::HubMembers),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
         ("remove_blocker", "", "progress") => Some(Target::Blockers),
         _ => None,

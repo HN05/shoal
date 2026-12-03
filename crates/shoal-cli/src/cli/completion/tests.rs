@@ -1,4 +1,4 @@
-use std::{ffi::OsString, sync::Arc, time::Duration};
+use std::{collections::HashMap, ffi::OsString, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use clap::CommandFactory;
@@ -6,7 +6,7 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        coordination, live,
+        agents, coordination, leases, live, machines,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -20,12 +20,17 @@ use crate::{
     model::Space,
     protocol::{Operation, RemovalMethod},
 };
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_protocol::demos::Running;
 use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
-use shoal_protocol::model::{LinkedItem, Offer, SpaceLinks};
+use shoal_protocol::hub::Member;
+use shoal_protocol::model::{Checkpoint, LinkedItem, Offer, QueueEntry, SpaceHold, SpaceLinks};
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::reviews::Review;
+use shoal_protocol::sim::SimulatorCatalog;
 use shoal_protocol::space_state::SpaceState;
+use shoal_protocol::triggers::TriggerStatus;
 
 #[tokio::test(start_paused = true)]
 async fn live_lookups_keep_the_interactive_budget() {
@@ -594,6 +599,22 @@ fn record_flags_complete_their_records() {
         (&["create"], "issue", Target::LinkedIssues),
         (&["convert", "workspace"], "issue", Target::LinkedIssues),
         (&["progress"], "issue", Target::LinkedIssues),
+        (&["queue", "start"], "entry", Target::QueueEntries),
+        (&["queue", "cancel"], "entry", Target::QueueEntries),
+        (&["restore"], "checkpoint", Target::Checkpoints),
+        (&["create"], "checkpoint", Target::Checkpoints),
+        (&["move"], "checkpoint", Target::Checkpoints),
+        (&["trigger", "run"], "name", Target::Triggers),
+        (&["trigger", "pause"], "name", Target::Triggers),
+        (&["demo"], "name", Target::RunningDemos),
+        (&["demo", "stop"], "name", Target::RunningDemos),
+        (&["resume"], "machine", Target::Machines),
+        (&["start"], "machine", Target::Machines),
+        (&["move"], "machine", Target::Machines),
+        (&["hub", "revoke"], "member", Target::HubMembers),
+        (&["release", "hold"], "name", Target::Holds),
+        (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
+        (&["acquire", "sim"], "device", Target::SimulatorDevices),
     ] {
         assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
     }
@@ -663,6 +684,173 @@ fn a_spaces_linked_issues_complete_by_number_with_their_titles() {
             described("42", "Fix login"),
             described("7", "https://github.com/o/r/issues/7"),
         ]
+    );
+}
+
+#[test]
+fn a_queue_entry_completes_by_its_agents_space_else_its_id() {
+    let entry = |id: &str, kind: &str, space: Option<&str>| -> QueueEntry {
+        record(serde_json::json!({
+            "id": id,
+            "kind": kind,
+            "repository_id": "repo",
+            "name": "Fix login",
+            "agent": "claude",
+            "issue_title": null,
+            "state": "queued",
+            "position": 1,
+            "created_at": 0,
+            "space_id": space,
+        }))
+    };
+    let entries = [
+        entry("launch", "launch", Some("listed")),
+        entry("unlisted", "launch", Some("elsewhere")),
+        entry("oneshot:1", "command", Some("listed")),
+    ];
+    let numbers = HashMap::from([(SpaceId::from("listed"), SpaceNumber::from(3))]);
+    assert_eq!(
+        shown(agents::queue_entry_candidates(&entries, &numbers)),
+        [
+            described("3", "Fix login (queued)"),
+            described("unlisted", "Fix login (queued)"),
+            described("oneshot:1", "Fix login (queued)"),
+        ]
+    );
+}
+
+#[test]
+fn a_checkpoint_completes_with_its_name_else_its_cause() {
+    let checkpoint = |number: u32, name: Option<&str>| -> Checkpoint {
+        record(serde_json::json!({
+            "workspace_id": "space",
+            "repository_id": "repo",
+            "number": number,
+            "name": name,
+            "cause": "agent_stopped",
+            "branch": "main",
+            "head": "0000000000000000000000000000000000000000",
+            "commit": "0000000000000000000000000000000000000000",
+            "files_omitted": false,
+            "created_at": 0,
+            "expires_at": 0,
+        }))
+    };
+    let checkpoints = [
+        checkpoint(1, Some("before the rebase")),
+        checkpoint(2, None),
+    ];
+    assert_eq!(
+        shown(agents::checkpoint_candidates(&checkpoints)),
+        [
+            described("1", "before the rebase"),
+            described("2", "agent_stopped"),
+        ]
+    );
+}
+
+#[test]
+fn a_trigger_completes_with_its_source_and_state() {
+    let trigger: TriggerStatus = record(serde_json::json!({
+        "name": "nightly",
+        "source": "timer",
+        "paused": true,
+    }));
+    assert_eq!(
+        shown(agents::trigger_candidates(&[trigger])),
+        [described("nightly", "timer (paused)")]
+    );
+}
+
+#[test]
+fn a_running_demo_completes_with_its_kind() {
+    let demo: Running = record(serde_json::json!({
+        "workspace_id": "space",
+        "workspace": "fix-login",
+        "execution_id": "execution",
+        "started_at": 0,
+        "has_run": true,
+        "kind": "web",
+        "id": "start",
+        "name": "site",
+        "host": "terminal",
+    }));
+    assert_eq!(
+        shown(agents::demo_candidates(&[demo])),
+        [described("site", "web")]
+    );
+}
+
+#[test]
+fn a_hub_member_completes_by_its_number_else_its_id() {
+    let member = |id: &str, number: u32, kind: &str, name: &str| -> Member {
+        record(serde_json::json!({
+            "id": id,
+            "number": number,
+            "kind": kind,
+            "name": name,
+            "version": null,
+            "joined_at": 0,
+            "last_seen": null,
+            "connected": true,
+            "hub": false,
+        }))
+    };
+    let members = [
+        member("laptop-id", 2, "machine", "laptop"),
+        member("new-id", 0, "machine", "new"),
+        member("phone-id", 3, "device", "phone"),
+    ];
+    let machines = [described("2", "laptop"), described("new-id", "new")];
+    assert_eq!(shown(machines::member_candidates(&members, true)), machines);
+    let everyone = shown(machines::member_candidates(&members, false));
+    assert_eq!(everyone.last(), Some(&described("3", "phone")));
+}
+
+#[test]
+fn a_hold_completes_with_its_reason() {
+    let hold: SpaceHold = record(serde_json::json!({
+        "space_id": "space",
+        "name": "review",
+        "reason": "Waiting for the design review",
+        "created_at": 0,
+    }));
+    assert_eq!(
+        shown(leases::hold_candidates(&[hold])),
+        [described("review", "Waiting for the design review")]
+    );
+}
+
+#[test]
+fn an_installed_runtime_or_device_completes_by_its_identifier() {
+    let catalog = SimulatorCatalog {
+        device_types: vec![record(serde_json::json!({
+            "identifier": "com.apple.iPhone-17",
+            "name": "iPhone 17",
+        }))],
+        runtimes: vec![
+            record(serde_json::json!({
+                "identifier": "com.apple.iOS-27-0",
+                "name": "iOS 27.0",
+                "isAvailable": true,
+            })),
+            record(serde_json::json!({
+                "identifier": "com.apple.iOS-26-0",
+                "name": "iOS 26.0",
+                "isAvailable": false,
+            })),
+        ],
+        policy: Default::default(),
+        preferred: vec![],
+        inventory_error: None,
+    };
+    assert_eq!(
+        shown(leases::runtime_candidates(&catalog)),
+        [described("com.apple.iOS-27-0", "iOS 27.0")]
+    );
+    assert_eq!(
+        shown(leases::device_type_candidates(&catalog)),
+        [described("com.apple.iPhone-17", "iPhone 17")]
     );
 }
 
