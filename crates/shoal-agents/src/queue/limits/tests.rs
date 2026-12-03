@@ -98,7 +98,7 @@ fn waiting(entries: &[(&str, &str)]) -> Vec<Waiting> {
                     wake: Wake::Recovery { keeps_slot: true },
                 }
             } else {
-                Work::Launch
+                Work::Launch { at_once: false }
             },
             light: id.starts_with('l'),
             waited_for_memory: Duration::ZERO,
@@ -167,6 +167,15 @@ fn a_machine_without_heavy_agents_never_admits_a_heavy_launch() {
         unadmittable(&queue, &limits(Some(0), &[])),
         [("a1".to_owned(), Unadmittable::NoHeavyAgents)]
     );
+}
+
+#[test]
+fn a_launch_that_starts_at_once_is_never_unadmittable() {
+    let at_once = Waiting {
+        work: Work::Launch { at_once: true },
+        ..waiting(&[("a1", "a")]).remove(0)
+    };
+    assert!(unadmittable(&[at_once], &limits(Some(0), &[])).is_empty());
 }
 
 #[test]
@@ -726,7 +735,7 @@ fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
     let chat = |light| Waiting {
         id: "chat".into(),
         repository: None,
-        work: Work::Launch,
+        work: Work::Launch { at_once: false },
         light,
         waited_for_memory: Duration::ZERO,
         place: place("chat"),
@@ -775,7 +784,7 @@ fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
     // A slot limit holds no command, and an agent after one waits for the
     // next pass, which measures it.
     let launch = Waiting {
-        work: Work::Launch,
+        work: Work::Launch { at_once: false },
         ..job("launch", 0)
     };
     let started = admit(&[], &[command("small", GIB), launch], &limits, false);

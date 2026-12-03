@@ -72,28 +72,20 @@ impl Limits {
 /// What a waiting entry starts, as admission sees it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Work {
-    Launch,
+    /// A launch. One whose start asked to start it `at_once` waits only
+    /// until its setup lets it, when that start takes it past the limits.
+    Launch { at_once: bool },
     /// A CI job expected to use `cost`.
-    Job {
-        cost: capacity::JobCost,
-    },
+    Job { cost: capacity::JobCost },
     /// A one-shot run. One protection stopped waits for healthy readings
     /// `after_stop`.
-    OneShot {
-        after_stop: bool,
-    },
+    OneShot { after_stop: bool },
     /// A command or seed build expected to use `expected` bytes; one
     /// protection stopped waits for healthy readings `after_stop`.
-    Measured {
-        expected: u64,
-        after_stop: bool,
-    },
+    Measured { expected: u64, after_stop: bool },
     /// A stopped agent's restore. `holds_slot` says its agent keeps its slot
     /// while it waits, as one whose wrapper waits for healthy readings does.
-    Restore {
-        holds_slot: bool,
-        wake: Wake,
-    },
+    Restore { holds_slot: bool, wake: Wake },
 }
 
 impl Work {
@@ -347,7 +339,7 @@ pub fn admit(
             // Admitted above, under their own limits.
             Work::Job { .. } | Work::Measured { .. } => continue,
             Work::OneShot { after_stop: true } if !recovered => continue,
-            Work::Launch | Work::OneShot { .. } => 0,
+            Work::Launch { .. } | Work::OneShot { .. } => 0,
             Work::Restore {
                 wake: Wake::Slot | Wake::Update { due: true },
                 ..
@@ -414,9 +406,10 @@ pub fn admit(
 }
 
 /// Why `limits` never admit a heavy agent's start of `work`. Only a launch
-/// has a failed state to turn to.
+/// has a failed state to turn to, and one that starts at once never waits
+/// for the limits.
 fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
-    let none = work == Work::Launch && limits.global == Some(0);
+    let none = work == Work::Launch { at_once: false } && limits.global == Some(0);
     none.then_some(Unadmittable::NoHeavyAgents)
 }
 

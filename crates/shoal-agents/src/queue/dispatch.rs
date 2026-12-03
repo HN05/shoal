@@ -347,6 +347,7 @@ impl Agents {
             moving,
             // Its placement blocker holds it as any blocker does.
             blocked: _,
+            at_once,
         } in queued
         {
             if moving {
@@ -378,7 +379,7 @@ impl Agents {
                     restores.insert(id.clone(), restore);
                     Work::Restore { holds_slot, wake }
                 }
-                _ => Work::Launch,
+                _ => Work::Launch { at_once },
             };
             waiting.push(Waiting {
                 waited_for_memory: self.agent_queue.waited_for_memory(&id, now),

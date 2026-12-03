@@ -160,7 +160,7 @@ fn probe(index: u32, light: bool) -> Waiting {
     Waiting {
         id: QueueEntryId::from(format!("probe-{index}")),
         repository: None,
-        work: Work::Launch,
+        work: Work::Launch { at_once: false },
         light,
         waited_for_memory: Duration::ZERO,
         place: None,

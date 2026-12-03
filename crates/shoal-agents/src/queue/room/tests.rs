@@ -16,6 +16,7 @@ fn entry(id: &str, kind: QueueKind) -> QueuedRow {
         agent: "claude".into(),
         moving: false,
         blocked: false,
+        at_once: false,
     }
 }
 

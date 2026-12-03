@@ -117,6 +117,30 @@ async fn a_start_now_waits_for_its_preparation_then_starts_past_the_limits() {
     );
 }
 
+/// A pass that runs once its setup blocker goes, before its start at once
+/// takes it, leaves a start now to that start, even on a machine that
+/// admits no heavy agent.
+#[tokio::test]
+async fn a_released_start_now_is_left_to_its_start_on_a_machine_without_heavy_agents() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 0);
+    let workspace = preparing(&fixture).await;
+    let entry = awaiting_preparation(&fixture, &workspace, true).await;
+    (fixture.agents.store)
+        .write(|db| Ok(db.execute("DELETE FROM agent_queue_blockers", [])?))
+        .await
+        .unwrap();
+
+    dispatch(&fixture).await;
+    assert_eq!(listed(&fixture, &entry.id).await.state, QueueState::Queued);
+    release(&fixture, &workspace).await;
+
+    assert_eq!(
+        listed(&fixture, &entry.id).await.state,
+        QueueState::Starting
+    );
+}
+
 #[tokio::test]
 async fn a_queued_start_waits_for_its_preparation_then_for_the_limits() {
     let fixture = Fixture::new().await;

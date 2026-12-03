@@ -64,6 +64,8 @@ pub struct QueuedRow {
     /// work or a machine's claim of its pooled start, and so for no room
     /// until then.
     pub blocked: bool,
+    /// Whether its start asked to start it at once once its setup lets it.
+    pub at_once: bool,
 }
 
 /// The waiting rows of the queue, in order.
@@ -92,6 +94,7 @@ pub fn queued_rows(db: &rusqlite::Connection) -> Result<Vec<QueuedRow>> {
                 agent: queued.entry().agent.clone(),
                 moving: row.get("moving")?,
                 blocked: row.get("blocked")?,
+                at_once: queued.entry().starts_at_once,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
