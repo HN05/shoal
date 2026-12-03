@@ -224,6 +224,7 @@ The store keeps incremental auto-vacuum, so the file shrinks once history
 goes. A new database takes it before its first table, and an older one with
 one `VACUUM` as it migrates. After each cleanup sweep, which deletes what has
 expired, the store gives the freed pages back with `PRAGMA incremental_vacuum`.
+It frees a few MiB in each write, so other operations run between them.
 
 ### Spaces
 

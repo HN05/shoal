@@ -160,16 +160,15 @@ impl Store {
     }
 
     /// Give the pages that deletions freed back to the file system, as the
-    /// store's incremental auto-vacuum keeps them for.
-    #[track_caller]
-    pub fn release_free_pages(&self) -> impl Future<Output = Result<()>> + Send + '_ {
-        self.write(|tx| {
-            // The pragma frees one page each step.
-            let mut freeing = tx.prepare("PRAGMA incremental_vacuum")?;
-            let mut steps = freeing.query([])?;
-            while steps.next()?.is_some() {}
-            Ok(())
-        })
+    /// store's incremental auto-vacuum keeps them for, in writes of at most
+    /// [`FREED_PER_WRITE`] pages, so other operations run between them.
+    pub async fn release_free_pages(&self) -> Result<()> {
+        loop {
+            let freed = self.write(|tx| free_pages(tx, FREED_PER_WRITE)).await?;
+            if freed < FREED_PER_WRITE {
+                return Ok(());
+            }
+        }
     }
 
     /// Run `operation` on the worker, counting its wait there and its run
@@ -212,6 +211,22 @@ impl Store {
         self.readers.close();
         self.worker.shutdown().await;
     }
+}
+
+/// The most pages one write of [`Store::release_free_pages`] gives back: a
+/// few MiB, which takes the store's thread for milliseconds.
+const FREED_PER_WRITE: i64 = 1024;
+
+/// Give back at most `most` of the pages deletions freed in `tx`'s store,
+/// and say how many it gave back.
+pub(crate) fn free_pages(tx: &Write<'_>, most: i64) -> Result<i64> {
+    let free = || tx.query_row("PRAGMA freelist_count", [], |row| row.get::<_, i64>(0));
+    let before = free()?;
+    // The pragma frees one page each step.
+    let mut freeing = tx.prepare(&format!("PRAGMA incremental_vacuum({most})"))?;
+    let mut steps = freeing.query([])?;
+    while steps.next()?.is_some() {}
+    Ok(before - free()?)
 }
 
 /// Count how long an operation of `caller` waited for the worker and ran

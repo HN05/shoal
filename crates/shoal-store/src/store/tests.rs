@@ -255,6 +255,24 @@ async fn freeing_pages_gives_the_space_of_deleted_rows_back() {
     assert_eq!(free().await.unwrap(), 0);
 }
 
+#[test]
+fn a_step_of_freeing_gives_back_at_most_its_pages() -> Result<()> {
+    let mut db = crate::test_support::migrated()?;
+    let tx = crate::test_support::write(&mut db)?;
+    tx.execute_batch(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100)
+            INSERT INTO log(at,class,compressed,body)
+            SELECT 1,'journal',0,randomblob(4000) FROM n;
+        DELETE FROM log;",
+    )?;
+    let free = || tx.query_row("PRAGMA freelist_count", [], |row| row.get::<_, i64>(0));
+    let before = free()?;
+
+    assert_eq!(free_pages(&tx, 10)?, 10);
+    assert_eq!(free()?, before - 10);
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_write_after_a_checkpoint_shrinks_the_write_ahead_log() {
     let root = tempfile::tempdir().unwrap();
