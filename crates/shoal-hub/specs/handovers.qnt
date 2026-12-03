@@ -466,6 +466,24 @@ module handovers {
       .then(takesOver("server"))
       .expect(listed == "server" and invariants)
 
+  // A retirement that runs while the call that continued the space
+  // elsewhere has not ended keeps the copy, which retires once the call
+  // ends.
+  run aCopyRetiresOnceItsContinuingCallEndsTest =
+    init
+      .then(begins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(releases("laptop", true, true))
+      .then(continues("laptop", "desk"))
+      .then(imports("laptop"))
+      .then(linkDrops("laptop"))
+      .then(linkOpens("laptop"))
+      .then(retires("laptop"))
+      .expect(copies.get("laptop") and invariants)
+      .then(continued("laptop", true))
+      .then(retires("laptop"))
+      .expect(not(copies.get("laptop")) and invariants)
+
   // A restart of the hub resumes a released space from its record.
   run aHubRestartResumesAHandOverTest =
     init
