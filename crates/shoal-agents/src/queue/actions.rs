@@ -110,8 +110,8 @@ impl Agents {
 
     /// Start the waiting entry `selector` names now, regardless of the
     /// limits, or for `here` mark the launch it names starting for the
-    /// caller, which starts it in its own process. A launch still waiting
-    /// for other work needs that work's branch, so it is refused.
+    /// caller, which starts it in its own process. A launch that something
+    /// still blocks is refused.
     pub async fn queue_start(
         &self,
         daemon: &dyn Daemon,
@@ -167,15 +167,16 @@ impl Agents {
     }
 
     /// The branch a done blocker gives `entry` to build on, refusing one
-    /// that something still blocks.
+    /// that something still blocks: work whose branch it would build on,
+    /// its setup or the hub's pool.
     async fn start_base(&self, daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Option<String>> {
         match self.blocker_readiness(daemon).await?.remove(&entry.id) {
             None => Ok(None),
             Some(Readiness::Ready { base }) => Ok(base),
             Some(Readiness::Waiting(blocked_by)) => bail!(
-                "{} is blocked by {} and builds on its branch, so it cannot start before that work is complete",
+                "{} is blocked by {}, which `shoal queue start` cannot skip",
                 entry.name,
-                blocked_by.join(", ")
+                blocked_by.join(" and ")
             ),
         }
     }

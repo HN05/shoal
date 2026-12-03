@@ -95,7 +95,7 @@ async fn a_start_whose_setup_failed_waits_for_a_retried_setup_without_its_slot()
     assert_ne!(waiting.id, starting.id);
     assert_eq!(waiting.state, QueueState::Queued);
     assert_eq!(waiting.space_id.as_ref(), Some(&child.id));
-    assert_eq!(waiting.blockers, ["setup of child"]);
+    assert_eq!(waiting.blockers, ["its setup"]);
     let plan = plan(&fixture, waiting).await;
     assert_eq!(plan.launch.prompt.as_deref(), Some("Fix the login"));
     assert!(admitted(&add(&fixture, "other").await));
@@ -109,7 +109,7 @@ async fn a_start_now_waits_for_its_preparation_then_starts_past_the_limits() {
     let workspace = preparing(&fixture).await;
     let entry = awaiting_preparation(&fixture, &workspace, true).await;
     assert_eq!(entry.state, QueueState::Queued);
-    assert_eq!(entry.blockers, vec!["setup of child".to_owned()]);
+    assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
     release(&fixture, &workspace).await;
     assert_eq!(
         listed(&fixture, &entry.id).await.state,
@@ -162,7 +162,7 @@ async fn a_new_workspace_ready_at_once_holds_its_agent_until_its_preparation_let
     assert_eq!(workspace.state, WorkspaceState::Ready);
     let entry = awaiting_preparation(&fixture, &workspace, false).await;
     assert_eq!(entry.state, QueueState::Queued);
-    assert_eq!(entry.blockers, vec!["setup of child".to_owned()]);
+    assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
 }
 
 #[tokio::test]

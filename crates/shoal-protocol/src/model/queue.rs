@@ -50,7 +50,7 @@ pub struct QueueEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued_by: Option<SpaceId>,
     /// What still blocks a waiting launch: workspace and queued launch
-    /// names and issue URLs.
+    /// names, issue URLs, `its setup` and `the hub's pool`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<String>,
     /// Whether a restore waits for an update for its agent, which stopped

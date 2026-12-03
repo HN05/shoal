@@ -1023,7 +1023,7 @@ async fn a_launch_waiting_for_setup_takes_a_permission_change() {
     let entry = admission.entry.unwrap();
     assert!(!admission.start);
     assert_eq!(entry.state, QueueState::Queued);
-    assert_eq!(entry.blockers, vec!["setup of child".to_owned()]);
+    assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
 
     let ready = fixture.workspace("ready").await;
     let change = PermissionChange::assigned("merge=direct").unwrap();

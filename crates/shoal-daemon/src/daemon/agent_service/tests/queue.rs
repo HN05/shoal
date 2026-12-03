@@ -899,7 +899,7 @@ async fn launch_waiting_for_setup() -> (tempfile::TempDir, Arc<Manager>, Workspa
     let entry = admission.entry.unwrap();
     assert!(!admission.start);
     assert_eq!(entry.state, QueueState::Queued);
-    assert_eq!(entry.blockers, vec!["setup of child".to_owned()]);
+    assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
     (temp, manager, child, entry)
 }
 
@@ -970,7 +970,7 @@ async fn a_launch_keeps_waiting_when_its_workspaces_post_setup_hook_fails() {
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&entry.id));
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
-    assert_eq!(entries[0].blockers, vec!["setup of child".to_owned()]);
+    assert_eq!(entries[0].blockers, vec!["its setup".to_owned()]);
 }
 
 #[tokio::test]
@@ -1088,7 +1088,7 @@ async fn a_launch_waits_for_a_setup_the_daemon_never_started() {
         .entry
         .unwrap();
     assert_eq!(entry.state, QueueState::Queued);
-    assert_eq!(entry.blockers, vec!["setup of child".to_owned()]);
+    assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
 }
 
 mod actions;

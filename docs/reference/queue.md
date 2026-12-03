@@ -539,8 +539,8 @@ Each `entry` gives:
   that space is recorded;
 - for a restore, its stopped `execution`; for a job, its `job` with its run;
   for a command, its `command`;
-- `blockers` while any remain, among them the setup of the workspace it opens
-  and `placement` for a start that waits in the hub's pool;
+- `blockers` while any remain, among them `its setup`, for the workspace it
+  opens, and `the hub's pool`, for a start that waits there;
 - `waits_for_update` for a restore of an idle agent;
 - `held_by`, with its `reason`:
   - `memory`, with `needed` and `left` bytes,
@@ -567,7 +567,8 @@ selects its agent's launch or restore, or else its only entry; a space with
 several other entries, such as commands, is refused. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. It
 refuses:
 
-- a launch still waiting for the work whose branch it builds on,
+- a launch that something still blocks, such as the work whose branch it
+  builds on, its setup or the hub's pool,
 - a restore whose agent's processes have not stopped yet.
 
 With `--attach` on a terminal, it then waits for the session the agent runs

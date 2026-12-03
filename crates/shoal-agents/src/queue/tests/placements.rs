@@ -50,6 +50,29 @@ async fn a_pooled_start_waits_for_a_claim_and_its_release_sends_it_to_admission(
 }
 
 #[tokio::test]
+async fn a_pooled_start_names_the_pool_and_refuses_to_start_now() {
+    let fixture = Fixture::new().await;
+    let child = fixture.workspace("child").await;
+    let entry = pooled(&fixture, &child, PooledRole::Waits).await;
+    let listed = (fixture.agents.queue_entries(&*fixture.daemon))
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|listed| listed.id == entry.id)
+        .unwrap();
+    assert_eq!(listed.blockers, ["its setup", "the hub's pool"]);
+    let refusal = (fixture.agents)
+        .queue_start(&*fixture.daemon, entry.id.as_str(), false)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refusal.contains("is blocked by its setup and the hub's pool"),
+        "{refusal}"
+    );
+}
+
+#[tokio::test]
 async fn a_claimed_start_prepares_without_waiting_for_a_claim() {
     let fixture = Fixture::new().await;
     let child = fixture.workspace("child").await;

@@ -305,17 +305,19 @@ impl Agents {
                     None => self.chat_progress(daemon, &id).await,
                 }
             }
-            // The row goes once the setup is done.
+            // The row goes once the setup is done. Its workspace is the one
+            // the launch opens, which the label calls `its`.
             BlockerKind::Setup => {
                 let workspace = SpaceId::from(target);
-                let name = self
+                let exists = self
                     .store
                     .read(move |db| shoal_store::spaces::find_workspace(db, &workspace))
                     .await?
-                    .map(|workspace| workspace.name);
-                Ok(name.map_or(Progress::Complete, |name| {
-                    Progress::Waiting(format!("setup of {name}"))
-                }))
+                    .is_some();
+                Ok(match exists {
+                    true => Progress::Waiting("its setup".to_owned()),
+                    false => Progress::Complete,
+                })
             }
             BlockerKind::Issue => {
                 let (url, records) = (target.clone(), self.records.clone());
@@ -329,7 +331,7 @@ impl Agents {
                 self.issue_progress(daemon, target, linked).await
             }
             // The row goes once a machine claims the start.
-            BlockerKind::Placement => Ok(Progress::Waiting("a machine of the hub".to_owned())),
+            BlockerKind::Placement => Ok(Progress::Waiting("the hub's pool".to_owned())),
             // Only the forge says when these clear; its poll forgets them then.
             BlockerKind::Pr | BlockerKind::CiRun => Ok(Progress::Waiting(target)),
         }

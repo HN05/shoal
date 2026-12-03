@@ -94,7 +94,7 @@ async fn a_launch_opens_a_new_workspace_and_prepares_it() {
     assert!(steps.agent.is_none(), "{steps:?}");
     let entry = launched.entry.expect("the launch queued its agent");
     assert_eq!(entry.agent, "probe");
-    assert_eq!(entry.blockers, ["setup of new".to_owned()]);
+    assert_eq!(entry.blockers, ["its setup".to_owned()]);
     worker.exit(1);
 }
 

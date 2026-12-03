@@ -196,7 +196,7 @@ fn a_start_waits_unplaced_until_a_machine_frees_a_slot_and_claims_it() {
     // waits.
     let waiting = listed_on(&machines, "child", &hub_machine(&machines.hub));
     let waits = waiting["preparation_waits"].to_string();
-    assert!(waits.contains("a machine of the hub"), "{waiting}");
+    assert!(waits.contains("the hub's pool"), "{waiting}");
     assert_eq!(pooled(&machines), 1);
     machines.server.ok(&["stop", &held]);
     let claimed = listed_on(&machines, "child", &machines.server_id);
@@ -227,7 +227,7 @@ fn an_unplaced_start_survives_a_hub_restart_and_queue_cancel_takes_it_out() {
         .unwrap_or_else(|| panic!("{queue}"))
         .clone();
     let blockers = entry["blockers"].to_string();
-    assert!(blockers.contains("a machine of the hub"), "{entry}");
+    assert!(blockers.contains("the hub's pool"), "{entry}");
     let number = waiting["number"].to_string();
     machines.hub.ok(&["queue", "cancel", &number]);
     wait_for("the cancelled start out of the pool", || {

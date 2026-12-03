@@ -262,7 +262,7 @@ fn a_detached_start_returns_once_its_workspace_is_recorded() {
     assert_eq!(entry["state"], "queued", "{entry}");
     assert_eq!(
         entry["blockers"],
-        serde_json::json!(["setup of child"]),
+        serde_json::json!(["its setup"]),
         "{entry}"
     );
     // The preparation goes on without the caller.

@@ -877,10 +877,7 @@ fn a_failed_setup_leaves_its_agent_waiting_until_setup_retries_it() {
     let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(entries[0]["state"], "queued", "{entries}");
-    assert_eq!(
-        entries[0]["blockers"],
-        serde_json::json!(["setup of failing"])
-    );
+    assert_eq!(entries[0]["blockers"], serde_json::json!(["its setup"]));
 
     fixture.ok(&["setup", &fixture.id("failing")]);
     let ready = &fixture.ok(&["status", &fixture.id("failing")])["workspace"];
@@ -960,7 +957,7 @@ fn a_failed_setup_leaves_the_agent_waiting_after_its_cli_exited() {
         entries.as_array().is_some_and(|entries| {
             entries.len() == 1
                 && entries[0]["state"] == "queued"
-                && entries[0]["blockers"] == serde_json::json!(["setup of failing"])
+                && entries[0]["blockers"] == serde_json::json!(["its setup"])
         })
     });
 }
@@ -984,10 +981,7 @@ fn a_retry_that_fails_again_keeps_the_agent_waiting() {
     let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
     assert_eq!(entries[0]["state"], "queued", "{entries}");
-    assert_eq!(
-        entries[0]["blockers"],
-        serde_json::json!(["setup of failing"])
-    );
+    assert_eq!(entries[0]["blockers"], serde_json::json!(["its setup"]));
 }
 
 #[test]
@@ -1017,10 +1011,7 @@ fn a_retry_whose_post_setup_hook_fails_keeps_the_agent_waiting() {
     assert_eq!(ready["state"], "ready", "{ready}");
     let entries = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
-    assert_eq!(
-        entries[0]["blockers"],
-        serde_json::json!(["setup of failing"])
-    );
+    assert_eq!(entries[0]["blockers"], serde_json::json!(["its setup"]));
     let path = Path::new(ready["path"].as_str().unwrap());
     assert!(!path.join("agent-started").exists());
 }
@@ -2237,7 +2228,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         ..QueuedLaunch::new("waiter".into())
     };
     let workspace = start(WorkspaceStart::Name("failing".into()), Some(launch));
-    assert_eq!(blockers(), serde_json::json!(["setup of failing"]));
+    assert_eq!(blockers(), serde_json::json!(["its setup"]));
 
     // A setup whose hook fails, a reopening that runs neither, and an app's
     // setup that runs no hook keep it waiting.
@@ -2252,7 +2243,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
         WorkspaceStart::Workspace(SpaceSelector::id(&workspace.id)),
         None,
     );
-    assert_eq!(blockers(), serde_json::json!(["setup of failing"]));
+    assert_eq!(blockers(), serde_json::json!(["its setup"]));
     let setup_only = OperationMethod::StartOperation {
         spec: OperationSpec::Prepare {
             workspace: SpaceSelector::id(&workspace.id),
@@ -2265,7 +2256,7 @@ fn an_apps_agent_keeps_waiting_for_a_failed_setup_until_a_hook_passes_there() {
     };
     let started: Started = runtime.block_on(request(&app, setup_only)).unwrap();
     follow(started.id);
-    assert_eq!(blockers(), serde_json::json!(["setup of failing"]));
+    assert_eq!(blockers(), serde_json::json!(["its setup"]));
     assert!(!workspace.path.join("agent-started").exists());
 }
 
