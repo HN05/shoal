@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::packages::Departure, model::Space};
+use shoal_protocol::{hub::packages::Departure, model::Space, state::WorkspaceState};
 
 use super::receiving::Package;
 use crate::{
@@ -18,7 +18,7 @@ impl Spaces {
     /// this machine's space even when it then fails to open, which the user
     /// hears of here. Any other failure leaves the space on `from`. Asked
     /// again for a space that arrived, as once the hub's call lost its
-    /// answer, it answers once the space's worktree is made.
+    /// answer, it answers once the space is prepared.
     pub async fn continue_handed_over(
         &self,
         daemon: &dyn Daemon,
@@ -27,7 +27,7 @@ impl Spaces {
         departure: Departure,
     ) -> Result<()> {
         if let Some(arrived) = self.find_space(id).await? {
-            return self.wait_for_worktree(&arrived).await;
+            return self.wait_until_prepared(&arrived).await;
         }
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
@@ -64,15 +64,21 @@ impl Spaces {
         }
     }
 
-    /// Wait until the worktree of `space`, a workspace an import brings
-    /// here, is made; a chat has none.
-    async fn wait_for_worktree(&self, space: &Space) -> Result<()> {
+    /// Wait until `space`, a workspace an import brings here, is prepared:
+    /// its worktree made and its setup run, which a chat in its worktree
+    /// needs. A chat has nothing to wait for.
+    async fn wait_until_prepared(&self, space: &Space) -> Result<()> {
         if space.worktree().is_none() {
             return Ok(());
         }
-        let workspace = self.workspace_by_id(&space.id).await?;
-        (self.claims)
-            .wait_for_creation(&self.gates, workspace.repository(), &space.id)
-            .await
+        // Subscribe before reading, so a change in between still wakes.
+        let mut changed = self.store.watch_changes();
+        while self.workspace_by_id(&space.id).await?.state == WorkspaceState::Preparing {
+            changed.changed().await?;
+        }
+        Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
