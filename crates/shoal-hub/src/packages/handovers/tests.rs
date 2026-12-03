@@ -358,3 +358,30 @@ async fn a_placement_after_the_machine_s_link_opened_again_sends_its_space_nowhe
     hub.record_handover((&laptop, &plan), placed).await.unwrap();
     assert_eq!(state(&hub, "plan").await, None);
 }
+
+#[tokio::test]
+async fn a_claim_whose_answer_was_lost_is_asked_again_once_its_machine_serves_calls() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop", "desk"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    keep_on_hub(&hub).await;
+    let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
+    let placed = Event::Continue { to: desk.clone() };
+    hub.record_handover((&laptop, &plan), placed).await.unwrap();
+    // The desk claimed it, and its answer never came back.
+    (hub.record_space_claim(&desk, &plan, (None, true)))
+        .await
+        .unwrap();
+    keep_continuing(&hub);
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Continuing));
+    let link = crate::test_support::answering(|_| shoal_protocol::hub::link::Reply::Delivered);
+    let registration = hub.links.register(&desk, "desk").unwrap();
+    registration.serve_calls(link.opener.clone());
+    hub.handovers.changed();
+    let claimed = tokio::time::timeout(HANG, async {
+        while state(&hub, "plan").await != Some(HandoverState::Claimed) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    claimed.await.unwrap();
+}

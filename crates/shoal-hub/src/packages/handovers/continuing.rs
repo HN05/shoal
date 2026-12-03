@@ -79,12 +79,16 @@ impl Hub {
 
     /// Carry the hand-over of `space` from `from` on from the step it
     /// records until another machine continues it, or it stays on `from`.
+    /// A machine that claimed it without answering is asked again as the
+    /// hand-overs change, as once its link serves calls again, while this
+    /// keeps the step's claim.
     async fn continue_handover(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         from: &MemberId,
         space: &SpaceId,
     ) {
+        let mut changes = self.handovers.watch();
         loop {
             let recorded = match self.handover(from, space).await {
                 Ok(Some(recorded)) => recorded,
@@ -107,7 +111,12 @@ impl Hub {
                     }
                 }
                 (HandoverState::Continuing, Some(to)) => {
-                    return self.continue_on(daemon, (from, space), &to).await;
+                    if !self.continue_on(daemon, (from, space), &to).await {
+                        return;
+                    }
+                    if changes.changed().await.is_err() {
+                        return;
+                    }
                 }
                 _ => return,
             }
@@ -236,25 +245,33 @@ impl Hub {
     /// Have the machine `to` continue the space `space`, which the machine
     /// `from` handed over. When it does not, the space stays on `from` and
     /// the user hears of it. When it does while `from` stays, `from`
-    /// retires its copy.
+    /// retires its copy. Returns whether `to` claimed it without answering,
+    /// so the hub asks it again.
     async fn continue_on(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
         (from, space): (&MemberId, &SpaceId),
         to: &MemberId,
-    ) {
+    ) -> bool {
         let departure = Departure::HandedOver;
         let continued = self
             .ask_to_continue(daemon, space, (from, to), departure)
             .await;
         let answered = continued.is_ok();
         match self.record_continued((from, space), to, answered).await {
-            Ok(Step::Record(_)) => return self.retire_after_continuing(daemon, from).await,
+            Ok(Step::Record(_)) => {
+                self.retire_after_continuing(daemon, from).await;
+                return false;
+            }
             Ok(Step::Finish) => {}
-            // Its claim went through while the answer was lost: the hub asks
-            // again as the hand-overs next change, as once `to`'s link opens.
-            Ok(_) => return log!("hub: machine {to} claimed space {space} without answering"),
-            Err(error) => return log!("hub: could not record where space {space} went: {error:#}"),
+            Ok(_) => {
+                log!("hub: machine {to} claimed space {space} without answering");
+                return true;
+            }
+            Err(error) => {
+                log!("hub: could not record where space {space} went: {error:#}");
+                return false;
+            }
         }
         let error = continued
             .err()
@@ -263,6 +280,7 @@ impl Hub {
         let message = (self.failed_message(daemon, space, (from, to), departure, &error)).await;
         let about = About::named(None);
         (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
+        false
     }
 
     /// Record that the call asking `to` to continue the space `space`, which
