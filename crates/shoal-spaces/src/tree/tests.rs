@@ -833,3 +833,35 @@ async fn removing_a_chat_without_a_repository_removes_its_children_in_every_repo
         assert!(found.is_none(), "{}", workspace.name);
     }
 }
+
+fn named(name: &str) -> SpaceRef {
+    SpaceRef {
+        id: SpaceId::generate(),
+        name: name.into(),
+        worktree: None,
+    }
+}
+
+#[test]
+fn a_parent_elsewhere_fills_in_only_a_parent_this_machine_does_not_name() {
+    let (here, elsewhere) = (named("here"), named("elsewhere"));
+    let mut parent = None;
+    crate::tree::join_tree_elsewhere(
+        &mut parent,
+        &mut Vec::new(),
+        (Some(elsewhere.clone()), vec![]),
+    );
+    assert_eq!(parent, Some(elsewhere.clone()));
+    let mut parent = Some(here.clone());
+    crate::tree::join_tree_elsewhere(&mut parent, &mut Vec::new(), (Some(elsewhere), vec![]));
+    assert_eq!(parent, Some(here));
+}
+
+#[test]
+fn children_elsewhere_join_those_here_by_name() {
+    let mut children = vec![named("b"), named("d")];
+    let elsewhere = vec![named("c"), named("a")];
+    crate::tree::join_tree_elsewhere(&mut None, &mut children, (None, elsewhere));
+    let names: Vec<_> = children.iter().map(|child| child.name.as_str()).collect();
+    assert_eq!(names, ["a", "b", "c", "d"]);
+}

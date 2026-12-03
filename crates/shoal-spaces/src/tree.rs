@@ -165,23 +165,29 @@ impl Spaces {
             };
             anyhow::Ok((parent, hub.children_elsewhere(&space.id).await?))
         };
-        let (parent, children) = match read.await {
-            Ok(found) => found,
-            Err(error) => {
-                crate::log!(
-                    "could not read the spaces around {} elsewhere: {error:#}",
-                    space.name
-                );
-                return;
-            }
-        };
-        if parent.is_some() {
-            space.parent = parent;
+        match read.await {
+            Ok(elsewhere) => join_tree_elsewhere(&mut space.parent, &mut space.children, elsewhere),
+            Err(error) => crate::log!(
+                "could not read the spaces around {} elsewhere: {error:#}",
+                space.name
+            ),
         }
-        if !children.is_empty() {
-            space.children.extend(children);
-            space.children = by_name(std::mem::take(&mut space.children));
-        }
+    }
+}
+
+/// A parent this machine's records name stays, and the children elsewhere
+/// join those here, by name.
+pub(crate) fn join_tree_elsewhere(
+    parent: &mut Option<SpaceRef>,
+    children: &mut Vec<SpaceRef>,
+    (parent_elsewhere, children_elsewhere): (Option<SpaceRef>, Vec<SpaceRef>),
+) {
+    if parent.is_none() {
+        *parent = parent_elsewhere;
+    }
+    if !children_elsewhere.is_empty() {
+        children.extend(children_elsewhere);
+        *children = by_name(std::mem::take(children));
     }
 }
 
