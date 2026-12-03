@@ -700,6 +700,8 @@ machine. One decision drops a package, as its space or machine changes:
   package.
 
 So no package outlives its space's listing on the machine that sent it.
+`crates/shoal-hub/specs/packages.qnt` models both sides' states, as
+[the spec](states.md#the-spec) describes for specs.
 
 The hub's own machine sends no packages, since it has nowhere else to keep
 them. It counts as connected, so no other machine takes its spaces over from
