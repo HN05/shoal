@@ -47,6 +47,7 @@ pub mod repo;
 pub mod revert;
 pub(crate) mod scratch;
 pub mod seed;
+pub mod source_clone;
 pub mod status;
 mod temporary_index;
 pub mod unmerge;

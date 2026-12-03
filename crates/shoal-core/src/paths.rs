@@ -47,6 +47,12 @@ pub trait StateFiles {
         self.state().join("releases")
     }
 
+    /// The clones of the content sources' repositories, one per source,
+    /// named by the source.
+    fn source_clones(&self) -> PathBuf {
+        self.state().join("sources")
+    }
+
     /// The directory of each space's [`Self::space_state`], named by its ID.
     /// It keeps the name it had when only workspaces had one.
     fn spaces_state(&self) -> PathBuf {
