@@ -5,22 +5,37 @@ use anyhow::{Context, Result};
 use shoal_http::{Client, Proxies};
 use shoal_protocol::env::TEST_FORGE;
 
-/// The client for the daemon's forge requests. A debug build sends them,
-/// without a proxy, to the scripted forge [`TEST_FORGE`] names, when it
-/// names one.
-pub(super) fn from_environment() -> Result<Client> {
-    if let Some(server) = test_forge() {
-        let server = server
-            .parse()
-            .with_context(|| format!("{TEST_FORGE} is not a URL"))?;
-        return Ok(Client::new(&Proxies::default())?.diverting(server));
-    }
-    Client::new(&Proxies::from_variables(|name| std::env::var(name).ok()))
+/// How the daemon's forge requests travel.
+#[derive(Debug, PartialEq, Eq)]
+enum Route {
+    /// To each forge, through these proxies.
+    Proxied(Proxies),
+    /// To the scripted forge at this URL, without a proxy, so none carries
+    /// them off the machine.
+    Diverted(String),
 }
 
-/// The scripted forge a debug build sends its forge requests to.
-fn test_forge() -> Option<String> {
-    (cfg!(debug_assertions))
-        .then(|| std::env::var(TEST_FORGE).ok())
-        .flatten()
+/// The client for the daemon's forge requests.
+pub(super) fn from_environment() -> Result<Client> {
+    match route(|name| std::env::var(name).ok(), cfg!(debug_assertions)) {
+        Route::Proxied(proxies) => Client::new(&proxies),
+        Route::Diverted(server) => {
+            let server = server
+                .parse()
+                .with_context(|| format!("{TEST_FORGE} is not a URL"))?;
+            Ok(Client::new(&Proxies::default())?.diverting(server))
+        }
+    }
 }
+
+/// The route the environment `variable` reads gives forge requests. Only a
+/// `debug` build heeds [`TEST_FORGE`].
+fn route(variable: impl Fn(&str) -> Option<String>, debug: bool) -> Route {
+    match variable(TEST_FORGE).filter(|_| debug) {
+        Some(server) => Route::Diverted(server),
+        None => Route::Proxied(Proxies::from_variables(variable)),
+    }
+}
+
+#[cfg(test)]
+mod tests;
