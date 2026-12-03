@@ -27,6 +27,8 @@ pub(super) struct Typed {
     /// The state directory `--state-dir` names, else the environment.
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
+    /// The workspace `--copy` names, whose checkpoints `--checkpoint` takes.
+    pub(super) copy: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
     /// The repository `--repo` names, whose config completion reads instead
     /// of the workspace's.
@@ -111,6 +113,7 @@ impl Typed {
                 .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
+            typed.copy = (leaf.try_get_one::<SpaceSelector>("copy").ok().flatten()).cloned();
             typed.pool = value(leaf, "pool");
             typed.repository = value(leaf, "repository");
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())

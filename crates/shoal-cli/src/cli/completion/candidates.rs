@@ -81,6 +81,9 @@ impl Typed {
             Target::Reviews => coordination::reviews(&paths).await,
             Target::RemovedSpaces => spaces::removed(&paths).await,
             Target::QueueEntries => agents::queue_entries(&paths).await,
+            Target::Checkpoints if let Some(source) = &self.copy => {
+                agents::checkpoints(&paths, source).await
+            }
             Target::Machines => machines::members(&paths, true).await,
             Target::HubMembers => machines::members(&paths, false).await,
             _ => self.space_candidates(&paths, target).await,

@@ -948,3 +948,19 @@ fn edits_complete_in_the_space_their_commands_resolve() {
         Some("7".into())
     );
 }
+
+#[test]
+fn a_copys_checkpoint_completes_from_the_workspace_it_copies() {
+    let copy = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
+        typed.copy.as_ref().map(ToString::to_string)
+    };
+    assert_eq!(
+        copy("shoal create --copy 2 --checkpoint "),
+        Some("2".into())
+    );
+    assert_eq!(copy("shoal start --copy 3 --checkpoint "), Some("3".into()));
+    // A copy of the current workspace takes its own checkpoints.
+    assert_eq!(copy("shoal create --copy --checkpoint "), None);
+}
