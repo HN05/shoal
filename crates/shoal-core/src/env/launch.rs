@@ -65,12 +65,23 @@ impl Launch {
 /// it, which what it starts never works in, and with the system config file
 /// of its Git where it hands that down.
 pub fn hand_down(command: &mut std::process::Command) {
-    for name in OWN.iter().chain(&crate::git::REPOSITORY_ENV) {
+    without_own(command);
+    for name in crate::git::REPOSITORY_ENV {
+        command.env_remove(name);
+    }
+    command.envs(crate::git::system_config_variable());
+}
+
+/// Keep out of `command` what this process received for itself alone, and
+/// nothing else: for a command that must still work in the repository Git
+/// names, such as a remote helper's Git, or one that finds the system
+/// config [`hand_down`] passes on.
+pub fn without_own(command: &mut std::process::Command) {
+    for name in OWN {
         command.env_remove(name);
     }
     #[cfg(target_os = "macos")]
     command.env_remove(super::RESPONSIBILITY_CLAIMED);
-    command.envs(crate::git::system_config_variable());
 }
 
 #[cfg(test)]

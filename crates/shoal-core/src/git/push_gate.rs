@@ -509,7 +509,7 @@ async fn output(args: &[&str], env: &Environment) -> Result<String> {
 /// `env`, which it exports, name, without the rewrites.
 fn git(args: &[impl AsRef<OsStr>], env: &Environment) -> Command {
     let mut command = Command::new(super::PROGRAM);
-    crate::env::hand_down(command.as_std_mut());
+    crate::env::without_own(command.as_std_mut());
     command.args(args);
     strip(&mut command, env);
     command

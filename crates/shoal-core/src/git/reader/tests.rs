@@ -297,6 +297,30 @@ async fn a_system_config_helper() {
 }
 
 #[test]
+fn a_process_that_hands_down_asks_git_for_its_system_config() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    run_helper("a_handing_down_helper", &repo, |command| {
+        command
+            .env(crate::test_support::HANDS_DOWN, "1")
+            .env_remove("GIT_CONFIG_NOSYSTEM")
+            .env_remove("GIT_CONFIG_SYSTEM")
+            .env_remove(super::HANDED_DOWN_SYSTEM_CONFIG)
+    });
+}
+
+/// Run Git as a fresh daemon or wrapper does, which asks Git for the
+/// system config it hands down before anything else knows it.
+#[tokio::test]
+#[ignore = "run by a_process_that_hands_down_asks_git_for_its_system_config"]
+async fn a_handing_down_helper() {
+    let repo = helper_repository();
+    crate::git::config_value(&repo, "shoal.missing")
+        .await
+        .unwrap();
+}
+
+#[test]
 fn no_system_config_is_asked_for_where_git_reads_none() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");

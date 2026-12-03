@@ -83,7 +83,9 @@ async fn nested_command_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    let wrapper = super::super::Wrapper::here(None);
+    // It runs inside the admitted command of the nesting test.
+    let admitted = crate::env::Environment::from_iter([(crate::env::ADMITTED_RUN, "1")]);
+    let wrapper = super::super::Wrapper::here(None).inheriting(admitted);
     let id = SpaceSelector::Id(std::env::var("SHOAL_TEST_WORKSPACE").unwrap().into());
     let run = CommandRun {
         key: CommandKey::Named("nested".into()),

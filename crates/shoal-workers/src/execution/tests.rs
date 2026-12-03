@@ -35,6 +35,11 @@ impl Wrapper {
         }
     }
 
+    /// This wrapper, which inherited `env`.
+    pub(super) fn inheriting(self, env: Environment) -> Self {
+        Self { env, ..self }
+    }
+
     pub(super) fn caller(&self) -> Caller<'_> {
         Caller {
             paths: &self.paths,
