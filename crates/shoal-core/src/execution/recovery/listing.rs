@@ -3,6 +3,7 @@
 use crate::paths::StateFiles;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_states::states;
 use std::path::PathBuf;
 
@@ -35,6 +36,10 @@ pub struct SavedFile {
     pub agent: Option<Agent>,
     /// When it stopped, which is when its file was last saved.
     pub stopped_at: Option<UnixTime>,
+    /// Why it stopped: [`EndCause::Unknown`] for a stopped agent whose record
+    /// names none, and none for a last session of an agent that exited on
+    /// its own or whose file cannot be read.
+    pub cause: Option<EndCause>,
 }
 
 impl SavedFile {
@@ -61,25 +66,34 @@ pub fn saved_files(paths: &Paths, space_id: &SpaceId) -> Result<Vec<SavedFile>> 
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let (execution, kind, agent) = if let Some(id) = name.strip_suffix(AGENT_SUFFIX) {
-            let agent = Record::load(&path).map(|record| record.map(|record| record.agent));
-            (id, SavedKind::Stopped, agent)
+        let (execution, kind, saved) = if let Some(id) = name.strip_suffix(AGENT_SUFFIX) {
+            let saved = Record::load(&path).map(|record| {
+                record.map(|record| {
+                    (
+                        record.agent,
+                        Some(record.cause.unwrap_or(EndCause::Unknown)),
+                    )
+                })
+            });
+            (id, SavedKind::Stopped, saved)
         } else if let Some(id) = name.strip_suffix(LAST_SESSION_SUFFIX) {
-            let agent = LastSession::load(&path).map(|last| last.map(|last| last.agent));
-            (id, SavedKind::LastSession, agent)
+            let saved = LastSession::load(&path)
+                .map(|last| last.map(|last| (last.agent, last.stop.and_then(|stop| stop.cause))));
+            (id, SavedKind::LastSession, saved)
         } else {
             continue;
         };
-        let agent = match agent {
+        let (agent, cause) = match saved {
             Ok(None) => continue,
-            Ok(Some(agent)) => Some(agent),
-            Err(_) => None,
+            Ok(Some((agent, cause))) => (Some(agent), cause),
+            Err(_) => (None, None),
         };
         files.push(SavedFile {
             execution: ExecutionId::from(execution.to_owned()),
             kind,
             agent,
             stopped_at: saved_at(&path),
+            cause,
         });
     }
     files.sort_by(|a, b| {

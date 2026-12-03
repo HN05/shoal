@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::AgentRecords;
+use super::causes::SleepReason;
 use crate::agent_ends::EndCause;
 use crate::state::{AgentState, ExecutionState, QueueState};
 
@@ -17,7 +18,9 @@ shoal_states::states!(
     }
 );
 
-/// Where the space's own agent is. A sleep carries its cause.
+/// Where the space's own agent is. A sleep and a stop carry their cause,
+/// which [`SleepReason`] and [`StopCause`](super::StopCause) map onto the
+/// spec's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AgentStage {
@@ -42,7 +45,11 @@ pub enum AgentStage {
     /// Shoal stopped it and restores it on its own.
     Asleep { cause: EndCause },
     /// It stopped with a session saved, which waits for `shoal resume`.
-    Stopped,
+    Stopped {
+        /// None for an agent that exited on its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<EndCause>,
+    },
 }
 
 impl AgentStage {
@@ -78,7 +85,9 @@ impl AgentStage {
                 QueueState::Starting => Self::Starting { start: queued.kind },
                 QueueState::Failed => Self::Failed,
             },
-            None if records.recovery || records.last_session => Self::Stopped,
+            None if records.recovery || records.last_session => Self::Stopped {
+                cause: records.stop_cause.clone(),
+            },
             None => Self::None,
         }
     }
@@ -112,6 +121,14 @@ impl AgentStage {
     /// Whether Shoal stopped its agent and restores it on its own.
     pub fn asleep(&self) -> bool {
         matches!(self, Self::Asleep { .. })
+    }
+
+    /// What put its agent to sleep, as the spec names it.
+    pub fn sleep_reason(&self) -> Option<SleepReason> {
+        match self {
+            Self::Asleep { cause } => Some(SleepReason::of(cause)),
+            _ => None,
+        }
     }
 
     /// Whether the space has an agent of its own, which does its work

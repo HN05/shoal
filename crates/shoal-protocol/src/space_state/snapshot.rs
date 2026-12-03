@@ -67,6 +67,9 @@ pub struct AgentRecords {
     pub recovery: bool,
     /// Whether it saved the last session of an agent the user stopped.
     pub last_session: bool,
+    /// Why its saved agent stopped: its first stopped agent's, else its
+    /// first last session's. None for an agent that exited on its own.
+    pub stop_cause: Option<crate::agent_ends::EndCause>,
 }
 
 /// A start of a space's agent that the agent queue holds.

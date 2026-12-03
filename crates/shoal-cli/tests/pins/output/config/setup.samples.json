@@ -3459,6 +3459,128 @@
     "setup_skipped": false,
     "space_state": {
       "agent": {
+        "cause": {
+          "kind": "idle_sleep"
+        },
+        "state": "stopped"
+      },
+      "presence": {
+        "phase": "delivered",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "held"
+        },
+        {
+          "claim": "waiting_thread"
+        },
+        {
+          "claim": "pr_proposal"
+        },
+        {
+          "claim": "push_request"
+        },
+        {
+          "claim": "chat_running"
+        },
+        {
+          "claim": "converting"
+        },
+        {
+          "claim": "merge_runs"
+        },
+        {
+          "claim": "queued_agent"
+        },
+        {
+          "claim": "agent_running"
+        },
+        {
+          "claim": "agent_saved"
+        },
+        {
+          "claim": "ancestor_completed",
+          "id": "lead-id",
+          "name": "lead"
+        },
+        {
+          "claim": "pr_watch"
+        },
+        {
+          "claim": "completed"
+        },
+        {
+          "claim": "issue"
+        },
+        {
+          "claim": "coordinator_running"
+        },
+        {
+          "claim": "running_commands"
+        },
+        {
+          "claim": "permits"
+        },
+        {
+          "claim": "simulators"
+        },
+        {
+          "claim": "containers"
+        }
+      ],
+      "work": {
+        "blocked": false,
+        "done": {
+          "cleanup": true,
+          "head": "abc123",
+          "integrated": false
+        }
+      }
+    },
+    "started_at": 1795900480,
+    "state": "failed",
+    "workdir": {
+      "kind": "checkout",
+      "path": "/home/user/src/repo-19/path"
+    }
+  },
+  {
+    "at": {
+      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+    },
+    "base_workspace": null,
+    "checkout": {
+      "base": {
+        "commit": "d023b987c29aee113b7b41b57045b1afe248c43f"
+      },
+      "git_dir": "/home/user/src/repo-19/git_dir",
+      "state": "created"
+    },
+    "disposable": false,
+    "error": "error 19",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa9",
+    "kind": "workspace",
+    "latest_review": {
+      "id": 22,
+      "state": "cancelled",
+      "status": "status 19",
+      "unresolved": 22
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "laptop",
+    "number": 22,
+    "parent": null,
+    "path": "/home/user/src/repo-19/path",
+    "repository_id": null,
+    "setup_skipped": false,
+    "space_state": {
+      "agent": {
         "state": "stopped"
       },
       "presence": {

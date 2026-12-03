@@ -65,9 +65,9 @@ impl ListStatus {
         let work = &state.work;
         match &state.agent {
             AgentStage::Asleep { .. } => Self::Asleep,
-            AgentStage::Stopped if work.done.is_some() => Self::Finished,
-            AgentStage::Stopped if work.blocked => Self::Blocked,
-            AgentStage::Stopped => Self::Stopped,
+            AgentStage::Stopped { .. } if work.done.is_some() => Self::Finished,
+            AgentStage::Stopped { .. } if work.blocked => Self::Blocked,
+            AgentStage::Stopped { .. } => Self::Stopped,
             AgentStage::Running { turn } => Self::of_turn(space, *turn),
             AgentStage::Restarting | AgentStage::Unknown => Self::of_turn(space, None),
             AgentStage::Queued { .. } => Self::Queued,

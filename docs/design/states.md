@@ -51,11 +51,15 @@ waiting thread passed the thread to.
 
 The state covers what the store records. Presence follows the worktree's
 state and the move that carries the space. The agent region has the spec's
-top-level stages, and a sleep carries the cause the store records of the
-agent, as [agent stops](agent-lifecycle.md#why-an-agent-stopped) describe
-it. Retention lists each claim in the order cleanup checks it. A space
-without an agent of its own counts the agent of the nearest space above it
-here that has one.
+top-level stages. A sleep and a stop carry the cause the store records of
+the agent, as [agent stops](agent-lifecycle.md#why-an-agent-stopped)
+describe it. Pure functions map that cause onto the spec's `SleepReason` and
+`StopCause`, which name fewer causes than the code tells apart. A stopped
+agent whose record keeps a cause Shoal restores from, such as a sleep's, a
+signal or an OOM kill, had its restore cancelled. `StopCause` reads that as
+work done once the space is done, and as a user's stop before. Retention
+lists each claim in the order cleanup checks it. A space without an agent of
+its own counts the agent of the nearest space above it here that has one.
 
 Live checks stay outside the state: a dirty or unpushed worktree, processes
 using its directory, a missing directory, idle settings, whether a completed

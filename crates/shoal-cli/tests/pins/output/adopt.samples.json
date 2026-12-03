@@ -3032,6 +3032,126 @@
     "setup_skipped": true,
     "space_state": {
       "agent": {
+        "cause": {
+          "kind": "idle_sleep"
+        },
+        "state": "stopped"
+      },
+      "presence": {
+        "phase": "delivered",
+        "state": "moving"
+      },
+      "retention": [
+        {
+          "claim": "held"
+        },
+        {
+          "claim": "waiting_thread"
+        },
+        {
+          "claim": "pr_proposal"
+        },
+        {
+          "claim": "push_request"
+        },
+        {
+          "claim": "chat_running"
+        },
+        {
+          "claim": "converting"
+        },
+        {
+          "claim": "merge_runs"
+        },
+        {
+          "claim": "queued_agent"
+        },
+        {
+          "claim": "agent_running"
+        },
+        {
+          "claim": "agent_saved"
+        },
+        {
+          "claim": "ancestor_completed",
+          "id": "lead-id",
+          "name": "lead"
+        },
+        {
+          "claim": "pr_watch"
+        },
+        {
+          "claim": "completed"
+        },
+        {
+          "claim": "issue"
+        },
+        {
+          "claim": "coordinator_running"
+        },
+        {
+          "claim": "running_commands"
+        },
+        {
+          "claim": "permits"
+        },
+        {
+          "claim": "simulators"
+        },
+        {
+          "claim": "containers"
+        }
+      ],
+      "work": {
+        "blocked": false,
+        "done": {
+          "cleanup": true,
+          "head": "abc123",
+          "integrated": false
+        }
+      }
+    },
+    "started_at": 1795900660,
+    "state": "stopping",
+    "workdir": {
+      "kind": "checkout",
+      "path": "/home/user/src/repo-10/path"
+    }
+  },
+  {
+    "asleep": {
+      "cause": {
+        "kind": "job_run_finished"
+      },
+      "held_by": {
+        "left": 13,
+        "needed": 13,
+        "reason": "memory"
+      }
+    },
+    "base_workspace": null,
+    "branch": "fix-login",
+    "checkout": {
+      "state": "pending"
+    },
+    "disposable": true,
+    "error": "error 10",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa0",
+    "kind": "workspace",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "name": "laptop",
+    "number": 13,
+    "parent": null,
+    "path": "/home/user/src/repo-10/path",
+    "repository_id": null,
+    "setup_skipped": true,
+    "space_state": {
+      "agent": {
         "state": "stopped"
       },
       "presence": {

@@ -4,12 +4,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 mod agent;
+mod causes;
 mod presence;
 mod retention;
 mod snapshot;
 mod work;
 
 pub use agent::{AgentStage, StartKind};
+pub use causes::{SleepReason, StopCause};
 pub use presence::Presence;
 pub use retention::Claim;
 pub use snapshot::{
@@ -39,6 +41,16 @@ impl SpaceState {
             retention: Claim::of(snapshot, &agent),
             agent,
             work: Work::of(snapshot),
+        }
+    }
+
+    /// What left its agent stopped, as the spec names it.
+    pub fn stop_cause(&self) -> Option<StopCause> {
+        match &self.agent {
+            AgentStage::Stopped { cause } => {
+                Some(StopCause::of(cause.as_ref(), self.work.done.is_some()))
+            }
+            _ => None,
         }
     }
 

@@ -109,17 +109,38 @@ fn a_failed_launch_is_failed() {
 }
 
 #[test]
-fn a_saved_agent_without_a_start_is_stopped() {
+fn a_saved_agent_without_a_start_is_stopped_for_its_cause() {
     let recovery = AgentRecords {
         recovery: true,
+        stop_cause: Some(EndCause::UserStop),
         ..AgentRecords::default()
     };
-    assert_eq!(AgentStage::of(&recovery), AgentStage::Stopped);
+    assert_eq!(
+        AgentStage::of(&recovery),
+        AgentStage::Stopped {
+            cause: Some(EndCause::UserStop)
+        }
+    );
     let last_session = AgentRecords {
         last_session: true,
         ..AgentRecords::default()
     };
-    assert_eq!(AgentStage::of(&last_session), AgentStage::Stopped);
+    assert_eq!(
+        AgentStage::of(&last_session),
+        AgentStage::Stopped { cause: None }
+    );
+}
+
+#[test]
+fn a_sleep_maps_its_cause_onto_the_specs_sleep_reason() {
+    let asleep = AgentStage::Asleep {
+        cause: EndCause::Blocked,
+    };
+    assert_eq!(asleep.sleep_reason(), Some(SleepReason::SleptBlocked));
+    let stopped = AgentStage::Stopped {
+        cause: Some(EndCause::Removal),
+    };
+    assert_eq!(stopped.sleep_reason(), None);
 }
 
 #[test]

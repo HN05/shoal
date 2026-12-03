@@ -3,5 +3,298 @@
     "agent": "claude",
     "stopped_at": 1700000000
   },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "idle_sleep"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "making_room"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "blocked"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "rate_limited"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "turn_retry"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "memory"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "pressure",
+      "load": "cpu"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "free_bytes": 1073741824,
+      "kind": "disk_space",
+      "path": "/home",
+      "resume_gib": 5,
+      "stop_gib": 2
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "restart"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "cause": {
+        "kind": "pressure",
+        "load": "memory"
+      },
+      "kind": "unrecorded"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "user_stop"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "restore_cancelled"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "moving"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "taken_over"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "repair"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "conversion"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "handoff"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "removal"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "shutdown"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "daemon_stop"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "walked_away"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "machine_sleep"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "machine_pause"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "machine_down"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "signal",
+      "reached": "wrapper",
+      "signal": "SIGHUP"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGTERM"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "signal",
+      "reached": "agent",
+      "signal": "SIGKILL"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "oom_kill"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "error": "execution run-1 is unknown",
+      "kind": "refused"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "recovery_disabled"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "error": "the session is gone",
+      "kind": "restore_failed"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "work_done"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "restarts_elsewhere"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "demo_stop"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "demo_replaced",
+      "name": "web"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "job_run_finished"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "job_untaken"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "cause": "shoal stop",
+      "kind": "job_rerun"
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "agent": "claude",
+    "cause": {
+      "kind": "unknown"
+    },
+    "stopped_at": 1700000000
+  },
   {}
 ]

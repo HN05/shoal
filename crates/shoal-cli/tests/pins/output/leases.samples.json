@@ -2053,6 +2053,9 @@
           "setup_skipped": true,
           "space_state": {
             "agent": {
+              "cause": {
+                "kind": "idle_sleep"
+              },
               "state": "stopped"
             },
             "presence": {

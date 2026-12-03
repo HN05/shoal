@@ -8,7 +8,7 @@ use rusqlite::{Connection, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{agent::Agent, time::UnixTime};
+use shoal_protocol::{agent::Agent, agent_ends::EndCause, time::UnixTime};
 
 use shoal_daemon_base::signals::Wake;
 use shoal_store::{Write, among::Among, records::Json};
@@ -29,6 +29,8 @@ pub struct SavedDetails {
     agent: Option<Agent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stopped_at: Option<UnixTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cause: Option<EndCause>,
 }
 
 /// The record of the saved agent `file` lists.
@@ -36,6 +38,7 @@ fn record(file: &SavedFile) -> Json<SavedAgentRecord> {
     Json::new(SavedDetails {
         agent: file.agent.clone(),
         stopped_at: file.stopped_at,
+        cause: file.cause.clone(),
     })
 }
 
@@ -44,13 +47,17 @@ fn record(file: &SavedFile) -> Json<SavedAgentRecord> {
 const ORDER: &str = "ORDER BY space_id, kind='last_session', execution_id";
 
 fn saved_file(row: &Row<'_>) -> rusqlite::Result<SavedFile> {
-    let SavedDetails { agent, stopped_at } =
-        row.get::<_, Json<SavedAgentRecord>>("record")?.into_inner();
+    let SavedDetails {
+        agent,
+        stopped_at,
+        cause,
+    } = row.get::<_, Json<SavedAgentRecord>>("record")?.into_inner();
     Ok(SavedFile {
         execution: row.get("execution_id")?,
         kind: row.get::<_, SavedKind>("kind")?,
         agent,
         stopped_at,
+        cause,
     })
 }
 

@@ -263,6 +263,16 @@
         },
         {
           "properties": {
+            "cause": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EndCause"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "state": {
               "const": "stopped",
               "type": "string"

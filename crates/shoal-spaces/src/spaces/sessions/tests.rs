@@ -7,6 +7,7 @@ fn saved(kind: SavedKind, agent: Option<&str>, stopped_at: i64) -> SavedFile {
         kind,
         agent: agent.map(Agent::from),
         stopped_at: Some(UnixTime::from_seconds(stopped_at)),
+        cause: None,
     }
 }
 

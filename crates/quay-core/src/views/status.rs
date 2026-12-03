@@ -91,7 +91,7 @@ pub(crate) fn status(record: &SpaceRecord, replica: &Replica) -> Status {
         Status::Done
     } else if !space.review.is_empty() {
         Status::ReadyForReview
-    } else if state.agent == AgentStage::Stopped {
+    } else if matches!(state.agent, AgentStage::Stopped { .. }) {
         Status::Stopped
     } else {
         Status::Idle

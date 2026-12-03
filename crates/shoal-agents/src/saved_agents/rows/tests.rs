@@ -11,15 +11,27 @@ fn saved(execution: &str, kind: SavedKind) -> SavedFile {
         kind,
         agent: Some("claude".into()),
         stopped_at: Some(shoal_protocol::time::UnixTime::from_seconds(1_700_000_000)),
+        cause: None,
     }
 }
 
+/// Saved agents as their rows keep them: one with no cause, as an earlier
+/// release recorded it, one of each cause, and one whose file cannot be read.
 pub(super) fn samples() -> Vec<SavedDetails> {
-    let samples = serde_json::json!([
-        {"agent": "claude", "stopped_at": 1_700_000_000},
-        {},
-    ]);
-    serde_json::from_value(samples).unwrap()
+    let stopped = |cause| SavedDetails {
+        agent: Some("claude".into()),
+        stopped_at: Some(shoal_protocol::time::UnixTime::from_seconds(1_700_000_000)),
+        cause,
+    };
+    let causes = shoal_protocol::test_support::end_causes::samples();
+    let mut samples = vec![stopped(None)];
+    samples.extend(causes.into_iter().map(|cause| stopped(Some(cause))));
+    samples.push(SavedDetails {
+        agent: None,
+        stopped_at: None,
+        cause: None,
+    });
+    samples
 }
 
 #[test]

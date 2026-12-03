@@ -3175,6 +3175,173 @@
         "setup_skipped": true,
         "space_state": {
           "agent": {
+            "cause": {
+              "kind": "idle_sleep"
+            },
+            "state": "stopped"
+          },
+          "presence": {
+            "phase": "delivered",
+            "state": "moving"
+          },
+          "retention": [
+            {
+              "claim": "held"
+            },
+            {
+              "claim": "waiting_thread"
+            },
+            {
+              "claim": "pr_proposal"
+            },
+            {
+              "claim": "push_request"
+            },
+            {
+              "claim": "chat_running"
+            },
+            {
+              "claim": "converting"
+            },
+            {
+              "claim": "merge_runs"
+            },
+            {
+              "claim": "queued_agent"
+            },
+            {
+              "claim": "agent_running"
+            },
+            {
+              "claim": "agent_saved"
+            },
+            {
+              "claim": "ancestor_completed",
+              "id": "lead-id",
+              "name": "lead"
+            },
+            {
+              "claim": "pr_watch"
+            },
+            {
+              "claim": "completed"
+            },
+            {
+              "claim": "issue"
+            },
+            {
+              "claim": "coordinator_running"
+            },
+            {
+              "claim": "running_commands"
+            },
+            {
+              "claim": "permits"
+            },
+            {
+              "claim": "simulators"
+            },
+            {
+              "claim": "containers"
+            }
+          ],
+          "work": {
+            "blocked": false,
+            "done": {
+              "cleanup": true,
+              "head": "abc123",
+              "integrated": false
+            }
+          }
+        },
+        "started_at": 1795900660,
+        "state": "updating",
+        "workdir": {
+          "kind": "root_dir",
+          "path": "/home/user/src/repo-14/path"
+        }
+      }
+    },
+    "resources": {
+      "pools": []
+    },
+    "secrets": {
+      "secrets": []
+    },
+    "simulators": {
+      "device_types": [],
+      "policy": {
+        "allow_any": true,
+        "default": "default 14",
+        "idle_seconds": 17,
+        "max_booted": 17,
+        "max_devices": 17,
+        "profiles": {
+          "key14": {
+            "approval_lifetime": "lease",
+            "device": "device 14",
+            "requires_approval": true,
+            "runtime": "runtime 14"
+          }
+        }
+      },
+      "preferred": [],
+      "runtimes": []
+    }
+  },
+  {
+    "containers": {
+      "compose": "compose 14",
+      "ports": [],
+      "runtime": null,
+      "start": "acquire"
+    },
+    "ports": {
+      "configured": {
+        "key14": {
+          "approval_lifetime": "lease",
+          "env": "env 14",
+          "on_conflict": null,
+          "port": 17,
+          "reason": "reason 14",
+          "requires_approval": true
+        }
+      },
+      "end": 17,
+      "on_conflict": "auto",
+      "start": 17,
+      "workspace": {
+        "asleep": {
+          "cause": {
+            "kind": "job_run_finished"
+          },
+          "held_by": {
+            "reason": "max_jobs"
+          }
+        },
+        "base_workspace": null,
+        "branch": "fix-login",
+        "checkout": {
+          "state": "pending"
+        },
+        "disposable": true,
+        "error": "error 14",
+        "id": "8399cf16-eaf4-4b70-8fa5-d29d48557fa4",
+        "kind": "workspace",
+        "links": {
+          "issues": [],
+          "opened": [],
+          "prs": [],
+          "related": []
+        },
+        "name": "Plan",
+        "number": 17,
+        "parent": null,
+        "path": "/home/user/src/repo-14/path",
+        "repository_id": null,
+        "setup_skipped": true,
+        "space_state": {
+          "agent": {
             "state": "stopped"
           },
           "presence": {
