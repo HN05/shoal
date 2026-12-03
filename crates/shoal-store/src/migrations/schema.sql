@@ -399,6 +399,8 @@ CREATE INDEX repository_operations_ages ON repository_operations(created_at);
 
 CREATE INDEX moving_spaces_operation ON moving_spaces(operation_id);
 
+CREATE INDEX log_by_class ON log(class, sequence);
+
 CREATE VIEW space_numbers AS
     SELECT number FROM spaces WHERE number IS NOT NULL
     UNION ALL SELECT space_number FROM access_requests WHERE space_id IS NULL;

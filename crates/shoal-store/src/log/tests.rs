@@ -150,6 +150,30 @@ fn a_read_returns_the_first_entries_after_its_sequence_of_its_space_and_class() 
     Ok(())
 }
 
+/// How SQLite plans the read of `query`.
+fn plan(db: &Connection, query: &Query) -> Result<String> {
+    let sql = format!("EXPLAIN QUERY PLAN {}", select_sql(query, Columns::Bodies));
+    let mut statement = db.prepare(&sql)?;
+    let steps = statement.query_map(
+        params![query.after, query.space, query.class, query.limit],
+        |row| row.get::<_, String>(3),
+    )?;
+    Ok(steps.collect::<rusqlite::Result<Vec<_>>>()?.join("\n"))
+}
+
+#[test]
+fn a_read_of_one_class_searches_its_index() -> Result<()> {
+    let db = test_support::migrated()?;
+    let edits = Query {
+        class: Some(EntryClass::Edit),
+        ..after(0)
+    };
+
+    let plan = plan(&db, &edits)?;
+    assert!(plan.contains("log_by_class"), "{plan}");
+    Ok(())
+}
+
 #[test]
 fn headers_are_the_entries_without_their_bodies() -> Result<()> {
     let mut db = test_support::migrated()?;

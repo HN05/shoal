@@ -189,26 +189,35 @@ fn select(
     query: &Query,
     columns: Columns,
 ) -> Result<Vec<(Header, Option<Vec<u8>>)>> {
-    let body = match columns {
-        Columns::Headers => "NULL",
-        Columns::Bodies => "body",
-    };
-    // A space's entries read by its index; the others in sequence order.
-    let space = match query.space {
-        Some(_) => "space=?2",
-        None => "?2 IS NULL",
-    };
-    let sql = format!(
-        "SELECT sequence,at,class,kind,key,space,thread,dictionary,compressed,{body} FROM log
-            WHERE {space} AND sequence>?1 AND (?3 IS NULL OR class=?3)
-            ORDER BY sequence LIMIT ?4"
-    );
-    let mut statement = db.prepare_cached(&sql)?;
+    let mut statement = db.prepare_cached(&select_sql(query, columns))?;
     let rows = statement.query_map(
         params![query.after, query.space, query.class, query.limit],
         |row| Ok((header(row)?, row.get(9)?)),
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The SQL of [`select`], which binds `query`'s fields in their order.
+fn select_sql(query: &Query, columns: Columns) -> String {
+    let body = match columns {
+        Columns::Headers => "NULL",
+        Columns::Bodies => "body",
+    };
+    // A space's entries read by its index, one class's by theirs, and the
+    // others in sequence order.
+    let space = match query.space {
+        Some(_) => "space=?2",
+        None => "?2 IS NULL",
+    };
+    let class = match query.class {
+        Some(_) => "class=?3",
+        None => "?3 IS NULL",
+    };
+    format!(
+        "SELECT sequence,at,class,kind,key,space,thread,dictionary,compressed,{body} FROM log
+            WHERE {space} AND {class} AND sequence>?1
+            ORDER BY sequence LIMIT ?4"
+    )
 }
 
 fn header(row: &Row<'_>) -> rusqlite::Result<Header> {
