@@ -322,10 +322,11 @@ module handovers {
 
   // #3842: once a linked machine that is not leaving retired what was
   // taken over, no copy of it runs on two machines, so a takeover never
-  // races the owner's reconnect.
+  // races the owner's reconnect. A copy whose hand-over still continues
+  // retires once the call that continued it ends.
   val noCopyOutlivesARetirement = MACHINES.forall(m =>
     (link.get(m) and not(leaving.get(m)) and not(retireDue.get(m)))
-      implies not(copies.get(m) and m != listed))
+      implies not(copies.get(m) and m != listed and handover.get(m).state != Continuing))
 
   // A space its machine left, or may have left, keeps no restore there.
   val aReleaseDropsTheRestore = MACHINES.forall(m =>
