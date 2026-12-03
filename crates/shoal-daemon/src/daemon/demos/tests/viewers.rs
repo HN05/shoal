@@ -350,14 +350,15 @@ async fn a_demo_whose_viewer_cannot_be_proven_stopped_keeps_its_records() {
     let (temp, manager) = manager().await;
     let (workspace, demo) = running(&manager, temp.path(), Some(ECHO_VIEWER)).await;
     let _helper = unprovable_viewer(&manager, temp.path(), &demo).await;
-    // As a stop of a demo whose wrapper is away ends it.
-    assert!(
-        manager
-            .agents
-            .forget_execution(&*manager, &demo.execution_id)
-            .await
-            .is_err()
-    );
+    // As a stop of a demo whose wrapper is away ends it. Paused, so the
+    // wait for the viewer's group to end reaches its limit at once.
+    tokio::time::pause();
+    let forgotten = manager
+        .agents
+        .forget_execution(&*manager, &demo.execution_id)
+        .await;
+    tokio::time::resume();
+    assert!(forgotten.is_err());
     let still = listed(&manager, &workspace).await;
     assert_eq!(still.execution_id, demo.execution_id);
 }
@@ -420,12 +421,16 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         error: None,
         memory: None,
     };
+    // Paused, so the wait for the viewer's group to end reaches its limit
+    // at once.
+    tokio::time::pause();
     crate::protocol::write(wrapper_side.get_mut(), &finished)
         .await
         .unwrap();
     let control: Control = crate::protocol::read_buffered(&mut wrapper_side)
         .await
         .unwrap();
+    tokio::time::resume();
     assert!(
         matches!(control, Control::Finished { complete: false }),
         "the demo ended as proven"

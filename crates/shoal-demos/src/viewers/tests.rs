@@ -345,7 +345,10 @@ async fn an_earlier_viewer_whose_group_cannot_be_proven_stopped_keeps_its_record
     let fixture = Fixture::new().await;
     let (_, demo) = running(&fixture, Some(ECHO_VIEWER)).await;
     let (process, helper) = unprovable_viewer(&fixture, &demo).await;
+    // Paused, so the wait for the group to end reaches its limit at once.
+    tokio::time::pause();
     let refused = open(&fixture, &demo).await.err().unwrap();
+    tokio::time::resume();
     assert_eq!(Reason::of(&refused), Some(Reason::NotReady), "{refused:#}");
     let kept = fixture
         .demos
