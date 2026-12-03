@@ -559,6 +559,21 @@
   },
   {
     "agent": {
+      "execution_id": "run-3",
+      "exit_code": 1,
+      "mode": "worker",
+      "name": "claude"
+    },
+    "cause": null,
+    "error": "it failed",
+    "kind": "restore_failed",
+    "name": "talk",
+    "repository_id": null,
+    "space_id": "chat",
+    "space_kind": "chat"
+  },
+  {
+    "agent": {
       "execution_id": "run-2",
       "exit_code": null,
       "mode": null,

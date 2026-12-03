@@ -927,9 +927,7 @@ async fn finish(
     let requeued = if let Some(agent) = &agent
         && let Some(exit) = failed_restore
     {
-        agents
-            .queue_failed_restore(daemon, &space, &agent.name, &execution_id, exit.code)
-            .await
+        restore_failed(agents, daemon, &space, agent, &execution_id, exit).await
     } else {
         false
     };
@@ -1037,6 +1035,26 @@ fn agent_event(agent: &TrackedAgent, id: &ExecutionId, exit_code: Option<i32>) -
         source: None,
         cause: None,
     }
+}
+
+/// Record that the restore of `agent`, stopped as `execution` in `space`,
+/// failed with `exit` before the agent started, and queue it again. Returns
+/// whether it is queued.
+async fn restore_failed(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    space: &Space,
+    agent: &TrackedAgent,
+    execution: &ExecutionId,
+    exit: &Exit,
+) -> bool {
+    let failed = agent_event(agent, execution, Some(exit.code));
+    let error = exit.error.clone();
+    shoal_daemon_base::events::record_restore_failed(&agents.store, &space.id, failed, error).await;
+    let error = exit.error.as_deref();
+    agents
+        .queue_failed_restore(daemon, space, &agent.name, execution, exit.code, error)
+        .await
 }
 
 /// Keep frame reads alive across control changes so stop/recovery cannot discard

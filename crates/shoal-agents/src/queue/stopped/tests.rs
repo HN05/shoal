@@ -78,3 +78,15 @@ async fn a_conversions_or_a_starting_restore_moves_the_agent() {
     queue_restore(&fixture, "starting", true, false).await;
     assert!(moves().await.unwrap());
 }
+
+#[test]
+fn a_failed_restores_alert_names_the_wrappers_error() {
+    let agent = "claude".into();
+    let message = failed_restore_message(&agent, 1, Some("launch workspace command: denied"));
+    assert!(
+        message.contains("exit code 1: launch workspace command: denied;"),
+        "{message}"
+    );
+    let message = failed_restore_message(&agent, 1, None);
+    assert!(message.contains("exit code 1;"), "{message}");
+}

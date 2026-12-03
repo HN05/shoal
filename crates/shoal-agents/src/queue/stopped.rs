@@ -538,8 +538,9 @@ impl Agents {
 
     /// Queue the restore of `agent`, stopped as `execution` in `workspace`,
     /// whose wrapper exited after its restore was admitted but before the agent
-    /// started, as one whose binary an upgrade removed may. Returns whether it
-    /// is queued; otherwise its record stays for `shoal resume`.
+    /// started, as one whose binary an upgrade removed may, telling the space
+    /// its exit `code` and the wrapper's `error`. Returns whether it is
+    /// queued; otherwise its record stays for `shoal resume`.
     pub async fn queue_failed_restore(
         &self,
         daemon: &dyn Daemon,
@@ -547,6 +548,7 @@ impl Agents {
         agent: &crate::agent::Agent,
         execution: &ExecutionId,
         code: i32,
+        error: Option<&str>,
     ) -> bool {
         let path = recovery::record_path(&self.paths, &space.id, execution);
         let Some(record) = recovery::Record::load(&path).ok().flatten() else {
@@ -570,13 +572,15 @@ impl Agents {
             crate::log!("agent queue: cannot queue failed restore of {execution}: {error:#}");
             return false;
         }
-        daemon.alerts().notify_space(&space.name, &space.id,
-            shoal_daemon_base::alerts::AlertKind::AgentExited,
-            format!(
-                "Restore of {agent} failed with exit code {code}; its restore waits in the agent queue"
-            ),
-        )
-        .await;
+        daemon
+            .alerts()
+            .notify_space(
+                &space.name,
+                &space.id,
+                shoal_daemon_base::alerts::AlertKind::AgentExited,
+                failed_restore_message(agent, code, error),
+            )
+            .await;
         true
     }
 
@@ -819,6 +823,16 @@ impl Agents {
             })
             .await
     }
+}
+
+/// The alert for the restore of `agent` whose wrapper exited with `code`
+/// before the agent started, naming the wrapper's `error` when it reported
+/// one.
+fn failed_restore_message(agent: &crate::agent::Agent, code: i32, error: Option<&str>) -> String {
+    let error = error.map(|error| format!(": {error}")).unwrap_or_default();
+    format!(
+        "Restore of {agent} failed with exit code {code}{error}; its restore waits in the agent queue"
+    )
 }
 
 #[cfg(test)]

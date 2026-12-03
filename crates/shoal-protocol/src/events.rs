@@ -123,6 +123,9 @@ states!(EventKind {
     AgentStopped => "agent_stopped",
     /// The space's agent exited on its own.
     AgentExited => "agent_exited",
+    /// The restore of the space's stopped agent failed before the agent
+    /// started, as `error` says.
+    RestoreFailed => "restore_failed",
     /// A thread numbered in the space was opened.
     ThreadOpened => "thread_opened",
     /// A post came in a thread numbered in the space.
@@ -309,6 +312,9 @@ pub enum SpaceEvent {
     AgentExited {
         agent: Box<AgentEvent>,
     },
+    RestoreFailed {
+        agent: Box<AgentEvent>,
+    },
     ThreadOpened {
         thread: Box<ThreadEvent>,
     },
@@ -407,6 +413,7 @@ impl SpaceEvent {
             Self::AgentStarted { .. } => EventKind::AgentStarted,
             Self::AgentStopped { .. } => EventKind::AgentStopped,
             Self::AgentExited { .. } => EventKind::AgentExited,
+            Self::RestoreFailed { .. } => EventKind::RestoreFailed,
             Self::ThreadOpened { .. } => EventKind::ThreadOpened,
             Self::ThreadPosted { .. } => EventKind::ThreadPosted,
             Self::ThreadForwarded { .. } => EventKind::ThreadForwarded,

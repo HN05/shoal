@@ -1087,7 +1087,26 @@ async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
         .map(|event| event.message)
         .collect();
     assert_eq!(messages.len(), 1, "{messages:?}");
+    let error = restore_failure(&manager)
+        .await
+        .expect("the wrapper's error");
+    assert!(error.contains("launch workspace command"), "{error}");
+    assert!(messages[0].contains(&error), "{}", messages[0]);
     serving.abort();
+}
+
+/// The error the newest `restore_failed` event records, which the daemon
+/// records before it acknowledges the wrapper's end.
+async fn restore_failure(manager: &Manager) -> Option<String> {
+    use shoal_protocol::events::{EventItem, EventKind};
+    let events = manager.space_events(None, 100).await.unwrap();
+    let failed = events.into_iter().rev().find_map(|item| match item {
+        EventItem::Event(event) if event.details.kind() == EventKind::RestoreFailed => {
+            Some(event.details)
+        }
+        _ => None,
+    });
+    failed.expect("a restore_failed event").error
 }
 
 #[tokio::test]
@@ -1876,7 +1895,8 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
                 &Space::from(workspace.clone()),
                 &"fixture".into(),
                 &execution,
-                1
+                1,
+                None
             )
             .await
     );

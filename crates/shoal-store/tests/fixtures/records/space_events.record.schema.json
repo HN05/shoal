@@ -1089,6 +1089,22 @@
             },
             {
               "properties": {
+                "agent": {
+                  "$ref": "#/$defs/AgentEvent"
+                },
+                "kind": {
+                  "const": "restore_failed",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "agent"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
                 "kind": {
                   "const": "thread_opened",
                   "type": "string"

@@ -63,6 +63,8 @@ INSERT INTO space_events(space_id,record)
 INSERT INTO space_events(space_id,record)
     VALUES ('chat','{"agent":{"execution_id":null,"exit_code":1,"name":"codex","oom_kills":2},"cause":null,"error":"it failed","kind":"agent_exited","name":"talk","repository_id":null,"space_id":"chat","space_kind":"chat"}');
 INSERT INTO space_events(space_id,record)
+    VALUES ('chat','{"agent":{"execution_id":"run-3","exit_code":1,"mode":"worker","name":"claude"},"cause":null,"error":"it failed","kind":"restore_failed","name":"talk","repository_id":null,"space_id":"chat","space_kind":"chat"}');
+INSERT INTO space_events(space_id,record)
     VALUES ('work','{"agent":{"execution_id":"run-2","exit_code":null,"name":"claude","source":{"kind":"manual"}},"branch":"fix","cause":"manual","error":null,"kind":"agent_started","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace"}');
 INSERT INTO space_events(space_id,record)
     VALUES ('work','{"branch":"fix","cause":"manual","error":null,"kind":"thread_opened","name":"fix","path":"/work/fix","repository_id":"repo","space_id":"work","space_kind":"workspace","thread":{"item":1,"name":"Question","number":"4.1","outcome":"answered","sender":"fix","space_number":4,"text":"Why?","to":"user"}}');

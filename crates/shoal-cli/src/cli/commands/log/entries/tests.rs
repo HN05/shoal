@@ -58,6 +58,17 @@ fn details_name_what_each_entry_is_about() {
         "claude, exit code 137, 2 killed for memory"
     );
     assert_eq!(
+        details(serde_json::json!({"kind": "restore_failed",
+            "error": "continue with the installed shoal: no such file",
+            "agent": {"name": "claude", "execution_id": "e", "exit_code": 1}})),
+        "claude, exit code 1: continue with the installed shoal: no such file"
+    );
+    assert_eq!(
+        details(serde_json::json!({"kind": "restore_failed",
+            "agent": {"name": "claude", "execution_id": "e", "exit_code": 1}})),
+        "claude, exit code 1"
+    );
+    assert_eq!(
         details(serde_json::json!({"kind": "agent_stopped",
             "agent": {"name": "claude", "execution_id": "e", "exit_code": null,
             "cause": {"kind": "signal", "signal": "SIGTERM", "reached": "agent"}}})),

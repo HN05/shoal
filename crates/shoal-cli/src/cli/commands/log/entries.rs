@@ -93,6 +93,10 @@ fn event_line(details: &EventDetails) -> (String, String) {
         SpaceEvent::AgentStarted { agent } => fixed("Agent started", started(agent)),
         SpaceEvent::AgentStopped { agent } => fixed("Agent stopped", stop(agent)),
         SpaceEvent::AgentExited { agent } => fixed("Agent exited", exit(agent)),
+        SpaceEvent::RestoreFailed { agent } => fixed(
+            "Restore failed",
+            restore_failed(agent, details.error.as_deref()),
+        ),
         SpaceEvent::ReviewReady { review: mark } => fixed("Marked ready", review(mark)),
         SpaceEvent::ReviewCleared { review: mark } => fixed("Ready withdrawn", review(mark)),
         SpaceEvent::Completed => fixed("Done", String::new()),
@@ -308,6 +312,15 @@ fn exit(agent: &AgentEvent) -> String {
     match agent.oom_kills {
         0 => exit,
         kills => format!("{exit}, {kills} killed for memory"),
+    }
+}
+
+/// The agent whose restore failed, its wrapper's exit code and the error
+/// it reported.
+fn restore_failed(agent: &AgentEvent, error: Option<&str>) -> String {
+    match error {
+        Some(error) => format!("{}: {error}", exit(agent)),
+        None => exit(agent),
     }
 }
 

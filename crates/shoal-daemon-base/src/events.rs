@@ -444,6 +444,32 @@ pub async fn record_agent(store: &Store, id: &SpaceId, kind: EventKind, agent: A
     }
 }
 
+/// Record in the space `id`'s log that the restore of `agent` failed, with
+/// the wrapper's `error` when it reported one; a failure is logged, never
+/// returned, as it must not hold up the restore's retry.
+pub async fn record_restore_failed(
+    store: &Store,
+    id: &SpaceId,
+    agent: AgentEvent,
+    error: Option<String>,
+) {
+    log!(
+        "restore of agent {} of {id} failed: {}",
+        agent.name,
+        error.as_deref().unwrap_or("no error reported")
+    );
+    let space = id.clone();
+    let event = SpaceEvent::RestoreFailed {
+        agent: Box::new(agent),
+    };
+    let recorded = store
+        .write(move |db| journal::append_caused(db, &space, event, None, error.as_deref()))
+        .await;
+    if let Err(error) = recorded {
+        log!("restore failure of {id} not recorded: {error:#}");
+    }
+}
+
 /// Record `details`, an event of Shoal itself, in Shoal's log; a failure
 /// is logged, never returned, as it must not fail what Shoal did.
 pub async fn record_shoal(store: &Store, details: ShoalEventDetails) {

@@ -26,6 +26,11 @@ the wrapper stop the command, and its error says what it waited for.
 A process that starts a detached wrapper waits for its launch report with no
 limit of its own, since the wrapper's limits end that wait.
 
+A wrapper that fails on its own, before or after its command runs, reports
+exit code 1 with its error, whose middle it cuts to a bound. Its stderr may be
+a terminal nobody watches, so the daemon keeps that error where people look:
+a failed restore's log entry and alert name it.
+
 ## The terminal
 
 A command takes the terminal as its foreground job before it runs. It does not

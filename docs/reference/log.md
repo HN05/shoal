@@ -37,6 +37,8 @@ A space's log shows these events of the space:
   names its launch's source, such as `manual` for `shoal start`'s. A stop names
   its cause, such as idle sleep, `shoal stop` or `SIGTERM to its agent`, which
   the daemon's log also records. An exit gives the exit code;
+- a restore of its agent that failed before the agent started, with the
+  wrapper's exit code and error;
 - its ready marks, its completion, and the withdrawal of each;
 - the issues, PRs and CI runs it links and unlinks, and the changes Shoal makes
   to them;

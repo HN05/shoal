@@ -281,6 +281,15 @@ fn agents(log: &mut Log) {
         "cause": null,
         "source": null,
     }}));
+    log.event_as(
+        json!({"error": "continue with the installed shoal: Permission denied (os error 13)"}),
+        json!({"kind": "restore_failed", "agent": {
+            "name": "claude",
+            "execution_id": "e1",
+            "mode": "worker",
+            "exit_code": 1,
+        }}),
+    );
 }
 
 /// Threads, approvals, the gate's verdicts and alerts.

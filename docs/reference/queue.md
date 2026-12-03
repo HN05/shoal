@@ -396,6 +396,10 @@ restore is admitted and before the agent starts, as one whose binary an
 upgrade removed can. The restore then stays in the queue, as a signal stop's
 restore does, and opens where the agent ran.
 
+Such a failure records a `restore_failed` entry in the space's
+[log](log.md#entries) with the wrapper's exit code and the error it reported.
+The alert to the space names the same error.
+
 A daemon restart or a lost connection keeps the order. Once a waiting
 wrapper's execution has ended without reattaching, the daemon starts the agent
 as it starts a signal stop's restore.
