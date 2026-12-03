@@ -68,7 +68,7 @@ pub(super) fn record_claim(
     id: &SpaceId,
     ticket: &MoveTicket,
 ) -> Result<()> {
-    let recorded = outcome(tx, member, ticket)?;
+    let recorded = outcome(tx, member, id, ticket)?;
     if let Some(outcome) = claimed(recorded)? {
         start(tx, member, id, ticket, outcome)?;
     }
@@ -85,7 +85,7 @@ pub(super) fn settle(
     ticket: &MoveTicket,
 ) -> Result<bool> {
     expire(tx)?;
-    let recorded = outcome(tx, member, ticket)?;
+    let recorded = outcome(tx, member, id, ticket)?;
     let holds =
         records::claimed_by(tx, id, member)? || records::owner(tx, id)?.as_ref() == Some(member);
     let (arrived, outcome) = settled(recorded, holds);
@@ -95,16 +95,20 @@ pub(super) fn settle(
     Ok(arrived)
 }
 
-/// The recorded outcome of `ticket`, a move to `member`.
+/// The recorded outcome of `ticket`, a move to `member`, for the space
+/// `id`: a package's records share its ticket, and each has an outcome of
+/// its own.
 fn outcome(
     db: &Connection,
     member: &MemberId,
+    id: &SpaceId,
     ticket: &MoveTicket,
 ) -> Result<Option<TicketOutcome>> {
     let mut found = None;
     for operation in operations::of_subject::<MachineOperations>(db, member)? {
         let MachineOperation::MoveTicket(recorded) = &operation.record;
-        if operation.kind == MachineOperationKind::MoveTicket && recorded.ticket == *ticket {
+        let ours = recorded.ticket == *ticket && recorded.space == *id;
+        if operation.kind == MachineOperationKind::MoveTicket && ours {
             found = Some(operation.state()?);
         }
     }

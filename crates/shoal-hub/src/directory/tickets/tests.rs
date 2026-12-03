@@ -86,3 +86,17 @@ fn a_move_settles_as_arrived_once_its_destination_owns_the_space() {
     let tx = shoal_store::test_support::write(&mut db).unwrap();
     assert!(settle(&tx, &space, &laptop, &MoveTicket::generate()).unwrap());
 }
+
+#[test]
+fn each_space_a_ticket_carries_settles_by_its_own_claim() {
+    let mut db = database();
+    let (parent, laptop) = ids();
+    let child: SpaceId = "b".to_owned().into();
+    let ticket = MoveTicket::generate();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    record_claim(&tx, &laptop, &parent, &ticket).unwrap();
+
+    assert!(settle(&tx, &parent, &laptop, &ticket).unwrap());
+    assert!(!settle(&tx, &child, &laptop, &ticket).unwrap());
+    assert!(record_claim(&tx, &laptop, &child, &ticket).is_err());
+}
