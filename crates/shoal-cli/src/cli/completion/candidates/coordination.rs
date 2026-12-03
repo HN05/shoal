@@ -1,9 +1,17 @@
-//! The records spaces coordinate through: approval requests and threads.
+//! The records spaces coordinate through: approval requests, threads,
+//! edits, reviews, linked issues, attached files and blockers.
 use anyhow::Result;
 use clap_complete::engine::CompletionCandidate;
 
 use crate::client::connection::CommandPaths;
 use shoal_protocol::approvals::DecisionStatus;
+use shoal_protocol::edits::Edit;
+use shoal_protocol::files::AttachedFile;
+use shoal_protocol::model::SpaceLinks;
+use shoal_protocol::progress::RecordedBlocker;
+use shoal_protocol::protocol::EditFilter;
+use shoal_protocol::reviews::Review;
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadState;
 
 /// The pending approval requests the caller reads.
@@ -31,4 +39,111 @@ pub(super) async fn threads(paths: &CommandPaths) -> Result<Vec<CompletionCandid
                 .help(Some(crate::cli::commands::thread_summary(thread).into()))
         })
         .collect())
+}
+
+/// The edits in `space`, else in the caller's own.
+pub(super) async fn edits(
+    paths: &CommandPaths,
+    space: Option<SpaceSelector>,
+) -> Result<Vec<CompletionCandidate>> {
+    let filter = EditFilter {
+        space,
+        thread: None,
+        since: None,
+    };
+    let edits = crate::client::edits::list(paths, filter).await?;
+    Ok(edit_candidates(&edits))
+}
+
+/// Each edit by its number, described by who made it and where.
+pub(in crate::cli::completion) fn edit_candidates(edits: &[Edit]) -> Vec<CompletionCandidate> {
+    (edits.iter())
+        .map(|edit| {
+            let help = format!("{} {}", edit.author, edit.place());
+            CompletionCandidate::new(edit.number.to_string()).help(Some(help.into()))
+        })
+        .collect()
+}
+
+/// The reviews the caller reads that have yet to end.
+pub(super) async fn reviews(paths: &CommandPaths) -> Result<Vec<CompletionCandidate>> {
+    let reviews = crate::client::reviews::list(None, None).send(paths).await?;
+    Ok(review_candidates(&reviews))
+}
+
+/// Each active review by its ID, described by its workspace and state.
+pub(in crate::cli::completion) fn review_candidates(
+    reviews: &[Review],
+) -> Vec<CompletionCandidate> {
+    (reviews.iter())
+        .filter(|review| review.state.is_active())
+        .map(|review| {
+            let help = format!("{} ({})", review.workspace, review.state);
+            CompletionCandidate::new(review.id.to_string()).help(Some(help.into()))
+        })
+        .collect()
+}
+
+/// Each issue `links` names, whatever its relation, by its number,
+/// described by its title when known.
+pub(in crate::cli::completion) fn linked_issue_candidates(
+    links: &SpaceLinks,
+) -> Vec<CompletionCandidate> {
+    let linked = [&links.issues, &links.opened, &links.related].into_iter();
+    (linked.flatten())
+        .filter_map(|item| {
+            let number = item.url.issue().ok()?;
+            let help = item
+                .title
+                .clone()
+                .unwrap_or_else(|| item.url.url().to_owned());
+            Some(CompletionCandidate::new(number.to_string()).help(Some(help.into())))
+        })
+        .collect()
+}
+
+/// The files attached to `space`.
+pub(super) async fn attached_files(
+    paths: &CommandPaths,
+    space: SpaceSelector,
+) -> Result<Vec<CompletionCandidate>> {
+    let files = crate::client::files::list(space).send(paths).await?;
+    Ok(attached_file_candidates(&files))
+}
+
+/// Each attached file by its name, described by its title when it has one.
+pub(in crate::cli::completion) fn attached_file_candidates(
+    files: &[AttachedFile],
+) -> Vec<CompletionCandidate> {
+    (files.iter())
+        .map(|file| {
+            CompletionCandidate::new(file.name.clone()).help(file.title.clone().map(Into::into))
+        })
+        .collect()
+}
+
+/// The blockers of `space` itself and of its steps.
+pub(super) async fn blockers(
+    paths: &CommandPaths,
+    space: SpaceSelector,
+) -> Result<Vec<CompletionCandidate>> {
+    let progress = crate::client::progress::get(space).send(paths).await?;
+    Ok(blocker_candidates(
+        &progress
+            .map(|progress| progress.blockers)
+            .unwrap_or_default(),
+    ))
+}
+
+/// Each blocker by the space ID or URL that selects it, described by its
+/// name and why it blocks.
+pub(in crate::cli::completion) fn blocker_candidates(
+    blockers: &[RecordedBlocker],
+) -> Vec<CompletionCandidate> {
+    (blockers.iter())
+        .map(|blocker| {
+            let help = format!("{}: {}", blocker.name, blocker.reason);
+            CompletionCandidate::new(blocker.target.clone()).help(Some(help.into()))
+        })
+        .collect()
 }

@@ -6,7 +6,7 @@ use clap_complete::engine::CompletionCandidate;
 
 use super::{
     candidates::{
-        live,
+        coordination, live,
         spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
     },
     decorate::{Completion, Target, completion_of},
@@ -20,7 +20,11 @@ use crate::{
     model::Space,
     protocol::{Operation, RemovalMethod},
 };
-use shoal_protocol::model::Offer;
+use shoal_protocol::edits::Edit;
+use shoal_protocol::files::AttachedFile;
+use shoal_protocol::model::{LinkedItem, Offer, SpaceLinks};
+use shoal_protocol::progress::RecordedBlocker;
+use shoal_protocol::reviews::Review;
 use shoal_protocol::space_state::SpaceState;
 
 #[tokio::test(start_paused = true)]
@@ -558,4 +562,176 @@ fn config_arguments_complete_what_config_defines() {
     ] {
         assert_eq!(completion_for(path, flag), fixed(values), "{path:?} {flag}");
     }
+}
+
+/// Each candidate's value and description.
+fn shown(candidates: Vec<CompletionCandidate>) -> Vec<(String, Option<String>)> {
+    (candidates.into_iter())
+        .map(|candidate| {
+            let value = candidate.get_value().to_string_lossy().into_owned();
+            (value, candidate.get_help().map(ToString::to_string))
+        })
+        .collect()
+}
+
+fn described(value: &str, help: &str) -> (String, Option<String>) {
+    (value.into(), Some(help.into()))
+}
+
+fn record<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> T {
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn record_flags_complete_their_records() {
+    let live = |target| Some(Completion::Live(target));
+    for (path, flag, target) in [
+        (&["edits", "claim"][..], "edits", Target::Edits),
+        (&["edits", "unclaim"], "edits", Target::Edits),
+        (&["thread", "add"], "edits", Target::Edits),
+        (&["review", "cancel"], "id", Target::Reviews),
+        (&["start"], "issue", Target::LinkedIssues),
+        (&["create"], "issue", Target::LinkedIssues),
+        (&["convert", "workspace"], "issue", Target::LinkedIssues),
+        (&["progress"], "issue", Target::LinkedIssues),
+    ] {
+        assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
+    }
+}
+
+#[test]
+fn an_edit_completes_with_who_made_it_and_where() {
+    let edit: Edit = record(serde_json::json!({
+        "number": 12,
+        "space": {"id": "space", "number": 3},
+        "author": "mixed",
+        "kind": "text",
+        "made_at": 0,
+        "original": {"path": "src/a.rs", "lines": {"start": 3, "end": 5}},
+        "latest": {"path": "src/a.rs", "lines": {"start": 3, "end": 5}},
+        "state": "unchanged",
+        "added": 2,
+        "removed": 0,
+    }));
+    let help = format!("mixed {}", edit.latest);
+    assert_eq!(
+        shown(coordination::edit_candidates(&[edit])),
+        [described("12", &help)]
+    );
+}
+
+#[test]
+fn only_a_review_yet_to_end_completes() {
+    let review = |id: i64, state: &str| -> Review {
+        record(serde_json::json!({
+            "id": id,
+            "workspace_id": "space",
+            "workspace": "fix-login",
+            "target": {"kind": "workspace"},
+            "author": {"by": "user"},
+            "state": state,
+            "created_at": 0,
+        }))
+    };
+    let reviews = [review(4, "running"), review(5, "finished")];
+    assert_eq!(
+        shown(coordination::review_candidates(&reviews)),
+        [described("4", "fix-login (running)")]
+    );
+}
+
+#[test]
+fn a_spaces_linked_issues_complete_by_number_with_their_titles() {
+    let item = |kind: &str, url: &str, title: Option<&str>| -> LinkedItem {
+        record(serde_json::json!({"kind": kind, "url": url, "title": title}))
+    };
+    let links = SpaceLinks {
+        issues: vec![item(
+            "issue",
+            "https://github.com/o/r/issues/42",
+            Some("Fix login"),
+        )],
+        related: vec![
+            item("issue", "https://github.com/o/r/issues/7", None),
+            item("pr", "https://github.com/o/r/pull/9", Some("A PR")),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        shown(coordination::linked_issue_candidates(&links)),
+        [
+            described("42", "Fix login"),
+            described("7", "https://github.com/o/r/issues/7"),
+        ]
+    );
+}
+
+#[test]
+fn send_completes_a_thread_then_no_text() {
+    assert_eq!(
+        completion_for(&["send"], "args"),
+        Some(Completion::ThreadThenText)
+    );
+    let second = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        Typed::of(&crate::cli::Cli::command(), &words, Default::default())
+            .completes_second_of_pair("args")
+    };
+    assert!(!second("shoal send 3"));
+    assert!(second("shoal send 3.2 Th"));
+}
+
+#[test]
+fn space_record_arguments_complete_the_spaces_records() {
+    let live = |target| Some(Completion::Live(target));
+    for (path, flag, target) in [
+        (&["files", "cp"][..], "files", Target::AttachedFiles),
+        (&["files", "rm"], "files", Target::AttachedFiles),
+        (&["progress"], "remove-blocker", Target::Blockers),
+    ] {
+        assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
+    }
+}
+
+#[test]
+fn an_attached_file_completes_with_its_title() {
+    let file = |name: &str, title: Option<&str>| -> AttachedFile {
+        record(serde_json::json!({
+            "id": 1,
+            "space": {"id": "space", "name": "fix-login", "kind": "workspace"},
+            "source": "added",
+            "name": name,
+            "title": title,
+            "path": "/files/1",
+            "bytes": 10,
+            "created_at": 0,
+            "attached_by": {"kind": "user"},
+        }))
+    };
+    let files = [
+        file("chart.html", Some("Latency by region")),
+        file("notes.md", None),
+    ];
+    assert_eq!(
+        shown(coordination::attached_file_candidates(&files)),
+        [
+            described("chart.html", "Latency by region"),
+            ("notes.md".into(), None),
+        ]
+    );
+}
+
+#[test]
+fn a_blocker_completes_by_what_selects_it_with_its_reason() {
+    let blocker: RecordedBlocker = record(serde_json::json!({
+        "kind": "issue",
+        "target": "https://github.com/o/r/issues/7",
+        "name": "https://github.com/o/r/issues/7",
+        "reason": "CI runner is down",
+    }));
+    let help = "https://github.com/o/r/issues/7: CI runner is down";
+    assert_eq!(
+        shown(coordination::blocker_candidates(&[blocker])),
+        [described("https://github.com/o/r/issues/7", help)]
+    );
 }

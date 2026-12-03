@@ -32,6 +32,14 @@ pub(super) enum Target {
     Ports,
     ReservedPorts,
     SimNames,
+    Edits,
+    /// Reviews that have yet to end.
+    Reviews,
+    /// The issues the current space links.
+    LinkedIssues,
+    /// The files attached to the current or typed space.
+    AttachedFiles,
+    Blockers,
 }
 
 /// Attach a completer to each argument whose values Shoal knows.
@@ -61,7 +69,14 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
                 }
                 Some(Completion::PathThenText) => {
                     let id = arg.get_id().to_string();
-                    arg.add(path_then_text(id, typed.clone()))
+                    let path = |_: &Typed, current: &OsStr| PathCompleter::file().complete(current);
+                    arg.add(then_text(id, typed.clone(), path))
+                }
+                Some(Completion::ThreadThenText) => {
+                    let id = arg.get_id().to_string();
+                    let thread =
+                        |typed: &Typed, current: &OsStr| typed.complete(Target::Threads, current);
+                    arg.add(then_text(id, typed.clone(), thread))
                 }
                 Some(Completion::Fixed(fixed)) => {
                     let typed = typed.clone();
@@ -87,6 +102,8 @@ pub(super) enum Completion {
     Fixed(Fixed),
     /// A file's path then free text, such as a line comment's.
     PathThenText,
+    /// A thread then free text, such as a post's.
+    ThreadThenText,
 }
 
 /// The completer of `target`'s values, which offers `--all` first among
@@ -107,13 +124,17 @@ fn live(target: Target, offer_all: bool, typed: Arc<Typed>) -> ArgValueCompleter
     })
 }
 
-/// The completer of the argument `id`'s `PATH TEXT` pairs, which offers
-/// files for the path and nothing for the text.
-fn path_then_text(id: String, typed: Arc<Typed>) -> ArgValueCompleter {
+/// The completer of the argument `id`'s pairs of a value then text, which
+/// offers what `first` gives for the value and nothing for the text.
+fn then_text(
+    id: String,
+    typed: Arc<Typed>,
+    first: fn(&Typed, &OsStr) -> Vec<CompletionCandidate>,
+) -> ArgValueCompleter {
     ArgValueCompleter::new(
         move |current: &OsStr| match typed.completes_second_of_pair(&id) {
             true => vec![],
-            false => PathCompleter::file().complete(current),
+            false => first(&typed, current),
         },
     )
 }
@@ -123,8 +144,10 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
     if let Some(target) = target_of(id, parent, name) {
         return Some(Completion::Live(target));
     }
-    if let ("lines" | "old_lines", "pr", "review") = (id, parent, name) {
-        return Some(Completion::PathThenText);
+    match (id, parent, name) {
+        ("lines" | "old_lines", "pr", "review") => return Some(Completion::PathThenText),
+        ("args", "", "send") => return Some(Completion::ThreadThenText),
+        _ => {}
     }
     let fixed = match (id, parent, name) {
         ("mode", _, "start") | ("mode", "convert", _) => Fixed::Modes,
@@ -189,6 +212,16 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("name", "release", "port") => Some(Target::ReservedPorts),
         ("name", "release", "sim") => Some(Target::SimNames),
         ("lease", "release", _) => Some(Target::ResourceNames),
+        ("edits", "edits", "claim" | "unclaim") | ("edits", "thread", "add" | "remove") => {
+            Some(Target::Edits)
+        }
+        ("id", "review", "cancel") => Some(Target::Reviews),
+        // A space starts work on an issue it links, or a child on its parent's.
+        ("issue", "", "start" | "create" | "progress") | ("issue", "convert", "workspace") => {
+            Some(Target::LinkedIssues)
+        }
+        ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
+        ("remove_blocker", "", "progress") => Some(Target::Blockers),
         _ => None,
     }
 }

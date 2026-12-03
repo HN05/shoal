@@ -134,8 +134,8 @@ impl Typed {
 }
 
 /// The arguments that take their values in pairs: `config set`'s
-/// `KEY VALUE`, and `pr review`'s `PATH:LINE BODY`.
-const PAIRED: [&str; 3] = ["assignments", "lines", "old_lines"];
+/// `KEY VALUE`, `pr review`'s `PATH:LINE BODY` and `send`'s `THREAD TEXT`.
+const PAIRED: [&str; 4] = ["assignments", "lines", "old_lines", "args"];
 
 impl Typed {
     /// Whether the word being completed is the second of a pair of the

@@ -8,11 +8,12 @@ use clap_complete::engine::CompletionCandidate;
 use super::{decorate::Target, typed::Typed};
 use crate::{
     client::connection::CommandPaths,
-    model::Workspace,
+    model::{Space, Spaces, Workspace},
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
+use shoal_protocol::space_names::SpaceSelector;
 
-mod coordination;
+pub(super) mod coordination;
 mod leases;
 mod repository;
 pub(super) mod spaces;
@@ -69,26 +70,55 @@ impl Typed {
         match target {
             Target::Repositories => {
                 let repositories = crate::client::repositories::list(&paths).await?;
-                return Ok(repository::repository_candidates(&repositories, current));
+                Ok(repository::repository_candidates(&repositories, current))
             }
-            Target::ApprovalRequests => return coordination::approval_requests(&paths).await,
-            Target::Threads => return coordination::threads(&paths).await,
-            Target::RemovedSpaces => return spaces::removed(&paths).await,
-            _ => {}
+            Target::ApprovalRequests => coordination::approval_requests(&paths).await,
+            Target::Threads => coordination::threads(&paths).await,
+            Target::Reviews => coordination::reviews(&paths).await,
+            Target::RemovedSpaces => spaces::removed(&paths).await,
+            _ => self.space_candidates(&paths, target).await,
         }
-        let workspaces = crate::client::spaces::list(&paths).await?.into_workspaces();
+    }
+
+    /// The candidates of `target`, which the spaces this machine lists, or
+    /// the current one, decide.
+    async fn space_candidates(
+        &self,
+        paths: &CommandPaths,
+        target: Target,
+    ) -> Result<Vec<CompletionCandidate>> {
+        let spaces = crate::client::spaces::list(paths).await?;
+        let workspaces = spaces.clone().into_workspaces();
+        let workspace = self.workspace(&workspaces);
+        let selected = workspace.map(|workspace| SpaceSelector::id(&workspace.id));
         match target {
             Target::Workspaces | Target::Spaces => {
-                self.live_spaces(&paths, &workspaces, target).await
+                self.live_spaces(paths, &workspaces, target).await
             }
-            Target::ResumeSpaces => spaces::resumable(&paths, workspaces).await,
+            Target::ResumeSpaces => spaces::resumable(paths, workspaces).await,
+            Target::Edits => coordination::edits(paths, selected).await,
+            Target::LinkedIssues | Target::AttachedFiles | Target::Blockers => {
+                let space = self.space(&spaces, workspace).context("no current space")?;
+                space_records(paths, space, target).await
+            }
             _ => {
-                let workspace = self
-                    .workspace(&workspaces)
-                    .context("no current workspace")?;
-                self.lease_names(&paths, &workspace.id, target).await
+                let workspace = workspace.context("no current workspace")?;
+                self.lease_names(paths, &workspace.id, target).await
             }
         }
+    }
+
+    /// The explicitly typed space, else `workspace`, the current one, else
+    /// the chat the scoped agent runs in.
+    fn space<'a>(&self, spaces: &'a Spaces, workspace: Option<&Workspace>) -> Option<&'a Space> {
+        let id = match (&self.workspace, workspace) {
+            (Some(selector), _) => {
+                return (spaces.iter()).find(|space| selector.selects(&space.id, space.number));
+            }
+            (None, Some(workspace)) => workspace.id.clone(),
+            (None, None) => crate::env::own_chat(&self.env)?,
+        };
+        (spaces.iter()).find(|space| space.id == id)
     }
 
     /// The explicitly typed workspace, else the one containing the current
@@ -99,6 +129,20 @@ impl Typed {
             self.workspace_scoping(),
             ScopeOrder::AfterDirectory,
         )
+    }
+}
+
+/// The candidates of `target` among `space`'s records.
+async fn space_records(
+    paths: &CommandPaths,
+    space: &Space,
+    target: Target,
+) -> Result<Vec<CompletionCandidate>> {
+    let selector = SpaceSelector::id(&space.id);
+    match target {
+        Target::AttachedFiles => coordination::attached_files(paths, selector).await,
+        Target::Blockers => coordination::blockers(paths, selector).await,
+        _ => Ok(coordination::linked_issue_candidates(&space.links)),
     }
 }
 
