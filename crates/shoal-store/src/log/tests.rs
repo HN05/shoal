@@ -1,7 +1,12 @@
 use serde::{Deserialize, Serializer};
 
+use rusqlite::{Connection, params};
+
 use super::*;
-use crate::test_support;
+use crate::{
+    log::read::{Columns, select_sql},
+    test_support,
+};
 
 /// A record whose body grows with its lines.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
