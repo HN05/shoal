@@ -115,7 +115,7 @@ impl Typed {
             }
             Target::LinkedIssues | Target::Holds | Target::AttachedFiles | Target::Blockers => {
                 let space = self.space(&spaces, workspace).context("no current space")?;
-                space_records(paths, space, target).await
+                space_records(paths, space, target, self.step).await
             }
             _ => {
                 let workspace = workspace.context("no current workspace")?;
@@ -210,12 +210,13 @@ async fn space_records(
     paths: &CommandPaths,
     space: &Space,
     target: Target,
+    step: Option<usize>,
 ) -> Result<Vec<CompletionCandidate>> {
     let selector = SpaceSelector::id(&space.id);
     match target {
         Target::Holds => leases::holds(paths, &space.id).await,
         Target::AttachedFiles => coordination::attached_files(paths, selector).await,
-        Target::Blockers => coordination::blockers(paths, selector).await,
+        Target::Blockers => coordination::blockers(paths, selector, step).await,
         _ => Ok(coordination::linked_issue_candidates(&space.links)),
     }
 }

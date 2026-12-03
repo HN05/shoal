@@ -30,6 +30,8 @@ pub(super) struct Typed {
     /// The workspace `--copy` names, whose checkpoints `--checkpoint` takes.
     pub(super) copy: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
+    /// The step `--step` names, numbered from 1, whose blockers complete.
+    pub(super) step: Option<usize>,
     /// The repository `--repo` names, whose config completion reads instead
     /// of the workspace's.
     pub(super) repository: Option<String>,
@@ -115,6 +117,7 @@ impl Typed {
                 .unwrap_or_default();
             typed.copy = (leaf.try_get_one::<SpaceSelector>("copy").ok().flatten()).cloned();
             typed.pool = value(leaf, "pool");
+            typed.step = leaf.try_get_one::<usize>("step").ok().flatten().copied();
             typed.repository = value(leaf, "repository");
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
                 .map(|agent| agent.name().to_owned());

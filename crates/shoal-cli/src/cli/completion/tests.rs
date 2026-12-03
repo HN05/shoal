@@ -27,7 +27,7 @@ use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
 use shoal_protocol::hub::Member;
 use shoal_protocol::model::{Checkpoint, LinkedItem, Offer, QueueEntry, SpaceHold, SpaceLinks};
-use shoal_protocol::progress::RecordedBlocker;
+use shoal_protocol::progress::{Progress, RecordedBlocker};
 use shoal_protocol::reviews::Review;
 use shoal_protocol::sim::SimulatorCatalog;
 use shoal_protocol::space_names::SpaceSelector;
@@ -996,4 +996,27 @@ fn a_chats_records_complete_for_the_chat_not_the_workspace_it_runs_in() {
         named.map(|space| space.id.to_string()),
         Some("child".into())
     );
+}
+
+#[test]
+fn a_steps_blockers_complete_for_its_step() {
+    let blocker = |target: &str| serde_json::json!({"kind": "issue", "target": target, "name": target, "reason": "waits"});
+    let progress: Progress = record(serde_json::json!({
+        "status": null,
+        "steps": [
+            {"name": "plan", "done": true},
+            {"name": "build", "done": false, "blockers": [blocker("step")]},
+        ],
+        "blockers": [blocker("space")],
+        "updated_at": 0,
+    }));
+    let targets = |step| {
+        (coordination::blockers_of(&progress, step).iter())
+            .map(|blocker| blocker.target.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(targets(None), ["space"]);
+    assert_eq!(targets(Some(2)), ["step"]);
+    assert!(targets(Some(1)).is_empty());
+    assert!(targets(Some(3)).is_empty());
 }
