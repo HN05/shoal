@@ -756,7 +756,7 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
     let repo = register(&manager, &temp, "repo").await;
     // Disk protection stays on for its readings, while admission reads
     // every filesystem as free.
-    crate::daemon::capacity::fake_disk_free(u64::MAX);
+    manager.agents.free_space().fix(u64::MAX);
     manager.publish_config(global_config("[machine]\nmax_heavy_agents = 1000"));
     let idle = create(&manager, &repo, "idle").await;
     let (execution, _stop) = connected_agent(&manager, &idle).await;

@@ -11,7 +11,12 @@ tokio::task_local! {
 }
 
 #[derive(Default)]
-pub struct Handovers(tokio::sync::Mutex<()>);
+pub struct Handovers {
+    held: tokio::sync::Mutex<()>,
+    /// Notified when a hold waits for another, which tests synchronize on.
+    #[cfg(any(test, feature = "test-support"))]
+    waiting: tokio::sync::Notify,
+}
 
 impl Handovers {
     /// A task that holds them already goes on holding them.
@@ -19,18 +24,20 @@ impl Handovers {
         if HELD.try_with(|()| ()).is_ok() {
             return work.await;
         }
-        let _held = match self.0.try_lock() {
+        let _held = match self.held.try_lock() {
             Ok(held) => held,
             Err(_) => {
                 #[cfg(any(test, feature = "test-support"))]
-                WAITING.notify_one();
-                self.0.lock().await
+                self.waiting.notify_one();
+                self.held.lock().await
             }
         };
         HELD.scope((), work).await
     }
-}
 
-/// Notified when a hold waits for another, which tests synchronize on.
-#[cfg(any(test, feature = "test-support"))]
-pub static WAITING: tokio::sync::Notify = tokio::sync::Notify::const_new();
+    /// Returns once a hold has waited for another.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn waited(&self) {
+        self.waiting.notified().await;
+    }
+}

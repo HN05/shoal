@@ -89,8 +89,6 @@ impl Spaces {
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
         let converting = self.store.read(super::pending::all_conversions).await?;
-        #[cfg(any(test, feature = "test-support"))]
-        LISTED.notify_one();
         for id in converting.into_iter().map(|(id, _)| id) {
             let _operation = self.gates.operation().await;
             let handovers = &self.conversion_handovers;
@@ -737,8 +735,3 @@ async fn restore_workspace(
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
-
-/// Notified each time the relocation pass lists the pending conversions,
-/// which tests wait for.
-#[cfg(any(test, feature = "test-support"))]
-pub static LISTED: tokio::sync::Notify = tokio::sync::Notify::const_new();

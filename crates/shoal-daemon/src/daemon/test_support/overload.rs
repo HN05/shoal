@@ -42,7 +42,7 @@ pub async fn configure_fixture(manager: &Manager, text: &str) {
 /// [`configure_fixture`] with disk protection on, for the tests that feed
 /// its monitor readings, with admission reading every filesystem as free.
 pub async fn configure_disk_fixture(manager: &Manager, text: &str) {
-    crate::daemon::capacity::fake_disk_free(u64::MAX);
+    manager.agents.free_space().fix(u64::MAX);
     configure_limits(manager, text, "enabled = true\n").await;
 }
 

@@ -29,7 +29,6 @@ use shoal_protocol::{agent, demos, model, protocol, state};
 #[cfg(feature = "test-support")]
 pub mod test_daemon {
     pub use crate::daemon::approvals::ApprovalRequestExt;
-    pub use crate::daemon::capacity::fake_disk_free;
     pub use crate::daemon::disk::Monitor as DiskMonitor;
     pub use crate::daemon::links::proposals::{link_item, link_space, store_issue_proposal};
     pub use crate::daemon::links::wait::test_support::{

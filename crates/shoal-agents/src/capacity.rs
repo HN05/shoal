@@ -284,12 +284,17 @@ impl Agents {
 /// protection reads. The first path is daemon state; later paths are
 /// workspaces awaiting cleanup. A failed probe never authorizes more work;
 /// deleted workspaces are skipped.
-pub fn sample(paths: &[&Path], settings: &Overload, memory: &(impl Memory + ?Sized)) -> HostSample {
+pub fn sample(
+    paths: &[&Path],
+    settings: &Overload,
+    memory: &(impl Memory + ?Sized),
+    free_space: &FreeSpace,
+) -> HostSample {
     let (memory, memory_room) = sample_memory(settings, memory);
     HostSample {
         memory,
         memory_room,
-        disk_free: disk_free(paths, settings),
+        disk_free: free_space.least(paths, settings),
     }
 }
 
@@ -382,30 +387,34 @@ fn memory_room(memory: load::Memory, settings: &Overload) -> u64 {
     warning.saturating_sub(used).try_into().unwrap_or(u64::MAX)
 }
 
-/// The free space admission reads in place of the host's, once a test sets
-/// it to keep admission off the free space of the machine running it.
-#[cfg(any(test, feature = "test-support"))]
-static FAKE_DISK_FREE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-
-/// Read `free` bytes as every filesystem's free space for admission from
-/// now on, in this process.
-#[cfg(any(test, feature = "test-support"))]
-pub fn fake_disk_free(free: u64) {
-    FAKE_DISK_FREE.get_or_init(|| free);
-}
-
-/// The least free space across `paths`, as [`sample`] probes it.
-pub fn disk_free(paths: &[&Path], settings: &Overload) -> Option<u64> {
-    sample_disk(paths, settings.disk.enabled, available)
-}
-
-/// The free space of `path`'s filesystem, or what a test set in its place.
-fn available(path: &Path) -> std::io::Result<u64> {
+/// Where admission reads each filesystem's free space: on the host, unless
+/// a test fixed it to keep admission off the free space of the machine
+/// running it.
+#[derive(Default)]
+pub struct FreeSpace {
     #[cfg(any(test, feature = "test-support"))]
-    if let Some(free) = FAKE_DISK_FREE.get() {
-        return Ok(*free);
+    fixed: std::sync::OnceLock<u64>,
+}
+
+impl FreeSpace {
+    /// Read `free` bytes as every filesystem's free space from now on.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fix(&self, free: u64) {
+        self.fixed.get_or_init(|| free);
     }
-    fsutil::disk_space::available_bytes(path)
+
+    /// The least free space across `paths`, as [`sample`] probes it.
+    pub fn least(&self, paths: &[&Path], settings: &Overload) -> Option<u64> {
+        sample_disk(paths, settings.disk.enabled, |path| self.available(path))
+    }
+
+    fn available(&self, path: &Path) -> std::io::Result<u64> {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(free) = self.fixed.get() {
+            return Ok(*free);
+        }
+        fsutil::disk_space::available_bytes(path)
+    }
 }
 
 fn sample_disk(

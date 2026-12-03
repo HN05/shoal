@@ -624,7 +624,7 @@ impl Agents {
     ) -> Result<(capacity::HostSample, capacity::Room)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let sample = capacity::sample(&paths, overload, daemon.memory());
+        let sample = capacity::sample(&paths, overload, daemon.memory(), &self.free_space);
         let agents = capacity::Agents::count(activities.iter().copied());
         Ok((sample, capacity::room(sample, agents, overload)))
     }
@@ -650,7 +650,7 @@ impl Agents {
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         let overload = &config.machine.overload;
         Ok(capacity::disk_low(
-            capacity::disk_free(&paths, overload),
+            self.free_space.least(&paths, overload),
             overload,
         ))
     }
@@ -665,7 +665,7 @@ impl Agents {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         Ok(capacity::disk_limit(
-            capacity::disk_free(&paths, overload),
+            self.free_space.least(&paths, overload),
             used.try_into().unwrap_or(u32::MAX),
             overload,
         ))

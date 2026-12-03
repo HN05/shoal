@@ -1,5 +1,4 @@
 use crate::daemon::conversions::relocation::fake::resumed;
-use crate::daemon::conversions::relocation::*;
 use crate::daemon::scope::Caller;
 use crate::execution::recovery::SavedExt as _;
 
@@ -531,7 +530,7 @@ async fn a_stop_while_the_relocation_waits_keeps_the_chat_down() {
     });
     // The relocation lists the conversion, then waits for the hand-overs,
     // which a stop holds while it holds the conversion.
-    LISTED.notified().await;
+    manager.spaces.conversion_handovers.waited().await;
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| crate::daemon::conversions::pending::hold(tx, &id))

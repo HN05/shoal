@@ -122,6 +122,8 @@ pub struct Agents {
     /// The limit each proxied execution's proxy found its upstream under,
     /// with the time it stands until.
     upstream_limits: std::sync::Mutex<HashMap<ExecutionId, upstream_limits::UpstreamLimit>>,
+    /// Where admission reads the free space of filesystems.
+    free_space: capacity::FreeSpace,
 }
 
 impl Agents {
@@ -170,7 +172,13 @@ impl Agents {
             overload_recovery: Default::default(),
             proxy_retries: Default::default(),
             upstream_limits: Default::default(),
+            free_space: Default::default(),
         }
+    }
+
+    /// Where admission reads the free space of filesystems.
+    pub fn free_space(&self) -> &capacity::FreeSpace {
+        &self.free_space
     }
 
     /// Forget the order and times of the state reports of the space `id`,

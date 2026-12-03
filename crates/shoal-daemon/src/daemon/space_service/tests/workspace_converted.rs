@@ -212,7 +212,7 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
     });
     // Whichever comes second waits for the other's hand-overs.
     let bound = std::time::Duration::from_secs(30);
-    let waiting = crate::daemon::conversions::handovers::WAITING.notified();
+    let waiting = manager.spaces.conversion_handovers.waited();
     tokio::time::timeout(bound, waiting)
         .await
         .expect("the removal and the conversion both take the hand-overs first");
