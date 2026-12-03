@@ -39,9 +39,11 @@ pub(crate) const SCOPE_PREFIX: &str = "shoal-";
 pub(crate) fn scope_space(groups: &str) -> Option<&str> {
     let slice = format!("/{SHOAL_SLICE}/{SLICE}/");
     let path = (groups.lines()).find_map(|line| line.strip_prefix("0::"))?;
-    let mut units = path.split_once(&slice)?.1.split('/');
-    let unit = units.find(|unit| !unit.ends_with(".slice"))?;
-    unit_space(unit)
+    let (tier, below) = path.split_once(&slice)?.1.split_once('/')?;
+    if !TIER_SLICES.iter().any(|(_, slice)| *slice == tier) {
+        return None;
+    }
+    unit_space(below.split('/').next()?)
 }
 
 /// The ID of the space a scope's `unit` was named for; `None` for a unit
@@ -64,13 +66,9 @@ pub fn space_working_set(space: &SpaceId) -> Result<Option<u64>> {
 /// the slice's control group `slice`; a scope gone while it is read holds
 /// nothing.
 fn working_set_in(slice: &Path, space: &SpaceId) -> Result<Option<u64>> {
-    let tiers = TIER_SLICES.map(|(_, tier)| slice.join(tier));
-    // A wrapper of Shoal 0.24 or earlier starts its scopes in the slice
-    // itself; #4472 stops reading them there.
-    let groups = std::iter::once(slice.to_owned()).chain(tiers);
     let mut total = None;
-    for group in groups {
-        if let Some(held) = scopes_working_set(&group, space)? {
+    for (_, tier) in TIER_SLICES {
+        if let Some(held) = scopes_working_set(&slice.join(tier), space)? {
             total = Some(total.unwrap_or(0u64).saturating_add(held));
         }
     }

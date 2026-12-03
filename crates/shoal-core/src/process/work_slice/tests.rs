@@ -41,14 +41,16 @@ fn each_tier_but_the_daemons_runs_in_a_slice_nested_in_the_work_slice() {
 }
 
 #[test]
-fn a_scope_names_its_space_in_a_tiers_slice_or_the_slice_itself() {
+fn a_scope_names_its_space_in_a_tiers_slice() {
     let space = "3dd4fd2c-1a61-4797-a359-6f1ec40e8d71";
     let work = "0::/user.slice/user-1000.slice/user@1000.service/shoal.slice/shoal-work.slice";
     let unit = format!("shoal-{space}-1f2e.scope");
-    for tier in ["shoal-work-agent.slice/", "shoal-work-task.slice/", ""] {
-        let groups = format!("{work}/{tier}{unit}\n");
+    for tier in ["shoal-work-agent.slice", "shoal-work-task.slice"] {
+        let groups = format!("{work}/{tier}/{unit}\n");
         assert_eq!(scope_space(&groups), Some(space), "{groups}");
     }
+    let outside_tiers = format!("{work}/{unit}\n");
+    assert_eq!(scope_space(&outside_tiers), None);
     let unnamed = format!("{work}/shoal-work-task.slice/run-p1-i2.scope\n");
     assert_eq!(scope_space(&unnamed), None);
 }
@@ -73,8 +75,6 @@ fn a_spaces_working_set_sums_the_scopes_named_for_it() {
     let (agent, task) = ("shoal-work-agent.slice", "shoal-work-task.slice");
     scope(agent, &format!("shoal-{space}-1f2e.scope"), 3 << 30);
     scope(task, &format!("shoal-{space}-9a8b.scope"), 1 << 30);
-    // A previous version's wrapper starts its scope in the slice itself.
-    scope("", &format!("shoal-{space}-5c6d.scope"), 2 << 30);
     scope(
         task,
         "shoal-0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0-1f2e.scope",
@@ -88,7 +88,7 @@ fn a_spaces_working_set_sums_the_scopes_named_for_it() {
             .join(format!("shoal-{space}-77aa.scope")),
     )
     .unwrap();
-    assert_eq!(working_set_in(slice.path(), &space).unwrap(), Some(6 << 30));
+    assert_eq!(working_set_in(slice.path(), &space).unwrap(), Some(4 << 30));
     let gone = slice.path().join("gone");
     assert_eq!(working_set_in(&gone, &space).unwrap(), None);
 }
