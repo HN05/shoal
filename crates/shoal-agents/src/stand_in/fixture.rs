@@ -78,6 +78,10 @@ impl Fixture {
         drop(self.agents);
         let hosts = self.hosts.clone();
         let agents = service(paths, config, &self.records, &self.recorded, hosts).await;
+        // As the daemon's startup does: the claims the earlier service
+        // dropped may still be released through its store, which wakes only
+        // its own waits.
+        agents.claims.release_earlier_runs().await.unwrap();
         let agents = Arc::new(agents);
         self.recorded.use_service(&agents);
         Self { agents, ..self }
