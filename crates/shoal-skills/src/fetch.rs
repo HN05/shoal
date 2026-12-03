@@ -87,7 +87,8 @@ impl Skills {
             .map(|source| source.name.clone())
             .collect();
         let _pass = self.passes.lock().await;
-        if let Err(error) = self.clones.remove_others(&git) {
+        let removed = (self.clones.removals(&git)).and_then(|plan| self.clones.remove(plan));
+        if let Err(error) = removed {
             log!("skill sources: {error:#}");
         }
     }

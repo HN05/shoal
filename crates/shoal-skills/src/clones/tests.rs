@@ -40,7 +40,11 @@ async fn a_new_branch_clones_again_and_a_removed_source_goes() {
     assert!(matches!(fetched, Fetched::Cloned(_)), "{fetched:?}");
     clones.apply("team", fetched).await.unwrap();
 
-    clones.remove_others(&BTreeSet::new()).unwrap();
+    let kept = BTreeSet::from(["team".to_owned()]);
+    assert_eq!(clones.removals(&kept).unwrap(), Removals::default());
+    let removals = clones.removals(&BTreeSet::new()).unwrap();
+    assert!(clones.path("team").exists(), "planning removed the clone");
+    clones.remove(removals).unwrap();
     assert!(!clones.path("team").exists());
 }
 

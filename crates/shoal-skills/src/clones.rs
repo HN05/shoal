@@ -84,23 +84,42 @@ impl Clones {
         }
     }
 
-    /// Remove the clone of each source `sources` does not name, such as one
-    /// removed from the config or turned off.
-    pub(crate) fn remove_others(&self, sources: &BTreeSet<String>) -> Result<()> {
+    /// Which clones to remove: each whose source `sources` does not name,
+    /// such as one removed from the config or turned off. It removes
+    /// nothing itself.
+    pub(crate) fn removals(&self, sources: &BTreeSet<String>) -> Result<Removals> {
         let entries = match fs::read_dir(&self.directory) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(Removals::default());
+            }
             entries => entries.with_context(|| format!("read {}", self.directory.display()))?,
         };
+        let mut removals = Removals::default();
         for entry in entries {
             let entry = entry.with_context(|| format!("read {}", self.directory.display()))?;
             let name = entry.file_name();
-            let kept = name.to_str().is_some_and(|name| sources.contains(name));
-            if !kept {
-                remove(&entry.path())?;
+            if !name.to_str().is_some_and(|name| sources.contains(name)) {
+                removals.clones.push(entry.path());
             }
+        }
+        Ok(removals)
+    }
+
+    /// Remove the clones `removals` names.
+    pub(crate) fn remove(&self, removals: Removals) -> Result<()> {
+        for clone in &removals.clones {
+            remove(clone)?;
         }
         Ok(())
     }
+}
+
+/// The clones [`Clones::removals`] found to remove, which only
+/// [`Clones::remove`] acts on.
+#[derive(Debug, Default, PartialEq, Eq)]
+#[must_use]
+pub(crate) struct Removals {
+    clones: Vec<PathBuf>,
 }
 
 fn remove(path: &Path) -> Result<()> {
