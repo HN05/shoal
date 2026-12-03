@@ -350,10 +350,12 @@ pub async fn update(
     installation: &Installation,
     target: &Target,
 ) -> Result<Option<String>> {
-    Release::of(base, installation, target)
-        .await?
-        .install_over(installation, target)
-        .await
+    let release = Release::of(base, installation, target).await?;
+    let Some(staged) = release.stage_replacing(installation, target).await? else {
+        return Ok(None);
+    };
+    staged.install()?;
+    Ok(Some(release.version))
 }
 
 impl Release {
@@ -362,18 +364,17 @@ impl Release {
         Self::find(base, target, &installation.asset_suffix(&platform()?)).await
     }
 
-    /// Install this release over `installation`, returning its version,
-    /// or none when `target` does not replace the running version.
-    pub async fn install_over(
-        self,
-        installation: &Installation,
+    /// This release staged beside `installation`, or none when `target`
+    /// does not replace the running version.
+    pub async fn stage_replacing<'a>(
+        &self,
+        installation: &'a Installation,
         target: &Target,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<StagedRelease<'a>>> {
         if !target.replaces(self.version(), env!("CARGO_PKG_VERSION"))? {
             return Ok(None);
         }
-        self.stage(installation).await?.install()?;
-        Ok(Some(self.version))
+        self.stage(installation).await.map(Some)
     }
 }
 

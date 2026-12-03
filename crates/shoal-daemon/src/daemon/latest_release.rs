@@ -28,7 +28,10 @@ pub(super) async fn run(manager: Arc<Manager>, executable: Option<Arc<Executable
         let Some(installation) = manager.latest_release_target(executable.as_deref()).await else {
             continue;
         };
-        match install_latest(&installation).await {
+        match manager
+            .install_latest(&installation, executable.as_deref())
+            .await
+        {
             Ok(Some(version)) => log!(
                 "auto update: installed Shoal {version}; the daemon restarts onto it once its work allows"
             ),
@@ -89,6 +92,38 @@ impl Manager {
         target(way, situation)
     }
 
+    /// Install the latest release over `installation` when it is newer than
+    /// the running one, the way `shoal update` does, returning its version.
+    async fn install_latest(
+        &self,
+        installation: &Installation,
+        executable: Option<&Executable>,
+    ) -> Result<Option<String>, Failure> {
+        let release =
+            (Release::of(RELEASES, installation, &Target::Latest).await).map_err(Failure::Check)?;
+        let failed = |error| Failure::Install {
+            version: release.version().to_owned(),
+            error,
+        };
+        let staged =
+            (release.stage_replacing(installation, &Target::Latest).await).map_err(failed)?;
+        let Some(staged) = staged else {
+            return Ok(None);
+        };
+        // The download takes a while, in which the machine may join a hub,
+        // the setting may go off or another update may replace the
+        // executable: each leaves the release to the way it then takes.
+        if self.latest_release_target(executable).await.as_ref() != Some(installation) {
+            log!(
+                "auto update: left Shoal {} uninstalled, since this machine no longer takes the latest release",
+                release.version()
+            );
+            return Ok(None);
+        }
+        staged.install().map_err(failed)?;
+        Ok(Some(release.version().to_owned()))
+    }
+
     /// Tell the user of `failure`, unless they heard of one for its release
     /// already.
     async fn report_update_failure(&self, alerted: &mut Alerted, failure: Failure) {
@@ -100,16 +135,6 @@ impl Manager {
                 .await;
         }
     }
-}
-
-/// Install the latest release over `installation` when it is newer than the
-/// running one, the way `shoal update` does, returning its version.
-async fn install_latest(installation: &Installation) -> Result<Option<String>, Failure> {
-    let release =
-        (Release::of(RELEASES, installation, &Target::Latest).await).map_err(Failure::Check)?;
-    let version = release.version().to_owned();
-    (release.install_over(installation, &Target::Latest).await)
-        .map_err(|error| Failure::Install { version, error })
 }
 
 /// Why the latest release is not installed.

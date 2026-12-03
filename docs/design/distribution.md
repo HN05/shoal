@@ -59,8 +59,14 @@ runs.
 Homebrew installations update through Homebrew, since one package manager owns
 each installation. Development builds never update themselves.
 
-The daemon's log records each update. A failure raises one alert per release,
-rather than one each hour.
+The daemon's log records each update. A failure raises one alert per release
+while the daemon runs, rather than one each hour. The daemon keeps no record
+of it across a restart, as it keeps none for its other repeated failures,
+such as a repository's sync.
+
+A machine may join a hub while a release downloads. The daemon therefore
+decides again once the release is staged, and installs it only when it
+still would.
 
 ## Moving an installation
 
