@@ -60,6 +60,7 @@ fn request(start: AgentStart) -> Request {
         caller: "laptop".into(),
         parent: None,
         skipped: Vec::new(),
+        origin_elsewhere: false,
     }
 }
 
@@ -183,6 +184,23 @@ fn a_start_in_a_repository_goes_only_where_the_repository_is() {
     assert_eq!(worker.weight_on(&server), Err(SkippedBy::NoRepository));
     // A start without one goes there in a mode without one.
     assert_eq!(named("notes", None).weight_on(&server), Ok(Weight::Light));
+}
+
+/// The caller's machine has the repository it found the start in, but not
+/// one that only other machines register.
+#[test]
+fn the_callers_machine_takes_only_a_repository_it_registers() {
+    let mut laptop = machine("laptop", vec![worker()]);
+    for capacity in laptop.capacity.iter_mut() {
+        capacity.repositories.clear();
+    }
+    let found_here = request(AgentStart::default());
+    assert_eq!(found_here.weight_on(&laptop), Ok(Weight::Heavy));
+    let elsewhere = Request {
+        origin_elsewhere: true,
+        ..request(AgentStart::default())
+    };
+    assert_eq!(elsewhere.weight_on(&laptop), Err(SkippedBy::NoRepository));
 }
 
 #[test]

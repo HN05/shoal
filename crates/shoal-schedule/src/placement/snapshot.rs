@@ -22,8 +22,8 @@ pub struct Snapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Request {
     /// The origin of the repository it starts in, by the key machines
-    /// match repositories by, which the caller's machine has registered;
-    /// none for a chat without one.
+    /// match repositories by, which the caller's machine has registered
+    /// unless `origin_elsewhere`; none for a chat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
     /// The ref a new branch starts from.
@@ -44,6 +44,10 @@ pub struct Request {
     /// no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<MemberId>,
+    /// The caller's machine lacks the `origin` that only other machines
+    /// register, so the start goes to one of those.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub origin_elsewhere: bool,
 }
 
 /// The agent a start starts, as far as the start names it.

@@ -37,6 +37,7 @@ fn task(pinned: Option<&str>) -> PooledTask {
             caller: member("laptop"),
             parent: None,
             skipped: Vec::new(),
+            origin_elsewhere: false,
         },
         pinned: pinned.map(member),
         priority: None,

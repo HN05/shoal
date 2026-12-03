@@ -118,11 +118,12 @@ impl Request {
     }
 
     /// Refused where `machine` lacks the start's repository. The caller's
-    /// machine has it, since the start found it there; a start without one
-    /// has it nowhere.
+    /// machine has it, since the start found it there, unless only other
+    /// machines register it; a start without one has it nowhere.
     fn repository_on(&self, machine: &Machine) -> Result<(), SkippedBy> {
+        let found_here = machine.id == self.caller && !self.origin_elsewhere;
         let has = match self.origin.as_deref() {
-            Some(origin) => machine.id == self.caller || machine.has_repository(origin),
+            Some(origin) => found_here || machine.has_repository(origin),
             None => false,
         };
         has.then_some(()).ok_or(SkippedBy::NoRepository)

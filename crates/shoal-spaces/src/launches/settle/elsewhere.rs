@@ -16,7 +16,9 @@ use shoal_protocol::space_names::SpaceSelector;
 use super::decide::Chosen;
 use crate::launches::destination::{Destination, Machine};
 use crate::launches::elsewhere::unname_repository;
-use crate::scope::Caller;
+use crate::log;
+use crate::protocol::ConfigTarget;
+use crate::scope::{Caller, Requester};
 
 /// The machine that settles the rest of a start.
 pub(super) enum Settles {
@@ -47,11 +49,14 @@ impl Spaces {
         chosen: Option<&Chosen>,
         caller: &Caller,
     ) -> Result<Settles> {
-        // `--here` needs the caller's machine unless the start names
-        // another, as its launch records once it settles.
+        // `--here`, and an agent the caller runs its own way, need the
+        // caller's machine unless the start names another, as its launch
+        // records once it settles.
+        let runs_here =
+            dialogue.terminal.here || self.runs_own_way(daemon, launch, dialogue, caller).await?;
         let deciding = Launch {
             needs_this_machine: launch.needs_this_machine
-                || (dialogue.terminal.here && launch.machine.is_none()),
+                || (runs_here && launch.machine.is_none()),
             ..launch.clone()
         };
         match self.launch_destination(daemon, &deciding, caller).await? {
@@ -68,6 +73,30 @@ impl Spaces {
                     .await
             }
         }
+    }
+
+    /// Whether the caller would run the agent the start names in its own
+    /// terminal, outside Shoal's terminal hosts, as this machine's settings
+    /// define it. Nothing attaches to such an agent from another machine.
+    async fn runs_own_way(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        dialogue: &Dialogue,
+        caller: &Caller,
+    ) -> Result<bool> {
+        let Some(agent) = &launch.agent else {
+            return Ok(false);
+        };
+        let terminal = &dialogue.terminal;
+        if !(caller.starts_in_its_terminal() && terminal.attended) {
+            return Ok(false);
+        }
+        let settings = (daemon.settings())
+            .target_settings_with_templates(ConfigTarget::Global)
+            .await?;
+        let integration = shoal_core::agents::agent_integration(&settings, agent);
+        Ok(integration.detached().is_some())
     }
 
     /// The machine placement chose in an earlier round, unless it dropped
@@ -100,9 +129,10 @@ impl Spaces {
     }
 
     /// Asks the hub's placement, leaving out the machines the dialogue
-    /// skips. A start that placement keeps here, or puts in the pool, or
-    /// that the hub cannot place, settles here. One in a repository only
-    /// other machines register is refused where none of them is connected.
+    /// skips. Its choice, this machine too, settles the later rounds and the
+    /// launch. A start the pool would hold, or that the hub cannot place,
+    /// settles here. One in a repository only other machines register is
+    /// refused where none of them is connected.
     async fn place_settling(
         &self,
         daemon: &dyn Daemon,
@@ -125,21 +155,37 @@ impl Spaces {
             });
         }
         let request = self.placement_request(daemon, &mut placed, caller, &this.id);
-        let decision = match request.await? {
-            Some(mut request) => {
+        // A hub that cannot be asked places the start nowhere, as its
+        // launch would leave it here.
+        let decision = match request.await {
+            Ok(Some(mut request)) => {
                 request.skipped = dialogue.skipped.clone();
                 daemon.machines().place_start(request).await.ok().flatten()
             }
-            None => None,
+            Ok(None) => None,
+            Err(error) => {
+                log!(
+                    "could not place a start among the hub's machines, so it settles here: {error:#}"
+                );
+                None
+            }
         };
-        let elsewhere = decision.filter(|decision| decision.machine != this.id && !decision.waits);
-        match (elsewhere, chosen) {
-            (Some(decision), _) => Ok(Settles::Placed(Box::new(decision))),
-            (None, Some(Chosen::Elsewhere(url))) => bail!(
-                "no connected machine of the hub registers repository {url}; start it once one connects, or register it here with shoal repo add {url}"
-            ),
-            (None, _) => Ok(Settles::Here),
+        let elsewhere_only = matches!(chosen, Some(Chosen::Elsewhere(_)));
+        let Some(decision) = decision else {
+            if let Some(Chosen::Elsewhere(url)) = chosen {
+                bail!(
+                    "no connected machine of the hub registers repository {url}; start it once one connects, or register it here with shoal repo add {url}"
+                );
+            }
+            return Ok(Settles::Here);
+        };
+        // A start that waits in the hub's pool settles here, which holds it
+        // there. One in a repository only other machines register waits in
+        // the queue of the machine placement chose instead.
+        if decision.waits && !elsewhere_only {
+            return Ok(Settles::Here);
         }
+        Ok(Settles::Placed(Box::new(decision)))
     }
 
     /// Forwards the round to the machine that settles the rest, carrying
@@ -254,6 +300,30 @@ impl Spaces {
             name: copied.creation.name,
         });
         Ok(())
+    }
+
+    /// A settled start the hub's placement kept on this machine names it,
+    /// so its launch goes nowhere else.
+    pub(super) async fn placed_here(
+        &self,
+        daemon: &dyn Daemon,
+        mut settling: Settling,
+        dialogue: &Dialogue,
+    ) -> Result<Settling> {
+        let (Settling::Settled(settled), Some(placed)) = (&mut settling, &dialogue.placed) else {
+            return Ok(settling);
+        };
+        let Some(this) = daemon.machines().this_machine().await? else {
+            return Ok(settling);
+        };
+        if placed.machine == this.id && settled.machine.is_none() {
+            settled.machine = Some(SettledMachine {
+                id: this.id,
+                name: placed.name.clone(),
+                placement: Some(placed.clone()),
+            });
+        }
+        Ok(settling)
     }
 }
 

@@ -74,12 +74,12 @@ impl Spaces {
         if launch.placement.is_some() {
             self.ensure_still_placed(daemon, launch).await?;
         }
+        // A start reports the placement it settled under.
         let (decision, pool) = match self.launch_destination(daemon, launch, caller).await? {
             Destination::Fixed(Machine::Here) => {
                 launch.machine = None;
-                (None, None)
+                (launch.placement.take().map(|decision| *decision), None)
             }
-            // The placement it settled under, which it reports.
             Destination::Fixed(Machine::Elsewhere(machine)) => {
                 super::destination::fix_on(launch, &machine);
                 (launch.placement.take().map(|decision| *decision), None)
@@ -208,6 +208,9 @@ impl Spaces {
             PlacedIn::Outside => (None, None),
             PlacedIn::Repository { id, origin } => (id, Some(origin)),
         };
+        // This machine registers no repository of an origin only other
+        // machines have.
+        let origin_elsewhere = repository.is_none() && origin.is_some();
         let agent = self.agent_start(daemon, launch, caller, repository.as_ref());
         Ok(Some(Request {
             origin,
@@ -217,6 +220,7 @@ impl Spaces {
             caller: this.clone(),
             parent: self.parent_machine(daemon, launch, caller, this).await?,
             skipped: Vec::new(),
+            origin_elsewhere,
         }))
     }
 

@@ -26,6 +26,7 @@ fn snapshot(heavy: bool, lifetime: Lifetime, machines: Vec<Machine>) -> Snapshot
             caller: "laptop".into(),
             parent: None,
             skipped: Vec::new(),
+            origin_elsewhere: false,
         },
         machines,
     }

@@ -545,15 +545,26 @@ fn a_placed_start_whose_machine_drops_out_is_placed_and_settled_again() {
         shoal_client::connection::dropped_out(&refused),
         "{refused:#}"
     );
-    // Placed again without the server, it settles on the hub.
+    // Placed again without the server, it settles on the hub, which
+    // placement then keeps for its launch.
     let again = Dialogue {
-        skipped: vec![machine],
+        skipped: vec![machine.clone()],
         ..dialogue
     };
-    let Settling::Settled(settled) = round(&runtime, &machines, launch, again) else {
+    let Settling::Placed { decision } = round(&runtime, &machines, launch.clone(), again.clone())
+    else {
+        panic!("not placed again");
+    };
+    assert_ne!(decision.machine, machine);
+    let kept = Dialogue {
+        placed: Some(decision.clone()),
+        ..again
+    };
+    let Settling::Settled(settled) = round(&runtime, &machines, launch, kept) else {
         panic!("not settled again");
     };
-    assert_eq!(settled.machine, None);
+    let here = settled.machine.expect("named the hub");
+    assert_eq!(here.id, decision.machine);
 }
 
 #[test]

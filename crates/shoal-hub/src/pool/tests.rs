@@ -30,6 +30,7 @@ fn entry(space: &str, holder: &str, claimer: Option<&str>) -> PoolEntry {
                 caller: member(holder),
                 parent: None,
                 skipped: Vec::new(),
+                origin_elsewhere: false,
             },
             pinned: None,
             priority: None,

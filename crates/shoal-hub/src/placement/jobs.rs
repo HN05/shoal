@@ -71,5 +71,6 @@ fn job_request(origin: String, caller: MemberId) -> Request {
         caller,
         parent: None,
         skipped: Vec::new(),
+        origin_elsewhere: false,
     }
 }

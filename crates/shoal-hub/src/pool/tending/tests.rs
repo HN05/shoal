@@ -35,6 +35,7 @@ fn task(space: &str, priority: Option<Priority>, queued_at: i64) -> PooledTask {
             caller: member("laptop"),
             parent: None,
             skipped: Vec::new(),
+            origin_elsewhere: false,
         },
         pinned: None,
         priority,

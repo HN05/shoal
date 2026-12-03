@@ -117,10 +117,11 @@ impl Spaces {
             names_parent,
             caller,
         };
-        match dialogue.starts {
+        let settling = match dialogue.starts {
             Starts::Agent => self.settle_agent_start(daemon, launch, found, &round).await,
             Starts::Workspace => self.settle_created(daemon, launch, found, &round).await,
-        }
+        };
+        self.placed_here(daemon, settling?, dialogue).await
     }
 
     /// Refuses a mode the named repository does not define, or whose kind
