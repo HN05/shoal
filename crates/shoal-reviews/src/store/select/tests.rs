@@ -1,6 +1,9 @@
+use proptest::{collection::vec, option, prelude::*};
+use shoal_core::test_support::properties::config;
+use shoal_protocol::time::UnixTime;
+
 use super::*;
 use crate::store::records::StoredReview;
-use shoal_protocol::time::UnixTime;
 
 fn pr(number: u32) -> ReviewTarget {
     ReviewTarget::Pr {
@@ -72,4 +75,81 @@ fn only_the_reviews_of_a_commit_are_at_it() {
         (ReviewId(4), record(None, Some("a1b2c3d"))),
     ];
     assert_eq!(at_head(rows, &head), [ReviewId(1), ReviewId(4)]);
+}
+
+/// A workspace's review as a generator gives it: its ID, its subject, 0
+/// for the workspace or a PR's number, whether it recorded a session, and
+/// the commit it is of, if any.
+type Given = (i64, u32, bool, Option<u32>);
+
+/// A workspace's reviews, in any order.
+fn workspace_reviews() -> impl Strategy<Value = Vec<Given>> {
+    vec((0..3u32, any::<bool>(), option::of(0..3u32)), 0..12)
+        .prop_map(|reviews| {
+            (reviews.into_iter().zip(1..))
+                .map(|((subject, recorded, head), id)| (id, subject, recorded, head))
+                .collect::<Vec<_>>()
+        })
+        .prop_shuffle()
+}
+
+fn commit(head: u32) -> CommitId {
+    CommitId::from(format!("commit-{head}"))
+}
+
+fn given_row(&(id, subject, recorded, head): &Given) -> Row {
+    let target = match subject {
+        0 => ReviewTarget::Workspace,
+        number => pr(number),
+    };
+    let session = recorded.then(|| format!("session-{id}"));
+    let head = head.map(commit);
+    Row {
+        id: ReviewId(id),
+        target,
+        record: record(session.as_deref(), head.as_ref().map(CommitId::as_str)),
+    }
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    /// The session found is the one the latest review of the asked review's
+    /// subject recorded, among those asked for, whatever the rows' order.
+    #[test]
+    fn the_session_found_is_the_latest_of_the_subject(
+        reviews in workspace_reviews(),
+        asked in 1..13i64,
+        earlier in any::<bool>(),
+    ) {
+        let which = if earlier { Reviews::Earlier } else { Reviews::All };
+        let subject = (reviews.iter()).find(|given| given.0 == asked).map(|given| given.1);
+        let latest = (reviews.iter())
+            .filter(|&&(id, of, recorded, _)| {
+                Some(of) == subject && recorded && (which == Reviews::All || id < asked)
+            })
+            .map(|given| ReviewId(given.0))
+            .max();
+        let rows = reviews.iter().map(given_row).collect();
+        let found = latest_session(rows, ReviewId(asked), which);
+        prop_assert_eq!(found.map(|(id, _, _)| id), latest);
+    }
+
+    /// The reviews at a commit are those of that commit, in the order the
+    /// rows list them.
+    #[test]
+    fn the_reviews_at_a_commit_are_its_own_in_order(
+        reviews in workspace_reviews(),
+        head in 0..3u32,
+    ) {
+        let expected: Vec<_> = (reviews.iter())
+            .filter(|given| given.3 == Some(head))
+            .map(|given| ReviewId(given.0))
+            .collect();
+        let rows = (reviews.iter())
+            .map(given_row)
+            .map(|row| (row.id, row.record))
+            .collect();
+        prop_assert_eq!(at_head(rows, &commit(head)), expected);
+    }
 }
