@@ -43,7 +43,7 @@ impl Manager {
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
-        let store = open_store(&paths).await?;
+        let store = Store::open(paths.database(), super::schemas::SCHEMAS).await?;
         let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
         let gates = Arc::new(super::gates::Gates::default());
@@ -275,19 +275,6 @@ impl Manager {
         self.publish_config(config);
         Ok(())
     }
-}
-
-/// The store in `paths`' state directory, whose commits tests do not sync
-/// to disk.
-async fn open_store(paths: &Paths) -> Result<Store> {
-    #[cfg(test)]
-    return shoal_store::test_support::unsynced_store_with(
-        paths.database(),
-        super::schemas::SCHEMAS,
-    )
-    .await;
-    #[cfg(not(test))]
-    Store::open(paths.database(), super::schemas::SCHEMAS).await
 }
 
 #[cfg(test)]

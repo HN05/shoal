@@ -31,9 +31,10 @@ pub struct Store {
 
 impl Store {
     /// Open persistence and migrate core and `schemas` without changing
-    /// active operations.
+    /// active operations. A build with `test-support`, which only tests
+    /// enable, skips the syncs, as do the daemons other crates' tests run.
     pub async fn open(path: PathBuf, schemas: Schemas) -> Result<Self> {
-        let syncs = match cfg!(test) {
+        let syncs = match cfg!(any(test, feature = "test-support")) {
             true => Syncs::Skipped,
             false => Syncs::Kept,
         };
