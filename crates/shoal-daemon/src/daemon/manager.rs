@@ -127,6 +127,7 @@ impl Manager {
             config_state.clone(),
             notifications.clone(),
             paths.home.clone(),
+            shoal_core::env::agent_config_environment(),
         ));
         let coordination = shoal_coordination::Coordination::new(
             store.clone(),

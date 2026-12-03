@@ -155,10 +155,13 @@ pub fn validate_configured_name(table: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The configured Claude Code directory, if any, of a process whose
-/// environment adds `configured` to this one's; a relative override is an error.
-pub fn claude_config_dir_with(configured: &BTreeMap<String, OsString>) -> Result<Option<PathBuf>> {
-    claude_config_dir_from(|name| configured_var(configured, name))
+/// The [`AGENT_CONFIG_VARIABLES`] this process has, which it reads once at
+/// startup.
+pub fn agent_config_environment() -> BTreeMap<String, OsString> {
+    AGENT_CONFIG_VARIABLES
+        .into_iter()
+        .filter_map(|name| Some((name.to_owned(), std::env::var_os(name)?)))
+        .collect()
 }
 
 /// The configured Claude Code directory, if any, of a process whose

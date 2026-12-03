@@ -34,6 +34,8 @@ async fn fixture(text: &str) -> Fixture {
         config.clone(),
         notifications.clone(),
         home.path().to_owned(),
+        // Never the developer's own: the test's home holds every location.
+        BTreeMap::new(),
     ));
     Fixture {
         home,
@@ -124,4 +126,23 @@ async fn skills_are_installed_at_startup_and_after_a_reload() {
     fixture.installed("notes").await;
     running.abort();
     assert!(Path::new(&fixture.home.path().join("notes/.shoal-skills.json")).is_file());
+}
+
+#[tokio::test]
+async fn a_launch_takes_its_spaces_config_location_over_the_daemons() {
+    let fixture = fixture("").await;
+    let space = fixture.home.path().join("space-claude");
+    fs::create_dir(&space).unwrap();
+    let settings = fixture
+        .config
+        .current()
+        .resolve(&Default::default())
+        .unwrap();
+    let environment = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), space.clone().into())]);
+    let agent = Agent::unchecked("claude".into());
+    (fixture.skills)
+        .install_for(&agent, &settings, &environment)
+        .await;
+    assert!(fixture.holds_shoal_skill("space-claude/skills"));
+    assert!(!fixture.home.path().join(".claude/skills").exists());
 }

@@ -24,6 +24,9 @@ pub struct Skills {
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     home: PathBuf,
+    /// Where the daemon's own environment puts the AI tools' config, which
+    /// a launch inherits unless its space or tool sets it.
+    environment: BTreeMap<String, OsString>,
     /// Whether this build may change the skill directories under `home`:
     /// a development build leaves the user's to the installed Shoal.
     writes: bool,
@@ -32,12 +35,18 @@ pub struct Skills {
 }
 
 impl Skills {
-    pub fn new(config: Arc<ConfigState>, notifications: Arc<Notifications>, home: PathBuf) -> Self {
+    pub fn new(
+        config: Arc<ConfigState>,
+        notifications: Arc<Notifications>,
+        home: PathBuf,
+        environment: BTreeMap<String, OsString>,
+    ) -> Self {
         Self {
             writes: shoal_core::build::changes_files_under(&home),
             config,
             notifications,
             home,
+            environment,
             passes: tokio::sync::Mutex::new(()),
         }
     }
@@ -55,8 +64,8 @@ impl Skills {
     }
 
     /// Install the built-in skills for `agent`'s AI tool before it launches
-    /// under `settings`, its space's, with `environment` added to this
-    /// process's, so it never starts on an old copy.
+    /// under `settings`, its space's, with `environment` over the daemon's,
+    /// so it never starts on an old copy.
     pub async fn install_for(
         &self,
         agent: &Agent,
@@ -66,7 +75,13 @@ impl Skills {
         if !self.writes {
             return;
         }
-        match shoal_core::skills::launch_directory(settings, agent, environment, &self.home) {
+        let mut launch = self.environment.clone();
+        launch.extend(
+            environment
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone())),
+        );
+        match shoal_core::skills::launch_directory(settings, agent, &launch, &self.home) {
             Ok(Some(directory)) => {
                 let tool = agent.name().to_owned();
                 self.install(BTreeMap::from([(tool, directory)])).await;
@@ -96,7 +111,7 @@ impl Skills {
     /// current global config.
     fn directories(&self) -> Result<BTreeMap<String, SkillDirectory>> {
         let settings = self.config.current().resolve(&ConfigLayers::default())?;
-        shoal_core::skills::directories(&settings, &self.home)
+        shoal_core::skills::directories(&settings, &self.environment, &self.home)
     }
 }
 

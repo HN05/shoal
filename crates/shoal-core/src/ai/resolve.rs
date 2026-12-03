@@ -111,9 +111,9 @@ impl Tool {
         self.runs_as_agent || matches!(self.skill_dir, Some(SkillDir::Configured(_)))
     }
 
-    /// The tool's user-level skill directory for a launch that adds
-    /// `environment` to this process's before the tool's own variables;
-    /// `None` when it has none.
+    /// The tool's user-level skill directory for a launch whose environment
+    /// is `environment` before the tool's own variables; `None` when it has
+    /// none.
     pub(crate) fn skill_dir(
         &self,
         environment: &BTreeMap<String, OsString>,

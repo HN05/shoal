@@ -5,7 +5,7 @@ use super::*;
 fn directories_of(text: &str) -> BTreeMap<String, SkillDirectory> {
     let config = crate::config::Config::from_toml(text).unwrap();
     let settings = config.resolve(&Default::default()).unwrap();
-    directories(&settings, Path::new("/home")).unwrap()
+    directories(&settings, &BTreeMap::new(), Path::new("/home")).unwrap()
 }
 
 fn home(relative: &str) -> PathBuf {

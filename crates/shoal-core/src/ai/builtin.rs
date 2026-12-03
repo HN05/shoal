@@ -61,17 +61,17 @@ const AGENTS_SKILLS: SkillDir = SkillDir::Home {
 };
 
 impl SkillDir {
-    /// The directory for a launch that adds `configured` to this process's
-    /// environment.
+    /// The directory for a launch whose environment is `environment`.
     pub(super) fn path(
         self,
-        configured: &BTreeMap<String, OsString>,
+        environment: &BTreeMap<String, OsString>,
         home: &Path,
     ) -> Result<SkillDirectory> {
         Ok(match self {
             Self::Claude => {
-                let config = crate::env::claude_config_dir_with(configured)?
-                    .unwrap_or_else(|| home.join(".claude"));
+                let config =
+                    crate::env::claude_config_dir_from(|name| environment.get(name).cloned())?
+                        .unwrap_or_else(|| home.join(".claude"));
                 SkillDirectory {
                     path: config.join("skills"),
                     homes: vec![config],
