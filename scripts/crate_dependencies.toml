@@ -117,6 +117,7 @@ dependencies = [
     "shoal-reviews",
     "shoal-runner",
     "shoal-schedule",
+    "shoal-skills",
     "shoal-spaces",
     "shoal-store",
 ]
@@ -271,6 +272,10 @@ dependencies = [
 
 [shoal-schedule]
 dependencies = ["shoal-ids", "shoal-states", "shoal-time"]
+
+[shoal-skills]
+dependencies = ["shoal-core", "shoal-daemon-base", "shoal-protocol"]
+dev-dependencies = ["shoal-store"]
 
 [shoal-spaces]
 dependencies = [

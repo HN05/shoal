@@ -1303,7 +1303,6 @@ wakes. Only the user's own terminal caffeinates a machine.
 
 ## Skill
 
-`shoal skill` prints this skill. `shoal skill install` installs it into every
-AI tool's existing skill directory. A tool name selects one tool and creates
-its directory. It is refused in a scoped execution. Later unscoped commands
-keep installed copies current.
+`shoal skill` prints this skill. The daemon keeps the running version
+installed in every AI tool's skill directory, and checks it before each agent
+launch.

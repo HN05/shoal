@@ -677,7 +677,8 @@ When the update fails, Shoal warns and still launches the agent.
 
 Claude's user config is `~/.claude.json`, or `$CLAUDE_CONFIG_DIR/.claude.json`.
 Codex CLI and app read `~/.codex/config.toml`, or `$CODEX_HOME/config.toml`.
-Trust entries and skills follow these variables.
+Trust entries follow these variables. Claude's skills follow
+`CLAUDE_CONFIG_DIR`, as [agent skill](install.md#agent-skill) says.
 
 For a tracked agent, a `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in the space's
 `[env]` takes precedence over Shoal's environment. One in the tool's

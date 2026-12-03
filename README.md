@@ -15,15 +15,13 @@ describes each option. `shoal <command> --help` lists a command's flags.
 ```sh
 brew install hn05/tap/shoal
 shoal daemon install
-shoal skill install
 ```
 
 `shoal daemon install` starts the per-user daemon. It writes a config with the
-defaults to `~/.config/shoal/` when there is none. `shoal skill install`
-installs the `shoal` skill into each
-[AI tool's existing skill directory](docs/reference/install.md#agent-skill);
-`shoal skill install <tool>` creates the directory for one tool. Later `shoal`
-commands keep installed skills current.
+defaults to `~/.config/shoal/` when there is none. The daemon installs the
+`shoal` skill into
+[each AI tool's skill directory](docs/reference/install.md#agent-skill) and
+keeps it current.
 
 Homebrew also installs the tools for workspaces and interactive menus. It does
 not install zmx 1.0.1 or later, the default terminal host. Install it with

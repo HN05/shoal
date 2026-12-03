@@ -79,7 +79,7 @@
 # user_token = { cmd = ["security", "find-generic-password", "-s", "bitbucket", "-w"] }
 # user_email = "you@example.com"
 
-# Example: where shoal skill install adds <skill>/SKILL.md for an AI tool, and
+# Example: where the daemon installs <skill>/SKILL.md for an AI tool, and
 # the proxy under machine.proxies its tracked agents reach their API through.
 # [machine.agents.droid]
 # skill_dir = "~/.factory/skills"

@@ -123,6 +123,11 @@ impl Manager {
         ));
         let apps = shoal_apps::Apps::new(store.clone(), config_state.clone());
         let demos = shoal_demos::Demos::new(store.clone(), paths.clone(), gates.clone());
+        let skills = Arc::new(shoal_skills::Skills::new(
+            config_state.clone(),
+            notifications.clone(),
+            paths.home.clone(),
+        ));
         let coordination = shoal_coordination::Coordination::new(
             store.clone(),
             gates.clone(),
@@ -170,6 +175,7 @@ impl Manager {
             hub,
             apps,
             demos,
+            skills,
             forges,
             open_items: Default::default(),
         }))

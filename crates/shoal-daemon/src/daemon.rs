@@ -152,6 +152,7 @@ pub struct Manager {
     pub hub: Arc<shoal_hub::Hub>,
     pub apps: shoal_apps::Apps,
     pub demos: shoal_demos::Demos,
+    pub skills: Arc<shoal_skills::Skills>,
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
     /// The open items of the repositories subscriptions follow.
     pub(crate) open_items: Arc<shoal_daemon_base::open_items::OpenItemLists>,
@@ -292,6 +293,9 @@ pub async fn run(
             manager.demos.run_starts(&*manager).await;
         },
     );
+    spawn_supervised(&mut background, &manager, "skills", |manager| {
+        shoal_skills::run(manager.skills.clone())
+    });
     spawn_supervised(&mut background, &manager, "triggers", |manager| {
         shoal_runner::triggers::run(manager.runner.clone(), manager)
     });

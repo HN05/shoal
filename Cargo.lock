@@ -3111,6 +3111,7 @@ dependencies = [
  "shoal-reviews",
  "shoal-runner",
  "shoal-schedule",
+ "shoal-skills",
  "shoal-spaces",
  "shoal-store",
  "tempfile",
@@ -3487,6 +3488,21 @@ dependencies = [
  "shoal-ids",
  "shoal-states",
  "shoal-time",
+]
+
+[[package]]
+name = "shoal-skills"
+version = "0.25.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "shoal-core",
+ "shoal-daemon-base",
+ "shoal-protocol",
+ "shoal-store",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

@@ -312,13 +312,14 @@ forge refuses, instead of keeping it while the machine `on` names is away.
 
 ```toml
 [machine.agents.droid]
-skill_dir = "~/.factory/skills"   # Where `shoal skill install` puts the skill
+skill_dir = "~/.factory/skills"   # Where the daemon installs the skill
 
 [machine.agents.claude]
 proxy = "cliproxy"                # A [machine.proxies] entry its agents go through
 ```
 
-`skill_dir` is absolute or starts with `~/`. See
+`skill_dir` is absolute or starts with `~/`. Shoal creates it and installs
+its skill there, for a tool with only a `skill_dir` too. See
 [agent skill](../../../../../../docs/reference/install.md#agent-skill).
 `proxy` names a [proxy](#proxies). Only Claude Code, Codex and their launch
 profiles take one, and a launch profile inherits its base's.

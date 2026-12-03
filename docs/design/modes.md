@@ -238,14 +238,21 @@ while an installed skill stays in step with the binary.
 
 ### Installation
 
-[Agent skill](../reference/install.md#agent-skill) says how to install the
-skill.
+[Agent skill](../reference/install.md#agent-skill) says which directories
+receive the skill.
 
-Shoal installs the skill at user scope, independent of the daemon, and never
-from a scoped execution. Its availability registers nothing.
+The daemon installs the skill at user scope, through the `shoal-skills`
+subsystem. It installs at startup, which an upgrade causes, and after a config
+reload. Before each agent launch, it checks the tool's directory. No install
+step is left to forget, and no agent starts on an old copy. Its availability
+registers nothing.
 
 Skill directories describe the machine, so `[machine.agents.<name>]` names
 them and a repository cannot.
+
+A tool receives the skill only once its config home exists, so Shoal creates
+no directory for a tool the user does not use. A configured `skill_dir` shows
+by itself that the tool is in use.
 
 Shoal installs only the skills built into its binary. Every installation, a
 package manager's included, thus installs the version it runs.
@@ -253,15 +260,13 @@ package manager's included, thus installs the version it runs.
 ### Skill files
 
 Each installed `SKILL.md` is a regular copy, because Codex skips linked ones.
+Shoal writes each real directory once, so directories linked together share
+one copy.
 
-Each skill directory records what Shoal installed there. Shoal owns a skill
-only while it matches that record, so it updates or removes only those.
+Each skill directory records the skills Shoal manages there. Shoal replaces
+them whatever they hold, so no installed skill falls behind the binary.
 
-Unscoped commands refresh the directories that still hold a Shoal skill, so an
-upgrade needs no reinstall. The daemon does not, since it may run without the
-user's tool environment.
-
-Shoal keeps a skill the user changed or removed until an explicit install, as
-a package manager keeps a modified configuration file.
-[Skill updates](../reference/install.md#skill-updates) says what that install
-does.
+The record tells a managed skill from a local one, which the user put there.
+Shoal never changes, replaces or removes a local skill. A local skill that has
+a built-in skill's name wins, since the user chose it, and Shoal alerts once so
+the user can remove it.

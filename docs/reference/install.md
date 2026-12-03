@@ -13,7 +13,6 @@ downloaded binary.
 ```sh
 brew tap hn05/tap
 brew install hn05/tap/shoal
-shoal skill install
 shoal daemon install
 ```
 
@@ -56,7 +55,7 @@ reattach to the next one. Followed event and alert streams and item waits
 reconnect too, and continue in the new release when its protocol differs.
 
 The state directory and installed skills live outside the package and survive
-an update. The next `shoal` command
+an update. The daemon that restarts on the new release
 [updates the installed skills](#skill-updates). Open terminals need the
 [shell integration](#shell-integration) loaded again.
 
@@ -126,46 +125,48 @@ Fish, PowerShell or Elvish.
 ## Agent skill
 
 ```sh
-shoal skill install          # Every tool whose skill directory exists
-shoal skill install grok     # One tool, creating its skill directory
-shoal skill                  # Print the skill
+shoal skill          # Print the skill
+shoal skill --json   # The skill in its `skill` field
 ```
 
-`shoal skill install` installs the `shoal` skill, which says what Shoal's
-commands do. It installs it at user scope, as `shoal/SKILL.md` in each AI
-tool's skill directory, and needs no daemon. A scoped process cannot run it.
+The daemon installs the `shoal` skill, which says what Shoal's commands do. It
+installs it at user scope, as `shoal/SKILL.md` in the skill directory of every
+AI tool Shoal can launch: the built-in tools, `[agents.<name>]` tables and
+launch profiles. It leaves out a tool whose `[agents.<name>]` entry sets
+`enabled = false`.
 
-Each tool has a default skill directory:
+Each tool has a default skill directory. Shoal creates it once the tool's
+config home exists, and writes nothing for a tool without one:
 
-| Tool | Skill directory |
-| --- | --- |
-| Claude Code | `~/.claude/skills`, or `skills` under an absolute `CLAUDE_CONFIG_DIR` |
-| Grok | `~/.grok/skills` |
-| Codex, opencode and pi | `~/.agents/skills`, one copy for all three |
+| Tool | Skill directory | Config home |
+| --- | --- | --- |
+| Claude Code and its launch profiles | `skills` in the config home | `~/.claude`, or an absolute `CLAUDE_CONFIG_DIR` |
+| Grok | `~/.grok/skills` | `~/.grok` |
+| Codex, opencode and pi | `~/.agents/skills`, one copy for all three | `~/.codex` or `~/.agents` |
 
 [`[machine.agents.<name>] skill_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#agent-tools-on-this-machine)
-sets a tool's directory. Without a tool name, `shoal skill install` installs
-only into directories that exist, and skips a tool without a directory.
-Create the directory, or name the tool, to install for it.
+sets a tool's directory, which Shoal creates whatever else exists.
 
-Each `SKILL.md` is a regular copy of the skill built into the binary, as
-[skill files](../design/modes.md#skill-files) explains. A linked skill
-directory stays as the user made it, and so do other files in a skill
-directory.
+Shoal resolves each directory to its real path, so directories linked
+together, such as `~/.claude/skills` linked to `~/.agents/skills`, receive one
+copy. Each `SKILL.md` is a regular copy of the skill built into the binary, as
+[skill files](../design/modes.md#skill-files) explains.
 
-`shoal skill --json` returns the skill in its `skill` field.
+A development build leaves the user's skill directories to the installed
+Shoal.
 
 ## Skill updates
 
-Shoal records what it installed in `.shoal-skills.json` in each skill
-directory. After an upgrade, the next unscoped command updates each directory
-that holds a Shoal skill. It adds new skills, replaces outdated copies and
-removes retired skills, without printing anything.
+The daemon installs the skill when it starts, which an upgrade causes, and
+when it reloads its config. Before each agent launch, it checks that the
+tool's skill directory holds the current copy, so no agent starts on an old
+one.
 
-Shoal keeps a skill that changed or was removed since it installed it, and
-reports it once. It treats a skill the record does not list as changed,
-unless it matches this version's.
+Shoal records the skills it manages in `.shoal-skills.json` in each skill
+directory. It replaces a managed skill whatever it holds, and removes one the
+binary no longer includes.
 
-`shoal skill install` restores a removed skill. On a terminal, it asks whether
-to keep, replace or show the diff of each changed skill. `--force` replaces
-them without asking.
+Every other entry is a local skill, linked or copied, which Shoal never
+changes, replaces or removes. A local skill that has a built-in skill's name
+takes its place: Shoal leaves its own skill out of that directory and alerts
+once, naming it. Once the local skill goes, Shoal installs its own there.
