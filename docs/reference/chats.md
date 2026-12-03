@@ -381,8 +381,12 @@ carries on with its conversation:
 - A chat that became a workspace resumes in the worktree, as `shoal resume`
   continues a last session.
 - A workspace that became a chat restores in the checkout as a stopped chat
-  does. It restores where the agent ran when the terminal host still has that
-  place, else in a background place.
+  does.
+
+Either way, and when the work goes to another agent tool, the agent restarts
+in the terminal place it ran in, so a terminal attached there stays attached.
+A zmx session shows your login shell until the agent restarts in it. When the
+place is gone or runs something else, the agent starts in a background place.
 
 Its first message says what the space is now, with its path, and with its
 branch for a workspace. The mode's instructions follow.

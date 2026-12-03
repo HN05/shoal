@@ -842,3 +842,38 @@ async fn a_start_the_daemon_goes_silent_on_fails_naming_what_it_waited_for() {
         "{message}"
     );
 }
+
+#[test]
+fn a_stop_that_keeps_the_place_keeps_it_whether_it_saves_or_not() {
+    let stopped = Outcome::stopped_by(
+        Ok(Control::Stop {
+            reason: Some("its chat became a workspace".into()),
+            removed: false,
+            keep_place: true,
+        }),
+        143,
+    );
+    assert!(
+        matches!(
+            &stopped,
+            Ok(Outcome::Stopped {
+                keep_place: true,
+                ..
+            })
+        ),
+        "{stopped:?}"
+    );
+    let paused = Outcome::stopped_by(
+        Ok(Control::Pause {
+            reason: Some("the workspace is being removed".into()),
+            removed: true,
+            shutdown: false,
+            keep_place: true,
+        }),
+        143,
+    );
+    let Ok(Outcome::Paused { stop, .. }) = &paused else {
+        panic!("a pause keeps the agent's session: {paused:?}");
+    };
+    assert!(stop.keeps_place(), "{stop:?}");
+}

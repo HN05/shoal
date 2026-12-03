@@ -60,6 +60,8 @@ pub(super) struct TrackedLaunch {
     /// Whether this process ends the session it runs in, which the binary
     /// it hands over to does in its place.
     ends_session: bool,
+    /// The daemon stopped the agent to continue it in the place it ran in.
+    keeps_place: bool,
 }
 
 pub(super) async fn run_tracked(
@@ -131,7 +133,13 @@ impl TrackedLaunch {
             }
         };
         let result = roll_back_failed_merge(&self.plan, result).await;
-        self.finish(mode, result).await
+        // Marked before the end is reported, which lets the rerun start.
+        let marked = self.keeps_place && mode.in_callers_terminal() && mark_for_rerun(caller).await;
+        let result = self.finish(mode, result).await;
+        if marked && result.is_ok() {
+            leave_for_rerun();
+        }
+        result
     }
 
     /// The terminal session to wake the agent in when it is idle.
@@ -227,8 +235,13 @@ impl TrackedLaunch {
             Outcome::Exited(code) | Outcome::Killed(code) | Outcome::Interrupted(code) => {
                 Ok(Some(code))
             }
-            Outcome::Stopped { code, reason } => {
+            Outcome::Stopped {
+                code,
+                reason,
+                keep_place,
+            } => {
                 self.report_stopped(&reason);
+                self.keeps_place = keep_place;
                 Ok(Some(code))
             }
             // Only an agent's session is saved when its own session ends.
@@ -237,6 +250,7 @@ impl TrackedLaunch {
                 stop: Halt::Ended { .. },
             } if self.recovery.is_none() => Ok(Some(code)),
             Outcome::Paused { code, stop } => {
+                self.keeps_place = stop.keeps_place();
                 let restored = self.resolve_pause(caller, mode, &stop).await?;
                 Ok((!restored).then_some(code))
             }
@@ -428,6 +442,25 @@ impl TrackedLaunch {
     }
 }
 
+/// Mark the place this wrapper runs in for the rerun of its agent, which
+/// continues there; whether it did. A place left unmarked ends with this
+/// process, and the agent restarts in another.
+async fn mark_for_rerun(caller: Caller<'_>) -> bool {
+    crate::terminal::mark_place_for_rerun(&caller.paths.state, caller.env)
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!("warning: the agent restarts in another place: {error:#}");
+            false
+        })
+}
+
+/// Become the shell the marked place keeps for the agent's rerun. Returns
+/// only when that fails, which ends the place with this process.
+fn leave_for_rerun() {
+    let error = crate::terminal::leave_shell_for_rerun();
+    eprintln!("warning: the agent restarts in another place: {error:#}");
+}
+
 /// Undo the merge or unmerge of a command that failed; a failed rollback
 /// replaces the result.
 async fn roll_back_failed_merge(plan: &ExecutionPlan, result: Result<i32>) -> Result<i32> {
@@ -501,6 +534,7 @@ pub(super) async fn prepare_tracked_launch(
         first_launch,
         memory: None,
         ends_session: caller.launch.ends_session,
+        keeps_place: false,
     })
 }
 
@@ -568,6 +602,7 @@ async fn prepare_taken_over_launch(
         first_launch,
         memory: None,
         ends_session: caller.launch.ends_session,
+        keeps_place: false,
     })
 }
 
@@ -603,13 +638,13 @@ async fn fail_launch(link: &mut Link, mode: &Mode, error: anyhow::Error) -> anyh
 /// that place for this process. A detached command or a demo never runs in
 /// the caller's terminal.
 async fn terminal_place(caller: Caller<'_>, mode: &Mode) -> Option<Origin> {
-    match mode {
-        Mode::Detached { .. } | Mode::Demo { .. } => None,
-        _ => (crate::terminal::current_place(caller.env).await).map(|place| Origin {
-            owned: place.owned || caller.launch.opened_chat_place,
-            ..place
-        }),
+    if !mode.in_callers_terminal() {
+        return None;
     }
+    (crate::terminal::current_place(caller.env).await).map(|place| Origin {
+        owned: place.owned || caller.launch.opened_chat_place,
+        ..place
+    })
 }
 
 /// Start the agent's proxy for the registered `plan`, and the command it

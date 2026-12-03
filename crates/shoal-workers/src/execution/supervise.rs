@@ -46,10 +46,12 @@ pub(super) enum Outcome {
     /// The wrapper stopped the command, as an interrupt, a cancellation or
     /// protection's stop of an admitted command has it do.
     Interrupted(i32),
-    /// The daemon stopped the command without saving it.
+    /// The daemon stopped the command without saving it, keeping its place
+    /// for the agent's rerun when `keep_place`.
     Stopped {
         code: i32,
         reason: String,
+        keep_place: bool,
     },
     Paused {
         code: i32,
@@ -107,10 +109,17 @@ impl Outcome {
                 stop: Halt::Shutdown { reason },
             },
             Ok(Control::Pause {
-                reason, removed, ..
+                reason,
+                removed,
+                keep_place,
+                ..
             }) => Self::Paused {
                 code,
-                stop: Halt::Pause { reason, removed },
+                stop: Halt::Pause {
+                    reason,
+                    removed,
+                    keep_place,
+                },
             },
             // A refused reattachment saves the session as a stop does.
             Err(error) if error.is::<Refused>() => Self::Paused {
@@ -118,12 +127,18 @@ impl Outcome {
                 stop: Halt::Pause {
                     reason: Some(error.to_string()),
                     removed: false,
+                    keep_place: false,
                 },
             },
             Ok(Control::Stop {
                 reason: Some(reason),
+                keep_place,
                 ..
-            }) => Self::Stopped { code, reason },
+            }) => Self::Stopped {
+                code,
+                reason,
+                keep_place,
+            },
             Ok(Control::Stop { reason: None, .. }) => Self::Exited(code),
             Ok(_) => bail!("unexpected execution control"),
             Err(error) => {

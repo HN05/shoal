@@ -45,6 +45,12 @@ pub(super) enum Mode {
 }
 
 impl Mode {
+    /// Whether the command runs in the caller's terminal: a detached command
+    /// or a demo never does.
+    pub(super) fn in_callers_terminal(&self) -> bool {
+        !matches!(self, Self::Detached { .. } | Self::Demo { .. })
+    }
+
     pub(super) fn kind(&self) -> ExecutionKind {
         match self {
             Self::Command { .. }

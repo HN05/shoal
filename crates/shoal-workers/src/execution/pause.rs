@@ -336,6 +336,8 @@ pub(super) enum Halt {
         reason: Option<String>,
         /// The removal record of the removed workspace keeps the session.
         removed: bool,
+        /// The agent continues in the place it ran in.
+        keep_place: bool,
     },
     /// A hangup or terminate signal ended the session the command ran in, as
     /// closing its terminal, logging out or shutting down does; the reason is
@@ -350,6 +352,17 @@ pub(super) enum Halt {
 }
 
 impl Halt {
+    /// Whether the agent continues in the place it ran in.
+    pub(super) fn keeps_place(&self) -> bool {
+        matches!(
+            self,
+            Self::Pause {
+                keep_place: true,
+                ..
+            }
+        )
+    }
+
     fn recovers(&self) -> bool {
         matches!(self, Self::Protection { recover: true, .. })
     }

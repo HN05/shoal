@@ -26,8 +26,8 @@ pub async fn mark_place_for_rerun(state: &Path, env: &Environment) -> Result<boo
 pub fn leave_shell_for_rerun() -> anyhow::Error {
     eprintln!("shoal: the agent restarts here once its space is ready");
     let _ = std::io::Write::flush(&mut std::io::stdout());
-    let error = std::process::Command::new("/bin/sh")
-        .args(["-c", "exec \"${SHELL:-/bin/sh}\" -l"])
-        .exec();
+    let mut shell = std::process::Command::new("/bin/sh");
+    crate::env::hand_down(&mut shell);
+    let error = shell.args(["-c", "exec \"${SHELL:-/bin/sh}\" -l"]).exec();
     anyhow::Error::new(error).context("leave a shell for the agent")
 }

@@ -16,6 +16,7 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
     let stop = Halt::Pause {
         reason: Some("stopped by shoal stop".into()),
         removed: false,
+        keep_place: false,
     };
     let line = stop.manual_restore(&workspace, number, &ExecutionId::from("id"));
     assert!(line.contains("stopped by shoal stop"), "{line}");
@@ -23,6 +24,7 @@ fn stopped_lines_name_the_cause_and_how_to_restore() {
     let removal = Halt::Pause {
         reason: Some("the workspace is being removed".into()),
         removed: true,
+        keep_place: false,
     };
     let line = removal.manual_restore(&workspace, number, &ExecutionId::from("id"));
     assert!(line.contains("shoal restore workspace-id"), "{line}");
@@ -65,6 +67,7 @@ fn only_an_ended_session_or_shutdown_of_an_agent_that_restores_unattended_queues
     let stop = Halt::Pause {
         reason: Some("stopped by shoal stop".into()),
         removed: false,
+        keep_place: false,
     };
     assert!(matches!(
         restorer(&recovery(true), &stop, false, &Default::default()),

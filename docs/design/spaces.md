@@ -912,7 +912,10 @@ before then only forgets it.
 
 One task watches agent states. It stops the agent and starts it again in the
 new place from a fork of its session, as `start --fork` and a copy's restore
-do. A session resumed in another directory would not find its files there.
+do. A session resumed in another directory would not find its files there. The
+agent restarts in the terminal place it ran in, as [An agent that continues in
+its place](terminals.md#an-agent-that-continues-in-its-place) says, so a user
+attached there stays attached.
 
 ### Handing work to another tool
 
