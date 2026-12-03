@@ -119,10 +119,13 @@ fn a_workspaces_running_containers_count_in_its_usage() {
     let space = fixture.id("worker");
     fixture.ok(&["acquire", "containers", "--space", &space]);
     // The fixture's one container reads as 12.5% of a core and 1.5 GiB,
-    // which no process of the workspace adds to without an agent.
+    // which no process of the workspace adds to without an agent. A sample
+    // can measure the workspace's CPU before it reads the container, so wait
+    // for the one that holds the container's memory.
     let usage = wait_for("the containers' usage", || {
         let usage = fixture.ok(&["status", &space])["workspace"]["usage"].clone();
-        usage["cpu_percent"].is_number().then_some(usage)
+        let read = usage["cpu_percent"].is_number() && usage["memory_bytes"] != 0;
+        read.then_some(usage)
     });
     assert_eq!(usage["memory_bytes"], 3 << 29);
     assert_eq!(usage["cpu_percent"], 12.5);
