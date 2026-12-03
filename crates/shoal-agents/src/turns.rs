@@ -10,13 +10,8 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 use crate::{
-    Agents,
-    model::Execution,
-    model::RunningAgent,
-    process::{execution::Processes, identity as process},
-    state::AgentState,
-    subagents,
-    time::UnixTime,
+    Agents, model::Execution, model::RunningAgent, process::execution::Processes,
+    state::AgentState, subagents, time::UnixTime,
 };
 
 /// An agent's turn state, when it began and the turn generation of its
@@ -88,8 +83,10 @@ impl Agents {
         if idle.is_empty() {
             return Ok(turns);
         }
-        let scan =
-            process::scan(idle.iter().map(|execution| execution.id.clone()).collect()).await?;
+        let scan = (self
+            .inventories
+            .scan(idle.iter().map(|execution| execution.id.clone()).collect()))
+        .await?;
         let agents = self.agent_trees().await?;
         for execution in idle {
             if Processes::runs_outside_group(&execution, &scan, &agents)

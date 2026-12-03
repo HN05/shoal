@@ -619,7 +619,7 @@ impl Agents {
                 .read(move |db| shoal_store::find_execution(db, &query_id))
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("execution no longer exists"))?;
-            let scan = scan_processes(&record).await?;
+            let scan = self.scan_processes(&record).await?;
             self.keep_stopped_turn(id, Some(&scan)).await;
             let processes = self.inspect_execution(daemon, &record, &scan).await?;
             if processes.command_stopped() {
@@ -672,8 +672,17 @@ impl Agents {
         daemon: &dyn Daemon,
         record: &crate::model::Execution,
     ) -> anyhow::Result<crate::process::execution::Processes> {
-        let scan = scan_processes(record).await?;
+        let scan = self.scan_processes(record).await?;
         self.inspect_execution(daemon, record, &scan).await
+    }
+
+    /// Scan for the execution's processes.
+    async fn scan_processes(
+        &self,
+        record: &crate::model::Execution,
+    ) -> anyhow::Result<crate::process::identity::Scan> {
+        let ids = std::collections::HashSet::from([record.id.clone()]);
+        self.inventories.scan(ids).await
     }
 
     /// Tell the user why a protection-stopped agent's automatic restore waits
@@ -1288,14 +1297,6 @@ pub enum Pause {
     Paused,
     /// Processes survive, or the evidence cannot prove that none do.
     Unproven(String),
-}
-
-/// Scan for the execution's processes.
-async fn scan_processes(
-    record: &crate::model::Execution,
-) -> anyhow::Result<crate::process::identity::Scan> {
-    let ids = std::collections::HashSet::from([record.id.clone()]);
-    crate::process::identity::scan(ids).await
 }
 
 /// Probe until it finds nothing preventing proof or `patience` passes, and

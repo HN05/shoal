@@ -522,8 +522,9 @@ async fn a_job_stays_owned_after_its_shell_and_agent_exit() -> Result<()> {
     let job = capture(job)?.context("job")?;
     let ids = HashSet::from([id.clone()]);
     let owned = |scan: &Scan| scan.processes.iter().any(|p| p.identity == job);
+    let inventories = Inventories::default();
 
-    let before = scan(ids.clone()).await?;
+    let before = inventories.scan(ids.clone()).await?;
     agent.kill().await?;
     agent.wait().await?;
     signal(&shell, libc::SIGKILL)?;
@@ -536,7 +537,7 @@ async fn a_job_stays_owned_after_its_shell_and_agent_exit() -> Result<()> {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let after = scan(ids).await;
+    let after = inventories.scan(ids).await;
     signal(&job, libc::SIGKILL)?;
     let after = after?;
 
@@ -629,7 +630,6 @@ fn executable(pid: u32) -> Option<PathBuf> {
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn an_adopted_job_with_a_hidden_environment_is_unreadable() -> Result<()> {
-    use super::attribution::scan_remembering;
     let output = tokio::process::Command::new("sh")
         .args(["-c", "sleep 30 </dev/null >/dev/null 2>&1 & echo $!"])
         .output()
@@ -642,13 +642,12 @@ async fn an_adopted_job_with_a_hidden_environment_is_unreadable() -> Result<()> 
         Visibility::Environment(environment) if environment.is_empty()
     ) && platform::hides_environment(pid);
     // Its own memory, which no other test's inventory can tell about the job.
-    let owners = Box::leak(Box::default());
-    let scan = scan_remembering(
-        owners,
-        Marker::Execution,
-        HashSet::from(["unrelated-execution".to_owned()]),
-    )
-    .await;
+    let scan = super::Inventories::default()
+        .scan_marked(
+            Marker::Execution,
+            HashSet::from(["unrelated-execution".to_owned()]),
+        )
+        .await;
     signal(&job, libc::SIGKILL)?;
     let unreadable = scan?.unreadable.iter().any(|u| u.identity == job);
     assert_eq!(unreadable, hidden);
@@ -891,7 +890,8 @@ async fn settled_empty_environment_is_readable_and_has_no_execution_marker() {
         panic!("settled empty environment must be readable");
     };
     assert!(environment.is_empty());
-    let scan = scan(HashSet::from(["unrelated-execution".into()]))
+    let scan = Inventories::default()
+        .scan(HashSet::from(["unrelated-execution".into()]))
         .await
         .unwrap();
     assert!(scan.unreadable.iter().all(|u| u.identity != identity));
@@ -907,7 +907,10 @@ async fn discovers_marked_processes_and_rejects_changed_identity() {
         crate::test_support::marked_child().env(crate::env::EXECUTION_ID, &id),
     );
     let identity = capture(child.id().unwrap()).unwrap().unwrap();
-    let inventory = scan(HashSet::from([id.clone()])).await.unwrap();
+    let inventory = Inventories::default()
+        .scan(HashSet::from([id.clone()]))
+        .await
+        .unwrap();
     assert!(
         inventory
             .processes

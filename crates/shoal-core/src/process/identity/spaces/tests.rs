@@ -27,7 +27,9 @@ fn workspace(root: &Path) -> Space {
 }
 
 async fn untracked(space: &Space, tracked: Vec<Identity>) -> Vec<Untracked> {
-    let mut found = survey(vec![space.clone()], tracked).await.unwrap();
+    let mut found = (Inventories::default().survey(vec![space.clone()], tracked))
+        .await
+        .unwrap();
     found.remove(&space.id).unwrap()
 }
 

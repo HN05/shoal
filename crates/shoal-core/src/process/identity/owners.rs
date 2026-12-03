@@ -6,15 +6,8 @@
 use super::marks::Marks;
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{Mutex, PoisonError},
 };
-
-/// The daemon's memory, which every inventory consults and updates.
-pub(super) static OWNERS: LazyLock<Owners> = LazyLock::new(Owners::default);
-
-/// Inventories that update the memory take turns, so each one lists and
-/// reads processes after every reading recorded before it.
-pub(super) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// What an inventory told about a process's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]

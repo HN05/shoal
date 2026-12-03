@@ -156,6 +156,9 @@ pub struct Manager {
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
     /// The open items of the repositories subscriptions follow.
     pub(crate) open_items: Arc<shoal_daemon_base::open_items::OpenItemLists>,
+    /// What the inventories of this user's processes remember, which every
+    /// subsystem's inventories share.
+    pub inventories: crate::process::identity::Inventories,
 }
 
 const SIMULATOR_SWEEP_INTERVAL: Duration = Duration::from_secs(15);

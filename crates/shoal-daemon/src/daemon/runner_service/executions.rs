@@ -18,7 +18,7 @@ use crate::{
         space_processes::Selection,
     },
     model::Workspace,
-    process::{execution::Processes, identity},
+    process::execution::Processes,
     state::ExecutionState,
 };
 
@@ -128,7 +128,10 @@ impl Manager {
         if execution.state != ExecutionState::Unknown {
             return Ok(true);
         }
-        let scan = identity::scan(HashSet::from([id.to_owned()])).await?;
+        let scan = self
+            .inventories
+            .scan(HashSet::from([id.to_owned()]))
+            .await?;
         let agents = self.agents.agent_wrappers().await?;
         let processes = Processes::inspect(&execution, &workspace.path, &scan, &agents).await?;
         if processes.wrapper.is_some() || !processes.visibility_complete() {

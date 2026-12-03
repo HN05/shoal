@@ -372,6 +372,7 @@ async fn service(
         Arc::default(),
         Arc::new(operations),
         paths,
+        Default::default(),
         records.clone(),
         Arc::new(recorded.clone()),
         hosts,

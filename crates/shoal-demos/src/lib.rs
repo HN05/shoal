@@ -32,6 +32,8 @@ pub struct Demos {
     gates: Arc<Gates>,
     /// The locks of demos' viewers.
     viewers: viewers::Viewers,
+    /// What the inventories of this user's processes remember.
+    inventories: process::identity::Inventories,
 }
 
 impl Demos {
@@ -39,12 +41,14 @@ impl Demos {
         store: Store,
         (paths, inherited): (paths::Paths, shoal_core::env::Environment),
         gates: Arc<Gates>,
+        inventories: process::identity::Inventories,
     ) -> Self {
         Self {
             store,
             paths,
             inherited,
             gates,
+            inventories,
             viewers: viewers::Viewers::default(),
         }
     }

@@ -64,9 +64,6 @@
 4249 = [
     "crates/shoal-coordination/src/approvals/row/undecodable.rs LOGGED",
     "crates/shoal-core/src/fsutil/marked_dirs.rs CREATING_MARKED",
-    "crates/shoal-core/src/process/identity/linux/subreaper.rs FOUND",
-    "crates/shoal-core/src/process/identity/owners.rs OWNERS",
-    "crates/shoal-core/src/process/identity/owners.rs TURN",
     "crates/shoal-daemon-base/src/slow_record.rs RECORD",
     "crates/shoal-daemon-base/src/slow_record/units.rs ACTING_FOR",
     "crates/shoal-forge/src/items/review.rs SUBMITTING",

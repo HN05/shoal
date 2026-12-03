@@ -75,6 +75,7 @@ impl Fixture {
                 store,
                 (paths.clone(), Default::default()),
                 Arc::default(),
+                Default::default(),
             )),
             daemon: Arc::new(Supplied::recorded(&recorded)),
             paths,

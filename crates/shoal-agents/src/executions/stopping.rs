@@ -11,7 +11,6 @@ use crate::model::Space;
 use crate::model::StoppedSpace;
 use crate::model::Workspace;
 use crate::process::execution::Processes;
-use crate::process::identity as process;
 use crate::process::identity::Identity;
 use crate::protocol::timing;
 use crate::protocol::{QueuedLaunches, UntrackedProcesses};
@@ -562,7 +561,9 @@ impl Agents {
         daemon: &dyn Daemon,
         execution: &Execution,
     ) -> Result<Processes> {
-        let scan = process::scan(HashSet::from([execution.id.clone()])).await?;
+        let scan = (self.inventories)
+            .scan(HashSet::from([execution.id.clone()]))
+            .await?;
         self.inspect_execution(daemon, execution, &scan).await
     }
 

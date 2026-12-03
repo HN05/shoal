@@ -2,9 +2,9 @@
 //! chat or one-shot run that owns it, by its own environment, its
 //! ancestors' or what earlier inventories remember.
 use super::{
-    Identity, Lineage, MAX_ANCESTRY, alive, listed,
+    Identity, Inventories, Lineage, MAX_ANCESTRY, alive, listed,
     marks::{Evidence, Marker, Marks, Observed, observe, observe_elevated},
-    owners, platform,
+    owners,
 };
 use crate::protocol::timing;
 use anyhow::{Context, Result};
@@ -57,41 +57,94 @@ impl Unattributed {
     }
 }
 
-/// Live same-user processes carrying one of the execution markers `ids`.
-pub async fn scan(ids: HashSet<ExecutionId>) -> Result<Scan> {
-    scan_marked(Marker::Execution, ids).await
-}
+impl Inventories {
+    /// Live same-user processes carrying one of the execution markers `ids`.
+    pub async fn scan(&self, ids: HashSet<ExecutionId>) -> Result<Scan> {
+        self.scan_marked(Marker::Execution, ids).await
+    }
 
-/// Live same-user processes carrying one of the execution markers `ids`,
-/// each paired with the execution it carries.
-pub async fn scan_executions(ids: HashSet<ExecutionId>) -> Result<Vec<(ExecutionId, Identity)>> {
-    let scan = scan(ids).await?;
-    Ok(scan
-        .processes
-        .into_iter()
-        .map(|p| (p.owner, p.identity))
-        .collect())
-}
+    /// Live same-user processes carrying one of the execution markers
+    /// `ids`, each paired with the execution it carries.
+    pub async fn scan_executions(
+        &self,
+        ids: HashSet<ExecutionId>,
+    ) -> Result<Vec<(ExecutionId, Identity)>> {
+        let scan = self.scan(ids).await?;
+        Ok(scan
+            .processes
+            .into_iter()
+            .map(|p| (p.owner, p.identity))
+            .collect())
+    }
 
-/// Live same-user processes carrying the identity of one of the workspaces
-/// `ids`: their tracked executions, hooks and processes started with their
-/// exported environment, each paired with the workspace it carries.
-/// Unreadable environments cannot be attributed and are left out.
-pub async fn scan_workspaces(ids: HashSet<SpaceId>) -> Result<Vec<(SpaceId, Identity)>> {
-    let scan = scan_marked(Marker::Space, ids).await?;
-    Ok(scan
-        .processes
-        .into_iter()
-        .map(|p| (p.owner, p.identity))
-        .collect())
-}
+    /// Live same-user processes carrying the identity of one of the
+    /// workspaces `ids`: their tracked executions, hooks and processes
+    /// started with their exported environment, each paired with the
+    /// workspace it carries. Unreadable environments cannot be attributed
+    /// and are left out.
+    pub async fn scan_workspaces(&self, ids: HashSet<SpaceId>) -> Result<Vec<(SpaceId, Identity)>> {
+        let scan = self.scan_marked(Marker::Space, ids).await?;
+        Ok(scan
+            .processes
+            .into_iter()
+            .map(|p| (p.owner, p.identity))
+            .collect())
+    }
 
-/// Live same-user processes of the one-shot runs whose run directories are
-/// `runs`, wherever they work: those started with a run's marker and what
-/// they started.
-pub async fn scan_oneshot_runs(runs: HashSet<String>) -> Result<Vec<Identity>> {
-    let scan = scan_marked(Marker::OneShot, runs).await?;
-    Ok(scan.processes.into_iter().map(|p| p.identity).collect())
+    /// Live same-user processes of the one-shot runs whose run directories
+    /// are `runs`, wherever they work: those started with a run's marker and
+    /// what they started.
+    pub async fn scan_oneshot_runs(&self, runs: HashSet<String>) -> Result<Vec<Identity>> {
+        let scan = self.scan_marked(Marker::OneShot, runs).await?;
+        Ok(scan.processes.into_iter().map(|p| p.identity).collect())
+    }
+
+    /// Inventory processes whose environment sets `marker` to one of `ids`;
+    /// each match records the value it carries.
+    pub(super) async fn scan_marked<Owner: Marked>(
+        &self,
+        marker: Marker,
+        ids: HashSet<Owner>,
+    ) -> Result<Scan<Owner>> {
+        if ids.is_empty() {
+            return Ok(Scan::default());
+        }
+        self.inventory(move |inventory| inventory.attribute(marker, &ids))
+            .await
+    }
+
+    /// Observe every process this user runs, consulting and updating what
+    /// earlier inventories remember, and `read` the inventory off the async
+    /// runtime.
+    pub(super) async fn inventory<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&Inventory<'_>) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let memory = self.0.clone();
+        let turn = memory.turn.clone().lock_owned().await;
+        let subreaper = memory.subreaper.current().await?;
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            let listing = list_processes().context("process inventory failed")?;
+            let settle_deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
+            let mut inventory = Inventory::new(&memory.owners);
+            for pid in listing.own {
+                if let Some(mut process) = observe(pid, settle_deadline)? {
+                    process.lineage.note_subreaper(subreaper);
+                    inventory.observed.insert(pid, process);
+                }
+            }
+            for pid in listing.elevated {
+                if let Some(mut process) = observe_elevated(pid)? {
+                    process.lineage.note_subreaper(subreaper);
+                    inventory.observed.insert(pid, process);
+                }
+            }
+            read(&inventory)
+        })
+        .await
+        .context("process inventory worker failed")?
+    }
 }
 
 /// An owner a marker names by its text: an execution, a space or a one-shot
@@ -104,55 +157,6 @@ pub(super) trait Marked:
 impl<Owner> Marked for Owner where
     Owner: Clone + Eq + std::hash::Hash + std::borrow::Borrow<str> + Send + Sync + 'static
 {
-}
-
-/// Inventory processes whose environment sets `marker` to one of `ids`; each
-/// match records the value it carries.
-async fn scan_marked<Owner: Marked>(marker: Marker, ids: HashSet<Owner>) -> Result<Scan<Owner>> {
-    scan_remembering(&owners::OWNERS, marker, ids).await
-}
-
-/// `scan_marked`, consulting and updating `owners`.
-pub(super) async fn scan_remembering<Owner: Marked>(
-    owners: &'static owners::Owners,
-    marker: Marker,
-    ids: HashSet<Owner>,
-) -> Result<Scan<Owner>> {
-    if ids.is_empty() {
-        return Ok(Scan::default());
-    }
-    inventory(owners, move |inventory| inventory.attribute(marker, &ids)).await
-}
-
-/// Observe every process this user runs, consulting and updating `owners`,
-/// and `read` the inventory off the async runtime.
-pub(super) async fn inventory<T: Send + 'static>(
-    owners: &'static owners::Owners,
-    read: impl FnOnce(&Inventory<'static>) -> Result<T> + Send + 'static,
-) -> Result<T> {
-    let turn = owners::TURN.lock().await;
-    let subreaper = platform::subreaper().await?;
-    tokio::task::spawn_blocking(move || {
-        let _turn = turn;
-        let listing = list_processes().context("process inventory failed")?;
-        let settle_deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
-        let mut inventory = Inventory::new(owners);
-        for pid in listing.own {
-            if let Some(mut process) = observe(pid, settle_deadline)? {
-                process.lineage.note_subreaper(subreaper);
-                inventory.observed.insert(pid, process);
-            }
-        }
-        for pid in listing.elevated {
-            if let Some(mut process) = observe_elevated(pid)? {
-                process.lineage.note_subreaper(subreaper);
-                inventory.observed.insert(pid, process);
-            }
-        }
-        read(&inventory)
-    })
-    .await
-    .context("process inventory worker failed")?
 }
 
 /// The processes an inventory observes, other than init and the daemon.

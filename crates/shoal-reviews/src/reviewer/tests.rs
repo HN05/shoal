@@ -12,7 +12,7 @@ fn files() -> (tempfile::TempDir, Files) {
 
 fn reviewer<'a>(files: &'a Files, argv: &[&str]) -> Reviewer<'a> {
     Reviewer {
-        runs: Box::leak(Box::default()),
+        runs: Box::leak(Box::new(oneshot::Runs::new(Default::default()))),
         inherited: Box::leak(Box::default()),
         timeout: TIMEOUT,
         command: AgentCommand {

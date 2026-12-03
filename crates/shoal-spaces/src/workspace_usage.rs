@@ -488,14 +488,15 @@ fn reaper<'a>(
 /// environment no scan can read, and which processes are commands'.
 pub async fn sample(
     store: &crate::Store,
+    inventories: &identity::Inventories,
     tracked: Vec<(SpaceId, Identity)>,
     oneshot_runs: HashSet<String>,
 ) -> Result<Sample> {
     let (ids, commands) = store
         .read(|db| Ok((crate::spaces::space_ids(db)?, command_pids(db)?)))
         .await?;
-    let running = identity::scan_workspaces(ids).await?;
-    let oneshots = identity::scan_oneshot_runs(oneshot_runs).await?;
+    let running = inventories.scan_workspaces(ids).await?;
+    let oneshots = inventories.scan_oneshot_runs(oneshot_runs).await?;
     let found: HashSet<&Identity> = running.iter().map(|(_, identity)| identity).collect();
     let missed: Vec<_> = tracked
         .into_iter()

@@ -66,9 +66,10 @@ pub fn agent_command(
 
 /// The run directories of one-shot runs whose processes may still be running:
 /// from a run's start until what it left is proven stopped.
-#[derive(Default)]
 pub struct Runs {
     unfinished: std::sync::Mutex<HashSet<PathBuf>>,
+    /// What the inventories that find what runs left remember.
+    inventories: process::identity::Inventories,
     /// Makes the process inventory fail, so tests reach what a failed
     /// cleanup leaves.
     #[cfg(test)]
@@ -76,6 +77,15 @@ pub struct Runs {
 }
 
 impl Runs {
+    pub fn new(inventories: process::identity::Inventories) -> Self {
+        Self {
+            unfinished: Default::default(),
+            inventories,
+            #[cfg(test)]
+            fail_inventory: Default::default(),
+        }
+    }
+
     /// Stop what every run that has not ended cleanly left, as the daemon
     /// stops after aborting them; a run whose processes are proven stopped
     /// is forgotten.
@@ -123,7 +133,7 @@ impl Runs {
                 .load(std::sync::atomic::Ordering::SeqCst),
             "process inventory failed"
         );
-        stop_marked(files).await
+        stop_marked(&self.inventories, files).await
     }
 }
 
@@ -223,10 +233,10 @@ pub fn stderr(files: &Path) -> PathBuf {
 const STOP_ROUNDS: usize = 5;
 
 /// [`Runs::stop_leftovers`] itself.
-async fn stop_marked(files: &Path) -> Result<()> {
+async fn stop_marked(inventories: &process::identity::Inventories, files: &Path) -> Result<()> {
     let run = files.to_string_lossy().into_owned();
     for _ in 0..STOP_ROUNDS {
-        let left = process::identity::scan_oneshot_runs([run.clone()].into()).await?;
+        let left = inventories.scan_oneshot_runs([run.clone()].into()).await?;
         if left.is_empty() {
             return Ok(());
         }

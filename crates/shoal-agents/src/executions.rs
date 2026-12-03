@@ -923,7 +923,7 @@ impl Agents {
             })
             .await?;
         Ok(if needs_scan {
-            process::scan(HashSet::from([id.clone()])).await
+            self.inventories.scan(HashSet::from([id.clone()])).await
         } else {
             Ok(process::Scan::default())
         })

@@ -215,7 +215,7 @@ impl Repositories {
         let executions = self.repository_executions(id).await?;
         let workspaces = self.repository_workspaces(id).await?;
         let agents = self.store.read(store::agent_wrappers).await?;
-        execution_processes(&executions, &workspaces, &agents).await
+        execution_processes(&self.inventories, &executions, &workspaces, &agents).await
     }
 
     /// Refuse a directory holding Shoal's state or another repository's
@@ -336,12 +336,13 @@ fn outside(repo: &Repository, root: &Path) -> bool {
 /// that started the wrappers, such as a terminal session that closes with
 /// them. The executions whose wrappers are `agents` own their agents.
 async fn execution_processes(
+    inventories: &process::identity::Inventories,
     executions: &[Execution],
     workspaces: &[Workspace],
     agents: &[process::identity::Identity],
 ) -> Result<Vec<u32>> {
     let ids = executions.iter().map(|e| e.id.clone()).collect();
-    let scan = process::identity::scan(ids).await?;
+    let scan = inventories.scan(ids).await?;
     let mut pids = Vec::new();
     for execution in executions {
         let workspace = workspaces

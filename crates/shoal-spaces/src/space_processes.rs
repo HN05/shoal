@@ -14,7 +14,7 @@ use crate::{
         described,
         identity::{
             self, Identity,
-            spaces::{self, Space, Untracked},
+            spaces::{Space, Untracked},
         },
     },
     state::WorkspaceState,
@@ -212,7 +212,7 @@ impl Spaces {
     ) -> Result<std::collections::HashMap<SpaceId, Vec<Untracked>>> {
         let mut tracked = self.tracked_processes().await?;
         tracked.extend(requester);
-        spaces::survey(spaces, tracked).await
+        self.inventories.survey(spaces, tracked).await
     }
 
     /// Leaves out `requester` and the processes that started it, and returns

@@ -196,7 +196,7 @@ impl Agents {
         if ids.is_empty() {
             return Ok(pending);
         }
-        let scan = process::scan(ids).await?;
+        let scan = self.inventories.scan(ids).await?;
         for interrupted in interrupted {
             self.reconcile_interrupted(daemon, interrupted, &scan, &mut pending)
                 .await?;

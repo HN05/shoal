@@ -239,7 +239,8 @@ impl Demos {
         let Some(viewer) = self.recorded_viewer(execution).await? else {
             return Ok(());
         };
-        (stop_recorded(execution, &viewer.process).await).context("its demo's viewer")
+        (stop_recorded(&self.inventories, execution, &viewer.process).await)
+            .context("its demo's viewer")
     }
 
     /// The exit code the execution `execution` ends with, its wrapper having
@@ -264,7 +265,8 @@ impl Demos {
     /// process group runs; while something does, the record stays, so the
     /// next open tries again.
     async fn retire_viewer(&self, demo: &Running, viewer: &Viewer) -> Result<()> {
-        if let Err(error) = stop_recorded(&demo.execution_id, &viewer.process).await {
+        let stopped = stop_recorded(&self.inventories, &demo.execution_id, &viewer.process);
+        if let Err(error) = stopped.await {
             let message = format!("the earlier viewer of demo {}: {error:#}", demo.launch.name);
             return Err(Refusal::new(Reason::NotReady, message).into());
         }
@@ -397,7 +399,11 @@ fn recorded(db: &Connection, execution: &ExecutionId) -> Result<Option<Viewer>> 
 /// viewer serves only its demo, so nothing in its group has work to save.
 /// Fails while a live process remains in the group, such as one whose
 /// environment cannot be read, which unknown ownership leaves running.
-async fn stop_recorded(execution: &ExecutionId, process: &Identity) -> Result<()> {
+async fn stop_recorded(
+    inventories: &process::Inventories,
+    execution: &ExecutionId,
+    process: &Identity,
+) -> Result<()> {
     // Its group ended with that boot; its number may name another now.
     if process.of_earlier_boot() {
         return Ok(());
@@ -408,7 +414,7 @@ async fn stop_recorded(execution: &ExecutionId, process: &Identity) -> Result<()
             libc::kill(-(process.pid as i32), libc::SIGKILL);
         }
     }
-    let mut targets = group_members(execution, process.pid).await;
+    let mut targets = group_members(inventories, execution, process.pid).await;
     targets.push(process.clone());
     targets.retain(runs);
     process::stop_verified(&targets).await?;
@@ -431,8 +437,12 @@ async fn group_ended(group: u32) -> Result<()> {
 
 /// The live processes of process group `group` that carry the marker of
 /// `execution`.
-async fn group_members(execution: &ExecutionId, group: u32) -> Vec<Identity> {
-    match process::scan(HashSet::from([execution.clone()])).await {
+async fn group_members(
+    inventories: &process::Inventories,
+    execution: &ExecutionId,
+    group: u32,
+) -> Vec<Identity> {
+    match inventories.scan(HashSet::from([execution.clone()])).await {
         Ok(scan) => (scan.processes.into_iter())
             .map(|owned| owned.identity)
             .filter(|member| process::group_of(member) == Some(group))

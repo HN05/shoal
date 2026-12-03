@@ -4,7 +4,7 @@ use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use std::sync::Arc;
 
-use shoal_core::{config, paths::Paths};
+use shoal_core::{config, paths::Paths, process};
 use shoal_daemon_base::{
     config_state::ConfigState, file_access::FileAccess, gates::Gates, notifications::Notifications,
 };
@@ -41,6 +41,8 @@ pub struct Repositories {
     file_access: Arc<FileAccess>,
     forges: Arc<ForgeAccess>,
     paths: Paths,
+    /// What the inventories of this user's processes remember.
+    inventories: process::identity::Inventories,
     records: Arc<dyn daemon::Records>,
     contribution_holds: contributions::holds::ContributionHolds,
     /// The config files of worktrees the current format rejects, which the
@@ -65,6 +67,7 @@ impl Repositories {
         file_access: Arc<FileAccess>,
         forges: Arc<ForgeAccess>,
         paths: Paths,
+        inventories: process::identity::Inventories,
         records: Arc<dyn daemon::Records>,
     ) -> Self {
         Self {
@@ -76,6 +79,7 @@ impl Repositories {
             file_access,
             forges,
             paths,
+            inventories,
             records,
             contribution_holds: Default::default(),
             rejected_configs: Default::default(),

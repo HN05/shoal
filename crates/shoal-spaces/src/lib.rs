@@ -1,5 +1,6 @@
 //! The spaces subsystem of the daemon: workspaces, chats and the tree they
 //! form. See `docs/design/spaces.md`.
+use shoal_core::process::identity::Inventories;
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_daemon_base::operations::Operations;
@@ -85,6 +86,8 @@ pub struct Spaces {
     pub file_access: Arc<FileAccess>,
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
+    /// What the inventories of this user's processes remember.
+    pub inventories: Inventories,
     pub cleanup_health: cleanup::CleanupHealth,
     pub idle_sleep_health: cleanup::CleanupHealth,
     /// The spaces the cleanup sweep removed, which it reports.
@@ -122,6 +125,7 @@ impl Spaces {
         file_access: Arc<FileAccess>,
         forges: Arc<ForgeAccess>,
         operations: Arc<Operations>,
+        inventories: Inventories,
         space_removals: removing::Removing,
         records: Arc<dyn daemon::Records>,
     ) -> Self {
@@ -136,6 +140,7 @@ impl Spaces {
             file_access,
             forges,
             operations,
+            inventories,
             cleanup_health: Default::default(),
             idle_sleep_health: cleanup::CleanupHealth::of("Idle sleep"),
             cleanup_removals: Default::default(),

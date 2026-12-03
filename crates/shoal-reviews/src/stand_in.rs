@@ -138,6 +138,7 @@ impl Fixture {
             requests.clone(),
             paths,
             Default::default(),
+            Default::default(),
         );
         let recorded = Recorded(Arc::new(State {
             requests: requests.clone(),

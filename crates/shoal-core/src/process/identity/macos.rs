@@ -43,10 +43,16 @@ pub(super) fn hides_environment(pid: u32) -> bool {
         .is_none_or(|flags| flags & CS_PLATFORM_BINARY != 0)
 }
 
-/// The process other than init that adopts this user's orphans.
-pub(super) async fn subreaper() -> Result<Option<u32>> {
-    // Launchd adopts every orphan, and unique IDs tell which it adopted.
-    Ok(None)
+/// What adopts this user's orphans: launchd, always.
+#[derive(Default)]
+pub(super) struct Subreaper;
+
+impl Subreaper {
+    /// The process other than init that adopts this user's orphans.
+    pub(super) async fn current(&self) -> Result<Option<u32>> {
+        // Launchd adopts every orphan, and unique IDs tell which it adopted.
+        Ok(None)
+    }
 }
 
 /// The boot `identity` was recorded in, which its unique ID names.

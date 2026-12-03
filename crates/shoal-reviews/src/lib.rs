@@ -102,6 +102,7 @@ impl Reviews {
         requests: Arc<dyn Requests>,
         paths: Paths,
         inherited: env::Environment,
+        inventories: process::identity::Inventories,
     ) -> Self {
         Self {
             store,
@@ -118,7 +119,7 @@ impl Reviews {
             slept: Mutex::default(),
             checkouts: Mutex::default(),
             ended: watch::channel(0).0,
-            runs: oneshot::Runs::default(),
+            runs: oneshot::Runs::new(inventories),
             answering: Mutex::default(),
             gate: gate::Gatekeeper::default(),
         }

@@ -16,10 +16,11 @@ use std::{
 pub use agent_trees::AgentTrees;
 #[cfg(test)]
 pub(crate) use attribution::OwnedProcess;
+pub use attribution::Scan;
 #[cfg(any(test, feature = "test-support"))]
 pub use attribution::Unattributed;
 pub(crate) use attribution::stays_unattributed;
-pub use attribution::{Scan, scan, scan_executions, scan_oneshot_runs, scan_workspaces};
+pub use inventories::Inventories;
 #[cfg(target_os = "linux")]
 pub(super) use linux::{process_record_unavailable, read_process_stat, stat_fields, sysconf};
 #[cfg(target_os = "macos")]
@@ -586,6 +587,7 @@ pub async fn stop_verified(targets: &[Identity]) -> Result<()> {
 mod agent_trees;
 mod attribution;
 pub(crate) mod details;
+mod inventories;
 mod marks;
 mod owners;
 pub mod spaces;

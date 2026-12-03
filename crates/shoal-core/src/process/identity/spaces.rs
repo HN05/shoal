@@ -4,8 +4,8 @@
 //! they started. A process a tracked one
 //! started, or one that started a tracked one, belongs to that one instead.
 use super::{
-    Identity, Lineage, MAX_ANCESTRY,
-    attribution::{Inventory, inventory},
+    Identity, Inventories, Lineage, MAX_ANCESTRY,
+    attribution::Inventory,
     descends_from_detached,
     marks::{Marker, Marks},
     owners,
@@ -80,27 +80,30 @@ pub struct Untracked {
 /// workspace, are the user's, not leftovers.
 const TERMINAL_SERVERS: [&str; 5] = ["zmx", "tmux", "zellij", "screen", "herdr"];
 
-/// The untracked processes of each of `spaces`, by space ID: none of them is
-/// one of `tracked`, such as an execution's wrapper or a chat's agent, a
-/// process one of them started, or one that started one of them, nor a hook
-/// that a tracked process the inventory does not list, such as the daemon
-/// running the survey, still runs.
-pub async fn survey(
-    spaces: Vec<Space>,
-    tracked: Vec<Identity>,
-) -> Result<HashMap<SpaceId, Vec<Untracked>>> {
-    if spaces.is_empty() {
-        return Ok(HashMap::new());
+impl Inventories {
+    /// The untracked processes of each of `spaces`, by space ID: none of
+    /// them is one of `tracked`, such as an execution's wrapper or a chat's
+    /// agent, a process one of them started, or one that started one of
+    /// them, nor a hook that a tracked process the inventory does not list,
+    /// such as the daemon running the survey, still runs.
+    pub async fn survey(
+        &self,
+        spaces: Vec<Space>,
+        tracked: Vec<Identity>,
+    ) -> Result<HashMap<SpaceId, Vec<Untracked>>> {
+        if spaces.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let spaces: Vec<Space> = spaces.into_iter().map(Space::canonical).collect();
+        self.inventory(move |inventory| {
+            let survey = Survey::of(inventory, &tracked);
+            Ok(spaces
+                .iter()
+                .map(|space| (space.id.clone(), survey.untracked(space)))
+                .collect())
+        })
+        .await
     }
-    let spaces: Vec<Space> = spaces.into_iter().map(Space::canonical).collect();
-    inventory(&owners::OWNERS, move |inventory| {
-        let survey = Survey::of(inventory, &tracked);
-        Ok(spaces
-            .iter()
-            .map(|space| (space.id.clone(), survey.untracked(space)))
-            .collect())
-    })
-    .await
 }
 
 /// What one inventory tells about the processes this user runs.

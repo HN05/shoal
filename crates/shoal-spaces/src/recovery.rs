@@ -232,7 +232,7 @@ impl Spaces {
             .await?;
         let executions = self.workspace_executions(&workspace.id).await?;
         let ids: HashSet<_> = executions.iter().map(|e| e.id.clone()).collect();
-        let mut scan = process::scan(ids.clone()).await?;
+        let mut scan = self.inventories.scan(ids.clone()).await?;
         for execution in executions {
             let entry = self
                 .reconcile_execution(
@@ -337,7 +337,7 @@ impl Spaces {
         let agents = daemon.executions().agent_wrappers().await?;
         let mut processes = Processes::inspect(execution, &workspace.path, scan, &agents).await?;
         if options.stop && !connected {
-            let inventory = (scan, ids, agents.as_slice());
+            let inventory = (&self.inventories, scan, ids, agents.as_slice());
             processes =
                 stop_survivors(execution, &workspace.path, processes, report, inventory).await?;
         }
@@ -404,14 +404,15 @@ enum Clearance {
     DirectoryInUse(Vec<String>),
 }
 
-/// Rescans the executions `ids` into `scan`. The executions whose wrappers
-/// are `agents` own their agents.
+/// Rescans the executions `ids` into `scan` with `inventories`. The
+/// executions whose wrappers are `agents` own their agents.
 async fn stop_survivors(
     execution: &crate::model::Execution,
     workspace: &std::path::Path,
     processes: Processes,
     report: &mut Report,
-    (scan, ids, agents): (
+    (inventories, scan, ids, agents): (
+        &process::Inventories,
         &mut process::Scan,
         &HashSet<ExecutionId>,
         &[process::Identity],
@@ -425,7 +426,7 @@ async fn stop_survivors(
     }
     // A surviving process can fork while stopping, so rescan rather than
     // assume that signalling the original list finished the job.
-    *scan = process::scan(ids.clone()).await?;
+    *scan = inventories.scan(ids.clone()).await?;
     Processes::inspect(execution, workspace, scan, agents).await
 }
 

@@ -16,10 +16,7 @@ pub(super) fn hides_environment(_pid: u32) -> bool {
     false
 }
 
-/// The process other than init that adopts this user's orphans.
-pub(super) async fn subreaper() -> Result<Option<u32>> {
-    subreaper::current().await
-}
+pub(super) use subreaper::Subreaper;
 
 pub(super) fn boot_session() -> Option<&'static String> {
     None

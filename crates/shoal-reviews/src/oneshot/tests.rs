@@ -15,7 +15,7 @@ async fn run_in(
     cancel: &mut watch::Receiver<bool>,
 ) -> Result<Ended> {
     run_tracked(
-        &Runs::default(),
+        &Runs::new(Default::default()),
         root,
         command,
         Duration::from_secs(60),
@@ -51,7 +51,7 @@ async fn run_tracked(
 async fn a_run_past_its_timeout_is_stopped() {
     let root = tempfile::tempdir().unwrap();
     let (_cancel, mut cancelled) = watch::channel(false);
-    let runs = Runs::default();
+    let runs = Runs::new(Default::default());
     let slow = command(&["sh", "-c", &until_tests_end()]);
     let timeout = Duration::from_millis(300);
     let ended = run_tracked(&runs, root.path(), &slow, timeout, &mut cancelled).await;
@@ -64,7 +64,7 @@ async fn a_run_past_its_timeout_is_stopped() {
 async fn a_run_whose_leftovers_cannot_be_proven_stopped_stays_tracked() {
     let root = tempfile::tempdir().unwrap();
     let (_cancel, mut cancelled) = watch::channel(false);
-    let runs = Runs::default();
+    let runs = Runs::new(Default::default());
     runs.fail_inventory
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let timeout = Duration::from_secs(60);
@@ -172,7 +172,7 @@ async fn stopping_every_unfinished_run_stops_what_an_aborted_one_left() {
         .status()
         .unwrap();
     assert!(status.success());
-    let runs = Runs::default();
+    let runs = Runs::new(Default::default());
     runs.track(root.path());
     runs.stop_all().await;
     assert!(runs.unfinished.lock().unwrap().is_empty());

@@ -399,7 +399,8 @@ async fn readings_cover_the_processes_carrying_a_workspace_identity() {
     let child = crate::stand_in::spawn_marked_child(
         crate::stand_in::marked_child().env(crate::env::SPACE, &id),
     );
-    let processes = identity::scan_workspaces(HashSet::from([id.clone()]))
+    let processes = identity::Inventories::default()
+        .scan_workspaces(HashSet::from([id.clone()]))
         .await
         .unwrap();
     let sample = read(processes, Vec::new(), usage::read, state).unwrap();

@@ -116,6 +116,7 @@ impl Fixture {
             file_access.clone(),
             Arc::new(forges),
             paths,
+            Default::default(),
             daemon.clone(),
         );
         Self {

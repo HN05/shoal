@@ -11,7 +11,6 @@ use crate::{
     Demos,
     daemon::{Daemon, Proof},
     model::Execution,
-    process::identity as process,
     records,
 };
 
@@ -119,7 +118,9 @@ impl Demos {
         (daemon.stops())
             .stop_disconnected(execution, Proof::ForRemoval)
             .await?;
-        let scan = process::scan(HashSet::from([execution.id.clone()])).await?;
+        let scan = (self.inventories)
+            .scan(HashSet::from([execution.id.clone()]))
+            .await?;
         ensure!(
             (daemon.stops())
                 .inspect_execution(execution, &scan)
@@ -144,7 +145,9 @@ impl Demos {
         let Some(record) = daemon.executions().execution(execution).await? else {
             return Ok(false);
         };
-        let scan = process::scan(HashSet::from([record.id.clone()])).await?;
+        let scan = (self.inventories)
+            .scan(HashSet::from([record.id.clone()]))
+            .await?;
         let mut processes = daemon.stops().inspect_execution(&record, &scan).await?;
         if let Some(viewer) = self.running_viewer(execution).await? {
             processes.spare_group(viewer.process.pid);

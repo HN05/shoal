@@ -47,6 +47,7 @@ impl Manager {
         let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
         let gates = Arc::new(super::gates::Gates::default());
+        let inventories = crate::process::identity::Inventories::default();
         let signals = Arc::new(super::signals::Signals::default());
         let claims = Arc::new(super::claims::Claims::new(store.clone(), signals.clone()));
         let forges = Arc::new(ForgeAccess::new(
@@ -118,6 +119,7 @@ impl Manager {
             file_access.clone(),
             forges.clone(),
             paths.clone(),
+            inventories.clone(),
             Arc::new(super::repositories::RepositoryRecords(
                 space_records.clone(),
             )),
@@ -132,6 +134,7 @@ impl Manager {
             file_access.clone(),
             operations.clone(),
             paths.clone(),
+            inventories.clone(),
             Arc::new(super::agent_service::AgentRecords),
             Arc::new(super::agent_service::SpaceRemovals(space_removals.clone())),
             // Tests inject hosts and never discover or close the user's
@@ -152,12 +155,14 @@ impl Manager {
             Arc::new(super::review_service::gate::GatedRequests),
             paths.clone(),
             config_state.inherited().clone(),
+            inventories.clone(),
         ));
         let apps = shoal_apps::Apps::new(store.clone(), config_state.clone());
         let demos = shoal_demos::Demos::new(
             store.clone(),
             (paths.clone(), config_state.inherited().clone()),
             gates.clone(),
+            inventories.clone(),
         );
         let skills = Arc::new(shoal_skills::Skills::new(
             config_state.clone(),
@@ -188,6 +193,7 @@ impl Manager {
             file_access.clone(),
             forges.clone(),
             operations.clone(),
+            inventories.clone(),
             space_removals,
             space_records,
         );
@@ -215,6 +221,7 @@ impl Manager {
             skills,
             forges,
             open_items: Default::default(),
+            inventories,
         }))
     }
 

@@ -10,7 +10,8 @@ use std::sync::{Mutex, PoisonError};
 
 /// What adopted the last probe. Orphans go to the next subreaper above only
 /// once the one they went to exits, and to init once none is left.
-static FOUND: Mutex<Option<Adopter>> = Mutex::new(None);
+#[derive(Default)]
+pub(in crate::process::identity) struct Subreaper(Mutex<Option<Adopter>>);
 
 #[derive(Clone)]
 enum Adopter {
@@ -18,22 +19,28 @@ enum Adopter {
     Subreaper(Identity),
 }
 
-/// The PID of the subreaper that adopts this process's orphans, or `None`
-/// when init adopts them.
-pub(super) async fn current() -> Result<Option<u32>> {
-    let found = FOUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let adopter = match found {
-        Some(adopter) if adopter.adopts()? => adopter,
-        _ => {
-            let adopter = probe().await?;
-            *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = Some(adopter.clone());
-            adopter
-        }
-    };
-    Ok(match adopter {
-        Adopter::Init => None,
-        Adopter::Subreaper(identity) => Some(identity.pid),
-    })
+impl Subreaper {
+    /// The PID of the subreaper that adopts this process's orphans, or
+    /// `None` when init adopts them.
+    pub(in crate::process::identity) async fn current(&self) -> Result<Option<u32>> {
+        let found = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let adopter = match found {
+            Some(adopter) if adopter.adopts()? => adopter,
+            _ => {
+                let adopter = probe().await?;
+                *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(adopter.clone());
+                adopter
+            }
+        };
+        Ok(match adopter {
+            Adopter::Init => None,
+            Adopter::Subreaper(identity) => Some(identity.pid),
+        })
+    }
 }
 
 impl Adopter {

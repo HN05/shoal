@@ -85,6 +85,8 @@ pub struct Agents {
     file_access: Arc<FileAccess>,
     operations: Arc<Operations>,
     paths: Paths,
+    /// What the inventories of this user's processes remember.
+    inventories: crate::process::identity::Inventories,
     records: Arc<dyn daemon::Records>,
     /// The removals under way, which the records of new work read.
     removals: Arc<dyn daemon::Removals>,
@@ -141,6 +143,7 @@ impl Agents {
         file_access: Arc<FileAccess>,
         operations: Arc<Operations>,
         paths: Paths,
+        inventories: crate::process::identity::Inventories,
         records: Arc<dyn daemon::Records>,
         removals: Arc<dyn daemon::Removals>,
         session_hosts: Vec<Arc<dyn shoal_core::sessions::Host>>,
@@ -155,6 +158,7 @@ impl Agents {
             file_access,
             operations,
             paths,
+            inventories,
             records,
             removals,
             report_times: Default::default(),

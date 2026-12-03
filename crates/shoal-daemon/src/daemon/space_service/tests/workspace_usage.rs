@@ -9,8 +9,13 @@ async fn a_chats_processes_count_in_the_sampled_work_memory() {
         crate::daemon::test_support::marked_child().env(crate::env::SPACE, &chat.id),
     );
     let mut usages = WorkspaceUsages::default();
-    let sampled =
-        shoal_spaces::workspace_usage::sample(&manager.store, Vec::new(), Default::default()).await;
+    let sampled = shoal_spaces::workspace_usage::sample(
+        &manager.store,
+        &manager.inventories,
+        Vec::new(),
+        Default::default(),
+    )
+    .await;
     usages.record(sampled, Ok(Vec::new()));
     let now = Instant::now();
     let chat_memory = usages.get(&chat.id, now).unwrap().memory_bytes;

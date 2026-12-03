@@ -88,7 +88,7 @@ impl Agents {
                     .map(|execution| execution.id.clone())
             })
             .collect();
-        let marked = identity::scan_executions(ids).await?;
+        let marked = self.inventories.scan_executions(ids).await?;
         let wrappers = self.wrappers().await?;
         let floor = oom::own_score()?;
         let scoring = move || {
