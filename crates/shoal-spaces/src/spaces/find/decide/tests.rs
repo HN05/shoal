@@ -67,6 +67,15 @@ fn elsewhere(spaces: &[Listing<'_>]) -> HubView {
     .unwrap()
 }
 
+/// `spaces` on this machine, `Laptop`, with no agent queued.
+fn laptop(spaces: &[Space]) -> Here<'_> {
+    Here {
+        spaces,
+        machine: "Laptop",
+        queued: &[],
+    }
+}
+
 fn wanted(kind: LinkKind, input: &str) -> (LinkKind, ItemInput) {
     (kind, input.parse().unwrap())
 }
@@ -78,7 +87,7 @@ fn found_ids(
     view: Option<&HubView>,
 ) -> Result<Vec<(String, Option<ItemRole>)>> {
     let wanted = Wanted::of(*kind, input)?;
-    let mut owners = owners_here(&wanted, here, "Laptop");
+    let mut owners = owners_here(&wanted, &laptop(here));
     owners.extend(view.map_or_else(Vec::new, |view| owners_elsewhere(&wanted, view)));
     let spaces = found(&wanted, owners)?;
     Ok((spaces.into_iter())
@@ -131,7 +140,7 @@ fn another_machines_spaces_join_this_machines_with_their_machine_and_state() {
     ]);
     let (kind, input) = wanted(LinkKind::Pr, PR);
     let wanted = Wanted::of(kind, &input).unwrap();
-    let mut owners = owners_here(&wanted, &here, "Laptop");
+    let mut owners = owners_here(&wanted, &laptop(&here));
     owners.extend(owners_elsewhere(&wanted, &view));
     let found = found(&wanted, owners).unwrap();
     let lines: Vec<_> = (found.iter())
@@ -181,4 +190,18 @@ fn only_issues_and_prs_are_listed_elsewhere() {
         let (kind, input) = wanted(kind, "7");
         assert_eq!(Wanted::of(kind, &input).unwrap().listed_elsewhere(), listed);
     }
+}
+
+#[test]
+fn a_space_that_owns_the_number_in_two_repositories_needs_its_url() {
+    let here = [space(
+        "both",
+        1,
+        &[("assigned", ISSUE), ("opened", OTHER_ISSUE)],
+    )];
+    let error = found_ids(&wanted(LinkKind::Issue, "7"), &here, None).unwrap_err();
+    let error = format!("{error:#}");
+    assert!(error.contains("pass its URL"), "{error}");
+    let found = found_ids(&wanted(LinkKind::Issue, OTHER_ISSUE), &here, None).unwrap();
+    assert_eq!(found, [("both".to_owned(), Some(ItemRole::Opened))]);
 }

@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 use shoal_protocol::{
     hub::directory::{HubView, Listed},
     list_status::ListStatus,
-    model::{FoundSpace, ItemRole, OwnedItem, Space},
+    model::{FoundSpace, ItemRole, OwnedItem, QueueEntry, Space},
 };
 
 use crate::forge::{
@@ -56,14 +56,16 @@ impl<'a> Wanted<'a> {
                 .is_none_or(|wanted| wanted == url.repository())
     }
 
-    /// The role of the item in `owned`, when it is there.
-    fn role_in<'o>(&self, owned: impl IntoIterator<Item = &'o OwnedItem>) -> Option<Owned> {
+    /// Each item of `owned` it names: one per repository, since a number
+    /// may name an item in several.
+    fn matches_in<'o>(&self, owned: impl IntoIterator<Item = &'o OwnedItem>) -> Vec<Owned> {
         (owned.into_iter())
-            .find(|item| self.names(&item.url))
+            .filter(|item| self.names(&item.url))
             .map(|item| Owned {
                 role: item.role,
                 repository: item.url.repository().clone(),
             })
+            .collect()
     }
 }
 
@@ -80,38 +82,49 @@ pub(super) struct Owner {
     repository: ForgeRepo,
 }
 
-/// This machine's `spaces` whose own work is the wanted item, as `machine`
-/// runs them.
-pub(super) fn owners_here(wanted: &Wanted<'_>, spaces: &[Space], machine: &str) -> Vec<Owner> {
-    (spaces.iter())
-        .filter_map(|space| {
-            let owned = wanted.role_in(&space.links.owned())?;
-            Some(Owner {
-                space: found_here(space, machine, Some(owned.role)),
+/// This machine's spaces as lists show them: the spaces the caller sees,
+/// with the name of the machine and the agent queue's entries.
+pub(super) struct Here<'a> {
+    pub(super) spaces: &'a [Space],
+    pub(super) machine: &'a str,
+    pub(super) queued: &'a [QueueEntry],
+}
+
+impl Here<'_> {
+    /// `space`, found as `relation` has it, with the status a list shows.
+    pub(super) fn found(&self, space: &Space, relation: Option<ItemRole>) -> FoundSpace {
+        let state = match space.worktree.is_some() {
+            true => ListStatus::of_queued(space, self.queued),
+            false => ListStatus::of(space),
+        };
+        FoundSpace {
+            id: space.id.clone(),
+            number: space.number,
+            name: space.name.clone(),
+            machine: self.machine.to_owned(),
+            state,
+            relation,
+        }
+    }
+}
+
+/// The spaces of `here` whose own work is the wanted item.
+pub(super) fn owners_here(wanted: &Wanted<'_>, here: &Here<'_>) -> Vec<Owner> {
+    (here.spaces.iter())
+        .flat_map(|space| {
+            (wanted.matches_in(&space.links.owned()).into_iter()).map(|owned| Owner {
+                space: here.found(space, Some(owned.role)),
                 repository: owned.repository,
             })
         })
         .collect()
 }
 
-/// This machine's `space`, which `machine` runs, found as `relation` has it.
-pub(super) fn found_here(space: &Space, machine: &str, relation: Option<ItemRole>) -> FoundSpace {
-    FoundSpace {
-        id: space.id.clone(),
-        number: space.number,
-        name: space.name.clone(),
-        machine: machine.to_owned(),
-        state: ListStatus::of(space),
-        relation,
-    }
-}
-
 /// The other machines' spaces in `view` whose own work is the wanted item.
 pub(super) fn owners_elsewhere(wanted: &Wanted<'_>, view: &HubView) -> Vec<Owner> {
     (view.directory.shown_spaces())
-        .filter_map(|listed| {
-            let owned = wanted.role_in(&listed.space.items)?;
-            Some(Owner {
+        .flat_map(|listed| {
+            (wanted.matches_in(&listed.space.items).into_iter()).map(|owned| Owner {
                 space: listed_space(view, listed, owned.role),
                 repository: owned.repository,
             })

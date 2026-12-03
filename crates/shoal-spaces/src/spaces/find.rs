@@ -10,32 +10,36 @@ use shoal_protocol::{
 
 use crate::{
     forge::items::{link::LinkKind, reference::ItemInput},
-    model::{Space, SpaceTarget},
+    model::SpaceTarget,
 };
 
 mod decide;
 
-use decide::Wanted;
+use decide::{Here, Wanted};
 
 impl Spaces {
-    /// The spaces `target` finds among those `caller` sees.
+    /// The spaces `target` finds among those `caller` sees, with the
+    /// statuses lists show them with.
     pub async fn find_spaces(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         target: &SpaceTarget,
     ) -> Result<FoundSpaces> {
-        let here = daemon
-            .coordination()
-            .visible_spaces(daemon.coordination_daemon(), caller)
-            .await?;
+        let spaces = self.listed_spaces(daemon, caller).await?;
+        let queued = daemon.coordination_daemon().queue().queue_entries().await?;
         let machine = daemon.machines().machine_name().await;
+        let here = Here {
+            spaces: &spaces,
+            machine: &machine,
+            queued: &queued,
+        };
         match target {
             SpaceTarget::Item { kind, input } => {
-                (self.owning_spaces(daemon, caller, *kind, input, &here, &machine)).await
+                (self.owning_spaces(daemon, caller, *kind, input, &here)).await
             }
             SpaceTarget::Resource { name } => Ok(FoundSpaces {
-                spaces: self.holding_workspaces(name, &here, &machine).await?,
+                spaces: self.holding_workspaces(name, &here).await?,
                 unreachable: None,
             }),
         }
@@ -49,11 +53,10 @@ impl Spaces {
         caller: &Caller,
         kind: LinkKind,
         input: &ItemInput,
-        here: &[Space],
-        machine: &str,
+        here: &Here<'_>,
     ) -> Result<FoundSpaces> {
         let wanted = Wanted::of(kind, input)?;
-        let mut owners = decide::owners_here(&wanted, here, machine);
+        let mut owners = decide::owners_here(&wanted, here);
         let (view, unreachable) = match wanted.listed_elsewhere() {
             true => other_machines(daemon, caller).await,
             false => (None, None),
@@ -69,21 +72,16 @@ impl Spaces {
         })
     }
 
-    /// Keeps the order of `among`.
-    async fn holding_workspaces(
-        &self,
-        name: &str,
-        among: &[Space],
-        machine: &str,
-    ) -> Result<Vec<FoundSpace>> {
+    /// Keeps the order of `here`'s spaces.
+    async fn holding_workspaces(&self, name: &str, here: &Here<'_>) -> Result<Vec<FoundSpace>> {
         let (owned, records) = (name.to_owned(), self.records.clone());
         let holding: Vec<SpaceId> = self
             .store
             .read(move |db| records.leases().leasing_workspaces(db, &owned))
             .await?;
-        let found: Vec<FoundSpace> = (among.iter())
+        let found: Vec<FoundSpace> = (here.spaces.iter())
             .filter(|space| holding.contains(&space.id))
-            .map(|space| decide::found_here(space, machine, None))
+            .map(|space| here.found(space, None))
             .collect();
         ensure!(!found.is_empty(), "no workspace holds resource {name}");
         Ok(found)

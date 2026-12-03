@@ -355,3 +355,40 @@ async fn a_blocked_child_tells_its_coordinator_rather_than_the_user() {
     finish(&manager, reporting).await;
     finish(&manager, started).await;
 }
+
+#[tokio::test]
+async fn an_item_finds_a_child_as_its_coordinators_work() {
+    let (root, manager) = manager().await;
+    let (parent, child) = split_child(&manager, root.path()).await;
+    report(&manager, &parent, AgentState::Working).await;
+    let id = child.id.clone();
+    (manager.store)
+        .write(move |db| {
+            let issue = "https://github.com/owner/repo/issues/7";
+            let opened = (
+                shoal_protocol::model::Relation::Opened,
+                shoal_forge_types::items::link::LinkKind::Issue,
+                issue,
+            );
+            let now = shoal_protocol::time::UnixTime::now();
+            shoal_links::records::items::record(db, &id, opened, None, now)
+        })
+        .await
+        .unwrap();
+    let target = shoal_protocol::model::SpaceTarget::Item {
+        kind: shoal_forge_types::items::link::LinkKind::Issue,
+        input: "7".parse().unwrap(),
+    };
+
+    let found = (manager
+        .spaces
+        .find_spaces(&*manager, Caller::root(), &target))
+    .await
+    .unwrap();
+
+    let states: Vec<_> = (found.spaces.iter()).map(|space| space.state).collect();
+    assert_eq!(
+        states,
+        [shoal_protocol::list_status::ListStatus::ParentWorking]
+    );
+}
