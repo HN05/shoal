@@ -30,6 +30,7 @@ mod scope;
 mod scope_records;
 mod settings;
 mod setup_records;
+mod skills;
 mod space_records;
 mod spaces;
 mod thread_records;
@@ -235,6 +236,7 @@ pub(crate) struct Supplied {
     handovers: Box<dyn Handovers>,
     elsewhere: Box<dyn Elsewhere>,
     ranking: Box<dyn Ranking>,
+    skills: Box<dyn Skills>,
     preparations: Arc<dyn Preparations>,
 }
 
@@ -272,6 +274,7 @@ impl Supplied {
             handovers: Box::new(recorded.clone()),
             elsewhere: Box::new(recorded.clone()),
             ranking: Box::new(recorded.clone()),
+            skills: Box::new(recorded.clone()),
             preparations: Arc::new(Absent),
         }
     }
@@ -392,6 +395,10 @@ impl Daemon for Supplied {
 
     fn ranking(&self) -> &dyn Ranking {
         &*self.ranking
+    }
+
+    fn skills(&self) -> &dyn Skills {
+        &*self.skills
     }
 
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations> {

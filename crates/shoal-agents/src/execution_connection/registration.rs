@@ -92,6 +92,9 @@ pub async fn register(
         ),
         (None, false) => None,
     };
+    if let Some(agent) = agent.as_ref().filter(|_| tracks_agent) {
+        daemon.skills().install_skills(&agent.name).await;
+    }
     let request = ExecutionRequest {
         demo,
         place: origin.map(|origin| ExecutionPlace {

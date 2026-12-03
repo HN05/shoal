@@ -87,6 +87,7 @@ pub trait Daemon: Send + Sync {
     fn handovers(&self) -> &dyn Handovers;
     fn elsewhere(&self) -> &dyn Elsewhere;
     fn ranking(&self) -> &dyn Ranking;
+    fn skills(&self) -> &dyn Skills;
     fn preparations(self: Arc<Self>) -> Arc<dyn Preparations>;
 }
 
@@ -524,6 +525,14 @@ pub trait Demos: Send + Sync {
         &'a self,
         execution: &'a ExecutionId,
     ) -> BoxFuture<'a, Result<bool>>;
+}
+
+/// The skills the AI tools read.
+#[interface]
+pub trait Skills: Send + Sync {
+    /// Install Shoal's skills for the AI tool of `agent`, so it never
+    /// starts on an old copy.
+    fn install_skills<'a>(&'a self, agent: &'a Agent) -> BoxFuture<'a, ()>;
 }
 
 /// The viewers of the simulators demos run.

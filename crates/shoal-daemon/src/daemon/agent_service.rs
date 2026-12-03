@@ -6,7 +6,7 @@ use shoal_agents::daemon::{
     Alerts, Approvals, Chats, Checkpoints, Completions, Conversions, Daemon, Demos, Elsewhere,
     Handovers, Hooks, JobAdmission, JobStops, Jobs, Leases, Lifecycles, Links, Memory, Merges,
     Openings, Permissions, Preparations, Processes, Ranking, Repositories, Reviews, Scope,
-    Settings, Spaces, Turns, Viewers,
+    Settings, Skills, Spaces, Turns, Viewers,
 };
 
 use crate::daemon::Manager;
@@ -48,6 +48,7 @@ mod scope;
 mod scope_records;
 mod settings;
 mod setup_records;
+mod skills;
 mod space_records;
 mod spaces;
 mod thread_records;
@@ -171,6 +172,10 @@ impl Daemon for Manager {
     }
 
     fn ranking(&self) -> &dyn Ranking {
+        self
+    }
+
+    fn skills(&self) -> &dyn Skills {
         self
     }
 
