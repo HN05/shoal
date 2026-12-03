@@ -9,6 +9,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::repository::{is_remote_url, url_key};
 
+use crate::repository::NotRegistered;
 use crate::scope::Caller;
 
 /// A repository another machine registers, as the hub lists it.
@@ -70,10 +71,13 @@ impl Spaces {
         };
         let repositories = daemon.repositories().all().await?;
         let directory = launch.directory.as_deref();
+        // A name several registrations here carry stays refused.
         let registered = match crate::repository::named_in(named.to_owned(), directory) {
-            Ok(selector) => crate::repository::select(&repositories, selector)
-                .await
-                .is_ok(),
+            Ok(selector) => match crate::repository::select(&repositories, selector).await {
+                Ok(_) => true,
+                Err(error) if NotRegistered::refused(&error) => false,
+                Err(error) => return Err(error),
+            },
             Err(_) => false,
         };
         if registered {

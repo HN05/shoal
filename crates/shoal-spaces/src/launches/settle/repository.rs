@@ -14,12 +14,15 @@ use super::decide::{self, Asks, Chosen, Found, Registered, Step};
 use super::elsewhere::carried_origin;
 use crate::launches::destination::Machine;
 use crate::launches::origins::named_elsewhere;
+use crate::repository::NotRegistered;
 use crate::scope::Caller;
 use shoal_core::launches::{self, fit};
 
 impl Spaces {
     /// The repository the arguments name: this machine's, else one only
-    /// other machines register, else one to register.
+    /// other machines register, else one to register. Only a name no
+    /// registration here matches is looked for on other machines, so a
+    /// name several registrations here carry stays refused.
     pub(super) async fn start_named_repository(
         &self,
         daemon: &dyn Daemon,
@@ -30,7 +33,12 @@ impl Spaces {
             return Ok(None);
         };
         let found = self.named_repository(daemon, launch).await;
-        if let Ok(Some(Found::Repository(_))) = &found {
+        let missing = match &found {
+            Ok(Some(Found::Unregistered { .. })) => true,
+            Err(error) => NotRegistered::refused(error),
+            Ok(_) => false,
+        };
+        if !missing {
             return found;
         }
         let listed = self.listed_elsewhere(daemon, caller).await;
@@ -210,30 +218,40 @@ impl Spaces {
     }
 
     /// [`Self::carried_repository`], registering the origin it carries where
-    /// this machine has none and the start needs it: it names no mode, as
-    /// its labels or a picker leave it, or a mode this machine defines with
-    /// a repository. The start's checks read the repository.
+    /// this machine has none and the start needs it, as the start's checks
+    /// read the repository.
     pub(super) async fn carried_here(
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
+        let carries = carried_origin(launch).is_some();
+        // A mode without a repository goes without the one it carries.
+        if carries && !self.carried_needed(daemon, launch, caller).await? {
+            return Ok(None);
+        }
         let found = self.carried_repository(daemon, launch, caller).await?;
-        if found.is_some() || carried_origin(launch).is_none() {
-            return Ok(found);
+        match (found, carries) {
+            (None, true) => self.register_carried(daemon, launch).await.map(Some),
+            (found, _) => Ok(found),
         }
-        let needs = match &launch.mode {
-            None => true,
-            Some(mode) => {
-                let modes = self.launch_modes(daemon, launch, caller).await?;
-                modes.get(mode.as_str()).is_none_or(|mode| mode.repository)
-            }
+    }
+
+    /// Whether the start needs the repository it carries: it names no
+    /// mode, as its labels or a picker leave it, or a mode this machine
+    /// defines with a repository.
+    async fn carried_needed(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<bool> {
+        let Some(mode) = &launch.mode else {
+            return Ok(true);
         };
-        match needs {
-            true => self.register_carried(daemon, launch).await.map(Some),
-            false => Ok(None),
-        }
+        let modes = self.launch_modes(daemon, launch, caller).await?;
+        Ok(modes.get(mode.as_str()).is_none_or(|mode| mode.repository))
     }
 
     /// Registers the origin a forwarded launch carries, as the launch would,
