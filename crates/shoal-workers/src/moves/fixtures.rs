@@ -48,6 +48,8 @@ pub(super) async fn left_move(
     let space = SpaceSelector::id(&workspace.id);
     let (unsaved, carrying) = (UnsavedWork::default(), Carrying::Subtree);
     let ticket = shoal_ids::move_tickets::MoveTicket::generate();
+    // As the daemon holds for the worker it starts.
+    let claim = shoal_daemon::test_daemon::claim_move(&daemon.manager, &workspace.id).await;
     let packing = crate::client::transfer::export_moving(
         &paths,
         space,
@@ -57,6 +59,7 @@ pub(super) async fn left_move(
         (false, ticket.clone()),
     );
     packing.await.unwrap();
+    drop(claim);
     let phase = match destination {
         MoveDestination::Ssh(_)
         | MoveDestination::Machine(_)

@@ -110,6 +110,25 @@ impl Spaces {
         Ok(Some(id))
     }
 
+    /// Refuses to pack a move that no claim of this daemon run carries, as
+    /// one that a worker of an earlier run asks for after a restart: the
+    /// daemon starts each worker under the claim of its move's spaces, and
+    /// finishes a move a restart cut off itself.
+    pub async fn ensure_move_claimed(&self, selector: &SpaceSelector) -> Result<()> {
+        let space = self.space(selector).await?;
+        let claimed = self
+            .claims
+            .is_claimed(ClaimKind::OperationStep, space.id.as_str());
+        if !claimed.await? {
+            let message = format!(
+                "no worker of this daemon carries the move of {}; Shoal finishes it",
+                space.name
+            );
+            return Err(Refusal::new(Reason::MoveInProgress, message).into());
+        }
+        Ok(())
+    }
+
     /// Releases `claim` once the worker `worker`, which it carries, ends.
     fn release_when_ended(&self, claim: Claim, worker: String) {
         let operations = self.operations.clone();
@@ -284,3 +303,6 @@ fn finished_moves(report: &MoveReport) -> Vec<String> {
     });
     moved.chain(failed).collect()
 }
+
+#[cfg(test)]
+mod tests;

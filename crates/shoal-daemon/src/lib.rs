@@ -38,7 +38,7 @@ pub mod test_daemon {
     pub use crate::daemon::queued_starts::fake::STARTED as STARTED_QUEUED;
     pub use crate::daemon::scope::{Access, Caller};
     pub use crate::daemon::test_daemon::{HANG, TestDaemon};
-    pub use crate::daemon::test_support::{chat_launches, configure, overload};
+    pub use crate::daemon::test_support::{chat_launches, claim_move, configure, overload};
     pub use crate::daemon::{
         Manager, Workers, executions::StopRequest, stopped_work::PermissionTargets,
     };

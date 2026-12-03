@@ -241,6 +241,7 @@ pub(super) async fn handle(
             again,
             ticket,
         } => {
+            manager.spaces.ensure_move_claimed(&space).await?;
             let packing = MovePacking {
                 unsaved,
                 destination,

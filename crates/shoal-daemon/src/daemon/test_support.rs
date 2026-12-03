@@ -661,6 +661,14 @@ pub async fn move_to_file(
     Ok((exported, removal))
 }
 
+/// The claim of the move's step on the space `id`, as the daemon holds it
+/// for the worker it starts, until it drops.
+pub async fn claim_move(manager: &Manager, id: &SpaceId) -> shoal_daemon_base::claims::Claim {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let wanted = Wanted::exclusive(ClaimKind::OperationStep, [id.as_str()]);
+    manager.claims.try_take(wanted).await.unwrap().unwrap()
+}
+
 /// The alert numbered `id` that `manager` keeps, as a request names it.
 pub async fn marked(manager: &Manager, id: i64) -> shoal_protocol::alerts::MarkedAlert {
     (manager.store)
