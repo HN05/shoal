@@ -135,31 +135,22 @@ pub(super) struct RepositoryOptions {
 }
 
 /// The repository of a start that `needs` one and found none, which the
-/// caller picks among `options` where it `picks`, the only one without
-/// asking. A start that `stays` on the caller's machine may be made in a
+/// caller picks among `options` where it `picks`, so its answer names it in
+/// the launch. A start that `stays` on the caller's machine may be made in a
 /// checkout instead.
 pub(super) fn repository(
     found: Option<Chosen>,
     (needs, picks, stays): (bool, bool, bool),
-    mut options: RepositoryOptions,
+    options: RepositoryOptions,
 ) -> Result<Step<Option<Chosen>>> {
     if found.is_some() || !needs {
         return Ok(Step::Settled(found));
     }
-    match (options.here.len(), options.elsewhere.len(), picks) {
-        (1, 0, true) => return Ok(Step::Settled(Some(Chosen::Here(options.here.remove(0).id)))),
-        (0, 1, true) => {
-            return Ok(Step::Settled(Some(Chosen::Elsewhere(
-                options.elsewhere.remove(0).url,
-            ))));
-        }
-        (_, _, true) => {
-            return Ok(Step::Open(OpenChoice::Repository {
-                options: options.here,
-                elsewhere: options.elsewhere,
-            }));
-        }
-        _ => {}
+    if picks {
+        return Ok(Step::Open(OpenChoice::Repository {
+            options: options.here,
+            elsewhere: options.elsewhere,
+        }));
     }
     match stays {
         true => bail!(

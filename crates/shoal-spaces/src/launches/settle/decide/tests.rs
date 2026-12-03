@@ -177,17 +177,14 @@ fn a_missing_repository_is_picked_or_refused() {
     assert!(here.contains("run it in a registered checkout"), "{here}");
 }
 
+/// The caller's answer names the repository in the launch, so even the
+/// only one is offered.
 #[test]
-fn a_start_takes_its_only_repository_without_asking() {
+fn a_picking_caller_is_offered_its_only_repository() {
     let here = repository(None, (true, true, false), options(1, 0)).unwrap();
     assert!(
-        matches!(here, Step::Settled(Some(Chosen::Here(_)))),
+        matches!(&here, Step::Open(OpenChoice::Repository { options, .. }) if options.len() == 1),
         "{here:?}"
-    );
-    let elsewhere = repository(None, (true, true, false), options(0, 1)).unwrap();
-    assert!(
-        matches!(&elsewhere, Step::Settled(Some(Chosen::Elsewhere(url))) if url.ends_with("r0.git")),
-        "{elsewhere:?}"
     );
     // A caller without a terminal names it, whatever there is.
     assert!(repository(None, (true, false, false), options(1, 0)).is_err());

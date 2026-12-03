@@ -132,7 +132,8 @@ async fn registered(ctx: &Context, source: &str, refusal: String) -> Result<Answ
 }
 
 /// This machine's repositories come first, then those only other machines
-/// register, each with the machines that do.
+/// register, each with the machines that do. The only one is taken without
+/// asking.
 async fn picked_repository(
     ctx: &Context,
     here: Vec<shoal_protocol::model::Repository>,
@@ -147,7 +148,10 @@ async fn picked_repository(
         let label = format!("{}  on {}", origin.name, origin.machines.join(", "));
         (origin.url, label)
     }));
-    let picked = ui::pick(ctx, "Repository> ", entries)?;
+    let picked = match entries.as_slice() {
+        [(only, _)] => only.clone(),
+        _ => ui::pick(ctx, "Repository> ", entries)?,
+    };
     Ok(match ids.contains(&picked) {
         true => Answer::Repository(picked.into()),
         false => Answer::Origin(picked),
