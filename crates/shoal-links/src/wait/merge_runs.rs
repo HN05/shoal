@@ -21,6 +21,7 @@ use shoal_forge_types::{
     capability::Capability,
     ci::{JobState, run_action::Run, run_view::RunFilter},
     items::{link::Selection, reference::ItemRef},
+    repo::remote_url::RemoteUrl,
     updates::SnapshotState,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
@@ -50,7 +51,9 @@ impl Links {
         if (self.configured_merge_target(daemon, &pushed.space).await?).is_none() {
             return Ok(());
         }
-        let on_host = |url: &String| ForgeRepo::parse(url).is_ok();
+        let on_host = |url: &String| {
+            RemoteUrl::parse(url).is_some_and(|remote| ForgeRepo::location(&remote).is_ok())
+        };
         let Some(remote) = pushed.remotes.iter().find(|url| on_host(url)).cloned() else {
             return Ok(());
         };

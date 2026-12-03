@@ -26,7 +26,8 @@ pub async fn pull_head(
     let target = git::push_target(worktree, branch).await?;
     let remote = &target.remote;
     let url = git::remote_url(worktree, remote).await?;
-    let pushed = ForgeRepo::parse(url.trim())
+    // A push remote on the PR's host is a repository of the PR's forge.
+    let pushed = ForgeRepo::parse_linked(url.trim(), &[forge.kind()])
         .with_context(|| format!("the branch's push remote {remote} is not a forge repository"))?;
     let repository = match pushed == *forge {
         true => None,
