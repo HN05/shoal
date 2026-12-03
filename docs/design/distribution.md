@@ -68,6 +68,9 @@ A machine may join a hub while a release downloads. The daemon therefore
 decides again once the release is staged, and installs it only when it
 still would. It holds off joining and leaving the hub from that decision
 until the release is in place, so a join under way ends first.
+`crates/shoal-daemon/specs/updates.qnt` models how the update, joins and the
+daemon's restart interleave, as [the spec](states.md#the-spec) describes for
+specs.
 
 ## Moving an installation
 
