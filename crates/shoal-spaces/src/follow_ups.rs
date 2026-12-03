@@ -195,3 +195,6 @@ impl Spaces {
         Ok(FollowUps::default())
     }
 }
+
+#[cfg(test)]
+mod tests;
