@@ -314,6 +314,10 @@ impl TrackedLaunch {
         .await?
         {
             AfterPause::Finish => Ok(false),
+            AfterPause::Moved => {
+                self.keeps_place = true;
+                Ok(false)
+            }
             AfterPause::TakeOver {
                 installed,
                 record,

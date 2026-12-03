@@ -51,6 +51,8 @@ pub struct Cancel {
     pub removed: bool,
     /// A stop someone requested cancelled it, rather than Shoal on its own.
     requested: bool,
+    /// The agent continues in the place it waited in.
+    keep_place: bool,
 }
 
 impl Cancel {
@@ -59,6 +61,7 @@ impl Cancel {
             reason: Some(reason.into()),
             removed: false,
             requested: false,
+            keep_place: false,
         }
     }
 
@@ -68,6 +71,7 @@ impl Cancel {
             removed: request
                 .as_ref()
                 .is_some_and(StopRequest::keeps_removed_agents),
+            keep_place: request.as_ref().is_some_and(|request| request.keeps_place),
             reason: request.map(|request| request.reason),
             requested: true,
         }
@@ -84,7 +88,7 @@ impl Cancel {
         Control::Stop {
             reason: self.reason,
             removed: self.removed,
-            keep_place: false,
+            keep_place: self.keep_place,
         }
     }
 }

@@ -1,4 +1,4 @@
-use super::waits_out;
+use super::{Cancel, Control, StopRequest, waits_out};
 use anyhow::Context as _;
 use std::io::ErrorKind;
 
@@ -23,4 +23,30 @@ fn other_errors_cancel_a_restore() {
     assert!(!waits_out(&anyhow::anyhow!("execution no longer exists")));
     let denied = std::io::Error::from(ErrorKind::PermissionDenied);
     assert!(!waits_out(&anyhow::Error::new(denied)));
+}
+
+#[test]
+fn a_cancelled_restore_tells_its_waiting_wrapper_whether_the_place_is_kept() {
+    let conversion = Cancel::requested(Some(StopRequest::conversion())).control();
+    assert!(
+        matches!(
+            conversion,
+            Control::Stop {
+                keep_place: true,
+                ..
+            }
+        ),
+        "{conversion:?}"
+    );
+    let manual = Cancel::requested(Some(StopRequest::manual())).control();
+    assert!(
+        matches!(
+            manual,
+            Control::Stop {
+                keep_place: false,
+                ..
+            }
+        ),
+        "{manual:?}"
+    );
 }

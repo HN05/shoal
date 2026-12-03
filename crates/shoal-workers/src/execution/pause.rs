@@ -32,6 +32,9 @@ pub(super) use place::Place;
 pub(super) enum AfterPause {
     /// Report the stopped agent's exit code.
     Finish,
+    /// As [`Self::Finish`], for an agent that continues in the place it
+    /// waited in.
+    Moved,
     /// The daemon resumed the agent: run `command` through `proxy`, from
     /// the same settings, with `ports`, consuming `record` once the restored
     /// child is registered, under `narrowing` when the daemon changed it.
@@ -158,7 +161,11 @@ async fn await_restore(
             leave_to_queue(caller, plan, ended, record.is_ok());
             Ok(AfterPause::Finish)
         }
-        Waited::Cancelled { reason, removed } => {
+        Waited::Cancelled {
+            reason,
+            removed,
+            keep_place,
+        } => {
             if record.is_ok() {
                 let cancelled = reason.map(|reason| format!(": {reason}"));
                 eprintln!(
@@ -168,7 +175,10 @@ async fn await_restore(
                     restore_steps(&plan.space.id, plan.space.number, &plan.id, removed)
                 );
             }
-            Ok(AfterPause::Finish)
+            Ok(match keep_place {
+                true => AfterPause::Moved,
+                false => AfterPause::Finish,
+            })
         }
     }
 }
@@ -511,6 +521,8 @@ pub(super) enum Waited {
         reason: Option<String>,
         /// Removal cancelled it, and the removal record keeps the agent.
         removed: bool,
+        /// The agent continues in the place it waited in.
+        keep_place: bool,
     },
 }
 
@@ -519,6 +531,7 @@ impl Waited {
         Self::Cancelled {
             reason: Some(reason.into()),
             removed: false,
+            keep_place: false,
         }
     }
 }
@@ -550,8 +563,8 @@ pub(super) async fn wait(link: &mut Link, place: &mut Place) -> Result<Waited> {
                     link.disarm();
                     return Ok(Waited::Resume { ports, executable, narrowing });
                 }
-                Ok(Received::Control(Control::Stop { reason, removed, .. })) => {
-                    return Ok(Waited::Cancelled { reason, removed });
+                Ok(Received::Control(Control::Stop { reason, removed, keep_place })) => {
+                    return Ok(Waited::Cancelled { reason, removed, keep_place });
                 }
                 Ok(Received::Control(Control::RestoreWaits { issue })) => {
                     place.note(format!("the restore also waits until the agent's remaining processes exit: {issue}"));
