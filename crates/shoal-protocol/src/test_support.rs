@@ -202,6 +202,6 @@ pub fn permission_narrowings() -> Vec<serde_json::Value> {
             "issue_other_repositories": "direct", "push": "direct", "pr_open": "direct",
         }),
         serde_json::json!({"issue_other_repositories": "propose", "push": "propose"}),
-        serde_json::json!({"pr_open": "gate"}),
+        serde_json::json!({"pr_open": "gate", "merge": "deny"}),
     ]
 }

@@ -10,7 +10,7 @@ INSERT INTO saved_work(execution_id,space_id,stage,restorer,record)
         ('saved-6','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","narrowing":{"admin":"direct","decide":"direct","issue_open":"gate","issue_other_repositories":"gate","merge":"propose","push":"gate"},"saved_at":1700000250}'),
         ('saved-7','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","narrowing":{"issue_other_repositories":"direct","pr_open":"direct","push":"direct"},"saved_at":1700000250}'),
         ('saved-8','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","narrowing":{"issue_other_repositories":"propose","push":"propose"},"saved_at":1700000250}'),
-        ('saved-9','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","narrowing":{"pr_open":"gate"},"saved_at":1700000250}'),
+        ('saved-9','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","narrowing":{"merge":"deny","pr_open":"gate"},"saved_at":1700000250}'),
         ('saved-10','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","origin":{"host":"rex"},"saved_at":1700000250}'),
         ('saved-11','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","origin":{"host":"tmux"},"saved_at":1700000250}'),
         ('saved-12','space','stopped','user','{"agent":"claude","kind":"agent","mode":"worker","origin":{"host":"zellij"},"saved_at":1700000250}'),

@@ -32,7 +32,7 @@ INSERT INTO space_operations(subject,kind,state,record)
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-2','to_chat','waiting','{"carrying":{"model":{"effort":"low"}},"chat":{"agent":"claude","execution":"e3","mode":"chat","narrowing":{"api_writes":"direct","issue_open":"direct","issue_other_repositories":"gate","push":"gate"},"origin":{"data":{"bin_dir":"/usr/bin"},"group":"session:01a1","host":"rex","instance":"2","nested":{"host":"zmx","nested":{"host":"herdr"},"place":"chat-1"},"owned":true,"place":"block:1"}},"held":true}');
 INSERT INTO space_operations(subject,kind,state,record)
-    VALUES ('space-3','to_chat','waiting','{"carrying":{"taking":{"agent":"claude","mode":"chat","model":{},"narrowing":{"issue_other_repositories":"direct","push":"direct"}}},"chat":{"agent":"claude","execution":"e4","mode":"chat","narrowing":{},"origin":null}}');
+    VALUES ('space-3','to_chat','waiting','{"carrying":{"taking":{"agent":"claude","mode":"chat","model":{},"narrowing":{"issue_other_repositories":"direct","pr_open":"deny","push":"direct"}}},"chat":{"agent":"claude","execution":"e4","mode":"chat","narrowing":{},"origin":null}}');
 INSERT INTO space_operations(subject,kind,state,record)
     VALUES ('space-4','to_agent','waiting','{"execution":"e5","held":true,"taking":{"agent":"codex","mode":"worker","model":{"effort":"low","model":"gpt"},"narrowing":{}}}');
 INSERT INTO space_operations(subject,kind,state,record)

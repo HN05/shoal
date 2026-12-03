@@ -21,7 +21,7 @@ INSERT INTO agent_operations(subject,kind,state,record)
 INSERT INTO agent_operations(subject,kind,state,record)
     VALUES ('space-4','restart','waiting','{"execution":"run-4","restart":{"change":{"set":{"issue_other_repositories":"propose","push":"propose"}}}}');
 INSERT INTO agent_operations(subject,kind,state,record)
-    VALUES ('space-5','restart','waiting','{"execution":"run-5","restart":{"change":{"set":{"pr_open":"gate"}}}}');
+    VALUES ('space-5','restart','waiting','{"execution":"run-5","restart":{"change":{"set":{"merge":"deny","pr_open":"gate"}}}}');
 INSERT INTO agent_operations(subject,kind,state,record)
     VALUES ('space-6','restart','waiting','{"execution":"run-6","restart":{"change":{}}}');
 INSERT INTO agent_operations(subject,kind,state,record)

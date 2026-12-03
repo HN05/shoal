@@ -25,7 +25,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
-    config::permissions::{Opening, OtherRepositories, Permissions},
+    config::permissions::{Opening, OtherRepositories, PermissionKey, Permissions},
     links::OpenOutcome,
     model::Space,
     protocol::{ItemContext, RepoTarget},
@@ -339,10 +339,10 @@ struct IssueDestination {
 
 impl IssueDestination {
     /// How a scoped caller with `permissions` opens the issue here,
-    /// refusing another repository they deny.
+    /// refusing the issue where they deny it.
     fn opening(&self, permissions: &Permissions) -> Result<Opening> {
         if !self.elsewhere {
-            return Ok(permissions.issue_open.value);
+            return (permissions.issue_open).opening(PermissionKey::IssueOpen, "open issues");
         }
         let other = permissions.issue_other_repositories;
         match other.value {

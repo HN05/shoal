@@ -138,7 +138,7 @@ fn a_narrowing_takes_known_keys_and_values_and_round_trips() {
     let again = ["push=deny".to_owned(), "push=propose".to_owned()];
     let replaced = PermissionsConfig::assigned(&again).unwrap();
     assert_eq!(replaced.push, Some(Pushes::Propose));
-    for refused in ["push", "pushes=deny", "push=never", "issue_open=deny"] {
+    for refused in ["push", "pushes=deny", "push=never", "issue_open=never"] {
         assert!(PermissionsConfig::assigned(&[refused.to_owned()]).is_err());
     }
 }

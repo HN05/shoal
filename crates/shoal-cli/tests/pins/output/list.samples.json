@@ -352,7 +352,7 @@
         },
         "merge": {
           "from": "mode",
-          "value": "propose"
+          "value": "deny"
         },
         "notifications": {
           "from": "mode",

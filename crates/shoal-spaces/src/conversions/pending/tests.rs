@@ -24,7 +24,7 @@ fn other_permissions() -> [serde_json::Value; 3] {
             "notifications": "direct", "api_writes": "propose"}),
         json!({"issue_open": "direct", "issue_other_repositories": "gate", "push": "gate",
             "api_writes": "direct"}),
-        json!({"issue_other_repositories": "direct", "push": "direct"}),
+        json!({"issue_other_repositories": "direct", "push": "direct", "pr_open": "deny"}),
     ]
 }
 

@@ -214,7 +214,8 @@
     "kind": "job",
     "name": "laptop",
     "narrowing": {
-      "admin": "propose"
+      "admin": "propose",
+      "merge": "deny"
     },
     "position": 7,
     "rank": {

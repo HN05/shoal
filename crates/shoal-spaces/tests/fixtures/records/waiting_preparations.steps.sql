@@ -24,7 +24,7 @@ INSERT INTO spaces(id,kind,repository_id,name,number)
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)
     VALUES ('work-3','/work/3','topic-3','preparing','cccccccccccccccccccccccccccccccccccccccc','/git/3');
 INSERT INTO waiting_preparations(workspace_id,steps,env,for_agent,waits)
-    VALUES ('work-3','{"agent":{"agent":"claude","prompt":null},"post_setup":true,"setup":true,"waiting":{"agent":"claude","narrowing":{"merge":"propose"},"prompt":null}}',NULL,0,'{"for":"disk"}');
+    VALUES ('work-3','{"agent":{"agent":"claude","prompt":null},"post_setup":true,"setup":true,"waiting":{"agent":"claude","narrowing":{"issue_open":"deny","merge":"propose"},"prompt":null}}',NULL,0,'{"for":"disk"}');
 INSERT INTO spaces(id,kind,repository_id,name,number)
     VALUES ('work-4','workspace','repo','work-4',5);
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir)

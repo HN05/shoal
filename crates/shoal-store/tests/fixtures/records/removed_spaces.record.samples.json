@@ -130,6 +130,7 @@
         "narrowing": {
           "issue_open": "gate",
           "issue_other_repositories": "propose",
+          "merge": "deny",
           "notifications": "direct",
           "pr_open": "propose",
           "push": "gate"

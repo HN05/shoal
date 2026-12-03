@@ -10,9 +10,10 @@ use crate::config::options::{Merge, Options};
 
 states!(
     #[derive(PartialOrd, Ord)]
-    /// Whether a scoped caller's action happens at once or waits for
-    /// approval.
+    /// Whether a scoped caller's action happens at once, waits for
+    /// approval, or is refused.
     Opening: Variants {
+        Deny => "deny",
         Propose => "propose",
         Gate => "gate",
         Direct => "direct",
@@ -541,6 +542,17 @@ impl<T: std::fmt::Display> Permission<T> {
     }
 }
 
+impl Permission<Opening> {
+    /// How the action `key` governs happens, refusing it as `action`, such
+    /// as "open PRs", where the permission is `deny`.
+    pub fn opening(self, key: PermissionKey, action: &str) -> Result<Opening> {
+        if self.value == Opening::Deny {
+            bail!("agents here cannot {action}: {}", self.cited(key.as_str()));
+        }
+        Ok(self.value)
+    }
+}
+
 /// The permission `key` with `value` from `from`, as a refusal cites it.
 fn cite(key: &str, value: &dyn std::fmt::Display, from: PermissionSource) -> String {
     let from = match from {
@@ -600,3 +612,6 @@ impl Permissions {
         cite(key.as_str(), &value, from)
     }
 }
+
+#[cfg(test)]
+mod tests;

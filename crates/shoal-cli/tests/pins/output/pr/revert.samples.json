@@ -195,7 +195,7 @@
         "issue_open": "propose",
         "issue_other_repositories": "deny",
         "limits": "deny",
-        "merge": "gate",
+        "merge": "deny",
         "notifications": "direct",
         "pr_open": "direct",
         "pr_review": "deny",

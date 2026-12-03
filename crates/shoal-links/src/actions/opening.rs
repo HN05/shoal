@@ -18,7 +18,10 @@ use shoal_forge_types::{
     },
 };
 use shoal_protocol::{
-    config::permissions::Opening, links::OpenOutcome, model::Workspace, space_names::SpaceSelector,
+    config::permissions::{Opening, PermissionKey},
+    links::OpenOutcome,
+    model::Workspace,
+    space_names::SpaceSelector,
 };
 
 use super::{OpenOutcomeExt, proposer};
@@ -88,9 +91,11 @@ impl Links {
                 let draft = settings.pr.draft;
                 let pull = new_pull(&workspace, pushed, &forge, &account, options, draft).await?;
                 // A PR whose branch is not pushed cannot open before the
-                // push is approved, which then opens it too.
+                // push is approved, which then opens it too. The permission
+                // is asked first, so that a `pr_open` of `deny` refuses even
+                // that PR.
                 let proposes =
-                    push.is_some() || self.proposes_pull(daemon, &workspace, caller).await?;
+                    self.proposes_pull(daemon, &workspace, caller).await? || push.is_some();
                 if proposes {
                     forge.check_uploads(&account, &pull.attachments).await?;
                     self.ensure_workspace_not_pushing(&workspace).await?;
@@ -241,7 +246,8 @@ async fn new_pull(
 
 impl Links {
     /// Whether `caller`'s `pr_open` permission has it propose the new PR of
-    /// `workspace` instead of opening it.
+    /// `workspace` instead of opening it, refusing the PR where it denies
+    /// that.
     async fn proposes_pull(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -252,6 +258,7 @@ impl Links {
             .permissions()
             .caller_permissions(caller, Some(workspace.repository_id()))
             .await?;
-        Ok(permissions.pr_open.value != Opening::Direct)
+        let opening = (permissions.pr_open).opening(PermissionKey::PrOpen, "open PRs")?;
+        Ok(opening != Opening::Direct)
     }
 }

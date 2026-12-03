@@ -737,10 +737,10 @@ Rules and instructions may use these placeholders. Unknown ones stay literal.
 
 ```toml
 [permissions]
-issue_open = "direct"                 # "propose", "gate" or "direct"
-pr_open = "direct"                    # "propose", "gate" or "direct"
+issue_open = "direct"                 # "deny", "propose", "gate" or "direct"
+pr_open = "direct"                    # "deny", "propose", "gate" or "direct"
 issue_other_repositories = "propose"  # "deny", "propose", "gate" or "direct"
-merge = "propose"                     # "propose", "gate" or "direct"
+merge = "propose"                     # "deny", "propose", "gate" or "direct"
 push = "direct"                       # "deny", "propose", "gate" or "direct"
 api_writes = "deny"                   # "deny", "propose" or "direct"
 daemon = "deny"                       # "deny", "propose" or "direct"

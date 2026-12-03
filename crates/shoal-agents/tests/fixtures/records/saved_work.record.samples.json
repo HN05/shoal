@@ -160,6 +160,7 @@
     "kind": "agent",
     "mode": "worker",
     "narrowing": {
+      "merge": "deny",
       "pr_open": "gate"
     },
     "saved_at": 1700000250

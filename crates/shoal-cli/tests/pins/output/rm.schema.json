@@ -368,6 +368,7 @@
     },
     "Opening": {
       "enum": [
+        "deny",
         "propose",
         "gate",
         "direct"

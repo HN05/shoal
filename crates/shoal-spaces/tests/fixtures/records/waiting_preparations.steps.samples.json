@@ -112,6 +112,7 @@
     "waiting": {
       "agent": "claude",
       "narrowing": {
+        "issue_open": "deny",
         "merge": "propose"
       },
       "prompt": null

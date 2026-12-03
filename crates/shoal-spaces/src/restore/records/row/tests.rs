@@ -63,7 +63,8 @@ fn last_sessions() -> Value {
         "origin": {"host": "tmux", "place": "%1"},
         "stop": {"cause": {"kind": "idle_sleep"}, "at": 30}, "turn": "idle", "model": "sonnet",
         "mode": "worker", "narrowing": {"issue_open": "gate", "pr_open": "propose",
-            "issue_other_repositories": "propose", "push": "gate", "notifications": "direct"},
+            "issue_other_repositories": "propose", "push": "gate", "notifications": "direct",
+            "merge": "deny"},
     }, {
         "execution": "run-5", "agent": "codex", "stop": {}, "turn": "waiting",
         "effort": "low", "mode": "plan",

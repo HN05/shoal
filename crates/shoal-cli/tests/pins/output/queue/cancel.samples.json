@@ -117,7 +117,8 @@
     "kind": "job",
     "name": "Plan",
     "narrowing": {
-      "admin": "direct"
+      "admin": "direct",
+      "merge": "deny"
     },
     "position": 5,
     "rank": {

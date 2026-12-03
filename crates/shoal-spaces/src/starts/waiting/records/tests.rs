@@ -49,7 +49,8 @@ pub(super) fn steps() -> Vec<StoredSteps> {
         {
             "setup": true, "post_setup": true,
             "agent": {"agent": "claude", "prompt": null},
-            "waiting": {"agent": "claude", "prompt": null, "narrowing": {"merge": "propose"}},
+            "waiting": {"agent": "claude", "prompt": null,
+                "narrowing": {"merge": "propose", "issue_open": "deny"}},
         },
         {
             "setup": true, "post_setup": true,

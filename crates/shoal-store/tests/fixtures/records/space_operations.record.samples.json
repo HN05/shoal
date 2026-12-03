@@ -119,6 +119,7 @@
         "model": {},
         "narrowing": {
           "issue_other_repositories": "direct",
+          "pr_open": "deny",
           "push": "direct"
         }
       }

@@ -95,6 +95,7 @@
     "restart": {
       "change": {
         "set": {
+          "merge": "deny",
           "pr_open": "gate"
         }
       }

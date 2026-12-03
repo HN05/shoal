@@ -9,7 +9,7 @@ INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
 INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
     VALUES ('global','trigger-3',3,'source','queued','work','{"key":null,"launch":{"permissions":{"issue_other_repositories":"propose","push":"propose"}}}');
 INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
-    VALUES ('global','trigger-4',4,'source','queued','work','{"key":"issue-12","launch":{"permissions":{"pr_open":"gate"}}}');
+    VALUES ('global','trigger-4',4,'source','queued','work','{"key":"issue-12","launch":{"permissions":{"merge":"deny","pr_open":"gate"}}}');
 INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)
     VALUES ('global','trigger-5',5,'source','queued','work','{"key":null,"launch":{}}');
 INSERT INTO trigger_runs(scope,name,at,origin,outcome,space_id,launch)

@@ -140,6 +140,7 @@
     "key": "issue-12",
     "launch": {
       "permissions": {
+        "merge": "deny",
         "pr_open": "gate"
       }
     }

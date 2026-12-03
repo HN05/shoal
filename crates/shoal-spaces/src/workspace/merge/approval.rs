@@ -23,9 +23,9 @@ use crate::{
 impl Spaces {
     /// Needs approval for the branch at the commit `plan` merges, and the
     /// push it makes, unless the `merge` permission is `direct` and the
-    /// `push` permission lets the merge push without it. The caller holds
-    /// the repository's Git gate, so the approved commit is the one that
-    /// merges.
+    /// `push` permission lets the merge push without it. A `merge` of
+    /// `deny` refuses it. The caller holds the repository's Git gate, so the
+    /// approved commit is the one that merges.
     pub async fn authorize_merge(
         &self,
         daemon: &dyn Daemon,
@@ -59,13 +59,14 @@ impl Spaces {
             .await
     }
 
+    /// Refuses a caller whose `merge` permission is `deny`.
     async fn merges_directly(
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
         caller: &Caller,
     ) -> Result<bool> {
-        use crate::config::permissions::{Opening, Pushes};
+        use crate::config::permissions::{Opening, PermissionKey, Pushes};
         let permissions = daemon
             .coordination()
             .caller_permissions(
@@ -74,7 +75,8 @@ impl Spaces {
                 Some(workspace.repository_id()),
             )
             .await?;
-        Ok(permissions.merge.value == Opening::Direct && permissions.push.value == Pushes::Direct)
+        let merge = (permissions.merge).opening(PermissionKey::Merge, "merge")?;
+        Ok(merge == Opening::Direct && permissions.push.value == Pushes::Direct)
     }
 
     /// Refuses until the user approves.
