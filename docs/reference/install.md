@@ -161,6 +161,8 @@ The daemon installs the skill when it starts, which an upgrade causes, and
 when it reloads its config. Before each agent launch, it checks that the
 tool's skill directory holds the current copy, so no agent starts on an old
 one.
+That check follows the space's config, such as a launch profile a repository
+adds or a `CLAUDE_CONFIG_DIR` its `[env]` sets.
 
 Shoal records the skills it manages in `.shoal-skills.json` in each skill
 directory. It replaces a managed skill whatever it holds, and removes one the

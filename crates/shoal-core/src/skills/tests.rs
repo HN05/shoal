@@ -74,3 +74,26 @@ fn tools_without_a_skill_directory_or_turned_off_receive_none() {
     assert!(!directories.contains_key("claude"), "{directories:?}");
     assert!(directories.contains_key("codex"), "{directories:?}");
 }
+
+#[test]
+fn a_launch_follows_its_spaces_environment_below_the_tools_own() {
+    let config = crate::config::Config::from_toml(
+        "[agents.claude-work]\nbase = 'claude'\nenv = { CLAUDE_CONFIG_DIR = '~/.claude-work' }\n",
+    )
+    .unwrap();
+    let settings = config.resolve(&Default::default()).unwrap();
+    let space = BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), "/space/claude".into())]);
+    let launch = |name: &str| {
+        let agent = Agent::unchecked(name.to_owned());
+        launch_directory(&settings, &agent, &space, Path::new("/home"))
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(launch("claude").path, Path::new("/space/claude/skills"));
+    assert_eq!(launch("claude-work").path, home(".claude-work/skills"));
+    let unknown = Agent::unchecked("happy-claude".to_owned());
+    assert_eq!(
+        launch_directory(&settings, &unknown, &space, Path::new("/home")).unwrap(),
+        None
+    );
+}

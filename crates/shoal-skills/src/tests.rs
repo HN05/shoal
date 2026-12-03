@@ -91,9 +91,14 @@ async fn every_tool_in_use_receives_the_skill_and_hears_of_a_local_one_once() {
 #[tokio::test]
 async fn a_launch_installs_only_its_own_tools_skill() {
     let fixture = fixture("").await;
-    fixture
-        .skills
-        .install_for(&Agent::unchecked("codex".into()))
+    let settings = fixture
+        .config
+        .current()
+        .resolve(&Default::default())
+        .unwrap();
+    let agent = Agent::unchecked("codex".into());
+    (fixture.skills)
+        .install_for(&agent, &settings, &BTreeMap::new())
         .await;
     assert!(fixture.holds_shoal_skill(".agents/skills"));
     assert!(!fixture.home.path().join(".claude/skills").exists());

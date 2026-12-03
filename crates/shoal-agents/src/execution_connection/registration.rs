@@ -13,12 +13,13 @@ use crate::executions::ExecutionKind;
 use crate::executions::ExecutionRequest;
 use crate::executions::StartedExecution;
 use crate::log;
-use crate::model::ExecutionPlan;
+use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::protocol::Body;
 use crate::protocol::ErrorCode;
 use shoal_daemon_base::gates::Gate;
 use shoal_protocol::approvals::Undecided;
+use shoal_protocol::executions::TrackedAgent;
 
 /// An execution the daemon registered, with the plan its wrapper runs.
 pub struct Registered {
@@ -26,6 +27,23 @@ pub struct Registered {
     pub plan: ExecutionPlan,
     /// Kept until the execution ends.
     pub git_guard: Option<Gate>,
+}
+
+/// Install Shoal's skills for the AI tool `agent` launches, under the
+/// settings of `space` and with the environment `plan` gives its command.
+async fn install_skills(
+    daemon: &dyn Daemon,
+    agent: &TrackedAgent,
+    space: &Space,
+    plan: &ExecutionPlan,
+) {
+    match daemon.settings().space_settings(space).await {
+        Ok(settings) => {
+            let skills = daemon.skills();
+            (skills.install_skills(&agent.name, &settings, &plan.environment)).await;
+        }
+        Err(error) => log!("skills for {}: {error:#}", agent.name),
+    }
 }
 
 /// Register the execution `context` asks for, or the body that refuses it.
@@ -92,9 +110,6 @@ pub async fn register(
         ),
         (None, false) => None,
     };
-    if let Some(agent) = agent.as_ref().filter(|_| tracks_agent) {
-        daemon.skills().install_skills(&agent.name).await;
-    }
     let request = ExecutionRequest {
         demo,
         place: origin.map(|origin| ExecutionPlace {
@@ -128,6 +143,9 @@ pub async fn register(
     };
     if !reattach {
         (agents.executions).mark_unattachable(&plan.id, &plan.space.id);
+    }
+    if let Some(agent) = agent.as_ref().filter(|_| tracks_agent) {
+        install_skills(daemon, agent, &space, &plan).await;
     }
     let mut source = None;
     if kind == ExecutionKind::Command

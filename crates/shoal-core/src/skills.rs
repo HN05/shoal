@@ -1,6 +1,6 @@
 //! The skills built into Shoal, and the skill directories of the AI tools on
 //! this machine that receive them.
-use std::{collections::BTreeMap, path::Path};
+use std::{collections::BTreeMap, ffi::OsString, path::Path};
 
 use anyhow::Result;
 
@@ -24,19 +24,35 @@ pub const SHOAL: Skill = Skill {
 pub const BUILT_IN: &[Skill] = &[SHOAL];
 
 /// The skill directory of each AI tool that receives skills under
-/// `settings`: one that runs as an agent or that the machine gives a
-/// `skill_dir`, unless its `[agents]` entry turns it off.
+/// `settings`, for a launch from this process.
 pub fn directories(settings: &Effective, home: &Path) -> Result<BTreeMap<String, SkillDirectory>> {
     let mut directories = BTreeMap::new();
-    for (name, tool) in &settings.tools {
-        if !tool.receives_skills() || settings.turned_off(&Agent::unchecked(name.clone())) {
-            continue;
-        }
-        if let Some(directory) = tool.skill_dir(home)? {
+    for name in settings.tools.keys() {
+        let agent = Agent::unchecked(name.clone());
+        if let Some(directory) = launch_directory(settings, &agent, &BTreeMap::new(), home)? {
             directories.insert(name.clone(), directory);
         }
     }
     Ok(directories)
+}
+
+/// The skill directory of `agent`'s AI tool for a launch that adds
+/// `environment`, such as a space's `[env]`, to this process's; `None` when
+/// the tool receives no skills under `settings`. A tool receives them when
+/// it runs as an agent or the machine gives it a `skill_dir`, unless its
+/// `[agents]` entry turns it off.
+pub fn launch_directory(
+    settings: &Effective,
+    agent: &Agent,
+    environment: &BTreeMap<String, OsString>,
+    home: &Path,
+) -> Result<Option<SkillDirectory>> {
+    let tool = settings.tools.get(agent.name());
+    let Some(tool) = tool.filter(|tool| tool.receives_skills() && !settings.turned_off(agent))
+    else {
+        return Ok(None);
+    };
+    tool.skill_dir(environment, home)
 }
 
 #[cfg(test)]

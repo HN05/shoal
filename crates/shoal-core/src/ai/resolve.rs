@@ -2,6 +2,7 @@
 //! which nothing else walks.
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -110,9 +111,14 @@ impl Tool {
         self.runs_as_agent || matches!(self.skill_dir, Some(SkillDir::Configured(_)))
     }
 
-    /// The tool's user-level skill directory for a launch from this process;
+    /// The tool's user-level skill directory for a launch that adds
+    /// `environment` to this process's before the tool's own variables;
     /// `None` when it has none.
-    pub(crate) fn skill_dir(&self, home: &Path) -> Result<Option<SkillDirectory>> {
+    pub(crate) fn skill_dir(
+        &self,
+        environment: &BTreeMap<String, OsString>,
+        home: &Path,
+    ) -> Result<Option<SkillDirectory>> {
         match &self.skill_dir {
             None => Ok(None),
             Some(SkillDir::Configured(directory)) => Ok(Some(SkillDirectory {
@@ -120,7 +126,8 @@ impl Tool {
                 homes: Vec::new(),
             })),
             Some(SkillDir::Builtin(directory)) => {
-                let environment = self.launch.environment.values(home);
+                let mut environment = environment.clone();
+                self.launch.environment.layer(&mut environment, home);
                 directory.path(&environment, home).map(Some)
             }
         }

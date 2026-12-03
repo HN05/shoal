@@ -1,7 +1,8 @@
 //! What the agents need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
 use shoal_store::Write;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -530,9 +531,15 @@ pub trait Demos: Send + Sync {
 /// The skills the AI tools read.
 #[interface]
 pub trait Skills: Send + Sync {
-    /// Install Shoal's skills for the AI tool of `agent`, so it never
-    /// starts on an old copy.
-    fn install_skills<'a>(&'a self, agent: &'a Agent) -> BoxFuture<'a, ()>;
+    /// Install Shoal's skills for the AI tool of `agent`, which launches
+    /// under `settings` with `environment` added to the daemon's, so it
+    /// never starts on an old copy.
+    fn install_skills<'a>(
+        &'a self,
+        agent: &'a Agent,
+        settings: &'a Effective,
+        environment: &'a BTreeMap<String, OsString>,
+    ) -> BoxFuture<'a, ()>;
 }
 
 /// The viewers of the simulators demos run.

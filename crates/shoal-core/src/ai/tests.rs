@@ -35,7 +35,7 @@ fn skill_dirs(tools: &Tools, home: &Path) -> Result<BTreeMap<String, Option<Path
     tools
         .iter()
         .map(|(name, tool)| {
-            let directory = tool.skill_dir(home)?;
+            let directory = tool.skill_dir(&BTreeMap::new(), home)?;
             Ok((name.clone(), directory.map(|directory| directory.path)))
         })
         .collect()

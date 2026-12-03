@@ -1,9 +1,12 @@
 //! The skills Shoal's daemon keeps installed in the skill directories of the
 //! AI tools on this machine, as `docs/design/modes.md` describes.
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 
 use anyhow::Result;
-use shoal_core::{ai::SkillDirectory, config::repo::ConfigLayers};
+use shoal_core::{
+    ai::SkillDirectory,
+    config::{Effective, repo::ConfigLayers},
+};
 use shoal_daemon_base::{
     alerts::{About, AlertKind, NewAlert},
     config_state::ConfigState,
@@ -39,30 +42,44 @@ impl Skills {
         }
     }
 
-    /// Install the built-in skills for every AI tool that receives them.
+    /// Install the built-in skills for every AI tool that receives them
+    /// under the global config.
     pub async fn install_everywhere(&self) {
-        self.install(|_| true).await;
-    }
-
-    /// Install the built-in skills for `agent`'s AI tool, so it never starts
-    /// on an old copy.
-    pub async fn install_for(&self, agent: &Agent) {
-        self.install(|tool| tool == agent.name()).await;
-    }
-
-    /// Install the built-in skills for the AI tools `selected` names, and
-    /// tell the user of each built-in skill a local one came to take the
-    /// place of.
-    async fn install(&self, selected: impl Fn(&str) -> bool) {
         if !self.writes {
             return;
         }
+        match self.directories() {
+            Ok(directories) => self.install(directories).await,
+            Err(error) => log!("skills: {error:#}"),
+        }
+    }
+
+    /// Install the built-in skills for `agent`'s AI tool before it launches
+    /// under `settings`, its space's, with `environment` added to this
+    /// process's, so it never starts on an old copy.
+    pub async fn install_for(
+        &self,
+        agent: &Agent,
+        settings: &Effective,
+        environment: &BTreeMap<String, OsString>,
+    ) {
+        if !self.writes {
+            return;
+        }
+        match shoal_core::skills::launch_directory(settings, agent, environment, &self.home) {
+            Ok(Some(directory)) => {
+                let tool = agent.name().to_owned();
+                self.install(BTreeMap::from([(tool, directory)])).await;
+            }
+            Ok(None) => {}
+            Err(error) => log!("skills for {agent}: {error:#}"),
+        }
+    }
+
+    /// Install the built-in skills in `directories`, and tell the user of
+    /// each built-in skill a local one came to take the place of.
+    async fn install(&self, directories: BTreeMap<String, SkillDirectory>) {
         let _pass = self.passes.lock().await;
-        let mut directories = match self.directories() {
-            Ok(directories) => directories,
-            Err(error) => return log!("skills: {error:#}"),
-        };
-        directories.retain(|tool, _| selected(tool));
         let shadowed = tokio::task::spawn_blocking(move || pass::install(directories));
         let shadowed = match shadowed.await {
             Ok(shadowed) => shadowed,
@@ -76,7 +93,7 @@ impl Skills {
     }
 
     /// The skill directory of each AI tool that receives skills under the
-    /// current config.
+    /// current global config.
     fn directories(&self) -> Result<BTreeMap<String, SkillDirectory>> {
         let settings = self.config.current().resolve(&ConfigLayers::default())?;
         shoal_core::skills::directories(&settings, &self.home)
