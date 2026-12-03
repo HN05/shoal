@@ -61,19 +61,27 @@ impl Hub {
                 );
             }
         };
-        let answered = unchosen.clone();
+        let went = (spaces.into_iter()).filter(|space| !unchosen.contains(space));
+        self.record_answered(went.collect(), true).await;
+        // Each resumes before its answer is recorded, so a crash between
+        // the two asks the hub again rather than leave it stopped.
+        for space in unchosen {
+            self.resume_unchosen(daemon, &space).await;
+            self.record_answered(vec![space], false).await;
+        }
+    }
+
+    /// Record the hub's answer that the `spaces` this machine released
+    /// without its confirmation `went` to another machine, or not.
+    async fn record_answered(&self, spaces: Vec<SpaceId>, went: bool) {
         let settled = self.store.write(move |tx| {
             for space in &spaces {
-                let went = !answered.contains(space);
                 records::change(tx, space, Event::Answered { went })?;
             }
             Ok(())
         });
         if let Err(error) = settled.await {
-            return log!("hub: could not record the hub's answer about its releases: {error:#}");
-        }
-        for space in unchosen {
-            self.resume_unchosen(daemon, &space).await;
+            log!("hub: could not record the hub's answer about its releases: {error:#}");
         }
     }
 
