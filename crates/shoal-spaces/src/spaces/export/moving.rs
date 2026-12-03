@@ -82,7 +82,9 @@ impl Spaces {
     /// workspace still has what its checkpoint in the package keeps, checked
     /// before the removal and again once its removal hooks ran. The issues'
     /// forge assignees stay for the spaces there, and the spaces below that
-    /// a selection does not carry stay here. The move ends either way.
+    /// a selection does not carry stay here. The move ends either way, and
+    /// the agent that asked for it after its turn hears when its space did
+    /// not end here.
     pub async fn end_moved_space(
         &self,
         daemon: &dyn Daemon,
@@ -94,7 +96,10 @@ impl Spaces {
         self.record_delivered(&space.id, ticket).await?;
         record.phase = MovePhase::Delivered;
         let ended = self.end_delivered(daemon, &space, &record).await;
-        let _ = self.forget_move(&record).await;
+        let after_turn = self.forget_move(&record).await;
+        if let Some(text) = unended_message(&ended, after_turn) {
+            self.tell_mover(daemon, &record.space, text).await;
+        }
         ended
     }
 
@@ -383,6 +388,18 @@ impl Spaces {
     }
 }
 
+/// What the agent that asked for a move after its turn hears once the
+/// move's end here came out as `ended`: why its space, which arrived there,
+/// did not end here. Nothing for a move that did not wait for a turn.
+fn unended_message(ended: &Result<RemovalResult>, after_turn: bool) -> Option<String> {
+    match (ended, after_turn) {
+        (Err(error), true) => Some(format!(
+            "Your space arrived on the other machine, but did not end here: {error:#}"
+        )),
+        _ => None,
+    }
+}
+
 fn move_in_progress(space: &Space) -> Refusal {
     Refusal::new(
         Reason::MoveInProgress,
@@ -392,3 +409,6 @@ fn move_in_progress(space: &Space) -> Refusal {
         ),
     )
 }
+
+#[cfg(test)]
+mod tests;
