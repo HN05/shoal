@@ -21,9 +21,6 @@ pub(super) async fn read(
     runtime: ContainerRuntime,
     projects: Vec<ContainerProject>,
 ) -> Vec<(SpaceId, Result<ContainerUsage>)> {
-    if projects.is_empty() {
-        return Vec::new();
-    }
     let program = compose::tool(runtime).program();
     let listed: Vec<(SpaceId, Result<Vec<String>>)> = stream::iter(projects)
         .map(|project| async move {

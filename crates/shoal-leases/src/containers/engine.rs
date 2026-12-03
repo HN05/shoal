@@ -1,0 +1,83 @@
+//! Requests to the Docker Engine API that Docker and Podman both serve on a
+//! Unix socket, so reading what containers use starts no process.
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, bail};
+use http_body_util::{BodyExt, Empty};
+use hyper::{Request, StatusCode, body::Bytes, header::HOST};
+use hyper_util::rt::TokioIo;
+use serde::{Deserialize, de::DeserializeOwned};
+use tokio::net::UnixStream;
+
+use crate::env::Environment;
+use shoal_protocol::containers::ContainerRuntime;
+
+pub(super) mod sockets;
+
+/// A runtime's API on the socket that answered.
+#[derive(Clone)]
+pub(super) struct Engine {
+    socket: PathBuf,
+}
+
+impl Engine {
+    /// The API of `runtime` on the first of its sockets that accepts a
+    /// connection, or none when it serves none this machine reaches, such as
+    /// a remote host or a Podman without its service.
+    pub(super) async fn reachable(
+        runtime: ContainerRuntime,
+        environment: &Environment,
+    ) -> Option<Self> {
+        for socket in sockets::candidates(runtime, environment).await {
+            if UnixStream::connect(&socket).await.is_ok() {
+                return Some(Self { socket });
+            }
+        }
+        None
+    }
+
+    /// The JSON answer to `GET path`, or none for a thing the runtime does
+    /// not have, such as a container that has gone.
+    pub(super) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Option<T>> {
+        let (status, body) = (self.request(path).await)
+            .with_context(|| format!("GET {path} on {}", self.socket.display()))?;
+        match status {
+            StatusCode::NOT_FOUND => Ok(None),
+            status if status.is_success() => {
+                (serde_json::from_slice(&body).map(Some)).with_context(|| format!("GET {path}"))
+            }
+            status => bail!("GET {path}: {status}: {}", message(&body)),
+        }
+    }
+
+    /// The status and body of the answer to `GET path`, on a connection of
+    /// its own.
+    async fn request(&self, path: &str) -> Result<(StatusCode, Bytes)> {
+        let stream = UnixStream::connect(&self.socket).await?;
+        let (mut sender, connection) =
+            hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
+        // The connection ends once `sender` drops, so it outlives no
+        // request, even one whose caller gave up.
+        tokio::spawn(connection);
+        // The API ignores the host, but HTTP/1.1 requires one.
+        let request = Request::get(path)
+            .header(HOST, "localhost")
+            .body(Empty::<Bytes>::new())?;
+        let response = sender.send_request(request).await?;
+        let status = response.status();
+        Ok((status, response.into_body().collect().await?.to_bytes()))
+    }
+}
+
+/// The message of an error answer, which the API sends as
+/// `{"message": "..."}`.
+fn message(body: &[u8]) -> String {
+    #[derive(Deserialize)]
+    struct Error {
+        message: String,
+    }
+    match serde_json::from_slice::<Error>(body) {
+        Ok(error) => error.message,
+        Err(_) => String::from_utf8_lossy(body).trim().to_owned(),
+    }
+}

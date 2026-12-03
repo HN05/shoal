@@ -1,0 +1,216 @@
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+use shoal_protocol::{
+    acquirers::Acquirer,
+    containers::{ContainerRuntime, ContainerState},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::UnixListener,
+};
+
+use super::*;
+use crate::env::Environment;
+
+/// An Engine API on a socket in a temporary directory, which answers each
+/// path with its status and body, else 404, and keeps the paths it was asked.
+struct StandIn {
+    _dir: tempfile::TempDir,
+    environment: Environment,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl StandIn {
+    fn serve(answers: &[(&str, u16, &str)]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("podman.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let answers: HashMap<String, (u16, String)> = (answers.iter())
+            .map(|(path, status, body)| (path.to_string(), (*status, body.to_string())))
+            .collect();
+        let asked = Arc::<Mutex<Vec<String>>>::default();
+        let recorded = asked.clone();
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(answer(stream, answers.clone(), recorded.clone()));
+            }
+        });
+        Self {
+            environment: podman_on(&socket),
+            _dir: dir,
+            asked,
+        }
+    }
+
+    async fn engine(&self) -> Engine {
+        (Engine::reachable(ContainerRuntime::Podman, &self.environment).await).unwrap()
+    }
+
+    fn asked(&self) -> Vec<String> {
+        let mut asked = self.asked.lock().unwrap().clone();
+        asked.sort();
+        asked
+    }
+}
+
+fn podman_on(socket: &Path) -> Environment {
+    [("CONTAINER_HOST", format!("unix://{}", socket.display()))]
+        .into_iter()
+        .collect()
+}
+
+/// Answer the one request `stream` sends, if any: the check that the
+/// socket is reachable sends none.
+async fn answer(
+    mut stream: tokio::net::UnixStream,
+    answers: HashMap<String, (u16, String)>,
+    asked: Arc<Mutex<Vec<String>>>,
+) {
+    let mut request = Vec::new();
+    let mut buffer = [0; 1024];
+    while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+        match stream.read(&mut buffer).await.unwrap() {
+            0 => return,
+            read => request.extend_from_slice(&buffer[..read]),
+        }
+    }
+    let request = String::from_utf8(request).unwrap();
+    let path = request.split_whitespace().nth(1).unwrap().to_owned();
+    asked.lock().unwrap().push(path.clone());
+    let (status, body) = (answers.get(&path).cloned())
+        .unwrap_or((404, r#"{"message": "no such container"}"#.into()));
+    let response = format!(
+        "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(response.as_bytes()).await.unwrap();
+}
+
+fn project(workspace: &str) -> ContainerProject {
+    ContainerProject {
+        workspace_id: SpaceId::from(workspace),
+        project: format!("shoal-{workspace}"),
+        runtime: ContainerRuntime::Podman,
+        compose: "compose.yaml".into(),
+        state: ContainerState::Running,
+        acquirer: Acquirer::User,
+        reason: None,
+        error: None,
+    }
+}
+
+const LISTING: &str =
+    "/containers/json?filters=%7B%22label%22%3A%5B%22com.docker.compose.project%22%5D%7D";
+
+/// Compose's containers: two of `shoal-a`, one of `shoal-b` and one of
+/// another project.
+const LISTED: &str = r#"[
+    {"Id": "a1", "Names": ["/shoal-a-db-1"], "Labels": {"com.docker.compose.project": "shoal-a"}},
+    {"Id": "a2", "Names": ["/shoal-a-web-1"], "Labels": {"com.docker.compose.project": "shoal-a",
+                                                          "com.docker.compose.service": "web"}},
+    {"Id": "b1", "Labels": {"com.docker.compose.project": "shoal-b"}},
+    {"Id": "o1", "Labels": {"com.docker.compose.project": "other"}}
+]"#;
+
+/// A sample of `cpu` nanoseconds of one core's second, using `memory`
+/// bytes.
+fn sample(cpu: u64, memory: u64) -> String {
+    format!(
+        r#"{{"cpu_stats": {{"cpu_usage": {{"total_usage": {cpu}}}, "system_cpu_usage": 1000000000, "online_cpus": 1}},
+            "precpu_stats": {{"cpu_usage": {{"total_usage": 0}}, "system_cpu_usage": 0}},
+            "memory_stats": {{"usage": {memory}}}}}"#
+    )
+}
+
+fn usage(cpu_percent: f64, memory_bytes: u64) -> ContainerUsage {
+    ContainerUsage {
+        cpu_percent,
+        memory_bytes,
+    }
+}
+
+/// Each workspace's usage, or the error's text.
+fn by_workspace(
+    read: Vec<(SpaceId, Result<ContainerUsage>)>,
+) -> Vec<(String, Result<ContainerUsage, String>)> {
+    let mut read: Vec<_> = (read.into_iter())
+        .map(|(workspace, usage)| {
+            let usage = usage.map_err(|error| format!("{error:#}"));
+            (workspace.as_str().to_owned(), usage)
+        })
+        .collect();
+    read.sort_by(|a, b| a.0.cmp(&b.0));
+    read
+}
+
+#[tokio::test]
+async fn each_project_adds_up_the_samples_of_its_own_containers() {
+    let a1 = sample(250_000_000, 100);
+    let a2 = sample(500_000_000, 50);
+    let engine = StandIn::serve(&[
+        (LISTING, 200, LISTED),
+        ("/containers/a1/stats?stream=false", 200, &a1),
+        ("/containers/a2/stats?stream=false", 200, &a2),
+    ]);
+    // b1 stopped after the listing: the runtime has no sample of it.
+    let projects = [project("a"), project("b"), project("c")];
+    let read = read(&engine.engine().await, &projects).await;
+    assert_eq!(
+        by_workspace(read),
+        [
+            ("a".into(), Ok(usage(75.0, 150))),
+            ("b".into(), Ok(ContainerUsage::default())),
+            ("c".into(), Ok(ContainerUsage::default())),
+        ]
+    );
+    assert_eq!(
+        engine.asked(),
+        [
+            "/containers/a1/stats?stream=false",
+            "/containers/a2/stats?stream=false",
+            "/containers/b1/stats?stream=false",
+            LISTING,
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_sample_fails_only_its_project() {
+    let b1 = sample(0, 10);
+    let engine = StandIn::serve(&[
+        (LISTING, 200, LISTED),
+        (
+            "/containers/a1/stats?stream=false",
+            500,
+            r#"{"message": "cgroup is gone"}"#,
+        ),
+        ("/containers/a2/stats?stream=false", 200, &b1),
+        ("/containers/b1/stats?stream=false", 200, &b1),
+    ]);
+    let read = by_workspace(read(&engine.engine().await, &[project("a"), project("b")]).await);
+    let error = read[0].1.as_ref().unwrap_err();
+    assert!(error.contains("cgroup is gone"), "{error}");
+    assert_eq!(read[1], ("b".into(), Ok(usage(0.0, 10))));
+}
+
+#[tokio::test]
+async fn a_failed_listing_fails_every_project() {
+    let engine = StandIn::serve(&[(LISTING, 500, r#"{"message": "database is locked"}"#)]);
+    let read = by_workspace(read(&engine.engine().await, &[project("a"), project("b")]).await);
+    for (_, usage) in read {
+        let error = usage.unwrap_err();
+        assert!(error.contains("database is locked"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn a_socket_nothing_serves_is_unreachable() {
+    let dir = tempfile::tempdir().unwrap();
+    let environment = podman_on(&dir.path().join("podman.sock"));
+    let engine = Engine::reachable(ContainerRuntime::Podman, &environment).await;
+    assert!(engine.is_none());
+}

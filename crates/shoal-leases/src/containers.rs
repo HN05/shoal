@@ -3,6 +3,7 @@
 //! touches a project it has no record of.
 mod automatic;
 mod compose;
+mod engine;
 pub mod records;
 mod stats;
 
