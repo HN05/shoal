@@ -164,6 +164,15 @@ actions that stop or bypass every agent. The
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
 lists each mode's defaults.
 
+### The machine's own work
+
+A CI job runs a PR's code, a fork's included, so the machine's own work runs
+with no permissions. It sits below [the system space](spaces.md#the-system-space),
+whose built-in `system` mode holds every key at `"deny"`. The parent's cap
+then denies every space below it each key, without a key that proposes, so
+nothing such a process does reaches the user's approvals. For this,
+`issue_open`, `pr_open` and `merge` take `"deny"`, as every other key does.
+
 ### Given permissions
 
 `shoal start --permission KEY=VALUE` gives one agent a permission. The value

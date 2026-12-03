@@ -421,6 +421,35 @@ async fn the_root_holds_every_permission_through_space_0_s_mode() {
 }
 
 #[tokio::test]
+async fn the_system_space_denies_every_space_below_it_every_permission() {
+    let fixture = Fixture::in_no_hub(|_| {}).await;
+    let repo = fixture.repository("repo").await;
+    // No config widens a key below the system space.
+    fixture.set_local_config(
+        &repo,
+        "[permissions]\nmerge = 'direct'\napi_writes = 'direct'\n",
+    );
+    let system = SpaceId::system();
+    let job = fixture
+        .workspace_in(repo.as_str(), "job", Some(&system), None)
+        .await;
+    let worker = fixture
+        .workspace_in(repo.as_str(), "worker", Some(&job.id), Some("worker"))
+        .await;
+    for id in [&system, &job.id, &worker.id] {
+        let held = (fixture.coordination)
+            .space_permissions(&*fixture, id, Some(&repo))
+            .await
+            .unwrap();
+        assert_eq!(
+            held.values(),
+            crate::config::permissions::PermissionsConfig::SYSTEM,
+            "{id}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn the_root_changes_permissions_without_asking_the_hub() {
     // The fixture's hub fails every call, as one that cannot be reached.
     let fixture = Fixture::new().await;

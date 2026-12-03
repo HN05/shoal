@@ -172,7 +172,7 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
 /// Refuse config for mode `name` when Shoal alone defines it.
 fn ensure_configurable(name: &ModeName) -> Result<()> {
     ensure!(
-        *name != ModeName::SETUP && *name != ModeName::ROOT,
+        *name != ModeName::SETUP && !name.is_built_in_space_mode(),
         "mode {name} is built in, and config cannot change it; give your own mode \
          another name to keep it"
     );
@@ -180,7 +180,7 @@ fn ensure_configurable(name: &ModeName) -> Result<()> {
 }
 
 /// Refuse a start in mode `name` that only its own commands make, or that
-/// only space 0 has.
+/// only a built-in space has.
 pub fn ensure_startable(name: &ModeName) -> Result<()> {
     ensure!(
         *name != ModeName::SETUP,
@@ -189,6 +189,11 @@ pub fn ensure_startable(name: &ModeName) -> Result<()> {
     ensure!(
         *name != ModeName::ROOT,
         "mode {name} is space 0's, which stands for the user; no agent starts in it"
+    );
+    ensure!(
+        *name != ModeName::SYSTEM,
+        "mode {name} is the system space's, which holds the machine's own work; no agent \
+         starts in it"
     );
     Ok(())
 }

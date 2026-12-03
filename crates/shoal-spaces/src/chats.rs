@@ -12,7 +12,6 @@ use shoal_store::among::Among;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context as _;
 use anyhow::{Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -390,6 +389,7 @@ impl Spaces {
         &self,
         id: &SpaceId,
     ) -> Result<shoal_protocol::scope_tokens::ScopeToken> {
+        use anyhow::Context as _;
         let id = id.to_owned();
         let token = (self.store)
             .read(move |db| shoal_coordination::scope::tokens::agent_token(db, &id))
@@ -524,19 +524,20 @@ pub(crate) fn recorded_chat(
     Ok(recorded.into_iter().find(|chat| chat.id == *id))
 }
 
-/// Space 0, which stands for the user, as a list of hidden spaces shows it,
-/// working in `workdir`, the configured `root_dir`.
-pub(crate) fn space_zero(
+/// The built-in spaces, space 0 and the system space, as a list of hidden
+/// spaces shows them, working in `workdir`, the configured `root_dir`.
+pub(crate) fn built_in_spaces(
     db: &Connection,
     records: &dyn Records,
     owner: &Path,
     workdir: &Path,
-) -> Result<Space> {
-    let recorded = recorded(db, records, owner, Rows::SpaceZero { workdir })?;
-    recorded
-        .into_iter()
-        .next()
-        .context("space 0 is not recorded")
+) -> Result<Vec<Space>> {
+    let recorded = recorded(db, records, owner, Rows::BuiltIn { workdir })?;
+    ensure!(
+        recorded.len() == SpaceId::BUILT_IN.len(),
+        "the built-in spaces are not all recorded"
+    );
+    Ok(recorded)
 }
 
 /// `owner` owns the `root_dir` of a chat without a repository.
@@ -558,11 +559,12 @@ pub fn recorded_within(
 #[derive(Clone, Copy)]
 enum Rows<'a> {
     /// The chats and tasks' spaces, at or below `root` when it is given.
-    /// Space 0 stands for the user and holds no work, so operations on
-    /// spaces never reach it.
+    /// The built-in spaces hold no work of their own, so operations on
+    /// spaces never reach them.
     Chats { root: Option<&'a SpaceId> },
-    /// Space 0 alone, which records no directory, working in `workdir`.
-    SpaceZero { workdir: &'a Path },
+    /// The built-in spaces alone, which record no directory, working in
+    /// `workdir`.
+    BuiltIn { workdir: &'a Path },
 }
 
 /// Leaves out the agents, which [`Spaces::with_agents`] adds. `owner`, the
@@ -588,13 +590,13 @@ fn recorded_rows(
 ) -> Result<Vec<Space>> {
     let reached = match rows {
         Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db, root)?),
-        Rows::Chats { root: None } | Rows::SpaceZero { .. } => None,
+        Rows::Chats { root: None } | Rows::BuiltIn { .. } => None,
     };
     let repositories: HashMap<RepositoryId, Repository> = (records.repositories().all(db)?)
         .into_iter()
         .map(|repository| (repository.id.clone(), repository))
         .collect();
-    db.prepare(
+    db.prepare(&format!(
         "SELECT space.id,space.repository_id,space.record AS space_record,
                     space.rowid AS position,
                     space_completion.record,
@@ -606,64 +608,63 @@ fn recorded_rows(
                 LEFT JOIN workspaces ON workspaces.id=space.within_id
                 LEFT JOIN spaces home ON home.id=workspaces.id
                 LEFT JOIN space_completion ON space_completion.space_id=space.id
-             WHERE space.id NOT IN (SELECT id FROM workspaces) AND (space.id=?1)=?2",
-    )?
-    .query_map(
-        params![SpaceId::ROOT, matches!(rows, Rows::SpaceZero { .. })],
-        |row| {
-            let id: SpaceId = row.get("id")?;
-            let repository_id: Option<RepositoryId> = row.get("repository_id")?;
-            let root_dir = row.get::<_, Option<String>>("root_dir")?.map(PathBuf::from);
-            let repository = (repository_id.as_ref()).and_then(|id| repositories.get(id));
-            let tmp_dir = match &repository_id {
-                Some(repository_id) => repository.map(|repository| {
-                    tmp_dirs::Layout::new(&repository.workspaces_dir, repository_id).locate(&id)
-                }),
-                None => (root_dir.as_deref())
-                    .map(|root| tmp_dirs::Layout::outside_repositories(root, owner).locate(&id)),
-            };
-            let completion = crate::spaces::done::rows::completion(row).map_err(Into::into);
-            let completion = crate::spaces::done::rows::shown(&id, completion);
-            let stored = shoal_store::space_records::stored(row, "space_record")?;
-            let chat = Space {
-                hidden: stored.hidden,
-                id,
-                number: row.get("number")?,
-                repository: repository_id.map(SpaceRepository::without_worktree),
-                name: stored.name,
-                mode: stored.mode,
-                narrowing: shoal_store::narrowing(row, "narrowing")?,
-                links: SpaceLinks::default(),
-                review: Vec::new(),
-                holds: Vec::new(),
-                agent_state: None,
-                progress: None,
-                sleep: None,
-                wake_at: None,
-                asleep: None,
-                restart: None,
-                parent: None,
-                children: Vec::new(),
-                workdir: match rows {
-                    Rows::SpaceZero { workdir } => Workdir::RootDir {
-                        path: workdir.to_owned(),
-                    },
-                    Rows::Chats { .. } => self::workdir(row, repository, root_dir)?,
+             WHERE space.id NOT IN (SELECT id FROM workspaces) AND {}=?1",
+        shoal_store::spaces::built_in("space.id")
+    ))?
+    .query_map(params![matches!(rows, Rows::BuiltIn { .. })], |row| {
+        let id: SpaceId = row.get("id")?;
+        let repository_id: Option<RepositoryId> = row.get("repository_id")?;
+        let root_dir = row.get::<_, Option<String>>("root_dir")?.map(PathBuf::from);
+        let repository = (repository_id.as_ref()).and_then(|id| repositories.get(id));
+        let tmp_dir = match &repository_id {
+            Some(repository_id) => repository.map(|repository| {
+                tmp_dirs::Layout::new(&repository.workspaces_dir, repository_id).locate(&id)
+            }),
+            None => (root_dir.as_deref())
+                .map(|root| tmp_dirs::Layout::outside_repositories(root, owner).locate(&id)),
+        };
+        let completion = crate::spaces::done::rows::completion(row).map_err(Into::into);
+        let completion = crate::spaces::done::rows::shown(&id, completion);
+        let stored = shoal_store::space_records::stored(row, "space_record")?;
+        let chat = Space {
+            hidden: stored.hidden,
+            id,
+            // The system space has no number, which 0 stands for.
+            number: (row.get::<_, Option<SpaceNumber>>("number")?).unwrap_or_default(),
+            repository: repository_id.map(SpaceRepository::without_worktree),
+            name: stored.name,
+            mode: stored.mode,
+            narrowing: shoal_store::narrowing(row, "narrowing")?,
+            links: SpaceLinks::default(),
+            review: Vec::new(),
+            holds: Vec::new(),
+            agent_state: None,
+            progress: None,
+            sleep: None,
+            wake_at: None,
+            asleep: None,
+            restart: None,
+            parent: None,
+            children: Vec::new(),
+            workdir: match rows {
+                Rows::BuiltIn { workdir } => Workdir::RootDir {
+                    path: workdir.to_owned(),
                 },
-                agent: None,
-                started_at: stored.created_at,
-                tmp_dir,
-                completion,
-                disposable: row.get("disposable")?,
-                instead: crate::model::Instead {
-                    task: row.get("task")?,
-                },
-                coordinator_state: None,
-                space_state: SpaceState::of(&SpaceSnapshot::chat()),
-            };
-            Ok((row.get::<_, i64>("position")?, chat))
-        },
-    )?
+                Rows::Chats { .. } => self::workdir(row, repository, root_dir)?,
+            },
+            agent: None,
+            started_at: stored.created_at,
+            tmp_dir,
+            completion,
+            disposable: row.get("disposable")?,
+            instead: crate::model::Instead {
+                task: row.get("task")?,
+            },
+            coordinator_state: None,
+            space_state: SpaceState::of(&SpaceSnapshot::chat()),
+        };
+        Ok((row.get::<_, i64>("position")?, chat))
+    })?
     .collect::<rusqlite::Result<Vec<_>>>()
     .map(in_creation_order)?
     .into_iter()

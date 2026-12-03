@@ -28,3 +28,11 @@ fn an_opening_wider_than_deny_says_how_the_action_happens() {
         assert_eq!(held.unwrap(), value);
     }
 }
+
+#[test]
+fn the_system_mode_denies_every_key_whatever_its_values() {
+    let held = Permissions::of_mode(PermissionsConfig::SYSTEM);
+    for key in PermissionKey::ALL {
+        assert_eq!(held.acting(*key), Acting::Deny, "{}", held.cited(*key));
+    }
+}

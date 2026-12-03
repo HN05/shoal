@@ -57,6 +57,14 @@ built-in `root` mode. It holds every permission at `direct`, whatever
 `[permissions]` says. Config cannot change it, as for the setup mode, and
 `shoal start --mode root` is refused.
 
+## The system mode
+
+[The system space](../design/spaces.md#the-system-space), which holds the
+work the machine starts by itself, runs in the built-in `system` mode. It
+holds every permission at `deny`, whatever `[permissions]` says, and so caps
+every space below it at `deny`. Config cannot change it, and
+`shoal start --mode system` is refused.
+
 ## Start in a mode
 
 `shoal start` starts every new agent, in the mode `-m`/`--mode` names. The mode

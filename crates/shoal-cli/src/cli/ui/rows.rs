@@ -240,7 +240,7 @@ fn chat_row(
     (
         status.marker(palette),
         [
-            number_cell(chat.number),
+            (chat.selecting_number()).map_or((String::new(), None), number_cell),
             (indented(&chat.name, depth), Some(Style::Heading)),
             (
                 place.map_or_else(String::new, |workspace| format!("in {}", workspace.name)),

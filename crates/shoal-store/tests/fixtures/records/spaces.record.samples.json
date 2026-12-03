@@ -6,6 +6,12 @@
     "name": "user"
   },
   {
+    "created_at": 0,
+    "hidden": true,
+    "mode": "system",
+    "name": "system"
+  },
+  {
     "created_at": 1,
     "mode": "worker",
     "name": "Fix login"

@@ -139,7 +139,7 @@ async fn listed_here(manager: &Fixture, caller: &Caller, hidden: HiddenSpaces) -
 }
 
 #[tokio::test]
-async fn a_listing_of_hidden_spaces_adds_space_0_hidden_where_the_scope_reaches_it() {
+async fn a_listing_of_hidden_spaces_adds_the_built_in_spaces_where_the_scope_reaches_space_0() {
     let manager = &Fixture::new().await;
     let [own] = workspaces(manager, ["own"]).await;
     let left = listed_here(manager, Caller::root(), HiddenSpaces::Left).await;
@@ -148,8 +148,10 @@ async fn a_listing_of_hidden_spaces_adds_space_0_hidden_where_the_scope_reaches_
         .spaces_everywhere(&**manager, Caller::root(), Some(HiddenSpaces::Shown), None)
         .await
         .unwrap();
-    let zero = shown.here.iter().find(|space| space.id == SpaceId::root());
-    assert!(zero.is_some_and(|zero| zero.hidden), "{:?}", shown.here);
+    for built_in in [SpaceId::root(), SpaceId::system()] {
+        let found = shown.here.iter().find(|space| space.id == built_in);
+        assert!(found.is_some_and(|found| found.hidden), "{:?}", shown.here);
+    }
     // A workspace's process reaches only its own space.
     let scoped = Caller::of_space(own.id.clone());
     let shown = listed_here(manager, &scoped, HiddenSpaces::Shown).await;

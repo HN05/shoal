@@ -16,7 +16,9 @@ substantial data of its runs behind. [Cleanup](cleanup.md) says how.
 - A **space** is a unit of work that Shoal keeps: a workspace or a chat, or a
   [task space](spaces.md#task-spaces) that numbers a task the daemon runs.
   Spaces form a tree whose root, [space 0](spaces.md#space-0), stands for
-  the user. Every other space has one parent.
+  the user. Every other space has one parent. The work the machine starts by
+  itself, such as a CI job's, sits below [the system
+  space](spaces.md#the-system-space), which denies it every permission.
 - A **workspace** is a space with a Git worktree of its own, usually on a
   branch of its own.
 - A **chat** is a space without a worktree of its own. It runs in a

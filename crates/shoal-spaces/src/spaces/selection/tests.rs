@@ -85,6 +85,35 @@ async fn space_0_is_selected_neither_by_number_nor_by_id() {
     }
 }
 
+#[tokio::test]
+async fn the_system_space_is_never_selected_and_no_removal_takes_it() {
+    let manager = Fixture::new().await;
+    let system = SpaceSelector::id(&shoal_ids::space_ids::SpaceId::system());
+    let refusal = (manager.spaces.space(&system).await)
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("the system space"), "{refusal}");
+    assert!(
+        (manager.spaces.held_space_id(&system).await)
+            .unwrap()
+            .is_none()
+    );
+    let unsaved = UnsavedWork::default();
+    let removal = crate::lifecycle::Removal::Manual {
+        unsaved: &unsaved,
+        inspection: InspectionPolicy::GitOnly,
+        release_holds: true,
+        taking: None,
+        for_repository: false,
+        moved: None,
+        lives_on: false,
+    };
+    let refusal = (manager.spaces.remove(&*manager, &system, removal).await)
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("the system space"), "{refusal}");
+}
+
 #[test]
 fn another_machine_s_task_space_is_refused_where_its_spaces_are_found() {
     let machine: shoal_protocol::hub::Member = serde_json::from_value(serde_json::json!({

@@ -24,8 +24,8 @@ use crate::{
 use shoal_protocol::approvals::OutsideReach;
 
 impl Spaces {
-    /// This machine's as a listing shows them, with space 0 where `here`
-    /// shows hidden spaces, unless `here` is none, and the other machines'
+    /// This machine's as a listing shows them, with the built-in spaces
+    /// where `here` shows hidden spaces, unless `here` is none, and the other machines'
     /// as the hub lists them, or why the hub could not be asked. With
     /// `acting`, the request a picker offers them for, the daemon of the
     /// machine each runs on judges it. Then none of the other machines' are
@@ -42,7 +42,7 @@ impl Spaces {
             false => Vec::new(),
         };
         if here == Some(HiddenSpaces::Shown) {
-            listed.extend(self.space_zero_in_reach(daemon, caller).await?);
+            listed.extend(self.built_in_spaces_in_reach(daemon, caller).await?);
         }
         let offers = match acting {
             Some(acting) => self.judged_here(daemon, caller, acting, &listed).await,

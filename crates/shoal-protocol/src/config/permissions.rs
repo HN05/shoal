@@ -304,6 +304,40 @@ impl PermissionsConfig {
         control_any_space: Some(Acting::Direct),
     };
 
+    /// The permissions of the `system` mode, the system space's: every key
+    /// at its narrowest, so that no process below it acts beyond its own
+    /// space.
+    pub const SYSTEM: Self = Self {
+        issue_open: Some(Opening::Deny),
+        pr_open: Some(Opening::Deny),
+        issue_other_repositories: Some(OtherRepositories::Deny),
+        merge: Some(Opening::Deny),
+        push: Some(Pushes::Deny),
+        api_writes: Some(Acting::Deny),
+        daemon: Some(Acting::Deny),
+        admin: Some(Acting::Deny),
+        limits: Some(Acting::Deny),
+        user_holds: Some(Acting::Deny),
+        notifications: Some(Allowed::Deny),
+        decide: Some(Allowed::Deny),
+        ci_approve: Some(Acting::Deny),
+        pr_review: Some(Acting::Deny),
+        triggers: Some(Acting::Deny),
+        control_any_space: Some(Acting::Deny),
+    };
+
+    /// The permissions of the built-in space mode `mode`, which neither
+    /// config nor a space above changes; none for any other mode.
+    pub fn of_built_in_mode(mode: &super::modes::ModeName) -> Option<Self> {
+        use super::modes::ModeName;
+        [
+            (ModeName::ROOT, Self::ROOT),
+            (ModeName::SYSTEM, Self::SYSTEM),
+        ]
+        .into_iter()
+        .find_map(|(name, permissions)| (name == *mode).then_some(permissions))
+    }
+
     /// The narrowing that `--permission KEY=VALUE` `assignments` give. A
     /// later assignment of a key replaces an earlier one.
     pub fn assigned(assignments: &[String]) -> Result<Self> {

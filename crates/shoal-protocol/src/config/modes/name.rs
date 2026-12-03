@@ -40,6 +40,25 @@ impl ModeName {
     /// user. It holds every permission at `direct`, and no agent starts in
     /// it.
     pub const ROOT: Self = Self::built_in("root");
+    /// The mode of the system space, which holds the work the machine
+    /// starts by itself. It holds every permission at `deny`, and no agent
+    /// starts in it.
+    pub const SYSTEM: Self = Self::built_in("system");
+
+    /// The mode of the built-in space `space`; none for any other space.
+    pub fn of_built_in(space: &shoal_ids::space_ids::SpaceId) -> Option<Self> {
+        match space.as_str() {
+            shoal_ids::space_ids::SpaceId::ROOT => Some(Self::ROOT),
+            shoal_ids::space_ids::SpaceId::SYSTEM => Some(Self::SYSTEM),
+            _ => None,
+        }
+    }
+
+    /// Whether it is a built-in space's mode, which config cannot change
+    /// and no agent starts in.
+    pub fn is_built_in_space_mode(&self) -> bool {
+        *self == Self::ROOT || *self == Self::SYSTEM
+    }
 
     const fn built_in(name: &'static str) -> Self {
         Self(Cow::Borrowed(name))

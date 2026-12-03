@@ -60,27 +60,26 @@ impl Spaces {
         Ok(crate::spaces::sessions::with_agents(recorded))
     }
 
-    /// Space 0, which stands for the user, while `caller`'s scope reaches
-    /// every space and so space 0 too.
-    pub(crate) async fn space_zero_in_reach(
+    /// The built-in spaces, space 0 and the system space below it, while
+    /// `caller`'s scope reaches every space and so space 0 too.
+    pub(crate) async fn built_in_spaces_in_reach(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-    ) -> Result<Option<Space>> {
+    ) -> Result<Vec<Space>> {
         if daemon
             .coordination()
             .reach_root(daemon.coordination_daemon(), caller)
             .await?
             .is_some()
         {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let (owner, records) = (self.root_dir_owner(), self.records.clone());
         let workdir = self.config.current().root_dir(&self.paths)?;
-        let space = (self.store)
-            .read(move |db| chats::space_zero(db, &*records, &owner, &workdir))
-            .await?;
-        Ok(Some(space))
+        (self.store)
+            .read(move |db| chats::built_in_spaces(db, &*records, &owner, &workdir))
+            .await
     }
 
     /// With what each workspace's processes use, the turn state of the

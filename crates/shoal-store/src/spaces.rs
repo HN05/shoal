@@ -54,12 +54,22 @@ fn space_facts(row: &Row<'_>) -> rusqlite::Result<SpaceFacts> {
     })
 }
 
-/// The facts of every space but space 0, which stands for the user, in the
-/// order the spaces were recorded.
+/// SQL true when the space in `column` is one of the spaces Shoal records
+/// itself, which no command takes as a space: [`SpaceId::BUILT_IN`].
+pub fn built_in(column: &str) -> String {
+    let ids = SpaceId::BUILT_IN.map(|id| format!("'{id}'")).join(",");
+    format!("({column} IN ({ids}))")
+}
+
+/// The facts of every space but the built-in ones, in the order the spaces
+/// were recorded.
 pub fn all_facts(db: &Connection) -> Result<Vec<SpaceFacts>> {
     Ok(db
-        .prepare(&format!("{SPACE_FACTS} WHERE s.id<>?1 ORDER BY s.rowid"))?
-        .query_map([SpaceId::ROOT], space_facts)?
+        .prepare(&format!(
+            "{SPACE_FACTS} WHERE NOT {} ORDER BY s.rowid",
+            built_in("s.id")
+        ))?
+        .query_map([], space_facts)?
         .collect::<rusqlite::Result<_>>()?)
 }
 

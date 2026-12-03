@@ -9,12 +9,33 @@ impl SpaceId {
     /// user. Every machine records it under this ID.
     pub const ROOT: &str = "00000000-0000-0000-0000-000000000000";
 
+    /// The ID of the system space, below space 0, which holds the work the
+    /// machine starts by itself. Every machine records it under this ID.
+    pub const SYSTEM: &str = "00000000-0000-0000-0000-000000000001";
+
+    /// The spaces Shoal records itself on every machine, which no command
+    /// takes as a space.
+    pub const BUILT_IN: [&str; 2] = [Self::ROOT, Self::SYSTEM];
+
     pub fn root() -> Self {
         Self(Self::ROOT.to_owned())
     }
 
+    pub fn system() -> Self {
+        Self(Self::SYSTEM.to_owned())
+    }
+
     pub fn is_root(&self) -> bool {
         self.0 == Self::ROOT
+    }
+
+    pub fn is_system(&self) -> bool {
+        self.0 == Self::SYSTEM
+    }
+
+    /// Whether it is one of the [`Self::BUILT_IN`] spaces.
+    pub fn is_built_in(&self) -> bool {
+        Self::BUILT_IN.contains(&self.0.as_str())
     }
 
     /// The party `space` names, where none stands for the user: space 0.

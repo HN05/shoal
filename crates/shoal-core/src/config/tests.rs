@@ -529,8 +529,8 @@ fn the_runner_takes_its_settings_and_refuses_labels_it_cannot_register() {
 }
 
 #[test]
-fn no_config_layer_or_file_defines_the_setup_or_root_mode() {
-    for mode in ["setup", "root"] {
+fn no_config_layer_or_file_defines_the_setup_root_or_system_mode() {
+    for mode in ["setup", "root", "system"] {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::for_test(home.path());
         for config in [

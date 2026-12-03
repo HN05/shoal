@@ -14,8 +14,8 @@ fn a_setup_takes_the_definition_of_its_base_mode() {
 }
 
 #[test]
-fn no_agent_starts_in_the_setup_or_root_mode_on_its_own() {
-    for mode in [ModeName::SETUP, ModeName::ROOT] {
+fn no_agent_starts_in_the_setup_root_or_system_mode_on_its_own() {
+    for mode in [ModeName::SETUP, ModeName::ROOT, ModeName::SYSTEM] {
         assert!(ensure_startable(&mode).is_err(), "{mode}");
     }
     assert!(ensure_startable(&ModeName::CHAT).is_ok());

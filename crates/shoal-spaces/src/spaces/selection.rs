@@ -79,6 +79,10 @@ impl Spaces {
             Ok(None) if selector.selects_root() => {
                 format!("space {selector} stands for the user, and no command takes it as a space")
             }
+            Ok(None) if selector.given_id().is_some_and(SpaceId::is_system) => format!(
+                "space {selector} is the system space, which holds the machine's own work, and no \
+                 command takes it as a space"
+            ),
             Ok(None) => format!("no space {selector}"),
             Err(error) => return error,
         };
@@ -189,8 +193,8 @@ fn removed(removal: &EventDetails) -> String {
 }
 
 /// The ID of the space `selector` names, while it exists. It never names
-/// space 0, which stands for the user, and refuses a task's space, which
-/// only a request that reads it takes, through [`selected_with_task`].
+/// a built-in space, and refuses a task's space, which only a request that
+/// reads it takes, through [`selected_with_task`].
 pub fn selected(db: &Connection, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
     match found(db, selector)? {
         Some(Found {
@@ -222,8 +226,11 @@ pub(crate) fn found(db: &Connection, selector: &SpaceSelector) -> Result<Option<
     };
     Ok(db
         .query_row(
-            "SELECT id,number,task FROM spaces WHERE (id=?1 OR number=?2) AND id<>?3 LIMIT 1",
-            params![id, number, SpaceId::ROOT],
+            &format!(
+                "SELECT id,number,task FROM spaces WHERE (id=?1 OR number=?2) AND NOT {} LIMIT 1",
+                shoal_store::spaces::built_in("id")
+            ),
+            params![id, number],
             |row| {
                 Ok(Found {
                     id: row.get(0)?,

@@ -54,14 +54,14 @@ fn with_connection(
 
 /// Record the event of `kind` that a trigger saw in `source`, a row of its
 /// table by its column names, for the space `space`; nothing without one,
-/// nor for space 0, which stands for the user and keeps no log.
+/// nor for a built-in space, which keeps no log.
 fn append(db: &Connection, kind: &str, space: Option<&SpaceId>, source: &str) -> Result<()> {
     if let Some(kind) = parse_kind::<FileEventKind>(kind) {
         return super::files::append(db, kind, source);
     }
     let kind =
         parse_kind::<EventKind>(kind).with_context(|| format!("unknown event kind {kind}"))?;
-    let Some(space) = space.filter(|space| !space.is_root()) else {
+    let Some(space) = space.filter(|space| !space.is_built_in()) else {
         return Ok(());
     };
     let Some(triggered) = super::sources::event(db, kind, space, source)? else {

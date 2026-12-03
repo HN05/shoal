@@ -47,7 +47,7 @@ pub(super) fn ranked(db: &Connection) -> Result<HashMap<SpaceId, Space>> {
 
 fn rows(db: &Connection) -> Result<Vec<Row>> {
     Ok(db
-        .prepare(
+        .prepare(&format!(
             "SELECT s.id,s.number,s.record AS space_record,
                 (SELECT priority FROM space_priority WHERE space_id=s.id),
                 EXISTS(SELECT 1 FROM space_review WHERE space_id=s.id),
@@ -57,9 +57,10 @@ fn rows(db: &Connection) -> Result<Vec<Row>> {
                         AND kind=?1),
                 (SELECT created_at FROM space_events WHERE space_id=s.id AND NOT bulk
                     ORDER BY id LIMIT 1)
-             FROM spaces s WHERE s.id<>?2",
-        )?
-        .query_map(params![EventKind::AgentStarted, SpaceId::ROOT], |row| {
+             FROM spaces s WHERE NOT {}",
+            shoal_store::spaces::built_in("s.id")
+        ))?
+        .query_map(params![EventKind::AgentStarted], |row| {
             Ok(Row {
                 id: row.get(0)?,
                 number: row.get(1)?,

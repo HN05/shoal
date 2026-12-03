@@ -197,6 +197,12 @@ impl std::ops::DerefMut for Workspace {
 }
 
 impl<R: RepositoryPart> Space<R> {
+    /// The number that selects it; none for the system space, which has
+    /// none, since 0 selects space 0.
+    pub fn selecting_number(&self) -> Option<SpaceNumber> {
+        (!self.id.is_system()).then_some(self.number)
+    }
+
     /// Its number with its name, as text that names it does.
     pub fn label(&self) -> String {
         crate::space_names::label(self.number, &self.name)

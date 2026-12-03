@@ -41,8 +41,9 @@ Text for people, such as a message, an alert, a refusal or the command it
 suggests, names a space by its number, with its name where that reads
 better. An ID is long and has to be copied by hand. Only a space without a
 number is named by its ID: a removed one, which `shoal restore` takes that
-way, and the copy a second machine holds of another machine's space, whose
-number the hub lists for the owner's.
+way, the copy a second machine holds of another machine's space, whose
+number the hub lists for the owner's, and [the system
+space](#the-system-space).
 
 `--add-blocker` is the exception, since it names blockers: a bare number there
 is an issue, as `shoal start` takes one.
@@ -54,8 +55,8 @@ hub's view of every machine's spaces leave a hidden space out, through one
 rule that reads the property, so no list leaves a space out by its kind, its
 task or its ID. The hub's summary of a space carries the property.
 
-Only the daemon sets the property, when it records the space: it hides space 0
-and task spaces. No command or creation option sets it.
+Only the daemon sets the property, when it records the space: it hides space
+0, the system space and task spaces. No command or creation option sets it.
 
 A hidden space keeps its number, and selection treats it as any space.
 `shoal list --hidden` also shows the hidden spaces, as far as the caller's
@@ -102,9 +103,10 @@ workspace created below another and a chat opened below one alike.
 
 Every space but space 0 has one parent, never a space below it. A top-level
 space's parent is space 0. Any other parent is a ready workspace or a chat
-of the space's own repository, or a chat without a repository. Shoal refuses
-a child in another repository, so spaces of several repositories share a
-parent only in a chat without one, or in space 0.
+of the space's own repository, a chat without a repository, or the system
+space. Shoal refuses a child in another repository, so spaces of several
+repositories share a parent only in a chat without one, in space 0, or in the
+system space.
 
 ### Where a new space goes
 
@@ -126,8 +128,9 @@ can decide it and the user cannot lock themselves out.
 Space 0 holds no work of its own. It is [hidden](#hidden-spaces), and
 `shoal list --hidden` shows it to a caller whose scope reaches every space,
 working in `root_dir`. `shoal status` shows no row for it, only `--parent`
-selects it, and cleanup, removal, moves and conversions never reach it. A
-space restored where its parent is gone goes below it.
+selects it, and as a [built-in space](#built-in-spaces) cleanup, removal,
+moves and conversions never reach it. A space restored where its parent is
+gone goes below it.
 
 A request without a scope token comes from the user, and acts as the root,
 the caller at space 0. Its scope and permissions come from space 0 as any
@@ -150,6 +153,41 @@ Every space has one row in `spaces`, with what every space has. A
 [Spaces](daemon.md#spaces) in the daemon's design says. A conversion keeps
 the `spaces` row. Deleting it removes the space with what each table of
 spaces holds for it.
+
+### The system space
+
+The system space holds the work the machine starts by itself, so that work
+sits apart from the user's part of the tree and runs with no permissions.
+Every machine records it below space 0 under one fixed ID, beside space 0's,
+without a number, repository, worktree or agent. It is
+[hidden](#hidden-spaces), and `shoal list --hidden` shows it, with the spaces
+below it, to a caller whose scope reaches every space.
+
+It runs in the built-in `system` mode, which holds every permission at
+`deny`, and config cannot change it. Since a space above caps each key, every
+space below it is denied too: its processes cannot open issues or PRs, push,
+merge, write the forge API, approve CI or propose any of these, so nothing
+they do reaches the user's approvals. They keep leases, `shoal run` and reads
+within their own space. A PR's code that a CI job runs, a fork's included,
+thus acts through Shoal only on its own workspace.
+
+The system space has no agent, so what its children send up, such as a
+failed seed build's alert or a cut-off job's rerun notice, goes on to space
+0. The user's scope reaches it and its children through the tree, as it
+reaches every space.
+
+Each machine of a hub records it under the same ID and never reports it to
+the hub as one of its spaces. A child's summary names the system space as its
+parent and its own machine as where it runs.
+
+### Built-in spaces
+
+Space 0 and the system space are the built-in spaces: Shoal records both
+itself on every machine, and neither holds work of its own. One check for a
+built-in space keeps every request from taking either as its target, so
+selection, cleanup, removal, moves, conversions and restores leave both
+alone. A list of every chat or every space leaves them out the same way, so
+no operation over all spaces reaches them.
 
 ### Walks
 

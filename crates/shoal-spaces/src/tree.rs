@@ -258,7 +258,7 @@ pub fn parent_in_repository(
         task,
     } = recorded;
     if let Some(task) = task {
-        return Err(task.refusal(number));
+        return Err(task.refusal(number.unwrap_or_default()));
     }
     ensure!(
         repository.is_none() || repository.as_ref() == repository_id,
@@ -273,7 +273,8 @@ struct ParentRow {
     repository: Option<RepositoryId>,
     name: String,
     state: Option<WorkspaceState>,
-    number: SpaceNumber,
+    /// None for the system space, which has no number.
+    number: Option<SpaceNumber>,
     task: Option<SpaceTask>,
 }
 

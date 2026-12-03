@@ -63,8 +63,7 @@ impl Coordination {
             .await
     }
 
-    /// [`Self::space_permissions`] over a global snapshot. Space 0 holds
-    /// its `root` mode's, which neither config nor a space above changes.
+    /// [`Self::space_permissions`] over a global snapshot.
     async fn space_permissions_from(
         &self,
         daemon: &dyn Daemon,
@@ -72,8 +71,8 @@ impl Coordination {
         id: &SpaceId,
         repository: Option<&RepositoryId>,
     ) -> Result<Permissions> {
-        if id.is_root() {
-            return Ok(Permissions::of_mode(PermissionsConfig::ROOT));
+        if let Some(built_in) = built_in_permissions(id) {
+            return Ok(built_in);
         }
         let space = daemon.spaces().space_by_id(id).await?;
         let agent = recorded_agent(&space);
@@ -268,6 +267,13 @@ impl Coordination {
     ) -> Result<Option<Permissions>> {
         let mut effective = daemon.hub().permissions_elsewhere(id, repository).await?;
         for above in self.ancestors(id).await?.into_iter().rev() {
+            if let Some(built_in) = built_in_permissions(&above.id) {
+                effective = Some(match effective {
+                    Some(parent) => built_in.below(&parent),
+                    None => built_in,
+                });
+                continue;
+            }
             let space = daemon.spaces().space_by_id(&above.id).await?;
             let agent = recorded_agent(&space);
             effective = Some(
@@ -303,6 +309,13 @@ impl Coordination {
         };
         Ok(permissions.given(&given.unwrap_or_default()))
     }
+}
+
+/// The permissions of the built-in space `id`, its mode's, which neither
+/// config nor a space above changes; none for any other space.
+fn built_in_permissions(id: &SpaceId) -> Option<Permissions> {
+    let mode = crate::config::modes::ModeName::of_built_in(id)?;
+    PermissionsConfig::of_built_in_mode(&mode).map(Permissions::of_mode)
 }
 
 /// The mode `space`'s agent started in, with what its `--permission` gave.
