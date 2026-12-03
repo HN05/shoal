@@ -71,7 +71,7 @@ fn queue_status_names_the_work_a_launch_waits_for() {
     entry.blockers = vec!["api".into(), "https://forge.example/o/r/issues/7".into()];
     assert_eq!(
         queue_status_cell(&entry).0,
-        "queued, position 2, blocked by api, https://forge.example/o/r/issues/7"
+        "queued, position 2, blocked by api and https://forge.example/o/r/issues/7"
     );
     entry.blockers.clear();
     entry.state = crate::state::QueueState::Failed;

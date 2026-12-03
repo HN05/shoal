@@ -44,17 +44,19 @@ pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
 
 fn queued(space: &Space, entry: &QueueEntry, waiting: usize) -> String {
     format!(
-        "Queued chat {}, {} (position {} of {waiting}); its agent starts {}",
+        "Queued chat {}, {} at position {} of {waiting}{}",
         space.number,
         space.name,
         entry.position.unwrap_or(waiting),
-        crate::client::output::queue::starts_when(entry)
+        crate::client::output::queue::blocked_by(entry)
     )
 }
 
+/// Report the agent of `entry` queued in the space `name`, or without
+/// `name` after a line that named the space.
 pub(in crate::cli::commands) fn report_queued_in<C: Prints<Started>>(
     ctx: &CommandContext<C>,
-    name: &str,
+    name: Option<&str>,
     entry: &QueueEntry,
 ) -> Result<i32> {
     let text = crate::client::output::queue::queued_in(name, entry);
@@ -84,7 +86,7 @@ pub(in crate::cli::commands) fn report_placement<C: Prints<Started>>(
 }
 
 /// What a start that waits in the hub's pool reports first.
-const UNPLACED: &str = "Waits at the hub for a machine with room, as no machine starts it now; the first to have room claims it";
+const UNPLACED: &str = "No machine has room now, so the start waits in the hub's pool";
 
 fn placed(decision: &Decision) -> String {
     let unanswered =

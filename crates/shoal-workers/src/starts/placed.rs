@@ -252,7 +252,7 @@ async fn start_held(
 async fn claimed(starting: &impl Starting, name: &str, entry: &QueueEntry) -> Result<bool> {
     let claimed = crate::client::queue::claim(starting.caller().paths, &entry.id).await?;
     if claimed.state == QueueState::Queued {
-        let text = output::queue::queued_in(name, &claimed);
+        let text = output::queue::queued_in(Some(name), &claimed);
         starting.report(&text, claimed.into())?;
         return Ok(false);
     }

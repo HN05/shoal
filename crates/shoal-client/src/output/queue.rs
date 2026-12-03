@@ -7,27 +7,27 @@ use shoal_protocol::{
     state::QueueState,
 };
 
-/// When the agent of `entry` starts, as a list or a start says it.
-pub fn starts_when(entry: &QueueEntry) -> String {
+/// What still blocks `entry`, after a comma: `, blocked by its setup and
+/// the hub's pool`; nothing when nothing does.
+pub fn blocked_by(entry: &QueueEntry) -> String {
     match entry.blockers.as_slice() {
-        [] => "when a heavy slot is free".to_owned(),
-        blockers => format!(
-            "once it is no longer blocked by {} and a heavy slot is free",
-            blockers.join(", ")
-        ),
+        [] => String::new(),
+        blockers => format!(", blocked by {}", blockers.join(" and ")),
     }
 }
 
-/// What a start says of the agent of `entry`, queued in the space `name`.
-pub fn queued_in(name: &str, entry: &QueueEntry) -> String {
+/// What a start says of the agent of `entry`, queued in the space `name`,
+/// or without `name` after a line that named the space.
+pub fn queued_in(name: Option<&str>, entry: &QueueEntry) -> String {
+    let place = name.map(|name| format!(" in {name}")).unwrap_or_default();
     match entry.state {
         QueueState::Queued => format!(
-            "Queued {} in {name} (position {}); it starts {}",
+            "Queued {}{place} at position {}{}",
             entry.agent,
             entry.position.unwrap_or(1),
-            starts_when(entry)
+            blocked_by(entry)
         ),
-        _ => format!("Starting {} in {name}", entry.agent),
+        _ => format!("Starting {}{place}", entry.agent),
     }
 }
 

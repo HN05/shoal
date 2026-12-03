@@ -108,7 +108,7 @@ async fn follow_elsewhere<C: Prints<starts::Started>>(
     let Prepared { workspace, agent } = prepared_on(ctx, started, Some(machine)).await?;
     ctx.prepared(&workspace, reused)?;
     match agent {
-        Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
+        Some(entry) => start::report_queued_in(ctx, Some(&workspace.name), &entry),
         None => Ok(0),
     }
 }
@@ -160,7 +160,7 @@ async fn follow_workspace<C: Prints<starts::Started>>(
             ..*entry
         },
     };
-    start::report_queued_in(ctx, &workspace.name, &entry)
+    start::report_queued_in(ctx, Some(&workspace.name), &entry)
 }
 
 fn report_worker<C: Prints<starts::Started>>(
@@ -172,7 +172,7 @@ fn report_worker<C: Prints<starts::Started>>(
     } = started;
     ctx.show(starts::Started::from((*workspace).clone()), |_| ())?;
     match entry {
-        Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
+        Some(entry) => start::report_queued_in(ctx, Some(&workspace.name), &entry),
         None => Ok(0),
     }
 }
@@ -188,18 +188,24 @@ pub(super) fn report_workspace<C: Prints<starts::Started>>(
         entry,
         ..
     } = started;
-    let text = format!(
-        "{} {} {}; `shoal status {}` shows its preparation",
-        if reused { "Opened" } else { "Created" },
-        Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
-        location_phrase(&workspace),
-        workspace.number,
-    );
+    let name = Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name);
+    let text = recorded_line(&workspace, &name, reused);
     ctx.emit(&text, starts::Started::from((*workspace).clone()))?;
     match entry {
-        Some(entry) => start::report_queued_in(ctx, &workspace.name, &entry),
+        Some(entry) => start::report_queued_in(ctx, None, &entry),
         None => Ok(0),
     }
+}
+
+/// What a start says of the workspace it recorded, `reused` or created,
+/// shown as `name`: `Created workspace 84, api, on branch api at /work/api`.
+fn recorded_line(workspace: &crate::model::Workspace, name: &str, reused: bool) -> String {
+    format!(
+        "{} workspace {}, {name}, {}",
+        if reused { "Opened" } else { "Created" },
+        workspace.number,
+        location_phrase(workspace),
+    )
 }
 
 /// Where the workspace's worktree is, for messages: `on branch <branch> at
@@ -213,3 +219,6 @@ pub(in crate::cli::commands) fn location_phrase(workspace: &crate::model::Worksp
         Head::Commit(at) => format!("at {} in {path}", at.label()),
     }
 }
+
+#[cfg(test)]
+mod tests;

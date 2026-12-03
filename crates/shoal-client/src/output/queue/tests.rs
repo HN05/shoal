@@ -23,3 +23,34 @@ fn a_command_waiting_for_memory_names_whose_runs_estimated_it() {
         "low disk space"
     );
 }
+
+fn waiting(blockers: &[&str]) -> QueueEntry {
+    let mut entry: QueueEntry = serde_json::from_value(serde_json::json!({
+        "id": "q1",
+        "kind": "launch",
+        "repository_id": "repo",
+        "name": "ui",
+        "agent": "claude",
+        "issue_title": null,
+        "state": "queued",
+        "position": 15,
+        "created_at": 0,
+        "space_id": "ui",
+    }))
+    .unwrap();
+    entry.blockers = blockers.iter().map(|&blocker| blocker.to_owned()).collect();
+    entry
+}
+
+#[test]
+fn a_queued_agent_names_its_space_only_when_asked_and_joins_its_blockers() {
+    let blocked = waiting(&["its setup", "the hub's pool"]);
+    assert_eq!(
+        queued_in(None, &blocked),
+        "Queued claude at position 15, blocked by its setup and the hub's pool"
+    );
+    assert_eq!(
+        queued_in(Some("ui"), &waiting(&[])),
+        "Queued claude in ui at position 15"
+    );
+}

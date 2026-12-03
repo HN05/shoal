@@ -22,6 +22,7 @@ pub use tree::{Elsewhere, Listing, space_tree_rows};
 use anyhow::Result;
 use futures_util::future::join_all;
 
+use crate::client::output::queue::blocked_by;
 pub use crate::client::output::queue::{estimate_source_label, held_by_label, size_label};
 use crate::{
     cli::{
@@ -356,9 +357,7 @@ fn waiting_reasons(entry: &QueueEntry) -> String {
         return format!(": {error}");
     }
     let mut text = String::new();
-    if !entry.blockers.is_empty() {
-        text += &format!(", blocked by {}", entry.blockers.join(", "));
-    }
+    text += &blocked_by(entry);
     if entry.waits_for_update && entry.state == QueueState::Queued {
         text += ", after an update";
     }
