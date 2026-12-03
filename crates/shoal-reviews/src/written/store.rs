@@ -11,7 +11,7 @@ use shoal_refs::CommitId;
 
 use super::Writer;
 use crate::reviews::{ReviewId, ReviewState, ReviewTarget, Verdict};
-use crate::store::{Opener, ReviewLifecycle};
+use crate::store::{Opener, ReviewLifecycle, change_record};
 
 /// The columns that name a writer: who writes, and the space that does,
 /// space 0 for the user.
@@ -115,16 +115,15 @@ pub fn submit(
         ReviewLifecycle::transition(db, &id, &[ReviewState::Pending], ReviewState::Finished)?;
     if moved == Transition::Moved {
         db.execute(
-            "UPDATE reviews SET head=?2,base=?3,summary=?4,verdict=?5,ended_at=?6 WHERE id=?1",
-            params![
-                id,
-                submitted.head,
-                submitted.base,
-                submitted.summary,
-                submitted.verdict,
-                now
-            ],
+            "UPDATE reviews SET verdict=?2 WHERE id=?1",
+            params![id, submitted.verdict],
         )?;
+        change_record(db, id, |record| {
+            record.head = Some(submitted.head.clone());
+            record.base = Some(submitted.base.clone());
+            record.summary = submitted.summary.map(str::to_owned);
+            record.ended_at = Some(now);
+        })?;
     }
     Ok(moved)
 }
@@ -134,10 +133,7 @@ pub fn cancel(db: &Write<'_>, id: ReviewId, now: UnixTime) -> Result<Transition<
     let moved =
         ReviewLifecycle::transition(db, &id, &[ReviewState::Pending], ReviewState::Cancelled)?;
     if moved == Transition::Moved {
-        db.execute(
-            "UPDATE reviews SET ended_at=?2 WHERE id=?1",
-            params![id, now],
-        )?;
+        change_record(db, id, |record| record.ended_at = Some(now))?;
     }
     Ok(moved)
 }

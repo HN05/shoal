@@ -1,0 +1,24 @@
+[
+  {
+    "created_at": 1
+  },
+  {
+    "base": "f0e1d2c",
+    "created_at": 1,
+    "ended_at": 3,
+    "head": "a1b2c3d",
+    "reviewer": "claude",
+    "session": "session-1",
+    "started_at": 2,
+    "summary": "Two findings"
+  },
+  {
+    "cancelled_by": "work",
+    "created_at": 1,
+    "ended_at": 3
+  },
+  {
+    "created_at": 1,
+    "waits_for_recovery": true
+  }
+]

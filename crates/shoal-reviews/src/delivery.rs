@@ -36,7 +36,7 @@ impl Reviews {
                 return;
             }
         };
-        if cancelled_by.as_deref() != Some(review.workspace_id.as_str())
+        if cancelled_by.as_ref() != Some(&review.workspace_id)
             && let Err(error) = daemon
                 .messages()
                 .message(

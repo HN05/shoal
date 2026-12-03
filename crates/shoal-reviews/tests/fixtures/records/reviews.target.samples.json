@@ -6,6 +6,7 @@
     "base": "main",
     "head": "topic",
     "kind": "pr",
-    "post": true
+    "post": true,
+    "url": "https://forge.example/team/repo/pulls/12"
   }
 ]

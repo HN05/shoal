@@ -5,7 +5,10 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 use shoal_store::Write;
+use shoal_store::records::Json;
 use shoal_store::transitions::{Tied, Transition};
+
+use records::{ReviewRecord, StoredReview};
 
 use crate::{
     agent::{Agent, ModelChoice},
@@ -21,6 +24,7 @@ use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 
 mod records;
 pub(crate) mod reopens;
+mod select;
 mod target;
 
 shoal_store::lifecycle! {
@@ -114,7 +118,7 @@ pub(crate) fn insert(
     state: ReviewState,
     now: UnixTime,
 ) -> Result<ReviewId> {
-    let (url, target) = target::columns(target);
+    let target = target::column(target);
     let root = SpaceId::root();
     let (sender, opener_id, agent, model) = match opener {
         Opener::Shoal { agent, model } => (
@@ -127,18 +131,17 @@ pub(crate) fn insert(
         Opener::Space(id) => (Sender::Space, Some(*id), None, None),
     };
     db.execute(
-        "INSERT INTO reviews(workspace_id,target_url,target,opener,opener_id,agent,model,state,
-            created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO reviews(workspace_id,target,opener,opener_id,agent,model,state,record)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             workspace_id,
-            url,
             target,
             sender,
             opener_id,
             agent,
             model,
             state,
-            now
+            Json::<ReviewRecord>::new(StoredReview::new(now))
         ],
     )?;
     Ok(ReviewId(db.last_insert_rowid()))
@@ -233,11 +236,13 @@ pub fn requeue(
 ) -> Result<Transition<ReviewState>> {
     let moved = ReviewLifecycle::transition(db, &id, &[ReviewState::Running], ReviewState::Queued)?;
     if moved == Transition::Moved {
-        db.execute(
-            "UPDATE reviews SET head=NULL,base=NULL,started_at=NULL,reviewer=NULL,
-                waits_for_recovery=?2 WHERE id=?1",
-            params![id, waits_for_recovery],
-        )?;
+        change_record(db, id, |record| {
+            record.head = None;
+            record.base = None;
+            record.started_at = None;
+            record.reviewer = None;
+            record.waits_for_recovery = waits_for_recovery;
+        })?;
     }
     Ok(moved)
 }
@@ -245,14 +250,34 @@ pub fn requeue(
 /// Whether queued review `id` waits for healthy readings, as one protection
 /// stopped does until it starts again.
 pub fn waits_for_recovery(db: &Connection, id: ReviewId) -> Result<bool> {
-    Ok(db
-        .query_row(
-            "SELECT waits_for_recovery FROM reviews WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or(false))
+    Ok(record(db, id)?.is_some_and(|record| record.waits_for_recovery))
+}
+
+/// The record of review `id`, none once it is gone.
+fn record(db: &Connection, id: ReviewId) -> Result<Option<StoredReview>> {
+    let record = db
+        .query_row("SELECT record FROM reviews WHERE id=?1", [id], |row| {
+            row.get::<_, Json<ReviewRecord>>(0)
+        })
+        .optional()?;
+    Ok(record.map(Json::into_inner))
+}
+
+/// Make `change` to the record of review `id`, while it exists.
+pub(crate) fn change_record(
+    db: &Write<'_>,
+    id: ReviewId,
+    change: impl FnOnce(&mut StoredReview),
+) -> Result<()> {
+    let Some(mut record) = record(db, id)? else {
+        return Ok(());
+    };
+    change(&mut record);
+    db.execute(
+        "UPDATE reviews SET record=?2 WHERE id=?1",
+        params![id, Json::<ReviewRecord>::new(record)],
+    )?;
+    Ok(())
 }
 
 /// The state of review `id`, none once it is gone.
@@ -282,20 +307,21 @@ pub fn start(
 ) -> Result<Transition<ReviewState>> {
     let moved = ReviewLifecycle::transition(db, &id, &[ReviewState::Queued], ReviewState::Running)?;
     if moved == Transition::Moved {
-        db.execute(
-            "UPDATE reviews SET head=?2,base=?3,started_at=?4,waits_for_recovery=0 WHERE id=?1",
-            params![id, head, base, now],
-        )?;
+        change_record(db, id, |record| {
+            record.head = Some(head.clone());
+            record.base = Some(base.clone());
+            record.started_at = Some(now);
+            record.waits_for_recovery = false;
+        })?;
     }
     Ok(moved)
 }
 
 /// Record that `agent` reviews running review `id` now.
 pub fn attempt(db: &Write<'_>, id: ReviewId, agent: &Agent) -> Result<()> {
-    db.execute(
-        "UPDATE reviews SET reviewer=?2 WHERE id=?1 AND state=?3",
-        params![id, agent, ReviewState::Running],
-    )?;
+    if state(db, id)? == Some(ReviewState::Running) {
+        change_record(db, id, |record| record.reviewer = Some(agent.clone()))?;
+    }
     Ok(())
 }
 
@@ -344,10 +370,13 @@ fn record_submit(
     now: UnixTime,
 ) -> Result<()> {
     tx.execute(
-        "UPDATE reviews SET summary=?2,verdict=?3,ended_at=?4 WHERE id=?1",
-        params![id, summary, verdict, now],
+        "UPDATE reviews SET verdict=?2 WHERE id=?1",
+        params![id, verdict],
     )?;
-    Ok(())
+    change_record(tx, id, |record| {
+        record.summary = summary.map(str::to_owned);
+        record.ended_at = Some(now);
+    })
 }
 
 /// Drop what the run of Shoal's review `id` wrote while the review has not
@@ -369,7 +398,7 @@ pub fn drop_run_writes(tx: &Write<'_>, records: &dyn Records, id: ReviewId) -> R
 /// The session the latest earlier review of review `id`'s workspace and PR,
 /// or of the workspace alone, recorded, with the agent that reported it.
 pub fn session(db: &Connection, id: ReviewId) -> Result<Option<(Agent, AgentSessionId)>> {
-    let found = subject_session(db, id, "earlier.id<?1")?;
+    let found = subject_session(db, id, select::Reviews::Earlier)?;
     Ok(found.map(|(_, agent, session)| (agent, session)))
 }
 
@@ -380,42 +409,36 @@ pub fn latest_session(
     db: &Connection,
     id: ReviewId,
 ) -> Result<Option<(ReviewId, Agent, AgentSessionId)>> {
-    subject_session(db, id, "TRUE")
+    subject_session(db, id, select::Reviews::All)
 }
 
-/// The session the latest review of review `id`'s subject that `which`
-/// keeps recorded, with that review and the agent that reported it.
+/// The session the latest of `which` reviews of review `id`'s subject
+/// recorded, with that review and the agent that reported it.
 fn subject_session(
     db: &Connection,
     id: ReviewId,
-    which: &str,
+    which: select::Reviews,
 ) -> Result<Option<(ReviewId, Agent, AgentSessionId)>> {
-    Ok(db
-        .query_row(
-            &format!(
-                "SELECT earlier.id,earlier.reviewer,earlier.session FROM reviews earlier
-                    JOIN reviews this ON this.workspace_id=earlier.workspace_id
-                    AND this.target_url IS earlier.target_url
-                    WHERE this.id=?1 AND {which} AND earlier.session IS NOT NULL
-                    ORDER BY earlier.id DESC LIMIT 1"
-            ),
-            [id],
-            |row| {
-                let session = AgentSessionId::from(row.get::<_, String>(2)?);
-                Ok((row.get(0)?, row.get(1)?, session))
-            },
-        )
-        .optional()?)
+    let rows = db
+        .prepare(
+            "SELECT reviews.id,reviews.target,reviews.record FROM reviews
+                JOIN reviews this ON this.workspace_id=reviews.workspace_id WHERE this.id=?1",
+        )?
+        .query_map([id], |row| {
+            Ok(select::Row {
+                id: row.get(0)?,
+                target: target::read(row.get(1)?),
+                record: row.get::<_, Json<ReviewRecord>>(2)?.into_inner(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(select::latest_session(rows, id, which))
 }
 
 /// Record that review `id`'s session went on as `session`, which later
 /// reviews of its subject continue.
 pub fn continue_session(db: &Write<'_>, id: ReviewId, session: &AgentSessionId) -> Result<()> {
-    db.execute(
-        "UPDATE reviews SET session=?2 WHERE id=?1",
-        params![id, session.as_str()],
-    )?;
-    Ok(())
+    change_record(db, id, |record| record.session = Some(session.clone()))
 }
 
 /// End review `id`, while it is in one of `from`, as failed for `reason`.
@@ -430,10 +453,10 @@ pub fn fail(
     let failure: Tied<'_> = ("failure", &reason);
     let moved = ReviewLifecycle::transition_with(db, &id, from, ReviewState::Failed, &[failure])?;
     if moved == Transition::Moved {
-        db.execute(
-            "UPDATE reviews SET reviewer=?2,ended_at=?3 WHERE id=?1",
-            params![id, reviewer, now],
-        )?;
+        change_record(db, id, |record| {
+            record.reviewer = reviewer.cloned();
+            record.ended_at = Some(now);
+        })?;
     }
     Ok(moved)
 }
@@ -449,24 +472,17 @@ pub fn cancel(
     let from = [ReviewState::Queued, ReviewState::Running];
     let moved = ReviewLifecycle::transition(db, &id, &from, ReviewState::Cancelled)?;
     if moved == Transition::Moved {
-        db.execute(
-            "UPDATE reviews SET cancelled_by=?2,ended_at=?3 WHERE id=?1",
-            params![id, by, now],
-        )?;
+        change_record(db, id, |record| {
+            record.cancelled_by = by.cloned();
+            record.ended_at = Some(now);
+        })?;
     }
     Ok(moved)
 }
 
 /// The workspace whose process cancelled the review.
-pub fn cancelled_by(db: &Connection, id: ReviewId) -> Result<Option<String>> {
-    Ok(db
-        .query_row(
-            "SELECT cancelled_by FROM reviews WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
+pub fn cancelled_by(db: &Connection, id: ReviewId) -> Result<Option<SpaceId>> {
+    Ok(record(db, id)?.and_then(|record| record.cancelled_by))
 }
 
 pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
@@ -477,8 +493,8 @@ pub fn set_posted(db: &Write<'_>, id: ReviewId, posted: &Posted) -> Result<()> {
     Ok(())
 }
 
-const COLUMNS: &str = "id,workspace_id,target,agent,reviewer,state,failure,head,base,created_at,
-    started_at,ended_at,summary,verdict,posted,model,opener,opener_id,target_url";
+const COLUMNS: &str =
+    "id,workspace_id,target,agent,state,failure,verdict,posted,model,opener,opener_id,record";
 
 /// Review `id` with its threads.
 pub fn load(db: &Connection, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
@@ -538,15 +554,12 @@ pub fn finished_all_at(
     workspace_id: &SpaceId,
     head: &CommitId,
 ) -> Result<Vec<Review>> {
-    let ids: Vec<ReviewId> = db
-        .prepare(
-            "SELECT id FROM reviews WHERE workspace_id=?1 AND head=?2 AND state=?3 ORDER BY id",
-        )?
-        .query_map(params![workspace_id, head, ReviewState::Finished], |row| {
-            row.get(0)
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    ids.into_iter()
+    let finished = records_where(
+        db,
+        "workspace_id=?1 AND state=?2 ORDER BY id",
+        params![workspace_id, ReviewState::Finished],
+    )?;
+    (select::at_head(finished, head).into_iter())
         .filter_map(|id| load(db, records, id).transpose())
         .collect()
 }
@@ -560,16 +573,32 @@ pub fn finished_at(
     workspace_id: &SpaceId,
     head: &CommitId,
 ) -> Result<Option<Review>> {
-    let id: Option<ReviewId> = db.query_row(
-        "SELECT MAX(id) FROM reviews WHERE workspace_id=?1 AND head=?2 AND state=?3
-            AND (opener='shoal' OR verdict IS NOT 'comment')",
-        params![workspace_id, head, ReviewState::Finished],
-        |row| row.get(0),
+    let judging = records_where(
+        db,
+        "workspace_id=?1 AND state=?2 AND (opener='shoal' OR verdict IS NOT 'comment') ORDER BY id",
+        params![workspace_id, ReviewState::Finished],
     )?;
-    match id {
+    match select::at_head(judging, head).last().copied() {
         Some(id) => load(db, records, id),
         None => Ok(None),
     }
+}
+
+/// The ID and record of each review `condition` names, in its order.
+fn records_where(
+    db: &Connection,
+    condition: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<(ReviewId, StoredReview)>> {
+    Ok(db
+        .prepare(&format!("SELECT id,record FROM reviews WHERE {condition}"))?
+        .query_map(params, |row| {
+            Ok((
+                row.get(0)?,
+                row.get::<_, Json<ReviewRecord>>(1)?.into_inner(),
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The workspace's newest review but a pending one.
@@ -627,29 +656,27 @@ pub fn earlier(
 }
 
 fn review(row: &Row) -> rusqlite::Result<Review> {
-    let target = target::read(row.get(18)?, row.get(2)?).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, error.into())
-    })?;
+    let record = row.get::<_, Json<ReviewRecord>>("record")?.into_inner();
     Ok(Review {
-        id: row.get(0)?,
-        workspace_id: row.get(1)?,
+        id: row.get("id")?,
+        workspace_id: row.get("workspace_id")?,
         // Read from the spaces' records by [`named`].
         workspace: SpaceName::from(String::new()),
-        target,
+        target: target::read(row.get("target")?),
         author: author(row)?,
-        reviewer: row.get(4)?,
-        state: row.get(5)?,
-        failure: row.get(6)?,
-        head: row.get(7)?,
-        base: row.get(8)?,
-        created_at: row.get(9)?,
-        started_at: row.get(10)?,
-        ended_at: row.get(11)?,
-        summary: row.get(12)?,
-        verdict: row.get(13)?,
+        reviewer: record.reviewer,
+        state: row.get("state")?,
+        failure: row.get("failure")?,
+        head: record.head,
+        base: record.base,
+        created_at: record.created_at,
+        started_at: record.started_at,
+        ended_at: record.ended_at,
+        summary: record.summary,
+        verdict: row.get("verdict")?,
         threads: Vec::new(),
         reopened: Vec::new(),
-        posted: row.get::<_, Option<_>>(14)?.map(records::read_posted),
+        posted: row.get::<_, Option<_>>("posted")?.map(records::read_posted),
         outdated: None,
     })
 }
@@ -657,16 +684,16 @@ fn review(row: &Row) -> rusqlite::Result<Review> {
 /// Who wrote the review in `row`: Shoal, with the agent and model its
 /// reviewer runs, the user, or a space, which [`named`] names.
 fn author(row: &Row) -> rusqlite::Result<Author> {
-    Ok(match row.get(16)? {
+    Ok(match row.get("opener")? {
         Sender::Shoal => Author::Shoal {
-            agent: row.get(3)?,
-            model: (row.get::<_, Option<_>>(15)?)
+            agent: row.get("agent")?,
+            model: (row.get::<_, Option<_>>("model")?)
                 .map(records::read_model)
                 .unwrap_or_default(),
         },
         Sender::User => Author::User,
         Sender::Space => Author::Space {
-            space: ThreadSpace::here(row.get(17)?),
+            space: ThreadSpace::here(row.get("opener_id")?),
         },
     })
 }

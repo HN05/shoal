@@ -14,19 +14,6 @@ pending_moves = ["created_at", "operation_id"]
 removal_directories = ["identity"]
 repository_moves = ["destination", "destination_id", "source", "source_id"]
 repository_removals = ["directory_id"]
-reviews = [
-    "base",
-    "cancelled_by",
-    "created_at",
-    "ended_at",
-    "head",
-    "reviewer",
-    "session",
-    "started_at",
-    "summary",
-    "target_url",
-    "waits_for_recovery",
-]
 schema_versions = ["version"]
 space_events = ["repository_id"]
 space_moves = ["created_at", "destination_kind", "held_until", "ticket"]

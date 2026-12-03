@@ -148,11 +148,11 @@ async fn one_review_is_queued_or_running_per_workspace() {
             );
             assert!(refused.is_err());
             assert_eq!(cancel(db, first.id(), Some(&SpaceId::from("work")), UnixTime::from_seconds(5))?, Transition::Moved);
-            assert_eq!(cancelled_by(db, first.id())?.as_deref(), Some("work"));
+            assert_eq!(cancelled_by(db, first.id())?, Some(SpaceId::from("work")));
             let again = cancel(db, first.id(), None, UnixTime::from_seconds(6))?;
             assert_eq!(again, Transition::Stale(ReviewState::Cancelled));
             // The first cancel's mark stays.
-            assert_eq!(cancelled_by(db, first.id())?.as_deref(), Some("work"));
+            assert_eq!(cancelled_by(db, first.id())?, Some(SpaceId::from("work")));
             assert!(matches!(
                 queue(db, &SpaceId::from("work"), &ReviewTarget::Workspace, &"claude".into(), &Default::default(), UnixTime::from_seconds(7))?,
                 Queued::New(id) if id > first.id()

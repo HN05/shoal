@@ -2,6 +2,9 @@
   "$defs": {
     "BranchName": {
       "type": "string"
+    },
+    "ItemRef": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -34,10 +37,14 @@
         },
         "post": {
           "type": "boolean"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
         }
       },
       "required": [
         "kind",
+        "url",
         "head",
         "base",
         "post"

@@ -1,4 +1,4 @@
-use super::{StoredModel, StoredPosted};
+use super::{StoredModel, StoredPosted, StoredReview};
 
 /// Models as reviews' rows keep them.
 pub(super) fn models() -> Vec<StoredModel> {
@@ -17,4 +17,19 @@ pub(super) fn posted() -> Vec<StoredPosted> {
         {"posted": "failed", "error": "the forge refused the review"},
     ]);
     serde_json::from_value(posted).unwrap()
+}
+
+/// Reviews' records, which take every part of their shape.
+pub(super) fn reviews() -> Vec<StoredReview> {
+    let reviews = serde_json::json!([
+        {"created_at": 1},
+        {
+            "created_at": 1, "reviewer": "claude", "head": "a1b2c3d", "base": "f0e1d2c",
+            "started_at": 2, "ended_at": 3, "summary": "Two findings",
+            "session": "session-1",
+        },
+        {"created_at": 1, "cancelled_by": "work", "ended_at": 3},
+        {"created_at": 1, "waits_for_recovery": true},
+    ]);
+    serde_json::from_value(reviews).unwrap()
 }
