@@ -3,6 +3,7 @@
 // names the code whose decision it models.
 module spaces {
   import presence.* from "../../shoal-protocol/specs/presence"
+  import moveSteps.* from "../../shoal-spaces/specs/moves"
 
   // ---- The regions of a space's state
 
@@ -118,8 +119,9 @@ module spaces {
     closedByRemoval: str -> bool,
     // Per machine, since a move can leave a copy on each.
     removal: str -> (str -> Removal),
-    // Whether the destination of the space's recorded move imported it.
-    delivered: str -> bool,
+    // How far the space's recorded move got, which the moves spec models
+    // across its machines.
+    movePhase: str -> MovePhase,
     // Whether the space's agent had a saved record when its recorded move
     // started (`saved_before`), which a move that takes nothing leaves as it
     // is; it restores only records saved since (`stopped_since`).
@@ -296,7 +298,7 @@ module spaces {
     closedByDone: SPACES.mapBy(s => false),
     closedByRemoval: SPACES.mapBy(s => false),
     removal: MACHINES.mapBy(m => SPACES.mapBy(s => NotRemoving)),
-    delivered: SPACES.mapBy(s => false),
+    movePhase: SPACES.mapBy(s => NoMove),
     savedBeforeMove: SPACES.mapBy(s => false),
     detached: SPACES.mapBy(s => false),
     prepForAgent: SPACES.mapBy(s => false),
@@ -618,7 +620,7 @@ module spaces {
     canOpen(at(dst, s)),
     st' = { ...st,
       presence: setPresence(src, s, Moving(dst)),
-      delivered: st.delivered.set(s, false),
+      movePhase: st.movePhase.set(s, Packing),
       savedBeforeMove: st.savedBeforeMove.set(s, not(runs(agentOf(s)))),
     },
   }
@@ -636,7 +638,7 @@ module spaces {
 
   def mayStopForMove(src: str, s: str): bool = and {
     isMoving(at(src, s)),
-    not(st.delivered.get(s)),
+    not(mayHaveLeft(st.movePhase.get(s))),
     not(isDown(agentOf(s))),
     not(isLaunch(agentOf(s))),
     not(unregisteredStart(s)) or hasExecution(s),
@@ -663,7 +665,7 @@ module spaces {
   // `--no-resume`.
   def mayImport(s: str, src: str, dst: str): bool = and {
     at(src, s) == Moving(dst),
-    not(st.delivered.get(s)),
+    not(mayHaveLeft(st.movePhase.get(s))),
     isDown(agentOf(s)) or isLaunch(agentOf(s)) or unregisteredStart(s) and not(hasExecution(s)),
     canOpen(at(dst, s)),
   }
@@ -678,7 +680,8 @@ module spaces {
       work: st.work.set(s, Open),
       blocked: st.blocked.set(s, false),
       held: st.held.set(s, false),
-      delivered: st.delivered.set(s, true),
+      movePhase: st.movePhase.set(s,
+        afterEvent(afterEvent(st.movePhase.get(s), PackageWritten), DestinationHas)),
     },
   }
 
@@ -686,7 +689,7 @@ module spaces {
   // was, whatever became of it there since.
   action sourceEnds(s: str, src: str): bool = all {
     isMoving(at(src, s)),
-    st.delivered.get(s),
+    st.movePhase.get(s) == Delivered,
     st' = { ...st, presence: setPresence(src, s, Removed) },
   }
 
@@ -694,7 +697,7 @@ module spaces {
   // the newer work, so the space exists on both machines.
   action sourceStays(s: str, src: str): bool = all {
     isMoving(at(src, s)),
-    st.delivered.get(s),
+    st.movePhase.get(s) == Delivered,
     st' = { ...st, presence: setPresence(src, s, Ready) },
   }
 
@@ -703,7 +706,7 @@ module spaces {
   // since it started (`stays_here`, `stopped_since`).
   action moveAborts(s: str, src: str): bool = all {
     isMoving(at(src, s)),
-    not(st.delivered.get(s)),
+    not(mayHaveLeft(st.movePhase.get(s))),
     val savedSince = isStopped(agentOf(s)) and not(st.savedBeforeMove.get(s))
     val restored = if (savedSince) queueSaved(s, resumed(agentOf(s))) else st
     st' = { ...restored, presence: setPresence(src, s, Ready) },
