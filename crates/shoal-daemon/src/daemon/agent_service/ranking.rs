@@ -94,7 +94,7 @@ fn conflicting(tx: &Connection, run: &JobRun) -> Result<bool> {
     let Some(pull) = run.pull_item()? else {
         return Ok(false);
     };
-    shoal_links::wait::followed::conflict_reported(tx, pull.url(), &run.commit)
+    shoal_links::wait::followed::conflict_reported(tx, &pull, &run.commit)
 }
 
 impl Ranking for Manager {

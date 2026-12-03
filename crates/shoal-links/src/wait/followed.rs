@@ -165,16 +165,29 @@ pub fn observed_items(db: &rusqlite::Connection) -> Result<Vec<(SpaceId, String,
     Ok(observed.collect())
 }
 
-/// Whether a space's background poll reported the PR at `url` conflicting
+/// Whether a space's background poll reported the PR `pull` conflicting
 /// with its base at the head `head`. A poll that saw the PR merge or close
-/// reads it no more, so its last report no longer counts.
-pub fn conflict_reported(db: &rusqlite::Connection, url: &str, head: &CommitId) -> Result<bool> {
+/// reads it no more, so its last report no longer counts. The PR matches by
+/// identity: `pull` may take another forge's route than the poll's link,
+/// as one built from a GitHub Enterprise run's link takes `/pulls/`.
+pub fn conflict_reported(
+    db: &rusqlite::Connection,
+    pull: &ItemRef,
+    head: &CommitId,
+) -> Result<bool> {
+    let repository = pull.repository();
+    let under = format!("%://{}/{}/%", repository.host, repository.path);
     let records = db
-        .prepare("SELECT state,record FROM space_item_activity WHERE url=?1")?
-        .query_map([url], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(Option<SnapshotState>, Json<ObservedItem>)>>>()?;
-    let observed =
-        (records.into_iter()).map(|(state, record)| record.into_inner().with_state(state));
+        .prepare("SELECT url,state,record FROM space_item_activity WHERE url LIKE ?1")?
+        .query_map([under], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<Vec<(String, Option<SnapshotState>, Json<ObservedItem>)>>>()?;
+    let identity = pull.identity();
+    let observed = (records.into_iter())
+        .filter(|(url, ..)| {
+            url.parse::<ItemRef>()
+                .is_ok_and(|item| item.identity() == identity)
+        })
+        .map(|(_, state, record)| record.into_inner().with_state(state));
     Ok((observed.filter(|snapshot| !snapshot.concluded()))
         .any(|snapshot| snapshot.conflict_reported_at(head)))
 }

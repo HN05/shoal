@@ -27,6 +27,11 @@ fn conflicting(state: SnapshotState) -> Snapshot {
 /// Whether the polls of the spaces `reads` names, each with its read of the
 /// PR, count the PR's head conflicting.
 async fn reported(reads: Vec<(&'static str, Snapshot)>) -> bool {
+    reported_as(PR, reads).await
+}
+
+/// [`reported`], asking for the PR as `asked`.
+async fn reported_as(asked: &'static str, reads: Vec<(&'static str, Snapshot)>) -> bool {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -40,7 +45,7 @@ async fn reported(reads: Vec<(&'static str, Snapshot)>) -> bool {
                 shoal_store::test_support::seeds::bare_space(tx, &(*space).into())?;
                 save_observation(tx, &(*space).into(), PR, read)?;
             }
-            conflict_reported(tx, PR, &CommitId::from(HEAD))
+            conflict_reported(tx, &asked.parse()?, &CommitId::from(HEAD))
         })
         .await
         .unwrap()
@@ -49,6 +54,16 @@ async fn reported(reads: Vec<(&'static str, Snapshot)>) -> bool {
 #[tokio::test]
 async fn an_open_prs_reported_conflict_counts_at_its_head() {
     assert!(reported(vec![("open", conflicting(SnapshotState::Open))]).await);
+}
+
+#[tokio::test]
+async fn a_report_counts_for_the_pr_by_another_forges_route() {
+    // The poll read the PR by `/pulls/`; a GitHub Enterprise PR, asked for by
+    // a run whose link reads as another forge, differs only by its route.
+    let asked = "https://forge.example/team/repo/pull/1";
+    assert!(reported_as(asked, vec![("open", conflicting(SnapshotState::Open))]).await);
+    let other = "https://forge.example/team/repo/pull/2";
+    assert!(!reported_as(other, vec![("open", conflicting(SnapshotState::Open))]).await);
 }
 
 #[tokio::test]

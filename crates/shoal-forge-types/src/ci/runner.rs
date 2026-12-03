@@ -62,7 +62,8 @@ impl JobRun {
         }
     }
 
-    /// The PR a PR event started it for, in the run's repository.
+    /// The PR a PR event started it for, in the run's repository, on the
+    /// forge the run's link reads as; compare it by its identity.
     pub fn pull_item(&self) -> Result<Option<ItemRef>> {
         (self.pull())
             .map(|number| ItemRef::numbered(self.url.repository(), LinkKind::Pr, number.get()))
