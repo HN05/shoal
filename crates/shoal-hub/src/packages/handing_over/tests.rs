@@ -63,14 +63,14 @@ async fn a_space_leaves_its_restores_before_its_release_is_recorded() {
     let (hub, plan) = placing(&root).await;
     let daemon = crate::stand_in::StandIn::default();
     hub.leave_space(&daemon, &plan).await.unwrap();
-    assert_eq!(daemon.cancelled(), [plan.clone()]);
+    assert_eq!(daemon.cancelled(), std::slice::from_ref(&plan));
     assert_eq!(
         state(&hub, &plan).await,
         Some(records::HandingState::Unconfirmed)
     );
     // A release the hub refused gets back what the space saved.
     hub.stays_after_leaving(&daemon, &plan).await;
-    assert_eq!(daemon.resumed(), [plan.clone()]);
+    assert_eq!(daemon.resumed(), std::slice::from_ref(&plan));
     assert_eq!(
         state(&hub, &plan).await,
         Some(records::HandingState::Stayed)
