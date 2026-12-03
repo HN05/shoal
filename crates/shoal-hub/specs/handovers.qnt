@@ -80,11 +80,13 @@ module handovers {
   // ---- The machine that hands the space over (`handing_over/decide.rs`)
 
   // `Event::Begin`, as its user walks away: recorded before the final
-  // package goes. The hub hears the machine is leaving as the package
-  // arrives.
+  // package goes. A hand-over takes only a space with something to do,
+  // whose agents come back. The hub hears the machine is leaving as the
+  // package arrives.
   action begins(m: str): bool = all {
     listed == m,
     copies.get(m),
+    restores.get(m),
     link.get(m),
     handing.get(m) == Idle or handing.get(m) == Stayed,
     handing' = handing.set(m, Packaging),
@@ -241,17 +243,20 @@ module handovers {
   }
 
   // `Event::Continued`: the call that asked the chosen machine ended, its
-  // answer arrived or not. Its claim, as the directory says, decides: the
-  // space went, and the machine it left retires its copy at once unless it
-  // is still leaving, or it stays where it is.
-  action continued(from: str): bool = all {
+  // answer `answered` or lost. A claim it answered moves the space there,
+  // and the machine it left retires its copy at once unless it is still
+  // leaving. A claim whose answer was lost waits for the hub to ask again.
+  // Without a claim, the space stays where it is.
+  action continued(from: str, answered: bool): bool = all {
     val h = handover.get(from)
     val claimed = listed == h.to
+    val went = claimed and answered
     all {
       h.state == Continuing,
-      handover' = handover.set(from,
-        if (claimed) { state: Claimed, to: h.to } else NO_HANDOVER),
-      retireDue' = if (claimed and link.get(from) and not(leaving.get(from)))
+      handover' = if (went) handover.set(from, { state: Claimed, to: h.to })
+        else if (claimed) handover
+        else handover.set(from, NO_HANDOVER),
+      retireDue' = if (went and link.get(from) and not(leaving.get(from)))
         retireDue.set(from, true) else retireDue,
     },
     copies' = copies, restores' = restores, listed' = listed, link' = link,
@@ -296,7 +301,7 @@ module handovers {
       retires(m),
       continues(m, dest),
       imports(m),
-      continued(m),
+      continued(m, answered),
       takesOver(m),
     },
     hubRestarts,
@@ -376,7 +381,7 @@ module handovers {
       .then(releases("laptop", true, true))
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
-      .then(continued("laptop"))
+      .then(continued("laptop", true))
       .expect(listed == "desk" and copies.get("laptop") and not(restores.get("laptop")))
       .then(stays("laptop"))
       .then(retires("laptop"))
@@ -416,7 +421,7 @@ module handovers {
       .then(continues("laptop", "desk"))
       .then(linkDrops("laptop"))
       .then(imports("laptop"))
-      .then(continued("laptop"))
+      .then(continued("laptop", true))
       .then(linkOpens("laptop"))
       .then(asks("laptop"))
       .then(retires("laptop"))
@@ -432,8 +437,22 @@ module handovers {
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
       .expect(handover.get("laptop").state == Continuing and listed == "desk" and invariants)
-      .then(continued("laptop"))
+      .then(continued("laptop", true))
       .expect(handover.get("laptop").state == Claimed)
+
+  // A claim whose answer was lost keeps the hand-over continuing, so the
+  // chats in its worktree wait for the hub to ask again.
+  run aClaimWhoseAnswerWasLostIsAskedAgainTest =
+    init
+      .then(begins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(releases("laptop", true, true))
+      .then(continues("laptop", "desk"))
+      .then(imports("laptop"))
+      .then(continued("laptop", false))
+      .expect(handover.get("laptop").state == Continuing)
+      .then(continued("laptop", true))
+      .expect(handover.get("laptop").state == Claimed and invariants)
 
   // A restart of the hub resumes a released space from its record.
   run aHubRestartResumesAHandOverTest =
@@ -445,6 +464,6 @@ module handovers {
       .then(linkOpens("desk"))
       .then(continues("laptop", "desk"))
       .then(imports("laptop"))
-      .then(continued("laptop"))
+      .then(continued("laptop", true))
       .expect(listed == "desk" and handover.get("laptop").state == Claimed and invariants)
 }

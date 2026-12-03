@@ -97,9 +97,12 @@ fn a_space_kept_on_the_hub_continues_on_the_machine_chosen_later_unless_it_staye
 #[test]
 fn a_space_that_did_not_continue_stays_unless_its_claim_went_through() {
     let continuing = || Some(standing(HandoverState::Continuing, Some("desk")));
-    let ended = |claimed| after(continuing(), Event::Continued { claimed });
-    assert_eq!(ended(false), None);
-    assert_eq!(ended(true), Some(HandoverState::Claimed));
+    let ended = |answered, claimed| after(continuing(), Event::Continued { answered, claimed });
+    assert_eq!(ended(false, false), None);
+    assert_eq!(ended(true, true), Some(HandoverState::Claimed));
+    // A claim whose answer was lost may still be importing, so the hub asks
+    // again before the chats in its worktree follow it.
+    assert_eq!(ended(false, true), Some(HandoverState::Continuing));
     // A chat whose workspace stayed stays too.
     let released = Some(standing(HandoverState::Released, Some("desk")));
     assert_eq!(after(released, Event::Failed), None);

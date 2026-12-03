@@ -36,7 +36,10 @@ fn a_hand_over_moves_through_its_recorded_states_until_its_copy_is_retired() {
     assert_eq!(of_member(&tx, &laptop).unwrap().len(), 1);
     change(&tx, (&laptop, &plan), Event::Retired).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Continuing));
-    let claimed = Event::Continued { claimed: true };
+    let claimed = Event::Continued {
+        answered: true,
+        claimed: true,
+    };
     change(&tx, (&laptop, &plan), claimed).unwrap();
     assert_eq!(state(&tx, "plan"), Some(HandoverState::Claimed));
     change(&tx, (&laptop, &plan), Event::Retired).unwrap();

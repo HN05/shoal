@@ -819,7 +819,10 @@ is the machine the space leaves:
 
 A chat in a workspace's worktree follows the workspace once the call that
 continued the workspace ended, since the import prepares the worktree after
-its claim. That call's end goes by the claim, even when its answer was lost.
+its claim. It goes to the machine that claimed the workspace. A claim whose
+answer was lost keeps the hand-over continuing, and the hub asks that machine
+again as the hand-overs next change, as once its link opens. A machine asked
+again for a space it already has answers once the space's worktree is made.
 
 A takeover without a hand-over, by `shoal restore` or
 [after going dark](#takeover-after-going-dark), starts in **claimed**. The

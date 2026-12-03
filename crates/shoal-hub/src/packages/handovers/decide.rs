@@ -31,10 +31,10 @@ pub(crate) enum Event {
     /// one the workspace a chat follows went to, or the first that
     /// placement chose for a space it kept.
     Continue { to: MemberId },
-    /// The call that asked the chosen machine to continue it ended, once
-    /// that machine imported it or failed to. It `claimed` the space, as
-    /// the directory says, even when the call's answer was lost.
-    Continued { claimed: bool },
+    /// The call that asked the chosen machine to continue it ended: it
+    /// `answered` that the space continues there, or not, and the machine
+    /// `claimed` the space or not, as the directory says.
+    Continued { answered: bool, claimed: bool },
     /// It continues on no other machine, as the workspace a chat follows
     /// stayed.
     Failed,
@@ -97,9 +97,11 @@ pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event)
             Some(Released) => Step::Record(moved(space, standing, Continuing, Some(&chosen))),
             _ => Step::Unchanged,
         },
-        Event::Continued { claimed } => match (state, claimed) {
-            (Some(Continuing), true) => Step::Record(moved(space, standing, Claimed, to)),
-            (Some(Continuing), false) => Step::Finish,
+        // A claim whose answer was lost may still be importing, so the
+        // hub asks the machine again rather than let chats follow it.
+        Event::Continued { answered, claimed } => match (state, answered, claimed) {
+            (Some(Continuing), true, true) => Step::Record(moved(space, standing, Claimed, to)),
+            (Some(Continuing), _, false) => Step::Finish,
             _ => Step::Unchanged,
         },
         Event::Failed => match state {

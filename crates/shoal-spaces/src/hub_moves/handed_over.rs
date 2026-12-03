@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::packages::Departure;
+use shoal_protocol::{hub::packages::Departure, model::Space};
 
 use super::receiving::Package;
 use crate::{
@@ -16,7 +16,9 @@ use crate::{
 impl Spaces {
     /// Queues its agents' restores. An import whose claim the hub took is
     /// this machine's space even when it then fails to open, which the user
-    /// hears of here. Any other failure leaves the space on `from`.
+    /// hears of here. Any other failure leaves the space on `from`. Asked
+    /// again for a space that arrived, as once the hub's call lost its
+    /// answer, it answers once the space's worktree is made.
     pub async fn continue_handed_over(
         &self,
         daemon: &dyn Daemon,
@@ -24,6 +26,9 @@ impl Spaces {
         from: &str,
         departure: Departure,
     ) -> Result<()> {
+        if let Some(arrived) = self.find_space(id).await? {
+            return self.wait_for_worktree(&arrived).await;
+        }
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         daemon.relay().fetch_package(id, &file).await?;
@@ -57,5 +62,17 @@ impl Spaces {
             ImportedMove::Refused { error } => bail!("{error}"),
             ImportedMove::Recorded { .. } => bail!("the import here recorded the space as removed"),
         }
+    }
+
+    /// Wait until the worktree of `space`, a workspace an import brings
+    /// here, is made; a chat has none.
+    async fn wait_for_worktree(&self, space: &Space) -> Result<()> {
+        if space.worktree().is_none() {
+            return Ok(());
+        }
+        let workspace = self.workspace_by_id(&space.id).await?;
+        (self.claims)
+            .wait_for_creation(&self.gates, workspace.repository(), &space.id)
+            .await
     }
 }

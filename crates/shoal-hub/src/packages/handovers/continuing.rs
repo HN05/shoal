@@ -247,12 +247,13 @@ impl Hub {
         let continued = self
             .ask_to_continue(daemon, space, (from, to), departure)
             .await;
-        // Its claim decides where the space is, even when the answer was
-        // lost, as when a restart asks again a machine that imported it.
-        match self.record_continued((from, space), to).await {
+        let answered = continued.is_ok();
+        match self.record_continued((from, space), to, answered).await {
             Ok(Step::Record(_)) => return self.retire_after_continuing(daemon, from).await,
             Ok(Step::Finish) => {}
-            Ok(_) => return,
+            // Its claim went through while the answer was lost: the hub asks
+            // again as the hand-overs next change, as once `to`'s link opens.
+            Ok(_) => return log!("hub: machine {to} claimed space {space} without answering"),
             Err(error) => return log!("hub: could not record where space {space} went: {error:#}"),
         }
         let error = continued
@@ -265,21 +266,27 @@ impl Hub {
     }
 
     /// Record that the call asking `to` to continue the space `space`, which
-    /// `from` handed over, ended, as the directory says whether `to`
-    /// claimed it.
+    /// `from` handed over, ended, `answered` or not, as the directory says
+    /// whether `to` claimed it.
     pub(in crate::packages) async fn record_continued(
         &self,
         (from, space): (&MemberId, &SpaceId),
         to: &MemberId,
+        answered: bool,
     ) -> Result<Step> {
         let (from, space, to) = (from.clone(), space.clone(), to.clone());
         let step = (self.store)
             .write(move |tx| {
                 let claimed = directory::takeovers::taken_by(tx, &space, &to)?;
-                records::change(tx, (&from, &space), Event::Continued { claimed })
+                let continued = Event::Continued { answered, claimed };
+                records::change(tx, (&from, &space), continued)
             })
             .await?;
-        self.handovers.changed();
+        // An unchanged one waits for another change, so a machine that
+        // keeps failing its answer is not asked again at once.
+        if step != Step::Unchanged {
+            self.handovers.changed();
+        }
         Ok(step)
     }
 
