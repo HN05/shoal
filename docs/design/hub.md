@@ -785,6 +785,11 @@ tries one that stayed or that a restart cut off before its release. A
 shutdown's packages leave out every space but those that stayed. Once the
 user is back, the machine forgets each hand-over but an unconfirmed one.
 
+`crates/shoal-hub/specs/handovers.qnt` models both sides' states with the
+links the hub records, as [the spec](states.md#the-spec) describes for specs.
+Its invariants say that the space is never lost, that a copy on a machine it
+left retires, and that no copy outlives its machine's retirement.
+
 A chat in a workspace's worktree follows the workspace to the same machine. It
 is released and continued after the workspace, since it opens only in that
 worktree.
