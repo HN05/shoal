@@ -90,7 +90,11 @@ impl Spaces {
     ) -> Result<RestoredSpace> {
         // Held until the record goes, so its move to another machine waits.
         let _record = match selector.given_id() {
-            Some(id) => Some(self.claim_removal_records([id]).await?),
+            Some(id) => {
+                let claim = self.claim_removal_records([id]).await?;
+                self.settle_record_moves(daemon, id).await?;
+                Some(claim)
+            }
             None => None,
         };
         let removed = self.claim_removed_space(selector).await?;
@@ -545,6 +549,7 @@ pub mod packages;
 #[cfg(any(test, feature = "test-support"))]
 pub use imports::SpaceImport;
 pub use packages::PackageInput;
+mod record_moves;
 pub mod records;
 pub mod takeovers;
 mod worktree;
