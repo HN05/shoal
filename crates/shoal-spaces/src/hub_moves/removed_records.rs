@@ -1,8 +1,9 @@
 //! Moving a removed space's record to another joined machine, as a move's
 //! package goes. This machine forgets each record that machine claimed. A
-//! record whose claim the destination could not report is settled at the
-//! hub, and one it did not claim stays here. A claim on each record keeps
-//! its restore here from running while it moves.
+//! record whose claim the destination could not report stays recorded as
+//! settling until the hub settles it, and one it did not claim stays here.
+//! A claim on each record keeps its restore here from running while a
+//! request moves it, and a restore between requests settles it first.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
@@ -12,6 +13,7 @@ use shoal_protocol::{model::RemovedSpace, space_names::SpaceSelector};
 
 use crate::{
     refusal::{Reason, Refusal},
+    removed_operations,
     transfer::{
         Carrying, ImportedMove, MachineDestination, Manifest, MoveSettled, RecordArrival,
         RemovedDelivery,
@@ -37,13 +39,20 @@ impl Spaces {
             .export_removed_moving(daemon, selector, carrying)
             .await?;
         let _carried = self.lock_carried_records(&exported.manifest).await?;
+        let moving = moved_records(&exported.manifest);
+        let machine = (destination.machine.as_str(), ticket);
+        self.record_moving(&moving, machine).await?;
         let delivered =
             (self.deliver_package(daemon, &id, destination, (Some(ticket), true))).await;
         self.discard_staged_package(&id);
-        let machine = (destination.machine.as_str(), ticket);
         let (arrival, warnings) = self
             .record_arrival(daemon, &exported.manifest, machine, delivered)
             .await?;
+        match &arrival {
+            RecordArrival::Recorded => {}
+            RecordArrival::Refused { .. } => self.records_stay(&moving).await?,
+            RecordArrival::Unknown { .. } => self.records_settling(&moving).await?,
+        }
         exported.warnings.extend(warnings);
         Ok(RemovedDelivery { exported, arrival })
     }
@@ -67,18 +76,66 @@ impl Spaces {
             return Err(Refusal::new(Reason::NotFound, format!("{gone:#}")).into());
         }
         let (machine, _) = daemon.machines().named_machine(machine).await?;
-        let mut claimed = Vec::new();
+        let (mut claimed, mut kept) = (Vec::new(), Vec::new());
         for record in std::iter::once(&id).chain(carried) {
-            if (daemon.claims().settle_move(record, &machine.id, ticket)).await? {
-                claimed.push(record.clone());
+            match (daemon.claims().settle_move(record, &machine.id, ticket)).await? {
+                true => claimed.push(record.clone()),
+                false => kept.push(record.clone()),
             }
         }
+        self.records_stay(&kept).await?;
         // The destination claims the space's own record before any other.
-        if !claimed.contains(&id) {
-            return Ok(MoveSettled::Kept);
-        }
+        let settled = match claimed.contains(&id) {
+            true => MoveSettled::Arrived,
+            false => MoveSettled::Kept,
+        };
         self.forget_moved_records(claimed).await?;
-        Ok(MoveSettled::Arrived)
+        Ok(settled)
+    }
+
+    /// Record that the records `ids` go to `machine`, its claims carrying
+    /// `ticket`, before their package leaves.
+    async fn record_moving(
+        &self,
+        ids: &[SpaceId],
+        (machine, ticket): (&str, &MoveTicket),
+    ) -> Result<()> {
+        let (ids, machine, ticket) = (ids.to_vec(), machine.to_owned(), ticket.clone());
+        (self.store)
+            .write(move |tx| {
+                for id in &ids {
+                    removed_operations::delivering(tx, id, &ticket, &machine)?;
+                }
+                Ok(())
+            })
+            .await
+    }
+
+    /// Whether the destination claimed the records `ids` stays unknown
+    /// until the hub settles it.
+    async fn records_settling(&self, ids: &[SpaceId]) -> Result<()> {
+        let ids = ids.to_vec();
+        (self.store)
+            .write(move |tx| {
+                for id in &ids {
+                    removed_operations::settling(tx, id)?;
+                }
+                Ok(())
+            })
+            .await
+    }
+
+    /// The records `ids` stay here, which the destination did not claim.
+    async fn records_stay(&self, ids: &[SpaceId]) -> Result<()> {
+        let ids = ids.to_vec();
+        (self.store)
+            .write(move |tx| {
+                for id in &ids {
+                    removed_operations::finish(tx, id)?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// Only those still here. None is restored while they move.
@@ -145,21 +202,33 @@ impl Spaces {
         let mut warnings = Vec::new();
         let unlisted =
             carried_records(manifest).filter(|record| !recorded.contains(&record.space_id));
+        let (mut kept, mut unsettled) = (Vec::new(), Vec::new());
         for record in unlisted {
-            match self.claimed_at_hub(daemon, &record.space_id, machine, ticket).await {
+            match self
+                .claimed_at_hub(daemon, &record.space_id, machine, ticket)
+                .await
+            {
                 Ok(true) => forgotten.push(record.space_id.clone()),
-                Ok(false) => warnings.push(format!(
-                    "the record of {} stays here, since machine {machine} recorded none of it",
-                    record.name
-                )),
-                Err(error) => warnings.push(format!(
-                    "the record of {} stays here, and the hub cannot say whether machine {machine} has it too: {error:#}",
-                    record.name
-                )),
+                Ok(false) => {
+                    kept.push(record.space_id.clone());
+                    warnings.push(format!(
+                        "the record of {} stays here, since machine {machine} recorded none of it",
+                        record.name
+                    ));
+                }
+                Err(error) => {
+                    unsettled.push(record.space_id.clone());
+                    warnings.push(format!(
+                        "the record of {} stays here until the hub says whether machine {machine} has it too: {error:#}",
+                        record.name
+                    ));
+                }
             }
         }
         forgotten.extend(recorded.iter().cloned());
         self.forget_moved_records(forgotten).await?;
+        self.records_stay(&kept).await?;
+        self.records_settling(&unsettled).await?;
         Ok(warnings)
     }
 
@@ -189,4 +258,13 @@ fn removed_id(selector: &SpaceSelector) -> Result<SpaceId> {
 
 fn carried_records(manifest: &Manifest) -> impl Iterator<Item = &RemovedSpace> {
     manifest.carried.iter().map(|carried| &carried.space.record)
+}
+
+/// The IDs of the records `manifest`'s package moves: its own and those
+/// it carries.
+fn moved_records(manifest: &Manifest) -> Vec<SpaceId> {
+    let own = std::iter::once(&manifest.space.record);
+    (own.chain(carried_records(manifest)))
+        .map(|record| record.space_id.clone())
+        .collect()
 }
