@@ -231,6 +231,8 @@ async fn protection_stops_an_admitted_command_through_its_link() {
 async fn a_waiting_command_is_listed_and_cancelled_in_the_queue() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
+    // A suspended queue admits nothing, so the command waits.
+    fixture.agents.suspend_queue(true).await;
     let mut wrapper = admit(&fixture, &workspace, false).await;
     let daemon = &*fixture.daemon;
     let entries = loop {
@@ -283,6 +285,8 @@ async fn a_stop_of_its_space_cancels_a_waiting_command() {
 async fn a_stop_of_every_space_reaches_one_where_only_a_command_waits() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
+    // A suspended queue admits nothing, so the command waits.
+    fixture.agents.suspend_queue(true).await;
     let _waiting = admit(&fixture, &workspace, false).await;
     let queue = fixture.agents.agent_queue();
     while queue.waiting_oneshots().is_empty() {

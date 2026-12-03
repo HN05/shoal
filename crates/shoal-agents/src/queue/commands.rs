@@ -32,6 +32,7 @@ use super::{
 use crate::{
     Agents,
     daemon::Daemon,
+    log,
     protocol::{self, Body, ErrorCode, Response},
 };
 
@@ -78,6 +79,7 @@ pub async fn admit_command(
     drop(startup);
     let (stops, stopped) = mpsc::unbounded_channel();
     let admission = agents.request_command(&admitting, &request, stops).await?;
+    agents.admit_fitting(&*daemon).await;
     let (reader, writer) = stream.into_split();
     let mut link = Link {
         writer,
@@ -281,6 +283,19 @@ impl Agents {
             admission.admit_now();
         }
         Ok(admission)
+    }
+
+    /// Admit the waiting work that fits now, as the queue's next pass would,
+    /// so a command that fits starts without waiting for that pass, as a
+    /// launch does. A failure leaves the work to that pass.
+    async fn admit_fitting(&self, daemon: &dyn Daemon) {
+        let admitted = async {
+            let _gate = self.claim_admission().await?;
+            self.admit_waiting(daemon, None).await
+        };
+        if let Err(error) = admitted.await {
+            log!("agent queue: {error:#}");
+        }
     }
 
     /// Keep the run `ran` of `command` for its estimate and the space's
