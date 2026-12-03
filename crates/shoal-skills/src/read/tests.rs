@@ -25,6 +25,11 @@ fn each_folder_with_a_skill_file_is_a_skill() {
     write(&skills.join("pdf/SKILL.md"), "pdf");
     write(&skills.join("pdf/scripts/fill.py"), "fill");
     write(&skills.join("pdf/.cache"), "left out");
+    write(&skills.join("pdf/a\\b.txt"), "no path the record takes");
+    write(
+        &skills.join("pdf/c\\d/e.txt"),
+        "below no folder the record takes",
+    );
     write(&skills.join("notes/README.md"), "no skill file");
     write(&skills.join("bad name/SKILL.md"), "invalid name");
     write(&skills.join(".hidden/SKILL.md"), "hidden");

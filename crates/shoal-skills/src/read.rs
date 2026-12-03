@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, fs, io, os::unix::fs::PermissionsExt as _, path
 use anyhow::{Context, Result};
 use shoal_core::config::sources::SkillsKind;
 
-use crate::skill::{File, SKILL_FILE, Skill};
+use crate::skill::{File, SKILL_FILE, Skill, check_file_path};
 
 /// The skills of `kind` under `root`, the source's files, by name; a
 /// folder whose name is no valid skill name is left out and logged.
@@ -44,7 +44,8 @@ fn is_skill(path: &Path) -> Result<bool> {
 
 /// The regular files under `folder`, by `/`-separated path. Links and
 /// names that start with a dot stay out: a copy is regular files, and a
-/// link could lead outside the source.
+/// link could lead outside the source. So does a path the record would
+/// refuse, logged, since a record it cannot read stops every later pass.
 fn files(folder: &Path) -> Result<BTreeMap<String, File>> {
     let mut files = BTreeMap::new();
     let mut pending = vec![(folder.to_owned(), String::new())];
@@ -58,6 +59,10 @@ fn files(folder: &Path) -> Result<BTreeMap<String, File>> {
                 continue;
             }
             let relative = format!("{prefix}{name}");
+            if let Err(error) = check_file_path(&relative) {
+                shoal_daemon_base::log!("skills in {}: {error:#}", folder.display());
+                continue;
+            }
             let kind = entry.file_type()?;
             if kind.is_dir() {
                 pending.push((entry.path(), format!("{relative}/")));
