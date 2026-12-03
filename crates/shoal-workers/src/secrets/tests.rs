@@ -20,3 +20,29 @@ fn launchers_search_only_later_path_entries() {
         "/inner:/outer:/bin"
     );
 }
+
+#[test]
+fn a_tool_keeps_the_repository_its_caller_names() {
+    let removed: Vec<_> = (tool_command(
+        Path::new("git"),
+        Vec::new(),
+        Vec::new(),
+        &Default::default(),
+    )
+    .get_envs())
+    .filter(|(_, value)| value.is_none())
+    .map(|(name, _)| name.to_string_lossy().into_owned())
+    .collect();
+    for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+        assert!(
+            !removed.iter().any(|removed| removed == name),
+            "{removed:?}"
+        );
+    }
+    assert!(
+        removed
+            .iter()
+            .any(|removed| removed == crate::env::QUEUE_ENTRY),
+        "{removed:?}"
+    );
+}

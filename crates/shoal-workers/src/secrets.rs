@@ -169,15 +169,28 @@ fn exec_with(
     env: &Environment,
 ) -> Result<i32> {
     use std::os::unix::process::CommandExt;
+    let mut command = tool_command(program, args, values, env);
+    Err(command.exec()).with_context(|| format!("run {}", program.display()))
+}
+
+/// `program`, the tool its caller ran, with the fetched values. It keeps
+/// what its caller set for it, such as the repository Git's selectors name,
+/// and drops only what this process, which inherited `env`, was handed.
+fn tool_command(
+    program: &Path,
+    args: Vec<OsString>,
+    values: Vec<(&String, OsString)>,
+    env: &Environment,
+) -> std::process::Command {
     let mut command = std::process::Command::new(program);
-    shoal_core::env::hand_down(&mut command);
+    shoal_core::env::without_own(&mut command);
     command.args(args);
     command.env(
         env::SECRET_ENV,
         exported_names(values.iter().map(|(name, _)| *name), env),
     );
     command.envs(values);
-    Err(command.exec()).with_context(|| format!("run {}", program.display()))
+    command
 }
 
 /// Fail unless the daemon confirms this workspace may fetch `name` from the
