@@ -26,6 +26,8 @@ use crate::{
     tools::{Tool, ensure_program},
 };
 
+mod rerun;
+
 /// zmx sets this inside a session; a launch there runs in place.
 const SESSION_VAR: &str = "ZMX_SESSION";
 /// zmx names its socket after the session, and `sun_path` is short on macOS.
@@ -136,6 +138,28 @@ impl Places for Zmx {
     /// The session stays open with what its shell made of the command.
     fn stalled_start<'a>(&'a self, place: &'a Origin) -> BoxFuture<'a, Option<String>> {
         Box::pin(stalled_start(place.id()))
+    }
+
+    /// Only a session waiting at a shell for its agent, which stopped to
+    /// continue there.
+    fn run_in_place<'a>(
+        &'a self,
+        state: &'a Path,
+        place: &'a Origin,
+        argv: &'a [OsString],
+        env: &'a [(&'a str, String)],
+        inherited: &'a Environment,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(rerun::rerun_awaited(state, place, argv, env, inherited))
+    }
+
+    fn await_rerun<'a>(
+        &'a self,
+        state: &'a Path,
+        place: &'a Origin,
+        env: &'a Environment,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(rerun::mark_awaiting(state, place.id(), env))
     }
 
     /// A detached session ends with its agent, leaving no shell.
@@ -573,7 +597,7 @@ async fn send_keys(session: &str, keys: &str) -> Result<()> {
     Run::new(send)
         .checked()
         .await
-        .context("type into the demo's session")?;
+        .context("type into the zmx session")?;
     Ok(())
 }
 

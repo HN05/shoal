@@ -1,6 +1,7 @@
 //! The terminal hosts Shoal runs work in, and the registry that chooses one
 //! under config. Generic code never names a host. See
 //! `docs/design/terminals.md`.
+mod awaiting;
 mod demo_screens;
 mod environment;
 pub mod groups;
@@ -22,6 +23,7 @@ mod typed;
 mod zellij;
 mod zmx;
 
+pub use awaiting::{leave_shell_for_rerun, mark_place_for_rerun};
 pub use demo_screens::demo_screen;
 pub use environment::{
     apply_start_environment, detached_start_environment, place_environment, place_variable_names,

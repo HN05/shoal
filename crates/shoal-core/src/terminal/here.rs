@@ -51,6 +51,15 @@ pub(super) fn nested_host(env: &Environment) -> Option<HostName> {
 
 type Hosted = (&'static dyn Host, Origin);
 
+/// The host and place the process that inherited `env` runs in, while no
+/// session is nested in that place.
+pub(super) fn own_place(env: &Environment) -> Option<Hosted> {
+    match places_here(env) {
+        (outer, None) => outer,
+        (_, Some(_)) => None,
+    }
+}
+
 /// The place the process that inherited `env` runs in, outside any session
 /// nested in it, and that session.
 fn places_here(env: &Environment) -> (Option<Hosted>, Option<Hosted>) {

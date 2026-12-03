@@ -174,18 +174,20 @@ pub(crate) fn field<'a>(fields: &'a Fields, key: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// A whitespace-free canonical directory identity for zmx's labels.
+/// The label that names the state directory `state` as a session's owner.
 pub(crate) fn state_label(state: &Path) -> Result<String> {
+    Ok(format!("shoal.state={}", state_digest(state)?))
+}
+
+/// A whitespace-free canonical directory identity for zmx's labels.
+pub(crate) fn state_digest(state: &Path) -> Result<String> {
     let state = state
         .canonicalize()
         .context("resolve session state directory")?;
-    Ok(format!(
-        "shoal.state={}",
-        Sha256::digest(state.as_os_str().as_encoded_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    ))
+    Ok(Sha256::digest(state.as_os_str().as_encoded_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 /// Sessions this state directory currently owns and that Shoal created.

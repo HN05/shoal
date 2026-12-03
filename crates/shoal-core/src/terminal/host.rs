@@ -163,6 +163,20 @@ pub trait Places: Sync {
         Box::pin(async { Ok(false) })
     }
 
+    /// Mark `place`, the place this process runs in, which inherited `env`,
+    /// for the state directory `state`, as one that waits at a shell for
+    /// [`Self::run_in_place`] once this process ends, for a host whose places
+    /// end with their work. Returns whether it did; this process then leaves
+    /// a shell there.
+    fn await_rerun<'a>(
+        &'a self,
+        _state: &'a Path,
+        _place: &'a Origin,
+        _env: &'a Environment,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(false) })
+    }
+
     /// How the user looks at `place`, one this host opened whose start never
     /// ran its command, with the last lines it shows; none for a host that
     /// cannot read its places.
