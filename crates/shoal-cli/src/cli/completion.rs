@@ -19,6 +19,7 @@ pub fn command(env: env::Environment) -> Command {
         .skip_while(|s| s != "--")
         .skip(1)
         .collect();
+    let words = typed::up_to_cursor(words, &env);
     let typed = typed::Typed::of(&command, &words, env);
     // Decoration reads every command's arguments, which are deferred until built.
     command.build();

@@ -120,6 +120,22 @@ impl Typed {
     }
 }
 
+/// The words of the line up to and including the one being completed. Bash,
+/// zsh and elvish pass the words after the cursor too, with the index of the
+/// current one in clap's variable; fish passes only those before it.
+pub(super) fn up_to_cursor(mut words: Vec<OsString>, env: &env::Environment) -> Vec<OsString> {
+    let index = env
+        .var(CURRENT_WORD)
+        .and_then(|index| index.parse::<usize>().ok());
+    if let Some(index) = index {
+        words.truncate(index + 1);
+    }
+    words
+}
+
+/// The variable in which clap's shell scripts pass the current word's index.
+const CURRENT_WORD: &str = "_CLAP_COMPLETE_INDEX";
+
 /// What the command in `words` sends for the space it acts on. None while
 /// the words do not parse yet, such as while a required argument is missing.
 pub(super) fn typed_acting(words: &[OsString]) -> Option<Acting> {

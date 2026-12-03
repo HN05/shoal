@@ -8,7 +8,7 @@ use super::{
     candidates::{STOPPED_CHAT, live, offered, stopped_chat_candidates},
     decorate::{Completion, Target, completion_of},
     settings::layered_settings,
-    typed::{RestoreAction, Typed, typed_acting},
+    typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
     values::{Fixed, permission_assignments},
 };
 use crate::time::UnixTime;
@@ -281,6 +281,26 @@ fn config_set_completes_keys_and_not_values() {
         set("shoal config set merge.push cleanup.grace"),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn completion_within_a_line_reads_only_the_words_before_the_cursor() {
+    let words: Vec<OsString> = "shoal config set cleanup.grace 5"
+        .split(' ')
+        .map(OsString::from)
+        .collect();
+    let env: crate::env::Environment = [("_CLAP_COMPLETE_INDEX", "3")].into_iter().collect();
+    let words = up_to_cursor(words, &env);
+    assert_eq!(words.last().unwrap(), "cleanup.grace");
+    let typed = Typed::of(&crate::cli::Cli::command(), &words, env);
+    let typed = Arc::into_inner(typed).unwrap();
+    assert_eq!(
+        fixed_values(typed, Fixed::ConfigAssignments, "cleanup.grace"),
+        ["cleanup.grace_minutes"]
+    );
+    // Fish passes no index, and only the words before the cursor.
+    let fish = up_to_cursor(vec!["shoal".into(), "v".into()], &Default::default());
+    assert_eq!(fish, ["shoal", "v"]);
 }
 
 #[test]
