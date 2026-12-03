@@ -26,28 +26,22 @@ pub fn run(daemon: RunDaemon) {
         .complete();
     let env = env::Environment::inherited();
     let mut cli = Cli::from_args(&env);
-    // SAFETY: no other threads exist before the runtime starts.
-    unsafe { releases::take_inherited() };
-    if cli.command.as_ref().is_some_and(cli::Command::runs_daemon) {
-        // SAFETY: as above. What the daemon starts works in the spaces'
-        // repositories, never in one a Git hook that started it ran in.
-        unsafe { git::forget_inherited_repository() };
-    }
+    // SAFETY: no other threads exist before the runtime starts, so nothing
+    // else owns a descriptor yet.
+    unsafe { releases::take_inherited(&env) };
     let wraps_execution = (cli.command.as_ref()).is_some_and(cli::Command::wraps_execution);
-    if wraps_execution || cli.command.as_ref().is_some_and(cli::Command::runs_daemon) {
-        // SAFETY: as above. What the daemon and agents start reads Git's
-        // system config without asking Git again.
-        unsafe { git::hand_down_system_config() };
-    }
+    let runs_daemon = cli.command.as_ref().is_some_and(cli::Command::runs_daemon);
+    // What the daemon and agents start reads Git's system config without
+    // asking Git again.
+    git::keep_environment(&env, wraps_execution || runs_daemon);
     if wraps_execution {
         let releases = Paths::new(cli.state_dir.clone())
             .ok()
             .map(|paths| releases::Releases::new(paths.releases()));
-        // SAFETY: no other threads exist before the runtime starts, and the
-        // startup variables removed below still reach the replacement.
-        unsafe { releases::responsibility::claim(releases) };
+        // SAFETY: no other threads exist before the runtime starts.
+        unsafe { releases::responsibility::claim(releases, &env) };
     }
-    cli.daemon_handoff = Handoff::take().unwrap_or_else(|error| {
+    cli.daemon_handoff = Handoff::take(&env).unwrap_or_else(|error| {
         eprintln!("error: {error:#}");
         std::process::exit(1);
     });

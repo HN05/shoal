@@ -10,29 +10,25 @@ use std::{
 };
 
 use crate::{
-    env,
+    env::{self, Environment},
     fsutil::descriptors::set_inherited,
     process::executable::{self, Invoked},
 };
 
 static LOCKS: OnceLock<Vec<OwnedFd>> = OnceLock::new();
 
-/// Keep what the process this one replaced handed it, close its locks to the
-/// programs this one starts, and drop the variables so they never reach them.
+/// Keep what the process this one replaced handed it through `env`, the
+/// environment this process inherited, and close its locks to the programs
+/// this one starts.
 ///
 /// # Safety
-/// Call before any other thread exists.
-pub unsafe fn take() {
-    // SAFETY: the caller guarantees no other thread exists.
-    unsafe { executable::take_inherited() };
-    let locks = std::env::var(env::RELEASE_LOCKS)
-        .unwrap_or_default()
-        .split(':')
+/// Call once, before anything else in this process owns a descriptor.
+pub unsafe fn take(env: &Environment) {
+    executable::take_inherited(env);
+    let locks = (env.var(env::RELEASE_LOCKS).unwrap_or_default().split(':'))
         .filter_map(|fd| fd.parse().ok())
         .filter_map(adopt)
         .collect();
-    // SAFETY: the caller guarantees no other thread reads the environment.
-    unsafe { std::env::remove_var(env::RELEASE_LOCKS) };
     let _ = LOCKS.set(locks);
 }
 

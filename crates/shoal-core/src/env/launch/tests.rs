@@ -26,7 +26,7 @@ fn a_session_it_ends_reports_success() {
 #[test]
 fn children_go_without_the_queue_entry_handed_to_this_process() {
     let mut command = std::process::Command::new("true");
-    withhold_own(&mut command);
+    hand_down(&mut command);
     let entry = (command.get_envs()).find(|(name, _)| *name == QUEUE_ENTRY);
     assert_eq!(entry, Some((std::ffi::OsStr::new(QUEUE_ENTRY), None)));
 }

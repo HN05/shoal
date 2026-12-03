@@ -114,7 +114,7 @@ pub async fn open_shell(caller: Caller<'_>, cwd: &Path) -> Result<i32> {
         .filter(|shell| !shell.is_empty())
         .unwrap_or("/bin/sh".as_ref());
     let mut shell = tokio::process::Command::new(shell);
-    env::withhold_own(shell.as_std_mut());
+    env::hand_down(shell.as_std_mut());
     let status = (shell.arg("-i").current_dir(cwd))
         .env_remove(env::SHELL_DIRECTIVE)
         .status()

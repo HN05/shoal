@@ -136,7 +136,6 @@ fn continue_with(
     let replacement = replacement(paths, installed)?;
     let mut command = running(replacement.as_ref(), installed);
     command.args(&argv[1..]);
-    env::withhold_own(&mut command);
     if handover.ends_session {
         command.env(env::ENDS_SESSION, "1");
     }
@@ -167,10 +166,12 @@ fn replacement(paths: &Paths, installed: &Path) -> Result<Option<Replacement>> {
 /// The command that runs `replacement` with the variables it hands over, or
 /// `installed` itself.
 fn running(replacement: Option<&Replacement>, installed: &Path) -> std::process::Command {
+    let program = replacement.map_or(installed, |replacement| &replacement.program);
+    let mut command = std::process::Command::new(program);
+    env::hand_down(&mut command);
     let Some(replacement) = replacement else {
-        return std::process::Command::new(installed);
+        return command;
     };
-    let mut command = std::process::Command::new(&replacement.program);
     command.envs(
         replacement
             .variables

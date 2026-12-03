@@ -574,13 +574,25 @@ macro_rules! helper_tests {
     };
 }
 
+/// Forget the [`crate::git::REPOSITORY_ENV`] this test process inherited.
+///
+/// # Safety
+/// Call before any other thread exists.
+pub unsafe fn forget_inherited_repository() {
+    for name in crate::git::REPOSITORY_ENV {
+        // SAFETY: the caller guarantees no other thread reads the environment.
+        unsafe { std::env::remove_var(name) };
+    }
+}
+
 /// Prepare this test binary's environment before `main`: forget the
 /// repository variables a Git hook or `git rebase --exec` running it
 /// exports, since the code under test starts Git, and scripts that run Git,
 /// which would otherwise work in that repository instead of the fixtures';
 /// [`stop_git_at_temporary_directories`]; and
-/// [`run_developer_tools_directly`]. Each crate whose tests start such
-/// processes expands it at its root.
+/// [`run_developer_tools_directly`]; then keep what reads through gix
+/// depend on of the environment, as a process's entry point does. Each
+/// crate whose tests start such processes expands it at its root.
 #[macro_export]
 macro_rules! prepare_test_process {
     () => {
@@ -594,10 +606,11 @@ macro_rules! prepare_test_process {
             extern "C" fn prepare() {
                 // SAFETY: constructors run before `main` starts any thread.
                 unsafe {
-                    $crate::git::forget_inherited_repository();
+                    $crate::test_support::forget_inherited_repository();
                     $crate::test_support::stop_git_at_temporary_directories();
                     $crate::test_support::run_developer_tools_directly();
                 }
+                $crate::git::keep_environment(&$crate::env::Environment::inherited(), false);
             }
             prepare
         };

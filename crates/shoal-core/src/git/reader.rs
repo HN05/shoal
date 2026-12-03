@@ -2,15 +2,15 @@
 //! instead where gix would read the repository otherwise. See
 //! `docs/design/git.md`.
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     path::{Path, PathBuf},
     process::Stdio,
-    sync::LazyLock,
+    sync::{LazyLock, OnceLock},
 };
 
 use anyhow::Result;
 
-use crate::fsutil::off_runtime;
+use crate::{env::Environment, fsutil::off_runtime};
 
 /// The repository-format extensions with which gix reads a repository's
 /// location, refs and config as Git does, lowercase as Git compares them. A
@@ -70,19 +70,68 @@ pub(crate) async fn read_unless_deferred<T: Send + 'static>(
     }
 }
 
+/// What reads through gix depend on of the environment this process
+/// inherited, which gix reads itself.
+struct Inherited {
+    /// Whether it sets a variable through which gix would read a repository
+    /// otherwise than Git.
+    diverges: bool,
+    /// Whether gix reads the system config file [`system_config`] names.
+    system_config_applies: bool,
+    /// `PATH`, which finds the Git Shoal's commands run.
+    search_path: OsString,
+    /// [`system_config`]'s answer a parent handed down, as
+    /// [`HANDED_DOWN_SYSTEM_CONFIG`] holds it.
+    handed_down: Option<String>,
+    /// Whether this process hands [`system_config`]'s answer down to the
+    /// processes it starts.
+    hands_down: bool,
+}
+
+/// What reads through gix depend on of the environment, kept at startup.
+static INHERITED: OnceLock<Inherited> = OnceLock::new();
+
+/// Keep what reads through gix depend on of `env`, the environment this
+/// process inherited. A process that `hands_down` gives the processes it
+/// starts [`system_config`]'s answer through [`system_config_variable`].
+pub fn keep_environment(env: &Environment, hands_down: bool) {
+    let no_system = env.var_os("GIT_CONFIG_NOSYSTEM").map(ToOwned::to_owned);
+    let _ = INHERITED.set(Inherited {
+        diverges: environment_diverges(env),
+        system_config_applies: !env.is_set("GIT_CONFIG_SYSTEM")
+            && !disables_system_config(no_system),
+        search_path: env.path().to_owned(),
+        handed_down: env.var(HANDED_DOWN_SYSTEM_CONFIG).map(ToOwned::to_owned),
+        hands_down,
+    });
+}
+
+/// What [`keep_environment`] kept, or an environment without variables of
+/// Git's in a process that kept none.
+fn inherited() -> &'static Inherited {
+    static NONE: Inherited = Inherited {
+        diverges: false,
+        system_config_applies: true,
+        search_path: OsString::new(),
+        handed_down: None,
+        hands_down: false,
+    };
+    INHERITED.get().unwrap_or(&NONE)
+}
+
 /// The repository Git finds from `path`, opened as Git would open it: with
 /// the user's and system configuration, refusing a repository another user
 /// owns that `safe.directory` does not allow. `None` where Git might answer
 /// differently, or fail where gix succeeds, which leaves the read to Git.
 fn open(path: &Path) -> Option<gix::Repository> {
-    if environment_diverges() {
+    if inherited().diverges {
         return None;
     }
     let mut options = gix::open::Options::default()
         .permissions(permissions())
         .bail_if_untrusted(true)
         .strict_config(true);
-    if system_config_applies()
+    if inherited().system_config_applies
         && let Some(system) = system_config()
     {
         options = options.system_config_path(system);
@@ -125,14 +174,6 @@ fn permissions() -> gix::open::Permissions {
     permissions
 }
 
-/// Whether gix reads the system config file [`system_config`] names: it
-/// applies `GIT_CONFIG_SYSTEM` itself, unless given a path, and reads no
-/// system file under a true `GIT_CONFIG_NOSYSTEM`.
-fn system_config_applies() -> bool {
-    let no_system = std::env::var_os("GIT_CONFIG_NOSYSTEM");
-    std::env::var_os("GIT_CONFIG_SYSTEM").is_none() && !disables_system_config(no_system)
-}
-
 /// Whether `GIT_CONFIG_NOSYSTEM` at `no_system` keeps Git from reading any
 /// system config file: where it is true.
 pub(super) fn disables_system_config(no_system: Option<std::ffi::OsString>) -> bool {
@@ -163,13 +204,12 @@ pub(super) fn system_config() -> Option<&'static Path> {
 /// canonical: a relative `PATH` entry finds another Git in another
 /// directory.
 fn git_on_path() -> Option<PathBuf> {
-    let search_path = std::env::var_os("PATH")?;
-    let found = super::find(&search_path)?;
+    let found = super::find(&inherited().search_path)?;
     std::fs::canonicalize(found).ok()
 }
 
 fn handed_down_system_config(git: Option<&Path>) -> Option<PathBuf> {
-    let value = std::env::var(HANDED_DOWN_SYSTEM_CONFIG).ok()?;
+    let value = inherited().handed_down.as_deref()?;
     let (named_by, file) = value.split_once('\n')?;
     (git == Some(Path::new(named_by)) && !file.is_empty()).then(|| PathBuf::from(file))
 }
@@ -208,36 +248,26 @@ fn ask_system_config_of(git: &Path) -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
-/// Hand [`system_config`]'s answer down to the processes this one starts,
-/// which take it instead of asking while `PATH` finds the same Git. Nothing
-/// is handed down where gix reads no such file, as where
+/// The variable through which this process hands [`system_config`]'s
+/// answer down to the processes it starts, with its value, where it hands
+/// that down: they take it instead of asking while `PATH` finds the same
+/// Git. Nothing is handed down where gix reads no such file, as where
 /// `GIT_CONFIG_SYSTEM` names the file instead.
-///
-/// # Safety
-/// Call before any other thread exists.
-pub unsafe fn hand_down_system_config() {
-    if !system_config_applies() {
-        return;
-    }
-    let (Some(git), Some(file)) = (git_on_path(), system_config()) else {
-        return;
-    };
-    let (Some(git), Some(file)) = (git.to_str(), file.to_str()) else {
-        return;
-    };
-    if !git.contains('\n') {
-        let value = format!("{git}\n{file}");
-        // SAFETY: the caller guarantees no other thread reads the environment.
-        unsafe { std::env::set_var(HANDED_DOWN_SYSTEM_CONFIG, value) };
-    }
+pub fn system_config_variable() -> Option<(&'static str, OsString)> {
+    let inherited = inherited();
+    (inherited.hands_down && inherited.system_config_applies).then(handed_down_value)?
 }
 
-/// The variable through which this process hands its system config file
-/// down, with its value, for a process started in another environment,
-/// such as a caller's; `None` where it hands nothing down.
-pub fn system_config_variable() -> Option<(&'static str, std::ffi::OsString)> {
-    let value = std::env::var_os(HANDED_DOWN_SYSTEM_CONFIG)?;
-    Some((HANDED_DOWN_SYSTEM_CONFIG, value))
+/// [`HANDED_DOWN_SYSTEM_CONFIG`] with the value that hands
+/// [`system_config`]'s answer down.
+fn handed_down_value() -> Option<(&'static str, OsString)> {
+    let (Some(git), Some(file)) = (git_on_path(), system_config()) else {
+        return None;
+    };
+    let (Some(git), Some(file)) = (git.to_str(), file.to_str()) else {
+        return None;
+    };
+    (!git.contains('\n')).then(|| (HANDED_DOWN_SYSTEM_CONFIG, format!("{git}\n{file}").into()))
 }
 
 /// Variables that name config files, which Git, run as `git -C <path>`,
@@ -245,12 +275,12 @@ pub fn system_config_variable() -> Option<(&'static str, std::ffi::OsString)> {
 /// directory.
 const CONFIG_FILE_ENV: &[&str] = &["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"];
 
-fn environment_diverges() -> bool {
-    let set = (super::REPOSITORY_ENV.iter().chain(DIVERGING_ENV))
-        .any(|name| std::env::var_os(name).is_some());
-    let relative = CONFIG_FILE_ENV
-        .iter()
-        .any(|name| std::env::var_os(name).is_some_and(|path| Path::new(&path).is_relative()));
+/// Whether `env` sets a variable through which gix would read a repository
+/// otherwise than Shoal's Git commands do.
+fn environment_diverges(env: &Environment) -> bool {
+    let set = (super::REPOSITORY_ENV.iter().chain(DIVERGING_ENV)).any(|name| env.is_set(name));
+    let relative = (CONFIG_FILE_ENV.iter())
+        .any(|name| (env.var_os(name)).is_some_and(|path| Path::new(path).is_relative()));
     set || relative
 }
 

@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{
-    env,
+    env::{self, Environment},
     fsutil::{FileIdentity, executables::is_executable},
 };
 
@@ -47,30 +47,33 @@ impl Invoked {
     }
 }
 
-static INHERITED: OnceLock<Option<Invoked>> = OnceLock::new();
+/// How this process was started: through the path the process it replaced
+/// handed it, if any, and with the `PATH` that finds a program by its name.
+struct Started {
+    handed: Option<Invoked>,
+    search_path: std::ffi::OsString,
+}
 
-/// Keep the path the process this one replaced handed it, and drop the
-/// variables so they never reach the programs this one starts.
-///
-/// # Safety
-/// Call before any other thread exists.
-pub(crate) unsafe fn take_inherited() {
-    let invoked = std::env::var_os(env::RELEASE_INVOKED).map(|path| Invoked {
+static INHERITED: OnceLock<Started> = OnceLock::new();
+
+/// Keep how `env`, the environment this process inherited, says it was
+/// started.
+pub(crate) fn take_inherited(env: &Environment) {
+    let handed = env.var_os(env::RELEASE_INVOKED).map(|path| Invoked {
         path: path.into(),
-        identity: std::env::var(env::RELEASE_INVOKED_IDENTITY)
-            .ok()
-            .and_then(|identity| serde_json::from_str(&identity).ok()),
+        identity: (env.var(env::RELEASE_INVOKED_IDENTITY))
+            .and_then(|identity| serde_json::from_str(identity).ok()),
     });
-    for name in [env::RELEASE_INVOKED, env::RELEASE_INVOKED_IDENTITY] {
-        // SAFETY: the caller guarantees no other thread reads the environment.
-        unsafe { std::env::remove_var(name) };
-    }
-    let _ = INHERITED.set(invoked);
+    let search_path = env.path().to_owned();
+    let _ = INHERITED.set(Started {
+        handed,
+        search_path,
+    });
 }
 
 /// The path the process this one replaced was started through.
 pub(crate) fn inherited() -> Option<&'static Invoked> {
-    INHERITED.get()?.as_ref()
+    INHERITED.get()?.handed.as_ref()
 }
 
 /// The absolute path this process was started through. Unlike `current_exe`
@@ -86,9 +89,12 @@ pub(crate) fn invoked_executable() -> io::Result<PathBuf> {
             false => running_executable(),
         };
     }
+    let search_path = INHERITED
+        .get()
+        .map(|started| started.search_path.as_os_str());
     Ok(invoked_path(
         std::env::args_os().next(),
-        &std::env::var_os("PATH").unwrap_or_default(),
+        search_path.unwrap_or_default(),
         &std::env::current_dir()?,
         running_executable()?,
     ))

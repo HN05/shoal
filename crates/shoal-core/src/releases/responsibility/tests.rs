@@ -16,7 +16,9 @@ fn image_runs_the_replacement_with_its_variables_marked_as_claimed() {
     let program = std::env::current_exe().unwrap();
     let invoked = Invoked::at(program.clone());
     let replacement = Replacement::of(None, program.clone(), &invoked).unwrap();
-    let image = Image::of(&replacement).unwrap();
+    let inherited = [("KEPT", "1"), (env::RELEASE_INVOKED, "/stale")];
+    let image = Image::of(&replacement, &inherited.into_iter().collect()).unwrap();
+    let invoked = format!("{}={}", env::RELEASE_INVOKED, program.display());
 
     assert_eq!(
         image.program.as_bytes(),
@@ -31,15 +33,12 @@ fn image_runs_the_replacement_with_its_variables_marked_as_claimed() {
     assert_eq!(image_args, args);
     let marker = format!("{}=1", env::RESPONSIBILITY_CLAIMED);
     assert_eq!(image.vars.last().unwrap().to_str().unwrap(), marker);
-    let handed = format!("{}=", env::RELEASE_INVOKED);
-    assert!(
-        image
-            .vars
-            .iter()
-            .any(|var| var.to_bytes().starts_with(handed.as_bytes())),
-        "the replacement's variables are handed on"
-    );
-    assert!(image.vars.len() > 1, "the environment is kept");
+    let vars: Vec<_> = (image.vars.iter())
+        .map(|var| var.to_str().unwrap())
+        .collect();
+    assert!(vars.contains(&invoked.as_str()), "{vars:?}");
+    assert!(!vars.contains(&"SHOAL_RELEASE_INVOKED=/stale"), "{vars:?}");
+    assert!(vars.contains(&"KEPT=1"), "{vars:?}");
 }
 
 #[test]

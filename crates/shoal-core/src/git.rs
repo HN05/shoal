@@ -37,7 +37,7 @@ pub use queries::{
 };
 pub mod checkpoint;
 mod reader;
-pub use reader::{hand_down_system_config, system_config_variable};
+pub use reader::{keep_environment, system_config_variable};
 pub(crate) mod refs;
 mod remotes;
 pub(crate) use remotes::{RemoteUrls, config_values, fetched_into, remote_urls, upstream};
@@ -294,7 +294,7 @@ pub(crate) fn command(repo: &Path) -> Command {
 /// Git clears itself to work in another repository (`git rev-parse
 /// --local-env-vars`), except command-scope configuration, which Shoal's Git
 /// keeps.
-const REPOSITORY_ENV: [&str; 12] = [
+pub(crate) const REPOSITORY_ENV: [&str; 12] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_IMPLICIT_WORK_TREE",
@@ -312,18 +312,6 @@ const REPOSITORY_ENV: [&str; 12] = [
 fn without_inherited_repository(command: &mut Command) {
     for name in REPOSITORY_ENV {
         command.env_remove(name);
-    }
-}
-
-/// Forget the [`REPOSITORY_ENV`] this process inherited, so that nothing it
-/// starts, Git or a script that runs Git, works in the caller's repository.
-///
-/// # Safety
-/// Call before any other thread exists.
-pub unsafe fn forget_inherited_repository() {
-    for name in REPOSITORY_ENV {
-        // SAFETY: the caller guarantees no other thread reads the environment.
-        unsafe { std::env::remove_var(name) };
     }
 }
 

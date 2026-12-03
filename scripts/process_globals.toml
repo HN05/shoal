@@ -16,10 +16,11 @@
 "crates/shoal-cli/src/cli/help.rs TEMPLATE" = "the help template, built from the command definitions compiled in"
 "crates/shoal-client/src/connection.rs SUPERVISION" = "the callbacks the process sets at startup to report waits for the daemon"
 "crates/shoal-core/src/config/resolve.rs NONE" = "the empty launch profile, which never changes"
+"crates/shoal-core/src/git/reader.rs INHERITED" = "what reads through gix depend on of the environment, kept at startup"
 "crates/shoal-core/src/git/reader.rs SYSTEM" = "the system config file of the Git on `PATH`, which stays the same while the process runs"
 "crates/shoal-core/src/git/status.rs ANSWERS" = "`merged_into`'s answers, keyed by the IDs of the two commits they compare"
 "crates/shoal-core/src/installed.rs STARTED" = "the binary the process started from, read at startup"
-"crates/shoal-core/src/process/executable.rs INHERITED" = "the path the replaced process handed down, kept at startup"
+"crates/shoal-core/src/process/executable.rs INHERITED" = "how the process was started, kept at startup"
 "crates/shoal-core/src/process/identity/linux.rs BOOT" = "the boot ID, which stays the same until the machine restarts"
 "crates/shoal-core/src/process/identity/macos.rs BOOT" = "the boot session UUID, which stays the same until the machine restarts"
 "crates/shoal-core/src/process/identity/macos.rs LAUNCHD_VERSION" = "launchd's PID version, which stays the same for the whole boot"
@@ -72,26 +73,15 @@
     "crates/shoal-core/src/config.rs env::var",
     "crates/shoal-core/src/config/values.rs env::var",
     "crates/shoal-core/src/config_file/user_config.rs env::var",
-    "crates/shoal-core/src/daemon_handoff.rs env::set_var",
-    "crates/shoal-core/src/daemon_handoff.rs env::var",
     "crates/shoal-core/src/env.rs env::var",
     "crates/shoal-core/src/execution/terminal.rs env::var",
-    "crates/shoal-core/src/git.rs env::set_var",
     "crates/shoal-core/src/git/config_env.rs env::var",
     "crates/shoal-core/src/git/display.rs env::var",
     "crates/shoal-core/src/git/push_gate.rs env::var",
-    "crates/shoal-core/src/git/reader.rs env::set_var",
-    "crates/shoal-core/src/git/reader.rs env::var",
     "crates/shoal-core/src/git/remote_deletion.rs env::var",
     "crates/shoal-core/src/happy/client/account.rs env::var",
     "crates/shoal-core/src/happy/mod.rs env::var",
-    "crates/shoal-core/src/process/executable.rs env::set_var",
-    "crates/shoal-core/src/process/executable.rs env::var",
     "crates/shoal-core/src/process/oom.rs env::var",
-    "crates/shoal-core/src/releases/inherited.rs env::set_var",
-    "crates/shoal-core/src/releases/inherited.rs env::var",
-    "crates/shoal-core/src/releases/responsibility.rs env::set_var",
-    "crates/shoal-core/src/releases/responsibility.rs env::var",
     "crates/shoal-core/src/secrets.rs env::var",
     "crates/shoal-core/src/service/definition.rs env::var",
     "crates/shoal-core/src/service/scope.rs env::var",

@@ -7,6 +7,7 @@
 //! An execution wrapper outlives what it starts, so it claims responsibility
 //! and everything it runs uses Shoal's grant.
 use super::Releases;
+use crate::env::Environment;
 
 /// Make this process responsible for itself and everything it starts, by
 /// replacing it with a copy of its release in `releases`, or with its own
@@ -14,18 +15,19 @@ use super::Releases;
 /// Grants for an ad-hoc signed build last only as long as that build, so such
 /// builds keep their starter's. Only for processes that never replace
 /// themselves with another program, which would take over the responsibility
-/// and ask for its own grants.
+/// and ask for its own grants. The replacement starts with `env`, the
+/// environment this process inherited.
 ///
 /// # Safety
 /// Call before any other thread exists.
-pub unsafe fn claim(releases: Option<Releases>) {
+pub unsafe fn claim(releases: Option<Releases>, env: &Environment) {
     #[cfg(target_os = "macos")]
     // SAFETY: the caller guarantees no other thread exists.
     unsafe {
-        macos::claim(releases.as_ref())
+        macos::claim(releases.as_ref(), env)
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = releases;
+    let _ = (releases, env);
 }
 
 #[cfg(target_os = "macos")]
@@ -38,25 +40,25 @@ mod macos {
     };
 
     use crate::{
-        env,
+        env::{
+            Environment, RELEASE_INVOKED, RELEASE_INVOKED_IDENTITY, RELEASE_LOCKS,
+            RESPONSIBILITY_CLAIMED,
+        },
         process::executable::Invoked,
         releases::{Releases, Replacement},
     };
 
-    pub(super) unsafe fn claim(releases: Option<&Releases>) {
-        // SAFETY: the caller guarantees no other thread reads the environment.
-        if unsafe { take_claimed() }
-            || !crate::process::code_signing::own_signature_has_certificate()
-        {
+    pub(super) unsafe fn claim(releases: Option<&Releases>, env: &Environment) {
+        if is_claimed(env) || !crate::process::code_signing::own_signature_has_certificate() {
             return;
         }
-        let error = replace(releases);
+        let error = replace(releases, env);
         eprintln!("warning: macOS privacy access follows the app that started Shoal: {error}");
     }
 
     /// Replace this process with a copy of its release, responsible for
     /// itself. Returns only on failure.
-    fn replace(releases: Option<&Releases>) -> io::Error {
+    fn replace(releases: Option<&Releases>, env: &Environment) -> io::Error {
         let replacement = crate::process::executable::running_executable().and_then(|executable| {
             let invoked = Invoked::at(crate::process::executable::invoked_executable()?);
             Replacement::of(releases, executable, &invoked)
@@ -66,7 +68,7 @@ mod macos {
             Ok(replacement) => replacement,
             Err(error) => return error,
         };
-        match Image::of(&replacement) {
+        match Image::of(&replacement, env) {
             Ok(image) => image.replace_disclaimed(),
             Err(error) => error,
         }
@@ -79,20 +81,16 @@ mod macos {
         ) -> c_int;
     }
 
-    /// Whether this process is the image an earlier claim replaced it with;
-    /// the marker goes so that what it starts claims again where it must.
-    ///
-    /// # Safety
-    /// Call before any other thread exists.
-    unsafe fn take_claimed() -> bool {
-        let claimed = std::env::var_os(env::RESPONSIBILITY_CLAIMED).is_some();
-        // SAFETY: the caller guarantees no other thread reads the environment.
-        unsafe { std::env::remove_var(env::RESPONSIBILITY_CLAIMED) };
-        claimed
+    /// Whether this process, which inherited `env`, is the image an earlier
+    /// claim replaced it with. What it starts goes without the marker, so
+    /// it claims again where it must.
+    fn is_claimed(env: &Environment) -> bool {
+        env.is_set(RESPONSIBILITY_CLAIMED)
     }
 
-    /// The replacement's program with this process's arguments and
-    /// environment, the replacement's variables, marked as claimed.
+    /// The replacement's program with this process's arguments, the
+    /// environment it inherited with the replacement's variables in place of
+    /// those a replaced process handed it, marked as claimed.
     pub(super) struct Image {
         pub(super) program: CString,
         pub(super) args: Vec<CString>,
@@ -100,7 +98,7 @@ mod macos {
     }
 
     impl Image {
-        pub(super) fn of(replacement: &Replacement) -> io::Result<Self> {
+        pub(super) fn of(replacement: &Replacement, env: &Environment) -> io::Result<Self> {
             let program = CString::new(replacement.program.clone().into_os_string().into_vec())?;
             let args = std::env::args_os()
                 .map(|arg| CString::new(arg.into_vec()))
@@ -109,7 +107,9 @@ mod macos {
                 .variables
                 .iter()
                 .map(|(name, value)| (name.into(), value.clone()));
-            let vars = std::env::vars_os()
+            let own = env.without([RELEASE_INVOKED, RELEASE_INVOKED_IDENTITY, RELEASE_LOCKS]);
+            let inherited = (own.iter()).map(|(name, value)| (name.to_owned(), value.to_owned()));
+            let vars = inherited
                 .chain(handed)
                 .map(|(name, value): (std::ffi::OsString, std::ffi::OsString)| {
                     let mut var = name.into_vec();
@@ -117,7 +117,7 @@ mod macos {
                     var.extend(value.into_vec());
                     var
                 })
-                .chain([format!("{}=1", env::RESPONSIBILITY_CLAIMED).into_bytes()])
+                .chain([format!("{RESPONSIBILITY_CLAIMED}=1").into_bytes()])
                 .map(CString::new)
                 .collect::<Result<_, _>>()?;
             Ok(Self {

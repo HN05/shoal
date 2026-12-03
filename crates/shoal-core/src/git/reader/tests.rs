@@ -279,8 +279,8 @@ fn a_system_config_handed_down_through_a_relative_path_is_asked_again() {
     });
 }
 
-/// Read `shoal.system`, which must be [`HELPER_EXPECTED`], then hand the
-/// system config down and read the variable it sets.
+/// Read `shoal.system`, which must be [`HELPER_EXPECTED`], then read the
+/// value that hands the system config down.
 #[tokio::test]
 #[ignore = "run by the tests of read_system_config_handed_down"]
 async fn a_system_config_helper() {
@@ -290,11 +290,8 @@ async fn a_system_config_helper() {
         .unwrap();
     let expected = std::env::var(HELPER_EXPECTED).unwrap();
     assert_eq!(value, Some(expected.clone()));
-    // SAFETY: this helper process runs no other test, and no thread of
-    // this one reads the environment meanwhile.
-    unsafe { super::hand_down_system_config() };
-    let handed = std::env::var(super::HANDED_DOWN_SYSTEM_CONFIG).unwrap();
-    let (git, file) = handed.split_once('\n').unwrap();
+    let (_, handed) = super::handed_down_value().unwrap();
+    let (git, file) = handed.to_str().unwrap().split_once('\n').unwrap();
     assert_eq!(git, super::git_on_path().unwrap().to_str().unwrap());
     assert!(file.ends_with(&format!("{expected}.gitconfig")), "{file}");
 }

@@ -16,7 +16,7 @@ use crate::{
     paths::Paths,
     placeholders,
 };
-pub use launch::{Launch, withhold_own};
+pub use launch::{Launch, hand_down};
 pub use shoal_protocol::env::*;
 
 mod launch;
@@ -276,12 +276,12 @@ fn space_identity(space: &ExecutionSpace, paths: &Paths) -> BTreeMap<String, OsS
     values
 }
 
-/// Give `command` the identity of the space an execution runs in, without
-/// what was handed to this process alone, the shell's directive and the
-/// port exports it inherited, nor, for a space without a worktree, the
-/// worktree variables.
+/// Give `command`, which [inherits](hand_down) what this process hands
+/// down, the identity of the space an execution runs in, without the
+/// shell's directive and the port exports it inherited, nor, for a space
+/// without a worktree, the worktree variables.
 pub fn apply_space_identity(command: &mut Command, space: &ExecutionSpace, paths: &Paths) {
-    withhold_own(command.as_std_mut());
+    hand_down(command.as_std_mut());
     let inherited = match space.worktree {
         Some(_) => inherited_port_exports(),
         None => not_worktree_identity(),

@@ -14,7 +14,7 @@ use std::{
 };
 use tokio::net::UnixListener;
 
-use crate::env::DAEMON_HANDOFF;
+use crate::env::{DAEMON_HANDOFF, Environment};
 
 #[derive(Debug)]
 pub struct Handoff {
@@ -26,14 +26,13 @@ pub struct Handoff {
 }
 
 impl Handoff {
-    /// Main consumes the private handoff before creating threads or descriptor
-    /// owners. Children must not inherit the new daemon's lock or socket.
-    pub fn take() -> Result<Option<Self>> {
-        let Some(value) = std::env::var_os(DAEMON_HANDOFF) else {
+    /// Main consumes the private handoff in `env`, the environment the
+    /// process inherited, before creating threads or descriptor owners.
+    /// Children must not inherit the new daemon's lock or socket.
+    pub fn take(env: &Environment) -> Result<Option<Self>> {
+        let Some(value) = env.var_os(DAEMON_HANDOFF) else {
             return Ok(None);
         };
-        // SAFETY: main calls this before starting the runtime.
-        unsafe { std::env::remove_var(DAEMON_HANDOFF) };
         let value = value.to_str().context("invalid daemon handoff")?;
         let (lock, listener) = value.split_once(',').context("invalid daemon handoff")?;
         let lock: RawFd = lock.parse()?;
