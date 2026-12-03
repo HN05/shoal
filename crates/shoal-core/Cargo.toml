@@ -50,7 +50,10 @@ shoal-schedule.workspace = true
 shoal-states.workspace = true
 shoal-subprocess.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+# The crates above core use tokio's `fs` and `io-std`, which core does not.
+# Enabling them here gives those crates, checked alone (docs/ci.md), the same
+# tokio, and so the same build of core, as the others.
+tokio = { workspace = true, features = ["fs", "macros", "net", "io-std", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 toml.workspace = true
 toml_edit.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
