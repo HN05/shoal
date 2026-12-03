@@ -17,7 +17,7 @@ use crate::{
         output::{self, Palette, Style},
         ui::{self, Cell, WidthLimit},
     },
-    model::{QueueEntry, ReviewMark, Space, SpaceLinks, Workspace},
+    model::{HiddenSpaces, QueueEntry, ReviewMark, Space, SpaceLinks, Workspace},
     state::QueueState,
 };
 use shoal_protocol::space_state::Presence;
@@ -72,7 +72,7 @@ impl Inbox {
             crate::env::is_scoped() || !crate::process::scoped::inherits_scope(&ctx.paths.state),
             "a workspace process that cleared its scope token cannot list the inbox"
         );
-        let everywhere = crate::cli::everywhere::spaces(ctx).await?;
+        let everywhere = crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left).await?;
         let (spaces, view) = (everywhere.here, everywhere.elsewhere);
         let mut workspaces = spaces.workspaces();
         let existing: HashSet<SpaceId> = workspaces.iter().map(|w| w.id.clone()).collect();

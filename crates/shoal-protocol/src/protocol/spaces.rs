@@ -21,6 +21,11 @@ pub enum SpaceMethod {
     /// space comes with how that request judges it.
     ListSpacesEverywhere {
         here: bool,
+        /// Whether this machine's spaces include space 0, where the caller's
+        /// scope reaches it. Lists show it only with the other hidden
+        /// spaces.
+        #[serde(default, skip_serializing_if = "crate::model::HiddenSpaces::is_left")]
+        hidden: crate::model::HiddenSpaces,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acting: Option<Box<super::Operation>>,
     },

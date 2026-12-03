@@ -24,7 +24,7 @@ pub(in crate::cli::commands) async fn list(
     chats: bool,
     hidden: HiddenSpaces,
 ) -> Result<i32> {
-    let everywhere = everywhere::spaces(ctx).await?;
+    let everywhere = everywhere::spaces(ctx, hidden).await?;
     let ((workspaces, without_worktree), view) =
         (shown_here(everywhere.here, hidden), everywhere.elsewhere);
     let kept_chats = kept_chats(without_worktree, filter);

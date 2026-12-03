@@ -121,10 +121,11 @@ a repository, in the built-in `root` mode. That mode holds every permission
 at `direct`, and config cannot change it, so every request has a party that
 can decide it and the user cannot lock themselves out.
 
-Space 0 holds no work of its own. It is [hidden](#hidden-spaces).
-`shoal status` shows no row for it, only `--parent` selects it, and cleanup,
-removal, moves and conversions never reach it. A space restored where its
-parent is gone goes below it.
+Space 0 holds no work of its own. It is [hidden](#hidden-spaces), and
+`shoal list --hidden` shows it to a caller whose scope reaches every space,
+working in `root_dir`. `shoal status` shows no row for it, only `--parent`
+selects it, and cleanup, removal, moves and conversions never reach it. A
+space restored where its parent is gone goes below it.
 
 A request without a scope token comes from the user, and acts as the root,
 the caller at space 0. Its scope and permissions come from space 0 as any

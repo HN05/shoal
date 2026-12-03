@@ -11,7 +11,7 @@ use shoal_protocol::{
         MachineSelector, Member,
         directory::{HubView, Listed},
     },
-    model::{Everywhere, Located, Space, Spaces as Listing},
+    model::{Everywhere, HiddenSpaces, Located, Space, Spaces as Listing},
     protocol::Operation,
     space_names::SpaceSelector,
 };
@@ -19,29 +19,33 @@ use shoal_protocol::{
 use crate::{log, scope::Caller};
 
 impl Spaces {
-    /// This machine's as a listing shows them, unless not `here`, and the
-    /// other machines' as the hub lists them, or why the hub could not be
-    /// asked. With `acting`, the request a picker offers them for, the
-    /// daemon of the machine each runs on judges it. Then none of the other
-    /// machines' are listed for a request that stays on this one.
+    /// This machine's as a listing shows them, with space 0 where `here`
+    /// shows hidden spaces, unless `here` is none, and the other machines'
+    /// as the hub lists them, or why the hub could not be asked. With
+    /// `acting`, the request a picker offers them for, the daemon of the
+    /// machine each runs on judges it. Then none of the other machines' are
+    /// listed for a request that stays on this one.
     pub async fn spaces_everywhere(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        here: bool,
+        here: Option<HiddenSpaces>,
         acting: Option<&Operation>,
     ) -> Result<Everywhere> {
-        let listed = match here || acting.is_some() {
+        let mut listed = match here.is_some() || acting.is_some() {
             true => self.listed_spaces(daemon, caller).await?,
             false => Vec::new(),
         };
+        if here == Some(HiddenSpaces::Shown) {
+            listed.extend(self.space_zero_in_reach(daemon, caller).await?);
+        }
         let offers = match acting {
             Some(acting) => self.judged_here(daemon, caller, acting, &listed).await,
             None => Vec::new(),
         };
         let here = match here {
-            true => Listing(listed),
-            false => Listing::default(),
+            Some(_) => Listing(listed),
+            None => Listing::default(),
         };
         let mut everywhere = Everywhere {
             here,

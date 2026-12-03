@@ -10,7 +10,7 @@ use super::{STANDARD_STREAM, targets};
 use crate::cli::{args::transfer::MoveArgs, context::Context, ui};
 use crate::transfer::{MachineDestination, MoveDestination, SshDestination};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::MachineSelector;
+use shoal_protocol::{hub::MachineSelector, model::HiddenSpaces};
 
 enum Named {
     Ssh(String),
@@ -128,7 +128,8 @@ fn file_destination(path: &Path, several: bool) -> Result<Chosen> {
 /// space reaches it there, and that machine refuses a space already here.
 async fn machine_named(ctx: &Context, machine: &MachineSelector) -> Result<String> {
     let MachineSelector::Named(named) = machine else {
-        let everywhere = crate::client::spaces::everywhere(&ctx.paths, false).await?;
+        let everywhere =
+            crate::client::spaces::everywhere(&ctx.paths, false, HiddenSpaces::Left).await?;
         let view = (everywhere.elsewhere)
             .context("this machine joined no hub, so no move reaches it from another machine")?;
         return Ok(view.machine.as_str().to_owned());

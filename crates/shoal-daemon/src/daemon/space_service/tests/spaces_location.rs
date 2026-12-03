@@ -51,10 +51,9 @@ async fn a_walk_down_the_tree_crosses_between_machines_as_the_tree_does() {
 /// Whether `manager` offers a picker for `acting` the space `away` of
 /// another machine.
 async fn offers_away(manager: &crate::daemon::Manager, acting: Operation) -> bool {
-    let everywhere =
-        manager
-            .spaces
-            .spaces_everywhere(manager, Caller::root(), false, Some(&acting));
+    let everywhere = manager
+        .spaces
+        .spaces_everywhere(manager, Caller::root(), None, Some(&acting));
     let elsewhere = everywhere.await.unwrap().elsewhere;
     elsewhere.is_some_and(|view| {
         (view.directory.spaces.iter()).any(|listed| listed.space.id.as_str() == "away")

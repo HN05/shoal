@@ -2,7 +2,8 @@ use crate::model::Workspace;
 use crate::refusal::Reason;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use shoal_protocol::model::Located;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::{HiddenSpaces, Located};
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A registered repository's workspace `name` of each of `names`.
@@ -120,4 +121,37 @@ async fn this_machine_s_spaces_need_no_hub() {
         matches!(selected.as_slice(), [Located::Here(here)] if here.id == space.id),
         "{selected:?}"
     );
+}
+
+/// The IDs of the spaces of this machine that a listing showing `hidden`
+/// gives `caller`.
+async fn listed_here(manager: &Fixture, caller: &Caller, hidden: HiddenSpaces) -> Vec<SpaceId> {
+    let everywhere = manager
+        .spaces
+        .spaces_everywhere(&**manager, caller, Some(hidden), None)
+        .await
+        .unwrap();
+    everywhere
+        .here
+        .iter()
+        .map(|space| space.id.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_listing_of_hidden_spaces_adds_space_0_hidden_where_the_scope_reaches_it() {
+    let manager = &Fixture::new().await;
+    let [own] = workspaces(manager, ["own"]).await;
+    let left = listed_here(manager, Caller::root(), HiddenSpaces::Left).await;
+    assert_eq!(left, std::slice::from_ref(&own.id));
+    let shown = (manager.spaces)
+        .spaces_everywhere(&**manager, Caller::root(), Some(HiddenSpaces::Shown), None)
+        .await
+        .unwrap();
+    let zero = shown.here.iter().find(|space| space.id == SpaceId::root());
+    assert!(zero.is_some_and(|zero| zero.hidden), "{:?}", shown.here);
+    // A workspace's process reaches only its own space.
+    let scoped = Caller::of_space(own.id.clone());
+    let shown = listed_here(manager, &scoped, HiddenSpaces::Shown).await;
+    assert_eq!(shown, [own.id]);
 }

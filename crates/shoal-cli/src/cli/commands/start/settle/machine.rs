@@ -1,5 +1,5 @@
 //! A start whose `--machine` names this machine, which starts here.
-use shoal_protocol::{hub::directory::HubView, launches::Launch};
+use shoal_protocol::{hub::directory::HubView, launches::Launch, model::HiddenSpaces};
 
 use crate::cli::context::Context;
 
@@ -9,7 +9,7 @@ pub(super) async fn settle(ctx: &Context, launch: &mut Launch) {
     if launch.machine.is_none() {
         return;
     }
-    let everywhere = crate::client::spaces::everywhere(&ctx.paths, false).await;
+    let everywhere = crate::client::spaces::everywhere(&ctx.paths, false, HiddenSpaces::Left).await;
     if let Some(view) = everywhere.ok().and_then(|everywhere| everywhere.elsewhere) {
         keep_here(launch, &view);
     }

@@ -47,11 +47,15 @@ pub(super) async fn handle(
                 .await;
             return Ok(Answer::pages(offers, Body::SpaceOffers));
         }
-        SpaceMethod::ListSpacesEverywhere { here, acting } => {
+        SpaceMethod::ListSpacesEverywhere {
+            here,
+            hidden,
+            acting,
+        } => {
             let acting = acting.as_deref();
             let everywhere = manager
                 .spaces
-                .spaces_everywhere(&**manager, caller, here, acting)
+                .spaces_everywhere(&**manager, caller, here.then_some(hidden), acting)
                 .await;
             let parts = everywhere.map(Everywhere::into_parts);
             return Ok(Answer::pages(parts, Body::SpacesEverywhere));

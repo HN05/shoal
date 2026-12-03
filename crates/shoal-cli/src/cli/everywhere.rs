@@ -1,14 +1,19 @@
 //! The spaces the caller sees on every machine: this machine's, and the
 //! other joined machines' as the hub lists them.
 use anyhow::Result;
-use shoal_protocol::{hub::directory::HubView, model::Everywhere, protocol::Operation};
+use shoal_protocol::{
+    hub::directory::HubView,
+    model::{Everywhere, HiddenSpaces},
+    protocol::Operation,
+};
 
 use crate::cli::context::Context;
 
-/// The spaces on every machine, warning that the other machines' are left
-/// out while the daemon cannot ask the hub.
-pub(in crate::cli) async fn spaces(ctx: &Context) -> Result<Everywhere> {
-    let everywhere = crate::client::spaces::everywhere(&ctx.paths, true).await?;
+/// The spaces on every machine, space 0 among them where `hidden` shows it,
+/// warning that the other machines' are left out while the daemon cannot ask
+/// the hub.
+pub(in crate::cli) async fn spaces(ctx: &Context, hidden: HiddenSpaces) -> Result<Everywhere> {
+    let everywhere = crate::client::spaces::everywhere(&ctx.paths, true, hidden).await?;
     if let Some(error) = &everywhere.unreachable {
         eprintln!("warning: the other machines' spaces are left out: {error}");
     }
@@ -18,7 +23,7 @@ pub(in crate::cli) async fn spaces(ctx: &Context) -> Result<Everywhere> {
 /// The other machines' spaces, none on a machine in no hub. While they cannot
 /// be listed, none, with a warning that `left_out` is left out.
 pub(in crate::cli) async fn elsewhere(ctx: &Context, left_out: &str) -> Option<HubView> {
-    let everywhere = crate::client::spaces::everywhere(&ctx.paths, false).await;
+    let everywhere = crate::client::spaces::everywhere(&ctx.paths, false, HiddenSpaces::Left).await;
     listed_or_left_out(everywhere, left_out)
 }
 

@@ -323,9 +323,9 @@ new one, with its place in the queue and what it starts.
 - `--status <status>`, repeated or comma-separated, lists only the rows with
   one of those statuses, spelled in kebab case, such as `needs-input`,
   `process-running` or `queued`.
-- `--hidden` also lists the hidden spaces as far as your scope reaches, such
-  as the task spaces of waiting seed builds. Other lists, the inbox and
-  pickers leave them out.
+- `--hidden` also lists the hidden spaces as far as your scope reaches: space 0,
+  which stands for you, and the task spaces of waiting seed builds. Other
+  lists, the inbox and pickers leave them out.
 
 `shoal list` and its picker order spaces by status, then number: working
 agents and processes first, then what needs you, failures, changes under way,

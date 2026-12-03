@@ -12,7 +12,7 @@ use crate::{
         output::Palette,
         ui,
     },
-    model::{Everywhere, MachineEntry, QueueEntry, Queues},
+    model::{Everywhere, HiddenSpaces, MachineEntry, QueueEntry, Queues},
     state::{QueueKind, QueueState},
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -67,7 +67,8 @@ pub(super) async fn rows(ctx: &Context, entries: &[MachineEntry]) -> Result<Vec<
 
 /// The number of each space the caller sees on any machine.
 pub(super) async fn space_numbers(ctx: &Context) -> Result<ui::SpaceNumbers> {
-    let everywhere = crate::client::spaces::everywhere(&ctx.paths, true).await?;
+    let everywhere =
+        crate::client::spaces::everywhere(&ctx.paths, true, HiddenSpaces::Left).await?;
     Ok(numbers_anywhere(&everywhere))
 }
 

@@ -17,7 +17,7 @@ use crate::{
         ui::{self, Fallback, NoCurrentWorkspace},
     },
     client::connection::CommandPaths,
-    model::{QueueEntry, Space, Spaces},
+    model::{HiddenSpaces, QueueEntry, Space, Spaces},
     sessions::Origin,
     state::QueueKind,
     terminal::Session,
@@ -207,7 +207,7 @@ fn chosen_elsewhere(space: SpaceId, machine: String) -> Chosen {
 /// The space whose session this terminal last left running, other than
 /// the current one, on this machine or another joined one.
 async fn previous(ctx: &Context) -> Result<Chosen> {
-    let everywhere = crate::cli::everywhere::spaces(ctx).await?;
+    let everywhere = crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left).await?;
     let (spaces, view) = (everywhere.here, everywhere.elsewhere);
     let elsewhere = view.as_ref().map(HubView::attachable).unwrap_or_default();
     let id = recent::previous_among(ctx, &attachable(spaces.clone()), &elsewhere)?;

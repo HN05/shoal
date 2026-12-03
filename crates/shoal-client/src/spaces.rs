@@ -6,7 +6,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
-        Everywhere, FoundSpaces, Located, RenamedSpace, Space, SpaceOffer, SpaceTarget, Spaces,
+        Everywhere, FoundSpaces, HiddenSpaces, Located, RenamedSpace, Space, SpaceOffer,
+        SpaceTarget, Spaces,
     },
     protocol::{Operation, SpaceMethod},
     scope_tokens::ScopeToken,
@@ -29,10 +30,18 @@ pub async fn present_space(
 }
 
 /// The spaces the caller sees on every machine: this machine's, unless not
-/// `here`, and the other joined machines' as the hub lists them, or why the
-/// hub could not be asked.
-pub async fn everywhere(daemon: &impl Daemon, here: bool) -> Result<Everywhere> {
-    let method = SpaceMethod::ListSpacesEverywhere { here, acting: None };
+/// `here`, with space 0 where `hidden` shows it, and the other joined
+/// machines' as the hub lists them, or why the hub could not be asked.
+pub async fn everywhere(
+    daemon: &impl Daemon,
+    here: bool,
+    hidden: HiddenSpaces,
+) -> Result<Everywhere> {
+    let method = SpaceMethod::ListSpacesEverywhere {
+        here,
+        hidden,
+        acting: None,
+    };
     Everywhere::from_parts(pages(daemon, method).await?)
 }
 
@@ -44,6 +53,7 @@ pub async fn offered(daemon: &impl Daemon, acting: Operation) -> Result<Everywhe
     let acting = Some(Box::new(acting));
     let method = SpaceMethod::ListSpacesEverywhere {
         here: false,
+        hidden: HiddenSpaces::Left,
         acting,
     };
     Everywhere::from_parts(pages(daemon, method).await?)
