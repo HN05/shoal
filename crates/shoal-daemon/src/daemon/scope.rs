@@ -241,12 +241,8 @@ pub(super) async fn inspect_owner(
     workspace: &SpaceId,
     kind: &str,
 ) -> Result<()> {
-    ensure!(
-        manager
-            .coordination
-            .reaches(manager, caller, workspace)
-            .await?,
-        "workspace processes inspect only {kind} in their workspace tree"
-    );
-    Ok(())
+    let message = format!("workspace processes inspect only {kind} in their workspace tree");
+    (manager.coordination)
+        .ensure_reaches_named(manager, caller, workspace, message)
+        .await
 }

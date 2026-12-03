@@ -20,22 +20,15 @@ pub(in crate::daemon) async fn operation(
         .operations
         .get(id)
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("operation {id} does not exist")))?;
-    ensure!(
-        follows(manager, caller, &entry).await?,
-        "scoped processes can only follow operations their space started or that work in their own space or one below it"
-    );
+    // One its own space started, such as a move after its space left this
+    // machine, else one in a space its scope reaches.
+    if !entry.started_by(caller) {
+        let message = "scoped processes can only follow operations their space started or that work in their own space or one below it";
+        (manager.coordination)
+            .ensure_reaches_named(manager, caller, &entry.workspace, message.to_owned())
+            .await?;
+    }
     Ok(entry)
-}
-
-/// Whether `caller` follows `entry`: one its own space started, such as a
-/// move after its space left this machine, or one in a space its scope
-/// reaches.
-async fn follows(manager: &Manager, caller: &Caller, entry: &Entry) -> Result<bool> {
-    Ok(entry.started_by(caller)
-        || manager
-            .coordination
-            .reaches(manager, caller, &entry.workspace)
-            .await?)
 }
 
 /// The operation `named` names, refusing a scoped caller one outside its

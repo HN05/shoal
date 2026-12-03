@@ -719,3 +719,29 @@ async fn a_scope_reaching_every_space_sees_its_own_first() {
     assert!(visible.len() > 1);
     assert_eq!(visible[0].id, reaching.id);
 }
+
+/// A record looked up in an outside space, such as an approval request by
+/// its number, is refused as one the command may ask to reach.
+#[tokio::test]
+async fn looking_up_an_outside_space_s_record_asks_to_reach_it() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let lead = scope::caller_of(&manager, &"scope".into()).await.unwrap();
+    let inspected = scope::inspect_owner(&manager, &lead, &outside[0], "approval requests");
+    assert_eq!(outside_set(inspected.await), Some(vec![outside[0].clone()]));
+}
+
+/// Changes named in several outside spaces are refused naming each.
+#[tokio::test]
+async fn naming_outside_changes_refuses_their_spaces_together() {
+    let (_temp, manager, outside) = outside_of_proposing_lead().await;
+    let lead = scope::caller_of(&manager, &"scope".into()).await.unwrap();
+    let mut numbers = Vec::new();
+    for id in &outside {
+        let number = manager.spaces.space_by_id(id).await.unwrap().number;
+        numbers.push(format!("{number}.1").parse().unwrap());
+    }
+    let named = manager
+        .coordination
+        .named_changes(&*manager, &lead, None, &numbers);
+    assert_eq!(outside_set(named.await.map(drop)), Some(sorted(outside)));
+}

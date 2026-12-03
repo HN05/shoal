@@ -105,11 +105,24 @@ impl Coordination {
         caller: &Caller,
         space: &Space,
     ) -> Result<()> {
-        match self.reaches(daemon, caller, &space.id).await? {
+        let message = unreached(&space.label());
+        self.ensure_reaches_named(daemon, caller, &space.id, message)
+            .await
+    }
+
+    /// Refuse `caller` what needs the space `id`, saying `message`, unless
+    /// its scope reaches it: as one its command may ask to reach where its
+    /// `any_space` permission proposes.
+    pub async fn ensure_reaches_named(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        id: &SpaceId,
+        message: String,
+    ) -> Result<()> {
+        match self.reaches(daemon, caller, id).await? {
             true => Ok(()),
-            false => Err(self
-                .outside_scope(daemon, caller, &space.id, unreached(&space.label()))
-                .await?),
+            false => Err(self.outside_scope(daemon, caller, id, message).await?),
         }
     }
 

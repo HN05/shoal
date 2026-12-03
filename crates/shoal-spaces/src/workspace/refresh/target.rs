@@ -1,7 +1,7 @@
 //! What a workspace was made from, and the commit that has now.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use shoal_refs::CommitId;
 
 use crate::workspace::copies::Source;
@@ -115,15 +115,13 @@ impl Spaces {
             ))),
             (Some(number), None) => Ok(Target::Fixed(format!("checkpoint {number}"))),
             (None, Some(source)) => {
-                ensure!(
-                    daemon
-                        .coordination()
-                        .reaches(daemon.coordination_daemon(), caller, &source.id)
-                        .await?,
+                let message = format!(
                     "workspace processes copy only their own workspace and those below it, and {} is outside this one's scope; ask the user to refresh {}",
-                    source.name,
-                    workspace.name
+                    source.name, workspace.name
                 );
+                let coordination = daemon.coordination();
+                let at = daemon.coordination_daemon();
+                (coordination.ensure_reaches_named(at, caller, &source.id, message)).await?;
                 Ok(Target::Copy(source.id.clone()))
             }
             (None, None) => match self.removed_source_name(&workspace.id).await? {

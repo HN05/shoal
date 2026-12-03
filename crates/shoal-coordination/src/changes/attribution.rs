@@ -3,6 +3,7 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
     changes::{Change, ChangeAuthor, ChangeNumber},
     space_names::SpaceSelector,
@@ -161,17 +162,23 @@ impl Coordination {
                 .await?
                 .map(|space| space.number),
         };
-        let mut named = Vec::new();
+        // Every space outside the scope is refused together, so that the
+        // command asks to reach them at once.
+        let (mut named, mut checks) = (Vec::new(), Vec::new());
         for number in numbers {
             let (space, number) = number.resolve(own)?;
             let space = daemon.spaces().space(&SpaceSelector::Number(space)).await?;
-            ensure!(
-                self.reaches(daemon, caller, &space.id).await?,
+            let message = format!(
                 "change {number} is in {}, which your scope does not reach",
                 space.name
             );
+            checks.push(
+                self.ensure_reaches_named(daemon, caller, &space.id, message)
+                    .await,
+            );
             named.push((space.id, number));
         }
+        OutsideReach::together(checks)?;
         Ok(named)
     }
 

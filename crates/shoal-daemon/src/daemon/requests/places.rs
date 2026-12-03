@@ -2,7 +2,7 @@
 //! what each requires of the space it acts on.
 use std::sync::Arc;
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 
 use super::super::{
     Manager,
@@ -97,13 +97,10 @@ impl Scoped for PlaceMethod {
             // given instead of resolved.
             PlaceMethod::CloseOwnedPlace { workspace, .. }
             | PlaceMethod::UnwatchPlace { workspace, .. } => {
-                ensure!(
-                    manager
-                        .coordination
-                        .reaches(manager, caller, workspace)
-                        .await?,
-                    "workspace processes act only on the places of their own space and those below it"
-                );
+                let message = "workspace processes act only on the places of their own space and those below it";
+                (manager.coordination)
+                    .ensure_reaches_named(manager, caller, workspace, message.to_owned())
+                    .await?;
                 None
             }
             PlaceMethod::SpacePlaces { space } | PlaceMethod::PlaceOwnership { space, .. } => {
