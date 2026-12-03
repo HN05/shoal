@@ -13,6 +13,7 @@ use crate::Write;
 
 mod bodies;
 pub(crate) mod dictionaries;
+mod frames;
 mod json;
 
 /// What an entry records.
@@ -149,12 +150,11 @@ pub fn headers(db: &Connection, query: &Query) -> Result<Vec<Header>> {
 
 /// The entries `query` returns, with their bodies decompressed.
 pub fn entries(db: &Connection, query: &Query) -> Result<Vec<Entry>> {
-    let mut dictionaries = dictionaries::Loaded::default();
     let rows = select(db, query, Columns::Bodies)?;
     (rows.into_iter())
         .map(|(header, stored)| {
             let body = (stored)
-                .map(|stored| bodies::decode(db, &header, stored, &mut dictionaries))
+                .map(|stored| bodies::decode(db, &header, stored))
                 .transpose()?;
             Ok(Entry {
                 header,

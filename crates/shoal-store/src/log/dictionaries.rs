@@ -2,19 +2,15 @@
 //! release ships, which opening the store inserts, and those the store
 //! keeps, which reads decompress with.
 use std::{
-    collections::{HashMap, hash_map::Entry},
-    sync::LazyLock,
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
 };
 
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
-use zstd::{
-    bulk::Compressor,
-    dict::{DecoderDictionary, EncoderDictionary},
-    zstd_safe::CParameter,
-};
+use zstd::dict::{DecoderDictionary, EncoderDictionary};
 
-use super::EntryClass;
+use super::{EntryClass, frames};
 use crate::Write;
 
 /// A dictionary this release ships.
@@ -57,14 +53,9 @@ pub(super) struct Current {
 }
 
 impl Current {
-    /// `data` as one zstd frame against this dictionary. The frame leaves
-    /// out the dictionary's ID, which the entry's header holds.
-    pub(super) fn compress(&self, data: &[u8]) -> Result<Vec<u8>> {
-        let mut compressor = Compressor::with_prepared_dictionary(&self.prepared)?;
-        compressor.set_parameter(CParameter::DictIdFlag(false))?;
-        compressor
-            .compress(data)
-            .context("compress a change log entry's body")
+    /// `data` as one zstd frame against this dictionary.
+    pub(super) fn compress(&'static self, data: &[u8]) -> Result<Vec<u8>> {
+        frames::compress(self.id, &self.prepared, data)
     }
 }
 
@@ -116,24 +107,26 @@ pub(crate) fn insert_shipped(tx: &Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// The dictionaries a read decompresses with, each loaded from the store
-/// once.
-#[derive(Default)]
-pub(super) struct Loaded(HashMap<i64, DecoderDictionary<'static>>);
+/// Each dictionary a read decompressed with, prepared once for the
+/// process, since an ID never names other content. Each is leaked, so a
+/// thread's context refers to it: a store keeps few dictionaries.
+static PREPARED: LazyLock<Mutex<HashMap<i64, &'static DecoderDictionary<'static>>>> =
+    LazyLock::new(Mutex::default);
 
-impl Loaded {
-    /// The dictionary `id`, loaded from `db` on its first use.
-    pub(super) fn get(&mut self, db: &Connection, id: i64) -> Result<&DecoderDictionary<'static>> {
-        let vacant = match self.0.entry(id) {
-            Entry::Occupied(loaded) => return Ok(loaded.into_mut()),
-            Entry::Vacant(vacant) => vacant,
-        };
-        let content: Vec<u8> = (db.query_row(
-            "SELECT content FROM dictionaries WHERE id=?1",
-            [id],
-            |row| row.get(0),
-        ))
-        .with_context(|| format!("read change log dictionary {id}"))?;
-        Ok(vacant.insert(DecoderDictionary::copy(&content)))
+/// The dictionary `id`, prepared for decompression, loaded from `db` on
+/// its first use in the process.
+pub(super) fn prepared(db: &Connection, id: i64) -> Result<&'static DecoderDictionary<'static>> {
+    let mut prepared = PREPARED.lock().unwrap();
+    if let Some(dictionary) = prepared.get(&id) {
+        return Ok(dictionary);
     }
+    let content: Vec<u8> = (db.query_row(
+        "SELECT content FROM dictionaries WHERE id=?1",
+        [id],
+        |row| row.get(0),
+    ))
+    .with_context(|| format!("read change log dictionary {id}"))?;
+    let dictionary = &*Box::leak(Box::new(DecoderDictionary::copy(&content)));
+    prepared.insert(id, dictionary);
+    Ok(dictionary)
 }

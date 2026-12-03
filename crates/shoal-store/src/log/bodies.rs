@@ -3,9 +3,8 @@
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use serde::Serialize;
-use zstd::bulk::Decompressor;
 
-use super::{EntryClass, Header, dictionaries};
+use super::{EntryClass, Header, dictionaries, frames};
 
 /// A body shorter than this is stored raw: compressing it saves little.
 pub(super) const COMPRESSED_FROM: usize = 256;
@@ -64,30 +63,14 @@ pub(super) fn ensure_storable(length: usize) -> Result<()> {
 }
 
 /// The MessagePack of the body `stored`, which the entry `header` names,
-/// decompressed against the dictionary it names, which `dictionaries`
-/// loads from `db`.
-pub(super) fn decode(
-    db: &Connection,
-    header: &Header,
-    stored: Vec<u8>,
-    dictionaries: &mut dictionaries::Loaded,
-) -> Result<Vec<u8>> {
+/// decompressed against the dictionary it names, which `db` keeps.
+pub(super) fn decode(db: &Connection, header: &Header, stored: Vec<u8>) -> Result<Vec<u8>> {
     if !header.compressed {
         return Ok(stored);
     }
-    let size = zstd::zstd_safe::get_frame_content_size(&stored)
-        .ok()
-        .flatten()
-        .with_context(|| format!("entry {} holds no zstd frame size", header.sequence))?;
-    ensure!(
-        size <= LARGEST as u64,
-        "entry {} claims a body of {size} bytes",
-        header.sequence
-    );
-    let mut decompressor = match header.dictionary {
-        Some(id) => Decompressor::with_prepared_dictionary(dictionaries.get(db, id)?)?,
-        None => Decompressor::new()?,
-    };
-    (decompressor.decompress(&stored, size as usize))
+    let dictionary = (header.dictionary)
+        .map(|id| dictionaries::prepared(db, id))
+        .transpose()?;
+    (frames::decompress(&stored, dictionary, LARGEST))
         .with_context(|| format!("decompress the body of entry {}", header.sequence))
 }

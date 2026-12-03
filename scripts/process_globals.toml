@@ -49,6 +49,9 @@
 "crates/shoal-protocol/src/surfaces/schema.rs VALIDATOR" = "the validator of the schema compiled in"
 "crates/shoal-protocol/src/surfaces/schema.rs COMPONENTS" = "the component types of the catalog compiled in"
 "crates/shoal-store/src/log/dictionaries.rs CURRENT" = "the change log's dictionaries compiled in"
+"crates/shoal-store/src/log/dictionaries.rs PREPARED" = "the change log's dictionaries prepared for reads, keyed by their IDs, which never name other content"
+"crates/shoal-store/src/log/frames.rs COMPRESSORS" = "a thread's compressors, one per dictionary, which keep no state between frames"
+"crates/shoal-store/src/log/frames.rs DECOMPRESSOR" = "a thread's decompressor, which keeps no state between frames"
 "crates/shoal-subprocess/src/lib.rs OBSERVER" = "the profiling observer the process sets at startup"
 "crates/shoal-workers/src/proxy.rs ORIGIN" = "the binary the wrapper started from"
 
