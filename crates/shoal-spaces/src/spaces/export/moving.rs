@@ -318,17 +318,21 @@ impl Spaces {
 
     /// Also deletes the package it delivers to another machine from here,
     /// unless a later move of the space took its place. Returns whether the
-    /// move waited for the turn of its space's agent.
+    /// move waited for the turn of its space's agent. The caller holds the
+    /// move's claim, so no later move starts once the space ended with this
+    /// one.
     async fn forget_move(&self, record: &MoveRecord) -> bool {
         let (space, ticket) = (record.space.clone(), record.ticket.clone());
         let forgotten = (self.store).write(move |tx| records::forget(tx, &space, &ticket));
-        let forgotten = forgotten.await.unwrap_or_else(|error| {
-            crate::log!("forget the move of {}: {error:#}", record.space);
-            None
-        });
-        let Some(after_turn) = forgotten else {
+        let after_turn = match forgotten.await {
+            Ok(records::Forgotten::Ended { after_turn }) => after_turn,
+            Ok(records::Forgotten::Absent) => false,
             // A later move of the space, whose package it is now, stays.
-            return false;
+            Ok(records::Forgotten::Replaced) => return false,
+            Err(error) => {
+                crate::log!("forget the move of {}: {error:#}", record.space);
+                return false;
+            }
         };
         if record.destination.stages_package() {
             let name = crate::transfer::package_name(&record.space);

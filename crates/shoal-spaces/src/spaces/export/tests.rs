@@ -607,6 +607,40 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
 }
 
 #[tokio::test]
+async fn a_moved_space_s_staged_package_goes_once_the_space_ends_here() {
+    let (manager, repo) = exporter().await;
+    let worker = (manager.create_workspace(&repo.id, "worker".into(), None, None, None))
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&worker.id);
+    let ticket = MoveTicket::from("ticket".to_owned());
+    let packing = crate::spaces::MovePacking {
+        unsaved: UnsavedWork::All,
+        destination: MoveDestination::Machine(crate::transfer::MachineDestination {
+            machine: "desk".into(),
+            member: None,
+            resume: true,
+        }),
+        carrying: Carrying::Selected(Vec::new()),
+        again: false,
+        ticket: ticket.clone(),
+    };
+    (manager.spaces)
+        .export_moving_space(&*manager, &selector, packing)
+        .await
+        .unwrap();
+    let staged = manager.spaces.staged_package(&worker.id);
+    assert!(staged.exists());
+
+    (manager.spaces)
+        .end_moved_space(&*manager, &selector, &ticket)
+        .await
+        .unwrap();
+
+    assert!(!staged.exists());
+}
+
+#[tokio::test]
 async fn a_space_left_detached_links_again_once_no_move_takes_its_parent() {
     let (manager, repo) = exporter().await;
     let worker = (manager.create_workspace(&repo.id, "worker".into(), None, None, None))

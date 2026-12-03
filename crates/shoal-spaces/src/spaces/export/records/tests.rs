@@ -200,9 +200,15 @@ fn forgetting_an_earlier_move_leaves_a_later_one_of_the_space() -> Result<()> {
     let record = recorded(&tx, MovePhase::Packing)?;
 
     let earlier = MoveTicket::generate();
-    assert_eq!(forget(&tx, &record.space, &earlier)?, None);
+    assert_eq!(forget(&tx, &record.space, &earlier)?, Forgotten::Replaced);
     assert_eq!(read(&tx, &record.space)?, Some(record.clone()));
-    assert_eq!(forget(&tx, &record.space, &record.ticket)?, Some(false));
+    let ended = Forgotten::Ended { after_turn: false };
+    assert_eq!(forget(&tx, &record.space, &record.ticket)?, ended);
+    // Once it is forgotten, as once the space ended with it.
+    assert_eq!(
+        forget(&tx, &record.space, &record.ticket)?,
+        Forgotten::Absent
+    );
     Ok(())
 }
 

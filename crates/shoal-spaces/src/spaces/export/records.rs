@@ -190,18 +190,30 @@ pub(crate) fn hold_until(tx: &Write<'_>, space: &SpaceId, until: UnixTime) -> Re
     operations::rewrite::<SpaceOperations>(tx, recorded.id, SpaceOperation::Move(Box::new(stored)))
 }
 
+/// What forgetting a move found of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Forgotten {
+    /// It forgot the move, which waited for the turn of its space's agent or
+    /// not.
+    Ended { after_turn: bool },
+    /// No move of the space is recorded, as once the space ended with it.
+    Absent,
+    /// A later move of the space stands, which it left as it is.
+    Replaced,
+}
+
 /// Forgets the move `ticket` of `space`, leaving a later one as it is.
-/// Returns, when it forgot it, whether the move waited for the turn of its
-/// space's agent.
-pub(super) fn forget(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<Option<bool>> {
+pub(super) fn forget(tx: &Write<'_>, space: &SpaceId, ticket: &MoveTicket) -> Result<Forgotten> {
     let Some(recorded) = recorded(tx, space)? else {
-        return Ok(None);
+        return Ok(Forgotten::Absent);
     };
     if recorded.record.ticket != *ticket {
-        return Ok(None);
+        return Ok(Forgotten::Replaced);
     }
     operations::finish::<SpaceOperations>(tx, recorded.id)?;
-    Ok(Some(recorded.stored.after_turn))
+    Ok(Forgotten::Ended {
+        after_turn: recorded.stored.after_turn,
+    })
 }
 
 /// The move `id` that waited goes on packing as `record` says.
