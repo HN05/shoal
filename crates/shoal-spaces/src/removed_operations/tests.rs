@@ -57,3 +57,16 @@ fn a_record_move_that_ends_leaves_an_earlier_one_settling() {
     let [pending] = of_record(&tx, &id()).unwrap().try_into().unwrap();
     assert_eq!(pending.step, Step::Move(RecordMoveState::Settling));
 }
+
+#[test]
+fn a_record_is_moved_by_its_pending_ticket_alone() {
+    let mut db = store();
+    let tx = write(&mut db).unwrap();
+    let (earlier, later) = ("earlier".to_owned().into(), "later".to_owned().into());
+    delivering(&tx, &id(), &earlier, "laptop").unwrap();
+    assert!(moves(&tx, &id(), &earlier).unwrap());
+    // As the record came back here, which forgot the earlier move.
+    finish(&tx, &id()).unwrap();
+    claiming(&tx, &id(), &later).unwrap();
+    assert!(!moves(&tx, &id(), &earlier).unwrap());
+}

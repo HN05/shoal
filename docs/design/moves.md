@@ -311,7 +311,9 @@ it claimed it. It forgets the record once the claim stands, or once the hub
 says it does. A record the destination did not claim stays here. A source that
 stops before it learns keeps the record, still settling. A restore of a record
 that settles asks the hub first, and opens it only once the hub says the space
-stayed here. So does another move of the record, before it starts.
+stayed here. So does another move of the record, before it starts. The source
+forgets a record only while the move the hub settled still moves it, so a
+record a later move brought back here stays.
 
 ## The import
 

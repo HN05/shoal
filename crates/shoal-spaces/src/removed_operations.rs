@@ -205,6 +205,12 @@ pub fn finish(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
+/// Whether the move `ticket` still moves the record of the space `id`.
+pub fn moves(db: &Connection, id: &SpaceId, ticket: &MoveTicket) -> Result<bool> {
+    let mut pending = of_record(db, id)?.into_iter();
+    Ok(pending.any(|pending| pending.operation.moves(ticket)))
+}
+
 /// Forget the move `ticket` of the record of the space `id`, which ended
 /// with the record still here, leaving any other operation on it.
 pub fn finish_move(tx: &Write<'_>, id: &SpaceId, ticket: &MoveTicket) -> Result<()> {

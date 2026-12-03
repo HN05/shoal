@@ -525,6 +525,8 @@ fn record_import(
         let checkpoint = &mut kept.checkpoint;
         checkpoint.number = super::super::workspace::checkpoints::insert_numbered(tx, checkpoint)?;
     }
+    // A record that comes back replaces what an earlier move of it left.
+    crate::removed_operations::finish(tx, &removed.space_id)?;
     super::records::record(tx, &removed)?;
     match ticket {
         Some(ticket) => crate::removed_operations::claiming(tx, &removed.space_id, ticket),

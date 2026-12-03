@@ -93,7 +93,7 @@ impl Spaces {
             true => MoveSettled::Arrived,
             false => MoveSettled::Kept,
         };
-        self.forget_moved_records(claimed).await?;
+        self.forget_moved_by(claimed, ticket).await?;
         Ok(settled)
     }
 
@@ -124,6 +124,23 @@ impl Spaces {
             self.settle_record_moves(daemon, id).await?;
         }
         Ok(())
+    }
+
+    /// Forgets the records `ids` that the move `ticket` still moves, which
+    /// its destination claimed. One whose move ended meanwhile stays: a
+    /// later move may have brought the space's record back here.
+    async fn forget_moved_by(&self, ids: Vec<SpaceId>, ticket: &MoveTicket) -> Result<()> {
+        let ticket = ticket.clone();
+        (self.store)
+            .write(move |tx| {
+                for id in &ids {
+                    if removed_operations::moves(tx, id, &ticket)? {
+                        crate::restore::records::forget(tx, id)?;
+                    }
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// Whether the destination of the move `ticket` claimed the records
@@ -242,7 +259,7 @@ impl Spaces {
             }
         }
         forgotten.extend(recorded.iter().cloned());
-        self.forget_moved_records(forgotten).await?;
+        self.forget_moved_by(forgotten, ticket).await?;
         self.records_stay(&kept, ticket).await?;
         self.records_settling(&unsettled, ticket).await?;
         Ok(warnings)
