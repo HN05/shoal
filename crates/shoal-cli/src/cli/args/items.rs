@@ -56,6 +56,7 @@ pub struct UnlinkArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(mut_arg("kind_or_url", |arg| arg.value_parser(ItemWords::watched())))]
 pub struct WatchArgs {
     #[command(flatten)]
     pub items: ItemArgs,
@@ -94,6 +95,7 @@ pub struct ReadyArgs {
 
 #[derive(Debug, Args)]
 #[command(group(clap::ArgGroup::new("viewed_in").args(["space", "repo"])))]
+#[command(mut_arg("kind_or_url", |arg| arg.value_parser(ItemWords::viewed())))]
 pub struct ViewArgs {
     #[command(flatten)]
     pub items: ItemArgs,
@@ -163,11 +165,6 @@ pub enum ItemWord {
 impl ItemWord {
     const REVIEW: &str = "review";
     const THREAD: &str = "thread";
-
-    /// The words that name a kind rather than one item.
-    fn kinds() -> impl Iterator<Item = &'static str> {
-        (LinkKind::ALL.iter().map(|kind| kind.as_str())).chain([Self::REVIEW, Self::THREAD])
-    }
 }
 
 impl std::str::FromStr for ItemWord {
@@ -192,11 +189,13 @@ impl std::str::FromStr for ItemWord {
 pub struct ItemArgs {
     /// A kind to select, an issue or PR number, or an issue, PR or CI run
     /// URL.
-    #[arg(value_parser = ItemWords::every())]
+    // `view` and `watch` replace the parser, which moves the argument last;
+    // the index keeps it first.
+    #[arg(index = 1, value_parser = ItemWords::items())]
     pub kind_or_url: Option<ItemWord>,
     /// Number or URL when a kind is supplied, a review's ID, or a thread's
     /// number.
-    #[arg(requires = "kind_or_url")]
+    #[arg(index = 2, requires = "kind_or_url")]
     pub item: Option<String>,
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
@@ -216,11 +215,25 @@ pub(in crate::cli::args) struct ItemWords {
 }
 
 impl ItemWords {
-    /// Every kind.
-    pub(in crate::cli::args) fn every() -> Self {
+    /// The issue, PR and CI run kinds, which every item selection takes.
+    pub(in crate::cli::args) fn items() -> Self {
         Self {
-            kinds: ItemWord::kinds().collect(),
+            kinds: LinkKind::ALL.iter().map(|kind| kind.as_str()).collect(),
         }
+    }
+
+    /// The item kinds and local reviews, which `watch` takes.
+    fn watched() -> Self {
+        let mut words = Self::items();
+        words.kinds.push(ItemWord::REVIEW);
+        words
+    }
+
+    /// The item kinds, local reviews and threads, which `view` takes.
+    fn viewed() -> Self {
+        let mut words = Self::watched();
+        words.kinds.push(ItemWord::THREAD);
+        words
     }
 
     /// Only the PR kind, for a command that acts on PRs alone.

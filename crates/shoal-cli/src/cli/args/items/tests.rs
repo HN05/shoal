@@ -1,4 +1,4 @@
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 use super::*;
 
@@ -54,7 +54,7 @@ fn a_review_selection_names_no_item() {
 #[test]
 fn each_offered_word_selects_a_kind() {
     use clap::builder::TypedValueParser;
-    for parser in [ItemWords::every(), ItemWords::prs()] {
+    for parser in [ItemWords::viewed(), ItemWords::prs()] {
         for offered in parser.possible_values().unwrap() {
             let word: ItemWord = offered.get_name().parse().unwrap();
             assert!(!matches!(word, ItemWord::Item(_)), "{word:?}");
@@ -66,5 +66,22 @@ fn each_offered_word_selects_a_kind() {
             .collect::<Vec<_>>()
     };
     assert_eq!(offered(ItemWords::prs()), ["pr"]);
-    assert!(offered(ItemWords::every()).len() > 1);
+}
+
+#[test]
+fn each_command_offers_only_the_kinds_it_takes() {
+    let offered = |name: &str| {
+        let command = crate::cli::Cli::command();
+        let mut command = command.find_subcommand(name).unwrap().clone();
+        command.build();
+        let arg = (command.get_arguments())
+            .find(|arg| arg.get_id() == "kind_or_url")
+            .unwrap();
+        (arg.get_possible_values().iter())
+            .map(|value| value.get_name().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered("ready"), ["issue", "pr", "ci"]);
+    assert_eq!(offered("watch"), ["issue", "pr", "ci", "review"]);
+    assert_eq!(offered("view"), ["issue", "pr", "ci", "review", "thread"]);
 }
