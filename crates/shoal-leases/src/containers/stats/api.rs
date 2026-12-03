@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
-use futures_util::{StreamExt, stream};
+use futures_util::future;
 use serde::Deserialize;
 use shoal_daemon_base::containers::ContainerUsage;
 use shoal_ids::space_ids::SpaceId;
@@ -12,10 +12,6 @@ use shoal_ids::space_ids::SpaceId;
 use super::{PROJECT_LABEL, sample};
 use crate::containers::engine::Engine;
 use shoal_protocol::containers::ContainerProject;
-
-/// How many containers are sampled at once. Each sample waits for a
-/// second reading, a second apart on Docker, so they overlap.
-const SAMPLED_AT_ONCE: usize = 16;
 
 /// What the running containers of each of `projects` use, as `engine` reads
 /// them.
@@ -49,22 +45,19 @@ async fn running_containers<'a>(
         .collect())
 }
 
-/// What each of `containers` uses, by its ID.
+/// What each of `containers` uses, by its ID. Each sample waits for a
+/// second reading, a second apart on Docker, so they all run at once, as
+/// `docker stats` reads them, and the sample takes that second whatever
+/// their number.
 async fn sample_each(
     engine: &Engine,
     containers: Vec<String>,
 ) -> HashMap<String, Result<ContainerUsage>> {
-    stream::iter(containers)
-        .map(|id| {
-            let engine = engine.clone();
-            async move {
-                let usage = container_usage(&engine, &id).await;
-                (id, usage)
-            }
-        })
-        .buffer_unordered(SAMPLED_AT_ONCE)
-        .collect()
-        .await
+    let samples = containers.into_iter().map(|id| async move {
+        let usage = container_usage(engine, &id).await;
+        (id, usage)
+    });
+    future::join_all(samples).await.into_iter().collect()
 }
 
 /// What a project's `containers` use together, as `samples` read them, or

@@ -1,6 +1,7 @@
 use std::{
     path::Path,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use shoal_protocol::{
@@ -16,7 +17,8 @@ use super::*;
 use crate::env::Environment;
 
 /// An Engine API on a socket in a temporary directory, which answers each
-/// path with its status and body, else 404, and keeps the paths it was asked.
+/// path with its status and body, else 404, after a delay, and keeps the
+/// paths it was asked.
 struct StandIn {
     _dir: tempfile::TempDir,
     environment: Environment,
@@ -25,6 +27,12 @@ struct StandIn {
 
 impl StandIn {
     fn serve(answers: &[(&str, u16, &str)]) -> Self {
+        Self::serve_after(Duration::ZERO, answers)
+    }
+
+    /// Serve `answers`, each `delay` after its request, as a sample's second
+    /// reading comes.
+    fn serve_after(delay: Duration, answers: &[(&str, u16, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("podman.sock");
         let listener = UnixListener::bind(&socket).unwrap();
@@ -36,7 +44,7 @@ impl StandIn {
         tokio::spawn(async move {
             loop {
                 let (stream, _) = listener.accept().await.unwrap();
-                tokio::spawn(answer(stream, answers.clone(), recorded.clone()));
+                tokio::spawn(answer(stream, delay, answers.clone(), recorded.clone()));
             }
         });
         Self {
@@ -67,6 +75,7 @@ fn podman_on(socket: &Path) -> Environment {
 /// socket is reachable sends none.
 async fn answer(
     mut stream: tokio::net::UnixStream,
+    delay: Duration,
     answers: HashMap<String, (u16, String)>,
     asked: Arc<Mutex<Vec<String>>>,
 ) {
@@ -81,6 +90,7 @@ async fn answer(
     let request = String::from_utf8(request).unwrap();
     let path = request.split_whitespace().nth(1).unwrap().to_owned();
     asked.lock().unwrap().push(path.clone());
+    tokio::time::sleep(delay).await;
     let (status, body) = (answers.get(&path).cloned())
         .unwrap_or((404, r#"{"message": "no such container"}"#.into()));
     let response = format!(
@@ -213,4 +223,31 @@ async fn a_socket_nothing_serves_is_unreachable() {
     let environment = podman_on(&dir.path().join("podman.sock"));
     let engine = Engine::reachable(ContainerRuntime::Podman, &environment).await;
     assert!(engine.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_container_is_sampled_at_once() {
+    // More containers than any batch would take, each answered a second
+    // after it is asked, as Docker's second reading comes.
+    let ids: Vec<String> = (0..100).map(|n| format!("c{n}")).collect();
+    let listed: Vec<String> = (ids.iter())
+        .map(|id| {
+            format!(r#"{{"Id": "{id}", "Labels": {{"com.docker.compose.project": "shoal-a"}}}}"#)
+        })
+        .collect();
+    let listed = format!("[{}]", listed.join(","));
+    let paths: Vec<String> = (ids.iter())
+        .map(|id| format!("/containers/{id}/stats?stream=false"))
+        .collect();
+    let one = sample(10_000_000, 1);
+    let mut answers = vec![(LISTING, 200, listed.as_str())];
+    answers.extend(paths.iter().map(|path| (path.as_str(), 200, one.as_str())));
+    let engine = StandIn::serve_after(Duration::from_secs(1), &answers);
+    let engine = engine.engine().await;
+    let started = tokio::time::Instant::now();
+    let read = by_workspace(read(&engine, &[project("a")]).await);
+    let took = started.elapsed();
+    assert_eq!(read, [("a".into(), Ok(usage(100.0, 100)))]);
+    // The listing's second, then one for every sample together.
+    assert!(took < Duration::from_secs(3), "the samples took {took:?}");
 }

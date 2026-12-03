@@ -15,7 +15,6 @@ use shoal_protocol::containers::ContainerRuntime;
 pub(super) mod sockets;
 
 /// A runtime's API on the socket that answered.
-#[derive(Clone)]
 pub(super) struct Engine {
     socket: PathBuf,
 }
