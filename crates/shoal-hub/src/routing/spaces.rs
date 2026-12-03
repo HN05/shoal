@@ -312,6 +312,8 @@ fn reported(
     if let Vouched::Space(vouched) = caller
         && !vouched.everywhere
         && !reaches_in(directory, &vouched.space, &listed.space.id)
+        && !(vouched.granted.iter().flat_map(|grant| &grant.reach))
+            .any(|granted| reaches_in(directory, granted, &listed.space.id))
     {
         let message = format!("space {space} is outside this space's scope");
         return Err(Refusal::new(Reason::NotFound, message).into());

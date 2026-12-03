@@ -26,7 +26,10 @@ impl Hub {
         directory.kept.clear();
         if let Some(root) = daemon.scopes().reach_root(caller).await? {
             let reached = daemon.spaces().spaces_within(Some(&root)).await?;
-            let reached = reached.into_iter().map(|space| space.id).collect();
+            let mut reached: HashSet<SpaceId> = reached.into_iter().map(|space| space.id).collect();
+            // The spaces an approval of its command let it reach, wherever
+            // they run.
+            reached.extend(caller.granted_reach().iter().cloned());
             within_reach(&mut directory, &reached);
         }
         let records = self.records.clone();
@@ -121,13 +124,16 @@ fn within_reach(directory: &mut Directory, reached: &HashSet<SpaceId>) {
     (directory.conflicts).retain(|conflict| kept.contains(&conflict.space));
 }
 
-/// The spaces among `spaces` below one of `reached`, through the spaces
-/// above them on any machine.
+/// The spaces among `spaces` that are one of `reached` or below one,
+/// through the spaces above them on any machine.
 fn below(spaces: Vec<Listed>, reached: &HashSet<SpaceId>) -> Vec<Listed> {
     let parents: HashMap<&SpaceId, Option<&SpaceId>> = (spaces.iter())
         .map(|listed| (&listed.space.id, listed.space.parent.as_ref()))
         .collect();
     let is_below = |listed: &Listed| {
+        if reached.contains(&listed.space.id) {
+            return true;
+        }
         let mut above = listed.space.parent.as_ref();
         // A tree has no more levels than spaces, which bounds a cycle.
         for _ in 0..=parents.len() {

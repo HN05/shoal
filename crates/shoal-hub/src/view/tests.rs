@@ -26,6 +26,22 @@ fn a_scope_reaches_the_spaces_below_it_through_other_machines() {
     assert_eq!(kept, ["child", "grandchild"]);
 }
 
+/// A space an approval of the command let it reach is kept with the spaces
+/// below it, though it runs on another machine.
+#[test]
+fn a_command_reaches_the_space_it_was_granted_and_those_below() {
+    let spaces = vec![
+        listed("granted", Some("other")),
+        listed("below", Some("granted")),
+        listed("sibling", Some("other")),
+    ];
+    let reached = [SpaceId::from("granted".to_owned())].into();
+    let kept: Vec<String> = (below(spaces, &reached).into_iter())
+        .map(|listed| listed.space.id.to_string())
+        .collect();
+    assert_eq!(kept, ["granted", "below"]);
+}
+
 #[test]
 fn a_scope_sees_only_the_conflicts_over_the_spaces_it_reaches() {
     let conflict = |space: &str| -> shoal_protocol::hub::directory::Conflict {

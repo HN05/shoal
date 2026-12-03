@@ -127,7 +127,8 @@ impl Hub {
         let Some((_, directory)) = self.directory_or_known(daemon).await? else {
             return Ok(false);
         };
-        Ok(reaches_in(&directory, &root, id))
+        let mut roots = std::iter::once(&root).chain(caller.granted_reach());
+        Ok(roots.any(|root| reaches_in(&directory, root, id)))
     }
 
     /// The spaces with an agent above the space `id` on other machines,

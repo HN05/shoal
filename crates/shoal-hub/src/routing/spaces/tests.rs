@@ -125,6 +125,22 @@ fn an_offline_machine_s_report_reaches_a_caller_whose_scope_reaches_the_space() 
     assert!(reported_to(&vouched("coordinator", true), 3).is_ok());
 }
 
+/// An approval of the caller's command that let it reach a space outside
+/// its scope reaches that space's report too.
+#[test]
+fn an_offline_machine_s_report_reaches_a_space_the_caller_s_command_was_granted() {
+    let Vouched::Space(mut space) = vouched("coordinator", false) else {
+        unreachable!("a space's process")
+    };
+    space.granted = Some(shoal_protocol::approvals::Grant {
+        key: None,
+        reach: vec![SpaceId::from("stranger".to_owned())],
+    });
+    let granted = Vouched::Space(space);
+    assert!(reported_to(&granted, 3).is_ok());
+    assert!(reported_to(&granted, 9).is_err());
+}
+
 #[test]
 fn an_offline_machine_s_report_is_refused_outside_the_caller_s_scope() {
     let refused = reported_to(&vouched("coordinator", false), 3).unwrap_err();
