@@ -24,6 +24,10 @@ impl Git {
         Ok(())
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.profiles.keys().map(String::as_str)
+    }
+
     pub fn profile(&self, name: &str) -> Result<&Profile> {
         self.profiles.get(name).with_context(|| {
             if self.profiles.is_empty() {
@@ -31,7 +35,7 @@ impl Git {
                     "git profile {name} is not defined; add [machine.git_profiles.{name}] to the global config"
                 )
             } else {
-                let defined: Vec<_> = self.profiles.keys().map(String::as_str).collect();
+                let defined: Vec<_> = self.names().collect();
                 format!(
                     "git profile {name} is not defined; the global config defines {}",
                     defined.join(", ")

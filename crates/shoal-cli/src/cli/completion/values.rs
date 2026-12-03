@@ -30,6 +30,11 @@ pub(super) enum Fixed {
     /// `config set`'s `KEY VALUE` pairs, which complete only their keys.
     ConfigAssignments,
     Reactions,
+    GitProfiles,
+    Secrets,
+    SimulatorProfiles,
+    /// The demos config defines, which `demo start` starts by name.
+    Demos,
 }
 
 impl Typed {
@@ -56,6 +61,10 @@ impl Typed {
             Fixed::ConfigAssignments if self.completes_second_of_pair("assignments") => vec![],
             Fixed::ConfigKeys | Fixed::ConfigAssignments => self.settings().config_keys.clone(),
             Fixed::Reactions => AllowedReactions::github(true).names,
+            Fixed::GitProfiles => self.settings().names.git_profiles.clone(),
+            Fixed::Secrets => self.settings().names.secrets.clone(),
+            Fixed::SimulatorProfiles => self.settings().names.simulator_profiles.clone(),
+            Fixed::Demos => self.settings().names.demos.clone(),
         }
     }
 

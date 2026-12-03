@@ -1,5 +1,6 @@
-//! The configuration completion reads: configured commands, agents and
-//! modes, from the typed workspace's layers when the daemon names them.
+//! The configuration completion reads: configured commands, agents, modes
+//! and the other names config defines, from the typed workspace's layers
+//! when the daemon names them.
 use std::ffi::OsStr;
 
 use anyhow::Context as _;
@@ -10,7 +11,12 @@ use crate::{
     ai,
     cli::agents,
     client::connection::CommandPaths,
-    config::{Config, modes::ModeName, repo::ConfigLayers, resolve::Stack},
+    config::{
+        Config,
+        modes::ModeName,
+        repo::ConfigLayers,
+        resolve::{Effective, Stack},
+    },
     named_commands::Commands,
     protocol::ConfigTarget,
     scoping::Scoping,
@@ -30,6 +36,19 @@ pub(super) struct Settings {
     /// The keys `config show` reports: every option, and each named entry
     /// a layer sets.
     pub(super) config_keys: Vec<String>,
+    /// The names of what config defines that an argument names.
+    pub(super) names: ConfiguredNames,
+}
+
+/// The names of what config defines that an argument names, none while
+/// the layers do not resolve.
+#[derive(Default)]
+pub(super) struct ConfiguredNames {
+    pub(super) git_profiles: Vec<String>,
+    /// Only those a scoped caller acquires, after approval.
+    pub(super) secrets: Vec<String>,
+    pub(super) simulator_profiles: Vec<String>,
+    pub(super) demos: Vec<String>,
 }
 
 impl Typed {
@@ -60,6 +79,7 @@ impl Typed {
                     .map(ModeName::from)
                     .collect(),
                 config_keys: config_keys(&Config::default(), &ConfigLayers::default()),
+                names: ConfiguredNames::default(),
             };
         };
         // Modes and rules may be defined only by the files beside it.
@@ -122,6 +142,10 @@ pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settin
         .map(|(name, (argv, _))| (name, argv))
         .collect();
     let resolved = global.resolve(layers);
+    let names = (resolved.as_ref()).map_or_else(
+        |_| ConfiguredNames::default(),
+        |settings| configured_names(global, settings),
+    );
     let launchers = match &resolved {
         Ok(settings) => settings.launchers.clone(),
         Err(_) => ai::default_commands(),
@@ -152,6 +176,23 @@ pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settin
         agents,
         modes,
         config_keys,
+        names,
+    }
+}
+
+fn configured_names(global: &Config, settings: &Effective) -> ConfiguredNames {
+    let secrets = (settings.secrets.iter()).filter(|(_, secret)| secret.requires_approval);
+    let simulators = &global.machine.simulators;
+    ConfiguredNames {
+        git_profiles: global
+            .machine
+            .git_profiles
+            .names()
+            .map(str::to_owned)
+            .collect(),
+        secrets: secrets.map(|(name, _)| name.clone()).collect(),
+        simulator_profiles: simulators.profiles.keys().cloned().collect(),
+        demos: settings.demos.keys().cloned().collect(),
     }
 }
 

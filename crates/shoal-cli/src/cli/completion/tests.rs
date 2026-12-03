@@ -513,3 +513,49 @@ fn record_arguments_complete_their_records() {
         live(Target::Commands)
     );
 }
+
+#[test]
+fn names_config_defines_complete_from_its_settings() {
+    let global = Config::from_toml(
+        "[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n\
+         [machine.simulators.profiles.phone]\ndevice = 'iPhone 17'\nruntime = 'iOS 27'\n\
+         [secrets.OPEN]\nvalue = { cmd = ['open'] }\n\
+         [secrets.GATED]\nvalue = { cmd = ['gated'] }\ntools = ['gh']\nrequires_approval = true\n",
+    )
+    .unwrap();
+    let layers = ConfigLayers {
+        worktree_file: crate::config::repo::parse("[demos.web]\ncmd = ['npm', 'run', 'dev']\n")
+            .unwrap(),
+        ..Default::default()
+    };
+    let offered = |fixed| {
+        let typed = Typed::default();
+        let _ = typed.settings.set(layered_settings(&global, &layers));
+        (typed.fixed(fixed, "".as_ref()).iter())
+            .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offered(Fixed::GitProfiles), ["work"]);
+    assert_eq!(offered(Fixed::SimulatorProfiles), ["phone"]);
+    assert_eq!(offered(Fixed::Demos), ["web"]);
+    // A secret that needs no approval is never acquired or released.
+    assert_eq!(offered(Fixed::Secrets), ["GATED"]);
+}
+
+#[test]
+fn config_arguments_complete_what_config_defines() {
+    let fixed = |fixed| Some(Completion::Fixed(fixed));
+    for (path, flag, values) in [
+        (&["convert", "chat"][..], "mode", Fixed::Modes),
+        (&["convert", "workspace"], "mode", Fixed::Modes),
+        (&["convert", "agent"], "mode", Fixed::Modes),
+        (&["start"], "git-profile", Fixed::GitProfiles),
+        (&["create"], "git-profile", Fixed::GitProfiles),
+        (&["acquire", "secret"], "name", Fixed::Secrets),
+        (&["release", "secret"], "name", Fixed::Secrets),
+        (&["acquire", "sim"], "profile", Fixed::SimulatorProfiles),
+        (&["demo", "start"], "name", Fixed::Demos),
+    ] {
+        assert_eq!(completion_for(path, flag), fixed(values), "{path:?} {flag}");
+    }
+}
