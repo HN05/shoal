@@ -7,6 +7,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_store::Write;
 
+use shoal_core::ai::SkillDirectory;
+
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::executions::homes::Home;
@@ -16,8 +18,9 @@ use crate::places::ExecutionPlace;
 
 impl Agents {
     /// The plan of execution `id` of the space `space_id` for its wrapper,
-    /// which registers again where it runs now, at `place`, in `tier`. What
-    /// the plan takes from the space is read again, as for a new execution.
+    /// which registers again where it runs now, at `place`, in `tier`, with
+    /// the skill directory its agent's tool reads under it. What the plan
+    /// takes from the space is read again, as for a new execution.
     pub async fn reregister_execution(
         &self,
         daemon: &dyn Daemon,
@@ -25,7 +28,7 @@ impl Agents {
         space_id: &SpaceId,
         tier: shoal_protocol::executions::Tier,
         place: Option<ExecutionPlace>,
-    ) -> Result<ExecutionPlan> {
+    ) -> Result<(ExecutionPlan, Option<SkillDirectory>)> {
         let home = self.execution_home(daemon, space_id).await?;
         // A place's ownership moves only once no close claims it.
         let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
@@ -41,10 +44,11 @@ impl Agents {
         };
         let Provisions { ports, directories } = provisions;
         let environment = home.environment(&ports, &directories);
-        if let Some(agent) = self.agent_name(id).await {
-            (self.install_skills_in(daemon, &agent, &home, &environment)).await;
-        }
-        Ok(ExecutionPlan {
+        let skills = match self.agent_name(id).await {
+            Some(agent) => (self.install_skills_in(daemon, &agent, &home, &environment)).await,
+            None => None,
+        };
+        let plan = ExecutionPlan {
             id: id.to_owned(),
             space: home.plan_space(),
             scope_token,
@@ -56,7 +60,8 @@ impl Agents {
             unmerge: None,
             reports_signals: false,
             tier,
-        })
+        };
+        Ok((plan, skills))
     }
 }
 

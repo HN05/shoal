@@ -67,29 +67,35 @@ impl Skills {
 
     /// Install the built-in skills for `agent`'s AI tool before it launches
     /// under `settings`, its space's, with `environment` over the daemon's,
-    /// so it never starts on an old copy.
+    /// so it never starts on an old copy; the skill directory the tool
+    /// reads there, if it receives skills.
     pub async fn install_for(
         &self,
         agent: &Agent,
         settings: &Effective,
         environment: &BTreeMap<String, OsString>,
-    ) {
-        if !self.reach.writes() {
-            return;
-        }
+    ) -> Option<SkillDirectory> {
         let mut launch = self.environment.clone();
         launch.extend(
             environment
                 .iter()
                 .map(|(name, value)| (name.clone(), value.clone())),
         );
-        match shoal_core::skills::launch_directory(settings, agent, &launch, &self.home) {
-            Ok(Some(directory)) => {
-                let tool = agent.name().to_owned();
-                self.install(BTreeMap::from([(tool, directory)])).await;
-            }
-            Ok(None) => {}
-            Err(error) => log!("skills for {agent}: {error:#}"),
+        let directory = shoal_core::skills::launch_directory(settings, agent, &launch, &self.home)
+            .unwrap_or_else(|error| {
+                log!("skills for {agent}: {error:#}");
+                None
+            })?;
+        self.install_in(agent, directory.clone()).await;
+        Some(directory)
+    }
+
+    /// Install the built-in skills in `directory`, where `agent`'s AI tool
+    /// read them when it launched, before it starts again there.
+    pub async fn install_in(&self, agent: &Agent, directory: SkillDirectory) {
+        if self.reach.writes() {
+            let tool = agent.name().to_owned();
+            self.install(BTreeMap::from([(tool, directory)])).await;
         }
     }
 

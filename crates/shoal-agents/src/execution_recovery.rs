@@ -6,7 +6,9 @@ use crate::control::ProtectionExt;
 use anyhow::{Context, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use std::{collections::BTreeMap, ffi::OsString, io::ErrorKind, time::Duration};
+use std::{io::ErrorKind, time::Duration};
+
+use shoal_core::ai::SkillDirectory;
 use tokio::sync::{OwnedRwLockReadGuard, mpsc, watch};
 
 use crate::Agents;
@@ -93,9 +95,9 @@ pub struct Wrapper<'a> {
     pub notices: Option<&'a Controls>,
     pub runs_under: Option<PermissionsConfig>,
     pub takes_narrowing: bool,
-    /// The environment the wrapper starts its command with again, when this
-    /// daemon gave it.
-    pub launched: Option<&'a BTreeMap<String, OsString>>,
+    /// The skill directory the agent's tool reads where the wrapper starts
+    /// it again, when this daemon gave its plan.
+    pub skills: Option<&'a SkillDirectory>,
 }
 
 /// `hold` is the operation guard that holds back a daemon update while the
@@ -118,7 +120,7 @@ pub async fn pause(
         notices,
         runs_under,
         takes_narrowing,
-        launched,
+        skills,
     } = wrapper;
     let resumes = Resumes {
         agents,
@@ -127,7 +129,7 @@ pub async fn pause(
         workspace_id,
         runs_under,
         takes_narrowing,
-        launched,
+        skills,
     };
     if agents.restart_requested(execution_id).await {
         return restart(resumes, incoming, stop, notices).await;
@@ -571,7 +573,7 @@ struct Resumes<'a> {
     workspace_id: &'a SpaceId,
     runs_under: Option<PermissionsConfig>,
     takes_narrowing: bool,
-    launched: Option<&'a BTreeMap<String, OsString>>,
+    skills: Option<&'a SkillDirectory>,
 }
 
 impl Resumes<'_> {
@@ -584,7 +586,7 @@ impl Resumes<'_> {
             daemon,
             execution_id,
             workspace_id,
-            launched,
+            skills,
             ..
         } = self;
         let ports = daemon.leases().reserved_ports(workspace_id).await?;
@@ -595,7 +597,7 @@ impl Resumes<'_> {
         {
             return Ok(Action::Stop(requested_cancel(agents, execution_id).await));
         }
-        (agents.install_resumed_skills(daemon, execution_id, workspace_id, launched)).await;
+        (agents.install_resumed_skills(daemon, execution_id, workspace_id, skills)).await;
         if let Some(narrowing) = narrowing {
             agents.give_agent_narrowing(execution_id, narrowing).await;
         }

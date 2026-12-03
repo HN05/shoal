@@ -2,10 +2,10 @@
 use std::{collections::BTreeMap, ffi::OsString};
 
 use futures_util::future::BoxFuture;
-use shoal_core::config::Effective;
+use shoal_core::{ai::SkillDirectory, config::Effective};
 use shoal_protocol::agent::Agent;
 
-use super::Recorded;
+use super::{InstalledSkills, Recorded};
 use crate::daemon::Skills;
 
 impl Skills for Recorded {
@@ -14,8 +14,18 @@ impl Skills for Recorded {
         agent: &'a Agent,
         _: &'a Effective,
         environment: &'a BTreeMap<String, OsString>,
+    ) -> BoxFuture<'a, Option<SkillDirectory>> {
+        let installed = InstalledSkills::Launch(agent.clone(), environment.clone());
+        self.installed_skills.lock().unwrap().push(installed);
+        Box::pin(async { None })
+    }
+
+    fn install_skills_in<'a>(
+        &'a self,
+        agent: &'a Agent,
+        directory: &'a SkillDirectory,
     ) -> BoxFuture<'a, ()> {
-        let installed = (agent.clone(), environment.clone());
+        let installed = InstalledSkills::In(agent.clone(), directory.clone());
         self.installed_skills.lock().unwrap().push(installed);
         Box::pin(async {})
     }

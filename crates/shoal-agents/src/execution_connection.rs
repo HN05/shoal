@@ -10,7 +10,9 @@ use shoal_protocol::agent_ends::{SessionEnd, StopCause};
 use shoal_protocol::executions::{Tier, TrackedAgent};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::slow_units::UnitKind;
-use std::{collections::BTreeMap, ffi::OsString, sync::Arc};
+use std::sync::Arc;
+
+use shoal_core::ai::SkillDirectory;
 
 use anyhow::{Context, Result, ensure};
 use tokio::{
@@ -115,10 +117,10 @@ pub struct Connected {
     /// What the command's scope recorded of its memory, as the wrapper
     /// reported it.
     memory: ReportedMemory,
-    /// The environment this daemon's latest plan gave the command, which a
-    /// resume starts it with again; none for a wrapper that reattached, whose
-    /// plan an earlier daemon gave.
-    launched: Option<BTreeMap<String, OsString>>,
+    /// The skill directory the agent's tool read under this daemon's latest
+    /// plan, which a resume starts it with again; none for a wrapper that
+    /// reattached, whose plan an earlier daemon gave.
+    skills: Option<SkillDirectory>,
 }
 
 /// What the scope of an execution's run recorded of its memory, as the
@@ -266,7 +268,7 @@ pub async fn reattach(
         records: None,
         source: None,
         memory: ReportedMemory::default(),
-        launched: None,
+        skills: None,
     };
     serve(
         stream,
@@ -453,7 +455,7 @@ async fn relay(
         stop,
         source,
         memory,
-        launched,
+        skills,
         ..
     } = execution;
     let reattach = *reattach;
@@ -594,11 +596,9 @@ async fn relay(
                     origin: *origin,
                     agent: agent.is_some(),
                 });
-                let control =
-                    register_again(agents, daemon, execution_id, &space.id, *tier, place).await;
-                if let Control::Registered { plan } = &control {
-                    *launched = Some(plan.environment.clone());
-                }
+                let control = register_again(agents, daemon, execution_id, &space.id, *tier, place);
+                let (control, registered) = control.await;
+                *skills = registered;
                 if let Some(cause) = refusal_cause(&control) {
                     sent_stop = true;
                     *stop_cause = Some(cause);
@@ -643,7 +643,7 @@ async fn relay(
                     notices: hears_restore_waits.then_some(controls),
                     runs_under: agent.as_ref().map(|agent| agent.narrowing),
                     takes_narrowing: *takes_narrowing,
-                    launched: launched.as_ref(),
+                    skills: skills.as_ref(),
                 };
                 match execution_recovery::pause(
                     agents,
@@ -699,7 +699,8 @@ async fn relay(
 }
 
 /// The plan of execution `id` of the space `space_id`, whose wrapper
-/// registers again from `place` in `tier`, or the stop that refuses it.
+/// registers again from `place` in `tier`, or the stop that refuses it,
+/// with the skill directory its agent's tool reads under that plan.
 async fn register_again(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -707,18 +708,23 @@ async fn register_again(
     space_id: &SpaceId,
     tier: Tier,
     place: Option<ExecutionPlace>,
-) -> Control {
+) -> (Control, Option<SkillDirectory>) {
     match agents
         .reregister_execution(daemon, id, space_id, tier, place)
         .await
     {
-        Ok(plan) => Control::Registered {
-            plan: Box::new(plan),
-        },
-        Err(error) => Control::Stop {
-            reason: Some(format!("{error:#}")),
-            removed: false,
-        },
+        Ok((plan, skills)) => {
+            let plan = Box::new(plan);
+            (Control::Registered { plan }, skills)
+        }
+        Err(error) => {
+            let reason = Some(format!("{error:#}"));
+            let stop = Control::Stop {
+                reason,
+                removed: false,
+            };
+            (stop, None)
+        }
     }
 }
 

@@ -17,6 +17,7 @@ use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::protocol::Body;
 use crate::protocol::ErrorCode;
+use shoal_core::ai::SkillDirectory;
 use shoal_daemon_base::gates::Gate;
 use shoal_protocol::approvals::Undecided;
 use shoal_protocol::executions::TrackedAgent;
@@ -30,19 +31,23 @@ pub struct Registered {
 }
 
 /// Install Shoal's skills for the AI tool `agent` launches, under the
-/// settings of `space` and with the environment `plan` gives its command.
+/// settings of `space` and with the environment `plan` gives its command;
+/// the skill directory the tool reads, if it receives skills.
 async fn install_skills(
     daemon: &dyn Daemon,
     agent: &TrackedAgent,
     space: &Space,
     plan: &ExecutionPlan,
-) {
+) -> Option<SkillDirectory> {
     match daemon.settings().space_settings(space).await {
         Ok(settings) => {
             let skills = daemon.skills();
-            (skills.install_skills(&agent.name, &settings, &plan.environment)).await;
+            (skills.install_skills(&agent.name, &settings, &plan.environment)).await
         }
-        Err(error) => log!("skills for {}: {error:#}", agent.name),
+        Err(error) => {
+            log!("skills for {}: {error:#}", agent.name);
+            None
+        }
     }
 }
 
@@ -144,9 +149,10 @@ pub async fn register(
     if !reattach {
         (agents.executions).mark_unattachable(&plan.id, &plan.space.id);
     }
-    if let Some(agent) = agent.as_ref().filter(|_| tracks_agent) {
-        install_skills(daemon, agent, &space, &plan).await;
-    }
+    let skills = match agent.as_ref().filter(|_| tracks_agent) {
+        Some(agent) => install_skills(daemon, agent, &space, &plan).await,
+        None => None,
+    };
     let mut source = None;
     if kind == ExecutionKind::Command
         && let Some(agent) = &agent
@@ -198,7 +204,7 @@ pub async fn register(
         records: RecordChange::of(&plan),
         source,
         memory: Default::default(),
-        launched: Some(plan.environment.clone()),
+        skills,
     };
     Ok(Registered {
         execution,

@@ -59,6 +59,15 @@ use crate::{Agents, daemon::*};
 
 pub(crate) use fixture::Fixture;
 
+/// One install of an AI tool's skills.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum InstalledSkills {
+    /// For a launch of the agent, whose processes receive the environment.
+    Launch(Agent, BTreeMap<String, OsString>),
+    /// In the directory the agent's tool read when it launched.
+    In(Agent, shoal_core::ai::SkillDirectory),
+}
+
 /// What the fixture records of the rest of the daemon, which its own
 /// stand-ins read and its tests inspect.
 #[derive(Clone, Default)]
@@ -80,9 +89,8 @@ pub(crate) struct State {
     pub(crate) spaces: Mutex<Vec<Space>>,
     /// The registered repositories.
     repositories: Mutex<Vec<Repository>>,
-    /// The skills each install was for: the agent and the environment its
-    /// processes receive.
-    pub(crate) installed_skills: Mutex<Vec<(Agent, BTreeMap<String, OsString>)>>,
+    /// The skills each install was for.
+    pub(crate) installed_skills: Mutex<Vec<InstalledSkills>>,
     /// What the alerts told, by kind.
     pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
     /// What the alerts told the agents of spaces, by space and kind.

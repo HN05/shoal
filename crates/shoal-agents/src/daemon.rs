@@ -10,6 +10,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_core::{
+    ai::SkillDirectory,
     config::{Effective, repo::ConfigLayers},
     hooks::HookKind,
     process::load::{MemoryLevels, MemoryReading, WorkLimit},
@@ -533,12 +534,21 @@ pub trait Demos: Send + Sync {
 pub trait Skills: Send + Sync {
     /// Install Shoal's skills for the AI tool of `agent`, which launches
     /// under `settings` with `environment` added to the daemon's, so it
-    /// never starts on an old copy.
+    /// never starts on an old copy; the skill directory the tool reads,
+    /// if it receives skills.
     fn install_skills<'a>(
         &'a self,
         agent: &'a Agent,
         settings: &'a Effective,
         environment: &'a BTreeMap<String, OsString>,
+    ) -> BoxFuture<'a, Option<SkillDirectory>>;
+
+    /// Install Shoal's skills in `directory`, where the AI tool of `agent`
+    /// read them when it launched, before it starts again there.
+    fn install_skills_in<'a>(
+        &'a self,
+        agent: &'a Agent,
+        directory: &'a SkillDirectory,
     ) -> BoxFuture<'a, ()>;
 }
 
