@@ -40,13 +40,19 @@ pub(super) async fn run(ctx: Context, mut args: BranchBaseArgs) -> Result<i32> {
     match command {
         Some(BaseCommand::Set(set)) => {
             let ctx = ctx.typed(&set);
-            show(&ctx, set.workspace, Some(Change::Set(set.base)), acting).await
+            let workspace = ui::given_space(&ctx, set.workspace, set.by_item).await?;
+            show(&ctx, workspace, Some(Change::Set(set.base)), acting).await
         }
         Some(BaseCommand::Clear(clear)) => {
             let ctx = ctx.typed(&clear);
-            show(&ctx, clear.workspace, Some(Change::Clear), acting).await
+            let workspace = ui::given_space(&ctx, clear.workspace, clear.by_item).await?;
+            show(&ctx, workspace, Some(Change::Clear), acting).await
         }
-        None => show(&ctx.typed(&args), args.workspace, None, acting).await,
+        None => {
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            show(&ctx, workspace, None, acting).await
+        }
     }
 }
 

@@ -28,7 +28,9 @@ space's removal frees it.
 
 Every argument that takes a space selects it by number or ID. One resolver in
 the daemon and one in the client read them. The client refuses text that is
-neither before it asks the daemon.
+neither before it asks the daemon. An issue or PR URL in its place selects the
+space whose own work the item is, which the client resolves to an ID through
+the daemon's item lookup, as [Targets](cli.md#targets) says.
 
 A name is a label people read. It never selects a space, so names may repeat.
 

@@ -7,6 +7,7 @@ use crate::cli::{
     },
     commands::{caffeinate, demo, pause, queue, restart, restore, resume, sessions, triggers},
     context::{CommandContext, Context},
+    ui,
 };
 use crate::config::permissions::PermissionChange;
 use shoal_protocol::hub::MachineSelector;
@@ -15,7 +16,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
     match command {
         SessionsCommand::Attach(args) => match args.resume {
             Some(again) => sessions::attach_again(&ctx, again).await,
-            None => sessions::attach(&ctx.typed(&args), args.target, args.session).await,
+            None => {
+                let ctx = ctx.typed(&args);
+                let target = ui::given_space(&ctx, args.target, args.by_item).await?;
+                sessions::attach(&ctx, target, args.session).await
+            }
         },
         SessionsCommand::Demo(args) => demo::run(ctx, args).await,
         SessionsCommand::Resume(args) => {
@@ -29,8 +34,9 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
         SessionsCommand::Restore(args) => restore_spaces(&ctx.typed(&args), args).await,
         SessionsCommand::Restart(args) => {
             let ctx = ctx.typed(&args);
+            let targets = ui::space_targets(&ctx, args.targets).await?;
             if args.cancel {
-                return restart::cancel(&ctx, args.targets).await;
+                return restart::cancel(&ctx, targets).await;
             }
             let restart = crate::model::AgentRestart {
                 wait: args.wait,
@@ -38,7 +44,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
                 in_place: args.in_place,
                 change: change(&args.permissions),
             };
-            restart::run(&ctx, args.targets, args.agent, restart).await
+            restart::run(&ctx, targets, args.agent, restart).await
         }
         SessionsCommand::Queue(args) => queue::run(ctx, args).await,
         SessionsCommand::Trigger { command } => triggers::run(ctx, command).await,
@@ -65,6 +71,7 @@ async fn resume_agents(ctx: &CommandContext<ResumeArgs>, args: ResumeArgs) -> Re
         opened_in,
         close_in,
     } = args;
+    let targets = ui::space_targets(ctx, targets).await?;
     if let Some(host) = opened_in {
         resume::queued::record_place(ctx, host, &targets).await;
     }
@@ -88,6 +95,7 @@ async fn resume_agents(ctx: &CommandContext<ResumeArgs>, args: ResumeArgs) -> Re
 async fn restore_spaces(ctx: &CommandContext<RestoreArgs>, args: RestoreArgs) -> Result<i32> {
     let RestoreArgs {
         space,
+        by_item,
         all,
         machines,
         import,
@@ -99,6 +107,7 @@ async fn restore_spaces(ctx: &CommandContext<RestoreArgs>, args: RestoreArgs) ->
         focus,
         permissions,
     } = args;
+    let space = ui::given_spaces(ctx, space, by_item).await?;
     if !import.from.is_empty() {
         let options = restore::import::ImportOptions {
             sessions: import.sessions(),

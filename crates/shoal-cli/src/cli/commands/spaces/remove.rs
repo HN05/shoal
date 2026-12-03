@@ -27,10 +27,12 @@ pub(in crate::cli::commands) async fn remove(
     args: RmArgs,
 ) -> Result<i32> {
     let RmArgs {
-        space: names,
+        space,
+        by_item,
         confirmation,
         wait,
     } = args;
+    let names = ui::given_spaces(ctx, space, by_item).await?;
     let yes = confirmation.yes;
     // A number always names a space, never a queued launch.
     if let [SpaceSelector::Id(selector)] = names.as_slice()

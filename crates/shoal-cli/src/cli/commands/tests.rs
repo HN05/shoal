@@ -180,7 +180,7 @@ fn a_resumed_watch_names_its_space_or_an_earlier_releases_workspace() {
     assert!(parse(&["--resume"]).is_err());
     assert_eq!(
         parse(&["--resume", "--space", "5"]).unwrap(),
-        (Some("5".into()), None)
+        (Some("5".parse().unwrap()), None)
     );
     // The wait of an earlier release hands itself over this way.
     assert_eq!(
@@ -243,6 +243,7 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
             space,
             all,
             repository,
+            ..
         }))) = cli.command
         else {
             panic!("expected send");

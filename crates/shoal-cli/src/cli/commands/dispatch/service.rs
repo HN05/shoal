@@ -5,6 +5,7 @@ use crate::cli::{
     commands::{config_setup, configuration, hub, service, update},
     context::Context,
     entry::Daemon,
+    ui,
 };
 
 pub(in crate::cli::commands) async fn run(
@@ -27,7 +28,8 @@ pub(in crate::cli::commands) async fn run(
             }
             ConfigCommand::Show(args) => {
                 let ctx = ctx.typed(&args);
-                configuration::show(&ctx, args.workspace, args.repository).await
+                let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+                configuration::show(&ctx, workspace, args.repository).await
             }
             ConfigCommand::Reference(args) => configuration::reference(&ctx.typed(&args)),
             ConfigCommand::Reload(args) => configuration::reload(&ctx.typed(&args)).await,

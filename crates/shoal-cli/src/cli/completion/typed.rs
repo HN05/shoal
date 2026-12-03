@@ -10,6 +10,7 @@ use std::{
 use clap::{Command, FromArgMatches};
 
 use super::{decorate::Target, settings::Settings};
+use crate::cli::args::space_arg::SpaceArg;
 use crate::paths::PathsExt;
 use crate::{
     agent::Agent, cli::ui::Acting, client::connection::CommandPaths, env, paths::Paths,
@@ -104,10 +105,10 @@ impl Typed {
             }
             typed.workspace = space_value(leaf, "workspace").or_else(|| space_value(leaf, "space"));
             typed.named = leaf
-                .try_get_many::<SpaceSelector>("workspace")
+                .try_get_many::<SpaceArg>("workspace")
                 .ok()
                 .flatten()
-                .or_else(|| leaf.try_get_many::<SpaceSelector>("space").ok().flatten())
+                .or_else(|| leaf.try_get_many::<SpaceArg>("space").ok().flatten())
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
             typed.pool = value(leaf, "pool");
@@ -187,10 +188,9 @@ fn value(matches: &clap::ArgMatches, id: &str) -> Option<String> {
     matches.try_get_one::<String>(id).ok().flatten().cloned()
 }
 
+/// The space the argument `id` selects by its own selector; an issue or PR
+/// selects none without asking the daemon.
 fn space_value(matches: &clap::ArgMatches, id: &str) -> Option<SpaceSelector> {
-    matches
-        .try_get_one::<SpaceSelector>(id)
-        .ok()
-        .flatten()
-        .cloned()
+    let value = matches.try_get_one::<SpaceArg>(id).ok().flatten();
+    value.and_then(SpaceArg::selector).cloned()
 }

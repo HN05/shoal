@@ -16,7 +16,7 @@ use crate::cli::{
     },
     context::Context,
     leaf::LeafCommand,
-    ui::Acting,
+    ui::{self, Acting},
 };
 use crate::client::output::demo::Forwarding;
 
@@ -38,9 +38,14 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
         shoal_protocol::demos::validate_name(name)?;
     }
     match args.command.take() {
-        None => open::open(&ctx.typed(&args), args.name, args.workspace).await,
+        None => {
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            open::open(&ctx, args.name, workspace).await
+        }
         Some(DemoCommand::Start(args)) => {
             let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             let overrides = shoal_protocol::demos::Overrides {
                 preset: args.preset,
                 scheme: args.scheme,
@@ -49,7 +54,7 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
             };
             (start::start(
                 &ctx,
-                args.workspace,
+                workspace,
                 args.name,
                 overrides,
                 args.queue,
@@ -59,16 +64,24 @@ pub(super) async fn run(ctx: Context, mut args: DemoArgs) -> Result<i32> {
             .await
         }
         Some(DemoCommand::Stop(args)) => {
-            stop::stop(&ctx.typed(&args), args.workspace, args.name).await
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            stop::stop(&ctx, workspace, args.name).await
         }
-        Some(DemoCommand::Ls(args)) => list::list(&ctx.typed(&args), args.workspace).await,
+        Some(DemoCommand::Ls(args)) => {
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            list::list(&ctx, workspace).await
+        }
         Some(DemoCommand::Screen(args)) => {
             let ctx = ctx.typed(&args);
-            screen::screen(&ctx, args.workspace, &args.name, args.lines).await
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            screen::screen(&ctx, workspace, &args.name, args.lines).await
         }
         Some(DemoCommand::Send(args)) => {
             let ctx = ctx.typed(&args);
-            screen::send(&ctx, args.workspace, &args.name, &args.keys).await
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            screen::send(&ctx, workspace, &args.name, &args.keys).await
         }
     }
 }

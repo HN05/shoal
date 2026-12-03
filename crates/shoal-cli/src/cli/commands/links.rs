@@ -32,7 +32,11 @@ pub(super) async fn select(
     acting: &Acting,
 ) -> Result<(SpaceSelector, Selection)> {
     let selection = items.selection()?;
-    let space = ui::select_space(ctx, items.space, ui::Fallback::CurrentDirectory(acting));
+    let space = ui::select_space(
+        ctx,
+        ui::maybe_space_of(ctx, items.space).await?,
+        ui::Fallback::CurrentDirectory(acting),
+    );
     let space = space.await?;
     let target = ItemContext::space(space.clone()).into();
     let selection = resolve_kind(ctx, target, selection).await?;
@@ -49,7 +53,14 @@ pub(super) async fn in_context(
     let input = selection.input.as_ref();
     let reading =
         super::items::in_context(|target| crate::client::forge_reads::number_kind(target, 1));
-    let target = super::items::select_item_target(ctx, items.space, repo, input, &reading).await?;
+    let target = super::items::select_item_target(
+        ctx,
+        ui::maybe_space_of(ctx, items.space).await?,
+        repo,
+        input,
+        &reading,
+    )
+    .await?;
     Ok((target, selection))
 }
 
@@ -132,7 +143,11 @@ pub(super) async fn link(
         "link needs an issue or PR number, or an issue, PR or CI run URL"
     );
     let linking = linking(relation);
-    let space = ui::select_space(ctx, items.space, ui::Fallback::CurrentDirectory(&linking));
+    let space = ui::select_space(
+        ctx,
+        ui::maybe_space_of(ctx, items.space).await?,
+        ui::Fallback::CurrentDirectory(&linking),
+    );
     let space = space.await?;
     let context = ItemContext::space(space.clone());
     let selected = resolve_kind(ctx, context.clone().into(), selected).await?;
@@ -243,7 +258,11 @@ pub(super) async fn watch(
 ) -> Result<i32> {
     let selection = items.selection()?;
     let watching = watching();
-    let space = ui::select_space(ctx, items.space, ui::Fallback::CurrentDirectory(&watching));
+    let space = ui::select_space(
+        ctx,
+        ui::maybe_space_of(ctx, items.space).await?,
+        ui::Fallback::CurrentDirectory(&watching),
+    );
     let space = space.await?;
     let (context, repository) = watch_context(ctx, &space, repo.as_deref()).await?;
     let selection = resolve_kind(ctx, context.into(), selection).await?;

@@ -1,5 +1,5 @@
 //! Arguments of `shoal config`, `shoal update` and `shoal daemon`.
-use shoal_protocol::space_names::SpaceSelector;
+use crate::cli::args::space_arg::SpaceArg;
 use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};
@@ -91,7 +91,9 @@ pub struct ConfigUnsetArgs {
 
 #[derive(Debug, Args)]
 pub struct ConfigShowArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show this repository's settings in its registered checkout instead of a workspace's.
     #[arg(short = 'r', long = "repo", conflicts_with = "workspace")]
     pub repository: Option<String>,
@@ -202,7 +204,9 @@ pub struct DaemonDumpArgs {
     pub since: Option<shoal_protocol::change_log::Sequence>,
     /// Only the entries of this space, by its number or ID; a removed space by its ID.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Only the entries of this class.
     #[arg(long, value_enum)]
     pub class: Option<shoal_protocol::change_log::EntryClass>,

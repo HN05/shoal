@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 use crate::client::output::agents::{SpaceStopped, Stop};
 use crate::{
     cli::{
-        args::lifecycle::StopArgs,
+        args::{SpaceTargets, lifecycle::StopArgs},
         commands::{machines, queued_agents, space_selection},
         context::{CommandContext, Context},
         leaf::LeafCommand,
@@ -32,13 +32,12 @@ impl LeafCommand for StopArgs {
     type Output = Stop;
 }
 
-pub(super) async fn run(ctx: &CommandContext<StopArgs>, args: StopArgs) -> Result<i32> {
-    let StopArgs {
-        targets,
-        yes,
-        skip_children,
-        ..
-    } = args;
+pub(super) async fn run(
+    ctx: &CommandContext<StopArgs>,
+    targets: SpaceTargets,
+    yes: bool,
+    skip_children: bool,
+) -> Result<i32> {
     if targets.all {
         return stop_all(ctx).await;
     }

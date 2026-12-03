@@ -246,9 +246,12 @@ removed, and naming the repository when removing the repository took it.
 
 Every argument that takes a space selects it by its number or ID, such as
 `shoal attach 3` or `--space 3`, or by `-` for
-[the last space](#the-last-space). Other text is refused with "a space is
-selected by its number or ID". `--add-blocker` is the one exception, where a
-bare number names an issue.
+[the last space](#the-last-space). An issue or PR URL selects the space whose
+own work the item is, as in
+`shoal attach https://git.example.com/owner/repo/pulls/21`, except in the
+spaces `start` and `create` take, such as `--parent` and `--in`. Other text is
+refused with "a space is selected by its number or ID, or an issue or PR URL".
+`--add-blocker` is the one exception, where a bare number names an issue.
 
 A command that acts on one space takes it as an argument, or with
 `-w`/`--workspace`, or `-s`/`--space` where it also acts on chats. Without one,
@@ -263,6 +266,32 @@ Scoped callers stay within their own space and the spaces below it, such as
 a scoped command acts on the workspace below whose directory it runs in, else
 on the caller's own space. Agent hooks always report for the caller's own
 space. Listings of every workspace, and `--all`, keep that scope.
+
+### By its issue or PR
+
+`--pr` and `--issue`, with a number or URL, stand in for the space argument of
+a command that acts on a space, as in `shoal attach --pr 21` or
+`shoal send --issue 4117 "…"`. The item selects a space the way
+[Find the spaces of an item](#find-the-spaces-of-an-item) finds it: a space on
+any machine of the hub that the item is assigned to or that opened it, within
+the caller's scope.
+
+- One space found is selected.
+- Several open a picker of only those spaces on a terminal. JSON and
+  noninteractive calls are refused with each one's number.
+- None is refused, with no fallback to the current space or a picker of every
+  space.
+
+A command that acts on one space refuses a flag beside its space argument. One
+that acts on several, such as `stop` and `rm`, adds the item's space to the
+spaces it names.
+
+A command whose `--pr` or `--issue` names the item it acts on keeps that
+meaning, such as `start --pr`, `ci ls --pr`, `review run --pr` and
+`progress --issue`. So do the commands whose subject is an issue or PR, such
+as `view`, `link`, `merge` and the `pr` and `issue` groups. Those take an
+issue or PR URL in their space argument instead, as does `files cp`, whose
+files follow its space.
 
 ### Pickers
 

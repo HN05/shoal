@@ -4,6 +4,7 @@ use clap::{Args, Subcommand, ValueEnum};
 
 use anyhow::{Context as _, Result, bail, ensure};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     forge::items::{
         link::{LinkKind, Selection},
@@ -124,7 +125,7 @@ pub struct RelationArgs {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
 }
 
 impl RelationArgs {
@@ -200,7 +201,7 @@ pub struct ItemArgs {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
 }
 
 fn item_word(word: &str) -> Result<ItemWord, String> {

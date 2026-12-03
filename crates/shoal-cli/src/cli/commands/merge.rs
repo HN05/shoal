@@ -68,7 +68,8 @@ async fn merge_named(
         None => "the space's linked PR".to_owned(),
     };
     args.ensure_pull_flags(&named)?;
-    let (space, repo) = (args.space.clone(), args.repo.name.clone());
+    let space = ui::maybe_space_of(ctx, args.space.clone()).await?;
+    let repo = args.repo.name.clone();
     let merging = merging_pr(item.clone(), args);
     let target = select_item_target(ctx, space, repo, item.as_ref(), &merging).await?;
     pull::merge(ctx, target, item, args).await
@@ -78,7 +79,7 @@ async fn merge_work(ctx: &CommandContext<MergeArgs>, args: &MergeArgs) -> Result
     let merging = merging_work();
     let space = ui::select_space(
         ctx,
-        args.space.clone(),
+        ui::maybe_space_of(ctx, args.space.clone()).await?,
         Fallback::CurrentDirectory(&merging),
     )
     .await?;

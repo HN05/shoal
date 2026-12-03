@@ -4,13 +4,14 @@ use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     agent::Agent,
-    cli::args::{AgentParser, SpaceTargets, permission_assignment},
+    cli::args::{AgentParser, SpaceTargetArgs, permission_assignment},
     sessions::HostName,
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
-use shoal_protocol::{hub::MachineSelector, space_names::SpaceSelector};
+use shoal_protocol::hub::MachineSelector;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -113,7 +114,7 @@ pub enum SessionsCommand {
 #[derive(Debug, Args)]
 pub struct ResumeArgs {
     #[command(flatten)]
-    pub targets: SpaceTargets,
+    pub targets: SpaceTargetArgs,
     /// Select a stopped execution when the space has several records.
     #[arg(long, conflicts_with_all = ["all", "machines"])]
     pub execution: Option<ExecutionId>,
@@ -153,7 +154,9 @@ pub struct ResumeArgs {
 #[derive(Debug, Args)]
 pub struct RestoreArgs {
     #[arg(value_name = "SPACE")]
-    pub space: Vec<SpaceSelector>,
+    pub space: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Discard the agents of every space with one, with --discard-agent.
     #[arg(
         short = 'A',
@@ -216,7 +219,7 @@ pub struct RestoreArgs {
 #[derive(Debug, Args)]
 pub struct RestartArgs {
     #[command(flatten)]
-    pub targets: SpaceTargets,
+    pub targets: SpaceTargetArgs,
     /// Restart only agents of this name, such as claude.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
@@ -280,10 +283,12 @@ pub struct QueueArgs {
 
 #[derive(Debug, Args)]
 pub struct AttachArgs {
-    /// Workspace or chat, by number or ID; `-` for the one
+    /// Workspace or chat, by number, ID or issue or PR URL; `-` for the one
     /// whose session this terminal last detached from.
     #[arg(id = "workspace", value_name = "TARGET")]
-    pub target: Option<SpaceSelector>,
+    pub target: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Session to attach when the workspace has several.
     #[arg(long)]
     pub session: Option<String>,
@@ -328,7 +333,9 @@ pub struct DemoArgs {
     /// Workspace whose demos to offer; defaults to the current workspace,
     /// otherwise every workspace.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -474,7 +481,9 @@ pub struct DemoStartArgs {
     pub queue: bool,
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// The launch ID of a start that an update handed over, which the
     /// installed release sends again.
     #[arg(long, hide = true)]
@@ -489,7 +498,9 @@ pub struct DemoStopArgs {
     pub name: Option<String>,
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -497,7 +508,9 @@ pub struct DemoLsArgs {
     /// Workspace to list; defaults to the current workspace, otherwise
     /// the running demos of every workspace.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -508,7 +521,9 @@ pub struct DemoScreenArgs {
     pub lines: usize,
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -517,7 +532,9 @@ pub struct DemoSendArgs {
     pub keys: String,
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]

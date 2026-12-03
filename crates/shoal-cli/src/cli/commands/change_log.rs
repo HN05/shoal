@@ -12,6 +12,7 @@ use crate::{
         args::service::DaemonDumpArgs,
         context::{CommandContext, json_line},
         leaf::LeafCommand,
+        ui,
     },
     client::change_log::Entries,
     installed::{
@@ -27,7 +28,8 @@ impl LeafCommand for DaemonDumpArgs {
 
 pub(super) async fn run(ctx: &CommandContext<DaemonDumpArgs>, args: DaemonDumpArgs) -> Result<i32> {
     let after = args.since.unwrap_or(Sequence::START);
-    let mut entries = Entries::new(after, args.space, args.class);
+    let space = ui::given_space(ctx, args.space, args.by_item).await?;
+    let mut entries = Entries::new(after, space, args.class);
     loop {
         // The installed release prints on from the entries this one printed,
         // of the space they named.

@@ -56,6 +56,15 @@ A command that acts on one space takes an explicit target, then the caller's
 scoped space or the workspace that holds the current directory, then a picker.
 [Select a space](../reference/workspaces.md#select-a-space) gives the details.
 
+An issue or PR also targets a space: as a URL in the space argument, or with
+`--pr` or `--issue`. The CLI asks the daemon's
+[item lookup](../reference/workspaces.md#find-the-spaces-of-an-item) for the
+spaces whose own work the item is, and selects the one it finds or picks among
+several, before the command's own request. The lookup searches every machine
+and keeps the caller's scope, which the CLI cannot. A target that names an
+item never falls back to the current space or a picker of every space, since
+it says which space the caller wants.
+
 An invalid target or other refused argument fails without a fallback, and
 before any prompt for the omitted ones. A picker thus never stands in for a
 mistyped target, and nobody answers prompts for a command that fails. The daemon

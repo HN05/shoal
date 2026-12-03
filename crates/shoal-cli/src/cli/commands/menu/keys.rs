@@ -7,7 +7,7 @@ use crate::cli::commands::{approvals, service};
 use crate::cli::{
     Command,
     args::{
-        ConfirmationArgs, SpaceTargets,
+        ConfirmationArgs, SpaceTargetArgs,
         changes::ChangesCommand,
         create::{CreateCommand, StartArgs},
         items::{ItemArgs, ItemWord, ItemsCommand, ViewArgs},
@@ -15,6 +15,7 @@ use crate::cli::{
         repository::{RepoCommand, RepoMenuArgs, RepoSyncArgs, RepositoryCommand},
         sessions::{AttachArgs, DemoArgs, SessionsCommand},
         space::{SpaceCommand, StatusArgs},
+        space_arg::{ItemSpace, SpaceArg},
         workspace::{AdoptArgs, CdArgs, WorkspaceCommand},
     },
     context::Context,
@@ -146,12 +147,14 @@ fn chat_action(action: Action, chat: SpaceSelector) -> Result<Command> {
     let chat = Some(chat);
     Ok(match action {
         Action::Delete => Command::Lifecycle(LifecycleCommand::Rm(RmArgs {
-            space: chat.into_iter().collect(),
+            space: chat.into_iter().map(SpaceArg::from).collect(),
+            by_item: ItemSpace::default(),
             confirmation: ConfirmationArgs::default(),
             wait: false,
         })),
         Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
-            target: chat,
+            target: chat.map(SpaceArg::from),
+            by_item: ItemSpace::default(),
             session: None,
             resume: None,
         })),
@@ -180,7 +183,8 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
         }
         Row::NeedsInput(space) | Row::Asleep(space) => {
             Command::Sessions(SessionsCommand::Attach(AttachArgs {
-                target: Some(SpaceSelector::Id(space)),
+                target: Some(SpaceSelector::Id(space).into()),
+                by_item: ItemSpace::default(),
                 session: None,
                 resume: None,
             }))
@@ -198,7 +202,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             items: ItemArgs {
                 kind_or_url: Some(ItemWord::Item(url.into())),
                 item: None,
-                space: Some(SpaceSelector::Id(space)),
+                space: Some(SpaceSelector::Id(space).into()),
             },
             repo: Default::default(),
             no_comments: false,
@@ -210,7 +214,8 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             match chat_id(ctx, Some(&SpaceSelector::id(&space))).await? {
                 // A chat marked itself, so its agent says what is ready.
                 Some(chat) => Command::Sessions(SessionsCommand::Attach(AttachArgs {
-                    target: Some(SpaceSelector::Id(chat)),
+                    target: Some(SpaceSelector::Id(chat).into()),
+                    by_item: ItemSpace::default(),
                     session: None,
                     resume: None,
                 })),
@@ -223,7 +228,8 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
         Row::Demo { workspace, name } => Command::Sessions(SessionsCommand::Demo(DemoArgs {
             command: None,
             name: Some(name),
-            workspace: Some(SpaceSelector::Id(workspace)),
+            workspace: Some(SpaceSelector::Id(workspace).into()),
+            by_item: ItemSpace::default(),
         })),
         Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Adopt(AdoptArgs {
             path,
@@ -241,12 +247,14 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             })),
         }),
         Row::Workspace(workspace) => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
-            workspace: Some(SpaceSelector::id(&workspace)),
+            workspace: Some(SpaceSelector::id(&workspace).into()),
+            by_item: ItemSpace::default(),
         })),
         Row::Alert(id) => {
             ensure!(!id.is_empty(), "the notification names no workspace");
             Command::Workspace(WorkspaceCommand::Cd(CdArgs {
-                workspace: Some(SpaceSelector::Id(id.into())),
+                workspace: Some(SpaceSelector::Id(id.into()).into()),
+                by_item: ItemSpace::default(),
             }))
         }
         Row::Add => add(),
@@ -255,9 +263,9 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
 
 fn stop(space: Option<SpaceSelector>) -> Command {
     Command::Lifecycle(LifecycleCommand::Stop(StopArgs {
-        targets: SpaceTargets {
-            space: space.into_iter().collect(),
-            ..SpaceTargets::default()
+        targets: SpaceTargetArgs {
+            space: space.into_iter().map(SpaceArg::from).collect(),
+            ..SpaceTargetArgs::default()
         },
         yes: false,
         skip_children: false,
@@ -281,9 +289,13 @@ async fn workspace_command(
     workspace: Option<SpaceSelector>,
 ) -> Result<Command> {
     Ok(match action {
-        Action::Enter => Command::Workspace(WorkspaceCommand::Cd(CdArgs { workspace })),
+        Action::Enter => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
+            workspace: workspace.map(SpaceArg::from),
+            by_item: ItemSpace::default(),
+        })),
         Action::Delete => Command::Lifecycle(LifecycleCommand::Rm(RmArgs {
-            space: workspace.into_iter().collect(),
+            space: workspace.into_iter().map(SpaceArg::from).collect(),
+            by_item: ItemSpace::default(),
             confirmation: ConfirmationArgs::default(),
             wait: false,
         })),
@@ -293,12 +305,14 @@ async fn workspace_command(
         })),
         Action::Stop => stop(workspace),
         Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
-            target: workspace,
+            target: workspace.map(SpaceArg::from),
+            by_item: ItemSpace::default(),
             session: None,
             resume: None,
         })),
         Action::Diff => Command::Changes(ChangesCommand::Diff(DiffArgs {
-            workspace,
+            workspace: workspace.map(SpaceArg::from),
+            by_item: ItemSpace::default(),
             thread: None,
             since: None,
         })),

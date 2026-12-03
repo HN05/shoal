@@ -23,7 +23,7 @@ pub(super) async fn view_command(ctx: &Context, space: Option<SpaceSelector>) ->
         items: ItemArgs {
             kind_or_url: Some(ItemWord::Item(url.into())),
             item: None,
-            space: Some(space),
+            space: Some(space.into()),
         },
         repo: Default::default(),
         no_comments: false,

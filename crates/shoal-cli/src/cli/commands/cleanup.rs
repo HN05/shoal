@@ -48,9 +48,10 @@ pub(super) async fn run(ctx: Context, kind: Option<CleanupKind>, args: CleanupAr
         }
         Some(CleanupKind::Spaces(spaces)) => {
             let ctx = ctx.typed(&spaces);
-            let spaces = match spaces.spaces.is_empty() {
+            let named = ui::given_spaces(&ctx, spaces.spaces, spaces.by_item).await?;
+            let spaces = match named.is_empty() {
                 true => Pick::All,
-                false => Pick::Only(space_ids(&ctx, &spaces.spaces).await?),
+                false => Pick::Only(space_ids(&ctx, &named).await?),
             };
             let selection = selection(&args, spaces, Pick::None);
             let report = Report {

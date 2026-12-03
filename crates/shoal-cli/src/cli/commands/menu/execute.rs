@@ -2,6 +2,7 @@
 //! command in it, as chosen.
 use anyhow::{Context as _, Result};
 
+use crate::cli::args::space_arg::{ItemSpace, SpaceArg};
 use crate::{
     cli::{
         Command, agents,
@@ -69,13 +70,15 @@ pub(super) async fn execute_command(
             ..Default::default()
         }))),
         ExecuteChoice::App(app) => Command::Space(SpaceCommand::Open(OpenArgs {
-            space: workspace,
+            space: workspace.map(SpaceArg::from),
+            by_item: ItemSpace::default(),
             app: Some(app),
             args: vec![],
         })),
         ExecuteChoice::Shell => Command::Run(RunArgs {
             name: None,
-            workspace,
+            workspace: workspace.map(SpaceArg::from),
+            by_item: ItemSpace::default(),
             now: false,
             args: vec![
                 "sh".into(),

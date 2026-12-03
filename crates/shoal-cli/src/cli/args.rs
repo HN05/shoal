@@ -16,6 +16,7 @@ pub mod run;
 pub mod service;
 pub mod sessions;
 pub mod space;
+pub mod space_arg;
 pub mod threads;
 pub mod transfer;
 pub mod workspace;
@@ -26,6 +27,7 @@ use clap::Args;
 
 use crate::agent::Agent;
 use shoal_protocol::{hub::MachineSelector, space_names::SpaceSelector};
+use space_arg::SpaceArg;
 
 #[derive(Debug, Default, Args)]
 pub struct ConfirmationArgs {
@@ -40,12 +42,23 @@ pub struct SpaceFilter {
     pub all: bool,
 }
 
-#[derive(Debug, Default, Args)]
+/// The spaces a command that acts on several takes, as [`SpaceTargetArgs`]
+/// select them once an issue or PR is resolved to its space.
+#[derive(Debug, Default)]
 pub struct SpaceTargets {
-    #[arg(value_name = "SPACE")]
     pub space: Vec<SpaceSelector>,
+    pub all: bool,
+    pub machines: Vec<MachineSelector>,
+}
+
+#[derive(Debug, Default, Args)]
+pub struct SpaceTargetArgs {
+    #[arg(value_name = "SPACE")]
+    pub space: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: space_arg::ItemSpace,
     /// All workspaces.
-    #[arg(short = 'A', long, conflicts_with = "space")]
+    #[arg(short = 'A', long, conflicts_with_all = ["space", "ItemSpace"])]
     pub all: bool,
     /// The spaces of this joined machine instead, as --all selects them here, by the number or
     /// name shoal hub ls shows, or its ID; without a value, this machine. Repeatable.
@@ -54,7 +67,7 @@ pub struct SpaceTargets {
         value_name = "MACHINE",
         num_args = 0..=1,
         default_missing_value = "",
-        conflicts_with_all = ["space", "all"]
+        conflicts_with_all = ["space", "ItemSpace", "all"]
     )]
     pub machines: Vec<MachineSelector>,
 }

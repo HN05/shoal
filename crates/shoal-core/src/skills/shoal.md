@@ -32,7 +32,12 @@ tracking. `shoal list` shows each workspace's `path`. Leases need a workspace
 Shoal manages.
 
 Every space has a number, which `shoal list` and `shoal status` show. Select a
-space by its number or its ID, as in `shoal attach 3` or `--space 3`. A name
+space by its number or its ID, as in `shoal attach 3` or `--space 3`. An issue
+or PR selects the space it is assigned to or that opened it: its URL as the
+space, or `--pr` or `--issue` with its number or URL, as in
+`shoal attach --pr 21`. Several such spaces open a picker on a terminal and
+are refused elsewhere. A command whose `--pr` or `--issue` names the item it
+acts on, such as `start` or `ci ls`, keeps that meaning. A name
 never selects a space. A removed workspace has no number, so select it by its
 ID. Approval requests and threads are numbered `S.N`: the number of their
 space, then their own, such as `3.2`.

@@ -1,6 +1,7 @@
 //! Arguments of commands for leases and shared resources.
+use crate::cli::args::space_arg::SpaceArg;
+use crate::forge::items::reference::ItemInput;
 use clap::{Args, Subcommand, ValueEnum};
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -11,7 +12,15 @@ pub enum ResourcesCommand {
         kind: AcquireKind,
         /// Space to use, a workspace or for a hold a chat; defaults to the current space or picker.
         #[arg(short = 's', long, global = true)]
-        space: Option<SpaceSelector>,
+        space: Option<SpaceArg>,
+        /// Select the space this PR, by number or URL, is assigned to or
+        /// was opened by.
+        #[arg(long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
+        pr: Option<ItemInput>,
+        /// Select the space this issue, by number or URL, is assigned to or
+        /// was opened by.
+        #[arg(short = 'i', long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
+        issue: Option<ItemInput>,
     },
     /// Release every lease, every lease of one kind, or a selected lease.
     Release {
@@ -21,7 +30,15 @@ pub enum ResourcesCommand {
         kind: Option<ReleaseKind>,
         /// Space to use, a workspace or for a hold a chat; defaults to the current space or picker.
         #[arg(short = 's', long, global = true)]
-        space: Option<SpaceSelector>,
+        space: Option<SpaceArg>,
+        /// Select the space this PR, by number or URL, is assigned to or
+        /// was opened by.
+        #[arg(long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
+        pr: Option<ItemInput>,
+        /// Select the space this issue, by number or URL, is assigned to or
+        /// was opened by.
+        #[arg(short = 'i', long, global = true, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
+        issue: Option<ItemInput>,
     },
     /// Show leases and usage for every kind, or one.
     Leases(LeasesArgs),
@@ -39,7 +56,9 @@ pub struct LeasesArgs {
     pub kind: Option<LeaseKind>,
     /// Space to show, a workspace or for holds a chat; defaults to the current space or picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show every space.
     #[arg(short = 'A', long, conflicts_with = "space")]
     pub all: bool,
@@ -50,7 +69,9 @@ pub struct CatalogArgs {
     pub kind: Option<CatalogKind>,
     /// Workspace whose configuration to show; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -80,7 +101,9 @@ pub enum HistoryKind {
 pub struct HistorySimArgs {
     /// Workspace to show; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show every managed workspace.
     #[arg(short = 'A', long, conflicts_with = "workspace")]
     pub all: bool,

@@ -13,6 +13,7 @@ use crate::{
         },
         context::{CommandContext, Context},
         leaf::{LeafCommand, Prints},
+        ui,
     },
     forge::items::{
         action::Action, create::NewIssue, item::Item, link::ItemKind, reference::ItemInput,
@@ -155,7 +156,8 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         PrCommand::Ls(args) => list(&ctx.typed(&args), pr, args.list).await,
         PrCommand::Open(args) => {
             let ctx = ctx.typed(&args);
-            open_pr(&ctx, args.workspace, pull_options(args.pull)?).await
+            let workspace = ui::maybe_space_of(&ctx, args.workspace).await?;
+            open_pr(&ctx, workspace, pull_options(args.pull)?).await
         }
         PrCommand::Revert(args) => revert::revert(&ctx.typed(&args), args.item, args.revert).await,
         PrCommand::Edit(args) => {
@@ -239,7 +241,8 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                 milestone: args.milestone,
                 attachments,
             };
-            open_issue(&ctx, args.space, new, args.repo, args.link).await
+            let space = ui::maybe_space_of(&ctx, args.space).await?;
+            open_issue(&ctx, space, new, args.repo, args.link).await
         }
         IssueCommand::Edit(args) => {
             let ctx = ctx.typed(&args);
@@ -303,7 +306,8 @@ async fn item_target(
     selector: &ItemSelector,
     acting: &crate::cli::ui::Acting,
 ) -> Result<RepoTarget> {
-    let (space, repo) = (selector.space.clone(), selector.repo.name.clone());
+    let space = ui::maybe_space_of(ctx, selector.space.clone()).await?;
+    let repo = selector.repo.name.clone();
     select_item_target(ctx, space, repo, selector.item.as_ref(), acting).await
 }
 

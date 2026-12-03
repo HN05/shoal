@@ -44,7 +44,7 @@ pub(super) async fn revert(
     let reverting = reverting();
     let space = ui::select_space(
         ctx,
-        selector.space,
+        ui::maybe_space_of(ctx, selector.space).await?,
         ui::Fallback::CurrentDirectory(&reverting),
     );
     let space = space.await?;

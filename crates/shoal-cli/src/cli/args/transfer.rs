@@ -4,13 +4,15 @@ use std::path::PathBuf;
 use clap::Args;
 
 use crate::cli::args::ConfirmationArgs;
+use crate::cli::args::space_arg::SpaceArg;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Args)]
 pub struct MoveArgs {
     #[arg(conflicts_with = "all", value_name = "SPACE")]
-    pub space: Vec<SpaceSelector>,
+    pub space: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Move every workspace and chat of the repository --repo names.
     #[arg(short = 'A', long, requires = "repository")]
     pub all: bool,

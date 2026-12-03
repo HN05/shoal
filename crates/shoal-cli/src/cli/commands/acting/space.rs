@@ -14,12 +14,13 @@ pub(super) fn acting(command: &SpaceCommand) -> Option<Acting> {
             name: Some(_),
             request: false,
             ..
-        })
-        | SpaceCommand::Rename(RenameArgs {
+        }) => spaces::renaming(),
+        SpaceCommand::Rename(RenameArgs {
             space: None,
             name: None,
             request: false,
-        }) => spaces::renaming(),
+            by_item,
+        }) if by_item.is_empty() => spaces::renaming(),
         SpaceCommand::Rename(_) => spaces::asking(),
         SpaceCommand::Inbox(_)
         | SpaceCommand::List(_)

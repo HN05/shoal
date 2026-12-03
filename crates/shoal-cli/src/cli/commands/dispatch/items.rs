@@ -1,9 +1,13 @@
 use anyhow::{Result, ensure};
 
 use crate::cli::{
-    args::items::{ItemsCommand, ViewArgs, WatchArgs},
+    args::{
+        items::{ItemsCommand, ViewArgs, WatchArgs},
+        space_arg::SpaceArg,
+    },
     commands::{links, review, threads, view},
     context::{CommandContext, Context},
+    ui,
 };
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: ItemsCommand) -> Result<i32> {
@@ -63,14 +67,15 @@ async fn watch(ctx: Context, args: WatchArgs) -> Result<i32> {
             "--repo names the repository of an item, not a review"
         );
         // An earlier release reruns a review watch unchanged.
-        let space = items.space.clone().or(handed_over);
+        let space = items.space.clone().or(handed_over.map(SpaceArg::from));
+        let space = ui::maybe_space_of(&ctx, space).await?;
         return review::show::watch(&ctx, items.review_id()?, space).await;
     }
     ensure!(
         handed_over.is_none() || resume,
         "watch takes the space to watch with --space"
     );
-    items.space = items.space.or(handed_over);
+    items.space = items.space.or(handed_over.map(SpaceArg::from));
     links::watch(&ctx, items, repo, timeout, resume).await
 }
 
@@ -83,5 +88,6 @@ async fn view_review(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i
             && args.repo.name.is_none(),
         "view review takes a review ID and --space only"
     );
-    review::show::view(ctx, args.items.review_id()?, args.items.space).await
+    let space = ui::maybe_space_of(ctx, args.items.space.clone()).await?;
+    review::show::view(ctx, args.items.review_id()?, space).await
 }

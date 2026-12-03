@@ -1,7 +1,10 @@
 use super::{Action, chat_action};
 use crate::cli::{
     Command,
-    args::lifecycle::{LifecycleCommand, StopArgs},
+    args::{
+        lifecycle::{LifecycleCommand, StopArgs},
+        space_arg::SpaceArg,
+    },
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -22,6 +25,6 @@ fn the_stop_key_stops_a_chat() {
     else {
         panic!("not a stop");
     };
-    assert_eq!(targets.space, [chat]);
+    assert_eq!(targets.space, [SpaceArg::from(chat)]);
     assert!(!targets.all);
 }

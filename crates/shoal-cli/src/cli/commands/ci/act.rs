@@ -15,7 +15,7 @@ use crate::{
         args::ci::{RunArgs, Subject, Target},
         commands::items::{in_context, select_item_target},
         context::Context,
-        ui::Acting,
+        ui::{self, Acting},
     },
     forge::{
         ci::{CiAction, approval::RunsApproved, run::StartedRun},
@@ -57,7 +57,8 @@ pub(super) async fn start(ctx: &CommandContext<CiRunArgs>, args: RunArgs) -> Res
             ci::start(target, workflow.clone(), branch.clone(), inputs.clone())
         })
     };
-    let target = super::workflow_target(ctx, args.space, args.repo.name, url, &starting).await?;
+    let space = ui::given_space(ctx, args.space, args.by_item).await?;
+    let target = super::workflow_target(ctx, space, args.repo.name, url, &starting).await?;
     let follow = follow_hint(target.context.as_ref(), url);
     let started = (ci::start(target, args.workflow, args.branch, inputs))
         .send(&ctx.paths)
@@ -116,7 +117,8 @@ pub(super) async fn approve(ctx: &CommandContext<CiApproveArgs>, subject: Subjec
 /// [`select_item_target`] finds it for the run or PR.
 async fn subject_target(ctx: &Context, subject: &Subject, acting: &Acting) -> Result<RepoTarget> {
     let item = subject.run.as_ref().or(subject.pr.as_ref());
-    let (space, repo) = (subject.space.clone(), subject.repo.name.clone());
+    let space = ui::maybe_space_of(ctx, subject.space.clone()).await?;
+    let repo = subject.repo.name.clone();
     select_item_target(ctx, space, repo, item, acting).await
 }
 

@@ -11,13 +11,14 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// A selector that selects no space is refused before anything else is asked.
 pub(super) async fn select(ctx: &Context, args: &MoveArgs, removed: bool) -> Result<Vec<SpaceId>> {
+    let names = ui::given_spaces(ctx, args.space.clone(), args.by_item.clone()).await?;
     let ids = match &args.repository {
         Some(repository) => (repository_spaces(ctx, repository.clone())
             .await?
             .into_iter())
         .map(|space| space.id)
         .collect(),
-        None if !args.space.is_empty() => named(ctx, &args.space, removed).await?,
+        None if !names.is_empty() => named(ctx, &names, removed).await?,
         None => picked(ctx).await?,
     };
     Ok(ids)

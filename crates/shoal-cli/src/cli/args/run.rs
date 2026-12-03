@@ -1,8 +1,8 @@
 //! Arguments of `shoal run`.
 use std::ffi::OsString;
 
+use crate::cli::args::space_arg::SpaceArg;
 use clap::Args;
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Args)]
 pub struct RunArgs {
@@ -10,7 +10,9 @@ pub struct RunArgs {
     pub name: Option<String>,
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Run it now, without waiting for the memory its earlier runs used.
     #[arg(long)]
     pub now: bool,

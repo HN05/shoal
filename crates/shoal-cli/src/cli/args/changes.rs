@@ -4,13 +4,14 @@ use std::{ffi::OsString, path::PathBuf};
 use clap::{Args, Subcommand};
 use shoal_refs::BranchName;
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::forge::numbers::CommentId;
 use crate::{
     agent::Agent,
     cli::args::{AgentParser, BodyArgs, ConfirmationArgs, ModelArgs, item_input, pull_input},
     reviews::ReviewId,
 };
-use shoal_protocol::{protocol::NewBranch, space_names::SpaceSelector};
+use shoal_protocol::protocol::NewBranch;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -41,14 +42,18 @@ pub enum BranchCommand {
 
 #[derive(Debug, Args)]
 pub struct BranchRenameArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// New literal Git branch name.
     pub branch: String,
 }
 
 #[derive(Debug, Args)]
 pub struct BranchCreateArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Literal Git branch name, which no local or remote branch has.
     #[arg(required_unless_present = "head")]
     pub branch: Option<String>,
@@ -61,13 +66,15 @@ pub struct BranchCreateArgs {
 impl BranchCreateArgs {
     /// The workspace and the branch it takes. With `--head`, a lone
     /// argument names the workspace.
-    pub fn new_branch(&self) -> anyhow::Result<(Option<SpaceSelector>, NewBranch)> {
+    pub fn new_branch(&self) -> anyhow::Result<(Option<SpaceArg>, NewBranch)> {
         match (self.head, &self.workspace, &self.branch) {
             (false, workspace, Some(branch)) => {
                 Ok((workspace.clone(), NewBranch::Named(branch.clone())))
             }
             (true, workspace, None) => Ok((workspace.clone(), NewBranch::PullHead)),
-            (true, None, Some(workspace)) => Ok((Some(workspace.parse()?), NewBranch::PullHead)),
+            (true, None, Some(workspace)) => {
+                Ok((Some(SpaceArg::parse(workspace)?), NewBranch::PullHead))
+            }
             (true, Some(_), Some(_)) => {
                 anyhow::bail!("--head names its branch itself; give the workspace alone")
             }
@@ -80,7 +87,9 @@ impl BranchCreateArgs {
 pub struct BranchBaseArgs {
     #[command(subcommand)]
     pub command: Option<BaseCommand>,
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -88,7 +97,9 @@ pub struct BranchLsArgs {
     /// Space, a workspace or chat, whose repository to list; defaults to
     /// the current workspace or chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     #[command(flatten)]
     pub repo: TargetRepo,
     /// List only the branches whose changes the default branch has.
@@ -107,7 +118,9 @@ pub struct BranchDeleteArgs {
     /// Space, a workspace or chat, whose repository to delete them in;
     /// defaults to the current workspace or chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     #[command(flatten)]
     pub repo: TargetRepo,
     /// Delete them even where the default branch lacks their changes.
@@ -130,13 +143,17 @@ pub struct BaseSetArgs {
     /// omit to choose one.
     pub base: Option<String>,
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
 pub struct BaseClearArgs {
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Subcommand)]
@@ -188,7 +205,9 @@ pub enum ChangesCommand {
 
 #[derive(Debug, Args)]
 pub struct DiffArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show the changes made for this thread instead, such as 3.4.
     #[arg(long, conflicts_with = "workspace")]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
@@ -204,14 +223,18 @@ pub struct ConflictsArgs {
     pub target: Option<String>,
     /// Workspace to check; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
 pub struct UnmergeArgs {
     /// Workspace whose merge to undo; defaults to the current workspace or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Subcommand)]
@@ -270,9 +293,11 @@ pub struct ReviewRunArgs {
 
 #[derive(Debug, Args)]
 pub struct ReviewStartArgs {
-    /// Workspace to review, by number or ID; defaults to the current
+    /// Workspace to review, by number, ID or issue or PR URL; defaults to the current
     /// workspace or a picker.
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -280,7 +305,9 @@ pub struct ReviewSubmitArgs {
     /// Workspace whose pending review to submit; defaults to the one
     /// this runs in, else your only one.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Approve the work, which a review without comments needs to
     /// count for the review gates.
     #[arg(long)]
@@ -295,7 +322,9 @@ pub struct ReviewLsArgs {
     /// Space whose reviews to list, a workspace or a chat, whose reviews
     /// are those of its linked PRs; defaults to the current workspace or
     /// chat, else every review.
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// List the reviews of this registered repository's workspaces.
     #[arg(short = 'r', long = "repo", conflicts_with = "space")]
     pub repository: Option<String>,
@@ -308,7 +337,9 @@ pub struct ReviewCancelArgs {
     /// Space, a workspace or chat, whose review to cancel; defaults to
     /// the current workspace or chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "id")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Subcommand)]
@@ -356,7 +387,7 @@ pub enum PrCommand {
 pub struct PrOpenArgs {
     /// Workspace to use; defaults to the current workspace or picker.
     #[arg(short = 'w', long)]
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
     #[command(flatten)]
     pub pull: OpenPullArgs,
 }
@@ -487,7 +518,7 @@ pub struct IssueOpenArgs {
     /// Space, a workspace or chat, that opens it; defaults to the current
     /// workspace or chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
     /// Open it in another repository: OWNER/NAME on the space's forge, or
     /// a repository URL on any forge.
     #[arg(short = 'r', long, value_name = "REPOSITORY")]
@@ -605,7 +636,7 @@ pub struct ItemSelector {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub repo: TargetRepo,
 }
@@ -629,7 +660,7 @@ pub struct RevertedPr {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
 }
 
 #[derive(Debug, Args)]

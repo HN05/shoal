@@ -100,9 +100,9 @@ async fn listing(ctx: &Context, args: &AlertListArgs) -> Result<Listing> {
             marks_read: false,
         });
     }
-    if let Some(space) = &args.space {
-        let space =
-            ui::select_space(ctx, Some(space.clone()), Fallback::CurrentDirectoryOnly).await?;
+    let named = ui::given_space(ctx, args.space.clone(), args.by_item.clone()).await?;
+    if let Some(space) = named {
+        let space = ui::select_space(ctx, Some(space), Fallback::CurrentDirectoryOnly).await?;
         return Ok(Listing {
             to: AlertsFor::Space { space },
             marks_read: true,

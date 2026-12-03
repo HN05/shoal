@@ -4,7 +4,7 @@ use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};
 
-use shoal_protocol::space_names::SpaceSelector;
+use crate::cli::args::space_arg::SpaceArg;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -41,12 +41,16 @@ pub enum WorkspaceCommand {
 
 #[derive(Debug, Args)]
 pub struct CdArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
 pub struct EditArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Arguments forwarded to the editor.
     #[arg(last = true)]
     pub args: Vec<OsString>,
@@ -67,7 +71,9 @@ pub struct AdoptArgs {
 #[derive(Debug, Args)]
 pub struct SetupArgs {
     /// Workspace to use; defaults to the current workspace or picker.
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Accept a failed setup as it is and mark the verified workspace ready.
     #[arg(long)]
     pub skip: bool,
@@ -75,12 +81,16 @@ pub struct SetupArgs {
 
 #[derive(Debug, Args)]
 pub struct RefreshArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
 pub struct CheckpointArgs {
-    pub workspace: Option<SpaceSelector>,
+    pub workspace: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Describe the checkpoint in shoal restore's list, in at most 200 characters.
     #[arg(long)]
     pub name: Option<String>,

@@ -6,10 +6,10 @@ use anyhow::{Context as _, Result, ensure};
 use clap::{Args, Subcommand};
 
 use crate::cli::args::BodyArgs;
+use crate::cli::args::space_arg::SpaceArg;
 use shoal_protocol::changes::ChangeNumber;
 use shoal_protocol::code::Lines;
 use shoal_protocol::reviews::Severity;
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{OutcomeKind, ThreadKind, ThreadNumber, ThreadState};
 
 #[derive(Debug, Subcommand)]
@@ -54,7 +54,9 @@ pub struct ThreadOpenArgs {
     pub kind: Option<ThreadKind>,
     /// Space, a workspace or chat, that holds the thread.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// A file, or its lines as PATH:FIRST-LAST, in a worktree your
     /// scope reaches that the thread is about; repeat for more. The
     /// thread's opening post, its body or else its name, carries them at
@@ -75,7 +77,9 @@ pub struct ThreadForwardArgs {
     pub thread: ThreadNumber,
     /// Space, a workspace or chat, to give it to; omit to pass it up.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// A note for the new opener or holder, such as why it should take
     /// the thread on.
     #[arg(long)]
@@ -114,7 +118,9 @@ pub struct ThreadSwitchArgs {
     /// Space, a workspace or chat, whose agent's changes to switch;
     /// defaults to your own.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -127,7 +133,9 @@ pub struct ThreadAddArgs {
     pub changes: Vec<ChangeNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -139,7 +147,9 @@ pub struct ThreadRemoveArgs {
     pub changes: Vec<ChangeNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -148,7 +158,9 @@ pub struct ThreadListArgs {
     /// holds, held or linked. Defaults to your own space, or every thread
     /// from the user's terminal.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Which threads to list.
     #[arg(long, default_value = "open")]
     pub state: ThreadState,

@@ -10,7 +10,7 @@ struct Create {
     args: BranchCreateArgs,
 }
 
-fn create(args: &[&str]) -> anyhow::Result<(Option<SpaceSelector>, NewBranch)> {
+fn create(args: &[&str]) -> anyhow::Result<(Option<SpaceArg>, NewBranch)> {
     let parsed = Create::try_parse_from(["create"].iter().chain(args))?;
     parsed.args.new_branch()
 }

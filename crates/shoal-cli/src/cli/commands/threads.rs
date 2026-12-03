@@ -208,7 +208,12 @@ pub(super) async fn link<C: Prints<Thread>>(
 ) -> Result<i32> {
     refuse_workspace_processes(ctx)?;
     let number = linked_thread(&items.args, linked)?;
-    let space = ui::select_space(ctx, items.space, Fallback::OwnSpace).await?;
+    let space = ui::select_space(
+        ctx,
+        ui::maybe_space_of(ctx, items.space).await?,
+        Fallback::OwnSpace,
+    )
+    .await?;
     let thread = match linked {
         true => threads::link(&ctx.paths, space, number).await?,
         false => threads::unlink(&ctx.paths, space, number).await?,

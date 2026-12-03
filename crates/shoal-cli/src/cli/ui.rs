@@ -37,6 +37,8 @@
 //!   among running chats as well as workspaces ([`select_space`],
 //!   [`pick_space`]), several spaces at once ([`select_spaces`]), or those
 //!   `shoal resume` brings back ([`select_resumable`]).
+//! - [`item_spaces`]: the space an issue or PR selects, the one the daemon
+//!   finds for it or one picked among several ([`given_space`]).
 //! - [`elsewhere`]: the other joined machines' spaces those pickers offer
 //!   after this machine's, for a command that acts on them.
 //! - [`machines`]: another joined machine, picked among those online
@@ -54,6 +56,7 @@ mod acting;
 mod answers;
 mod elsewhere;
 mod fzf;
+mod item_spaces;
 mod keys;
 mod linked;
 mod machines;
@@ -71,6 +74,9 @@ mod workspaces;
 pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
 use elsewhere::elsewhere_entries;
+pub use item_spaces::{
+    given_space, given_spaces, maybe_space_of, space_of, space_targets, warn_left_out,
+};
 pub use keys::Key;
 pub use linked::pick_linked;
 pub use machines::{can_pick_machine, pick_machine};

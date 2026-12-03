@@ -1,11 +1,11 @@
 //! Arguments of commands that stop, remove and move workspaces.
 use clap::{Args, Subcommand};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::{
-    cli::args::{ConfirmationArgs, SpaceTargets, transfer::MoveArgs},
+    cli::args::{ConfirmationArgs, SpaceTargetArgs, transfer::MoveArgs},
     forge::items::action::MergeMethod,
 };
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -83,7 +83,7 @@ pub enum CleanupKind {
     ///
     /// Applies where those rules are disabled; held, busy, unpushed or unmerged dirty workspaces and
     /// running chats are kept, and the unsaved files of merged ones go into their checkpoints.
-    /// Spaces, by number or ID, limit it to those.
+    /// Spaces, by number, ID or issue or PR URL, limit it to those.
     Spaces(CleanupSpacesArgs),
     /// Delete branches Shoal kept when it removed their workspaces, with the commits only they have.
     ///
@@ -97,7 +97,9 @@ pub enum CleanupKind {
 
 #[derive(Debug, Args)]
 pub struct CleanupSpacesArgs {
-    pub spaces: Vec<SpaceSelector>,
+    pub spaces: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -127,7 +129,7 @@ pub struct CleanupArgs {
 #[derive(Debug, Args)]
 pub struct StopArgs {
     #[command(flatten)]
-    pub targets: SpaceTargets,
+    pub targets: SpaceTargetArgs,
     /// Treat executions Shoal cannot prove ended as stopped without asking.
     #[arg(short = 'y', long)]
     pub yes: bool,
@@ -153,13 +155,15 @@ pub struct StopArgs {
 
 #[derive(Debug, Args)]
 pub struct AbsorbArgs {
-    /// The space to absorb, by number or ID.
-    #[arg(value_name = "SPACE")]
-    pub space: SpaceSelector,
-    /// The space that takes its work, by number or ID; defaults to your own space, or from your
+    /// The space to absorb, by number, ID or issue or PR URL.
+    #[arg(value_name = "SPACE", required_unless_present_any = ["pr", "issue"])]
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
+    /// The space that takes its work, by number, ID or issue or PR URL; defaults to your own space, or from your
     /// terminal to the absorbed space's parent.
     #[arg(long, value_name = "SPACE")]
-    pub into: Option<SpaceSelector>,
+    pub into: Option<SpaceArg>,
     /// How its branch merges, by [merge] method when left out, and else by a fast-forward or
     /// merge commit.
     #[arg(short = 'X', long, value_enum)]
@@ -180,7 +184,9 @@ pub struct AbsorbArgs {
 #[derive(Debug, Args)]
 pub struct RmArgs {
     #[arg(value_name = "SPACE")]
-    pub space: Vec<SpaceSelector>,
+    pub space: Vec<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     #[command(flatten)]
     pub confirmation: ConfirmationArgs,
     /// Wait until each space is removed, reporting the branches kept.

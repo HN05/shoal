@@ -1,11 +1,12 @@
 //! `shoal absorb`.
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::cli::{
     args::lifecycle::AbsorbArgs,
     context::CommandContext,
     leaf::LeafCommand,
     output::{Palette, Style},
+    ui,
 };
 use shoal_protocol::absorb::{Absorb, Absorbed};
 
@@ -15,9 +16,10 @@ impl LeafCommand for AbsorbArgs {
 }
 
 pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> Result<i32> {
+    let space = ui::given_space(ctx, args.space, args.by_item).await?;
     let request = Absorb {
-        space: args.space,
-        into: args.into,
+        space: space.context("absorb takes the space to absorb")?,
+        into: ui::maybe_space_of(ctx, args.into).await?,
         method: args.method,
         message: args.message,
         discard_uncommitted: args.discard_uncommitted,

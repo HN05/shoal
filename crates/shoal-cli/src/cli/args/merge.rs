@@ -2,6 +2,7 @@
 use anyhow::{Result, bail, ensure};
 use clap::Args;
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     cli::args::{
         ConfirmationArgs,
@@ -10,7 +11,6 @@ use crate::{
     },
     forge::items::{action::MergeMethod, link::LinkKind, reference::ItemInput},
 };
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Args)]
 pub struct MergeArgs {
@@ -25,7 +25,7 @@ pub struct MergeArgs {
     /// PR number is in; defaults to the current workspace or chat, or a
     /// picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub repo: TargetRepo,
     /// How the work merges, by [merge] method when left out, and else a PR

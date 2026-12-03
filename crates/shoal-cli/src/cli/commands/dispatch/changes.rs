@@ -7,6 +7,7 @@ use crate::cli::{
         merge, review, unmerge,
     },
     context::Context,
+    ui,
 };
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: ChangesCommand) -> Result<i32> {
@@ -17,28 +18,39 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ChangesCommand)
         ChangesCommand::Branch { command } => branch(ctx, command).await,
         ChangesCommand::Diff(args) => {
             let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             match args.thread {
                 Some(thread) => changes::thread_diff(&ctx, thread, args.since).await,
-                None => diff::diff(&ctx, args.workspace).await,
+                None => diff::diff(&ctx, workspace).await,
             }
         }
         ChangesCommand::Conflicts(args) => {
-            conflicts::conflicts(&ctx.typed(&args), args.workspace, args.target).await
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            conflicts::conflicts(&ctx, workspace, args.target).await
         }
         ChangesCommand::Review { command } => review::run(ctx, command).await,
         ChangesCommand::Merge(args) => merge::run(&ctx.typed(&args), args).await,
-        ChangesCommand::Unmerge(args) => unmerge::unmerge(&ctx.typed(&args), args.space).await,
+        ChangesCommand::Unmerge(args) => {
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            unmerge::unmerge(&ctx, space).await
+        }
     }
 }
 
 async fn branch(ctx: Context, command: BranchCommand) -> Result<i32> {
     match command {
         BranchCommand::Rename(args) => {
-            branch_rename::rename_branch(&ctx.typed(&args), args.workspace, args.branch).await
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            branch_rename::rename_branch(&ctx, workspace, args.branch).await
         }
         BranchCommand::Create(args) => {
+            let ctx = ctx.typed(&args);
             let (workspace, branch) = args.new_branch()?;
-            branch_create::create_branch(&ctx.typed(&args), workspace, branch).await
+            let workspace = ui::given_space(&ctx, workspace, args.by_item).await?;
+            branch_create::create_branch(&ctx, workspace, branch).await
         }
         BranchCommand::Base(args) => base::run(ctx, args).await,
         BranchCommand::Ls(args) => {
@@ -47,11 +59,13 @@ async fn branch(ctx: Context, command: BranchCommand) -> Result<i32> {
                 merged: args.merged,
                 unmerged: args.unmerged,
             };
-            forge_branches::list(&ctx, args.space, args.repo, filter).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            forge_branches::list(&ctx, space, args.repo, filter).await
         }
         BranchCommand::Delete(args) => {
             let ctx = ctx.typed(&args);
-            forge_branches::delete(&ctx, args.space, args.repo, args.branches, args.force).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            forge_branches::delete(&ctx, space, args.repo, args.branches, args.force).await
         }
     }
 }

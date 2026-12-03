@@ -59,9 +59,7 @@ pub(in crate::cli::commands) async fn status(
 /// machines' are left out.
 async fn show_found(ctx: &CommandContext<StatusArgs>, target: SpaceTarget) -> Result<()> {
     let found = crate::client::spaces::find_spaces(&ctx.paths, target).await?;
-    if let Some(error) = &found.unreachable {
-        eprintln!("warning: the other machines' spaces are left out: {error}");
-    }
+    ui::warn_left_out(&found);
     ctx.show(found.spaces, |spaces| {
         for line in ui::found_lines(spaces, Palette::stdout(ctx.json)) {
             outln!("{line}");

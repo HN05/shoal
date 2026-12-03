@@ -3,8 +3,8 @@ use std::ffi::OsString;
 
 use clap::{Args, Subcommand};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::list_status;
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -57,7 +57,9 @@ pub enum SpaceCommand {
 
 #[derive(Debug, Args)]
 pub struct OpenArgs {
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// The app to open the space in: claude (macOS), codex or t3;
     /// defaults to app.default, else the only one installed, else a
     /// picker.
@@ -109,8 +111,10 @@ pub struct StatusArgs {
 
 #[derive(Debug, Args)]
 pub struct RenameArgs {
-    /// The space's number or ID.
-    pub space: Option<SpaceSelector>,
+    /// The space's number, ID or issue or PR URL.
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Free text on one line, at most 40 columns wide; names may repeat.
     pub name: Option<String>,
     /// Ask the space's agent to choose the name; a single argument then
@@ -121,7 +125,9 @@ pub struct RenameArgs {
 
 #[derive(Debug, Args)]
 pub struct LogArgs {
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show every event Shoal recorded, such as agent turn states,
     /// forge comments and checks, demos and attached files.
     #[arg(short = 'A', long)]

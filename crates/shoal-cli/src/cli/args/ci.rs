@@ -1,8 +1,8 @@
 //! Arguments of `shoal ci`.
 use clap::{Args, Subcommand};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::args::{pull_input, run_input};
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -74,7 +74,7 @@ pub struct Subject {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub repo: crate::cli::args::changes::TargetRepo,
 }
@@ -84,7 +84,7 @@ pub struct ListArgs {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
     /// Branch whose runs to list; defaults to the workspace's branch, in a
     /// chat its linked PR's head, or else the repository's default branch.
     #[arg(long)]
@@ -112,7 +112,9 @@ pub struct RunArgs {
     /// Space, a workspace or chat, to use; defaults to the current workspace or
     /// chat, or else the picker unless a URL names the workflow.
     #[arg(short = 's', long, conflicts_with = "repo")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Branch to run on; defaults to the branch a workflow file's URL names,
     /// then the workspace's, the only one workspace processes may run on, or
     /// else, as in a chat, the repository's default branch; a chat's agent

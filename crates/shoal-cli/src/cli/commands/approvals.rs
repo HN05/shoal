@@ -51,7 +51,7 @@ pub(super) async fn run(ctx: &CommandContext<ApprovalsArgs>, args: ApprovalsArgs
         Some(number) if args.escalate => escalate(ctx, number, None).await,
         Some(number) if args.withdraw => withdraw(ctx, number).await,
         Some(number) => show(ctx, number).await,
-        None => list(ctx, args.space).await,
+        None => list(ctx, ui::given_space(ctx, args.space, args.by_item).await?).await,
     }
 }
 

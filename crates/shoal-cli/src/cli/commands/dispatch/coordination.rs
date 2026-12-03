@@ -10,6 +10,7 @@ use crate::cli::{
     },
     commands::{alerts, changes, files, priority, progress, send, sleep, spaces, threads},
     context::Context,
+    ui,
 };
 
 pub(in crate::cli::commands) async fn run(
@@ -23,7 +24,9 @@ pub(in crate::cli::commands) async fn run(
         CoordinationCommand::Alert { command } => match command {
             AlertCommand::List(args) => alerts::list(&ctx.typed(&args), args).await,
             AlertCommand::Withdraw(args) => {
-                alerts::withdraw(&ctx.typed(&args), args.id, None, args.space).await
+                let ctx = ctx.typed(&args);
+                let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+                alerts::withdraw(&ctx, args.id, None, space).await
             }
             AlertCommand::Clear(args) => alerts::clear(&ctx.typed(&args)).await,
         },
@@ -37,7 +40,8 @@ pub(in crate::cli::commands) async fn run(
                 remove: args.remove_blocker,
                 step: args.step,
             };
-            progress::run(&ctx, args.space, args.status, args.steps, blocker).await
+            let space = ui::maybe_space_of(&ctx, args.space).await?;
+            progress::run(&ctx, space, args.status, args.steps, blocker).await
         }
         CoordinationCommand::Sleep(args) => {
             let ctx = ctx.typed(&args);
@@ -48,10 +52,13 @@ pub(in crate::cli::commands) async fn run(
             };
             let now = crate::time::UnixTime::now();
             let timer = sleep::timer(&args.timer, &args.message, now);
-            sleep::run(&ctx, args.space, sleep, timer).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            sleep::run(&ctx, space, sleep, timer).await
         }
         CoordinationCommand::Priority(args) => {
-            priority::run(&ctx.typed(&args), args.space, args.priority).await
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            priority::run(&ctx, space, args.priority).await
         }
         CoordinationCommand::Done(args) => done(ctx, args).await,
     }
@@ -65,10 +72,12 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
         in_chat,
         attach,
         space,
+        by_item,
         all,
         repository,
         post,
     } = args;
+    let space = ui::given_space(&ctx, space, by_item).await?;
     let given = send::Given {
         body_file: body_file.is_some(),
         in_chat,
@@ -101,14 +110,20 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
 
 async fn changes_args(ctx: Context, mut args: ChangesArgs) -> Result<i32> {
     match args.command.take() {
-        None => changes::list(&ctx.typed(&args), args.thread, args.space).await,
+        None => {
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            changes::list(&ctx, args.thread, space).await
+        }
         Some(ChangeCommand::Claim(claim)) => {
             let ctx = ctx.typed(&claim);
-            changes::claim(&ctx, claim.changes, claim.thread, claim.space).await
+            let space = ui::given_space(&ctx, claim.space, claim.by_item).await?;
+            changes::claim(&ctx, claim.changes, claim.thread, space).await
         }
         Some(ChangeCommand::Unclaim(unclaim)) => {
             let ctx = ctx.typed(&unclaim);
-            changes::unclaim(&ctx, unclaim.changes, unclaim.space).await
+            let space = ui::given_space(&ctx, unclaim.space, unclaim.by_item).await?;
+            changes::unclaim(&ctx, unclaim.changes, space).await
         }
     }
 }
@@ -117,9 +132,13 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
     match args.command.take() {
         Some(FilesCommand::Add(add)) => {
             let ctx = ctx.typed(&add);
+            let space = ui::given_space(&ctx, add.space, add.by_item).await?;
             match add.from {
-                Some(from) => files::add_from(&ctx, from, add.space, add.files, add.ids).await,
-                None => files::add(&ctx, add.space, add.files).await,
+                Some(from) => {
+                    let from = ui::space_of(&ctx, from).await?;
+                    files::add_from(&ctx, from, space, add.files, add.ids).await
+                }
+                None => files::add(&ctx, space, add.files).await,
             }
         }
         Some(FilesCommand::Cp(cp)) => {
@@ -128,12 +147,13 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
                 names: cp.files,
                 ids: cp.ids,
             };
-            files::copy(&ctx, cp.space, selection, cp.dir, cp.force).await
+            let space = ui::space_of(&ctx, cp.space).await?;
+            files::copy(&ctx, space, selection, cp.dir, cp.force).await
         }
         Some(FilesCommand::Rm(rm)) => {
             let ctx = ctx.typed(&rm);
             let filter = crate::cli::args::SpaceFilter {
-                space: rm.space,
+                space: ui::given_space(&ctx, rm.space, rm.by_item).await?,
                 all: rm.all,
             };
             files::remove(&ctx, filter, rm.files, vec![], rm.confirmation.yes).await
@@ -144,15 +164,18 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
                 (false, true) => files::Listing::Print,
                 (false, false) => files::Listing::Menu,
             };
-            files::list(&ctx.typed(&args), args.space, listing).await
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            files::list(&ctx, space, listing).await
         }
     }
 }
 
 async fn done(ctx: Context, args: DoneArgs) -> Result<i32> {
     let ctx = ctx.typed(&args);
+    let space = ui::given_space(&ctx, args.space, args.by_item).await?;
     if args.undo {
-        return spaces::undone(&ctx, args.space).await;
+        return spaces::undone(&ctx, space).await;
     }
     let done = shoal_protocol::assignments::Done {
         cleanup: args.cleanup,
@@ -163,7 +186,7 @@ async fn done(ctx: Context, args: DoneArgs) -> Result<i32> {
     };
     // Before anything is picked or stopped.
     done.check()?;
-    spaces::done(&ctx, args.space, done).await
+    spaces::done(&ctx, space, done).await
 }
 
 async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
@@ -176,11 +199,13 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
                 severity: args.severity,
                 body: args.body,
             };
-            threads::open(&ctx, opening, args.kind, args.space).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            threads::open(&ctx, opening, args.kind, space).await
         }
         ThreadCommand::Forward(args) => {
             let ctx = ctx.typed(&args);
-            threads::forward(&ctx, args.thread, args.space, args.note, args.unlink).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            threads::forward(&ctx, args.thread, space, args.note, args.unlink).await
         }
         ThreadCommand::Resolve(args) => {
             let ctx = ctx.typed(&args);
@@ -189,7 +214,8 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
         }
         ThreadCommand::List(args) => {
             let ctx = ctx.typed(&args);
-            threads::list(&ctx, args.space, args.state, args.print).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            threads::list(&ctx, space, args.state, args.print).await
         }
         ThreadCommand::Switch(args) => {
             let ctx = ctx.typed(&args);
@@ -198,15 +224,18 @@ async fn thread(ctx: Context, command: ThreadCommand) -> Result<i32> {
                 (None, true) => threads::Switch::To(None),
                 (None, false) => threads::Switch::Show,
             };
-            threads::switch(&ctx, switch, args.space).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            threads::switch(&ctx, switch, space).await
         }
         ThreadCommand::Add(args) => {
             let ctx = ctx.typed(&args);
-            threads::add(&ctx, args.thread, args.changes, args.space).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            threads::add(&ctx, args.thread, args.changes, space).await
         }
         ThreadCommand::Remove(args) => {
             let ctx = ctx.typed(&args);
-            threads::remove(&ctx, args.thread, args.changes, args.space).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            threads::remove(&ctx, args.thread, args.changes, space).await
         }
     }
 }

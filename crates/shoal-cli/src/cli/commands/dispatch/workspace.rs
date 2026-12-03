@@ -4,28 +4,41 @@ use crate::cli::{
     args::workspace::WorkspaceCommand,
     commands::{adopt, cd, edit, refresh, restore, setup},
     context::Context,
+    ui,
 };
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceCommand) -> Result<i32> {
     match command {
-        WorkspaceCommand::Cd(args) => cd::cd(&ctx.typed(&args), args.workspace).await,
-        WorkspaceCommand::Edit(args) => edit::edit(&ctx, args.workspace, args.args).await,
+        WorkspaceCommand::Cd(args) => {
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            cd::cd(&ctx, workspace).await
+        }
+        WorkspaceCommand::Edit(args) => {
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            edit::edit(&ctx, workspace, args.args).await
+        }
         WorkspaceCommand::Adopt(args) => {
             let ctx = ctx.typed(&args);
             adopt::adopt(&ctx, args.path, args.repository, args.copy).await
         }
         WorkspaceCommand::Setup(args) => {
             let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             match args.skip {
-                false => setup::setup(&ctx, args.workspace).await,
-                true => setup::skip_setup(&ctx, args.workspace).await,
+                false => setup::setup(&ctx, workspace).await,
+                true => setup::skip_setup(&ctx, workspace).await,
             }
         }
         WorkspaceCommand::Refresh(args) => {
-            refresh::refresh(&ctx.typed(&args), args.workspace).await
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            refresh::refresh(&ctx, workspace).await
         }
         WorkspaceCommand::Checkpoint(args) => {
-            restore::checkpoint(&ctx.typed(&args), args.workspace, args.name).await
+            let ctx = ctx.typed(&args);
+            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            restore::checkpoint(&ctx, workspace, args.name).await
         }
     }
 }

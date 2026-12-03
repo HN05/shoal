@@ -1,0 +1,149 @@
+//! What an argument that takes a space accepts: the space's own selector,
+//! or an issue or PR that selects the space whose own work it is.
+use anyhow::{Result, bail};
+use clap::Args;
+use shoal_protocol::space_names::SpaceSelector;
+
+use crate::forge::{
+    IssueInput,
+    items::{
+        link::ItemKind,
+        reference::{ItemInput, ItemRef},
+    },
+};
+
+/// A space as a command line names it: its number, ID or `-`, or an issue
+/// or PR URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpaceArg {
+    Space(SpaceSelector),
+    Item(SpaceItem),
+}
+
+/// An issue or PR, by number or URL, that selects the spaces it is assigned
+/// to or that opened it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceItem {
+    pub kind: ItemKind,
+    pub input: ItemInput,
+}
+
+impl SpaceArg {
+    /// What `text` someone typed names: an issue or PR when it is that
+    /// item's URL, else a space's selector.
+    pub fn parse(text: &str) -> Result<Self> {
+        if IssueInput::parse(text) != IssueInput::Url {
+            return match SpaceSelector::parse(text) {
+                Ok(selector) => Ok(Self::Space(selector)),
+                Err(_) => bail!("{SELECTED_BY}, not `{text}`"),
+            };
+        }
+        let item: ItemRef = text.parse()?;
+        match item.kind().item() {
+            Some(kind) => Ok(Self::Item(SpaceItem {
+                kind,
+                input: ItemInput::Url(item),
+            })),
+            None => bail!("{SELECTED_BY}; a CI run selects none"),
+        }
+    }
+
+    /// The space's own selector, which an issue or PR is not.
+    pub fn selector(&self) -> Option<&SpaceSelector> {
+        match self {
+            Self::Space(selector) => Some(selector),
+            Self::Item(_) => None,
+        }
+    }
+}
+
+const SELECTED_BY: &str = "a space is selected by its number or ID, or an issue or PR URL";
+
+impl From<SpaceSelector> for SpaceArg {
+    fn from(selector: SpaceSelector) -> Self {
+        Self::Space(selector)
+    }
+}
+
+impl std::fmt::Display for SpaceArg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Space(selector) => selector.fmt(f),
+            Self::Item(item) => item.fmt(f),
+        }
+    }
+}
+
+impl std::fmt::Display for SpaceItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.kind.noun(), self.input)
+    }
+}
+
+impl std::str::FromStr for SpaceArg {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        Self::parse(text)
+    }
+}
+
+/// Arguments parse as text someone typed.
+impl clap::builder::ValueParserFactory for SpaceArg {
+    type Parser = fn(&str) -> Result<Self>;
+
+    fn value_parser() -> Self::Parser {
+        Self::parse
+    }
+}
+
+// `--pr` and `--issue`, which select a space by the PR or issue whose own
+// work it is, for a command whose space argument they stand in for. A doc
+// comment here would become the description of each command that flattens it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Args)]
+pub struct ItemSpace {
+    /// Select the space this PR, by number or URL, is assigned to or was
+    /// opened by.
+    #[arg(long, value_name = "NUMBER_OR_URL", value_parser = super::pull_input, conflicts_with = "issue")]
+    pub pr: Option<ItemInput>,
+    /// Select the space this issue, by number or URL, is assigned to or was
+    /// opened by.
+    #[arg(short = 'i', long, value_name = "NUMBER_OR_URL", value_parser = super::issue_input)]
+    pub issue: Option<ItemInput>,
+}
+
+impl ItemSpace {
+    /// The space `given`, else the one these flags name. Refuses both, since
+    /// the flags stand in for the space argument.
+    pub fn or(self, given: Option<SpaceArg>) -> Result<Option<SpaceArg>> {
+        match (given, self.item()) {
+            (Some(given), Some(item)) => {
+                bail!(
+                    "pass the space {given} or --{}, not both",
+                    item.kind.as_str()
+                )
+            }
+            (given, item) => Ok(given.or(item.map(SpaceArg::Item))),
+        }
+    }
+
+    /// The spaces `given`, and the one these flags name after them.
+    pub fn and(self, mut given: Vec<SpaceArg>) -> Vec<SpaceArg> {
+        given.extend(self.item().map(SpaceArg::Item));
+        given
+    }
+
+    /// Whether neither flag was given.
+    pub fn is_empty(&self) -> bool {
+        self.pr.is_none() && self.issue.is_none()
+    }
+
+    fn item(self) -> Option<SpaceItem> {
+        let item = |kind, input| SpaceItem { kind, input };
+        (self.pr.map(|input| item(ItemKind::Pr, input)))
+            .or_else(|| self.issue.map(|input| item(ItemKind::Issue, input)))
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -3,6 +3,7 @@ use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Args, Subcommand};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     agent::Agent,
     cli::args::{
@@ -93,10 +94,10 @@ pub struct ConvertWorkspaceArgs {
     /// permissions; defaults to worker.
     #[arg(short = 'm', long)]
     pub mode: Option<crate::config::modes::ModeName>,
-    /// The chat, by number or ID; defaults to the space this runs in,
+    /// The chat, by number, ID or issue or PR URL; defaults to the space this runs in,
     /// else a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
     /// Hand the work to this agent tool, which starts a new session
     /// from copies of the sessions so far, as shoal convert agent does,
     /// also from a stopped agent; the space's own tool continues its
@@ -112,10 +113,12 @@ pub struct ConvertChatArgs {
     /// The mode the agent restarts in; defaults to chat.
     #[arg(short = 'm', long)]
     pub mode: Option<crate::config::modes::ModeName>,
-    /// The workspace, by number or ID; defaults to the space this runs
+    /// The workspace, by number, ID or issue or PR URL; defaults to the space this runs
     /// in, else a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Hand the work to this agent tool, which starts a new session
     /// from copies of the sessions so far, as shoal convert agent does,
     /// also from a stopped agent; the space's own tool continues its
@@ -135,10 +138,12 @@ pub struct ConvertAgentArgs {
     /// The mode the new agent starts in; defaults to the space's.
     #[arg(short = 'm', long)]
     pub mode: Option<crate::config::modes::ModeName>,
-    /// The space, by number or ID; defaults to the space this runs in,
+    /// The space, by number, ID or issue or PR URL; defaults to the space this runs in,
     /// else a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     #[command(flatten)]
     pub carrying: CarryingArgs,
 }

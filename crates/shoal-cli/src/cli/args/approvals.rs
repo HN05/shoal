@@ -1,12 +1,12 @@
 //! Arguments of `shoal approvals`.
 use clap::{Args, Subcommand, ValueEnum};
 
+use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     cli::args::{BodyArgs, issue_input},
     forge::items::reference::ItemInput,
 };
 use shoal_protocol::item_numbers::ItemNumber;
-use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Debug, Default, Args)]
 pub struct ApprovalsArgs {
@@ -15,7 +15,9 @@ pub struct ApprovalsArgs {
     /// List the requests and grants this space made or proposed, and the
     /// requests it decides.
     #[arg(short = 's', long, conflicts_with_all = ["number", "approval_action"])]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Approve the recorded settings, or open a proposed issue or PR.
     #[arg(long, group = "approval_action")]
     pub approve: bool,

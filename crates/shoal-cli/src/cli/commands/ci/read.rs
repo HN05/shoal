@@ -10,6 +10,7 @@ use crate::{
     cli::{
         args::items::ItemArgs,
         commands::{items::select_item_target, view as items_view},
+        ui,
     },
     client::views,
     forge::{
@@ -50,7 +51,14 @@ where
             crate::client::ci::run(target, run.clone())
         })
     };
-    let target = select_item_target(ctx, items.space, repo, Some(&run), &reading).await?;
+    let target = select_item_target(
+        ctx,
+        ui::maybe_space_of(ctx, items.space).await?,
+        repo,
+        Some(&run),
+        &reading,
+    )
+    .await?;
     if web {
         return open(ctx, target, run).await;
     }

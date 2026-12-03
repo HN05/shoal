@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 
-use shoal_protocol::space_names::SpaceSelector;
+use crate::cli::args::space_arg::SpaceArg;
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -86,7 +86,9 @@ pub struct SendArgs {
     pub attach: Vec<String>,
     /// Space, a workspace or chat, whose agent receives it.
     #[arg(short = 's', long, conflicts_with_all = ["all", "repository", "PostArgs"])]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Send to every agent of the workspaces and chats your scope
     /// reaches, such as to tell them the network works again: running
     /// ones now, and stopped, queued or restoring ones when they next
@@ -118,7 +120,9 @@ pub struct ChangesArgs {
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Space, a workspace, whose changes to list; defaults to your own.
     #[arg(short = 's', long, conflicts_with = "thread")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -127,7 +131,9 @@ pub struct FilesArgs {
     pub command: Option<FilesCommand>,
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Print only the paths of this machine's copies, one per line,
     /// fetching first the files another machine keeps.
     #[arg(long)]
@@ -172,14 +178,16 @@ pub struct ProgressArgs {
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
 }
 
 #[derive(Debug, Args)]
 pub struct SleepArgs {
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Put the agent back to sleep after every turn until --undo.
     #[arg(long, conflicts_with = "undo")]
     pub permanent: bool,
@@ -202,14 +210,18 @@ pub struct PriorityArgs {
     pub priority: shoal_schedule::priority::Priority,
     /// Space, a workspace or chat; defaults to the current workspace or
     /// chat, or a picker.
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
 pub struct DoneArgs {
     /// Space, a workspace or chat, whose work is finished; defaults to
     /// the current workspace or chat, or a picker.
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Request cleanup even when [cleanup.done] enabled is false; preserve dirty or unpushed work.
     #[arg(long, conflicts_with = "undo")]
     pub cleanup: bool,
@@ -258,7 +270,7 @@ pub struct FilesAddArgs {
     /// Space, a workspace or chat, whose files to add, wherever they are
     /// kept; a removed space by its ID. Without FILE or --id, adds them all.
     #[arg(long, value_name = "SPACE")]
-    pub from: Option<SpaceSelector>,
+    pub from: Option<SpaceArg>,
     /// With --from, also add the file of this record number, as --json
     /// lists it as `id`.
     #[arg(long = "id", value_name = "ID", requires = "from")]
@@ -266,14 +278,16 @@ pub struct FilesAddArgs {
     /// Space, a workspace or chat, to use; defaults to the current workspace
     /// or chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
 pub struct FilesCpArgs {
     /// Space, a workspace or chat, whose files to copy; a removed space by
     /// its ID.
-    pub space: SpaceSelector,
+    pub space: SpaceArg,
     /// Copy only the files of these names; omit them and --id to copy them
     /// all.
     #[arg(value_name = "FILE")]
@@ -297,7 +311,9 @@ pub struct FilesRmArgs {
     /// Space, a workspace or chat, to use; defaults to the current workspace
     /// or chat, or a picker.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Delete the files of every workspace without a running agent or
     /// command, and of every removed space.
     #[arg(short = 'A', long, conflicts_with_all = ["space", "files"])]
@@ -325,7 +341,9 @@ pub struct AlertWithdrawArgs {
     /// Space, a workspace or chat, the alert went to; finds it on the
     /// machine that has that space.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -336,7 +354,9 @@ pub struct AlertListArgs {
     /// Space, a workspace or chat, whose agent's alerts to show; defaults
     /// to your own space, or the user's alerts from the user's terminal.
     #[arg(short = 's', long, conflicts_with = "all")]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Show the alerts of every recipient you may read: the user and each
     /// space your scope reaches.
     #[arg(short = 'A', long)]
@@ -394,7 +414,9 @@ pub struct ChangesClaimArgs {
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }
 
 #[derive(Debug, Args)]
@@ -404,5 +426,7 @@ pub struct ChangesUnclaimArgs {
     pub changes: Vec<shoal_protocol::changes::ChangeNumber>,
     /// Space whose changes bare numbers name; defaults to your own.
     #[arg(short = 's', long)]
-    pub space: Option<SpaceSelector>,
+    pub space: Option<SpaceArg>,
+    #[command(flatten)]
+    pub by_item: crate::cli::args::space_arg::ItemSpace,
 }

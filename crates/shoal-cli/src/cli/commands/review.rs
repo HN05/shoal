@@ -29,13 +29,26 @@ pub(super) async fn run(ctx: Context, command: ReviewCommand) -> Result<i32> {
             let reviewer = start::Reviewer::new(args.manual, args.agent, &model);
             start::start(&ctx, target, reviewer, model, args.args).await
         }
-        ReviewCommand::Start(args) => writing::start(&ctx.typed(&args), args.space).await,
+        ReviewCommand::Start(args) => {
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            writing::start(&ctx, space).await
+        }
         ReviewCommand::Submit(args) => {
             let ctx = ctx.typed(&args);
-            writing::submit(&ctx, args.space, args.approve, args.body).await
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            writing::submit(&ctx, space, args.approve, args.body).await
         }
-        ReviewCommand::Ls(args) => show::list(&ctx.typed(&args), args.space, args.repository).await,
-        ReviewCommand::Cancel(args) => cancel::cancel(&ctx.typed(&args), args.id, args.space).await,
+        ReviewCommand::Ls(args) => {
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            show::list(&ctx, space, args.repository).await
+        }
+        ReviewCommand::Cancel(args) => {
+            let ctx = ctx.typed(&args);
+            let space = ui::given_space(&ctx, args.space, args.by_item).await?;
+            cancel::cancel(&ctx, args.id, space).await
+        }
     }
 }
 

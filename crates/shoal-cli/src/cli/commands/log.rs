@@ -26,11 +26,12 @@ impl LeafCommand for LogArgs {
 pub(super) async fn run(ctx: &CommandContext<LogArgs>, args: LogArgs) -> Result<i32> {
     let LogArgs {
         space,
+        by_item,
         all,
         limit,
         follow,
     } = args;
-    let space = match space {
+    let space = match ui::given_space(ctx, space, by_item).await? {
         Some(space) => {
             Some(ui::select_space(ctx, Some(space), Fallback::CurrentDirectoryOnly).await?)
         }
