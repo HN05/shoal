@@ -79,7 +79,7 @@ Some features need more tools:
 - Issues and PR watches need a
   [token](crates/shoal-cli/src/cli/commands/configuration/reference.md#forges)
   for private repositories.
-- Agents need the AI tool you run, and Happy sessions need `happy` and `curl`.
+- Agents need the AI tool you run, and Happy sessions need `happy`.
 - Simulators need macOS with Xcode, `xcrun simctl` and an installed simulator
   runtime.
 - Containers need Docker or Podman with Compose.

@@ -706,5 +706,4 @@ of one of its merged PRs, which need not be its own branch, to the branch that
 PR merged into. Their next `watch` returns a `base_merged` update with the
 rebase command, and the agent rebases and force-pushes its branch. Shoal
 retargets the PR through the forge's API with your
-[token](issues.md#logins) for that host, passed to curl on stdin. The update
-reports a failed request.
+[token](issues.md#logins) for that host. The update reports a failed request.

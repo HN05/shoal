@@ -35,6 +35,12 @@ rather than going around the proxy. A debug build sends every request to a remot
 the scripted forge that `SHOAL_TEST_FORGE` names instead, so tests reach no
 real forge.
 
+Shoal's other HTTP requests go through `shoal-http` too, so Shoal needs no
+`curl`. The daemon and the hub download the releases they install through
+the daemon's client. A command that sends requests, such as `shoal update` or
+a launch that posts a Happy session's first prompt, builds a client the first
+time it sends, with the proxies its environment named when it started.
+
 A home network's resolver may limit how many queries a client sends a minute,
 as Pi-hole does, and may serve a local record with a TTL of 0. A lookup for
 every request, with the retries of requests that fail, can then exceed the

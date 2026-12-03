@@ -769,7 +769,7 @@ prompt argument, so Shoal delivers the prompt as the Happy app does:
 2. It starts `happy codex` attached to that session, through Happy's own
    `HAPPY_RECONNECT_*` variables.
 3. It waits up to 90 seconds for the session to report alive.
-4. It posts the prompt with `curl`, passing the token on stdin.
+4. It posts the prompt. The login's token stays in Shoal's memory.
 
 When Happy's server cannot create the session, such as on a machine not logged
 in to Happy, the launch fails before `happy codex` starts. When the session

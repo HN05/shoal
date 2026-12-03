@@ -42,7 +42,6 @@ tools! {
     Podman => ("podman", None),
     Tmux => ("tmux", None),
     Zellij => ("zellij", None),
-    Curl => ("curl", None),
     Tar => ("tar", None),
     Diff => ("diff", None),
     Plutil => ("/usr/bin/plutil", None),
