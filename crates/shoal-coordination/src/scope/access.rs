@@ -310,8 +310,9 @@ impl Coordination {
             if let Some(home) = daemon.spaces().chat_home(root).await? {
                 spaces.push(daemon.spaces().space_by_id(&home).await?);
             }
-            spaces.sort_by_key(|space| space.id != *root);
         }
+        // Its own first even where its scope reaches every space.
+        spaces.sort_by_key(|space| space.id != caller.space_id);
         Ok(spaces)
     }
 

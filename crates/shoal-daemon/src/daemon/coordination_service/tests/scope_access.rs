@@ -694,3 +694,28 @@ async fn any_space_is_granted_by_space_never_by_key() {
         .grant_reach(&*manager, &keyed, "shoal stop", &target);
     undecided(grant.await);
 }
+
+/// A scope that reaches every space by its `any_space` permission still
+/// sees its own space first, which commands without a target act on.
+#[tokio::test]
+async fn a_scope_reaching_every_space_sees_its_own_first() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None))
+    .await
+    .unwrap();
+    for name in ["a-first", "b-second"] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        created.await.unwrap();
+    }
+    let given = any_space(Acting::Direct);
+    let reaching = given_chat(&manager, "z-reaching", "chat", Some(&repo), None, given).await;
+    let visible = (manager.coordination)
+        .visible_spaces(&*manager, &caller(&reaching.id))
+        .await
+        .unwrap();
+    assert!(visible.len() > 1);
+    assert_eq!(visible[0].id, reaching.id);
+}
