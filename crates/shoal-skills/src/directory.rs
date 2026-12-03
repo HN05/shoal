@@ -81,11 +81,14 @@ fn found(entry: &Path, skill: Option<&Skill>, recorded: &BTreeSet<String>) -> Re
     })
 }
 
-/// Whether each of `files` is a regular file under `entry` with its
-/// contents and mode.
+/// Whether each of `files` is a regular file under `entry`, below real
+/// folders only, with its contents and mode.
 fn holds(entry: &Path, files: &BTreeMap<String, File>) -> Result<bool> {
     for (path, file) in files {
         let path = entry.join(path);
+        if !inside_real_folders(entry, &path)? {
+            return Ok(false);
+        }
         let Some(metadata) = metadata(&path)? else {
             return Ok(false);
         };

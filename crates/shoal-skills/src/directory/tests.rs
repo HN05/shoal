@@ -232,3 +232,23 @@ fn a_folder_the_skill_turned_into_a_file_is_replaced() {
     install(directory.path(), &file, true).unwrap();
     assert_eq!(read(&directory.path().join("pdf/scripts")), "scripts 2");
 }
+
+#[test]
+fn a_linked_folder_with_the_same_files_becomes_a_copy() {
+    let directory = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let skill = [tool_skill(
+        "1",
+        &[("SKILL.md", false), ("scripts/run.sh", true)],
+    )];
+    install(directory.path(), &skill, true).unwrap();
+    let scripts = directory.path().join("pdf/scripts");
+    fs::rename(&scripts, elsewhere.path().join("scripts")).unwrap();
+    symlink(elsewhere.path().join("scripts"), &scripts).unwrap();
+    let record = Record::load(directory.path()).unwrap().unwrap();
+    let found = observe(directory.path(), &record, &skill).unwrap();
+    assert_eq!(found["pdf"], Found::Other);
+    install(directory.path(), &skill, true).unwrap();
+    assert!(fs::symlink_metadata(&scripts).unwrap().is_dir());
+    assert_eq!(read(&scripts.join("run.sh")), "scripts/run.sh 1");
+}
