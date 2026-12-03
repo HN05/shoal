@@ -1,5 +1,9 @@
 use super::*;
 
+fn url(text: &str) -> Url {
+    Url::parse(text).unwrap()
+}
+
 fn proxies(variables: &[(&str, &str)]) -> Proxies {
     Proxies::from_variables(|name| {
         (variables.iter())
@@ -42,8 +46,8 @@ fn an_unreadable_proxy_breaks_only_the_requests_it_would_carry() {
     };
     let routes = proxies.apply(reqwest::Client::builder());
     assert_eq!(
-        routes.broken,
-        Broken {
+        routes.broken.carriers,
+        Carriers {
             https: None,
             http: Some("all_proxy"),
         }
@@ -59,9 +63,34 @@ fn a_scheme_s_own_proxy_wins_over_the_one_for_all() {
         ..Proxies::default()
     };
     let routes = proxies.apply(reqwest::Client::builder());
-    assert_eq!(routes.broken.of("https"), Some("https_proxy"));
-    assert_eq!(routes.broken.of("http"), None);
+    assert_eq!(
+        routes.broken.of(&url("https://forge.lan/")),
+        Some("https_proxy")
+    );
+    assert_eq!(routes.broken.of(&url("http://forge.lan/")), None);
     assert_eq!(routes.hosts, ["socks.lan"]);
+}
+
+#[test]
+fn an_exempt_host_goes_direct_whatever_its_proxy() {
+    let proxies = Proxies {
+        https: Some("http://[bad".into()),
+        exempt: Some("localhost, .lan".into()),
+        ..Proxies::default()
+    };
+    let broken = proxies.apply(reqwest::Client::builder()).broken;
+    assert_eq!(broken.of(&url("https://forge.lan/x")), None);
+    assert_eq!(broken.of(&url("https://localhost/x")), None);
+    assert_eq!(
+        broken.of(&url("https://forge.example/x")),
+        Some("https_proxy")
+    );
+    let every = Proxies {
+        exempt: Some("*".into()),
+        ..proxies
+    };
+    let broken = every.apply(reqwest::Client::builder()).broken;
+    assert_eq!(broken.of(&url("https://forge.example/x")), None);
 }
 
 #[test]

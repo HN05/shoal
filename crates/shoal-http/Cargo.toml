@@ -13,6 +13,9 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
+http = "1"
+# The proxy exemptions reqwest applies, matched as it matches them.
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "multipart", "rustls-no-provider", "socks", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"

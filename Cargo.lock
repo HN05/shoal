@@ -3582,6 +3582,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
+ "http",
+ "hyper-util",
  "reqwest",
  "rustls",
  "rustls-platform-verifier",

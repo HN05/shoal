@@ -103,7 +103,7 @@ impl Client {
         let host = (request.url().host_str())
             .ok_or_else(|| Failure::Other(format!("{} names no host", request.url())))?
             .to_owned();
-        if let Some(variable) = self.broken.of(request.url().scheme()) {
+        if let Some(variable) = self.broken.of(request.url()) {
             return Err(Failure::Other(format!(
                 "{variable} is not a valid proxy URL"
             )));

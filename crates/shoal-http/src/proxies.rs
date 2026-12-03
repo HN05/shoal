@@ -1,5 +1,8 @@
 //! The proxies requests go through, as curl takes them from the
 //! environment.
+use std::sync::Arc;
+
+use hyper_util::client::proxy::matcher::Matcher;
 use reqwest::{ClientBuilder, NoProxy, Proxy, Url};
 
 /// Builds the proxy for one kind of request from its URL.
@@ -24,10 +27,20 @@ pub(crate) struct Routes {
     pub broken: Broken,
 }
 
-/// The variable that names an unreadable proxy for each kind of request it
-/// would carry. Such a request fails rather than go around the proxy.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The unreadable proxies, and the requests they would carry, which fail
+/// rather than go around them.
+#[derive(Clone)]
 pub(crate) struct Broken {
+    pub carriers: Carriers,
+    /// Matches every host the exemptions leave to a proxy, as reqwest
+    /// matches them.
+    proxied: Arc<Matcher>,
+}
+
+/// The variable that names an unreadable proxy for each kind of request it
+/// would carry.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Carriers {
     pub https: Option<&'static str>,
     pub http: Option<&'static str>,
 }
@@ -75,19 +88,25 @@ impl Proxies {
             self.carrier(scheme)
                 .filter(|carrier| unreadable.contains(carrier))
         };
+        let proxied = Matcher::builder()
+            .all("http://proxy.invalid")
+            .no(self.exempt.clone().unwrap_or_default())
+            .build();
         Routes {
             builder,
             hosts,
             broken: Broken {
-                https: broken("https"),
-                http: broken("http"),
+                carriers: Carriers {
+                    https: broken("https"),
+                    http: broken("http"),
+                },
+                proxied: Arc::new(proxied),
             },
         }
     }
 
-    /// The variable whose proxy carries requests of `scheme`, if any. A
-    /// host the exemptions name goes direct whatever this says, which
-    /// reqwest decides and does not tell.
+    /// The variable whose proxy carries requests of `scheme`, if any, to a
+    /// host the exemptions leave out.
     fn carrier(&self, scheme: &str) -> Option<&'static str> {
         let own = match scheme {
             "https" => (self.https.is_some()).then_some("https_proxy"),
@@ -98,13 +117,16 @@ impl Proxies {
 }
 
 impl Broken {
-    /// The unreadable variable that names the proxy for a request of
-    /// `scheme`, if any.
-    pub(crate) fn of(&self, scheme: &str) -> Option<&'static str> {
-        match scheme {
-            "https" => self.https,
-            _ => self.http,
-        }
+    /// The unreadable variable that names the proxy for a request to `url`,
+    /// if one would carry it.
+    pub(crate) fn of(&self, url: &Url) -> Option<&'static str> {
+        let carrier = match url.scheme() {
+            "https" => self.carriers.https,
+            _ => self.carriers.http,
+        }?;
+        let destination = format!("{}://{}", url.scheme(), url.host_str()?);
+        let destination = destination.parse::<http::Uri>().ok()?;
+        self.proxied.intercept(&destination).map(|_| carrier)
     }
 }
 
