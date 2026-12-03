@@ -107,7 +107,9 @@ fn outcome(
 ) -> Result<Option<TicketOutcome>> {
     let mut found = None;
     for operation in operations::of_subject::<MachineOperations>(db, member)? {
-        let MachineOperation::MoveTicket(recorded) = &operation.record;
+        let MachineOperation::MoveTicket(recorded) = &operation.record else {
+            continue;
+        };
         let ours = recorded.ticket == *ticket && recorded.space == *id;
         if operation.kind == MachineOperationKind::MoveTicket && ours {
             found = Some(operation.state()?);

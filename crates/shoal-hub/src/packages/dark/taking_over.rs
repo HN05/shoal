@@ -245,8 +245,8 @@ impl Hub {
             let continued = self.ask_to_continue(daemon, id, (from, &decision.machine), WENT_DARK);
             if let Err(error) = continued.await {
                 log!("hub: space {id} of dark machine {from} did not continue: {error:#}");
-                let failed = (&decision, WENT_DARK);
-                let message = (self.failed_message(daemon, id, from, failed, &error)).await;
+                let failed = (from, &decision.machine);
+                let message = (self.failed_message(daemon, id, failed, WENT_DARK, &error)).await;
                 (self.notify(
                     daemon,
                     About::named(None),

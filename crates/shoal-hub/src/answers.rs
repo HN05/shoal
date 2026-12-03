@@ -304,7 +304,7 @@ impl Hub {
             }
             Call::Release { space } => {
                 ensure_machine(member)?;
-                self.hear_release(daemon, &member.id, &space)?;
+                self.hear_release(&member.id, &space).await?;
                 Reply::Delivered
             }
             Call::GoingDark {
@@ -331,7 +331,7 @@ impl Hub {
             }
             Call::Stay => {
                 ensure_machine(member)?;
-                self.hear_stay(&member.id).await;
+                self.hear_stay(&**daemon, &member.id).await;
                 Reply::Delivered
             }
             Call::PackagesLacking => {

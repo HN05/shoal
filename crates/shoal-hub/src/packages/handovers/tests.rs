@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use shoal_schedule::placement::{
     Placed, Placement, Reason,
     snapshot::{AgentStart, Lifetime},
@@ -5,7 +7,7 @@ use shoal_schedule::placement::{
 
 use super::*;
 use crate::{
-    packages::tests::{hub, kept, report},
+    packages::tests::{decision, hub, kept, report},
     stand_in::{self, HANG, StandIn},
     streams::Incoming,
     test_support::linked,
@@ -30,6 +32,14 @@ fn start() -> Request {
     }
 }
 
+fn member(id: &str) -> MemberId {
+    MemberId::from(id.to_owned())
+}
+
+fn space(id: &str) -> SpaceId {
+    SpaceId::from(id.to_owned())
+}
+
 /// What the hub writes back as the laptop hands its space `space` over
 /// with the package `bytes`, as a chat in the worktree of the workspace
 /// `within` when it names one, and how it ends the stream.
@@ -41,7 +51,7 @@ async fn hand_over(
     let link = linked();
     let (mut answer, mut package): (Incoming, Outgoing) = link.opener.streams().open_duplex();
     let sent = Sent {
-        member: MemberId::from("laptop".to_owned()),
+        member: member("laptop"),
         space: SpaceId::from(space.to_owned()),
         built_at: UnixTime::now(),
         arrived_at: UnixTime::now(),
@@ -64,6 +74,48 @@ async fn hand_over(
             Err(error) => return (written, Err(error)),
         }
     }
+}
+
+/// Continue the spaces released to `hub` in the background, on a daemon
+/// that continues none of them.
+fn keep_continuing(hub: &Arc<Hub>) {
+    let hub = hub.clone();
+    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default().continuing_none());
+    tokio::spawn(async move { hub.keep_continuing(&daemon).await });
+}
+
+/// The state of the hand-over of `id` from the laptop, none once it ended.
+async fn state(hub: &Hub, id: &str) -> Option<HandoverState> {
+    let id = space(id);
+    let recorded = (hub.store)
+        .read(move |tx| records::of_space(tx, &member("laptop"), &id))
+        .await
+        .unwrap();
+    recorded.map(|recorded| recorded.standing.state)
+}
+
+/// Wait until the hand-over of `id` from the laptop ended.
+async fn ended(hub: &Hub, id: &str) {
+    let ended = tokio::time::timeout(HANG, async {
+        while state(hub, id).await.is_some() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    ended.await.unwrap();
+}
+
+/// The first alert of `kind` the hub raises.
+async fn alerted(hub: &Hub, kind: AlertKind) -> String {
+    let raised = tokio::time::timeout(HANG, async {
+        loop {
+            let alerts = hub.notifications.list(false, 50).await.unwrap();
+            if let Some(alert) = alerts.into_iter().find(|alert| alert.kind == kind) {
+                return alert.message;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    raised.await.unwrap()
 }
 
 #[tokio::test]
@@ -96,48 +148,29 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
         };
         assert!(hub.placers.answer(asked.number, placement));
     };
-    let ((written, ended), ()) = tokio::join!(hand_over(&hub, ("plan", None), b"plan"), answering);
-    ended.unwrap();
+    let ((written, ended_stream), ()) =
+        tokio::join!(hand_over(&hub, ("plan", None), b"plan"), answering);
+    ended_stream.unwrap();
     let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
     let Some(Destination::Machine(decision)) = destination else {
         panic!("{destination:?}");
     };
     assert_eq!(decision.machine, own);
     assert_eq!(kept(&hub, "plan").as_deref(), Some(&b"plan"[..]));
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Placed));
     // Only the laptop's word that it leaves the space continues it, once.
-    let (laptop, plan) = (
-        MemberId::from("laptop".to_owned()),
-        SpaceId::from("plan".to_owned()),
-    );
-    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default().continuing_none());
-    hub.hear_release(&daemon, &laptop, &plan).unwrap();
-    assert!(hub.hear_release(&daemon, &laptop, &plan).is_err());
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    keep_continuing(&hub);
+    hub.hear_release(&laptop, &plan).await.unwrap();
+    assert!(hub.hear_release(&laptop, &plan).await.is_err());
     // The stand-in continues nothing, so the user hears the space stays.
-    let failed = tokio::time::timeout(HANG, async {
-        loop {
-            let alerts = hub.notifications.list(false, 50).await.unwrap();
-            if let Some(alert) =
-                (alerts.into_iter()).find(|alert| alert.kind == AlertKind::HandoverFailed)
-            {
-                return alert;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    });
-    let failed = failed.await.unwrap();
-    assert!(
-        failed.message.contains("stays on laptop"),
-        "{}",
-        failed.message
-    );
-    assert!(
-        !hub.handovers
-            .handed_to(&SpaceId::from("plan".to_owned()), &own)
-    );
+    let failed = alerted(&hub, AlertKind::HandoverFailed).await;
+    assert!(failed.contains("stays on laptop"), "{failed}");
+    ended(&hub, "plan").await;
     // The laptop is shutting down, so it retires nothing until it says it
     // stays, as once its shutdown was cancelled.
     assert!(hub.is_leaving(&laptop).await);
-    hub.hear_stay(&laptop).await;
+    hub.hear_stay(&StandIn::default(), &laptop).await;
     assert!(!hub.is_leaving(&laptop).await);
 }
 
@@ -146,43 +179,61 @@ async fn a_chat_in_a_workspace_s_worktree_follows_that_workspace() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop"]).await;
     report(&hub, "laptop", &["fix", "talk"]).await;
-    let (laptop, fix, talk) = (
-        MemberId::from("laptop".to_owned()),
-        SpaceId::from("fix".to_owned()),
-        SpaceId::from("talk".to_owned()),
-    );
-    let decision = Decision {
-        machine: "desk".into(),
-        name: "desk".into(),
-        reason: Reason::Caller {
-            lifetime: Lifetime::Lasting,
-        },
-        policy: shoal_schedule::placement::Policy::Balanced,
-        unanswered: None,
-        skipped: Vec::new(),
-        agent: None,
-        waits: false,
-    };
-    let desk = Destination::Machine(decision);
-    hub.handovers
-        .place(&fix, (&laptop, None, Some(start())), desk.clone());
+    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
+    let desk = Destination::Machine(decision("desk"));
+    (hub.record_placed((&laptop, &fix), None, &desk))
+        .await
+        .unwrap();
     // The chat goes where its workspace goes, whatever placement says.
-    let (written, ended) = hand_over(&hub, ("talk", Some("fix")), b"talk").await;
-    ended.unwrap();
+    let (written, ended_stream) = hand_over(&hub, ("talk", Some("fix")), b"talk").await;
+    ended_stream.unwrap();
     let placed: Option<Destination> = serde_json::from_slice(&written).unwrap();
     assert_eq!(placed, Some(desk));
-    // Its release waits for its workspace's, and its continuing for the
-    // workspace's to end.
-    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
-    assert!(hub.hear_release(&daemon, &laptop, &talk).is_err());
-    hub.handovers.release(&fix, (&laptop, None)).unwrap();
-    let after = hub.handovers.release(&talk, (&laptop, None)).unwrap().after;
-    let mut after = after.expect("the chat waits for its workspace");
-    // Even once the laptop stays, as after a cancelled shutdown.
-    hub.handovers.stays(&laptop);
-    assert!(!after.has_changed().unwrap());
-    hub.handovers.continued(&fix);
-    assert!(*after.borrow_and_update());
+    // Its release waits for its workspace's.
+    assert!(hub.hear_release(&laptop, &talk).await.is_err());
+    hub.hear_release(&laptop, &fix).await.unwrap();
+    hub.hear_release(&laptop, &talk).await.unwrap();
+    assert_eq!(state(&hub, "talk").await, Some(HandoverState::Released));
+}
+
+#[tokio::test]
+async fn a_chat_stays_with_its_workspace_that_did_not_continue() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    report(&hub, "laptop", &["fix", "talk"]).await;
+    let (laptop, fix, talk) = (member("laptop"), space("fix"), space("talk"));
+    let desk = Destination::Machine(decision("desk"));
+    for (id, within) in [(&fix, None), (&talk, Some(&fix))] {
+        (hub.record_placed((&laptop, id), within, &desk))
+            .await
+            .unwrap();
+        hub.hear_release(&laptop, id).await.unwrap();
+    }
+    // The desk is not connected, so the workspace stays, and the chat with
+    // it.
+    keep_continuing(&hub);
+    ended(&hub, "fix").await;
+    ended(&hub, "talk").await;
+    let failed = alerted(&hub, AlertKind::HandoverFailed).await;
+    assert!(failed.contains("machine desk"), "{failed}");
+}
+
+#[tokio::test]
+async fn the_hub_continues_a_released_space_from_its_record_as_after_a_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root, "", &["laptop"]).await;
+    report(&hub, "laptop", &["plan"]).await;
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    let desk = Destination::Machine(decision("desk"));
+    (hub.record_placed((&laptop, &plan), None, &desk))
+        .await
+        .unwrap();
+    hub.hear_release(&laptop, &plan).await.unwrap();
+    // Nothing continued it before the restart; its record alone does.
+    keep_continuing(&hub);
+    let failed = alerted(&hub, AlertKind::HandoverFailed).await;
+    assert!(failed.contains("machine desk"), "{failed}");
+    ended(&hub, "plan").await;
 }
 
 /// Hand the laptop's space `plan` over to a hub whose own machine cannot
@@ -191,30 +242,13 @@ async fn a_chat_in_a_workspace_s_worktree_follows_that_workspace() {
 async fn keep_on_hub(hub: &Arc<Hub>) {
     let own = hub.own_member().await.unwrap();
     stand_in::describe(hub, &own, &[]);
-    let (written, ended) = hand_over(hub, ("plan", None), b"plan").await;
-    ended.unwrap();
+    let (written, ended_stream) = hand_over(hub, ("plan", None), b"plan").await;
+    ended_stream.unwrap();
     let destination: Option<Destination> = serde_json::from_slice(&written).unwrap();
     assert_eq!(destination, Some(Destination::Hub));
-    let daemon: Arc<dyn Daemon> = Arc::new(StandIn::default());
-    let (laptop, plan) = (
-        MemberId::from("laptop".to_owned()),
-        SpaceId::from("plan".to_owned()),
-    );
-    hub.hear_release(&daemon, &laptop, &plan).unwrap();
-}
-
-/// The first alert of `kind` the hub raises.
-async fn alerted(hub: &Hub, kind: AlertKind) -> String {
-    let raised = tokio::time::timeout(HANG, async {
-        loop {
-            let alerts = hub.notifications.list(false, 50).await.unwrap();
-            if let Some(alert) = alerts.into_iter().find(|alert| alert.kind == kind) {
-                return alert.message;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    });
-    raised.await.unwrap()
+    (hub.hear_release(&member("laptop"), &space("plan")))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -225,7 +259,8 @@ async fn the_hub_keeps_a_space_no_machine_can_take_until_one_connects() {
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["plan"]).await;
     keep_on_hub(&hub).await;
-    let desk = MemberId::from("desk".to_owned());
+    keep_continuing(&hub);
+    let desk = member("desk");
     let _link = hub.links.register(&desk, "desk").unwrap();
     let description = Description {
         battery: false,
@@ -258,26 +293,15 @@ async fn a_space_the_hub_keeps_stays_on_its_machine_once_that_machine_is_back() 
     let hub = hub(&root, "", &["laptop"]).await;
     report(&hub, "laptop", &["plan"]).await;
     keep_on_hub(&hub).await;
-    let (laptop, plan) = (
-        MemberId::from("laptop".to_owned()),
-        SpaceId::from("plan".to_owned()),
-    );
-    hub.hear_stay(&laptop).await;
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    hub.hear_stay(&StandIn::default(), &laptop).await;
     let stays = alerted(&hub, AlertKind::HandoverFailed).await;
     assert!(stays.contains("laptop is back"), "{stays}");
-    assert!(!hub.handovers.keeps(&plan, &laptop));
+    assert_eq!(state(&hub, "plan").await, None);
     // A placement that ends after the laptop came back sends it nowhere.
-    let desk = Decision {
-        machine: "desk".into(),
-        name: "desk".into(),
-        reason: Reason::Local,
-        policy: shoal_schedule::placement::Policy::Balanced,
-        unanswered: None,
-        skipped: Vec::new(),
-        agent: None,
-        waits: false,
-    };
-    assert!(!hub.handovers.placed_later((&plan, &laptop), desk, || None));
+    let placed = Event::Continue { to: member("desk") };
+    hub.record_handover((&laptop, &plan), placed).await.unwrap();
+    assert_eq!(state(&hub, "plan").await, None);
 }
 
 #[tokio::test]
@@ -294,16 +318,11 @@ async fn a_space_the_hub_keeps_is_kept_no_longer_once_another_machine_takes_it_o
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["plan"]).await;
     keep_on_hub(&hub).await;
-    let (laptop, desk, plan) = (
-        MemberId::from("laptop".to_owned()),
-        MemberId::from("desk".to_owned()),
-        SpaceId::from("plan".to_owned()),
-    );
     // As `shoal restore` on the desk takes it over from the package.
-    (hub.record_space_claim(&desk, &plan, (None, true)))
+    (hub.record_space_claim(&member("desk"), &space("plan"), (None, true)))
         .await
         .unwrap();
-    assert!(!hub.handovers.keeps(&plan, &laptop));
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
 }
 
 #[tokio::test]
@@ -312,51 +331,30 @@ async fn another_machine_s_claim_is_refused_once_the_hub_placed_a_space_it_kept(
     let hub = hub(&root, "", &["laptop", "desk", "server"]).await;
     report(&hub, "laptop", &["plan"]).await;
     keep_on_hub(&hub).await;
-    let (laptop, server, plan) = (
-        MemberId::from("laptop".to_owned()),
-        MemberId::from("server".to_owned()),
-        SpaceId::from("plan".to_owned()),
-    );
-    let desk = Decision {
-        machine: "desk".into(),
-        name: "desk".into(),
-        reason: Reason::Local,
-        policy: shoal_schedule::placement::Policy::Balanced,
-        unanswered: None,
-        skipped: Vec::new(),
-        agent: None,
-        waits: false,
-    };
-    assert!(hub.handovers.placed_later((&plan, &laptop), desk, || None));
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    let placed = Event::Continue { to: member("desk") };
+    hub.record_handover((&laptop, &plan), placed).await.unwrap();
     // A restore on the server while the desk continues it.
-    let claimed = hub.record_space_claim(&server, &plan, (None, true)).await;
+    let claimed = (hub.record_space_claim(&member("server"), &plan, (None, true))).await;
     assert!(claimed.is_err());
-    assert!(hub.handovers.handed_to(&plan, &"desk".into()));
+    assert_eq!(state(&hub, "plan").await, Some(HandoverState::Continuing));
 }
 
 #[tokio::test]
-async fn a_placement_after_the_machine_registered_a_new_link_sends_its_space_nowhere() {
+async fn a_placement_after_the_machine_s_link_opened_again_sends_its_space_nowhere() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root, "", &["laptop"]).await;
     report(&hub, "laptop", &["plan"]).await;
     keep_on_hub(&hub).await;
-    let (laptop, plan) = (
-        MemberId::from("laptop".to_owned()),
-        SpaceId::from("plan".to_owned()),
-    );
-    // Its link registered, though the hub has not taken its stay yet.
-    let _link = hub.links.register(&laptop, "laptop").unwrap();
-    let desk = Decision {
-        machine: "desk".into(),
-        name: "desk".into(),
-        reason: Reason::Local,
-        policy: shoal_schedule::placement::Policy::Balanced,
-        unanswered: None,
-        skipped: Vec::new(),
-        agent: None,
-        waits: false,
+    let (laptop, plan) = (member("laptop"), space("plan"));
+    let link = OpenLink {
+        token: 1,
+        run: hub.claims.run().as_str().to_owned(),
     };
-    let link = || hub.links.token(&laptop);
-    assert!(!hub.handovers.placed_later((&plan, &laptop), desk, link));
-    assert!(hub.handovers.keeps(&plan, &laptop));
+    (hub.record_back(&StandIn::default(), &laptop, Some(link)))
+        .await
+        .unwrap();
+    let placed = Event::Continue { to: member("desk") };
+    hub.record_handover((&laptop, &plan), placed).await.unwrap();
+    assert_eq!(state(&hub, "plan").await, None);
 }

@@ -120,26 +120,29 @@ impl Hub {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
         let run = self.claims.run().as_str().to_owned();
         let own = self.own_member().await?;
-        let handed = self.handovers.handed_to(&id, &member);
-        if !handed {
-            self.handovers.take_over(&id, &member)?;
-        }
-        self.store
+        let claimed = self
+            .store
             .write(move |tx| {
                 if let Some(ticket) = &ticket {
                     tickets::record_claim(tx, &member, &id, ticket)?;
                 }
-                if takeover {
-                    let connected = takeovers::Connected {
-                        run: &run,
-                        own: &own,
-                    };
-                    takeovers::record_takeover(tx, &id, &member, (connected, handed))?;
+                match takeover {
+                    true => {
+                        let connected = takeovers::Connected {
+                            run: &run,
+                            own: &own,
+                        };
+                        takeovers::record_takeover(tx, &id, &member, connected)?;
+                    }
+                    false => takeovers::ensure_not_handed_elsewhere(tx, &id, &member)?,
                 }
                 records::claim(tx, &member, &id)?;
                 numbers::keep_for_claim(tx, &member, &id)
             })
-            .await
+            .await?;
+        // A takeover ends the wait for room of a space the hub kept.
+        self.handovers.changed();
+        Ok(claimed)
     }
 
     /// Settle the move `ticket` of the space `id` to the machine `member`:

@@ -1,11 +1,9 @@
 //! A returning machine retiring the spaces other machines took over while
 //! it was offline.
-use rusqlite::Connection;
 use shoal_store::Write;
 use std::sync::Arc;
 
 use anyhow::Result;
-use rusqlite::params;
 use shoal_daemon_base::alerts::About;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -14,11 +12,13 @@ use shoal_protocol::{
     model::Space,
 };
 
+use super::handovers::{decide::Event, records as handovers};
 use super::kept::{self, Change};
 use super::sending;
 use crate::{
     Hub,
     daemon::Daemon,
+    directory::takeovers,
     log,
     session::{Calls, unexpected},
 };
@@ -54,7 +54,9 @@ impl Hub {
         ask: impl AsyncFnOnce(Call) -> Result<Reply>,
     ) -> Result<()> {
         let from = member.clone();
-        let spaces = self.store.read(move |tx| taken_from(tx, &from)).await?;
+        let spaces = (self.store)
+            .read(move |tx| takeovers::taken_from(tx, &from))
+            .await?;
         if spaces.is_empty() {
             return Ok(());
         }
@@ -154,21 +156,11 @@ fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
     )
 }
 
-/// The spaces other machines took over from `member`.
-fn taken_from(tx: &Connection, member: &MemberId) -> Result<Vec<SpaceId>> {
-    let mut statement = tx.prepare("SELECT space_id FROM hub_takeovers WHERE member_id=?1")?;
-    let rows = statement.query_map([member], |row| row.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
 /// Forget the takeovers of the spaces `member` `retired`, and its packages
 /// of them.
 fn forget_retired(tx: &Write<'_>, member: &MemberId, retired: &[SpaceId]) -> Result<()> {
     for space in retired {
-        tx.execute(
-            "DELETE FROM hub_takeovers WHERE space_id=?1 AND member_id=?2",
-            params![space, member],
-        )?;
+        handovers::change(tx, (member, space), Event::Retired)?;
         kept::change(tx, space, Change::Retired(member))?;
     }
     Ok(())

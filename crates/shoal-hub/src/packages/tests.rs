@@ -115,3 +115,17 @@ async fn send_sent(hub: &Arc<Hub>, sent: Sent, bytes: &[u8]) -> Result<()> {
 pub(crate) fn kept(hub: &Hub, space: &str) -> Option<Vec<u8>> {
     std::fs::read(hub.package_path(&SpaceId::from(space.to_owned()))).ok()
 }
+
+/// The placement on the machine `machine`, as a hand-over writes it back.
+pub(crate) fn decision(machine: &str) -> shoal_protocol::hub::placement::Decision {
+    shoal_protocol::hub::placement::Decision {
+        machine: machine.into(),
+        name: machine.into(),
+        reason: shoal_schedule::placement::Reason::Local,
+        policy: shoal_schedule::placement::Policy::Balanced,
+        unanswered: None,
+        skipped: Vec::new(),
+        agent: None,
+        waits: false,
+    }
+}

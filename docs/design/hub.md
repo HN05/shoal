@@ -758,8 +758,7 @@ installs none. The hub places the space again as each machine reports its
 capacity, and continues it on the first machine it chooses. When the machine
 the space came from registers a link again before the hub chose one, the space
 stays there, without a restore, and the user hears of it. A choice made first
-goes ahead, as any hand-over does, and that machine retires its copy. The hub keeps such a space in memory alone,
-so after the hub's restart `shoal restore` takes it over.
+goes ahead, as any hand-over does, and that machine retires its copy.
 
 The machine that hands over reads the placement and says it leaves the space
 there. Only then does the chosen machine import the package and queue its
@@ -777,6 +776,33 @@ does not come back at boot. It retires its copy once its user is back or its
 link opens, as after any takeover.
 
 A space whose package did not arrive keeps its place.
+
+The hub records each space that leaves a machine, handed over or taken over,
+as one state, an operation of its operations table of machines whose subject
+is the machine the space leaves:
+
+- **placed**: the hub placed it on a machine, wrote that back, and waits for
+  the release;
+- **kept**: the hub keeps it for want of a machine, wrote that back, and
+  waits for the release;
+- **released**: its machine released it, and the hub continues it after the
+  workspace a chat follows, or places it again as each machine reports its
+  capacity;
+- **continuing**: the hub asked the chosen machine to continue it;
+- **claimed**: another machine claimed it, so the machine it left retires
+  its copy.
+
+A takeover without a hand-over, by `shoal restore` or
+[after going dark](#takeover-after-going-dark), starts in **claimed**. The
+operation ends once the machine the space left retires its copy, once that
+machine is back before the hub chose another, or once the chosen machine does
+not continue it. Whether a machine is leaving is a field of its member record.
+Each step is recorded before the effect it starts on another machine, and a
+pure decision moves the state on each placement, release, return, claim and
+retirement. A restart of the hub resumes each released or continuing space
+from its state, since no claim of the new daemon run carries its step. The
+hand-over outlives the space's listing, so a machine retires its copy though
+the space ended elsewhere meanwhile.
 
 ## Shutdown
 

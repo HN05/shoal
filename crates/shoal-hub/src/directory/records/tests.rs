@@ -241,11 +241,14 @@ fn a_revoked_machine_records_nothing() {
 fn a_returning_machine_s_copy_of_a_space_taken_from_it_raises_no_conflict() {
     let mut db = database();
     report(&mut db, "desk", Report::Whole(vec![space("a", "taken")]));
-    db.execute(
-        "INSERT INTO hub_takeovers(space_id, member_id) VALUES ('a','laptop')",
-        [],
-    )
-    .unwrap();
+    let tx = shoal_store::test_support::write(&mut db).unwrap();
+    let (laptop, desk, a) = (
+        MemberId::from("laptop".to_owned()),
+        MemberId::from("desk".to_owned()),
+        SpaceId::from("a".to_owned()),
+    );
+    crate::packages::handovers::records::record_claimed(&tx, (&laptop, &a), &desk);
+    tx.commit().unwrap();
     let conflicts = report(&mut db, "laptop", Report::Whole(vec![space("a", "taken")]));
     assert!(conflicts.is_empty());
     assert_eq!(listed(&mut db), [("a".into(), "desk".into())]);

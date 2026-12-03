@@ -6,6 +6,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
+use rusqlite::Connection;
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
@@ -13,6 +14,7 @@ use shoal_protocol::hub::{
     packages::KeptPackage,
 };
 
+use super::handovers::records::HandoverState;
 use crate::{
     Hub, daemon::Daemon, directory::takeovers::owners_package, membership, session::unexpected,
     streams::Streams, time::UnixTime,
@@ -128,14 +130,39 @@ impl Hub {
         taker: Option<&MemberId>,
     ) -> Result<Option<(MemberId, UnixTime)>> {
         let connected = self.connected_machines().await;
-        let handed = taker.is_some_and(|taker| self.handovers.handed_to(id, taker));
-        let space = id.clone();
+        let (space, taker) = (id.clone(), taker.cloned());
         let kept = self
             .store
-            .read(move |tx| owners_package(tx, &space))
+            .read(move |tx| {
+                let Some((owner, built_at)) = owners_package(tx, &space)? else {
+                    return Ok(None);
+                };
+                let handed = match &taker {
+                    Some(taker) => handed_to(tx, (&owner, &space), taker)?,
+                    None => false,
+                };
+                Ok(Some((owner, built_at, handed)))
+            })
             .await?;
-        Ok(kept.filter(|(member, _)| handed || !connected.contains(member)))
+        Ok(
+            (kept.filter(|(owner, _, handed)| *handed || !connected.contains(owner)))
+                .map(|(owner, built_at, _)| (owner, built_at)),
+        )
     }
+}
+
+/// Whether the machine `owner` handed the space `space` over to `taker`,
+/// which may then take it over while `owner` is still connected.
+fn handed_to(
+    tx: &Connection,
+    (owner, space): (&MemberId, &SpaceId),
+    taker: &MemberId,
+) -> Result<bool> {
+    let recorded = super::handovers::records::of_space(tx, owner, space)?;
+    Ok(recorded.is_some_and(|recorded| {
+        let standing = recorded.standing;
+        standing.state == HandoverState::Continuing && standing.handover.to.as_ref() == Some(taker)
+    }))
 }
 
 #[cfg(test)]

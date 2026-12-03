@@ -26,7 +26,9 @@ async fn a_retired_takeover_goes_with_the_machine_s_package_and_the_others_wait(
         .unwrap();
     hub.delete_ended_packages().await;
     let laptop = MemberId::from("laptop".to_owned());
-    let waiting = hub.store.read(move |tx| taken_from(tx, &laptop)).await;
+    let waiting = (hub.store)
+        .read(move |tx| takeovers::taken_from(tx, &laptop))
+        .await;
     assert_eq!(waiting.unwrap(), [SpaceId::from("fix".to_owned())]);
     assert_eq!(kept(&hub, "plan"), None);
     assert_eq!(kept(&hub, "fix").as_deref(), Some(&b"fix"[..]));

@@ -25,7 +25,6 @@ use crate::{
 };
 
 mod own;
-pub(crate) use own::OwnReleases;
 
 /// Where this machine sends the spaces it hands over.
 enum Route {
@@ -208,7 +207,7 @@ impl Hub {
                 let release = calls.call(Call::Release { space: id.clone() });
                 tokio::time::timeout_at(deadline, release).await.ok()
             }
-            Route::Own(own) => Some(self.release_own(own, id).map(|()| Reply::Delivered)),
+            Route::Own(own) => Some(self.release_own(own, id).await.map(|()| Reply::Delivered)),
         }
     }
 

@@ -1,35 +1,11 @@
 //! The hub's own machine handing its spaces over once its user paused it.
-use std::sync::{Arc, Mutex};
-
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result};
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{hub::packages::Destination, model::Space};
-use tokio::sync::mpsc;
 
-use super::super::{Continuation, Sent, handovers::Released};
+use super::super::{Continuation, Sent};
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
-
-/// A space the hub's own machine left to the hub: that machine, the
-/// space, and where it goes.
-type OwnRelease = (MemberId, SpaceId, Released);
-
-/// The spaces the hub's own machine left to the hub, which its background
-/// continues where the hub placed them.
-pub(crate) struct OwnReleases {
-    sender: mpsc::UnboundedSender<OwnRelease>,
-    receiver: Mutex<Option<mpsc::UnboundedReceiver<OwnRelease>>>,
-}
-
-impl Default for OwnReleases {
-    fn default() -> Self {
-        let (sender, receiver) = mpsc::unbounded_channel();
-        Self {
-            sender,
-            receiver: Mutex::new(Some(receiver)),
-        }
-    }
-}
 
 impl Hub {
     /// As the paused hub's own machine `own`: keep the final package of
@@ -44,10 +20,9 @@ impl Hub {
         self.ensure_package_room(daemon).await?;
         self.record_leaving(own, true).await?;
         let start = self.keep_own_package(daemon, own, (space, within)).await?;
-        let destination = (self.destination(daemon, own, (within, Some(start.clone())))).await?;
+        let destination = (self.destination(daemon, own, (within, Some(start)))).await?;
         if let Some(destination) = &destination {
-            let placed = (own, within, Some(start));
-            (self.handovers).place(&space.id, placed, destination.clone());
+            (self.record_placed((own, &space.id), within, destination)).await?;
         }
         Ok(destination)
     }
@@ -100,22 +75,8 @@ impl Hub {
 
     /// As the paused hub's own machine `own`: leave the space `id` where
     /// the hub placed it, for the hub's background to continue it there.
-    pub(super) fn release_own(&self, own: &MemberId, id: &SpaceId) -> Result<()> {
-        let released = self.handovers.release(id, (own, None))?;
-        (self.own_releases.sender)
-            .send((own.clone(), id.clone(), released))
-            .map_err(|_| anyhow!("the hub no longer continues the spaces handed over"))
-    }
-
-    /// As the hub: continue each space its own machine leaves it where it
-    /// placed the space, until the daemon stops.
-    pub(crate) async fn keep_continuing_own(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) {
-        let Some(mut receiver) = self.own_releases.receiver.lock().unwrap().take() else {
-            return;
-        };
-        while let Some((own, id, released)) = receiver.recv().await {
-            tokio::spawn((self.clone()).continue_released(daemon.clone(), own, id, released));
-        }
+    pub(super) async fn release_own(&self, own: &MemberId, id: &SpaceId) -> Result<()> {
+        self.hear_release(own, id).await
     }
 
     /// As the hub, whose own machine was paused and is no longer: stay, and
@@ -125,10 +86,9 @@ impl Hub {
             Ok(own) => own,
             Err(error) => return log!("hub: could not read its own machine to stay: {error:#}"),
         };
-        if let Err(error) = self.record_leaving(&own, false).await {
+        if let Err(error) = self.record_back(daemon, &own, None).await {
             log!("hub: could not record that its own machine stays: {error:#}");
         }
-        self.handovers.stays(&own);
         self.retire_own(daemon, &own).await;
     }
 }

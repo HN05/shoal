@@ -42,10 +42,6 @@ CREATE TABLE hub_presence (
     PRIMARY KEY(member_id, started_at)
 );
 
-CREATE TABLE hub_takeovers (
-    space_id TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES hub_members(id));
-
 CREATE TABLE hub_kept_removed (
     space_id TEXT NOT NULL,
     member_id TEXT NOT NULL REFERENCES hub_members(id),
@@ -266,8 +262,6 @@ CREATE TABLE hub_machine_operations (
 );
 
 CREATE INDEX hub_numbers_member ON hub_numbers(member_id);
-
-CREATE INDEX hub_takeovers_member ON hub_takeovers(member_id);
 
 CREATE INDEX hub_alert_numbers_member ON hub_alert_numbers(member_id, spare);
 

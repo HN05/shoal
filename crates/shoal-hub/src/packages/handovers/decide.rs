@@ -1,0 +1,167 @@
+//! The decisions that move a space's hand-over on the hub: each a pure
+//! function of the hand-over as the store records it and an event, which
+//! returns its next state, or that it ends.
+use anyhow::{Result, bail};
+use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+
+use super::records::{Handover, HandoverState};
+
+/// A hand-over as its operation records it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Standing {
+    pub state: HandoverState,
+    pub handover: Handover,
+}
+
+/// What happens to a space's hand-over.
+#[derive(Debug, Clone)]
+pub(crate) enum Event {
+    /// The hub took the space's final package and places it as `handover`
+    /// says, on a machine or kept for want of one, as it writes back to
+    /// the machine it leaves.
+    Placed { handover: Handover },
+    /// That machine never read where the hub places it.
+    Unanswered,
+    /// Its machine leaves it to the hub. `workspace` says how the hand-over
+    /// of the workspace a chat follows stands, none once it ended.
+    Released { workspace: Option<HandoverState> },
+    /// Its machine is back: its link opened or it stays after all.
+    Back,
+    /// The hub asks `to` to continue it: the machine it placed it on, the
+    /// one the workspace a chat follows went to, or the first that
+    /// placement chose for a space it kept.
+    Continue { to: MemberId },
+    /// It continues on no other machine: the one it was handed to did not
+    /// continue it, or the workspace a chat follows stayed.
+    Failed,
+    /// The machine it left retired its copy.
+    Retired,
+    /// The hub revoked the machine it left.
+    Revoked,
+}
+
+/// What a hand-over does on an event.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Step {
+    /// It goes on as it was.
+    Unchanged,
+    /// It goes on as this says.
+    Record(Standing),
+    /// It starts again as this says, in place of one its machine did not
+    /// release.
+    Replace(Standing),
+    /// It ends, and the space stays where the directory lists it.
+    Finish,
+}
+
+/// What `event` does to `standing`, the hand-over of the space `space`
+/// from a machine, none before one started. Refuses a placement or a
+/// release the hand-over does not allow.
+pub(crate) fn decide(space: &SpaceId, standing: Option<&Standing>, event: Event) -> Result<Step> {
+    use HandoverState::{Claimed, Continuing, Kept, Placed, Released};
+    let state = standing.map(|standing| standing.state);
+    let to = standing.and_then(|standing| standing.handover.to.as_ref());
+    Ok(match event {
+        Event::Placed { handover } => {
+            let placed = Standing {
+                state: match handover.to {
+                    Some(_) => Placed,
+                    None => Kept,
+                },
+                handover,
+            };
+            match state {
+                None => Step::Record(placed),
+                Some(Placed | Kept) => Step::Replace(placed),
+                Some(Released | Continuing) => bail!("space {space} is handed over already"),
+                Some(Claimed) => bail!("another machine took space {space} over from this machine"),
+            }
+        }
+        Event::Unanswered | Event::Back => match state {
+            Some(Placed | Kept) => Step::Finish,
+            Some(Released) if to.is_none() => Step::Finish,
+            _ => Step::Unchanged,
+        },
+        Event::Released { workspace } => match (state, workspace) {
+            (Some(Placed | Kept), Some(Placed | Kept)) => {
+                bail!("the workspace whose worktree space {space} runs in was not released")
+            }
+            (Some(Placed | Kept), _) => Step::Record(moved(space, standing, Released, to)),
+            _ => bail!("no hand-over of space {space} waits for its machine's word"),
+        },
+        Event::Continue { to: chosen } => match state {
+            Some(Released) => Step::Record(moved(space, standing, Continuing, Some(&chosen))),
+            _ => Step::Unchanged,
+        },
+        Event::Failed => match state {
+            Some(Released | Continuing) => Step::Finish,
+            _ => Step::Unchanged,
+        },
+        Event::Retired => match state {
+            Some(Claimed) => Step::Finish,
+            _ => Step::Unchanged,
+        },
+        Event::Revoked => match state {
+            Some(_) => Step::Finish,
+            None => Step::Unchanged,
+        },
+    })
+}
+
+/// The hand-over of `space`, `standing` or a new one, in `state`, which
+/// `to` continues.
+fn moved(
+    space: &SpaceId,
+    standing: Option<&Standing>,
+    state: HandoverState,
+    to: Option<&MemberId>,
+) -> Standing {
+    let handover =
+        standing.map_or_else(|| Handover::of(space), |standing| standing.handover.clone());
+    Standing {
+        state,
+        handover: Handover {
+            to: to.cloned(),
+            ..handover
+        },
+    }
+}
+
+/// Why a claim does not take a space over.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ClaimRefused {
+    /// The hub hands the space over to this other machine.
+    HandedTo(MemberId),
+    /// The machine it would leave is connected and did not hand it over.
+    Connected,
+}
+
+/// What `claimer`'s claim of `space` does to `standing`, the hand-over of
+/// that space from the machine the directory lists it under, none before
+/// one started: it takes the space over from the hub's package. Refused
+/// while the hub hands the space to another machine, and while the
+/// machine it leaves is `connected`, as the store records its link, unless
+/// that machine handed it to `claimer`.
+pub(crate) fn decide_claim(
+    space: &SpaceId,
+    standing: Option<&Standing>,
+    claimer: &MemberId,
+    connected: bool,
+) -> Result<Step, ClaimRefused> {
+    use HandoverState::{Claimed, Continuing, Placed, Released};
+    let state = standing.map(|standing| standing.state);
+    let to = standing.and_then(|standing| standing.handover.to.as_ref());
+    match (state, to) {
+        (Some(Continuing), Some(to)) if to == claimer => {}
+        (Some(Placed | Released | Continuing), Some(to)) if to != claimer => {
+            return Err(ClaimRefused::HandedTo(to.clone()));
+        }
+        (Some(Claimed), Some(to)) if to == claimer => return Ok(Step::Unchanged),
+        _ if connected => return Err(ClaimRefused::Connected),
+        _ => {}
+    }
+    Ok(Step::Record(moved(space, standing, Claimed, Some(claimer))))
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,8 @@
 //! The hub's operations tables, which record where each operation across
 //! machines stands, so that it resumes after a restart: a machine's on its
 //! own spaces, the hub's on the spaces its directory lists, and the hub's
-//! of each machine, such as the outcome of a move's ticket.
+//! of each machine, such as the outcome of a move's ticket or a space
+//! that leaves it.
 //! [`docs/design/daemon.md`](../../../docs/design/daemon.md#operations-recorded-in-the-store)
 //! says when a workflow keeps one.
 use schemars::JsonSchema;
@@ -9,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_store::operations::OperationsTable;
 
-use crate::packages::{KeptPackage, Sends};
+use crate::packages::{Handover, KeptPackage, Sends};
 
 shoal_states::states! {
     /// The kinds of operation a machine runs on its own spaces.
@@ -88,12 +89,17 @@ shoal_states::states! {
         /// The outcome of a move's ticket, whose subject is the machine the
         /// move goes to.
         MoveTicket => "move_ticket",
+        /// A space that leaves the machine, handed over or taken over, until
+        /// it continues elsewhere and the machine retired its copy.
+        Handover => "handover",
     }
 }
 
 /// The operations the hub records of each machine, which go with the
 /// machine's membership. A ticket's outcome outlives the listing of the
-/// space it moves, as a removed space's record has none.
+/// space it moves, as a removed space's record has none, and a space's
+/// hand-over outlives the space's listing, since the machine it left
+/// retires its copy after the space ended elsewhere too.
 pub(crate) enum MachineOperations {}
 
 impl OperationsTable for MachineOperations {
@@ -113,15 +119,17 @@ shoal_store::stored_record! {
             ticket: format!("ticket-{n}").into(),
             space: format!("space-{n}").into(),
         }))
+        .chain(crate::packages::handover_samples().into_iter().map(MachineOperation::Handover))
         .collect();
 }
 
 /// An operation's record. Its kind is a column, and its fields tell the
-/// kinds apart.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// kinds apart: a ticket names one, which a hand-over never does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum MachineOperation {
     MoveTicket(Ticket),
+    Handover(Handover),
 }
 
 /// A move's ticket, and the space the move takes.

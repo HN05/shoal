@@ -181,8 +181,8 @@ impl Hub {
         // elsewhere while it is connected, and before the link retires the
         // spaces taken over from it, which a takeover then sees.
         let link = self.registered_link(&registration);
-        self.record_link(&member.id, link.clone()).await?;
-        self.handovers.stays(&member.id);
+        self.record_back(daemon, &member.id, Some(link.clone()))
+            .await?;
         if let Err(error) = self.welcome(channel, &member).await {
             self.record_link_end(&member.id, link).await;
             return Err(error);
@@ -491,14 +491,6 @@ impl Hub {
             token: registration.token(),
             run: self.claims.run().as_str().to_owned(),
         }
-    }
-
-    /// Record that `member`'s `link` opened, so it is back.
-    async fn record_link(&self, member: &MemberId, link: OpenLink) -> Result<()> {
-        let member = member.clone();
-        (self.store)
-            .write(move |tx| members::links::opened(tx, &member, link))
-            .await
     }
 
     /// Record that `member`'s `link` ended.

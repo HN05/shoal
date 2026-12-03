@@ -186,8 +186,8 @@ fn record(
         Some(owner) if &owner != member => {
             // A copy taken over from the machine conflicts with nothing,
             // as that machine retires it.
-            let new =
-                !has_copy(tx, &space.id, member)? && !takeovers::taken_from(tx, &space.id, member)?;
+            let new = !has_copy(tx, &space.id, member)?
+                && !takeovers::taken_over_from(tx, &space.id, member)?;
             keep_copy(tx, member, &space.id, &summary, now)?;
             Ok(new.then(|| Conflict {
                 space: space.id.clone(),

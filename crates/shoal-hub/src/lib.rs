@@ -130,12 +130,8 @@ pub struct Hub {
     deliveries: queue::Deliveries,
     /// As the hub: the packages of intermittent machines' spaces it keeps.
     packages: packages::Kept,
-    /// As the hub: the spaces handed over that their new machine has not
-    /// claimed yet.
+    /// As the hub: what wakes the work that waits on its hand-overs.
     handovers: packages::Handovers,
-    /// As the hub: the spaces its own machine handed over as it was
-    /// paused, to continue elsewhere.
-    own_releases: packages::OwnReleases,
     /// As the hub: what it tried to take over from the machines that went
     /// dark.
     dark: packages::DarkMachines,
@@ -214,7 +210,6 @@ impl Hub {
             deliveries: Default::default(),
             packages: Default::default(),
             handovers: Default::default(),
-            own_releases: Default::default(),
             dark: Default::default(),
             risk: Default::default(),
             known_tree: Default::default(),
@@ -269,7 +264,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_rerunning_cut_off_jobs(&*daemon),
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
-        hub.keep_continuing_own(&daemon),
+        hub.keep_continuing(&daemon),
         hub.keep_tending_pool(&daemon),
         member::run(hub.clone(), daemon.clone()),
     );

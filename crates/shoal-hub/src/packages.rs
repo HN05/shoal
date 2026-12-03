@@ -5,7 +5,7 @@ mod announcing;
 mod dark;
 mod drops;
 mod handing_over;
-mod handovers;
+pub(crate) mod handovers;
 mod keeping;
 mod kept;
 mod retiring;
@@ -13,8 +13,9 @@ mod sending;
 pub(crate) mod takeovers;
 
 pub(crate) use dark::{DarkMachines, forget as forget_dark};
-pub(crate) use handing_over::OwnReleases;
-pub(crate) use handovers::Handovers;
+#[cfg(test)]
+pub(crate) use handovers::handover_samples;
+pub(crate) use handovers::{Handover, Handovers};
 pub(crate) use keeping::{Continuation, Kept, Sent, built_at_of, revoked};
 #[cfg(test)]
 pub(crate) use kept::kept_samples;

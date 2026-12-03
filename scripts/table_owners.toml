@@ -112,7 +112,6 @@ shoal-hub = [
     "hub_space_claims",
     "hub_space_copies",
     "hub_spaces",
-    "hub_takeovers",
     "hub_user_alerts",
     "hub_value_fetches",
     "shared_items",

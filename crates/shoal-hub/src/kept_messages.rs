@@ -21,7 +21,7 @@ const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
 /// A link message's wire JSON, with the release that wrote it: none for a
 /// row written before releases were recorded.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Kept {
     #[serde(default, skip_serializing_if = "Option::is_none")]

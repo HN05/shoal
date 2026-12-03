@@ -1,18 +1,18 @@
+use shoal_protocol::hub::packages::Destination;
+
 use super::*;
 use crate::{
-    directory::takeovers::{Connected, record_takeover},
+    directory::takeovers::{Connected, record_takeover, taken_from},
     members::{links, record::OpenLink},
+    packages::handovers::decide::Event,
     packages::tests::{hub, report, send},
     test_support::linked,
 };
 
-/// Each space taken over, with the machine it was taken from.
-async fn takeovers(hub: &Hub) -> Vec<(String, String)> {
-    let taken = hub.store.read(|tx| {
-        let mut statement = tx.prepare("SELECT space_id, member_id FROM hub_takeovers")?;
-        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
-    });
+/// Each space taken over from the laptop.
+async fn takeovers(hub: &Hub) -> Vec<SpaceId> {
+    let laptop = MemberId::from("laptop".to_owned());
+    let taken = hub.store.read(move |tx| taken_from(tx, &laptop));
     taken.await.unwrap()
 }
 
@@ -42,13 +42,16 @@ async fn a_takeover_s_claim_needs_another_machine_s_package_while_it_is_offline(
     assert!(claim(&desk, "plan", false).await);
     assert!(takeovers(&hub).await.is_empty());
     assert!(claim(&desk, "plan", true).await);
-    assert_eq!(takeovers(&hub).await, [("plan".into(), "laptop".into())]);
+    assert_eq!(takeovers(&hub).await, [SpaceId::from("plan".to_owned())]);
 }
 
 /// Record the laptop's link open, as the hub registered it in this run,
 /// then the desk's takeover of its space `plan`, which the laptop `handed`
 /// over to it or not. The link registry in memory knows no link.
 async fn take_over_from_linked_laptop(hub: &Hub, handed: bool) -> Result<()> {
+    if handed {
+        hand_to_desk(hub).await;
+    }
     let run = hub.claims.run().as_str().to_owned();
     let own = hub.own_member().await.unwrap();
     let taken = hub.store.write(move |tx| {
@@ -66,9 +69,27 @@ async fn take_over_from_linked_laptop(hub: &Hub, handed: bool) -> Result<()> {
             run: &run,
             own: &own,
         };
-        record_takeover(tx, &plan, &desk, (connected, handed))
+        record_takeover(tx, &plan, &desk, connected)
     });
     taken.await
+}
+
+/// Record that the hub asked the desk to continue the laptop's space
+/// `plan`, which the laptop handed over.
+async fn hand_to_desk(hub: &Hub) {
+    let (laptop, plan) = (
+        MemberId::from("laptop".to_owned()),
+        SpaceId::from("plan".to_owned()),
+    );
+    let destination = Destination::Machine(crate::packages::tests::decision("desk"));
+    (hub.record_placed((&laptop, &plan), None, &destination))
+        .await
+        .unwrap();
+    hub.hear_release(&laptop, &plan).await.unwrap();
+    let to = MemberId::from("desk".to_owned());
+    (hub.record_handover((&laptop, &plan), Event::Continue { to }))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -89,7 +110,7 @@ async fn a_space_handed_over_is_taken_over_while_its_machine_is_still_connected(
     report(&hub, "laptop", &["plan"]).await;
     send(&hub, "laptop", "plan", b"plan").await.unwrap();
     take_over_from_linked_laptop(&hub, true).await.unwrap();
-    assert_eq!(takeovers(&hub).await, [("plan".into(), "laptop".into())]);
+    assert_eq!(takeovers(&hub).await, [SpaceId::from("plan".to_owned())]);
 }
 
 #[tokio::test]
