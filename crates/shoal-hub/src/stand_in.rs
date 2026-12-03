@@ -16,6 +16,7 @@ use shoal_daemon_base::{
 };
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{files::SentFile, hub::reruns::CutOffRerun, model::Repository, paths::Paths};
 use shoal_schedule::placement::snapshot::{Capacity, Kind, Launches, Mode, Weight};
 
@@ -165,7 +166,7 @@ impl StandIn {
             spaces: Box::new(Absent),
             signals: Box::new(Absent),
             scopes: Box::new(Absent),
-            agents: Box::new(Absent),
+            agents: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
             registrations: Box::new(recorded.clone()),
             permissions: Box::new(Absent),
@@ -290,6 +291,11 @@ impl StandIn {
         }
     }
 
+    /// The spaces this machine was asked to resume, in order.
+    pub(crate) fn resumed(&self) -> Vec<SpaceId> {
+        self.recorded.resumed.lock().unwrap().clone()
+    }
+
     /// Fail every write of the local config of the repository `id` while
     /// `refuse` holds.
     pub(crate) fn refuse_writes(&self, id: &RepositoryId, refuse: bool) {
@@ -325,6 +331,8 @@ pub(crate) struct State {
     /// What a rerun of a CI job another machine cut off finds, none for a
     /// machine without the user's login for its forge.
     rerun: Mutex<Option<CutOffRerun>>,
+    /// The spaces this machine was asked to resume.
+    resumed: Mutex<Vec<SpaceId>>,
 }
 
 impl std::ops::Deref for Recorded {

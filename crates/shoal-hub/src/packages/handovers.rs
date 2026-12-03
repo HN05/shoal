@@ -22,7 +22,7 @@ use super::{Continuation, Sent};
 use crate::{
     Hub,
     daemon::Daemon,
-    log,
+    directory, log,
     members::{self, record::OpenLink},
     streams::{Outgoing, Streams},
 };
@@ -195,6 +195,31 @@ impl Hub {
             .await?;
         self.handovers.changed();
         Ok(())
+    }
+
+    /// As the hub: those of the spaces `spaces` that `member` released
+    /// without the hub's confirmation that are still its own, since the
+    /// hub chose no other machine for them.
+    pub(crate) async fn unchosen(
+        &self,
+        member: &MemberId,
+        spaces: Vec<SpaceId>,
+    ) -> Result<Vec<SpaceId>> {
+        let member = member.clone();
+        (self.store)
+            .read(move |tx| {
+                let mut unchosen = Vec::new();
+                for space in spaces {
+                    let recorded = records::of_space(tx, &member, &space)?;
+                    let standing = recorded.as_ref().map(|recorded| &recorded.standing);
+                    let listed_here = directory::owner(tx, &space)?.as_ref() == Some(&member);
+                    if decide::unchosen(standing, listed_here) {
+                        unchosen.push(space);
+                    }
+                }
+                Ok(unchosen)
+            })
+            .await
     }
 
     /// As the hub: hear from `member` that it stays after all, as once its

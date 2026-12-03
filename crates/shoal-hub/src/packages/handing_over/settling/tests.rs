@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use super::*;
-use shoal_ids::space_ids::SpaceId;
-
-use crate::{packages::tests::hub, time::UnixTime};
+use crate::{packages::tests::hub, stand_in::StandIn, time::UnixTime};
 
 /// Record the hand-over of each of `ids` released without the hub's answer.
 async fn unconfirmed(hub: &Hub, ids: &[&str]) {
@@ -32,6 +30,31 @@ async fn state(hub: &Hub, id: &str) -> Option<HandingState> {
         .read(move |tx| records::state(tx, &id))
         .await
         .unwrap()
+}
+
+#[tokio::test]
+async fn a_release_the_hub_never_confirmed_ends_as_the_hub_answers_and_resumes_what_stays() {
+    let root = tempfile::tempdir().unwrap();
+    let hub: Arc<Hub> = hub(&root, "", &[]).await;
+    unconfirmed(&hub, &["fix", "plan"]).await;
+    let daemon = StandIn::default().without_spaces();
+    let asked = std::sync::Mutex::new(None);
+    let ask = async |call| {
+        *asked.lock().unwrap() = Some(call);
+        Ok(Reply::Unchosen(vec![SpaceId::from("plan".to_owned())]))
+    };
+    hub.settle_unconfirmed(&daemon, ask).await;
+    let Some(Call::Unconfirmed { mut spaces }) = asked.into_inner().unwrap() else {
+        panic!("the machine asked the hub nothing about its releases");
+    };
+    spaces.sort();
+    assert_eq!(
+        spaces,
+        ["fix", "plan"].map(|id| SpaceId::from(id.to_owned()))
+    );
+    assert_eq!(state(&hub, "fix").await, None);
+    assert_eq!(state(&hub, "plan").await, None);
+    assert_eq!(daemon.resumed(), [SpaceId::from("plan".to_owned())]);
 }
 
 #[tokio::test]

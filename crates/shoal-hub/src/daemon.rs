@@ -145,6 +145,10 @@ pub trait Agents: Send + Sync {
     /// The spaces here with an agent of their own, which keeps the activity
     /// of the spaces below it from passing further up.
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
+
+    /// Bring back what the space `id` saved, as `shoal resume` does, once a
+    /// hand-over that cancelled its restores left it here after all.
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The items the spaces of this machine watch.

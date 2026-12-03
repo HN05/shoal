@@ -334,6 +334,10 @@ impl Hub {
                 self.hear_stay(&**daemon, &member.id).await;
                 Reply::Delivered
             }
+            Call::Unconfirmed { spaces } => {
+                ensure_machine(member)?;
+                Reply::Unchosen(self.unchosen(&member.id, spaces).await?)
+            }
             Call::PackagesLacking => {
                 ensure_machine(member)?;
                 Reply::PackagesLacking(self.packages_lacking_of(&member.id).await?)

@@ -1,4 +1,5 @@
-//! A machine where no agent runs.
+//! This machine's agents: a machine where no agent runs, and one that runs
+//! nothing and records each space a test has it resume.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -8,6 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{files::Attacher, model::RunningAgent};
 use shoal_store::tree::OwnAgents;
 
+use super::Recorded;
 use crate::daemon::Agents;
 
 /// No agent runs here, waits to start or keeps a space.
@@ -32,5 +34,36 @@ impl Agents for NoAgents {
 
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         Box::pin(async { Ok(OwnAgents::default()) })
+    }
+
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Absent.resume_space(id)
+    }
+}
+
+impl Agents for Recorded {
+    fn attacher<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Attacher> {
+        Absent.attacher(caller)
+    }
+
+    fn running_agents(&self) -> BoxFuture<'_, Result<Vec<RunningAgent>>> {
+        Absent.running_agents()
+    }
+
+    fn stoppable(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+        Absent.stoppable()
+    }
+
+    fn working_agent_spaces(&self) -> BoxFuture<'_, Result<HashSet<SpaceId>>> {
+        Absent.working_agent_spaces()
+    }
+
+    fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
+        Absent.own_agents()
+    }
+
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        self.resumed.lock().unwrap().push(id.clone());
+        Box::pin(async { Ok(()) })
     }
 }

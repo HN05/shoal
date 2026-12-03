@@ -41,12 +41,15 @@ fn a_space_whose_release_did_not_go_stays_and_goes_again_with_the_next_hand_over
 }
 
 #[test]
-fn an_unconfirmed_release_outlasts_the_machine_s_return_and_the_rest_end() {
+fn an_unconfirmed_release_waits_for_the_hub_s_answer_and_the_rest_end_once_the_machine_is_back() {
     use HandingState::{Packaging, Placing, Released, Stayed, Unconfirmed};
     for ended in [Packaging, Placing, Released, Stayed] {
         assert_eq!(after(Some(ended), Event::Back), None, "{ended:?}");
     }
     assert_eq!(after(Some(Unconfirmed), Event::Back), Some(Unconfirmed));
+    for went in [true, false] {
+        assert_eq!(after(Some(Unconfirmed), Event::Answered { went }), None);
+    }
 }
 
 #[test]

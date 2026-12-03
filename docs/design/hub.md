@@ -763,8 +763,11 @@ goes ahead, as any hand-over does, and that machine retires its copy.
 The machine that hands over reads the placement and says it leaves the space
 there. Only then does the chosen machine import the package and queue its
 agents' restores. So a machine that gave up waiting keeps its space. One whose
-word went unanswered keeps no restore, since the space may have gone. Nothing
-waits for an import.
+word went unanswered keeps no restore, since the space may have gone. Once its
+link opens again, it asks the hub about each such space. A space the hub chose
+no other machine for is still its own and resumes, as `shoal resume` brings it
+back, and the user hears of it. A space that went elsewhere retires, as after
+any takeover. Nothing waits for an import.
 
 The machine records each space's hand-over as one state, an operation of its
 operations table, before each step that reaches the hub:

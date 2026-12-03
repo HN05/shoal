@@ -127,6 +127,22 @@ fn moved(
     }
 }
 
+/// Whether a space whose hand-over from its machine stands as `standing`,
+/// none once it ended, is still that machine's own, which the hub chose no
+/// other machine for. One without a hand-over is when the directory lists
+/// it under that machine, `listed_here`.
+pub(crate) fn unchosen(standing: Option<&Standing>, listed_here: bool) -> bool {
+    use HandoverState::{Kept, Placed, Released};
+    match standing {
+        None => listed_here,
+        Some(standing) => match standing.state {
+            Placed | Kept => true,
+            Released => standing.handover.to.is_none(),
+            _ => false,
+        },
+    }
+}
+
 /// Why a claim does not take a space over.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ClaimRefused {

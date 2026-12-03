@@ -150,4 +150,19 @@ fn a_hand_over_ends_once_the_machine_it_left_retired_its_copy_or_was_revoked() {
     );
 }
 
+#[test]
+fn a_release_never_confirmed_stays_its_machine_s_own_only_while_no_other_machine_was_chosen() {
+    let unchosen = |state, to| unchosen(Some(&standing(state, to)), false);
+    assert!(unchosen(HandoverState::Placed, Some("desk")));
+    assert!(unchosen(HandoverState::Kept, None));
+    assert!(unchosen(HandoverState::Released, None));
+    assert!(!unchosen(HandoverState::Released, Some("desk")));
+    assert!(!unchosen(HandoverState::Continuing, Some("desk")));
+    assert!(!unchosen(HandoverState::Claimed, Some("desk")));
+    // Once the hand-over ended, the directory tells: it stayed, or it
+    // continued elsewhere and the other machine's claim moved it.
+    assert!(super::unchosen(None, true));
+    assert!(!super::unchosen(None, false));
+}
+
 mod properties;

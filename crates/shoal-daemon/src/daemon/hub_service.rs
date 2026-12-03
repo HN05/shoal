@@ -226,6 +226,17 @@ impl Agents for Manager {
     fn own_agents(&self) -> BoxFuture<'_, Result<shoal_store::tree::OwnAgents>> {
         Box::pin(self.agents.own_agents())
     }
+
+    fn resume_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let space = shoal_protocol::space_names::SpaceSelector::id(id);
+            let resume = shoal_protocol::model::AgentResume::default();
+            let resumed = self
+                .agents
+                .resume_space(self, Caller::root(), &space, resume);
+            resumed.await.map(drop)
+        })
+    }
 }
 
 impl Settings for Manager {

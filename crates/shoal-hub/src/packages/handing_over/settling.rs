@@ -1,8 +1,17 @@
 //! A machine coming back after it handed its spaces over: it forgets the
-//! hand-overs that ended.
+//! hand-overs that ended, and asks the hub about each release the hub never
+//! confirmed. A space still its own gets back what it saved.
+use anyhow::Result;
+use shoal_daemon_base::alerts::About;
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::{
+    alerts::AlertKind,
+    hub::link::{Call, Reply},
+};
+
 use super::decide::Event;
 use super::records::{self, HandingState};
-use crate::{Hub, log};
+use crate::{Hub, daemon::Daemon, log, session::unexpected};
 
 impl Hub {
     /// Forget each hand-over of this machine that ended as it is back: the
@@ -16,6 +25,77 @@ impl Hub {
         if let Err(error) = forgot.await {
             log!("hub: could not forget the hand-overs that ended: {error:#}");
         }
+    }
+
+    /// Ask the hub, with `ask`, about each space this machine released
+    /// without the hub's confirmation, as once its link opened again. The
+    /// spaces that went retire once the hub names them. Each one still this
+    /// machine's own gets back what it saved, as `shoal resume` brings it,
+    /// and the user hears of it.
+    pub(crate) async fn settle_unconfirmed(
+        &self,
+        daemon: &dyn Daemon,
+        ask: impl AsyncFnOnce(Call) -> Result<Reply>,
+    ) {
+        let unconfirmed = self.store.read(|tx| {
+            let unconfirmed = |state| state == HandingState::Unconfirmed;
+            records::spaces(tx, unconfirmed)
+        });
+        let spaces: Vec<SpaceId> = match unconfirmed.await {
+            Ok(spaces) => spaces.into_iter().collect(),
+            Err(error) => return log!("hub: could not read the unconfirmed releases: {error:#}"),
+        };
+        if spaces.is_empty() {
+            return;
+        }
+        let unchosen = match ask(Call::Unconfirmed {
+            spaces: spaces.clone(),
+        })
+        .await
+        {
+            Ok(Reply::Unchosen(unchosen)) => unchosen,
+            Ok(reply) => return log!("hub: {:#}", unexpected(reply)),
+            Err(error) => {
+                return log!(
+                    "hub: could not ask the hub about the unconfirmed releases: {error:#}"
+                );
+            }
+        };
+        let answered = unchosen.clone();
+        let settled = self.store.write(move |tx| {
+            for space in &spaces {
+                let went = !answered.contains(space);
+                records::change(tx, space, Event::Answered { went })?;
+            }
+            Ok(())
+        });
+        if let Err(error) = settled.await {
+            return log!("hub: could not record the hub's answer about its releases: {error:#}");
+        }
+        for space in unchosen {
+            self.resume_unchosen(daemon, &space).await;
+        }
+    }
+
+    /// Bring back what the space `id` saved, which this machine released
+    /// while the hub chose no other machine for it, and tell the user.
+    async fn resume_unchosen(&self, daemon: &dyn Daemon, id: &SpaceId) {
+        let (about, shown, selector) = match daemon.spaces().find_space(id).await {
+            Ok(Some(space)) => (
+                About::space(&space.name, &space.id),
+                format!("{} ({})", space.name, space.number),
+                space.number.to_string(),
+            ),
+            _ => (About::named(None), id.to_string(), id.to_string()),
+        };
+        let left = "which this machine handed over while the hub's answer never came, went to no other machine";
+        let message = match daemon.agents().resume_space(id).await {
+            Ok(()) => format!("{shown}, {left}, so it continues here"),
+            Err(error) => format!(
+                "{shown}, {left}, but did not resume here: {error:#}; shoal resume {selector} continues it"
+            ),
+        };
+        (self.notify(daemon, about, AlertKind::HandoverFailed, message)).await;
     }
 }
 

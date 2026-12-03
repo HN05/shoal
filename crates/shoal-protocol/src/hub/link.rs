@@ -495,6 +495,10 @@ pub enum Call {
     /// from it now, and those claimed later as each is. Answered with
     /// [`Reply::Delivered`].
     Stay,
+    /// A machine's question, once its link opens again, about the spaces
+    /// `spaces` it released while the hub's answer never came. Answered
+    /// with [`Reply::Unchosen`].
+    Unconfirmed { spaces: Vec<SpaceId> },
     /// The hub's call to the machine its placement chose for the space
     /// `space`, which leaves the machine named `from` for `departure`: it
     /// continues the space from the package the hub keeps of it. Answered
@@ -719,6 +723,7 @@ impl Call {
             | Self::PackagesLacking
             | Self::Retire { .. }
             | Self::Stay
+            | Self::Unconfirmed { .. }
             | Self::Directory
             | Self::Repositories
             | Self::Place { .. }
@@ -778,6 +783,9 @@ pub enum Reply {
     PackagesLacking(Vec<SpaceId>),
     /// The spaces the machine no longer has, as it ended them.
     Retired(Vec<SpaceId>),
+    /// Those of the spaces a [`Call::Unconfirmed`] names that are still the
+    /// machine's own, which the hub chose no other machine for.
+    Unchosen(Vec<SpaceId>),
     Answered(Answered),
     /// The answer goes on the stream the call named.
     Streaming,

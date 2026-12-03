@@ -324,10 +324,13 @@ impl Hub {
         if !self.hands_over(daemon, Leaving::Away).await {
             return;
         }
-        // While the link is down, the hub has it retire them once it opens.
+        // While the link is down, the hub has it retire them once it opens,
+        // and it asks about its unconfirmed releases then.
         if let Err(error) = self.through_hub(Call::Stay).await {
-            log!("hub: could not tell the hub this machine stays: {error:#}");
+            return log!("hub: could not tell the hub this machine stays: {error:#}");
         }
+        let ask = async |call| self.through_hub(call).await;
+        self.settle_unconfirmed(daemon, ask).await;
     }
 
     /// Send the hub the final package of `space` over a stream of

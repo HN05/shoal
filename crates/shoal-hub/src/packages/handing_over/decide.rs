@@ -21,6 +21,9 @@ pub(crate) enum Event {
     Stays,
     /// This machine is back: its user came back or its link opened.
     Back,
+    /// The hub answered whether a release it never confirmed went through:
+    /// whether another machine was chosen.
+    Answered { went: bool },
 }
 
 /// What a hand-over does on an event.
@@ -45,6 +48,7 @@ pub(crate) fn decide(state: Option<HandingState>, event: Event) -> Step {
         (Some(Unconfirmed), Event::Confirmed) => Step::Record(Released),
         (Some(Packaging | Placing | Unconfirmed), Event::Stays) => Step::Record(Stayed),
         (Some(Packaging | Placing | Released | Stayed), Event::Back) => Step::Finish,
+        (Some(Unconfirmed), Event::Answered { .. }) => Step::Finish,
         _ => Step::Unchanged,
     }
 }

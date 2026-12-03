@@ -383,6 +383,8 @@ impl Hub {
             if let Err(error) = self.hub_directory(&**daemon).await {
                 log!("hub: could not read the hub's directory: {error:#}");
             }
+            let ask = async |call| calls.call(call).await;
+            self.settle_unconfirmed(&**daemon, ask).await;
             tokio::select! {
                 never = self.keep_sending_outbox(&calls) => never,
                 never = self.keep_reporting(&**daemon, &calls) => never,
