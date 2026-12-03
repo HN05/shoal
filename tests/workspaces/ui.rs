@@ -625,7 +625,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     let own = scoped("summary");
     assert!(own.status.success());
     let own: Value = serde_json::from_slice(&own.stdout).unwrap();
-    assert_eq!(own[0]["workspace"]["name"], "summary");
+    assert_eq!(own[0]["name"], "summary");
     assert!(!scoped("waiter").status.success());
 
     fs::write(finish, "done").unwrap();
