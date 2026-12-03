@@ -66,7 +66,6 @@
     "crates/shoal-core/src/fsutil/marked_dirs.rs CREATING_MARKED",
     "crates/shoal-daemon-base/src/slow_record.rs RECORD",
     "crates/shoal-daemon-base/src/slow_record/units.rs ACTING_FOR",
-    "crates/shoal-forge/src/items/review.rs SUBMITTING",
     "crates/shoal-spaces/src/conversions/handovers.rs HELD",
     "crates/shoal-spaces/src/workspace_files/copying.rs RECEIVING",
 ]
