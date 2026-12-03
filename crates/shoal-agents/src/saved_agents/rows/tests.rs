@@ -199,7 +199,9 @@ fn a_claimed_agent_refuses_another_claim_and_changes_until_released() -> Result<
     assert!(change_permission(&tx, &execution, &change).is_err());
     assert!(!keep_as_last_session(&tx, &execution)?.0);
 
-    let _ = release(&tx, std::slice::from_ref(&execution))?;
+    // Releasing the claim clears it from the row.
+    let held = claim_of(&tx, &execution)?.expect("the claim the restore took");
+    let _ = shoal_daemon_base::claims::records::release(&tx, held)?;
     assert!(claim(&tx, &run, &execution).is_ok());
     Ok(())
 }
@@ -220,10 +222,38 @@ fn forgetting_a_claimed_agent_releases_its_claim() -> Result<()> {
     )?;
     let _ = claim(&tx, &DaemonRun::new(), &execution)?;
 
-    let _ = forget(&tx, std::slice::from_ref(&execution))?;
+    let _ = forget(&tx, &space, std::slice::from_ref(&execution))?;
 
     assert!(of_space(&tx, &space)?.is_empty());
     assert!(!shoal_store::exists(&tx, "SELECT 1 FROM claims", [])?);
+    Ok(())
+}
+
+#[test]
+fn a_request_naming_one_space_leaves_what_another_saved() -> Result<()> {
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let tx = write(&mut db)?;
+    let (space, other) = (SpaceId::from("space"), SpaceId::from("other"));
+    seeds::bare_space(&tx, &space)?;
+    seeds::bare_space(&tx, &other)?;
+    let theirs = ExecutionId::from("theirs");
+    let _ = save_agent(
+        &tx,
+        (&other, &theirs),
+        record(Stage::Stopped, None),
+        None,
+        at(1),
+    )?;
+    let _ = claim(&tx, &DaemonRun::new(), &theirs)?;
+    let named = std::slice::from_ref(&theirs);
+
+    assert_eq!(claims_in(&tx, &space, named)?, []);
+    assert!(of_execution_in(&tx, &space, &theirs)?.is_none());
+    let _ = forget(&tx, &space, named)?;
+
+    let kept = of_space(&tx, &other)?;
+    assert_eq!(kinds(&kept), [("theirs", SavedKind::Stopped)]);
+    assert!(kept[0].claimed);
     Ok(())
 }
 

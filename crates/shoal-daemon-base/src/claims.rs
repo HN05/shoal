@@ -358,6 +358,16 @@ impl Claims {
         }
     }
 
+    /// Release the claim `id`, which the store records past the request
+    /// that took it, as dropping a [`Claim`] does: a release the store
+    /// refuses is tried again until it is stored.
+    pub async fn release_recorded(&self, id: ClaimId) -> Result<()> {
+        match self.release().detach(id) {
+            Some(released) => released.await?,
+            None => Ok(()),
+        }
+    }
+
     /// Claim the items of the spaces `ids`, once nothing else claims them:
     /// their links, item changes, completion and polls, against their
     /// cleanup.

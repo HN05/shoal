@@ -810,36 +810,9 @@ impl Agents {
         child: Option<Identity>,
         group_id: u32,
     ) -> Result<()> {
-        ensure!(
-            group_id > 1 && group_id <= i32::MAX as u32,
-            "invalid execution process group"
-        );
-        ensure!(
-            child.as_ref().is_none_or(|child| child.pid == group_id),
-            "child must lead its execution process group"
-        );
         let records = self.records.clone();
-        self.store
-            .write(move |tx| {
-                let unregistered =
-                    records::get(tx, &id)?.is_some_and(|record| record.group_id.is_none());
-                ensure!(
-                    unregistered,
-                    "execution already registered or no longer exists"
-                );
-                records::update(tx, &id, |record| {
-                    record.child = child.clone();
-                    record.group_id = Some(group_id);
-                })?;
-                records.demos().mark_demo_run(tx, &id)?;
-                // A restored agent takes over the slot its restore kept.
-                crate::queue::store::delete_entries(
-                    tx,
-                    "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
-                    [&id],
-                )?;
-                Ok(())
-            })
+        (self.store)
+            .write(move |tx| record_child(tx, &*records, &id, child, group_id))
             .await
     }
 
@@ -1308,6 +1281,42 @@ fn reattaching_identity_matches(execution: &Execution, request: &Reattach) -> bo
         && execution.group_id.is_none()
         && (request.awaiting_restore.is_some() || request.between_runs);
     execution.wrapper.as_ref() == Some(&request.wrapper) && (child_matches || child_forgotten)
+}
+
+/// Record `child`, leading the process group `group_id`, as the child of
+/// the execution `id`, which registered none yet.
+pub(crate) fn record_child(
+    tx: &Write<'_>,
+    records: &dyn crate::daemon::Records,
+    id: &ExecutionId,
+    child: Option<Identity>,
+    group_id: u32,
+) -> Result<()> {
+    ensure!(
+        group_id > 1 && group_id <= i32::MAX as u32,
+        "invalid execution process group"
+    );
+    ensure!(
+        child.as_ref().is_none_or(|child| child.pid == group_id),
+        "child must lead its execution process group"
+    );
+    let unregistered = records::get(tx, id)?.is_some_and(|record| record.group_id.is_none());
+    ensure!(
+        unregistered,
+        "execution already registered or no longer exists"
+    );
+    records::update(tx, id, |record| {
+        record.child = child;
+        record.group_id = Some(group_id);
+    })?;
+    records.demos().mark_demo_run(tx, id)?;
+    // A restored agent takes over the slot its restore kept.
+    crate::queue::store::delete_entries(
+        tx,
+        "DELETE FROM agent_queue WHERE execution_id=?1 RETURNING execution_id",
+        [id],
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

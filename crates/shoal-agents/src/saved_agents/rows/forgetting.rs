@@ -6,7 +6,8 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
-use super::claims::release;
+use super::claims::release_all;
+use super::executions_in;
 use crate::execution::recovery::SavedStage;
 use crate::follow_ups::FollowUps;
 
@@ -20,10 +21,20 @@ pub fn discard_undelivered(tx: &Write<'_>, execution: &ExecutionId) -> Result<(b
     Ok((deleted, FollowUps::wake_if(deleted, Wake::Agents)))
 }
 
-/// Forget what `executions` saved, releasing the claims of the restores
-/// that held it.
-pub fn forget(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
-    let mut follow_ups = release(tx, executions)?;
+/// Forget what `executions` saved in `space`, releasing the claims of the
+/// restores that held it. What they saved in another space stays.
+pub fn forget(tx: &Write<'_>, space: &SpaceId, executions: &[ExecutionId]) -> Result<FollowUps> {
+    forget_all(tx, &executions_in(tx, space, executions)?)
+}
+
+/// Forget what `execution`, which the daemon tracks itself, saved,
+/// releasing the claim of the restore that held it.
+pub fn forget_tracked(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+    forget_all(tx, std::slice::from_ref(execution))
+}
+
+fn forget_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
+    let mut follow_ups = release_all(tx, executions)?;
     let mut delete = tx.prepare_cached("DELETE FROM saved_work WHERE execution_id=?1")?;
     for execution in executions {
         if delete.execute([execution])? == 1 {

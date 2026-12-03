@@ -109,18 +109,10 @@ impl Agents {
         .await
     }
 
-    /// Forget the saved agents and stopped commands of `executions`, which
-    /// an agent that started in `space` restores, releasing the claims on
-    /// them.
-    pub async fn forget_restored(&self, space: &SpaceId, executions: &[ExecutionId]) {
-        if let Err(error) = self.try_forget(executions).await {
-            log!("saved agents a restore in {space} took not forgotten: {error:#}");
-        }
-    }
-
-    pub(super) async fn try_forget(&self, executions: &[ExecutionId]) -> Result<()> {
-        let executions = executions.to_vec();
-        (self.write_saved(move |tx| Ok(((), rows::forget(tx, &executions)?)))).await
+    /// Forget what `execution`, which the daemon tracks itself, saved.
+    pub(crate) async fn forget_tracked(&self, execution: &ExecutionId) -> Result<()> {
+        let execution = execution.clone();
+        (self.write_saved(move |tx| Ok(((), rows::forget_tracked(tx, &execution)?)))).await
     }
 
     /// Forget what the space's agents saved and the sessions its running
@@ -132,23 +124,25 @@ impl Agents {
             let executions: Vec<ExecutionId> = (rows::of_space(tx, &id)?.into_iter())
                 .map(|entry| entry.execution)
                 .collect();
-            Ok(((), rows::forget(tx, &executions)?))
+            Ok(((), rows::forget(tx, &id, &executions)?))
         });
         if let Err(error) = forgotten.await {
             log!("what {space} saved not forgotten: {error:#}");
         }
     }
 
-    /// Forget what [`Self::forget_restored`] forgets, for a restore in the
-    /// existing space `selector` names that runs without a tracked wrapper.
+    /// Forget the saved agents and stopped commands of `executions` in the
+    /// existing space `selector` names, which a restore that runs without a
+    /// tracked wrapper took, releasing the claims on them.
     pub async fn forget_restored_in(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         executions: &[ExecutionId],
     ) -> Result<()> {
-        daemon.spaces().space(selector).await?;
-        self.try_forget(executions).await
+        let space = daemon.spaces().space(selector).await?;
+        let executions = executions.to_vec();
+        (self.write_saved(move |tx| Ok(((), rows::forget(tx, &space.id, &executions)?)))).await
     }
 }
 

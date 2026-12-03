@@ -17,8 +17,8 @@ impl Agents {
     /// The places the agent `execution` of `space` leaves: those the saved
     /// agents at `restored_from`, which it restores, ran in, except where it
     /// starts and where another saved agent waits. Read them before the
-    /// start is acknowledged: the wrapper then consumes the records. Saved
-    /// agents that cannot be read leave none.
+    /// start takes the saved agents. Saved agents that cannot be read leave
+    /// none.
     pub async fn left_places(
         &self,
         space: &SpaceId,

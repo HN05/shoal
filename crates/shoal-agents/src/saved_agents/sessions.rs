@@ -11,7 +11,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::records::Json;
 
-use crate::execution::recovery::Carried;
+use crate::execution::recovery::{Carried, SavedValue};
 
 shoal_store::stored_record! {
     /// A running agent's session, as its hooks reported it or as it
@@ -145,6 +145,27 @@ pub fn carry(
         (space, execution),
         SessionDetails { carried, ..details },
     )
+}
+
+/// Keep, for the agent `execution` of `space`, what the first saved agent
+/// of `restored_from` there carries, until its hooks report a session.
+pub fn carry_restored(
+    tx: &Write<'_>,
+    (space, execution): (&SpaceId, &ExecutionId),
+    restored_from: &[ExecutionId],
+) -> Result<()> {
+    for restored in restored_from {
+        let Some(entry) = super::rows::of_execution_in(tx, space, restored)? else {
+            continue;
+        };
+        let carried = match entry.value {
+            SavedValue::Stopped(record) => Carried::of_record(&record),
+            SavedValue::LastSession(last) => Carried::of_last_session(&last),
+            SavedValue::Command(_) => continue,
+        };
+        return carry(tx, (space, execution), carried);
+    }
+    Ok(())
 }
 
 /// The session the agent `execution` continues: the one its hooks

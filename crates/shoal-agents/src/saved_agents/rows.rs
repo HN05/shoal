@@ -26,8 +26,8 @@ pub use changes::{
     change_permission, clear_load_mark, clear_restore_request, keep_as_last_session, keep_turn,
     name_cancellation, request_restore,
 };
-pub use claims::{claim, refuse_claimed, release};
-pub use forgetting::{discard_undelivered, forget, forget_last_sessions};
+pub use claims::{claim, claim_of, claims_in, refuse_claimed};
+pub use forgetting::{discard_undelivered, forget, forget_last_sessions, forget_tracked};
 pub use saving::{Restore, save_agent, save_command, save_last_session};
 
 shoal_store::lifecycle! {
@@ -156,6 +156,32 @@ pub fn of_execution(
     execution: &ExecutionId,
 ) -> Result<Option<(SpaceId, SavedEntry)>> {
     Ok(read(db, execution)?.map(|saved| (saved.space.clone(), saved.entry(execution.clone()))))
+}
+
+/// What `execution` saved in `space`; none for what it saved in another.
+pub fn of_execution_in(
+    db: &Connection,
+    space: &SpaceId,
+    execution: &ExecutionId,
+) -> Result<Option<SavedEntry>> {
+    let saved = read(db, execution)?.filter(|saved| saved.space == *space);
+    Ok(saved.map(|saved| saved.entry(execution.clone())))
+}
+
+/// Those of `executions` that saved something in `space`, so a request
+/// that names its space acts on no other's rows.
+fn executions_in(
+    db: &Connection,
+    space: &SpaceId,
+    executions: &[ExecutionId],
+) -> Result<Vec<ExecutionId>> {
+    let mut found = Vec::new();
+    for execution in executions {
+        if read(db, execution)?.is_some_and(|saved| saved.space == *space) {
+            found.push(execution.clone());
+        }
+    }
+    Ok(found)
 }
 
 fn read(db: &Connection, execution: &ExecutionId) -> Result<Option<Saved>> {

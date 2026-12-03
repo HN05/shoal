@@ -127,9 +127,31 @@ impl Agents {
         .await
     }
 
+    /// Keep, for the agent `execution` of the space `space_id`, what the
+    /// saved agent of the executions `restored_from` it restores carries, as
+    /// the start of a restore does.
+    pub async fn carry_restored_session(
+        &self,
+        space_id: &SpaceId,
+        execution: &ExecutionId,
+        restored_from: &[ExecutionId],
+    ) -> Result<()> {
+        let (space, restoring) = (space_id.clone(), execution.clone());
+        let restored_from = restored_from.to_vec();
+        (self.write_saved(move |tx| {
+            let key = (&space, &restoring);
+            super::sessions::carry_restored(tx, key, &restored_from)?;
+            Ok(((), crate::follow_ups::FollowUps::default()))
+        }))
+        .await
+    }
+
     /// Forget what `executions` saved, as a restore that took it does.
     pub async fn forget_saved_for_test(&self, executions: &[ExecutionId]) -> Result<()> {
-        self.try_forget(executions).await
+        for execution in executions {
+            self.forget_tracked(execution).await?;
+        }
+        Ok(())
     }
 
     /// The record of the agent stopped as `execution`, if it saved one.
@@ -208,7 +230,7 @@ pub fn saved_in(
 /// `db` opened.
 pub fn forget_in(db: &mut rusqlite::Connection, execution: &ExecutionId) -> Result<()> {
     let tx = shoal_store::test_support::write(db)?;
-    drop(rows::forget(&tx, std::slice::from_ref(execution))?);
+    drop(rows::forget_tracked(&tx, execution)?);
     tx.commit()
 }
 

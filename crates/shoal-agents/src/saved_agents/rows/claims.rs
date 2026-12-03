@@ -9,6 +9,7 @@ use shoal_store::Write;
 use super::{Saved, read};
 use crate::execution::recovery::SavedEntry;
 use crate::follow_ups::FollowUps;
+use shoal_ids::space_ids::SpaceId;
 
 /// Claim what `execution` saved for a restore, for the daemon run `run`.
 /// Refuses what a restore holds already, or what is gone.
@@ -34,8 +35,29 @@ pub fn claim(tx: &Write<'_>, run: &DaemonRun, execution: &ExecutionId) -> Result
     .entry(execution.clone()))
 }
 
-/// Release the claims the restores of `executions` hold.
-pub fn release(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
+/// The claims restores hold on what `executions` saved in `space`.
+pub fn claims_in(
+    db: &Connection,
+    space: &SpaceId,
+    executions: &[ExecutionId],
+) -> Result<Vec<ClaimId>> {
+    let mut held = Vec::new();
+    for execution in executions {
+        let saved = read(db, execution)?.filter(|saved| saved.space == *space);
+        held.extend(saved.and_then(|saved| saved.claim));
+    }
+    Ok(held)
+}
+
+/// The claim a restore holds on what `execution`, which the daemon tracks
+/// itself, saved.
+pub fn claim_of(db: &Connection, execution: &ExecutionId) -> Result<Option<ClaimId>> {
+    Ok(read(db, execution)?.and_then(|saved| saved.claim))
+}
+
+/// Release, with what they saved, the claims the restores of `executions`
+/// hold.
+pub(super) fn release_all(tx: &Write<'_>, executions: &[ExecutionId]) -> Result<FollowUps> {
     let mut released = false;
     for execution in executions {
         let claim: Option<ClaimId> = tx

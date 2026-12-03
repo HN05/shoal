@@ -536,7 +536,7 @@ pub async fn stop_survivors(
 /// A completed execution no longer needs the restore record its protection
 /// stop left; removal is best effort.
 pub async fn discard_handoff(agents: &Agents, execution_id: &ExecutionId) {
-    if let Err(error) = agents.try_forget(std::slice::from_ref(execution_id)).await {
+    if let Err(error) = agents.forget_tracked(execution_id).await {
         log!("unused overload recovery handoff not removed: {error:#}");
     }
 }
@@ -544,10 +544,7 @@ pub async fn discard_handoff(agents: &Agents, execution_id: &ExecutionId) {
 /// Release the claim a resume of the agent of `execution_id` in its wrapper
 /// took on its record, once that restore did not start.
 pub async fn release_restore(agents: &Agents, execution_id: &ExecutionId) {
-    let execution = execution_id.clone();
-    let released = agents
-        .write_saved(move |tx| Ok(((), crate::saved_agents::rows::release(tx, &[execution])?)));
-    if let Err(error) = released.await {
+    if let Err(error) = agents.release_tracked(execution_id).await {
         log!("claim of a restore that did not start not released: {error:#}");
     }
 }

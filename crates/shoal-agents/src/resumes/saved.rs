@@ -32,7 +32,7 @@ impl Agents {
             return Ok(ResumeOutcome::Nothing { reason });
         }
         if saved.agents.is_empty() && saved.sessions.is_empty() {
-            let commands = self.take_commands(&saved.commands).await?;
+            let commands = self.take_commands(&space.id, &saved.commands).await?;
             return Ok(ResumeOutcome::Commands { commands });
         }
         self.ensure_restores_start(daemon, space, &saved, &resume)
@@ -52,7 +52,7 @@ impl Agents {
         (self.record_user_interaction(daemon, caller, &selector)).await;
         let commands = match saved.restores_outside_wrappers() {
             true => Vec::new(),
-            false => self.take_commands(&saved.commands).await?,
+            false => self.take_commands(&space.id, &saved.commands).await?,
         };
         Ok(ResumeOutcome::Queued { entries, commands })
     }

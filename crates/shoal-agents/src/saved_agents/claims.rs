@@ -4,7 +4,9 @@
 //! claim lasts until the restored agent's start forgets what it took, the
 //! restore releases it, or the daemon starts.
 use anyhow::{Result, bail, ensure};
+use shoal_daemon_base::claims::ClaimId;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::saved::{ClaimedSaved, SavedCommand};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -70,20 +72,47 @@ impl Agents {
         selector: &SpaceSelector,
         executions: &[ExecutionId],
     ) -> Result<()> {
-        daemon.spaces().space(selector).await?;
+        let space = daemon.spaces().space(selector).await?;
         let executions = executions.to_vec();
-        (self.write_saved(move |tx| Ok(((), rows::release(tx, &executions)?)))).await
+        let held = (self.store)
+            .read(move |db| rows::claims_in(db, &space.id, &executions))
+            .await?;
+        self.release_claims(held).await
     }
 
-    /// Take those of the stopped `commands` that no restore holds, which go
-    /// to the user rather than to a restored agent, each as its arguments:
-    /// the daemon forgets them.
-    pub async fn take_commands(&self, commands: &[SavedCommand]) -> Result<Vec<Vec<String>>> {
+    /// Release the claim a restore of the agent `execution`, which the
+    /// daemon tracks itself, holds on what it saved.
+    pub async fn release_tracked(&self, execution: &ExecutionId) -> Result<()> {
+        let execution = execution.clone();
+        let held = (self.store)
+            .read(move |db| rows::claim_of(db, &execution))
+            .await?;
+        self.release_claims(held).await
+    }
+
+    /// Release `held` through the claims' release, which tries a release
+    /// the store refuses again, as `docs/design/daemon.md#claims` says.
+    async fn release_claims(&self, held: impl IntoIterator<Item = ClaimId>) -> Result<()> {
+        for claim in held {
+            self.claims.release_recorded(claim).await?;
+        }
+        Ok(())
+    }
+
+    /// Take those of the stopped `commands` of `space` that no restore
+    /// holds, which go to the user rather than to a restored agent, each as
+    /// its arguments: the daemon forgets them.
+    pub async fn take_commands(
+        &self,
+        space: &SpaceId,
+        commands: &[SavedCommand],
+    ) -> Result<Vec<Vec<String>>> {
+        let space = space.clone();
         let wanted: Vec<ExecutionId> = commands.iter().map(|command| command.id.clone()).collect();
         (self.write_saved(move |tx| {
             let mut taken = Vec::new();
             for execution in &wanted {
-                let Some((_, entry)) = rows::of_execution(tx, execution)? else {
+                let Some(entry) = rows::of_execution_in(tx, &space, execution)? else {
                     continue;
                 };
                 if let (SavedValue::Command(argv), false) = (entry.value, entry.claimed) {
@@ -94,7 +123,7 @@ impl Agents {
                 .iter()
                 .map(|(execution, _)| execution.clone())
                 .collect();
-            let follow_ups = rows::forget(tx, &ids)?;
+            let follow_ups = rows::forget(tx, &space, &ids)?;
             Ok((
                 taken.into_iter().map(|(_, argv)| argv).collect(),
                 follow_ups,
@@ -120,7 +149,7 @@ impl Agents {
                 .iter()
                 .map(|entry| entry.execution.clone())
                 .collect();
-            let follow_ups: FollowUps = rows::forget(tx, &taken)?;
+            let follow_ups: FollowUps = rows::forget(tx, &space.id, &taken)?;
             Ok((
                 commands.into_iter().filter_map(command).collect(),
                 follow_ups,

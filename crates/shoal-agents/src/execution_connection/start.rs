@@ -4,6 +4,7 @@
 use anyhow::Result;
 use shoal_core::sessions::Origin;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::launches::LaunchSource;
 use tokio::sync::OwnedRwLockReadGuard;
@@ -11,7 +12,7 @@ use tokio::sync::OwnedRwLockReadGuard;
 use super::{Controls, agent_event, keepalive::keeping_alive};
 use crate::Agents;
 use crate::daemon::Daemon;
-use crate::execution_recovery;
+use crate::follow_ups::FollowUps;
 use crate::model::Space;
 use crate::process::identity::Identity;
 use crate::protocol::Control;
@@ -93,38 +94,81 @@ async fn record(
         restored_record,
         update_hold,
     } = starting;
-    // The started agent restored from the record, whose claim goes with it.
-    if restored_record {
-        execution_recovery::discard_handoff(agents, execution_id).await;
-    }
     let update_hold = match update_hold {
         Some(update_hold) => update_hold,
         None => agents.gates.owned_operation().await,
     };
-    agents
-        .record_execution_child(execution_id.clone(), child.child.clone(), child.group_id)
-        .await?;
-    // Before the restored records go.
-    agents
-        .count_restored_oom_kills(&space.id, &child.restored_from)
-        .await;
+    // Before the start takes the saved agents they ran in.
     let left = match agent {
-        Some(agent) => {
-            let left = (agents.left_places(&space.id, execution_id, &child.restored_from)).await;
-            record_agent_start(agents, daemon, execution_id, space, agent, &child).await;
-            left
-        }
+        Some(_) => (agents.left_places(&space.id, execution_id, &child.restored_from)).await,
         None => Vec::new(),
     };
-    agents
-        .forget_restored(&space.id, &child.restored_from)
-        .await;
+    let takes = Takes {
+        restored_record,
+        sessions: agent.is_some().then_some(child.restored),
+    };
+    record_child(agents, execution_id, &space.id, &child, takes).await?;
+    if let Some(agent) = agent {
+        record_agent_start(agents, daemon, execution_id, space, agent, &child).await;
+    }
     Ok(Recorded { update_hold, left })
 }
 
+/// What a start takes besides the saved agents it restores.
+struct Takes {
+    /// The record its waiting wrapper restored from.
+    restored_record: bool,
+    /// For an agent: whether it restores, carrying the saved agent's
+    /// session, rather than starting anew over the space's last sessions.
+    sessions: Option<bool>,
+}
+
+/// Record `child` as the child of `execution`, in the transaction that
+/// takes what it restores in `space`, as `docs/design/agent-lifecycle.md`
+/// says: a crash leaves either both or neither.
+async fn record_child(
+    agents: &Agents,
+    execution: &ExecutionId,
+    space: &SpaceId,
+    child: &StartedChild,
+    takes: Takes,
+) -> Result<()> {
+    use crate::saved_agents::{rows, sessions};
+    let records = agents.records.clone();
+    let (execution, space) = (execution.clone(), space.clone());
+    let (identity, group_id) = (child.child.clone(), child.group_id);
+    let restored_from = child.restored_from.clone();
+    let (killed, follow_ups) = (agents.store)
+        .write(move |tx| {
+            crate::executions::record_child(tx, &*records, &execution, identity, group_id)?;
+            let mut killed = false;
+            for restored in &restored_from {
+                killed |= crate::oom_kills::count_saved_kill(tx, &space, restored)?;
+            }
+            let mut follow_ups = FollowUps::default();
+            if takes.restored_record {
+                follow_ups = follow_ups.and(rows::forget_tracked(tx, &execution)?);
+            }
+            match takes.sessions {
+                Some(true) => sessions::carry_restored(tx, (&space, &execution), &restored_from)?,
+                Some(false) => follow_ups = follow_ups.and(rows::forget_last_sessions(tx, &space)?),
+                None => {}
+            }
+            Ok((
+                killed,
+                follow_ups.and(rows::forget(tx, &space, &restored_from)?),
+            ))
+        })
+        .await?;
+    agents.follow_up(follow_ups);
+    if killed {
+        agents.overload_recovery.reset();
+    }
+    Ok(())
+}
+
 /// Record that `agent` started in `space` as the child of execution
-/// `execution_id`: a new agent replaces the space's last sessions, and a
-/// restored one carries its own over.
+/// `execution_id`.
 async fn record_agent_start(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -133,15 +177,10 @@ async fn record_agent_start(
     agent: StartingAgent<'_>,
     child: &StartedChild,
 ) {
-    if !child.restored {
-        agents.forget_last_sessions(&space.id).await;
-    } else {
-        (agents.carry_restored_session(&space.id, execution_id, &child.restored_from)).await;
-        if !agent.resumed_here && agent.unqueued {
-            // A restore the agent queue starts withdrew it when queued if
-            // `shoal resume` asked for it.
-            daemon.completions().reopen_for_resume(&space.id).await;
-        }
+    // A restore the agent queue starts withdrew it when queued if `shoal
+    // resume` asked for it.
+    if child.restored && !agent.resumed_here && agent.unqueued {
+        daemon.completions().reopen_for_resume(&space.id).await;
     }
     agents.agent_started(execution_id).await;
     let started = AgentEvent {

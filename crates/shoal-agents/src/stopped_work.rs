@@ -148,10 +148,10 @@ impl Agents {
                 agent.id
             );
         }
-        let ids = saved.execution_ids();
+        let (id, ids) = (space.id.clone(), saved.execution_ids());
         (self.write_saved(move |tx| {
             crate::saved_agents::rows::refuse_claimed(tx, &ids)?;
-            let follow_ups = crate::saved_agents::rows::forget(tx, &ids)?;
+            let follow_ups = crate::saved_agents::rows::forget(tx, &id, &ids)?;
             Ok((ids, follow_ups))
         }))
         .await

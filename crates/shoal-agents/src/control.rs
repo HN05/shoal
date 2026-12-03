@@ -253,40 +253,6 @@ pub struct OverloadEnd<'a> {
 }
 
 impl Agents {
-    /// Keep, for the agent `execution` of the space `space_id`, what the
-    /// saved agent of the executions `restored_from` it restores carries, so
-    /// its session stays the space's until the agent reports its own. Read
-    /// it before the restored records go.
-    pub async fn carry_restored_session(
-        &self,
-        space_id: &SpaceId,
-        execution: &ExecutionId,
-        restored_from: &[ExecutionId],
-    ) {
-        use crate::execution::recovery::{Carried, SavedValue};
-        use crate::saved_agents::{rows, sessions};
-        let (space, restoring) = (space_id.clone(), execution.clone());
-        let restored_from = restored_from.to_vec();
-        let carried = self.write_saved(move |tx| {
-            for restored in &restored_from {
-                let carried = match rows::of_execution(tx, restored)? {
-                    Some((_, entry)) => match entry.value {
-                        SavedValue::Stopped(record) => Carried::of_record(&record),
-                        SavedValue::LastSession(last) => Carried::of_last_session(&last),
-                        SavedValue::Command(_) => continue,
-                    },
-                    None => continue,
-                };
-                sessions::carry(tx, (&space, &restoring), carried)?;
-                break;
-            }
-            Ok(((), crate::follow_ups::FollowUps::default()))
-        });
-        if let Err(error) = carried.await {
-            log!("session that {execution} restores not carried: {error:#}");
-        }
-    }
-
     /// Forget a finished agent's reported session, first keeping it, with
     /// the `turn` it ended in, as one of the last sessions of the space
     /// `space_id` when the agent `exited` on its own before the assignment

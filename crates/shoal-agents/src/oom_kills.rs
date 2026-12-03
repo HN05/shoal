@@ -206,18 +206,6 @@ impl crate::Agents {
         self.counted_oom_kills(id).await
     }
 
-    /// Count the OOM kills the recovery records at `restored_from` name, which
-    /// an agent starting in the space `id` restores from and its wrapper
-    /// consumes once the start is acknowledged; a failure is logged, as it
-    /// must not fail the start.
-    pub async fn count_restored_oom_kills(&self, id: &SpaceId, restored_from: &[ExecutionId]) {
-        for execution in restored_from {
-            if let Err(error) = self.count_recorded_oom_kill(id, execution).await {
-                crate::log!("OOM kill of execution {execution} not counted: {error:#}");
-            }
-        }
-    }
-
     /// Count the OOM kill the recovery record of `execution` in the space
     /// `id` names, as a reported kill counts, unless it was counted. A
     /// restore consumes that record, and a later kill before a finished turn
@@ -229,24 +217,30 @@ impl crate::Agents {
     ) -> Result<()> {
         let (space, ended) = (id.to_owned(), execution.to_owned());
         let new = (self.store)
-            .write(move |tx| {
-                let saved = crate::saved_agents::rows::of_execution(tx, &ended)?;
-                let killed = saved.is_some_and(|(_, entry)| match entry.value {
-                    recovery::SavedValue::Stopped(record) => {
-                        record.cause == Some(EndCause::OomKill)
-                    }
-                    _ => false,
-                });
-                match killed {
-                    true => record(tx, &space, &ended, UnixTime::now()),
-                    false => Ok(false),
-                }
-            })
+            .write(move |tx| count_saved_kill(tx, &space, &ended))
             .await?;
         if new {
             self.overload_recovery.reset();
         }
         Ok(())
+    }
+}
+
+/// Count the OOM kill that what `execution` saved in `space` names, unless
+/// it was counted, returning whether it counted one.
+pub(crate) fn count_saved_kill(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    execution: &ExecutionId,
+) -> Result<bool> {
+    let saved = crate::saved_agents::rows::of_execution_in(tx, space, execution)?;
+    let killed = saved.is_some_and(|entry| match entry.value {
+        recovery::SavedValue::Stopped(record) => record.cause == Some(EndCause::OomKill),
+        _ => false,
+    });
+    match killed {
+        true => record(tx, space, execution, UnixTime::now()),
+        false => Ok(false),
     }
 }
 

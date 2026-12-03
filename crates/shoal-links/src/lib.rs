@@ -1,5 +1,9 @@
 //! The issues, PRs and CI runs spaces link, the polls that read them and
 //! the watches that report them.
+// Proving `Send` for a test's spawned `Links::restart_watches` future, which
+// nests the forge client's, can pass the default limit of 128 depending on
+// the order rustc evaluates the workspace's types in.
+#![cfg_attr(test, recursion_limit = "256")]
 pub mod actions;
 pub mod branches;
 mod checks;

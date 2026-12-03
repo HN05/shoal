@@ -864,11 +864,7 @@ async fn a_stop_forgets_a_request_while_a_resume_holds_its_record() {
         .await
         .unwrap();
     // The resume fails and keeps the record, yet nothing restores the agent.
-    let released = agent.clone();
-    (fixture.agents.store)
-        .write(move |tx| crate::saved_agents::rows::release(tx, &[released]).map(drop))
-        .await
-        .unwrap();
+    fixture.agents.release_tracked(&agent).await.unwrap();
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());
     assert!(saved(&fixture, "agent").await);

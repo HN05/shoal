@@ -98,7 +98,7 @@ async fn a_restored_agent_lists_the_session_it_carries_until_it_reports_one() ->
     (manager
         .agents
         .carry_restored_session(&workspace.id, &restoring, from))
-    .await;
+    .await?;
     manager.agents.forget_saved_for_test(from).await?;
 
     let sessions = manager
