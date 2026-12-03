@@ -78,3 +78,18 @@ fn a_start_reopens_another_machine_s_workspace_on_its_branch_or_issue() {
     let other = shoal_protocol::repository::url_key("https://forge.test/team/lib.git");
     assert!(!reopens(&space, &other, Some("topic"), Some(12)));
 }
+
+#[test]
+fn a_branch_link_names_the_branch_a_start_reopens() {
+    let link = "https://github.com/team/app/tree/topic";
+    let launch = Launch {
+        target: Some(link.parse().unwrap()),
+        ..Launch::default()
+    };
+    assert_eq!(super::named_branch(&launch).as_deref(), Some("topic"));
+    let named = Launch {
+        branch: Some("fresh".into()),
+        ..launch
+    };
+    assert_eq!(super::named_branch(&named).as_deref(), Some("fresh"));
+}

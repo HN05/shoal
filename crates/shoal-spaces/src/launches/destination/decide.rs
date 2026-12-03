@@ -1,6 +1,8 @@
 //! The decision of the machine a start goes to, over the facts read for it.
 //! `docs/design/hub.md` (Placement) states the rules.
 use anyhow::{Result, bail};
+
+use crate::refusal::{Reason, Refusal};
 use shoal_protocol::hub::Member;
 
 /// A machine of the hub that a fact of a start points to.
@@ -77,10 +79,13 @@ pub(crate) fn destination(facts: &Facts) -> Result<Destination> {
     if let Machine::Elsewhere(machine) = first
         && !machine.connected
     {
-        let why = pointing[0].0.clone();
-        bail!(
+        let why = &pointing[0].0;
+        let message = format!(
             "{why}, which is not connected; run this once it is back, or bring the spaces to a connected machine with shoal move <space> --machine <name>"
         );
+        // The start never reached it, so a caller whose placement chose it
+        // places the start again.
+        return Err(Refusal::new(Reason::DroppedOut, message).into());
     }
     Ok(Destination::Fixed(first.clone()))
 }

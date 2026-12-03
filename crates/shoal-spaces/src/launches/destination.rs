@@ -6,7 +6,7 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_protocol::forge::items::reference::ItemInput;
 use shoal_protocol::hub::{Member, directory::Listed};
-use shoal_protocol::launches::{Launch, SpaceChoice};
+use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -62,13 +62,17 @@ impl Spaces {
     }
 
     /// Whether the start stays on the caller's machine whatever else it
-    /// names: it names that machine, or needs it.
+    /// names: it names that machine, needs it, or no other machine could
+    /// take it.
     pub(in crate::launches) async fn stays_on_caller(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<bool> {
+        if daemon.machines().other_machines().await.is_empty() {
+            return Ok(true);
+        }
         let named = self.named_destination(daemon, launch).await?;
         Ok(matches!(named, Some(Machine::Here)) || needs_here(launch, caller).is_some())
     }
@@ -175,11 +179,15 @@ impl Spaces {
             .ok()
             .flatten()
             .filter(|_| !copies);
-        if launch.branch.is_none() && issue.is_none() {
+        let branch = named_branch(launch);
+        if branch.is_none() && issue.is_none() {
             return Ok(None);
         }
         if let Some(here) = self.reopened_here(daemon, launch, caller).await? {
             return Ok(Some(here));
+        }
+        if self.starts_chat(daemon, launch, caller).await {
+            return Ok(None);
         }
         let Some(origin) = self.launch_origin(daemon, launch, caller).await else {
             return Ok(None);
@@ -192,7 +200,7 @@ impl Spaces {
             ItemInput::Number(number) => number,
             ItemInput::Url(item) => item.number().get(),
         });
-        let reopens = |listed: &&Listed| reopens(listed, &origin, launch.branch.as_deref(), issue);
+        let reopens = |listed: &&Listed| reopens(listed, &origin, branch.as_deref(), issue);
         let Some(listed) = view.directory.spaces.iter().find(reopens) else {
             return Ok(None);
         };
@@ -202,6 +210,26 @@ impl Spaces {
             machine: Machine::Elsewhere(Box::new(machine)),
             reached: true,
         }))
+    }
+
+    /// Whether this machine's modes start the launch as a chat, which
+    /// reopens no workspace. A mode only another machine defines does not.
+    async fn starts_chat(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
+        let mut here = Launch {
+            machine: None,
+            target: launches::decided_target(launch).ok().flatten(),
+            ..launch.clone()
+        };
+        if self.select_launch_spaces(daemon, &mut here).await.is_err()
+            || self
+                .settle_launch_run(daemon, &mut here, caller)
+                .await
+                .is_err()
+        {
+            return false;
+        }
+        let shape = self.checked_shape(daemon, &here, caller).await;
+        matches!(shape, Ok(Some(shape)) if shape.kind != SpaceKind::Workspace)
     }
 
     /// The one this machine opens, unless its modes start the launch as a
@@ -291,6 +319,17 @@ pub(super) fn fix_on(launch: &mut Launch, machine: &Member) {
         launch.here = false;
     }
     launch.machine = Some(machine.id.to_string());
+}
+
+/// The branch the launch names, with `--branch` or a branch link.
+fn named_branch(launch: &Launch) -> Option<String> {
+    if let Some(branch) = &launch.branch {
+        return Some(branch.clone());
+    }
+    match launches::decided_target(launch).ok().flatten() {
+        Some(StartTarget::Branch { branch, .. }) => Some(branch),
+        _ => None,
+    }
 }
 
 /// What needs the caller's machine, as the launch records it.

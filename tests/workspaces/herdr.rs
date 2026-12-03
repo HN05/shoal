@@ -442,7 +442,7 @@ fn herdr_reports_issue_lookup_errors_before_the_agent_picker() {
         "{} {transcript}",
         printed(&caller)
     );
-    assert!(transcript.contains("Repository>"), "{transcript}");
+    // Its only repository is taken without a picker.
     assert!(transcript.contains("lookup-failed"), "{transcript}");
     assert!(!transcript.contains("Agent>"), "{transcript}");
     assert!(!fixture.root.path().join("herdr-calls").exists());

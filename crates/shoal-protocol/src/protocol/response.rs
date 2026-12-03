@@ -142,8 +142,8 @@ shoal_states::open_enum! {
         /// Another space works the issue the request assigns, which the
         /// caller confirms to share it.
         IssueWorked => "issue_worked",
-        /// The machine the hub placed a start on as it settled dropped out
-        /// before the launch reached it, so its caller places it again.
+        /// The machine a start goes to is not connected, so the start never
+        /// reached it, and a caller whose placement chose it places it again.
         DroppedOut => "dropped_out",
     }
 }

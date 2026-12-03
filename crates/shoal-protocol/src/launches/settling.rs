@@ -146,7 +146,6 @@ impl SettledMachine {
     /// Name the machine in the `launch` its caller sends.
     pub fn apply(&self, launch: &mut Launch) {
         launch.machine = Some(self.id.to_string());
-        launch.placement = self.placement.clone();
     }
 }
 

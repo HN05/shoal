@@ -171,11 +171,6 @@ pub struct Launch {
     /// caller's machine without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
-    /// The hub's placement that chose the machine `machine` names as the
-    /// start settled, which the launch reports, and which placement makes
-    /// again where that machine drops out before the launch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub placement: Option<Box<crate::hub::placement::Decision>>,
     /// What a launch another joined machine forwarded here carries of what
     /// that machine read for it; none for one made on this machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -22,24 +22,28 @@ pub(in crate::cli::commands) async fn place_settled<C: super::Starts>(
     if let Some(machine) = &settled.machine {
         machine.apply(&mut launch);
     }
+    // The hub placed it as it settled, which its report names.
+    let placement = (settled.machine).and_then(|machine| machine.placement);
+    let sending = Sending { launch, placement };
     let placing = &settled.placing;
     if placing.elsewhere {
-        return super::shown::start(ctx, launch).await;
+        return super::shown::start(ctx, sending).await;
     }
-    placing.apply(&mut launch);
-    send(ctx, launch, (options.wait, settled.agent), placing.attach).await
+    let mut sending = sending;
+    placing.apply(&mut sending.launch);
+    send(ctx, sending, (options.wait, settled.agent), placing.attach).await
 }
 
 /// The agent runs in this caller as `attach` says, unless the hub placed the
 /// start on another machine, which runs it there.
 pub(in crate::cli::commands) async fn send<C: super::Starts>(
     ctx: &CommandContext<C>,
-    launch: Launch,
+    sending: Sending,
     (wait, agent): (bool, Option<crate::agent::Agent>),
     attach: Option<Attach>,
 ) -> Result<i32> {
-    let now = launch.now;
-    let mut launched = launch_claimed(ctx, launch).await?;
+    let now = sending.launch.now;
+    let mut launched = launch_claimed(ctx, sending).await?;
     let elsewhere = launched.machine.is_some();
     let Some(attach) = attach.filter(|_| placement::attaches(now, elsewhere)) else {
         return report_detached(ctx, launched, (wait, agent)).await;
@@ -51,17 +55,28 @@ pub(in crate::cli::commands) async fn send<C: super::Starts>(
     with_placement(ctx, placement, run_here(ctx, launched, attach, agent)).await
 }
 
-/// Send `launch`, which a terminal confirms where other spaces work its
-/// issue.
-pub(super) async fn launch_claimed(ctx: &Context, launch: Launch) -> Result<Launched> {
-    super::super::claims::claimed(ctx, launch.claim, async |claim| {
+/// A launch to send, with where the hub placed it as it settled.
+pub(in crate::cli::commands) struct Sending {
+    pub launch: Launch,
+    pub placement: Option<Box<Decision>>,
+}
+
+/// Send the launch, which a terminal confirms where other spaces work its
+/// issue. It reports where the hub placed it as it settled.
+pub(super) async fn launch_claimed(ctx: &Context, sending: Sending) -> Result<Launched> {
+    let Sending { launch, placement } = sending;
+    let mut launched = super::super::claims::claimed(ctx, launch.claim, async |claim| {
         let claimed = Launch {
             claim,
             ..launch.clone()
         };
         crate::client::launches::launch(&ctx.paths, claimed).await
     })
-    .await
+    .await?;
+    if launched.placement.is_none() {
+        launched.placement = placement.map(|decision| *decision);
+    }
+    Ok(launched)
 }
 
 /// A workspace's agent runs here once its preparation ends, unless it waits for

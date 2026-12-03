@@ -32,8 +32,8 @@ pub enum Reason {
     /// The workspace a launch starts in has a stopped or asleep agent of its
     /// own, which the launch does not replace.
     StoppedAgent,
-    /// The machine the hub placed a start on as it settled dropped out
-    /// before the launch reached it.
+    /// The machine a start goes to is not connected, so the start never
+    /// reached it.
     DroppedOut,
 }
 
