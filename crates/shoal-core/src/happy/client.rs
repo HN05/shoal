@@ -5,12 +5,13 @@
 //! it creates the session with the account credentials happy-cli stores,
 //! launches the CLI attached to that session through the reconnection
 //! variables its daemon uses for resume-in-place, waits for the session to
-//! report alive, and posts the prompt. HTTP goes through `curl` with the
-//! token on stdin, never on the command line.
+//! report alive, and posts the prompt. The account token stays in this
+//! process's memory.
 use std::{path::Path, time::Duration};
 
 use anyhow::{Result, ensure};
 use serde_json::json;
+use shoal_http::Method;
 use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
@@ -36,14 +37,14 @@ pub(crate) struct Seeded {
 /// on Happy's server, encrypted the way happy-cli would have encrypted it for
 /// this account.
 /// The account is the one `inherited`, the environment of this process,
-/// names.
+/// names, and `http` reaches its server.
 pub(crate) async fn seed(
-    (paths, inherited): (&Paths, &crate::env::Environment),
+    (paths, inherited, http): (&Paths, &crate::env::Environment, &shoal_http::Client),
     directory: &Path,
     branch: Option<&str>,
     agent: Agent,
 ) -> Result<Seeded> {
-    let account = Account::load(paths, inherited)?;
+    let account = Account::load(paths, inherited, http)?;
     let prepared = PreparedSession::prepare(&account.encryption)?;
     let metadata = session::creation_metadata(
         paths,
@@ -78,7 +79,7 @@ impl Seeded {
         });
         self.server
             .request(
-                "POST",
+                Method::POST,
                 &format!("/v3/sessions/{}/messages", self.session.id),
                 Some(&body),
             )
@@ -90,7 +91,7 @@ impl Seeded {
     /// being reported matters more than a cleanup failure.
     pub(crate) async fn discard(self) {
         let path = format!("/v1/sessions/{}", self.session.id);
-        if let Err(error) = self.server.request("DELETE", &path, None).await {
+        if let Err(error) = self.server.request(Method::DELETE, &path, None).await {
             eprintln!(
                 "warning: could not delete the unused Happy session {}: {error:#}",
                 self.session.id
@@ -103,7 +104,7 @@ impl Seeded {
         loop {
             let active = self
                 .server
-                .request("GET", "/v2/sessions/active", None)
+                .request(Method::GET, "/v2/sessions/active", None)
                 .await?;
             let connected = active["sessions"]
                 .as_array()

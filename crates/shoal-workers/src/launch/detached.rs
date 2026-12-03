@@ -66,6 +66,7 @@ pub(super) async fn start(
     let session = Session {
         paths: caller.paths,
         inherited: caller.env,
+        http: caller.http,
         directory: home.path(),
         branch: match home {
             AgentHome::Workspace(workspace) => workspace.branch().map(BranchName::as_str),

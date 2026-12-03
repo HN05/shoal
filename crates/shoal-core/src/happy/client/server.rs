@@ -1,82 +1,68 @@
-//! Happy HTTP requests through curl, keeping the account token off argv.
-use std::{path::PathBuf, time::Duration};
+//! Happy's server, reached through the process's HTTP client with the
+//! account token only in memory.
+use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use tokio::process::Command;
+use shoal_http::{Client, Method, header::CONTENT_TYPE};
 
-use crate::tools::Tool;
+const CLIENT_HEADER: (&str, &str) = (
+    "X-Happy-Client",
+    concat!("shoal/", env!("CARGO_PKG_VERSION")),
+);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Bounds a response, far above any Happy sends.
+const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
-const CLIENT_HEADER: &str = concat!("X-Happy-Client: shoal/", env!("CARGO_PKG_VERSION"));
-
-/// A Happy server and the account token, spoken through `curl`.
+/// A Happy server and the account token.
 pub(super) struct Server {
     url: String,
     token: String,
-    /// Private directory for request bodies (`--data-binary @file`).
-    temp_dir: PathBuf,
+    http: Client,
 }
 
 impl Server {
-    pub(crate) fn new(url: String, token: String, temp_dir: PathBuf) -> Self {
-        Self {
-            url,
-            token,
-            temp_dir,
-        }
+    pub(crate) fn new(url: String, token: String, http: Client) -> Self {
+        Self { url, token, http }
     }
 
     pub(crate) async fn create_session(&self, body: &Value) -> Result<Value> {
-        self.request("POST", "/v1/sessions", Some(body)).await
+        self.request(Method::POST, "/v1/sessions", Some(body)).await
     }
 
+    /// The JSON `method` on `path` answers with, or null for an empty
+    /// answer.
     pub(crate) async fn request(
         &self,
-        method: &str,
+        method: Method,
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value> {
-        let mut curl = Command::new(Tool::Curl.program());
-        crate::env::hand_down(curl.as_std_mut());
-        curl.args([
-            "-sS",
-            "-f",
-            "--max-time",
-            "30",
-            "-X",
-            method,
-            "-H",
-            "Content-Type: application/json",
-            "-H",
-            CLIENT_HEADER,
-            "-K",
-            "-",
-        ]);
-        let _body_file = match body {
-            Some(body) => {
-                let mut file = tempfile::NamedTempFile::new_in(&self.temp_dir)
-                    .context("create request body file")?;
-                serde_json::to_writer(&mut file, body)?;
-                curl.arg("--data-binary");
-                curl.arg(format!("@{}", file.path().display()));
-                Some(file)
-            }
-            None => None,
-        };
-        curl.arg(format!("{}{path}", self.url));
-        // curl's config syntax: the token never appears on a command line.
-        let output = crate::subprocess::Run::new(curl)
-            .input(format!("header = \"Authorization: Bearer {}\"\n", self.token).into_bytes())
-            .timeout(Duration::from_secs(30))
-            .checked()
+        let failed = || format!("Happy server request {method} {path} failed");
+        let mut request = (self.http)
+            .request(method.clone(), &format!("{}{path}", self.url))
+            .bearer_auth(&self.token)
+            .header(CLIENT_HEADER.0, CLIENT_HEADER.1)
+            .timeout(REQUEST_TIMEOUT);
+        if let Some(body) = body {
+            request = request
+                .header(CONTENT_TYPE, "application/json")
+                .body(serde_json::to_vec(body)?);
+        }
+        let response =
+            (self.http.send(request.build().with_context(failed)?).await).with_context(failed)?;
+        let status = response.status();
+        let answer = shoal_http::read_body(response, MAX_RESPONSE_BYTES)
             .await
-            .with_context(|| {
-                format!("Happy server request {method} {path} failed; curl is required")
-            })?;
-        if output.stdout.iter().all(u8::is_ascii_whitespace) {
+            .with_context(failed)?;
+        ensure!(status.is_success(), "{}: {status}", failed());
+        if answer.iter().all(u8::is_ascii_whitespace) {
             return Ok(Value::Null);
         }
-        serde_json::from_slice(&output.stdout)
+        serde_json::from_slice(&answer)
             .with_context(|| format!("Happy server returned invalid JSON for {method} {path}"))
     }
 }
+
+#[cfg(test)]
+mod tests;

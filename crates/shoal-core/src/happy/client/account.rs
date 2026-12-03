@@ -22,8 +22,12 @@ pub(super) struct Account {
 
 impl Account {
     /// The account of Happy's home under `paths` as `env`, this process's
-    /// environment, names it.
-    pub(crate) fn load(paths: &Paths, env: &crate::env::Environment) -> Result<Self> {
+    /// environment, names it, whose server `http` reaches.
+    pub(crate) fn load(
+        paths: &Paths,
+        env: &crate::env::Environment,
+        http: &shoal_http::Client,
+    ) -> Result<Self> {
         let home = crate::happy::home(&paths.home, env);
         let credentials = read_credentials(&home)?;
         let settings = read_settings(&home);
@@ -32,11 +36,7 @@ impl Account {
             home,
             machine_id,
             encryption: credentials.encryption,
-            server: Server::new(
-                server_url(&settings, env),
-                credentials.token,
-                paths.state.clone(),
-            ),
+            server: Server::new(server_url(&settings, env), credentials.token, http.clone()),
         })
     }
 }

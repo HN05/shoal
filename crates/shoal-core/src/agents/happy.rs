@@ -172,6 +172,7 @@ impl Opening {
         let Session {
             paths,
             inherited,
+            http,
             directory,
             branch,
             prompt,
@@ -180,7 +181,8 @@ impl Opening {
         if prompt.is_none() || happy::accepts_prompt(agent) {
             return Ok(Self { seeded: None });
         }
-        let seeded = happy::client::seed((paths, inherited), directory, *branch, agent)
+        let http = http.get()?;
+        let seeded = happy::client::seed((paths, inherited, http), directory, *branch, agent)
             .await
             .with_context(|| {
                 format!(
