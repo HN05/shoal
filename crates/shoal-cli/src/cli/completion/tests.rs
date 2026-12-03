@@ -477,3 +477,39 @@ fn refs_and_branch_names_complete_from_the_current_repository() {
         ["feature/login", "main", "topic"]
     );
 }
+
+#[test]
+fn record_arguments_complete_their_records() {
+    let live = |target| Some(Completion::Live(target));
+    for (path, flag, target) in [
+        (&["approvals"][..], "number", Target::ApprovalRequests),
+        (
+            &["approvals"],
+            "duplicate-of-approval",
+            Target::ApprovalRequests,
+        ),
+        (
+            &["approvals", "withdraw"],
+            "number",
+            Target::ApprovalRequests,
+        ),
+        (&["edits"], "thread", Target::Threads),
+        (&["edits", "claim"], "thread", Target::Threads),
+        (&["diff"], "thread", Target::Threads),
+        (&["thread", "resolve"], "of", Target::Threads),
+        (&["create"], "parent", Target::Spaces),
+        (&["absorb"], "into", Target::Spaces),
+        (&["files", "add"], "from", Target::Spaces),
+        (&["start"], "copy", Target::Workspaces),
+        (&["create"], "copy", Target::Workspaces),
+        (&["cleanup", "spaces"], "spaces", Target::Spaces),
+        (&["run"], "name", Target::Commands),
+    ] {
+        assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
+    }
+    // A trigger's name is no configured command.
+    assert_ne!(
+        completion_for(&["trigger", "run"], "name"),
+        live(Target::Commands)
+    );
+}

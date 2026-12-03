@@ -152,9 +152,10 @@ fn own_first(arg: clap::Arg) -> clap::Arg {
 
 fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
     match (id, parent, name) {
-        ("id", _, "approvals") | ("id", "approvals", "withdraw") => Some(Target::ApprovalRequests),
-        ("thread" | "of", "thread", _) => Some(Target::Threads),
-        ("name", _, "run") => Some(Target::Commands),
+        ("number" | "duplicate_of_approval", _, "approvals")
+        | ("number", "approvals", "withdraw") => Some(Target::ApprovalRequests),
+        ("thread", _, _) | ("of", "thread", "resolve") => Some(Target::Threads),
+        ("name", "", "run") => Some(Target::Commands),
         ("repository" | "repository_override" | "repo", _, _) => Some(Target::Repositories),
         // A branch that exists, or the ref a new branch starts from.
         ("branch" | "base", "", "start" | "create")
@@ -169,9 +170,13 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("space", _, "restore") => Some(Target::RemovedSpaces),
         // Attaching reaches chats' sessions too.
         ("workspace", _, "attach") => Some(Target::Spaces),
-        ("workspace", _, _) | ("in_workspace", _, "start") => Some(Target::Workspaces),
-        ("parent", _, "start") => Some(Target::Spaces),
-        ("space", _, _) => Some(Target::Spaces),
+        ("workspace", _, _) | ("in_workspace", _, "start") | ("copy", "", "start" | "create") => {
+            Some(Target::Workspaces)
+        }
+        ("parent", "", "start" | "create") | ("into", "", "absorb") | ("from", "files", "add") => {
+            Some(Target::Spaces)
+        }
+        ("space", _, _) | ("spaces", "cleanup", "spaces") => Some(Target::Spaces),
         ("name", "acquire", "port") => Some(Target::Ports),
         ("pool", "acquire" | "release", "resource" | "repo") | ("resource", "acquire", "repo") => {
             Some(Target::Pools)
