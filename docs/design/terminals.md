@@ -266,15 +266,17 @@ file, which it follows once at a prompt after the worker writes it.
 A conversion stops its space's agent and restarts it from a fork of its
 session, as [The agent moves after its turn](spaces.md#the-agent-moves-after-its-turn)
 says. The restart runs where the agent ran, since the user may be watching it
-there. Its stop tells the wrapper that the agent continues in its place. The
+there. Its stop tells the wrapper that the agent continues in its place, as
+does its cancellation of an asleep agent's restore. The
 restore then runs at that place's shell, when the place is open and back at its
 prompt, as a host's rerun types it there.
 
 A host whose places end with their work, such as zmx, would close the place
 with the wrapper and detach the user. Such a host marks the place instead, and
-the wrapper leaves the user's login shell there. The rerun types the restore
-only into a marked place, and clears the mark first, so it never types into a
-running agent. The restored agent ends the place when it ends, as a place the
+the wrapper leaves the user's login shell there. The mark names that shell.
+The rerun types the restore only into a marked place whose shell holds its
+terminal's foreground, and clears the mark first. So it never types into a
+running agent or into a program the user started there. The restored agent ends the place when it ends, as a place the
 host opened does. A place nested in another host's place keeps no shell, since
 the rerun goes to the outer place.
 
