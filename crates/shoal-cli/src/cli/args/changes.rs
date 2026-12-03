@@ -715,10 +715,10 @@ pub struct ReviewArgs {
     #[command(flatten)]
     pub body: BodyArgs,
     /// Comment on a line of the PR's version of a file; repeat for more.
-    #[arg(long = "line", num_args = 2, value_names = ["PATH:LINE", "BODY"])]
+    #[arg(long = "line", num_args = 2, value_names = ["PATH:LINE", "BODY"], value_hint = clap::ValueHint::FilePath)]
     pub lines: Vec<String>,
     /// Comment on a removed line, numbered in the base's version; repeat for more.
-    #[arg(long = "old-line", num_args = 2, value_names = ["PATH:LINE", "BODY"])]
+    #[arg(long = "old-line", num_args = 2, value_names = ["PATH:LINE", "BODY"], value_hint = clap::ValueHint::FilePath)]
     pub old_lines: Vec<String>,
     /// Read more line comments from a JSON array; `-` reads standard input.
     #[arg(long, value_name = "PATH")]
@@ -774,7 +774,7 @@ pub struct AttachArgs {
     /// videos are shown, other files linked. It replaces the body's image
     /// references to the file, such as `![alt](shot.png)` relative to the body
     /// file or working directory, and otherwise follows the body.
-    #[arg(long = "attach", value_name = "FILE")]
+    #[arg(long = "attach", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
     pub attach: Vec<String>,
 }
 

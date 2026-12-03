@@ -159,6 +159,7 @@ pub struct RepoConfigArgs {
 
 #[derive(Debug, Args)]
 pub struct RepoAddArgs {
+    #[arg(value_hint = clap::ValueHint::DirPath)]
     pub source: String,
     #[arg(long)]
     pub name: Option<String>,

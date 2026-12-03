@@ -59,7 +59,7 @@ pub struct ThreadOpenArgs {
     /// scope reaches that the thread is about; repeat for more. The
     /// thread's opening post, its body or else its name, carries them at
     /// once.
-    #[arg(long, value_name = "PATH[:FIRST-LAST]")]
+    #[arg(long, value_name = "PATH[:FIRST-LAST]", value_hint = clap::ValueHint::FilePath)]
     pub code: Vec<CodeArg>,
     /// How much a comment of your pending review matters, which the
     /// review's tallies count.
@@ -205,7 +205,7 @@ pub struct PostArgs {
     /// A file, or its lines as PATH:FIRST-LAST, in a worktree your scope
     /// reaches that the post points at; repeat for more. The other side
     /// receives each at its lines then; --attach sends a copy instead.
-    #[arg(long, value_name = "PATH[:FIRST-LAST]")]
+    #[arg(long, value_name = "PATH[:FIRST-LAST]", value_hint = clap::ValueHint::FilePath)]
     pub code: Vec<CodeArg>,
     /// Changes, as shoal changes numbers them, that the post points at,
     /// such as 12,14, or 3.12 for change 12 of space 3; the other side

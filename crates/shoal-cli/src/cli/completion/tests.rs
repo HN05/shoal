@@ -338,15 +338,21 @@ fn effort_completes_the_typed_agents_efforts() {
 
 /// How the argument of the command at `path` that `flag` names completes:
 /// its long flag, or else the ID of a positional argument.
-fn completion_for(path: &[&str], flag: &str) -> Option<Completion> {
+/// The argument `flag`, by its long name or ID, of the command at `path`.
+fn argument(path: &[&str], flag: &str) -> clap::Arg {
     let mut command = crate::cli::Cli::command();
     for name in path {
         command = command.find_subcommand(name).unwrap().clone();
         command.build();
     }
-    let arg = (command.get_arguments())
+    (command.get_arguments())
         .find(|arg| arg.get_long() == Some(flag) || arg.get_id() == flag)
-        .unwrap_or_else(|| panic!("{path:?} has no {flag}"));
+        .unwrap_or_else(|| panic!("{path:?} has no {flag}"))
+        .clone()
+}
+
+fn completion_for(path: &[&str], flag: &str) -> Option<Completion> {
+    let arg = argument(path, flag);
     let parent = path.len().checked_sub(2).map_or("", |at| path[at]);
     completion_of(arg.get_id().as_str(), parent, path.last().unwrap())
 }
@@ -384,7 +390,7 @@ fn branch_name_arguments_complete_names_without_a_remote() {
 
 #[test]
 fn file_arguments_complete_paths() {
-    let files = Some(Completion::Hint(clap::ValueHint::FilePath));
+    use clap::ValueHint::FilePath;
     for (path, flag) in [
         (&["pr", "comment"][..], "attach"),
         (&["done"], "attach"),
@@ -393,8 +399,17 @@ fn file_arguments_complete_paths() {
         (&["pr", "review"], "line"),
         (&["pr", "review"], "old-line"),
     ] {
-        assert_eq!(completion_for(path, flag), files, "{path:?} {flag}");
+        assert_eq!(
+            argument(path, flag).get_value_hint(),
+            FilePath,
+            "{path:?} {flag}"
+        );
     }
+    // A pairing code shares the `code` ID but names no file.
+    assert_ne!(
+        argument(&["hub", "join"], "code").get_value_hint(),
+        FilePath
+    );
 }
 
 #[test]

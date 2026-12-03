@@ -2,7 +2,7 @@
 //! to.
 use std::{ffi::OsStr, sync::Arc};
 
-use clap::{Command, ValueHint};
+use clap::Command;
 use clap_complete::engine::{ArgValueCompleter, CompletionCandidate};
 
 use super::{typed::Typed, values::Fixed};
@@ -63,7 +63,6 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
                         typed.fixed(fixed, current)
                     }))
                 }
-                Some(Completion::Hint(hint)) => arg.value_hint(hint),
                 None => arg,
             }
         })
@@ -80,8 +79,6 @@ pub(super) enum Completion {
     /// Shoal's records or the repository's branches, looked up as typed.
     Live(Target),
     Fixed(Fixed),
-    /// The shell's own completion, such as of files.
-    Hint(ValueHint),
 }
 
 /// The completer of `target`'s values, which offers `--all` first among
@@ -118,21 +115,9 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
         ("assignments", "config", "set") => Fixed::ConfigAssignments,
         ("keys", "config", "unset") => Fixed::ConfigKeys,
         ("reaction", _, "react") => Fixed::Reactions,
-        _ => return hint_of(id, parent, name).map(Completion::Hint),
+        _ => return None,
     };
     Some(Completion::Fixed(fixed))
-}
-
-/// The shell's completion for the argument `id`, such as of files.
-fn hint_of(id: &str, parent: &str, name: &str) -> Option<ValueHint> {
-    match (id, parent, name) {
-        ("source", "repo", "add") => Some(ValueHint::DirPath),
-        // `--code` and `--line` take a path before a colon and lines.
-        ("attach" | "code", _, _)
-        | ("files", "files", "add")
-        | ("lines" | "old_lines", "pr", "review") => Some(ValueHint::FilePath),
-        _ => None,
-    }
 }
 
 /// A command's deferred arguments follow the global ones its parent added

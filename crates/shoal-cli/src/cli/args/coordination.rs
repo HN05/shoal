@@ -82,7 +82,7 @@ pub struct SendArgs {
     /// Attach a file, such as a screenshot or log, as PATH or
     /// PATH#TITLE, which Shoal copies where the recipient can read it;
     /// repeat for more.
-    #[arg(long = "attach", value_name = "FILE")]
+    #[arg(long = "attach", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
     pub attach: Vec<String>,
     /// Space, a workspace or chat, whose agent receives it.
     #[arg(short = 's', long, conflicts_with_all = ["all", "repository", "PostArgs"])]
@@ -226,7 +226,7 @@ pub struct DoneArgs {
     pub keep_demos: bool,
     /// Hand back a file, such as a report, as PATH or PATH#TITLE; repeat
     /// for more. shoal files lists it, after cleanup too.
-    #[arg(long, value_name = "FILE", conflicts_with = "undo")]
+    #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath, conflicts_with = "undo")]
     pub attach: Vec<String>,
     /// State what the work found in one line of at most 512 bytes; the
     /// completion notice ends with it. Put longer findings in a file
@@ -253,7 +253,7 @@ pub enum FilesCommand {
 pub struct FilesAddArgs {
     /// Files to attach, as PATH or PATH#TITLE; with --from, the names of
     /// that space's files to add.
-    #[arg(required_unless_present = "from", value_name = "FILE")]
+    #[arg(required_unless_present = "from", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
     pub files: Vec<String>,
     /// Space, a workspace or chat, whose files to add, wherever they are
     /// kept; a removed space by its ID. Without FILE or --id, adds them all.
