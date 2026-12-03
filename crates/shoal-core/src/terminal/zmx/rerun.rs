@@ -8,7 +8,10 @@ use tokio::process::Command;
 use super::{is_instance, send_keys};
 use crate::{
     env::Environment,
-    process::identity::details::{arguments, foreground_group},
+    process::{
+        identity::details::{arguments, foreground_group},
+        tty,
+    },
     sessions::{
         Origin,
         zmx::{CREATED, Fields, field, find, list, ownership_lock, state_digest},
@@ -104,11 +107,19 @@ const SHELL_POLL: Duration = Duration::from_millis(50);
 
 /// Whether `shell` is still the login shell the wrapper left, and back at
 /// its prompt: nothing runs in the foreground of its terminal but the
-/// shell. A program the user ran there, or replaced the shell with, keeps
-/// the session from the rerun.
+/// shell, whose line editor reads the terminal. A program the user ran
+/// there, or replaced the shell with, keeps the session from the rerun.
 fn waits_at_prompt(shell: u32) -> bool {
-    let at_prompt = foreground_group(shell).is_ok_and(|group| group == Some(shell));
-    at_prompt && arguments(shell).is_some_and(|arguments| is_login_shell(&arguments))
+    let in_foreground = foreground_group(shell).is_ok_and(|group| group == Some(shell));
+    in_foreground
+        && arguments(shell).is_some_and(|arguments| is_login_shell(&arguments))
+        && line_editor_reads(shell)
+}
+
+/// Whether a line editor reads `shell`'s terminal key by key, as a shell's
+/// does at its prompt. A builtin such as `read` takes whole lines instead.
+fn line_editor_reads(shell: u32) -> bool {
+    tty::of(shell).and_then(|terminal| tty::canonical(&terminal)) == Some(false)
 }
 
 /// Whether `arguments` are those of the login shell the wrapper becomes:

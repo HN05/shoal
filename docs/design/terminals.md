@@ -275,7 +275,8 @@ A host whose places end with their work, such as zmx, would close the place
 with the wrapper and detach the user. Such a host marks the place instead, and
 the wrapper leaves the user's login shell there. The mark names that shell.
 The rerun types the restore only into a marked place where that shell still
-runs and holds its terminal's foreground, and clears the mark first. So it
+runs, holds its terminal's foreground and reads it through its line editor,
+and clears the mark first. So it
 never types into a running agent or into a program the user started there.
 
 A place whose shell runs something else is the user's from then on. The rerun
