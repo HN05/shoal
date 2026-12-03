@@ -26,6 +26,9 @@ pub struct StopRequest {
     /// What the stopped agent's `agent_stopped` event names as its cause.
     pub cause: StopCause,
     pub handovers: HandoverHold,
+    /// The agent continues in the place it ran in, which its wrapper keeps
+    /// for the agent's rerun.
+    pub keeps_place: bool,
 }
 
 /// Whether a stop runs within a hold of the conversions' hand-overs, as the
@@ -63,6 +66,7 @@ impl StopRequest {
             reason,
             save,
             handovers: HandoverHold::Free,
+            keeps_place: false,
         }
     }
 
@@ -78,6 +82,7 @@ impl StopRequest {
             save: Save::Everything,
             cause: StopCause::UserStop,
             handovers: HandoverHold::Free,
+            keeps_place: false,
         }
     }
 
@@ -125,6 +130,7 @@ impl StopRequest {
             save: Save::Shutdown,
             cause: StopCause::Shutdown,
             handovers: HandoverHold::Free,
+            keeps_place: false,
         }
     }
 
@@ -132,7 +138,9 @@ impl StopRequest {
     /// conversion keeps to continue in the worktree, within the hand-overs
     /// the conversion holds.
     pub fn conversion() -> Self {
-        Self::requested("its chat became a workspace", Save::Nothing).within(HandoverHold::Held)
+        Self::requested("its chat became a workspace", Save::Nothing)
+            .within(HandoverHold::Held)
+            .keeping_place()
     }
 
     /// The agent of a space whose work another agent tool takes over from
@@ -144,6 +152,15 @@ impl StopRequest {
             Save::Nothing,
         )
         .within(HandoverHold::Held)
+        .keeping_place()
+    }
+
+    /// This stop of an agent that continues in the place it ran in.
+    pub fn keeping_place(self) -> Self {
+        Self {
+            keeps_place: true,
+            ..self
+        }
     }
 
     /// Removal of a missing worktree, which keeps no checkpoint or record.
@@ -153,6 +170,7 @@ impl StopRequest {
             save: Save::Nothing,
             cause: StopCause::Removal,
             handovers: HandoverHold::Free,
+            keeps_place: false,
         }
     }
 

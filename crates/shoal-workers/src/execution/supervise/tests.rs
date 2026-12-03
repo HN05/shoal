@@ -64,6 +64,7 @@ async fn adjacent_controls_child() {
         Control::Stop {
             reason: Some("the workspace is being removed".into()),
             removed: true,
+            keep_place: false,
         },
     ] {
         protocol::write(&mut bytes, &control).await.unwrap();
@@ -275,6 +276,7 @@ async fn reattachment_child() {
             &Control::Stop {
                 reason: Some("the workspace is being removed".into()),
                 removed: false,
+                keep_place: false,
             },
         )
         .await
@@ -295,7 +297,7 @@ async fn reattachment_child() {
         .unwrap();
         assert!(matches!(
             outcome,
-            Outcome::Stopped { code: 143, reason } if reason == "the workspace is being removed"
+            Outcome::Stopped { code: 143, reason, .. } if reason == "the workspace is being removed"
         ));
         assert!(
             report_completion(&mut link, End::exited(143), None, &mode)
@@ -376,7 +378,7 @@ async fn reattachment_child() {
                 &outcome,
                 Outcome::Paused {
                     code: 143,
-                    stop: Halt::Pause { reason: Some(reason), removed: false },
+                    stop: Halt::Pause { reason: Some(reason), removed: false, .. },
                 } if reason.contains("execution record is missing")
             ),
             "{outcome:?}"
@@ -506,6 +508,7 @@ async fn ended_session_child() {
             reason: Some("the system is shutting down".into()),
             removed: false,
             shutdown: true,
+            keep_place: false,
         };
         protocol::write(daemon.get_mut(), &control).await.unwrap();
     };

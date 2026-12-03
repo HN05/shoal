@@ -84,6 +84,7 @@ impl Cancel {
         Control::Stop {
             reason: self.reason,
             removed: self.removed,
+            keep_place: false,
         }
     }
 }

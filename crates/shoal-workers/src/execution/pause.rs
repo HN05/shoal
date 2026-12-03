@@ -537,7 +537,7 @@ pub(super) async fn wait(link: &mut Link, place: &mut Place) -> Result<Waited> {
                     link.disarm();
                     return Ok(Waited::Resume { ports, executable, narrowing });
                 }
-                Ok(Received::Control(Control::Stop { reason, removed })) => {
+                Ok(Received::Control(Control::Stop { reason, removed, .. })) => {
                     return Ok(Waited::Cancelled { reason, removed });
                 }
                 Ok(Received::Control(Control::RestoreWaits { issue })) => {

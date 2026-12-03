@@ -561,6 +561,10 @@ impl Spaces {
             None => StopRequest::restorable_removal(),
         }
         .within(removal.handover_hold());
+        let request = match removal.keeps_agents_place() {
+            true => request.keeping_place(),
+            false => request,
+        };
         (self.stop_space_agent(daemon, space, removal.stop_policy(), &request)).await
     }
 

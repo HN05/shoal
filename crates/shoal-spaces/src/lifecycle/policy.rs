@@ -323,6 +323,12 @@ impl<'a> Removal<'a> {
         matches!(self, Removal::Converted { .. })
     }
 
+    /// A conversion's stop keeps the agent's place, where the chat it makes
+    /// restarts the agent.
+    pub(super) fn keeps_agents_place(self) -> bool {
+        self.converts()
+    }
+
     /// The cleanup sweep, which makes such removals, skips spaces in a
     /// stalled directory.
     pub(super) fn skips_stalled(self) -> bool {

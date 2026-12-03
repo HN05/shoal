@@ -279,6 +279,7 @@ fn pause_reasons_are_optional_on_the_wire() {
             reason: None,
             removed: false,
             shutdown: false,
+            keep_place: false,
         }
     ));
     let control: Control = serde_json::from_value(json!({"type": "stop"})).unwrap();
@@ -286,13 +287,15 @@ fn pause_reasons_are_optional_on_the_wire() {
         control,
         Control::Stop {
             reason: None,
-            removed: false
+            removed: false,
+            keep_place: false,
         }
     ));
     let wire = serde_json::to_value(Control::Pause {
         reason: Some("shoal stop".into()),
         removed: false,
         shutdown: false,
+        keep_place: false,
     })
     .unwrap();
     assert_eq!(wire, json!({"type": "pause", "reason": "shoal stop"}));
@@ -314,6 +317,7 @@ fn wrappers_from_before_shutdown_stops_read_them_as_pauses() {
         reason: Some("the system is shutting down".into()),
         removed: false,
         shutdown: true,
+        keep_place: false,
     })
     .unwrap();
     assert_eq!(
@@ -336,6 +340,7 @@ fn wrappers_from_before_removed_stops_read_them_as_stops() {
     let wire = serde_json::to_value(Control::Stop {
         reason: Some("the workspace is being removed".into()),
         removed: true,
+        keep_place: false,
     })
     .unwrap();
     assert_eq!(
@@ -354,9 +359,33 @@ fn wrappers_from_before_removed_stops_read_them_as_stops() {
     let wire = serde_json::to_value(Control::Stop {
         reason: None,
         removed: false,
+        keep_place: false,
     })
     .unwrap();
     assert_eq!(wire, json!({"type": "stop"}));
+}
+
+#[test]
+fn wrappers_from_before_kept_places_read_them_as_stops() {
+    let wire = serde_json::to_value(Control::Stop {
+        reason: Some("its chat became a workspace".into()),
+        removed: false,
+        keep_place: true,
+    })
+    .unwrap();
+    assert_eq!(
+        wire,
+        json!({"type": "stop", "reason": "its chat became a workspace", "keep_place": true})
+    );
+    #[derive(Deserialize)]
+    #[serde(tag = "type", rename_all = "snake_case")]
+    enum Legacy {
+        Stop { reason: Option<String> },
+    }
+    assert!(matches!(
+        serde_json::from_value::<Legacy>(wire).unwrap(),
+        Legacy::Stop { reason: Some(reason) } if reason == "its chat became a workspace"
+    ));
 }
 
 #[test]

@@ -158,6 +158,9 @@ pub enum Control {
         /// whose restore this cancels.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         removed: bool,
+        /// As for [`Control::Pause`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keep_place: bool,
     },
     /// Stop and save what `shoal resume` restores. Older wrappers ignore the
     /// reason.
@@ -172,6 +175,11 @@ pub enum Control {
         /// Older wrappers pause as `shoal stop` does.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         shutdown: bool,
+        /// The agent continues in the place it ran in, which a wrapper whose
+        /// place ends with it keeps for the agent's rerun. Older wrappers
+        /// end the place.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keep_place: bool,
     },
     OverloadStop {
         recover: bool,

@@ -18,3 +18,50 @@ fn a_run_restored_after_a_pause_reports_its_own_memory_alone() {
     restored.finished(None);
     assert_eq!(restored.last(), None);
 }
+
+#[test]
+fn a_stop_that_keeps_the_place_tells_the_wrapper_whether_it_saves_or_not() {
+    let execution = ExecutionId::generate();
+    let stopping = |agent| Stopping {
+        execution_id: &execution,
+        kind: ExecutionKind::Command,
+        agent,
+        recover: false,
+        reattach: false,
+    };
+    let conversion = requested_stop(Some(StopRequest::conversion()), stopping(true));
+    assert!(
+        matches!(
+            conversion,
+            Control::Stop {
+                keep_place: true,
+                ..
+            }
+        ),
+        "{conversion:?}"
+    );
+    let removal = StopRequest::restorable_removal().keeping_place();
+    let converted = requested_stop(Some(removal), stopping(true));
+    assert!(
+        matches!(
+            converted,
+            Control::Pause {
+                keep_place: true,
+                removed: true,
+                ..
+            }
+        ),
+        "{converted:?}"
+    );
+    let manual = requested_stop(Some(StopRequest::manual()), stopping(true));
+    assert!(
+        matches!(
+            manual,
+            Control::Pause {
+                keep_place: false,
+                ..
+            }
+        ),
+        "{manual:?}"
+    );
+}

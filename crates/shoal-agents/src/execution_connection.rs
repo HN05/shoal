@@ -573,6 +573,7 @@ async fn relay(
                     Err(error) => Control::Stop {
                         reason: Some(format!("{error:#}")),
                         removed: false,
+                        keep_place: false,
                     },
                 };
                 if let Some(cause) = refusal_cause(&control) {
@@ -722,6 +723,7 @@ async fn register_again(
             let stop = Control::Stop {
                 reason,
                 removed: false,
+                keep_place: false,
             };
             (stop, None)
         }
@@ -838,10 +840,12 @@ fn requested_stop(request: Option<StopRequest>, stopping: Stopping<'_>) -> Contr
             Control::Pause {
                 removed: request.keeps_removed_agents(),
                 shutdown: request.before_shutdown(),
+                keep_place: request.keeps_place,
                 reason: Some(request.reason),
             }
         }
         request => Control::Stop {
+            keep_place: request.as_ref().is_some_and(|request| request.keeps_place),
             reason: request.map(|request| request.reason),
             removed: false,
         },
