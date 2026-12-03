@@ -403,6 +403,9 @@ impl Agents {
         connections
             .with_agents(|agents| agents.insert(id.clone(), agent))
             .await;
+        // Once tracked, the agent takes its slot in what this machine's
+        // capacity reads.
+        self.follow_up(FollowUps::wake(Wake::Agents));
     }
 
     /// Track `name` as the agent of the execution `id` in `space`, named
