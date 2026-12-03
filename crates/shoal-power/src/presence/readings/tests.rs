@@ -1,22 +1,25 @@
 use super::*;
 
 #[test]
-fn the_lid_reads_from_the_root_domain_and_is_none_without_one() {
-    let laptop = "+-o IOPMrootDomain  <class IOPMrootDomain>\n    {\n      \"AppleClamshellCausesSleep\" = Yes\n      \"AppleClamshellState\" = No\n    }\n";
+fn the_lid_is_docked_only_where_closing_it_does_not_sleep_and_none_without_one() {
     let lid = |closed, docked| Some(Lid { closed, docked });
-    assert_eq!(super::lid(laptop), lid(false, false));
-    let closed = laptop.replace("State\" = No", "State\" = Yes");
-    assert_eq!(super::lid(&closed), lid(true, false));
-    let docked = closed.replace("Sleep\" = Yes", "Sleep\" = No");
-    assert_eq!(super::lid(&docked), lid(true, true));
-    assert_eq!(super::lid(""), None);
+    assert_eq!(super::lid(Some(false), Some(true)), lid(false, false));
+    assert_eq!(super::lid(Some(true), Some(true)), lid(true, false));
+    assert_eq!(super::lid(Some(true), Some(false)), lid(true, true));
+    assert_eq!(super::lid(Some(true), None), lid(true, false));
+    assert_eq!(super::lid(None, Some(false)), None);
 }
 
 #[test]
-fn the_idle_time_and_sleep_timer_read_as_durations() {
-    let hid = "+-o IOHIDSystem  <class IOHIDSystem>\n    {\n      \"HIDIdleTime\" = 125000000000\n    }\n";
-    assert_eq!(idle_time(hid), Some(Duration::from_secs(125)));
-    let pmset = "System-wide power settings:\nCurrently in use:\n Sleep On Power Button 1\n disksleep            10\n sleep                15 (sleep prevented by sharingd)\n displaysleep         10\n";
-    assert_eq!(sleep_timer(pmset), Some(Duration::from_secs(15 * 60)));
-    assert_eq!(sleep_timer(&pmset.replace("15 (", "0 (")), None);
+fn the_idle_time_reads_nanoseconds_and_refuses_a_negative_count() {
+    assert_eq!(idle_time(125_000_000_000), Some(Duration::from_secs(125)));
+    assert_eq!(idle_time(-1), None);
+}
+
+#[test]
+fn the_sleep_timer_reads_minutes_and_is_none_when_it_never_sleeps() {
+    assert_eq!(sleep_timer(Some(15)), Some(Duration::from_secs(15 * 60)));
+    assert_eq!(sleep_timer(Some(0)), None);
+    assert_eq!(sleep_timer(Some(-1)), None);
+    assert_eq!(sleep_timer(None), None);
 }

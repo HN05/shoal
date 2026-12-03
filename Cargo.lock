@@ -3323,7 +3323,6 @@ dependencies = [
  "futures-util",
  "libc",
  "shoal-daemon-base",
- "shoal-subprocess",
  "tokio",
  "zbus",
 ]

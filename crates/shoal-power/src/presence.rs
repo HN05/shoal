@@ -1,6 +1,8 @@
 //! Whether the user walked away from this machine.
 use anyhow::Result;
 
+#[cfg(target_os = "macos")]
+mod iokit;
 #[cfg(target_os = "linux")]
 mod logind;
 #[cfg(target_os = "macos")]
