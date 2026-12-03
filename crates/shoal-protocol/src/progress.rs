@@ -139,6 +139,9 @@ pub enum ShoalOnly {
     Setting,
     /// The space has no assigned issue.
     Unassigned,
+    /// The blocker is the assigned issue it would hold back, which cannot
+    /// depend on itself.
+    OwnIssue,
 }
 
 impl std::fmt::Display for Recording {
@@ -168,6 +171,7 @@ impl std::fmt::Display for ShoalOnly {
         match self {
             Self::Setting => f.write_str("[issue] record_blockers is off"),
             Self::Unassigned => f.write_str("the space has no assigned issue"),
+            Self::OwnIssue => f.write_str("the blocker is the issue it would hold back"),
         }
     }
 }

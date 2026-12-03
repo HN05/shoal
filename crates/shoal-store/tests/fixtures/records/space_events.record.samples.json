@@ -838,6 +838,17 @@
             }
           },
           "target": "https://forge.example/team/repo/issues/9"
+        },
+        {
+          "kind": "issue",
+          "name": "#3",
+          "reason": "needs a fix",
+          "recorded": {
+            "shoal_only": {
+              "reason": "own_issue"
+            }
+          },
+          "target": "https://forge.example/team/repo/issues/9"
         }
       ],
       "current": null,

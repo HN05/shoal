@@ -123,5 +123,16 @@
       }
     },
     "target": "https://example.com/o/r/issues/1"
+  },
+  {
+    "kind": "issue",
+    "name": "https://example.com/o/r/issues/1",
+    "reason": "waits",
+    "recorded": {
+      "shoal_only": {
+        "reason": "own_issue"
+      }
+    },
+    "target": "https://example.com/o/r/issues/1"
   }
 ]

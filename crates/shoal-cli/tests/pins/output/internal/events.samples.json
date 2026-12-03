@@ -2680,6 +2680,17 @@
             }
           },
           "target": "https://git.example.com/owner/repo/issues/12"
+        },
+        {
+          "kind": "issue",
+          "name": "#1468",
+          "reason": "CI runner is down",
+          "recorded": {
+            "shoal_only": {
+              "reason": "own_issue"
+            }
+          },
+          "target": "https://git.example.com/owner/repo/issues/12"
         }
       ],
       "current": 1,

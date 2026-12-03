@@ -32,7 +32,7 @@ pub(super) fn blockers() -> Vec<Blocker> {
         .map(|state| serde_json::json!({"dependency": {"issue": assigned, "state": state}}));
     let sections = ["listing", "listed"]
         .map(|state| serde_json::json!({"section": {"issue": assigned, "state": state}}));
-    let shoal_only = ["setting", "unassigned"]
+    let shoal_only = ["setting", "unassigned", "own_issue"]
         .map(|reason| serde_json::json!({"shoal_only": {"reason": reason}}));
     for recorded in dependencies.into_iter().chain(sections).chain(shoal_only) {
         samples.push(

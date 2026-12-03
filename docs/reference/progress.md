@@ -88,6 +88,8 @@ assigned issues names the one the blocker holds back with `--issue`, and
 - A blocker no dependency can record goes in the issue's body instead, as
   [Blockers in the issue's body](#blockers-in-the-issues-body) says.
 - Every blocker of a space without an assigned issue stays in Shoal only.
+- A blocker that is the assigned issue it would hold back stays in Shoal
+  only, since an issue cannot depend on itself.
 - A write or removal the forge fails is tried again with each check.
 
 [`[issue] record_blockers = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)

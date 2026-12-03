@@ -118,7 +118,9 @@ dependency of that issue, as
 [Blockers on the forge](../reference/progress.md#blockers-on-the-forge) says.
 Space and CI run blockers have no forge item to depend on, so they show in the
 issue's body instead, as [Blockers in bodies](#blockers-in-bodies) says. A
-space without an assigned issue has no issue to hold back.
+space without an assigned issue has no issue to hold back. A blocker that is
+the assigned issue it would hold back stays in Shoal only: an issue that
+depends on itself tells nobody on the forge why it stalls.
 
 A blocker holds back one assigned issue. Most spaces have one, so the
 dependency goes there without asking. Where a space has several, Shoal cannot

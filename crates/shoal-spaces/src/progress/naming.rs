@@ -42,10 +42,10 @@ impl Spaces {
                 issue,
             } => {
                 let mut blocker = (self.recorded_blocker(daemon, space, blocker, reason)).await?;
-                blocker.recorded = self
-                    .recording(daemon, space, blocker.kind, issue.as_ref())
-                    .await?;
                 let item = blockers::Stored::item_of(&blocker);
+                blocker.recorded = self
+                    .recording(daemon, space, blocker.kind, item.as_ref(), issue.as_ref())
+                    .await?;
                 Change::AddBlocker {
                     blocker,
                     item,
@@ -91,13 +91,14 @@ impl Spaces {
         })
     }
 
-    /// Where a new blocker of `kind` of `space` is recorded, on the
-    /// assigned issue `chosen` names.
+    /// Where a new blocker of `kind` of `space`, which names `item`, is
+    /// recorded, on the assigned issue `chosen` names.
     async fn recording(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         kind: BlockerKind,
+        item: Option<&ItemRef>,
         chosen: Option<&ItemInput>,
     ) -> Result<Option<Recording>> {
         let settings = daemon.settings().acting_settings(space).await?;
@@ -105,7 +106,13 @@ impl Spaces {
             .into_iter()
             .map(|registration| registration.url)
             .collect();
-        recording::recording(kind, settings.issue.record_blockers, &assigned, chosen)
+        recording::recording(
+            kind,
+            item,
+            settings.issue.record_blockers,
+            &assigned,
+            chosen,
+        )
     }
 
     /// Matches by what `blocker` says, and by what that looks up to while it

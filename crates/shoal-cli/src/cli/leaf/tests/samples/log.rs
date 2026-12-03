@@ -351,8 +351,8 @@ fn progress(log: &mut Log) {
         .map(|state| json!({"dependency": {"issue": ISSUE, "state": state}}));
     let sections =
         ["listing", "listed"].map(|state| json!({"section": {"issue": ISSUE, "state": state}}));
-    let shoal_only =
-        ["setting", "unassigned"].map(|reason| json!({"shoal_only": {"reason": reason}}));
+    let shoal_only = ["setting", "unassigned", "own_issue"]
+        .map(|reason| json!({"shoal_only": {"reason": reason}}));
     for recorded in dependencies.into_iter().chain(sections).chain(shoal_only) {
         blockers.push(blocked(json!({"kind": "issue", "recorded": recorded})));
     }

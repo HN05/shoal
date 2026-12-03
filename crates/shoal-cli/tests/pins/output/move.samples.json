@@ -559,6 +559,17 @@
                   "name": "laptop",
                   "reason": "reason 1",
                   "recorded": {
+                    "shoal_only": {
+                      "reason": "own_issue"
+                    }
+                  },
+                  "target": "target 1"
+                },
+                {
+                  "kind": "issue",
+                  "name": "laptop",
+                  "reason": "reason 1",
+                  "recorded": {
                     "section": {
                       "issue": "https://forge.example/team/app/issues/42",
                       "state": "listing"

@@ -398,8 +398,8 @@ fn recorded_blockers() -> Value {
         .map(|state| json!({"dependency": {"issue": issue, "state": state}}));
     let sections =
         ["listing", "listed"].map(|state| json!({"section": {"issue": issue, "state": state}}));
-    let shoal_only =
-        ["setting", "unassigned"].map(|reason| json!({"shoal_only": {"reason": reason}}));
+    let shoal_only = ["setting", "unassigned", "own_issue"]
+        .map(|reason| json!({"shoal_only": {"reason": reason}}));
     let recorded = dependencies.into_iter().chain(sections).chain(shoal_only);
     let blockers: Vec<Value> = recorded
         .map(|recorded| {

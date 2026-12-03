@@ -610,6 +610,17 @@
               "name": "fix-login",
               "reason": "reason 3",
               "recorded": {
+                "shoal_only": {
+                  "reason": "own_issue"
+                }
+              },
+              "target": "target 3"
+            },
+            {
+              "kind": "issue",
+              "name": "fix-login",
+              "reason": "reason 3",
+              "recorded": {
                 "section": {
                   "issue": "https://forge.example/team/app/issues/42",
                   "state": "listing"

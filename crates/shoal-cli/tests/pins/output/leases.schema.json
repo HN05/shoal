@@ -2817,6 +2817,10 @@
         {
           "const": "unassigned",
           "type": "string"
+        },
+        {
+          "const": "own_issue",
+          "type": "string"
         }
       ]
     },
