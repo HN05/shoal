@@ -11,6 +11,7 @@ use shoal_protocol::time::UnixTime;
 
 pub use pack::pack;
 pub use read::{entries, entry, headers, last_sequence};
+pub use remove::remove;
 pub use shoal_protocol::change_log::{EntryClass, Sequence};
 
 use crate::Write;
@@ -22,6 +23,7 @@ mod frames;
 mod json;
 mod pack;
 mod read;
+mod remove;
 
 /// How long the log keeps each entry as it was appended, one row each: a
 /// reader that resumes within it reads the rows, and older history is

@@ -670,8 +670,9 @@ sequence order as it returns rows. A packed entry's header names its block. A
 reference to an entry, such as a post's to an edit, finds it by its sequence
 number in its block.
 
-State entries are not packed: they go once they are older than the resume
-window and the latest snapshot.
+Retention removes an entry from a block by writing the block again without
+it, and removes a block that keeps none. State entries are not packed: they
+go once they are older than the resume window and the latest snapshot.
 
 ## Journal
 

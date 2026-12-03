@@ -149,6 +149,32 @@ pub(super) fn insert(tx: &Write<'_>, stream: &Stream, entries: &[Packed]) -> Res
     Ok(())
 }
 
+/// Write `block` again holding only `entries`, or delete it when they are
+/// none.
+pub(super) fn rewrite(tx: &Write<'_>, block: &Block, entries: &[Packed]) -> Result<()> {
+    if entries.is_empty() {
+        tx.execute("DELETE FROM log_blocks WHERE id=?1", [block.id])?;
+        return Ok(());
+    }
+    let framed = Framed::new(block.stream.class, entries)?;
+    tx.execute(
+        "UPDATE log_blocks SET first_sequence=?2,last_sequence=?3,first_at=?4,last_at=?5,
+                dictionary=?6,body=?7
+            WHERE id=?1",
+        params![
+            block.id,
+            framed.first,
+            framed.last,
+            framed.first_at,
+            framed.last_at,
+            framed.dictionary,
+            framed.frame,
+        ],
+    )
+    .context("write a change log block again")?;
+    Ok(())
+}
+
 /// Entries framed as a block keeps them, with the ranges its row records.
 struct Framed {
     first: Sequence,
