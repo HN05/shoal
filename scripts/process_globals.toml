@@ -13,6 +13,7 @@
 # value set once at startup, each with why.
 [statics]
 "crates/shoal-cli/src/cli/help.rs TEMPLATE" = "the help template, built from the command definitions compiled in"
+"crates/shoal-cli/src/cli/output.rs TERMINAL" = "what the inherited environment says about the terminal, which styles every printed line, set once at startup"
 "crates/shoal-client/src/connection.rs SUPERVISION" = "the callbacks the process sets at startup to report waits for the daemon"
 "crates/shoal-core/src/build.rs CHANGES_USER_FILES" = "whether the process may change user-level files, set once at startup"
 "crates/shoal-core/src/config_file/user_config.rs USER_CONFIG_DIRS" = "the user's own config directories, which a development build refuses to write, set once at startup"
@@ -55,13 +56,6 @@
 [removes]
 # Read each process's environment once into its context.
 4246 = [
-    "crates/shoal-cli/src/cli/commands/demo/presets.rs env::var",
-    "crates/shoal-cli/src/cli/commands/edit.rs env::var",
-    "crates/shoal-cli/src/cli/commands/environment.rs env::var",
-    "crates/shoal-cli/src/cli/commands/inbox.rs env::var",
-    "crates/shoal-cli/src/cli/output.rs env::var",
-    "crates/shoal-cli/src/cli/progress.rs env::var",
-    "crates/shoal-cli/src/cli/ui/views.rs env::var",
     "crates/shoal-hub/src/compression/samples.rs env::var",
 ]
 # Carry the request scope as a value of the client.

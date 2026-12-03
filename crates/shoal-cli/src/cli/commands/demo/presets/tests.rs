@@ -18,6 +18,13 @@ fn launch(preset: Preset, variable: &str, value: &str) -> Launch {
     }
 }
 
+fn over(connection: &str) -> Option<Ssh<'_>> {
+    Some(Ssh {
+        connection,
+        user: "me",
+    })
+}
+
 #[test]
 fn web_demos_print_their_url_and_over_ssh_how_to_forward_it() {
     let web = launch(Preset::Web, PORT, "49200");
@@ -26,10 +33,10 @@ fn web_demos_print_their_url_and_over_ssh_how_to_forward_it() {
         ["http://localhost:49200"]
     );
     let over_ssh =
-        instructions(Preset::Web, &web, Some("10.0.0.2 52000 10.0.0.1 22"), None).unwrap();
+        instructions(Preset::Web, &web, over("10.0.0.2 52000 10.0.0.1 22"), None).unwrap();
     assert_eq!(over_ssh[0], "http://localhost:49200");
     assert!(
-        over_ssh[1].contains("ssh -L 49200:localhost:49200 ") && over_ssh[1].ends_with("@10.0.0.1"),
+        over_ssh[1].ends_with("ssh -L 49200:localhost:49200 me@10.0.0.1"),
         "{}",
         over_ssh[1]
     );
@@ -55,7 +62,7 @@ fn server_demos_print_their_address_without_a_scheme() {
     let over_ssh = instructions(
         Preset::Server,
         &dns,
-        Some("10.0.0.2 52000 10.0.0.1 22"),
+        over("10.0.0.2 52000 10.0.0.1 22"),
         None,
     )
     .unwrap();
@@ -68,7 +75,7 @@ fn server_demos_print_their_address_without_a_scheme() {
 
 #[test]
 fn simulator_demos_print_their_viewer_s_url_over_ssh_and_how_to_forward_it() {
-    let ssh = Some("10.0.0.2 52000 10.0.0.1 22");
+    let ssh = over("10.0.0.2 52000 10.0.0.1 22");
     let app = Launch {
         viewer_command: Some(vec!["serve-sim".into(), "{udid}".into()]),
         ..launch(Preset::Simulator, SIM_UDID, "UDID-1")
@@ -76,7 +83,7 @@ fn simulator_demos_print_their_viewer_s_url_over_ssh_and_how_to_forward_it() {
     let over_ssh = instructions(Preset::Simulator, &app, ssh, Some(49400)).unwrap();
     assert_eq!(over_ssh[0], "http://localhost:49400");
     assert!(
-        over_ssh[1].contains("ssh -L 49400:localhost:49400 ") && over_ssh[1].ends_with("@10.0.0.1"),
+        over_ssh[1].ends_with("ssh -L 49400:localhost:49400 me@10.0.0.1"),
         "{}",
         over_ssh[1]
     );
@@ -90,7 +97,7 @@ fn simulator_demos_print_their_viewer_s_url_over_ssh_and_how_to_forward_it() {
 #[test]
 fn simulator_demos_without_a_viewer_name_their_device_over_ssh() {
     let app = launch(Preset::Simulator, SIM_UDID, "UDID-1");
-    let ssh = Some("10.0.0.2 52000 10.0.0.1 22");
+    let ssh = over("10.0.0.2 52000 10.0.0.1 22");
     let over_ssh = instructions(Preset::Simulator, &app, ssh, None).unwrap();
     assert!(
         matches!(over_ssh.as_slice(), [line] if line.contains("UDID-1")),

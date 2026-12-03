@@ -17,6 +17,10 @@ process which started it handed down. It passes both to the code it calls,
 which reads no variable itself. Shell completion reads the environment the
 same way before it completes a word.
 
+What styles every printed line, such as `TERM`, `NO_COLOR` and the locale, the
+entry point keeps once at startup instead. Every print reads it, and most
+prints have no context at hand.
+
 A process the CLI starts inherits the CLI's environment without what was
 handed to the CLI alone: its launch values, a daemon handoff and the Git
 repository variables. The child's own values go on its command. No Shoal

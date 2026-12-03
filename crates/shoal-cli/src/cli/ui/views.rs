@@ -66,11 +66,16 @@ fn names(keys: &[Key]) -> Vec<String> {
     keys.iter().map(|key| key.name()).collect()
 }
 
-/// The next available view after the one the picker currently shows.
-/// An absent or unknown prompt starts at the first view.
-pub fn next_picker_view<T>(views: &[T], prompt: impl Fn(&T) -> &str) -> Result<&T> {
-    let shown = std::env::var("FZF_PROMPT").unwrap_or_default();
-    view_after(views, &shown, prompt)
+/// The next available view after the one the picker currently shows, whose
+/// prompt fzf gives the process that inherited `env`. An absent or unknown
+/// prompt starts at the first view.
+pub fn next_picker_view<'a, T>(
+    views: &'a [T],
+    env: &crate::env::Environment,
+    prompt: impl Fn(&T) -> &str,
+) -> Result<&'a T> {
+    let shown = env.var("FZF_PROMPT").unwrap_or_default();
+    view_after(views, shown, prompt)
 }
 
 fn view_after<'a, T>(views: &'a [T], shown: &str, prompt: impl Fn(&T) -> &str) -> Result<&'a T> {

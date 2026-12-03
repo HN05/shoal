@@ -32,6 +32,7 @@ pub fn run(daemon: RunDaemon) {
         .var(env::COMPLETE)
         .complete();
     build::keep_user_files_choice(&env);
+    cli::output::keep_terminal(&env);
     let mut cli = Cli::from_args(&env);
     // SAFETY: no other threads exist before the runtime starts, so nothing
     // else owns a descriptor yet.

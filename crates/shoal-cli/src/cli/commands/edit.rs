@@ -36,7 +36,8 @@ pub(in crate::cli::commands) async fn edit(
     if settings.commands.contains_key(EDIT) {
         return configured::run(ctx, EDIT, Some(workspace.clone()), false, args).await;
     }
-    let mut command = editor([std::env::var_os("VISUAL"), std::env::var_os("EDITOR")])?;
+    let mut command =
+        editor(["VISUAL", "EDITOR"].map(|name| ctx.env.var_os(name).map(ToOwned::to_owned)))?;
     command.push(
         crate::client::workspaces::inspect(workspace.clone())
             .send(&ctx.paths)

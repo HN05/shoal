@@ -17,6 +17,7 @@ fn a_lone_sync_failure_names_its_repository() {
         workspaces: Vec::new(),
         chats: Vec::new(),
         view: None,
+        home: "/home/me".into(),
     };
     let repositories = [("r1".to_owned(), "app".to_owned())];
     let rows = inbox.rows(&repositories, Palette::stdout(true), None);
@@ -74,6 +75,7 @@ fn a_chat_in_a_workspace_names_the_workspace() {
         workspaces: Vec::new(),
         chats: vec![chat],
         view: None,
+        home: "/home/me".into(),
     };
     let rows = inbox.rows(&[], Palette::stdout(true), None);
     assert_eq!(rows.len(), 1);
@@ -95,6 +97,7 @@ fn a_chat_item_shows_its_mode_in_its_own_column() {
         workspaces: Vec::new(),
         chats: vec![chat],
         view: None,
+        home: "/home/me".into(),
     };
     let rows = inbox.rows(&[], Palette::stdout(true), None);
     assert_eq!(rows, ["finished  repo-plan-7  plan"]);
@@ -159,7 +162,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
     let items = super::chat_items(&chats);
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].kind().0, "asleep");
-    let text = items[0].text();
+    let text = items[0].text(std::path::Path::new("/home/me"));
     for part in ["critical memory pressure", "an update arrives for it"] {
         assert!(text.contains(part), "{text}");
     }
@@ -248,6 +251,7 @@ fn another_machines_thread_names_its_machine() {
         workspaces: Vec::new(),
         chats: Vec::new(),
         view: Some(view),
+        home: "/home/me".into(),
     };
     let rows = inbox.rows(&[], Palette::stdout(true), None);
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -269,6 +273,7 @@ fn sample_items(samples: &[shoal_protocol::test_support::states::Sample]) -> Inb
         workspaces,
         chats,
         view: None,
+        home: "/home/me".into(),
     }
 }
 

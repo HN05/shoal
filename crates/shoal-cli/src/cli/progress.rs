@@ -39,8 +39,7 @@ pub struct Spinner<W: Write> {
 impl Spinner<io::Stderr> {
     pub fn stderr(json: bool, message: &str) -> Self {
         let stderr = io::stderr();
-        let term = std::env::var_os("TERM");
-        let shown = shows(!json && stderr.is_terminal(), term.as_deref());
+        let shown = shows(!json && stderr.is_terminal(), super::output::term());
         Self::new(shown, message, stderr)
     }
 }

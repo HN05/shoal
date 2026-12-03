@@ -42,7 +42,7 @@ async fn revoke_scope(
 
 /// The token is issued only once the environment could be read.
 async fn export(ctx: &CommandContext<EnvArgs>, space: SpaceSelector) -> Result<()> {
-    let inherited = std::env::var_os("PATH");
+    let inherited = ctx.env.var_os("PATH").map(ToOwned::to_owned);
     let mut values =
         crate::client::spaces::environment(&ctx.paths, space.clone(), inherited).await?;
     let token = crate::client::spaces::issue_scope(space)

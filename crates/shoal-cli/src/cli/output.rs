@@ -1,9 +1,10 @@
 //! Shared semantic terminal styles. Keep styling at presentation sites: records,
 //! JSON, shell scripts, and child-process output must never acquire ANSI codes.
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fmt::Display,
     io::{self, IsTerminal},
+    sync::OnceLock,
 };
 
 use crate::client::output::error::{CommandError, ErrorDetail};
@@ -20,6 +21,42 @@ use shoal_protocol::{
 };
 use shoal_workers::execution::SetupVerificationFailure;
 
+/// What the inherited environment says about the terminal, kept at startup.
+static TERMINAL: OnceLock<TerminalEnvironment> = OnceLock::new();
+
+#[derive(Default)]
+struct TerminalEnvironment {
+    term: Option<OsString>,
+    no_color: Option<OsString>,
+    /// The first locale variable set, which decides the character set.
+    locale: Option<OsString>,
+}
+
+/// Keep what `env`, the environment this process inherited, says about its
+/// terminal: its type, whether colour is off and its locale. The first call
+/// decides; a process that kept nothing styles nothing.
+pub fn keep_terminal(env: &crate::env::Environment) {
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .filter_map(|name| env.var_os(name))
+        .find(|value| !value.is_empty())
+        .map(OsStr::to_owned);
+    let _ = TERMINAL.set(TerminalEnvironment {
+        term: env.var_os("TERM").map(OsStr::to_owned),
+        no_color: env.var_os("NO_COLOR").map(OsStr::to_owned),
+        locale,
+    });
+}
+
+fn terminal() -> &'static TerminalEnvironment {
+    TERMINAL.get_or_init(TerminalEnvironment::default)
+}
+
+/// The terminal type the process inherited, as [`keep_terminal`] kept it.
+pub fn term() -> Option<&'static OsStr> {
+    terminal().term.as_deref()
+}
+
 /// The width text rows printed to stdout should fit: the terminal's, and
 /// none for JSON or output that is not a terminal.
 pub fn stdout_width(json: bool) -> Option<usize> {
@@ -32,14 +69,10 @@ pub fn stdout_width(json: bool) -> Option<usize> {
 /// Whether text printed to stdout may use emoji: a terminal, not JSON, in a
 /// UTF-8 locale and not one known to lack emoji.
 pub fn stdout_shows_emoji(json: bool) -> bool {
-    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .find(|value| !value.is_empty());
     shows_emoji(
         io::stdout().is_terminal() && !json,
-        std::env::var_os("TERM").as_deref(),
-        locale.as_deref(),
+        term(),
+        terminal().locale.as_deref(),
     )
 }
 
@@ -129,11 +162,7 @@ impl Palette {
     }
 
     fn detect(text_terminal: bool) -> Self {
-        Self::for_environment(
-            text_terminal,
-            std::env::var_os("NO_COLOR").as_deref(),
-            std::env::var_os("TERM").as_deref(),
-        )
+        Self::for_environment(text_terminal, terminal().no_color.as_deref(), term())
     }
 
     fn for_environment(

@@ -114,7 +114,7 @@ pub(super) async fn print_rows(ctx: &Context, view: View) -> Result<i32> {
 pub(super) fn print_next(ctx: &Context) -> Result<i32> {
     let scoping = Scoping::inherited(&ctx.paths.state);
     let views = View::available(scoping);
-    let next = *ui::next_picker_view(views, |view| view.prompt())?;
+    let next = *ui::next_picker_view(views, &ctx.env, |view| view.prompt())?;
     let name = next.to_possible_value().context("views have names")?;
     let reload = internal::shell_command(
         &ctx.paths,

@@ -32,6 +32,8 @@ pub(in crate::cli) struct Inbox {
     /// The hub's view of the other machines' spaces, which names the
     /// machines of their items.
     view: Option<HubView>,
+    /// The caller's home, which untracked worktrees' paths are shown under.
+    home: std::path::PathBuf,
 }
 
 impl LeafCommand for InboxArgs {
@@ -133,6 +135,7 @@ impl Inbox {
             workspaces,
             chats,
             view,
+            home: ctx.paths.home.clone(),
         })
     }
 
@@ -153,7 +156,7 @@ impl Inbox {
                     machine_cell(machines.as_ref(), item),
                     (repository, None),
                     item.mode(),
-                    (item.text(), None),
+                    (item.text(&self.home), None),
                     (note(&self.chats, item), Some(Style::Muted)),
                 ]
             })
@@ -350,7 +353,7 @@ pub(crate) trait ItemExt {
 
     /// What the item asks or reports: the thread, the access requested
     /// and why, the failure, or the marked item with the issue's title.
-    fn text(&self) -> String;
+    fn text(&self, home: &std::path::Path) -> String;
 
     fn note(&self) -> String;
 }
@@ -444,7 +447,7 @@ impl ItemExt for Item {
         (label.into(), Some(style))
     }
 
-    fn text(&self) -> String {
+    fn text(&self, home: &std::path::Path) -> String {
         let title = |w: &Workspace| w.links.issue_title().unwrap_or_default().to_owned();
         match self {
             Self::Thread { thread } => thread.one_line(),
@@ -472,7 +475,7 @@ impl ItemExt for Item {
             Self::Demo { demo } => demo.launch.name.clone(),
             Self::StartFailed { entry, .. } => entry.error.clone().unwrap_or_default(),
             Self::Elsewhere { space, need } => elsewhere::text(space, need),
-            Self::Untracked { worktree } => home_relative(&worktree.path),
+            Self::Untracked { worktree } => home_relative(&worktree.path, home),
             Self::Cleanup { error } => error.clone(),
             Self::SyncFailed { sync } => sync
                 .error
@@ -567,14 +570,10 @@ fn marked(mark: &ReviewMark, links: &SpaceLinks) -> String {
     }
 }
 
-/// A path under the home directory as `~/…`, which keeps its end in view when
-/// a row is cut to fit.
-fn home_relative(path: &std::path::Path) -> String {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    match home
-        .as_deref()
-        .and_then(|home| path.strip_prefix(home).ok())
-    {
+/// A path under `home` as `~/…`, which keeps its end in view when a row is
+/// cut to fit.
+fn home_relative(path: &std::path::Path, home: &std::path::Path) -> String {
+    match path.strip_prefix(home).ok() {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     }
