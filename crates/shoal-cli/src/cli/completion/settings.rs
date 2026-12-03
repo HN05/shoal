@@ -73,22 +73,7 @@ impl Typed {
             .build()
         {
             let layer = runtime.block_on(live(async {
-                let workspaces = crate::client::spaces::list(&paths).await?.into_workspaces();
-                let context =
-                    WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
-                let workspace = context
-                    .resolve(
-                        self.workspace.as_ref(),
-                        Scoping::of_workspace(&self.env),
-                        ScopeOrder::AfterDirectory,
-                    )
-                    // Command names remain available from cwd while a typed
-                    // workspace is incomplete or unknown.
-                    .or_else(|| {
-                        context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory)
-                    })
-                    .context("no current workspace")?;
-                let target = ConfigTarget::Space(SpaceSelector::id(&workspace.id));
+                let target = self.config_target(&paths).await?;
                 crate::client::config::config_layers(&paths, target).await
             }));
             if let Ok(found) = layer {
@@ -96,6 +81,38 @@ impl Typed {
             }
         }
         layered_settings(&global, &layers)
+    }
+}
+
+impl Typed {
+    /// Whose config completion reads: the repository `--repo` names, else
+    /// the typed or current workspace's.
+    async fn config_target(&self, paths: &CommandPaths) -> anyhow::Result<ConfigTarget> {
+        if let Some(repository) = self.repository_target()? {
+            return Ok(repository);
+        }
+        let workspaces = crate::client::spaces::list(paths).await?.into_workspaces();
+        let context = WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
+        let workspace = context
+            .resolve(
+                self.workspace.as_ref(),
+                Scoping::of_workspace(&self.env),
+                ScopeOrder::AfterDirectory,
+            )
+            // Command names remain available from cwd while a typed
+            // workspace is incomplete or unknown.
+            .or_else(|| context.resolve(None, Scoping::Unscoped, ScopeOrder::AfterDirectory))
+            .context("no current workspace")?;
+        Ok(ConfigTarget::Space(SpaceSelector::id(&workspace.id)))
+    }
+
+    /// The repository `--repo` names, as the command resolves it.
+    pub(super) fn repository_target(&self) -> anyhow::Result<Option<ConfigTarget>> {
+        let Some(repository) = self.repository.clone() else {
+            return Ok(None);
+        };
+        let selector = crate::repository::named_in(repository, self.directory.as_deref())?;
+        Ok(Some(ConfigTarget::Repository(selector)))
     }
 }
 

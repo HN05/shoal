@@ -22,6 +22,9 @@ pub(super) struct Typed {
     pub(super) state: Option<PathBuf>,
     pub(super) workspace: Option<SpaceSelector>,
     pub(super) pool: Option<String>,
+    /// The repository `--repo` names, whose config completion reads instead
+    /// of the workspace's.
+    pub(super) repository: Option<String>,
     pub(super) all: bool,
     pub(super) restore: RestoreAction,
     /// Workspaces already named on the line, which are not offered again.
@@ -103,6 +106,7 @@ impl Typed {
                 .map(|names| names.map(ToString::to_string).collect())
                 .unwrap_or_default();
             typed.pool = value(leaf, "pool");
+            typed.repository = value(leaf, "repository");
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())
                 .map(|agent| agent.name().to_owned());
             // The word being completed is the last value.

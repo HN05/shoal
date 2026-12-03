@@ -284,6 +284,23 @@ fn config_set_completes_keys_and_not_values() {
 }
 
 #[test]
+fn config_keys_come_from_the_repository_repo_names() {
+    let typed = |line: &str| {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        Typed::of(&crate::cli::Cli::command(), &words, Default::default())
+    };
+    let named = typed("shoal config unset --repo other ports.");
+    let Some(crate::protocol::ConfigTarget::Repository(selector)) =
+        named.repository_target().unwrap()
+    else {
+        panic!("--repo names no repository");
+    };
+    assert_eq!(selector.value(), "other");
+    let unnamed = typed("shoal config unset ports.");
+    assert!(unnamed.repository_target().unwrap().is_none());
+}
+
+#[test]
 fn completion_within_a_line_reads_only_the_words_before_the_cursor() {
     let words: Vec<OsString> = "shoal config set cleanup.grace 5"
         .split(' ')
