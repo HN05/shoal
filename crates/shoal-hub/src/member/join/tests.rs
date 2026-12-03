@@ -7,7 +7,7 @@ use shoal_protocol::hub::link::Reply;
 use super::MEMBERSHIP;
 use crate::{
     membership,
-    stand_in::{self, HANG},
+    stand_in::{self, HANG, StandIn},
     test_support::join_stand_in,
 };
 
@@ -52,4 +52,17 @@ async fn holding_the_membership_waits_until_a_join_under_way_ends() {
     let held = tokio::time::timeout(HANG, holding).await.unwrap();
 
     assert!(held.is_ok());
+}
+
+#[tokio::test]
+async fn a_join_once_an_update_replaced_the_binary_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = stand_in::hub(&root, Config::default()).await;
+    let daemon = StandIn::default();
+
+    let refused = machine.ensure_joinable(&daemon, true).await.unwrap_err();
+
+    let message = format!("{refused:#}");
+    assert!(message.contains("an update replaced Shoal"), "{message}");
+    assert!(machine.ensure_joinable(&daemon, false).await.is_ok());
 }

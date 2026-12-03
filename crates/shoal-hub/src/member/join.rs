@@ -35,7 +35,10 @@ impl Hub {
         name: Option<String>,
     ) -> Result<Membership> {
         let _change = self.claim(ClaimKind::Membership, MEMBERSHIP).await?;
-        self.ensure_joinable(daemon).await?;
+        // Read under the claim, which an automatic update holds while it
+        // replaces the binary: a join that waited for it ends here.
+        let updated = shoal_core::installed::started().installed().is_some();
+        self.ensure_joinable(daemon, updated).await?;
         let key = KeyPair::generate()?;
         let identity = Identity::new(&key)?;
         let (route, expected, code) = match via {
@@ -91,9 +94,18 @@ impl Hub {
         Ok(membership)
     }
 
-    /// Refuse a join of the hub, or of a machine that joined it already
-    /// and was not revoked.
-    async fn ensure_joinable(&self, daemon: &dyn Daemon) -> Result<()> {
+    /// Refuse a join of the hub, of a machine that joined it already and
+    /// was not revoked, or of a daemon an update `updated` the binary of,
+    /// whose restart would bring the machine to another release than the
+    /// hub took it at.
+    async fn ensure_joinable(&self, daemon: &dyn Daemon, updated: bool) -> Result<()> {
+        if updated {
+            return Err(Refusal::new(
+                Reason::NotReady,
+                "an update replaced Shoal since this daemon started, and the hub would take this machine at the release the daemon restarts from; run shoal hub join again once the daemon runs the update",
+            )
+            .into());
+        }
         if self.is_hub(daemon) {
             return Err(Refusal::new(
                 Reason::NotReady,

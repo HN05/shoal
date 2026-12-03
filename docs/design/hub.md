@@ -163,6 +163,11 @@ migration raises. So a member never installs a release too old to read its
 state. `[machine] auto_update` turns following off, as it turns off
 [automatic updates](distribution.md#automatic-updates).
 
+A daemon whose binary an update replaced refuses to join a hub until it
+runs the update, since the hub would take it at the release it is about to
+leave. An automatic update holds joins off while it replaces the binary, so
+a join waiting on it ends with that refusal.
+
 A Homebrew installation is only told to upgrade, since one package manager
 owns each installation.
 
