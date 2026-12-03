@@ -250,7 +250,8 @@ are stated in one place. Each subsystem declares one `#[must_use]`
 `FollowUps` value, so clippy refuses a dropped one, and tests compare it. It
 holds the `Wakes` that `Signals::wake` wakes, a set over the closed set of
 waits the signals wake, and the subsystem's calls, such as passing a thread's
-alert to another machine. Decisions and operations pass follow-ups on, and
+alert to another machine. `Signals` offers no other wake, so no write path
+wakes a wait by hand. Decisions and operations pass follow-ups on, and
 never list them themselves. The operation returns them from its
 `store.write` and runs them after the commit through the one method of its
 service that runs a `FollowUps`. A change that writes another

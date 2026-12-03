@@ -7,16 +7,29 @@ use tokio::sync::{Notify, futures::Notified, watch};
 /// A wait or background task that [`Signals`] wakes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
+    /// The waits for a space's messages.
     Messages,
+    /// The waits for a post, once a thread changed.
     Threads,
+    /// The watches, once a background poll queued item updates.
     ItemUpdates,
+    /// The waits for an idle agent's updates, once an agent's state changed
+    /// or something was delivered to it.
     Agents,
+    /// The cleanup sweep, to run now.
     Cleanup,
+    /// The environment check, to run again after the config was reloaded.
     Environment,
+    /// Turn retry delivery, since a retry was scheduled.
     TurnRetry,
+    /// The wake timers' loop, since a timer was set.
     WakeTimers,
+    /// Stopped-agent reconciliation, since an execution became unknown.
     ExecutionUnknown,
+    /// The search for the reports hooks left, since a wrapper they may wait
+    /// for reattached.
     LostReports,
+    /// The waits for a claim, once a claim was released.
     Claims,
 }
 
@@ -71,6 +84,9 @@ impl<W: Into<Wakes>> BitOr<W> for Wakes {
     }
 }
 
+/// The daemon's waits and background tasks, which only [`Signals::wake`]
+/// wakes. A stored change's wakes come from the follow-ups its writer
+/// returns, which its subsystem's run method passes here after the commit.
 #[derive(Default)]
 pub struct Signals {
     messages: Counter,
@@ -90,114 +106,61 @@ impl Signals {
     pub fn wake(&self, wakes: Wakes) {
         for wake in wakes.iter() {
             match wake {
-                Wake::Messages => self.message_queued(),
-                Wake::Threads => self.thread_changed(),
-                Wake::ItemUpdates => self.item_updates_queued(),
-                Wake::Agents => self.agent_changed(),
-                Wake::Cleanup => self.wake_cleanup(),
-                Wake::Environment => self.recheck_environment(),
-                Wake::TurnRetry => self.wake_turn_retry(),
-                Wake::WakeTimers => self.set_wake_timer(),
-                Wake::ExecutionUnknown => self.execution_became_unknown(),
-                Wake::LostReports => self.wake_lost_reports(),
+                Wake::Messages => self.messages.advance(),
+                Wake::Threads => self.threads.advance(),
+                Wake::ItemUpdates => self.item_updates.advance(),
+                Wake::Agents => self.agents.advance(),
+                Wake::Cleanup => self.cleanup.notify_one(),
+                Wake::Environment => self.environment.notify_one(),
+                Wake::TurnRetry => self.turn_retry.notify_one(),
+                Wake::WakeTimers => self.wake_timers.notify_one(),
+                Wake::ExecutionUnknown => self.execution_unknown.notify_one(),
+                Wake::LostReports => self.lost_reports.notify_one(),
                 Wake::Claims => self.claims.advance(),
             }
         }
-    }
-
-    /// Wake the waits for a space's messages.
-    pub fn message_queued(&self) {
-        self.messages.advance();
     }
 
     pub fn watch_messages(&self) -> watch::Receiver<u64> {
         self.messages.subscribe()
     }
 
-    /// Wake waits for a post once a thread changes.
-    pub fn thread_changed(&self) {
-        self.threads.advance();
-    }
-
     pub fn watch_threads(&self) -> watch::Receiver<u64> {
         self.threads.subscribe()
-    }
-
-    /// Wake watches once a background poll queued item updates.
-    pub fn item_updates_queued(&self) {
-        self.item_updates.advance();
     }
 
     pub fn watch_item_updates(&self) -> watch::Receiver<u64> {
         self.item_updates.subscribe()
     }
 
-    /// Wake waits for an idle agent's updates once an agent's state changed
-    /// or something was delivered to it.
-    pub fn agent_changed(&self) {
-        self.agents.advance();
-    }
-
     pub fn watch_agents(&self) -> watch::Receiver<u64> {
         self.agents.subscribe()
-    }
-
-    /// Run the cleanup sweep now.
-    pub fn wake_cleanup(&self) {
-        self.cleanup.notify_one();
     }
 
     pub fn cleanup_woken(&self) -> Notified<'_> {
         self.cleanup.notified()
     }
 
-    /// Check the environment again, after the config was reloaded.
-    pub fn recheck_environment(&self) {
-        self.environment.notify_one();
-    }
-
     pub fn environment_recheck(&self) -> Notified<'_> {
         self.environment.notified()
-    }
-
-    /// Wake turn retry delivery, since a retry was scheduled.
-    pub fn wake_turn_retry(&self) {
-        self.turn_retry.notify_one();
     }
 
     pub fn turn_retry_woken(&self) -> Notified<'_> {
         self.turn_retry.notified()
     }
 
-    /// Wake the wake timers' loop, since a timer was set.
-    pub fn set_wake_timer(&self) {
-        self.wake_timers.notify_one();
-    }
-
     pub fn wake_timer_set(&self) -> Notified<'_> {
         self.wake_timers.notified()
-    }
-
-    /// Wake stopped-agent reconciliation, since an execution became unknown.
-    pub fn execution_became_unknown(&self) {
-        self.execution_unknown.notify_one();
     }
 
     pub fn execution_unknown(&self) -> Notified<'_> {
         self.execution_unknown.notified()
     }
 
-    /// Look for the reports hooks left now, since a wrapper they may wait
-    /// for reattached.
-    pub fn wake_lost_reports(&self) {
-        self.lost_reports.notify_one();
-    }
-
     pub fn lost_reports_woken(&self) -> Notified<'_> {
         self.lost_reports.notified()
     }
 
-    /// The waits for a claim, which a released claim wakes.
     pub fn watch_claims(&self) -> watch::Receiver<u64> {
         self.claims.subscribe()
     }
