@@ -35,7 +35,7 @@ fn a_tool_receives_skills_only_where_its_config_home_exists() {
             tool(&home.path().join(".agents/skills"), &[&codex]),
         ),
     ]);
-    assert!(install(directories, &built_in(), &Reach::Anywhere).is_empty());
+    assert!(install(directories, &built_in(), true, &Reach::Anywhere).is_empty());
     assert!(holds_shoal_skill(&claude.join("skills")));
     assert!(!home.path().join(".agents").exists());
 }
@@ -45,7 +45,7 @@ fn a_configured_directory_is_created() {
     let home = tempfile::tempdir().unwrap();
     let configured = home.path().join("factory/skills");
     let directories = BTreeMap::from([("droid".to_owned(), tool(&configured, &[]))]);
-    install(directories, &built_in(), &Reach::Anywhere);
+    install(directories, &built_in(), true, &Reach::Anywhere);
     assert!(holds_shoal_skill(&configured));
 }
 
@@ -66,7 +66,7 @@ fn directories_linked_together_receive_one_copy() {
         ),
         ("codex".to_owned(), tool(&agents.join("skills"), &[&agents])),
     ]);
-    let shadowed = install(directories, &built_in(), &Reach::Anywhere);
+    let shadowed = install(directories, &built_in(), true, &Reach::Anywhere);
     assert_eq!(
         shadowed,
         [Shadowed {
@@ -97,7 +97,7 @@ fn a_directory_out_of_reach_is_left_alone_even_through_a_link() {
         ("droid".to_owned(), tool(&outside, &[])),
         ("own".to_owned(), tool(&home.path().join("own"), &[])),
     ]);
-    install(directories, &built_in(), &reach);
+    install(directories, &built_in(), true, &reach);
     assert!(!elsewhere.path().join("skills").exists());
     assert!(!outside.exists());
     assert!(holds_shoal_skill(&home.path().join("own")));

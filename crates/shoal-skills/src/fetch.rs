@@ -1,0 +1,110 @@
+//! Fetching the Git sources as they fall due, and forgetting the sources the
+//! config no longer enables.
+use std::{collections::BTreeSet, time::Duration};
+
+use anyhow::Result;
+use shoal_core::config::sources::{EnabledSource, Location};
+use shoal_daemon_base::log;
+use shoal_protocol::time::UnixTime;
+use shoal_refs::BranchName;
+use tokio::time::Instant;
+
+use crate::{Skills, alerts};
+
+/// One Git source to fetch, as the config names it.
+struct Fetch<'a> {
+    name: &'a str,
+    url: &'a str,
+    branch: Option<&'a BranchName>,
+    every: Duration,
+}
+
+impl Skills {
+    /// Fetch each Git source that is due, or every one with `all`, and
+    /// forget the sources the config no longer enables; whether any
+    /// source's files changed.
+    pub(crate) async fn fetch_sources(&self, all: bool) -> bool {
+        let Some(sources) = self.enabled_sources().filter(|_| self.reach.writes()) else {
+            return false;
+        };
+        let enabled: BTreeSet<String> = sources.iter().map(|source| source.name.clone()).collect();
+        self.lock_statuses().retain(&enabled);
+        let mut changed = false;
+        for source in &sources {
+            if let Location::Git {
+                url,
+                branch,
+                fetch_every,
+            } = &source.location
+            {
+                let due = all
+                    || self
+                        .lock_statuses()
+                        .source(&source.name)
+                        .due(Instant::now());
+                if due {
+                    let fetch = Fetch {
+                        name: &source.name,
+                        url,
+                        branch: branch.as_ref(),
+                        every: *fetch_every,
+                    };
+                    changed |= self.fetch_and_record(fetch).await;
+                }
+            }
+        }
+        self.remove_other_clones(&sources).await;
+        changed
+    }
+
+    /// Fetch one source, record the outcome and when it is due again, and
+    /// alert of a new error; whether its files changed.
+    async fn fetch_and_record(&self, fetch: Fetch<'_>) -> bool {
+        let started = Instant::now();
+        let fetched = self.fetch_source(fetch.name, fetch.url, fetch.branch).await;
+        let error = fetched.as_ref().err().map(|error| format!("{error:#}"));
+        let new = {
+            let mut statuses = self.lock_statuses();
+            let status = statuses.source(fetch.name);
+            status.next_fetch = Some(started + fetch.every);
+            if error.is_none() {
+                status.last_fetch = Some(UnixTime::now());
+            }
+            status.fetch.record(error.clone())
+        };
+        if let (true, Some(error)) = (new, error) {
+            self.notify(alerts::fetch_failed(fetch.name, &error)).await;
+        }
+        fetched.unwrap_or(false)
+    }
+
+    /// Remove each clone whose source is no Git source of `sources`.
+    async fn remove_other_clones(&self, sources: &[EnabledSource]) {
+        let git = (sources.iter())
+            .filter(|source| matches!(source.location, Location::Git { .. }))
+            .map(|source| source.name.clone())
+            .collect();
+        let _pass = self.passes.lock().await;
+        if let Err(error) = self.clones.remove_others(&git) {
+            log!("skill sources: {error:#}");
+        }
+    }
+
+    /// Fetch the Git source `name`, and put what came in place once no
+    /// pass reads its clone; whether its files changed.
+    async fn fetch_source(
+        &self,
+        name: &str,
+        url: &str,
+        branch: Option<&BranchName>,
+    ) -> Result<bool> {
+        let fetched = self.clones.fetch(name, url, branch).await?;
+        let _pass = self.passes.lock().await;
+        self.clones.apply(name, fetched).await
+    }
+
+    /// When the next Git source is due to be fetched.
+    pub(crate) fn next_fetch(&self) -> Option<Instant> {
+        self.lock_statuses().next_fetch()
+    }
+}

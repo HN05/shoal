@@ -286,7 +286,12 @@ dependencies = [
 dependencies = ["shoal-ids", "shoal-states", "shoal-time"]
 
 [shoal-skills]
-dependencies = ["shoal-core", "shoal-daemon-base", "shoal-protocol"]
+dependencies = [
+    "shoal-core",
+    "shoal-daemon-base",
+    "shoal-protocol",
+    "shoal-refs",
+]
 dev-dependencies = ["shoal-store"]
 
 [shoal-spaces]

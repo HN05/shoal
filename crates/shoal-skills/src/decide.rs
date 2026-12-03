@@ -36,11 +36,13 @@ pub(crate) struct Plan<'a> {
 /// where `found` says what each wanted or managed skill's entry holds; an
 /// entry it does not name is missing. Shoal replaces what it manages
 /// whatever that holds, takes a free name, and leaves every other entry,
-/// a local skill, alone.
+/// a local skill, alone. Unless `complete`, `wanted` may lack skills of a
+/// source that could not be read, so a managed skill it leaves out stays.
 pub(crate) fn plan<'a>(
     record: &Record,
     wanted: &'a [Skill],
     found: &BTreeMap<String, Found>,
+    complete: bool,
 ) -> Plan<'a> {
     let found = |name: &str| found.get(name).copied().unwrap_or(Found::Missing);
     let mut plan = Plan {
@@ -70,10 +72,16 @@ pub(crate) fn plan<'a>(
         }
     }
     let wanted = |name: &String| wanted.iter().any(|skill| skill.name == *name);
-    plan.retire = (record.managed.iter())
-        .filter(|name| !wanted(name))
-        .cloned()
-        .collect();
+    for name in record.managed.iter().filter(|name| !wanted(name)) {
+        if complete {
+            plan.retire.push(name.clone());
+        } else {
+            plan.record.managed.insert(name.clone());
+            if let Some(files) = record.files.get(name) {
+                plan.record.files.insert(name.clone(), files.clone());
+            }
+        }
+    }
     let managed: BTreeSet<String> = (record.managed.iter())
         .chain(&plan.record.managed)
         .cloned()

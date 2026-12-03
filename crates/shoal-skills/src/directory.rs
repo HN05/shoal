@@ -17,13 +17,18 @@ use crate::{
     skill::{File, SKILL_FILE, Skill},
 };
 
-/// Bring `directory`, a real directory, up to date with `wanted`; the
-/// wanted skills a local skill there came to take the place of.
-pub(crate) fn install<'a>(directory: &Path, wanted: &'a [Skill]) -> Result<Vec<&'a str>> {
+/// Bring `directory`, a real directory, up to date with `wanted`, which
+/// lists every skill to install there when `complete`; the wanted skills a
+/// local skill there came to take the place of.
+pub(crate) fn install<'a>(
+    directory: &Path,
+    wanted: &'a [Skill],
+    complete: bool,
+) -> Result<Vec<&'a str>> {
     let loaded = Record::load(directory)?;
     let record = loaded.clone().unwrap_or_default();
     let found = observe(directory, &record, wanted)?;
-    let plan = decide::plan(&record, wanted, &found);
+    let plan = decide::plan(&record, wanted, &found, complete);
     if loaded.as_ref() != Some(&plan.claimed) {
         plan.claimed.save(directory)?;
     }

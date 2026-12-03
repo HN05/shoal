@@ -37,6 +37,7 @@ async fn fixture(text: &str) -> Fixture {
         home.path().to_owned(),
         // Never the developer's own: the test's home holds every location.
         BTreeMap::new(),
+        state.path().join("sources"),
     ));
     Fixture {
         home,
@@ -146,4 +147,97 @@ async fn a_launch_takes_its_spaces_config_location_over_the_daemons() {
         .await;
     assert!(fixture.holds_shoal_skill("space-claude/skills"));
     assert!(!fixture.home.path().join(".claude/skills").exists());
+}
+
+fn write_skill(folder: &Path, contents: &str) {
+    fs::create_dir_all(folder).unwrap();
+    fs::write(folder.join("SKILL.md"), contents).unwrap();
+}
+
+fn directory_source(name: &str, path: &Path) -> String {
+    format!(
+        "[machine.sources.{name}]\npath = '{}'\n[machine.sources.{name}.skills]\n",
+        path.display()
+    )
+}
+
+#[tokio::test]
+async fn a_sources_skill_reaches_every_tool_and_leaves_with_the_source() {
+    let source = tempfile::tempdir().unwrap();
+    write_skill(&source.path().join("pdf"), "pdf");
+    let fixture = fixture(&directory_source("mine", source.path())).await;
+    fixture.skills.install_everywhere().await;
+    for directory in [".claude/skills", ".agents/skills"] {
+        let file = fixture.home.path().join(directory).join("pdf/SKILL.md");
+        assert_eq!(fs::read_to_string(file).unwrap(), "pdf");
+    }
+    fixture
+        .config
+        .publish(shoal_core::test_support::global_config(""));
+    fixture.skills.install_everywhere().await;
+    assert!(!fixture.home.path().join(".claude/skills/pdf").exists());
+    assert!(fixture.holds_shoal_skill(".claude/skills"));
+}
+
+#[tokio::test]
+async fn two_sources_with_one_skill_install_neither_and_alert_once() {
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write_skill(&first.path().join("pdf"), "first");
+    write_skill(&second.path().join("pdf"), "second");
+    let text = directory_source("first", first.path()) + &directory_source("second", second.path());
+    let fixture = fixture(&text).await;
+    fixture.skills.install_everywhere().await;
+    fixture.skills.install_everywhere().await;
+    assert!(!fixture.home.path().join(".claude/skills/pdf").exists());
+    let alerts = fixture.alerts().await;
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert!(alerts[0].contains("first, second"), "{alerts:?}");
+}
+
+#[tokio::test]
+async fn an_unreadable_source_keeps_what_it_installed() {
+    let source = tempfile::tempdir().unwrap();
+    write_skill(&source.path().join("pdf"), "pdf");
+    let fixture = fixture(&directory_source("mine", source.path())).await;
+    fixture.skills.install_everywhere().await;
+    let gone = source.path().to_owned();
+    drop(source);
+    assert!(!gone.exists());
+    fixture.skills.install_everywhere().await;
+    fixture.skills.install_everywhere().await;
+    assert!(
+        fixture
+            .home
+            .path()
+            .join(".claude/skills/pdf/SKILL.md")
+            .is_file()
+    );
+    let alerts = fixture.alerts().await;
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert!(alerts[0].contains("could not read"), "{alerts:?}");
+}
+
+#[tokio::test]
+async fn a_git_sources_skill_is_installed_once_fetched() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = shoal_core::test_support::repository(root.path(), "skills");
+    write_skill(&remote.join("pdf"), "pdf");
+    shoal_core::test_support::git(&remote, &["add", "pdf"]);
+    shoal_core::test_support::git(&remote, &["commit", "-q", "-m", "pdf"]);
+    let text = format!(
+        "[machine.sources.team]\nurl = '{}'\n[machine.sources.team.skills]\n",
+        remote.display()
+    );
+    let fixture = fixture(&text).await;
+    let running = tokio::spawn(run(fixture.skills.clone()));
+    let file = fixture.home.path().join(".claude/skills/pdf/SKILL.md");
+    // A hang guard: the first fetch and pass run at once.
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while !file.is_file() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the source's skill was never installed");
+    running.abort();
 }

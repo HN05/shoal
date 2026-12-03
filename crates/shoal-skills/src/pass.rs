@@ -23,11 +23,13 @@ pub(crate) struct Shadowed {
 }
 
 /// Install `wanted` in each tool's directory of `directories` that `reach`
-/// allows; the skills local ones came to shadow. A directory that fails is
-/// logged, and the others go on.
+/// allows, as [`crate::directory::install`] does with `complete`; the
+/// skills local ones came to shadow. A directory that fails is logged, and
+/// the others go on.
 pub(crate) fn install(
     directories: BTreeMap<String, SkillDirectory>,
     wanted: &[Skill],
+    complete: bool,
     reach: &Reach,
 ) -> Vec<Shadowed> {
     let mut real = BTreeSet::new();
@@ -42,7 +44,7 @@ pub(crate) fn install(
     }
     let mut shadowed = Vec::new();
     for directory in real {
-        match crate::directory::install(&directory, wanted) {
+        match crate::directory::install(&directory, wanted, complete) {
             Ok(skills) => shadowed.extend(skills.into_iter().map(|skill| Shadowed {
                 skill: skill.to_owned(),
                 directory: directory.clone(),

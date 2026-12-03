@@ -1,30 +1,41 @@
 //! The skills Shoal's daemon keeps installed in the skill directories of the
-//! AI tools on this machine, as `docs/design/modes.md` describes.
-use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
+//! AI tools on this machine, the built-in ones and those of the configured
+//! sources, as `docs/design/modes.md` describes.
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
 use anyhow::Result;
 use shoal_core::{
     ai::SkillDirectory,
-    config::{Effective, repo::ConfigLayers},
+    config::{Effective, repo::ConfigLayers, sources::EnabledSource},
+    skills::BUILT_IN,
 };
-use shoal_daemon_base::{
-    alerts::{About, AlertKind, NewAlert},
-    config_state::ConfigState,
-    log,
-    notifications::Notifications,
-};
-use shoal_protocol::agent::Agent;
+use shoal_daemon_base::{config_state::ConfigState, log, notifications::Notifications};
+use shoal_protocol::{agent::Agent, skills::SkillOrigin};
 
+use clones::Clones;
 use reach::Reach;
-use shoal_core::skills::BUILT_IN;
 use skill::Skill;
+use status::Statuses;
+use supply::Gathered;
 
+mod alerts;
+mod clones;
 mod decide;
 mod directory;
+mod fetch;
 mod pass;
 mod reach;
+mod read;
 mod record;
+mod select;
 mod skill;
+mod status;
+mod supply;
 
 pub struct Skills {
     config: Arc<ConfigState>,
@@ -35,7 +46,10 @@ pub struct Skills {
     environment: BTreeMap<String, OsString>,
     /// Where this build may write skills.
     reach: Reach,
-    /// Keeps two passes from writing one directory at once.
+    clones: Clones,
+    statuses: Mutex<Statuses>,
+    /// Keeps two passes from writing one directory at once, and a fetch
+    /// from changing a clone while a pass reads it.
     passes: tokio::sync::Mutex<()>,
 }
 
@@ -45,6 +59,7 @@ impl Skills {
         notifications: Arc<Notifications>,
         home: PathBuf,
         environment: BTreeMap<String, OsString>,
+        source_clones: PathBuf,
     ) -> Self {
         Self {
             reach: Reach::of(&home),
@@ -52,12 +67,14 @@ impl Skills {
             notifications,
             home,
             environment,
+            clones: Clones::new(source_clones),
+            statuses: Mutex::new(Statuses::default()),
             passes: tokio::sync::Mutex::new(()),
         }
     }
 
-    /// Install the built-in skills for every AI tool that receives them
-    /// under the global config.
+    /// Install the skills for every AI tool that receives them under the
+    /// global config.
     pub async fn install_everywhere(&self) {
         if !self.reach.writes() {
             return;
@@ -68,7 +85,7 @@ impl Skills {
         }
     }
 
-    /// Install the built-in skills for `agent`'s AI tool before it launches
+    /// Install the skills for `agent`'s AI tool before it launches
     /// under `settings`, its space's, with `environment` over the daemon's,
     /// so it never starts on an old copy; the skill directory the tool
     /// reads there, if it receives skills.
@@ -93,7 +110,7 @@ impl Skills {
         Some(directory)
     }
 
-    /// Install the built-in skills in `directory`, where `agent`'s AI tool
+    /// Install the skills in `directory`, where `agent`'s AI tool
     /// read them when it launched, before it starts again there.
     pub async fn install_in(&self, agent: &Agent, directory: SkillDirectory) {
         if self.reach.writes() {
@@ -102,53 +119,134 @@ impl Skills {
         }
     }
 
-    /// Install the built-in skills in `directories`, and tell the user of
-    /// each built-in skill a local one came to take the place of.
+    /// Install the built-in skills and the sources' in `directories`, and
+    /// tell the user of each problem that keeps one out.
     async fn install(&self, directories: BTreeMap<String, SkillDirectory>) {
         let _pass = self.passes.lock().await;
-        let reach = self.reach.clone();
-        let wanted: Vec<Skill> = BUILT_IN.iter().map(Skill::built_in).collect();
-        let shadowed =
-            tokio::task::spawn_blocking(move || pass::install(directories, &wanted, &reach));
-        let shadowed = match shadowed.await {
-            Ok(shadowed) => shadowed,
-            Err(error) => return log!("skills: {error}"),
+        let Some(Gathered { selection, reads }) = self.gather().await else {
+            return;
         };
-        for shadowed in shadowed {
-            self.notifications
-                .notify_user(shadowed_alert(&shadowed))
+        self.report_reads(reads).await;
+        self.report_clashes(&selection.clashes).await;
+        let reach = self.reach.clone();
+        let installed = tokio::task::spawn_blocking(move || {
+            let shadowed =
+                pass::install(directories, &selection.skills, selection.complete, &reach);
+            (shadowed, selection.origins)
+        });
+        match installed.await {
+            Ok((shadowed, origins)) => self.report_shadowed(shadowed, &origins).await,
+            Err(error) => log!("skills: {error}"),
+        }
+    }
+
+    /// Alert of each clash the user has not heard of.
+    async fn report_clashes(&self, clashes: &BTreeMap<String, SkillOrigin>) {
+        let new = self.lock_statuses().new_clashes(clashes);
+        for (name, clash) in new {
+            self.notify(alerts::clash(&name, &clash)).await;
+        }
+    }
+
+    /// Alert of each skill a local one came to take the place of.
+    async fn report_shadowed(
+        &self,
+        shadowed: Vec<pass::Shadowed>,
+        origins: &BTreeMap<String, SkillOrigin>,
+    ) {
+        for pass::Shadowed { skill, directory } in shadowed {
+            let origin = origins.get(&skill);
+            self.notify(alerts::shadowed(&skill, origin, &directory))
                 .await;
         }
     }
 
+    /// What the built-in skills and the enabled sources supply now; `None`
+    /// when the config's sources cannot be read.
+    pub(crate) async fn gather(&self) -> Option<Gathered> {
+        let sources = self.enabled_sources()?;
+        let clones = self.clones.clone();
+        let built_in = BUILT_IN.iter().map(Skill::built_in).collect();
+        let gathered =
+            tokio::task::spawn_blocking(move || supply::gather(built_in, &sources, &clones));
+        gathered.await.map_err(|error| log!("skills: {error}")).ok()
+    }
+
+    /// Record each source's read outcome, alerting of a new error.
+    async fn report_reads(&self, reads: Vec<(String, Option<String>)>) {
+        for (source, error) in reads {
+            let new = self
+                .lock_statuses()
+                .source(&source)
+                .read
+                .record(error.clone());
+            if let (true, Some(error)) = (new, error) {
+                self.notify(alerts::read_failed(&source, &error)).await;
+            }
+        }
+    }
+
+    /// The sources the global config enables; `None`, logged, when its
+    /// values do not check, which validation refuses on load.
+    pub(crate) fn enabled_sources(&self) -> Option<Vec<EnabledSource>> {
+        let config = self.config.current();
+        shoal_core::config::sources::enabled(&config.machine.sources, &self.home)
+            .map_err(|error| log!("skill sources: {error:#}"))
+            .ok()
+    }
+
+    pub(crate) fn lock_statuses(&self) -> std::sync::MutexGuard<'_, Statuses> {
+        self.statuses
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) async fn notify(&self, alert: shoal_daemon_base::alerts::NewAlert) {
+        self.notifications.notify_user(alert).await;
+    }
+
     /// The skill directory of each AI tool that receives skills under the
     /// current global config.
-    fn directories(&self) -> Result<BTreeMap<String, SkillDirectory>> {
+    pub(crate) fn directories(&self) -> Result<BTreeMap<String, SkillDirectory>> {
         let settings = self.config.current().resolve(&ConfigLayers::default())?;
         shoal_core::skills::directories(&settings, &self.environment, &self.home)
     }
 }
 
-fn shadowed_alert(shadowed: &pass::Shadowed) -> NewAlert {
-    let pass::Shadowed { skill, directory } = shadowed;
-    let message = format!(
-        "A local skill named {skill} in {} takes the place of Shoal's {skill} skill there; remove or rename it to receive Shoal's",
-        directory.display()
-    );
-    NewAlert::shoal(AlertKind::EnvironmentProblem, About::default(), message)
-}
-
-/// Install the built-in skills at startup, which an upgrade causes, and
-/// again after each config reload.
+/// Fetch every source and install at startup, which an upgrade causes,
+/// and again after each config reload; between them, fetch each Git source
+/// as it falls due, and install once one's files change.
 pub async fn run(skills: Arc<Skills>) {
     let mut reloads = skills.config.watch();
     loop {
+        skills.fetch_sources(true).await;
         skills.install_everywhere().await;
-        if reloads.changed().await.is_err() {
-            return;
+        loop {
+            let next = skills.next_fetch();
+            let due = async {
+                match next {
+                    Some(at) => tokio::time::sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                changed = reloads.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    break;
+                }
+                () = due => {
+                    if skills.fetch_sources(false).await {
+                        skills.install_everywhere().await;
+                    }
+                }
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+shoal_core::prepare_test_process!();

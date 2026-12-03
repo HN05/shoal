@@ -59,7 +59,7 @@ fn installed<'a>(plan: &Plan<'a>) -> Vec<&'a str> {
 
 #[test]
 fn a_fresh_directory_receives_every_built_in_skill() {
-    let plan = plan(&Record::default(), &WANTED, &BTreeMap::new());
+    let plan = plan(&Record::default(), &WANTED, &BTreeMap::new(), true);
     assert_eq!(installed(&plan), ["shoal", "review"]);
     assert_eq!(plan.record, record(&["review", "shoal"], &[]));
     assert!(plan.shadowed.is_empty() && plan.retire.is_empty());
@@ -68,7 +68,7 @@ fn a_fresh_directory_receives_every_built_in_skill() {
 #[test]
 fn a_managed_skill_is_replaced_whatever_it_holds() {
     let entries = found(&[("shoal", Found::Other), ("review", Found::Current)]);
-    let plan = plan(&record(&["shoal", "review"], &[]), &WANTED, &entries);
+    let plan = plan(&record(&["shoal", "review"], &[]), &WANTED, &entries, true);
     assert_eq!(installed(&plan), ["shoal"]);
     assert_eq!(plan.record, record(&["review", "shoal"], &[]));
 }
@@ -77,7 +77,7 @@ fn a_managed_skill_is_replaced_whatever_it_holds() {
 fn a_current_directory_needs_no_change() {
     let managed = record(&["shoal", "review"], &[]);
     let entries = found(&[("shoal", Found::Current), ("review", Found::Current)]);
-    let plan = plan(&managed, &WANTED, &entries);
+    let plan = plan(&managed, &WANTED, &entries, true);
     assert!(plan.install.is_empty());
     assert_eq!(plan.record, managed);
 }
@@ -88,11 +88,11 @@ fn a_local_skill_keeps_its_name_and_is_reported_once() {
     // record it.
     for local in [Found::Other, Found::Current] {
         let entries = found(&[("shoal", local)]);
-        let first = plan(&Record::default(), &WANTED, &entries);
+        let first = plan(&Record::default(), &WANTED, &entries, true);
         assert_eq!(installed(&first), ["review"]);
         assert_eq!(first.shadowed, ["shoal"]);
         assert_eq!(first.record, record(&["review"], &["shoal"]));
-        let again = plan(&first.record, &WANTED, &entries);
+        let again = plan(&first.record, &WANTED, &entries, true);
         assert!(again.shadowed.is_empty(), "{again:?}");
         assert_eq!(again.record, first.record);
     }
@@ -100,7 +100,12 @@ fn a_local_skill_keeps_its_name_and_is_reported_once() {
 
 #[test]
 fn a_removed_local_skill_frees_its_name() {
-    let plan = plan(&record(&["review"], &["shoal"]), &WANTED, &BTreeMap::new());
+    let plan = plan(
+        &record(&["review"], &["shoal"]),
+        &WANTED,
+        &BTreeMap::new(),
+        true,
+    );
     assert_eq!(installed(&plan), ["shoal", "review"]);
     assert_eq!(plan.record, record(&["review", "shoal"], &[]));
 }
@@ -108,7 +113,7 @@ fn a_removed_local_skill_frees_its_name() {
 #[test]
 fn a_managed_skill_shoal_no_longer_builds_in_is_retired() {
     let entries = found(&[("old", Found::Other)]);
-    let plan = plan(&record(&["old"], &[]), &WANTED, &entries);
+    let plan = plan(&record(&["old"], &[]), &WANTED, &entries, true);
     assert_eq!(plan.retire, ["old"]);
     assert!(!plan.record.managed.contains("old"), "{plan:?}");
 }
@@ -117,7 +122,7 @@ fn a_managed_skill_shoal_no_longer_builds_in_is_retired() {
 fn the_record_lists_the_files_a_skill_writes_beside_its_skill_file() {
     let mut earlier = record(&["review"], &[]);
     earlier.files.insert("review".into(), names(&["old.sh"]));
-    let plan = plan(&earlier, &WANTED, &found(&[("review", Found::Other)]));
+    let plan = plan(&earlier, &WANTED, &found(&[("review", Found::Other)]), true);
     assert_eq!(plan.record.files["review"], names(&["scripts/run.sh"]));
     // A pass cut off midway still knows to remove the dropped file.
     assert_eq!(
@@ -127,9 +132,19 @@ fn the_record_lists_the_files_a_skill_writes_beside_its_skill_file() {
 }
 
 #[test]
+fn a_managed_skill_stays_while_a_source_cannot_be_read() {
+    let mut earlier = record(&["old"], &[]);
+    earlier.files.insert("old".into(), names(&["run.sh"]));
+    let plan = plan(&earlier, &WANTED, &found(&[("old", Found::Other)]), false);
+    assert!(plan.retire.is_empty(), "{plan:?}");
+    assert!(plan.record.managed.contains("old"), "{plan:?}");
+    assert_eq!(plan.record.files["old"], names(&["run.sh"]));
+}
+
+#[test]
 fn the_changes_run_under_every_skill_managed_before_or_after_them() {
     let entries = found(&[("old", Found::Other), ("shoal", Found::Other)]);
-    let plan = plan(&record(&["old"], &[]), &WANTED, &entries);
+    let plan = plan(&record(&["old"], &[]), &WANTED, &entries, true);
     assert_eq!(plan.claimed, record(&["old", "review"], &["shoal"]));
     assert_eq!(plan.record, record(&["review"], &["shoal"]));
 }
@@ -183,7 +198,7 @@ proptest! {
     /// replaces or removes it.
     #[test]
     fn a_local_skill_is_never_changed(record in records(), found in observations()) {
-        let plan = plan(&record, &WANTED, &found);
+        let plan = plan(&record, &WANTED, &found, true);
         for (name, entry) in &found {
             if *entry == Found::Missing || record.managed.contains(name) {
                 continue;
@@ -197,7 +212,7 @@ proptest! {
     /// and every skill managed before or after them.
     #[test]
     fn the_claim_covers_every_change(record in records(), found in observations()) {
-        let plan = plan(&record, &WANTED, &found);
+        let plan = plan(&record, &WANTED, &found, true);
         let touched = installed(&plan)
             .into_iter()
             .map(str::to_owned)
@@ -214,7 +229,7 @@ proptest! {
         record in records(),
         found in observations(),
     ) {
-        let plan = plan(&record, &WANTED, &found);
+        let plan = plan(&record, &WANTED, &found, true);
         for skill in WANTED.iter() {
             let managed = plan.record.managed.contains(&skill.name);
             let shadowed = plan.record.shadowed.contains(&skill.name);
@@ -226,8 +241,8 @@ proptest! {
     /// nothing new.
     #[test]
     fn a_second_pass_changes_nothing(record in records(), found in observations()) {
-        let first = plan(&record, &WANTED, &found);
-        let second = plan(&first.record, &WANTED, &applied(&found, &first));
+        let first = plan(&record, &WANTED, &found, true);
+        let second = plan(&first.record, &WANTED, &applied(&found, &first), true);
         prop_assert!(second.install.is_empty(), "{second:?}");
         prop_assert!(second.retire.is_empty(), "{second:?}");
         prop_assert!(second.shadowed.is_empty(), "{second:?}");

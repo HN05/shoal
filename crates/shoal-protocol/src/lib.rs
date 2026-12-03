@@ -58,6 +58,7 @@ pub mod secrets;
 pub mod service;
 pub mod sessions;
 pub mod sim;
+pub mod skills;
 pub mod sleep;
 pub mod slow_units;
 pub mod space_names;
