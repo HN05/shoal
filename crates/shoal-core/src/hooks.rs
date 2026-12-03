@@ -136,6 +136,12 @@ fn command<P: RepositoryPart>(
     Ok(command)
 }
 
+/// Whether `space` runs its hooks. The machine's own work runs none: a PR's
+/// worktree config could name them, and they would run as the user.
+fn runs_hooks<R: RepositoryPart>(space: &Space<R>) -> bool {
+    !space.is_machine_work()
+}
+
 /// Run a hook without a terminal, its output on this process's, until it
 /// exits or `stop` completes, which stops its process group.
 pub async fn run_until(
@@ -146,6 +152,9 @@ pub async fn run_until(
     configured_env: &BTreeMap<String, OsString>,
     stop: impl Future<Output = ()>,
 ) -> Result<()> {
+    if !runs_hooks(workspace) {
+        return Ok(());
+    }
     let mut child = command(hook, workspace, executable, process, configured_env)?
         .stdin(Stdio::null())
         .spawn()
@@ -202,6 +211,9 @@ pub async fn run_detached<P: RepositoryPart>(
     process: (&Paths, &Environment),
     configured_env: &BTreeMap<String, OsString>,
 ) -> Result<()> {
+    if !runs_hooks(space) {
+        return Ok(());
+    }
     let command = command(hook, space, executable, process, configured_env)?;
     crate::subprocess::Run::new(command)
         .timeout(DETACHED_TIMEOUT)
@@ -210,3 +222,6 @@ pub async fn run_detached<P: RepositoryPart>(
         .with_context(|| format!("run {} {}", hook.kind().key(), executable.display()))?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

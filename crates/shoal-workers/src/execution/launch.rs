@@ -15,6 +15,7 @@ use super::{
     completion::{End, report_completion},
     demo, input,
     link::Link,
+    mode::OwnPushGate,
     pause::{AfterPause, Halt, Restores, pause_agent, record_stopped_command},
     recovery,
     spawn::AgentLaunch,
@@ -370,7 +371,7 @@ impl TrackedLaunch {
             return Ok(());
         };
         let space = SpaceSelector::id(&self.plan.space.id);
-        auth.regate(prepare_push_gate(paths, &space, agent).await?);
+        auth.regate(prepare_push_gate(paths, &space, Some(agent)).await?);
         Ok(())
     }
 
@@ -754,6 +755,9 @@ async fn prepare_agent_launch(
 ) -> Result<Option<AgentLaunch>> {
     let paths = caller.paths;
     let has_agent = agent.is_some();
+    if !has_agent && gates_own_pushes(mode, caller.env) {
+        return gated_launch(caller, workspace).await.map(Some);
+    }
     if !has_agent && !matches!(mode, Mode::Publish) {
         return Ok(None);
     }
@@ -780,7 +784,7 @@ async fn prepare_agent_launch(
     };
     let fetched_key = super::spawn::fetch_command_key(routed.as_ref(), Some(&daemon)).await?;
     let push_gate = match agent {
-        Some(agent) => prepare_push_gate(paths, workspace, agent).await?,
+        Some(agent) => prepare_push_gate(paths, workspace, Some(agent)).await?,
         None => Default::default(),
     };
     let mut git = super::agent_git::Launch::prepare(
@@ -807,22 +811,57 @@ async fn prepare_agent_launch(
     }))
 }
 
-/// The helper that holds back `agent`'s pushes to the remotes of the
-/// repository of the workspace `space` names, for approval, or refuses
-/// them. Its `push` permission at launch decides, with its mode and
-/// narrowing. None where it pushes directly, or in a chat, which has no
-/// branch of its own for push approvals to bind.
+/// Whether a launch without an agent, started with `inherited`, holds its
+/// child's pushes to its workspace's own `push` permission, as its mode's
+/// [`OwnPushGate`] says.
+fn gates_own_pushes(mode: &Mode, inherited: &Environment) -> bool {
+    match mode.own_push_gate() {
+        OwnPushGate::Always => true,
+        OwnPushGate::WhenScoped => inherited.is_set(env::SCOPE_TOKEN),
+        OwnPushGate::Never => false,
+    }
+}
+
+/// What the child of a launch without an agent that
+/// [`gates_own_pushes`] receives: only the push gate of its workspace's own
+/// `push` permission, which the system space above a CI job holds at
+/// `deny`. It gets no agent's Git profile, logins or secrets.
+async fn gated_launch(caller: Caller<'_>, workspace: &SpaceSelector) -> Result<AgentLaunch> {
+    Ok(AgentLaunch {
+        git: Default::default(),
+        push_gate: prepare_push_gate(caller.paths, workspace, None).await?,
+        secrets: Default::default(),
+        output: None,
+        integration: None,
+        environment: Default::default(),
+        home: caller.paths.home.clone(),
+        inherited: caller.env.clone(),
+        routed: None,
+        fetched_key: None,
+        daemon: None,
+        proxy: None,
+        reads_terminal: false,
+    })
+}
+
+/// The helper that holds back the pushes of `agent`, or of a launch
+/// without one, to the remotes of the repository of the workspace `space`
+/// names, for approval, or refuses them. The `push` permission at launch
+/// decides: the agent's, with its mode and narrowing, else the
+/// workspace's own. None where it pushes directly, or in a chat, which has
+/// no branch of its own for push approvals to bind.
 async fn prepare_push_gate(
     paths: &CommandPaths,
     space: &SpaceSelector,
-    agent: &shoal_protocol::executions::TrackedAgent,
+    agent: Option<&shoal_protocol::executions::TrackedAgent>,
 ) -> Result<super::agent_git::push_gate::Launch> {
     let records = crate::homes::records(paths, space).await?;
     let crate::agents::AgentHome::Workspace(workspace) = records.home()? else {
         return Ok(Default::default());
     };
     let workspace = &SpaceSelector::id(&workspace.id);
-    let (mode, narrowing) = (agent.mode.clone(), agent.narrowing);
+    let mode = agent.map(|agent| agent.mode.clone());
+    let narrowing = agent.map(|agent| agent.narrowing).unwrap_or_default();
     let permissions =
         crate::client::permissions::launch_permissions(paths, workspace.clone(), mode, narrowing)
             .await?;
@@ -886,3 +925,6 @@ fn execution_command(
         None => command,
     })
 }
+
+#[cfg(test)]
+mod tests;

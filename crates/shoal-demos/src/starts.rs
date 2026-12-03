@@ -19,6 +19,7 @@ use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::demos::{Running, Start as Asked, Unplaced};
+use shoal_protocol::model::Space;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -53,6 +54,7 @@ impl Demos {
         client: Client,
     ) -> Result<Allocation<Box<Running>>> {
         let space = daemon.spaces().space(selector).await?;
+        ensure_starts_demos(&space)?;
         if !self.started(daemon, &space.id, &asked.launch).await? {
             let settings = daemon.settings().space_settings(&space).await?;
             let chosen = choice::chosen(&settings.demos, &asked)?;
@@ -406,6 +408,19 @@ fn placement(start: &Start) -> Placement {
         command: start.placed.command.clone(),
         env: start.placed.env.clone(),
     }
+}
+
+/// Refuses a demo in `space` when it is the machine's own work: a PR's
+/// worktree config names the demo's command and its viewer, which the daemon
+/// would run as the user.
+fn ensure_starts_demos(space: &Space) -> Result<()> {
+    if space.is_machine_work() {
+        bail!(
+            "space {} is the machine's own work, which starts no demos",
+            space.label()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

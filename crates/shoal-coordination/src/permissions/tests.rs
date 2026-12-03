@@ -128,7 +128,7 @@ async fn a_launch_takes_the_mode_it_starts_in_before_the_mode_is_recorded() {
             let permissions = fixture.coordination.launch_permissions(
                 &**fixture,
                 child,
-                &mode,
+                Some(&mode),
                 Default::default(),
             );
             permissions.await.unwrap().push
@@ -447,6 +447,15 @@ async fn the_system_space_denies_every_space_below_it_every_permission() {
             "{id}"
         );
     }
+    // A launch without an agent, as a CI job's, follows the job's own.
+    let launched = (fixture.coordination)
+        .launch_permissions(&*fixture, job, None, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        launched.values(),
+        crate::config::permissions::PermissionsConfig::SYSTEM
+    );
 }
 
 #[tokio::test]
@@ -465,4 +474,20 @@ async fn the_root_changes_permissions_without_asking_the_hub() {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn a_launch_without_a_mode_keeps_the_workspace_s_recorded_narrowing() {
+    let fixture = Fixture::in_no_hub(|_| {}).await;
+    let mut worker = fixture
+        .workspace_in("repo", "worker", None, Some("worker"))
+        .await;
+    let deny = ["push=deny".to_owned()];
+    worker.narrowing = crate::config::permissions::PermissionsConfig::assigned(&deny).unwrap();
+    // A `shoal run` in the workspace pushes as its agent may.
+    let launched = (fixture.coordination)
+        .launch_permissions(&*fixture, worker, None, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(launched.push.value, Pushes::Deny);
 }

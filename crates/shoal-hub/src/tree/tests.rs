@@ -137,6 +137,20 @@ fn awaited_activity_below_elsewhere_counts_while_no_agent_takes_it_first() {
 }
 
 #[test]
+fn another_machine_s_job_below_the_system_space_takes_no_children() {
+    let directory = Directory {
+        spaces: vec![listed("job", Some(SpaceId::SYSTEM)), listed("chat", None)],
+        ..Directory::default()
+    };
+    let job = SpaceId::from("job");
+    let refused = ensure_not_machine_work(&directory, &job, "job").unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("starts no spaces"), "{refused}");
+    let chat = SpaceId::from("chat");
+    assert!(ensure_not_machine_work(&directory, &chat, "chat").is_ok());
+}
+
+#[test]
 fn another_machine_s_task_space_takes_no_children() {
     let chat = listed("notes", None);
     assert!(parent_takes_children(&chat.space).is_ok());

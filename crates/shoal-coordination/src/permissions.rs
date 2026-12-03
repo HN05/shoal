@@ -220,22 +220,26 @@ impl Coordination {
 
     /// The effective permissions an agent starting in `mode` in `workspace`
     /// with `narrowing` has, which its launch follows before the mode is
-    /// recorded.
+    /// recorded; without a mode, those of `workspace` itself, with the mode
+    /// and narrowing it recorded, which a launch without an agent follows.
     pub async fn launch_permissions(
         &self,
         daemon: &dyn Daemon,
         workspace: Workspace,
-        mode: &crate::config::modes::ModeName,
+        mode: Option<&crate::config::modes::ModeName>,
         narrowing: PermissionsConfig,
     ) -> Result<Permissions> {
         let repository = workspace.repository_id().clone();
-        let mode = SpaceMode {
-            name: mode,
+        let mode = mode.map(|name| SpaceMode {
+            name,
             space: ModeSpace::WORKSPACE,
-        };
+        });
         let space = Space::from(workspace);
         let config = self.config.current();
-        let agent = Some((mode, narrowing));
+        let agent = match mode {
+            Some(mode) => Some((mode, narrowing)),
+            None => recorded_agent(&space),
+        };
         (self.permissions_below_parent(daemon, &config, &space, agent, Some(&repository))).await
     }
 

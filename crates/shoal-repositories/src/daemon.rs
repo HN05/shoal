@@ -17,6 +17,7 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_interface_derive::interface;
 use shoal_protocol::{
     model::{Repository, RepositoryRemoval, Space, SyncedRepository, Workspace},
+    scope_tokens::ScopeToken,
     space_names::SpaceSelector,
     state::WorkspaceState,
 };
@@ -272,6 +273,10 @@ pub trait SeedAdmission: Send + Sync {
     /// Keep the build's `run` for the next build's estimate, which a
     /// failure only logs.
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()>;
+
+    /// The token the build's steps act with: that of its task space, below
+    /// the system space.
+    fn scope_token(&self) -> &ScopeToken;
 }
 
 /// The records of other subsystems the repositories read and write in

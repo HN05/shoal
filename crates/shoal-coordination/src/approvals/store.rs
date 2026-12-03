@@ -230,6 +230,7 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     }
     ensure!(!request.reason.trim().is_empty(), ReasonRequired);
     crate::validate::reason("approval", Some(&request.reason))?;
+    ensure_asks(tx, &request.space_id)?;
     let space = shoal_store::space_records::name_of(tx, &request.space_id)?;
     request.space = Some(space.context("the space that asks is gone")?);
     request.key = uuid::Uuid::new_v4().to_string();
@@ -237,6 +238,17 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
     row::insert(tx, &request)?;
     events::record_approval(tx, EventKind::ApprovalRequested, &request)?;
     Ok(Some(request))
+}
+
+/// Refuse a request of the space `id` below the system space: the
+/// machine's own work runs with no permissions and asks no one for any.
+pub(super) fn ensure_asks(db: &Connection, id: &SpaceId) -> Result<()> {
+    let above = shoal_store::tree::ancestors(db, id)?;
+    ensure!(
+        !above.iter().any(|space| space.id.is_system()),
+        "the machine's own work asks no one for approval: space {id} is below the system space"
+    );
+    Ok(())
 }
 
 fn reusable_grant(db: &Connection, request: &ApprovalRequest) -> Result<bool> {

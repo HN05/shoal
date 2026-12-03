@@ -14,7 +14,7 @@ use std::path::Path;
 use super::row::RequestLifecycle;
 use super::{
     ApprovalRequest, DecisionStatus, Specification, Target, row,
-    store::{COLUMNS, by_key, current, list, retire},
+    store::{COLUMNS, by_key, current, ensure_asks, list, retire},
 };
 use crate::forge::items::attach::Attachment;
 use crate::{item_numbers, store};
@@ -118,6 +118,7 @@ pub fn propose_push(tx: &Write<'_>, request: ApprovalRequest) -> Result<Recorded
 }
 
 fn insert(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<ApprovalRequest> {
+    ensure_asks(tx, &request.space_id)?;
     request.space = Some(space_record(tx, &request.space_id)?.0);
     request.key = uuid::Uuid::new_v4().to_string();
     request.number = item_numbers::next(tx, &request.space_id)?;

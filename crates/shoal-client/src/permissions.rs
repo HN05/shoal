@@ -12,11 +12,12 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// The effective permissions of an agent starting in `mode` in `workspace`.
+/// The effective permissions of an agent starting in `mode` in `workspace`,
+/// or without one, of `workspace` itself.
 pub async fn launch_permissions(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
-    mode: ModeName,
+    mode: Option<ModeName>,
     narrowing: PermissionsConfig,
 ) -> Result<Permissions> {
     let method = PermissionMethod::LaunchPermissions {

@@ -169,9 +169,22 @@ lists each mode's defaults.
 A CI job runs a PR's code, a fork's included, so the machine's own work runs
 with no permissions. It sits below [the system space](spaces.md#the-system-space),
 whose built-in `system` mode holds every key at `"deny"`. The parent's cap
-then denies every space below it each key, without a key that proposes, so
-nothing such a process does reaches the user's approvals. For this,
-`issue_open`, `pr_open` and `merge` take `"deny"`, as every other key does.
+then denies every space below it each key, without a key that proposes. For
+this, `issue_open`, `pr_open` and `merge` take `"deny"`, as every other key
+does. Its processes cannot open issues or PRs, push, merge, write the forge
+API, approve CI or propose any of these. They keep leases, `shoal run` and
+reads within their own space.
+
+Launches without an agent take their push gate from their workspace's own
+`push` permission: a job's, a demo's, and a command a process acting as a
+space starts, such as a job step's `shoal run` or `shoal setup`. Only a
+publish and a merge, whose pushes Shoal authorized itself, go without. A seed build's steps take the gate of their
+task space. A nested command sets the gate after its workspace's variables,
+so its `[env]` cannot turn off the gate it inherited.
+
+The approvals refuse to record any request from below the system space,
+whatever governs it, such as a resource that needs approval, so nothing such
+a process does reaches the user's approvals.
 
 ### Given permissions
 

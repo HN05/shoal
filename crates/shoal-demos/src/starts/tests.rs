@@ -491,3 +491,12 @@ fn a_start_from_no_place_names_none_for_its_worker() {
     );
     assert_eq!(from.get(origin).map(String::as_str), Some(place));
 }
+
+#[tokio::test]
+async fn the_machine_s_own_work_starts_no_demo() {
+    let (fixture, workspace) = configured().await;
+    fixture.below_system(&workspace.id);
+    let answer = spawn(&fixture, &workspace, root(), start("first"));
+    let refused = failed(answer.await.unwrap());
+    assert!(refused.contains("starts no demos"), "{refused}");
+}

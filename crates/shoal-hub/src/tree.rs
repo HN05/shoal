@@ -249,6 +249,7 @@ impl Hub {
         };
         let summary = &listed.space;
         parent_takes_children(summary)?;
+        ensure_not_machine_work(&directory, parent, &summary.name)?;
         let origin = match repository {
             Some(id) => self.repository_origin(daemon, id).await?,
             None => None,
@@ -534,6 +535,21 @@ fn chain_from(directory: &Directory, first: SpaceId) -> Vec<SpaceId> {
         }
     }
     chain
+}
+
+/// Refuses `parent`, named `name`, when `directory` shows it below the
+/// system space: the machine's own work starts no spaces on any machine.
+fn ensure_not_machine_work(
+    directory: &Directory,
+    parent: &SpaceId,
+    name: impl std::fmt::Display,
+) -> Result<()> {
+    let above = chain_from(directory, parent.clone());
+    ensure!(
+        !above.iter().skip(1).any(SpaceId::is_system),
+        "{name} is the machine's own work, below the system space, which starts no spaces"
+    );
+    Ok(())
 }
 
 /// Whether a space in `status` takes children: a workspace only once it is

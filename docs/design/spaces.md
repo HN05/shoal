@@ -169,13 +169,18 @@ without a number, repository, worktree or agent. It is
 [hidden](#hidden-spaces), and `shoal list --hidden` shows it, with the spaces
 below it, to a caller whose scope reaches every space.
 
-It runs in the built-in `system` mode, which holds every permission at
-`deny`, and config cannot change it. Since a space above caps each key, every
-space below it is denied too: its processes cannot open issues or PRs, push,
-merge, write the forge API, approve CI or propose any of these, so nothing
-they do reaches the user's approvals. They keep leases, `shoal run` and reads
-within their own space. A PR's code that a CI job runs, a fork's included,
-thus acts through Shoal only on its own workspace.
+It runs in the built-in `system` mode, which config cannot change.
+[The machine's own work](permissions.md#the-machines-own-work) says how that
+mode leaves every space below it without permissions or approvals.
+
+The machine's own work starts no spaces: a space below the system space
+takes no children, on its machine or another, so none escapes its
+restrictions. It runs no hooks and starts no demos either: a PR's worktree
+config could name their commands, which the daemon runs as the user.
+
+Each process of that work acts as its space. A job's steps carry its
+workspace's scope token. A seed build's steps carry the token of its task
+space, which lasts as long as that space.
 
 The system space has no agent, so what its children send up, such as a
 failed seed build's alert or a cut-off job's rerun notice, goes on to space

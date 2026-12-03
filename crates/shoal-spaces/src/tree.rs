@@ -203,6 +203,7 @@ pub fn ensure_parent(
     parent: &SpaceId,
 ) -> Result<()> {
     let name = ready_parent(db, repository_id, parent)?;
+    ensure_not_machine_work(db, parent, &name)?;
     let taken: bool = db.query_row(
         &format!("{} SELECT EXISTS(SELECT 1 FROM taken WHERE id=?2)", taken()),
         [space, parent],
@@ -211,6 +212,18 @@ pub fn ensure_parent(
     ensure!(
         !taken,
         "{name} is below or in the space it would take as a child"
+    );
+    Ok(())
+}
+
+/// Refuses the space `parent`, named `name`, when it lies below the system
+/// space: the machine's own work starts no spaces of its own, so none
+/// escapes its restrictions, here or on another machine.
+fn ensure_not_machine_work(db: &Connection, parent: &SpaceId, name: &str) -> Result<()> {
+    let above = shoal_store::tree::ancestors(db, parent)?;
+    ensure!(
+        !above.iter().any(|space| space.id.is_system()),
+        "{name} is the machine's own work, below the system space, which starts no spaces"
     );
     Ok(())
 }

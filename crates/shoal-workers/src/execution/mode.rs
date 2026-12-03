@@ -107,6 +107,20 @@ impl Mode {
         matches!(self, Self::Detached { job: true, .. })
     }
 
+    /// When its launch without an agent holds the child's pushes to the
+    /// workspace's own `push` permission.
+    pub(super) fn own_push_gate(&self) -> OwnPushGate {
+        match self {
+            Self::Detached { job: true, .. } | Self::Demo { .. } => OwnPushGate::Always,
+            Self::Command { .. }
+            | Self::Admitted { .. }
+            | Self::Detached { job: false, .. }
+            | Self::Recovery { .. }
+            | Self::Setup => OwnPushGate::WhenScoped,
+            Self::Publish | Self::Merge { .. } | Self::Unmerge { .. } => OwnPushGate::Never,
+        }
+    }
+
     /// What made the restore this mode runs, if it says.
     pub(super) fn source(&self) -> Option<shoal_protocol::launches::LaunchSource> {
         match self {
@@ -114,4 +128,20 @@ impl Mode {
             _ => None,
         }
     }
+}
+
+/// When a launch without an agent holds its child's pushes to its
+/// workspace's own `push` permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum OwnPushGate {
+    /// Whoever started it: the daemon starts a CI job's and a demo's
+    /// wrapper, which carries no starter's token.
+    Always,
+    /// When a process that acts as a space started it, such as an agent's
+    /// or a job step's `shoal run` or `shoal setup`, whose workspace's
+    /// `[env]` could otherwise turn off the gate it inherited. The user's
+    /// own commands push as the user.
+    WhenScoped,
+    /// Shoal authorized its pushes itself, as a publish's or a merge's.
+    Never,
 }

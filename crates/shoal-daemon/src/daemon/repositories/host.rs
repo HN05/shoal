@@ -10,7 +10,7 @@ use shoal_agents::queue::{
 };
 use shoal_daemon_base::run_usage::{RunKey, RunUsage, expected_memory, record_run};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::model::SpaceTask;
+use shoal_protocol::{model::SpaceTask, scope_tokens::ScopeToken};
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission};
 use shoal_spaces::tasks::TaskSpace;
 use tokio::sync::watch;
@@ -69,7 +69,7 @@ impl Queue for Manager {
                 repository,
                 admission,
                 stopped,
-                _space: space,
+                space,
             };
             Ok(Box::new(admission) as Box<dyn SeedAdmission>)
         })
@@ -83,7 +83,7 @@ struct QueuedSeedBuild<'a> {
     admission: OneShotAdmission<'a>,
     stopped: watch::Receiver<bool>,
     /// The build's space, which goes once the build ends, after its entry.
-    _space: TaskSpace,
+    space: TaskSpace,
 }
 
 impl SeedAdmission for QueuedSeedBuild<'_> {
@@ -101,6 +101,10 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
 
     fn runs_in(&self, group: Option<u32>) {
         self.admission.runs_as(group.map(RunProcesses::Group));
+    }
+
+    fn scope_token(&self) -> &ScopeToken {
+        self.space.scope_token()
     }
 
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {

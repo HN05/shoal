@@ -28,7 +28,7 @@ pub(super) async fn handle(
             Body::Permissions(
                 manager
                     .coordination
-                    .launch_permissions(&**manager, workspace, &mode, narrowing)
+                    .launch_permissions(&**manager, workspace, mode.as_ref(), narrowing)
                     .await?,
             )
         }

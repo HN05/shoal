@@ -84,6 +84,17 @@ impl Fixture {
     }
 
     /// Record a ready workspace `name` with its directory under the root.
+    /// Put the space `id` below the system space, as the machine's own work.
+    pub(crate) fn below_system(&self, id: &SpaceId) {
+        let mut spaces = self.recorded.0.spaces.lock().unwrap();
+        let space = spaces.iter_mut().find(|space| space.id == *id).unwrap();
+        space.parent = Some(shoal_protocol::model::SpaceRef {
+            id: SpaceId::system(),
+            name: "system".into(),
+            worktree: None,
+        });
+    }
+
     pub(crate) async fn workspace(&self, name: &str) -> Workspace {
         let path = self.root.path().join(name);
         std::fs::create_dir_all(&path).unwrap();

@@ -900,3 +900,28 @@ async fn a_pr_proposal_whose_record_does_not_decode_keeps_no_space() -> Result<(
         })
         .await
 }
+
+#[tokio::test]
+async fn the_machine_s_own_work_asks_no_one_for_approval() -> Result<()> {
+    let fixture = &Fixture::new().await;
+    fixture
+        .store()
+        .write(|db| {
+            owners(db)?;
+            let job = SpaceId::from("owner");
+            seeds::parent(db, &job, &SpaceId::system())?;
+            let target = Target::Resource {
+                scope: Scope::Global,
+                pool: "simulators".into(),
+            };
+            let refused = super::store::check(db, sample(&job, target))
+                .unwrap_err()
+                .to_string();
+            assert!(refused.contains("below the system space"), "{refused}");
+            let recorded: i64 =
+                db.query_row("SELECT count(*) FROM access_requests", [], |row| row.get(0))?;
+            assert_eq!(recorded, 0);
+            Ok(())
+        })
+        .await
+}

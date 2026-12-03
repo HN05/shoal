@@ -11,6 +11,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use shoal_core::{env::Environment, process::usage::tree_memory};
 use shoal_daemon_base::log;
+use shoal_protocol::scope_tokens::ScopeToken;
 use std::os::unix::process::ExitStatusExt as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::{process::Command, sync::watch};
@@ -247,6 +248,7 @@ impl<'a> Steps<'a> {
         let mut child = step_command(
             step,
             (self.plan, self.inherited),
+            self.memory.admission.scope_token(),
             self.worktree,
             stdout,
             &self.output,
@@ -306,9 +308,12 @@ fn oom_kills(group: Option<&std::path::Path>) -> Option<u64> {
 /// `step` as its own process group in the seed worktree, with the
 /// repository's `[env]` and none of the Shoal variables or secrets of
 /// `inherited`, the daemon's environment, printing to `stdout` and `stderr`.
+/// It acts with `token`, its task space's, so the system space above that
+/// denies it every permission.
 fn step_command(
     step: &Step,
     (plan, inherited): (&Plan, &Environment),
+    token: &ScopeToken,
     worktree: &Path,
     stdout: &fs::File,
     stderr: &fs::File,
@@ -322,6 +327,7 @@ fn step_command(
     shoal_core::env::without_shoal_variables(command.as_std_mut(), inherited);
     shoal_core::env::without_inherited_secrets(command.as_std_mut(), inherited);
     shoal_core::env::apply_configured(&mut command, &plan.environment);
+    command.env(shoal_core::env::SCOPE_TOKEN, token.expose());
     command
         .current_dir(worktree)
         .stdin(Stdio::null())

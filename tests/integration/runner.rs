@@ -77,6 +77,13 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     let server = forgejo(head.clone(), finish.clone());
     let origin = format!("http://{}/team/repo", server.host);
     git(&repo, &["remote", "add", "origin", &origin]);
+    // A remote Git can reach, which the job's push tries.
+    let mirror = root.join("mirror.git");
+    git(root, &["init", "--bare", "-q", mirror.to_str().unwrap()]);
+    git(
+        &repo,
+        &["remote", "add", "mirror", mirror.to_str().unwrap()],
+    );
     git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(
         &repo,
@@ -90,7 +97,7 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     install_test_script(
         root.join("bin/forgejo-runner"),
         format!(
-            "#!/bin/sh\nmkdir -p '{calls}'\nprintf '%s\\n' \"$@\" > '{calls}/args'\nprintf '%s\\n' \"$SHOAL_SPACE\" > '{calls}/workspace'\nwhile [ ! -e '{finish}' ]; do sleep 0.1; done\n",
+            "#!/bin/sh\nmkdir -p '{calls}'\nprintf '%s\\n' \"$@\" > '{calls}/args'\ngit push mirror HEAD:refs/heads/from-job > '{calls}/push' 2>&1\nprintf '%s\\n' \"$SHOAL_SPACE\" > '{calls}/workspace'\nwhile [ ! -e '{finish}' ]; do sleep 0.1; done\n",
             calls = calls.display(),
             finish = finish.display(),
         ),
@@ -154,6 +161,12 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     assert_eq!(job["name"], "rust");
     assert_eq!(job["at"]["commit"], head.as_str());
     assert_eq!(job["job"]["job"]["handle"], "h1");
+    // The job sits below the system space, whose `push` of `deny` the gate
+    // holds its steps to, so their push never reaches the forge.
+    let pushed = fs::read_to_string(calls.join("push")).unwrap();
+    assert!(pushed.contains("push permission is \"deny\""), "{pushed}");
+    let refs = git(&mirror, &["for-each-ref"]);
+    assert!(refs.is_empty(), "{refs}");
 
     // Moving the root cancels the job's run, and moves once its runner has
     // ended and its workspace is gone.

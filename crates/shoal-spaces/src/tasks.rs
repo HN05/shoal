@@ -9,7 +9,7 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 use shoal_store::among::Among;
 use shoal_store::{Store, Write};
 
@@ -19,15 +19,16 @@ mod decide;
 
 impl Spaces {
     /// Record a space for `task` in `repository`, numbered as any space is,
-    /// below the system space as the machine's own work. The space lasts
-    /// until the returned value drops.
+    /// below the system space as the machine's own work, with the scope
+    /// token the task's processes act with. The space, and so the token,
+    /// lasts until the returned value drops.
     pub async fn record_task(
         &self,
         repository: &RepositoryId,
         task: SpaceTask,
     ) -> Result<TaskSpace> {
         let (repository, records) = (repository.clone(), self.records.clone());
-        let id = self
+        let (id, scope_token) = self
             .store
             .write(move |tx| {
                 let removing = store::repository_removing(tx, &repository)?;
@@ -54,11 +55,13 @@ impl Spaces {
                     },
                 )?;
                 set_task(tx, &id, task)?;
-                Ok(id)
+                let token = crate::scope::tokens::issue(tx, &id)?;
+                Ok((id, token))
             })
             .await?;
         Ok(TaskSpace {
             id,
+            scope_token,
             store: self.store.clone(),
         })
     }
@@ -103,12 +106,19 @@ impl Spaces {
 /// task ends, fails, is stopped or is cancelled.
 pub struct TaskSpace {
     id: SpaceId,
+    scope_token: ScopeToken,
     store: Store,
 }
 
 impl TaskSpace {
     pub fn id(&self) -> &SpaceId {
         &self.id
+    }
+
+    /// The token the task's processes act with, as the space; the system
+    /// space above it denies them every permission.
+    pub fn scope_token(&self) -> &ScopeToken {
+        &self.scope_token
     }
 }
 

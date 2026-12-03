@@ -393,8 +393,8 @@ A job's steps get its workspace's environment, its scope token, `TMPDIR`,
 and the variables its [presets](setup.md#build-tool-presets) give jobs. They
 get no agent secrets and no forge login besides the token the forge gives the
 job. Its scope holds every [permission](modes.md#the-system-mode) at `deny`, so
-a step's `shoal pr open`, `shoal issue open` or `git push` through Shoal is
-refused, and nothing it does reaches your approvals.
+a step's `shoal pr open`, `shoal issue open` or `git push` to the repository's
+remotes is refused, and nothing it does reaches your approvals.
 
 ### Write a job for the runner
 

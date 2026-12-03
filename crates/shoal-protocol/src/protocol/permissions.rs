@@ -10,10 +10,13 @@ use crate::space_names::SpaceSelector;
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMethod {
     /// The effective permissions of an agent starting in `mode` with
-    /// `narrowing` in the workspace, which its launch's push rules follow.
+    /// `narrowing` in the workspace, which its launch's push rules follow;
+    /// without a mode, those of the workspace itself, for a launch without
+    /// an agent, such as a CI job's.
     LaunchPermissions {
         workspace: SpaceSelector,
-        mode: crate::config::modes::ModeName,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<crate::config::modes::ModeName>,
         #[serde(
             default,
             skip_serializing_if = "crate::config::permissions::PermissionsConfig::is_empty"

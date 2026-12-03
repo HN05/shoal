@@ -6,6 +6,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::scope_tokens::ScopeToken;
 
 use super::Recorded;
 use crate::daemon::{Queue, SeedAdmission};
@@ -18,6 +19,7 @@ pub(crate) struct SeedBuilds {
     pub(crate) stop: Arc<tokio::sync::watch::Sender<bool>>,
     pub(crate) groups: Arc<Mutex<Vec<Option<u32>>>>,
     pub(crate) runs: Arc<Mutex<Vec<RunUsage>>>,
+    pub(crate) scope_token: ScopeToken,
 }
 
 impl Default for SeedBuilds {
@@ -26,6 +28,7 @@ impl Default for SeedBuilds {
             stop: Arc::new(tokio::sync::watch::channel(false).0),
             groups: Default::default(),
             runs: Default::default(),
+            scope_token: ScopeToken::generate(),
         }
     }
 }
@@ -48,6 +51,10 @@ impl SeedAdmission for SeedBuilds {
     fn ran(&self, run: RunUsage) -> BoxFuture<'_, ()> {
         self.runs.lock().unwrap().push(run);
         Box::pin(async {})
+    }
+
+    fn scope_token(&self) -> &ScopeToken {
+        &self.scope_token
     }
 }
 

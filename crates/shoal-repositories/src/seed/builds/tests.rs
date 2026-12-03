@@ -474,3 +474,14 @@ async fn a_build_runs_in_no_process_group_once_its_step_ended() {
         panic!("the build's groups were {groups:?}");
     };
 }
+
+#[tokio::test]
+async fn a_build_s_steps_act_with_its_task_space_s_token() {
+    let fixture = Fixture::new().await;
+    let script = "#!/bin/sh\necho \"token=$SHOAL_SCOPE_TOKEN\"\nexit 3\n";
+    let (_, repo) = seeded(&fixture, script).await;
+    refresh(&fixture).await;
+    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    let token = fixture.recorded.seed_builds.scope_token.expose();
+    assert!(log.contains(&format!("token={token}\n")), "{log}");
+}

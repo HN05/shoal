@@ -379,6 +379,31 @@ async fn a_parent_must_be_a_space_of_the_same_repository() {
 }
 
 #[tokio::test]
+async fn the_machine_s_own_work_takes_no_children() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let job = manager
+        .create_workspace(&repo.id, "job".into(), None, None, None)
+        .await
+        .unwrap();
+    let (repo, job) = (repo.id, job.id);
+    let refused = manager
+        .store
+        .write(move |db| {
+            shoal_store::test_support::seeds::parent(db, &job, &SpaceId::system())?;
+            crate::tree::ensure_parent(db, Some(&repo), &SpaceId::from("new"), &job)
+        })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("starts no spaces"), "{refused}");
+}
+
+#[tokio::test]
 async fn a_parent_reserved_for_removal_refuses_splits() {
     let manager = Fixture::new().await;
     let temp = &manager.root;
