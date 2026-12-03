@@ -1,5 +1,4 @@
 //! Test fixtures: a forge on a loopback port, and accounts that sign in to it.
-use std::io::Write as _;
 
 /// A request a [`Server`] received.
 #[derive(Debug, Clone)]
