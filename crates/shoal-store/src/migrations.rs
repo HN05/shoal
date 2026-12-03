@@ -692,6 +692,7 @@ const DEMO_LAUNCH_FIELDS: &[FieldEdit] = &[
 /// The narrowings of core's records, whose `any_space` permission is
 /// `control_any_space`.
 const CONTROL_ANY_SPACE_FIELDS: &[FieldEdit] = &[
+    FieldEdit::rename("spaces", "narrowing", &["any_space"], "control_any_space"),
     FieldEdit::rename(
         "executions",
         "record",

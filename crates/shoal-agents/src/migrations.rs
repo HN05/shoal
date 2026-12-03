@@ -63,6 +63,12 @@ const MIGRATIONS: &[Migration] = &[
 /// schema's records, whose `any_space` permission is `control_any_space`.
 const CONTROL_ANY_SPACE_FIELDS: &[FieldEdit] = &[
     FieldEdit::rename(
+        "failed_launches",
+        "narrowing",
+        &["any_space"],
+        "control_any_space",
+    ),
+    FieldEdit::rename(
         "queue_entries",
         "record",
         &["narrowing", "any_space"],

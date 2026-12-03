@@ -12,7 +12,11 @@ fn given() -> PermissionsConfig {
 
 /// Narrowings as rows keep them, as their column writes them.
 pub(super) fn narrowings() -> Vec<BTreeMap<String, String>> {
-    vec![narrowing_column(&given()).unwrap().into_inner()]
+    let reaching = PermissionsConfig::assigned(&["control_any_space=propose".into()]).unwrap();
+    [given(), reaching]
+        .iter()
+        .map(|narrowing| narrowing_column(narrowing).unwrap().into_inner())
+        .collect()
 }
 
 #[test]

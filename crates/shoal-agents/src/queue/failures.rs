@@ -207,7 +207,10 @@ shoal_store::stored_record! {
     /// The permissions a failed launch was given, by key.
     pub FailedNarrowing(std::collections::BTreeMap<String, String>) in failed_launches.narrowing;
     schema = crate::SCHEMA;
-    samples = vec![[("merge".to_owned(), "gate".to_owned()), ("push".to_owned(), "propose".to_owned())].into()];
+    samples = vec![
+        [("merge".to_owned(), "gate".to_owned()), ("push".to_owned(), "propose".to_owned())].into(),
+        [("control_any_space".to_owned(), "propose".to_owned())].into(),
+    ];
 }
 
 /// What a failed launch's row keeps in its record.
