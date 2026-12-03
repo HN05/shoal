@@ -1,14 +1,16 @@
 //! The hub's schema: the tables the hub owns, with the migrations that bring
 //! an older database to this build's version. They live apart from the rest
 //! of the hub so that two changes that each add a migration conflict here.
-use shoal_store::schema::{Floor, Migration, Schema};
+use shoal_store::schema::{Floor, Migration, Schema, Step};
+
+mod operations;
 
 /// The hub's schema, whose version 1 holds what core's migrations made of
 /// its tables.
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 18,
+    version: 19,
     floor: Floor::InCore,
     migrations: MIGRATIONS,
     rebuilds: REBUILDS,
@@ -91,6 +93,11 @@ const MIGRATIONS: &[Migration] = &[
         18,
         include_str!("migrations/0018_unlisted_packages_owner.sql"),
         None,
+    ),
+    (
+        19,
+        include_str!("migrations/0019_package_send_operations.sql"),
+        Some(Step::Before(operations::create_member)),
     ),
 ];
 

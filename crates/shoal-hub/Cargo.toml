@@ -36,6 +36,7 @@ shoal-ids = { workspace = true, features = ["rusqlite"] }
 shoal-interface-derive.workspace = true
 shoal-protocol = { workspace = true, features = ["rusqlite"] }
 shoal-schedule.workspace = true
+shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
@@ -44,6 +45,7 @@ zstd = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 base64.workspace = true
+proptest.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon-base = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }

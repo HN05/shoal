@@ -7,7 +7,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{hub::packages::Destination, model::Space};
 use tokio::sync::mpsc;
 
-use super::super::{Continuation, Sent, handovers::Released, sending};
+use super::super::{Continuation, Sent, handovers::Released};
 use crate::{Hub, daemon::Daemon, log, time::UnixTime};
 
 /// A space the hub's own machine left to the hub: that machine, the
@@ -61,11 +61,24 @@ impl Hub {
         own: &MemberId,
         (space, within): (&Space, Option<&SpaceId>),
     ) -> Result<shoal_schedule::placement::snapshot::Request> {
+        // Taken before the package, so a copy that changes after it differs.
+        let state = daemon.packages().package_state(space).await?;
+        let kept = self.build_own_package(daemon, own, (space, within));
+        self.upload(&space.id, &state, kept).await
+    }
+
+    /// Build the package of `space`, which the hub's own machine `own`
+    /// hands over after the workspace `within`, and keep it. Returns the
+    /// start its agent would make.
+    async fn build_own_package(
+        &self,
+        daemon: &dyn Daemon,
+        own: &MemberId,
+        (space, within): (&Space, Option<&SpaceId>),
+    ) -> Result<shoal_schedule::placement::snapshot::Request> {
         let incoming = self.incoming_package_directory().await?;
         let file = incoming.path().join("package.shoal");
         let built_at = UnixTime::now();
-        // Taken before the package, so a copy that changes after it differs.
-        let state = daemon.packages().package_state(space).await?;
         let packaged = daemon.packages().write_package(space, &file).await?;
         let start = daemon.packages().package_start(space, &packaged).await?;
         let size = file_size(&file).await?;
@@ -82,10 +95,6 @@ impl Hub {
         };
         let incoming_file = tempfile::TempPath::try_from_path(&file)?;
         self.place_package(sent, size, incoming_file).await?;
-        let id = space.id.clone();
-        (self.store)
-            .write(move |tx| sending::record_sent(tx, &id, &state))
-            .await?;
         Ok(start)
     }
 

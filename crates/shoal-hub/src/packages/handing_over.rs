@@ -5,7 +5,6 @@ use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
 use futures_util::future::join_all;
-use shoal_daemon_base::claims::ClaimKind;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     hub::{
@@ -16,7 +15,7 @@ use shoal_protocol::{
 };
 use tokio::time::Instant;
 
-use super::sending::{self, packageable};
+use super::sending::packageable;
 use crate::{
     Hub,
     daemon::Daemon,
@@ -241,14 +240,26 @@ impl Hub {
         calls: &Calls,
         (space, within): (&Space, Option<&SpaceId>),
     ) -> Result<Option<Destination>> {
+        // Taken before the package, so a copy that changes after it differs.
+        let state = daemon.packages().package_state(space).await?;
+        let delivered = self.deliver_final_package(daemon, calls, (space, within));
         // A regular upload the walk-away's risk woke goes first, so the final
-        // package arrives last.
-        let _upload = (self.claim(ClaimKind::PackageUpload, space.id.as_str())).await?;
+        // package arrives last. The hub keeps it whole, which a takeover goes
+        // by.
+        self.upload(&space.id, &state, delivered).await
+    }
+
+    /// Build the final package of `space` and write it up a stream of
+    /// `calls`, returning where the hub sends the space once it kept it.
+    async fn deliver_final_package(
+        &self,
+        daemon: &dyn Daemon,
+        calls: &Calls,
+        (space, within): (&Space, Option<&SpaceId>),
+    ) -> Result<Option<Destination>> {
         let directory = tempfile::tempdir()?;
         let file = directory.path().join("package.shoal");
         let built_at = UnixTime::now();
-        // Taken before the package, so a copy that changes after it differs.
-        let state = daemon.packages().package_state(space).await?;
         let packaged = daemon.packages().write_package(space, &file).await?;
         let start = daemon.packages().package_start(space, &packaged).await?;
         let hand_over = |stream| Call::HandOver {
@@ -265,11 +276,6 @@ impl Hub {
         while let Some(bytes) = answer.next().await? {
             written.extend(bytes);
         }
-        // The hub keeps it whole, which a takeover goes by.
-        let id = space.id.clone();
-        (self.store)
-            .write(move |tx| sending::record_sent(tx, &id, &state))
-            .await?;
         Ok(serde_json::from_slice(&written)?)
     }
 }

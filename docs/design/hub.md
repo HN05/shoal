@@ -650,6 +650,23 @@ package, since the hub may have dropped some meanwhile, as an `always_on`
 machine's below. A space another machine took over is listed under that
 machine, so the record that its retirement compares the copy with stays.
 
+The machine records where sending each space's package stands as one state,
+an operation of its operations table:
+
+- **current**: the hub keeps a package that holds what the space had at the
+  last look;
+- **changed**: the space has changes the hub's package lacks, since a time the
+  state keeps;
+- **sending**: a package is on its way, recorded before its stream starts;
+- **retrying**: the last send failed.
+
+A look decides each move from the state and what it found, and the send's end
+decides the next. A sending state that no claim of the daemon's run carries
+out was cut off, so a look finds its space changed. A failed send waits the
+spacing before it tries again, even at risk, since each try builds a whole
+package. A sleep's, a shutdown's and a hand-over's final packages go through
+the same states, so each waits for the send under way.
+
 A machine [at risk](#at-risk) sends a changed space's package at once, without
 the spacing, so the hub's copy lags its work as little as it can. While it
 announces a sleep or a shutdown, the announcement sends them, and the regular

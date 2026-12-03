@@ -17,6 +17,9 @@ pub(crate) use handovers::Handovers;
 pub(crate) use keeping::{
     Continuation, Kept, PackageRecord, Sent, built_at_of, forget, forget_unlisted,
 };
+pub(crate) use sending::Sends;
+#[cfg(test)]
+pub(crate) use sending::sends_samples;
 
 #[cfg(test)]
 pub(crate) mod tests;

@@ -4,49 +4,6 @@ use shoal_daemon_base::claims::ClaimKind;
 use super::*;
 use crate::stand_in;
 
-fn recorded(sent: Option<&str>, tried: Option<UnixTime>) -> Recorded {
-    Recorded {
-        sent: sent.map(str::to_owned),
-        tried_at: tried,
-        unsent_since: None,
-    }
-}
-
-#[test]
-fn a_space_needs_a_package_only_once_it_changed_and_the_last_try_is_old_enough() {
-    let now = UnixTime::now();
-    let state = || "b".to_owned();
-    assert_eq!(
-        look(&recorded(Some("b"), Some(now)), state(), now, true),
-        Look::Current
-    );
-    assert_eq!(
-        look(&recorded(None, None), state(), now, true),
-        Look::Send(state())
-    );
-    let lately = now - Duration::from_secs(60);
-    assert_eq!(
-        look(&recorded(Some("a"), Some(lately)), state(), now, true),
-        Look::Wait(SEND_EVERY - Duration::from_secs(60))
-    );
-    let long_ago = now - SEND_EVERY;
-    assert_eq!(
-        look(&recorded(Some("a"), Some(long_ago)), state(), now, true),
-        Look::Send(state())
-    );
-}
-
-#[test]
-fn a_machine_at_risk_sends_a_changed_space_without_waiting() {
-    let now = UnixTime::now();
-    let lately = recorded(Some("a"), Some(now - Duration::from_secs(60)));
-    assert_eq!(
-        look(&lately, "b".into(), now, false),
-        Look::Send("b".into())
-    );
-    assert_eq!(look(&lately, "a".into(), now, false), Look::Current);
-}
-
 /// The space `id`, recorded in `hub`'s store.
 async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
     let id = SpaceId::from(id.to_owned());
@@ -58,10 +15,18 @@ async fn recorded_space(hub: &Hub, id: &str) -> SpaceId {
     id
 }
 
-/// What the machine recorded of the packages of the space `id`.
-async fn recorded_of(hub: &Hub, id: &SpaceId) -> Recorded {
+/// What the machine recorded of sending the packages of the space `id`.
+async fn recorded_of(hub: &Hub, id: &SpaceId) -> Sends {
     let id = id.clone();
-    hub.store.read(move |tx| load(tx, &id)).await.unwrap()
+    let standing = hub.store.read(move |tx| states::standing(tx, &id));
+    standing.await.unwrap().sends
+}
+
+/// Record that the hub kept a package of the space `id` that holds `state`.
+async fn record_sent(hub: &Hub, id: &SpaceId, state: &'static str) {
+    let id = id.clone();
+    let kept = move |tx: &Write<'_>| states::change(tx, &id, Event::Kept { state }).map(drop);
+    hub.store.write(kept).await.unwrap();
 }
 
 #[tokio::test]
@@ -73,11 +38,7 @@ async fn an_unchanged_space_needs_no_package_and_a_change_records_since_when() {
     let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
     assert_eq!(look, Look::Send("a".into()));
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, Some(first));
-    let sent = id.clone();
-    (hub.store)
-        .write(move |tx| record_sent(tx, &sent, "a"))
-        .await
-        .unwrap();
+    record_sent(&hub, &id, "a").await;
     let look = hub.record_look(&id, "a".into(), first, true).await.unwrap();
     assert_eq!(look, Look::Current);
     assert_eq!(recorded_of(&hub, &id).await.unsent_since, None);
@@ -110,16 +71,14 @@ async fn a_space_whose_package_the_hub_lacks_needs_one_again() {
     let hub = stand_in::hub(&root, Config::from_toml("").unwrap()).await;
     for id in ["kept", "dropped"] {
         let id = recorded_space(&hub, id).await;
-        (hub.store)
-            .write(move |tx| record_sent(tx, &id, "a"))
-            .await
-            .unwrap();
+        record_sent(&hub, &id, "a").await;
     }
-    let lacking = [SpaceId::from("dropped".to_owned())];
-    (hub.store)
-        .write(move |tx| forget_sent_of(tx, &lacking))
-        .await
-        .unwrap();
+    let lacking = SpaceId::from("dropped".to_owned());
+    let lacks = move |tx: &Write<'_>| {
+        let now = UnixTime::now();
+        states::change(tx, &lacking, Event::Lacking { now }).map(drop)
+    };
+    hub.store.write(lacks).await.unwrap();
     let now = UnixTime::now();
     for (id, needs) in [("kept", Look::Current), ("dropped", Look::Send("a".into()))] {
         let id = SpaceId::from(id.to_owned());

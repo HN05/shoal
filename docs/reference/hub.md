@@ -773,7 +773,8 @@ The machine looks at a space when its agent's turn ends, and at every space
 every 10 minutes. It sends a space whose HEAD, branch, files, agents' session
 files or records changed since its last package. Records include its links,
 threads and queued work. It sends each space at most once every 5 minutes. A
-space that did not change sends nothing.
+space that did not change sends nothing. After a send that failed, as when the
+hub refused it, the machine tries again 5 minutes later, at risk or not.
 
 While an `intermittent` machine is [at risk](#at-risk), it also looks at every
 space every minute and as it becomes at risk, and sends a space that changed at

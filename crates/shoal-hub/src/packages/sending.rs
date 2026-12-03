@@ -4,7 +4,7 @@
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind};
 use shoal_store::Write;
-use std::{collections::HashMap, convert::Infallible, time::Duration};
+use std::{collections::HashMap, convert::Infallible, future::Future, time::Duration};
 
 use tokio::time::Instant;
 
@@ -21,32 +21,21 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log, session::Calls, time::UnixTime};
 
+mod decide;
 mod schedule;
 
+use decide::{Event, Look, look};
 use schedule::Wakes;
-use states::{Recorded, forget_sent_of, load, record_tried, record_unsent_since};
-pub(super) use states::{record_sent, sent_state, unsent};
-
-/// The least time between two packages of one space while its machine is
-/// not at risk.
-const SEND_EVERY: Duration = Duration::from_secs(5 * 60);
-
-/// What a look at a space found it needs.
-#[derive(Debug, PartialEq)]
-enum Look {
-    /// Nothing: the hub's package holds what it has.
-    Current,
-    /// A new package, which holds `state`.
-    Send(String),
-    /// A new package once `wait` passed since it last tried to send one.
-    Wait(Duration),
-}
+pub(crate) use states::Sends;
+#[cfg(test)]
+pub(crate) use states::sends_samples;
+pub(super) use states::{sent_state, unsent};
 
 impl Hub {
     /// Keep the hub's packages of this machine's spaces current while the
     /// hub tells it it is intermittent, for as long as the link `calls`
     /// stays open: at once, then as [`Wakes`] wakes it. At risk, it sends a
-    /// space that changed without waiting [`SEND_EVERY`]. While it announces
+    /// space that changed without waiting [`decide::SEND_EVERY`]. While it announces
     /// a sleep or a shutdown, the announcement sends them instead. Its first
     /// look on the link, and its first after any change of its availability,
     /// first [forgets](Self::forget_packages_the_hub_lacks) what it sent that
@@ -103,7 +92,13 @@ impl Hub {
                 return false;
             }
         };
-        let forgotten = self.store.write(move |tx| forget_sent_of(tx, &lacking));
+        let now = UnixTime::now();
+        let forgotten = self.store.write(move |tx| {
+            for id in &lacking {
+                states::change(tx, id, Event::Lacking { now })?;
+            }
+            Ok(())
+        });
         match forgotten.await {
             Ok(()) => true,
             Err(error) => {
@@ -175,7 +170,7 @@ impl Hub {
         let mut due: Option<Duration> = None;
         for space in spaces {
             match self.look_at_package(daemon, &space, now, spaced).await {
-                Ok(Look::Current) => {}
+                Ok(Look::Current | Look::Sending) => {}
                 Ok(Look::Send(state)) => sending.push((space, state)),
                 Ok(Look::Wait(wait)) => due = Some(due.map_or(wait, |due| due.min(wait))),
                 Err(error) => log!(
@@ -215,56 +210,61 @@ impl Hub {
     ) -> Result<Look> {
         let id = id.clone();
         let look = move |tx: &Write<'_>| {
-            let recorded = load(tx, &id)?;
-            let look = look(&recorded, state, now, spaced);
-            let unsent_since = match look {
-                Look::Current => None,
-                _ => recorded.unsent_since.or(Some(now)),
-            };
-            if unsent_since != recorded.unsent_since {
-                record_unsent_since(tx, &id, unsent_since)?;
-            }
-            Ok(look)
+            let looked = Event::Looked { state: &state, now };
+            let standing = states::change(tx, &id, looked)?;
+            Ok(look(&standing, state, now, spaced))
         };
         self.store.write(look).await
     }
 
     /// Send the hub a package of `space`, which holds `state`, over a
-    /// stream of `calls`, recording that the hub has it once it kept it.
+    /// stream of `calls`.
     async fn send_package(&self, daemon: &dyn Daemon, calls: &Calls, space: &Space, state: &str) {
-        // A shutdown's final package waits for an upload under way, so it
-        // arrives last whatever the second its build time names.
-        let _upload = match self.try_upload(&space.id).await {
-            Ok(upload) => upload,
-            Err(error) => {
-                return log!(
-                    "hub: could not record a package of {}: {error:#}",
-                    space.name
-                );
-            }
-        };
-        if let Err(error) = self.deliver_package(daemon, calls, space).await {
-            return log!(
-                "hub: could not send the package of {}: {error:#}",
-                space.name
-            );
-        }
-        let (id, state) = (space.id.clone(), state.to_owned());
-        let sent = self.store.write(move |tx| record_sent(tx, &id, &state));
-        if let Err(error) = sent.await {
+        let delivered = self.deliver_package(daemon, calls, space);
+        if let Err(error) = self.upload(&space.id, state, delivered).await {
             log!(
-                "hub: could not record the package of {}: {error:#}",
+                "hub: could not send the package of {}: {error:#}",
                 space.name
             );
         }
     }
 
+    /// Send a package of the space `id`, which holds `state`, as `deliver`
+    /// does, returning what it returns. Records the send as it begins,
+    /// before `deliver` starts, and as it ends: once the hub kept the
+    /// package whole, or failed.
+    pub(super) async fn upload<T>(
+        &self,
+        id: &SpaceId,
+        state: &str,
+        deliver: impl Future<Output = Result<T>>,
+    ) -> Result<T> {
+        let _upload = self.try_upload(id).await?;
+        let delivered = deliver.await;
+        let (id, state, kept) = (id.clone(), state.to_owned(), delivered.is_ok());
+        let ended = self.store.write(move |tx| {
+            let event = match kept {
+                true => Event::Kept { state: &state },
+                false => Event::Failed,
+            };
+            states::change(tx, &id, event).map(drop)
+        });
+        let ended = ended.await;
+        let delivered = delivered?;
+        ended?;
+        Ok(delivered)
+    }
+
     /// Claim the upload of a package of the space `id`, once no other
-    /// upload of it runs, and record that this machine tries one now.
+    /// upload of it runs, and record that this machine begins one now,
+    /// which the claim carries out. A shutdown's or a hand-over's final
+    /// package thus waits for an upload under way, so it arrives last
+    /// whatever the second its build time names.
     async fn try_upload(&self, id: &SpaceId) -> Result<Claim> {
         let upload = self.claim(ClaimKind::PackageUpload, id.as_str()).await?;
-        let id = id.clone();
-        self.store.write(move |tx| record_tried(tx, &id)).await?;
+        let (id, claim, now) = (id.clone(), upload.id(), UnixTime::now());
+        let began = move |tx: &Write<'_>| states::begin(tx, &id, now, claim);
+        self.store.write(began).await?;
         Ok(upload)
     }
 
@@ -356,20 +356,6 @@ pub(super) fn packageable(space: &Space) -> bool {
         && space
             .worktree()
             .is_none_or(|worktree| worktree.state == WorkspaceState::Ready)
-}
-
-/// What a space that `recorded` holds of needs at `now` while its state is
-/// `state`; its packages `spaced` [`SEND_EVERY`] apart or not.
-fn look(recorded: &Recorded, state: String, now: UnixTime, spaced: bool) -> Look {
-    if recorded.sent.as_ref() == Some(&state) {
-        return Look::Current;
-    }
-    match recorded.tried_at {
-        Some(tried) if spaced && now.duration_since(tried) < SEND_EVERY => {
-            Look::Wait(SEND_EVERY - now.duration_since(tried))
-        }
-        _ => Look::Send(state),
-    }
 }
 
 mod states;
