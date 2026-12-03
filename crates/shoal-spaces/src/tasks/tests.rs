@@ -50,3 +50,16 @@ async fn only_a_read_selects_a_task_space() {
     let read = manager.spaces.space_with_task(&selector).await.unwrap();
     assert_eq!(read.task(), Some(SpaceTask::SeedBuild));
 }
+
+#[tokio::test]
+async fn a_task_space_is_recorded_hidden() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let task = (manager.spaces)
+        .record_task(&repo.id, SpaceTask::SeedBuild)
+        .await
+        .unwrap();
+    let selector = shoal_protocol::space_names::SpaceSelector::id(task.id());
+    let read = manager.spaces.space_with_task(&selector).await.unwrap();
+    assert!(read.hidden);
+}

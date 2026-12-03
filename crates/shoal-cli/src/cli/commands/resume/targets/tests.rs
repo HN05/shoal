@@ -46,6 +46,7 @@ fn spaces() -> Spaces {
         completion: None,
         coordinator_state: None,
         disposable: false,
+        hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(running)),
         instead: Default::default(),
         worktree: None,

@@ -175,7 +175,7 @@ fn space<P: shoal_protocol::model::WorktreePart>(
                 name: space.name.clone(),
                 mode: space.mode.clone(),
                 created_at: shoal_protocol::time::UnixTime::from_seconds(0),
-                hidden: false,
+                hidden: space.hidden,
             }),
             narrowing_column(&space.narrowing),
             within,

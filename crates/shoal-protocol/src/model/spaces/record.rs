@@ -85,6 +85,10 @@ pub struct Space<W: WorktreePart = Option<Worktree>> {
     /// for `shoal restore`, as `--disposable` asked.
     #[serde(default)]
     pub disposable: bool,
+    /// Whether lists, the inbox and pickers leave it out, as the daemon
+    /// records space 0 and a task's space.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     /// When it was recorded, which a conversion keeps.
     pub started_at: crate::time::UnixTime,
     /// Its own directory for temporary files, which goes with it; none in a
@@ -215,6 +219,7 @@ impl<W: WorktreePart> Space<W> {
             restart,
             completion,
             disposable,
+            hidden,
             started_at,
             tmp_dir,
             parent,
@@ -244,6 +249,7 @@ impl<W: WorktreePart> Space<W> {
             restart,
             completion,
             disposable,
+            hidden,
             started_at,
             tmp_dir,
             parent,

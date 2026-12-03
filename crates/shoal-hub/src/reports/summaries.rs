@@ -204,6 +204,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
     let agent = around.agents.contains(&space.id);
     let running = around.running.get(&space.id).cloned();
     let (mode, progress, task) = (space.mode.clone(), space.progress.clone(), space.task());
+    let hidden = space.hidden;
     let space_state = Some(space.space_state.clone());
     let resumable = resumable(&space, around);
     let items = (space.links.owned().into_iter())
@@ -233,6 +234,7 @@ fn summary(space: Space, repository: Option<RepositoryOrigin>, around: &Around) 
         worktree,
         repository,
         task,
+        hidden,
         parent,
         mode,
         status,

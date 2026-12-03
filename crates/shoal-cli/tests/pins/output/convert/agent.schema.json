@@ -1872,6 +1872,9 @@
           "default": false,
           "type": "boolean"
         },
+        "hidden": {
+          "type": "boolean"
+        },
         "holds": {
           "items": {
             "$ref": "#/$defs/SpaceHold"

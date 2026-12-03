@@ -3461,6 +3461,9 @@
           },
           "type": "array"
         },
+        "hidden": {
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -6532,6 +6535,9 @@
           "default": false,
           "type": "boolean"
         },
+        "hidden": {
+          "type": "boolean"
+        },
         "holds": {
           "items": {
             "$ref": "#/$defs/SpaceHold"
@@ -6754,6 +6760,9 @@
         },
         "disposable": {
           "default": false,
+          "type": "boolean"
+        },
+        "hidden": {
           "type": "boolean"
         },
         "holds": {

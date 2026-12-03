@@ -119,6 +119,7 @@ pub fn workspace(row: &Row<'_>) -> rusqlite::Result<Workspace> {
     workspace.number = row.get("number")?;
     workspace.started_at = space.created_at;
     workspace.mode = space.mode;
+    workspace.hidden = space.hidden;
     workspace.narrowing = crate::narrowing(row, "narrowing")?;
     workspace.error = (row
         .get::<_, Json<crate::workspace_records::WorkspaceRecord>>("workspace_record")?)

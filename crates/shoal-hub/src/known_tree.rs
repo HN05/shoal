@@ -139,6 +139,7 @@ fn listed(space: KnownSpace) -> Listed {
             worktree: space.worktree,
             repository: space.repository,
             task: None,
+            hidden: false,
             parent: space.parent,
             mode: None,
             status: space.unready.unwrap_or(ListStatus::Inactive),

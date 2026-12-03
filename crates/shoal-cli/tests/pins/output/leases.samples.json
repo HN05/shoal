@@ -153,6 +153,7 @@
         },
         "disposable": true,
         "error": "error 0",
+        "hidden": true,
         "holds": [
           {
             "created_at": 1795900000,
@@ -2916,6 +2917,7 @@
         "integrated": false
       },
       "disposable": false,
+      "hidden": true,
       "holds": [
         {
           "created_at": 1795900420,

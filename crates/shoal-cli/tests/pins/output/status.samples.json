@@ -299,7 +299,8 @@
         "workdir": {
           "kind": "checkout",
           "path": "/home/user/src/repo-0/path"
-        }
+        },
+        "hidden": true
       },
       {
         "agent_state": {
@@ -3703,7 +3704,8 @@
       "workdir": {
         "kind": "checkout",
         "path": "/home/user/src/repo-1/path"
-      }
+      },
+      "hidden": true
     },
     "cleanup_reason": {
       "reason": "completed"
@@ -5235,7 +5237,8 @@
         ],
         "started_at": 1795900000
       },
-      "unsent_since": 5
+      "unsent_since": 5,
+      "hidden": true
     }
   },
   {

@@ -40,6 +40,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         completion: None,
         coordinator_state: None,
         disposable: false,
+        hidden: false,
         space_state: SpaceState::of(&shoal_protocol::test_support::states::chat(true)),
         instead: Default::default(),
         worktree: None,

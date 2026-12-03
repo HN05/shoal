@@ -2099,6 +2099,9 @@
           },
           "type": "array"
         },
+        "hidden": {
+          "type": "boolean"
+        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -4219,6 +4222,9 @@
         },
         "disposable": {
           "default": false,
+          "type": "boolean"
+        },
+        "hidden": {
           "type": "boolean"
         },
         "holds": {

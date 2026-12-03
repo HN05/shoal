@@ -144,6 +144,7 @@ fn chat(
         completion: None,
         coordinator_state: None,
         disposable: false,
+        hidden: false,
         instead: Default::default(),
         worktree: None,
     }

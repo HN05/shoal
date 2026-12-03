@@ -43,6 +43,9 @@ pub struct SpaceSummary {
     /// The task its machine records it for, which lists leave out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<crate::model::SpaceTask>,
+    /// Whether lists, the inbox and pickers leave it out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     /// The space above it, which may run on another machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<SpaceId>,
@@ -343,6 +346,7 @@ impl Listed {
                 worktree: space.worktree.clone(),
                 repository: space.repository.clone(),
                 task: space.task,
+                hidden: space.hidden,
                 parent: space.parent.clone(),
                 mode: space.mode.clone(),
                 status: space.status,

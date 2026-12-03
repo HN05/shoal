@@ -157,6 +157,7 @@ impl Spaces {
             tmp_dir: None,
             completion: None,
             disposable,
+            hidden: false,
             instead: Default::default(),
             coordinator_state: None,
             space_state: SpaceState::of(&SpaceSnapshot::chat()),
@@ -596,6 +597,7 @@ fn recorded_rows(
         let completion = crate::spaces::done::rows::shown(&id, completion);
         let stored = shoal_store::space_records::stored(row, "space_record")?;
         let chat = Space {
+            hidden: stored.hidden,
             id,
             number: row.get("number")?,
             repository_id,
