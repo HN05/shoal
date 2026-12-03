@@ -726,9 +726,11 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     let mut stop = execution.stop.clone();
     stop.wait_for(|stopping| *stopping).await.unwrap();
     assert!(fixture.agents.settle_restart(&execution.plan.id).await);
-    // It waits for the agent the first starts.
+    // It waits for the agent the first starts. Its record is in the store
+    // before it waits for it, so the test waits for the request itself: a
+    // pass that ran in between would miss it.
     let second = request();
-    while !recorded(&fixture).await.iter().any(|kept| !kept.begun) {
+    while fixture.agents.restarts.waiting_spaces().is_empty() {
         tokio::task::yield_now().await;
     }
     // As the removal of the space deletes its record.
