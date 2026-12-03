@@ -18,7 +18,7 @@ use crate::{
 };
 use shoal_core::execution::recovery::SavedSession;
 use shoal_core::transfer::{
-    Arrived, Carrying, ExportedSpace, Manifest, MoveDestination, MoveLock, MoveOrder, SpaceMoved,
+    Arrived, Carrying, ExportedSpace, Manifest, MoveDestination, MoveOrder, SpaceMoved,
     SshDestination, StoppedExecutions,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -40,17 +40,16 @@ pub(super) struct Moving<'a> {
 }
 
 /// Move the `checked` space with the spaces it carries, as `order` says,
-/// while it holds the move's lock. Its package goes to `file` on the way,
-/// and `steps` hears how far it got. A package for the command's standard
-/// output is the command's to copy, under the lock it holds, before the
-/// space ends.
+/// under the claim the daemon holds for this worker. Its package goes to
+/// `file` on the way, and `steps` hears how far it got. A package for the
+/// command's standard output is the command's to copy, which the move holds
+/// for it, before the space ends.
 pub(super) async fn move_one(
     caller: Caller<'_>,
     order: &MoveOrder,
     (checked, file): (Checked, PathBuf),
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
-    let paths = caller.paths;
     let moving = Moving {
         id: checked.id().clone(),
         name: checked.name().clone(),
@@ -65,14 +64,11 @@ pub(super) async fn move_one(
         let exported = pack(caller, &moving, steps).await?;
         return Ok(moving.packed(exported));
     }
-    let lock = MoveLock::take(paths, &moving.id).await?;
-    let moved = move_locked(caller, &moving, steps).await;
-    lock.release();
-    moved
+    move_packed(caller, &moving, steps).await
 }
 
 /// Pack the `moving` space, deliver its package and end it here.
-pub(super) async fn move_locked(
+pub(super) async fn move_packed(
     caller: Caller<'_>,
     moving: &Moving<'_>,
     steps: &impl Steps,

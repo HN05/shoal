@@ -72,14 +72,19 @@ pub fn packed(destination: &MoveDestination) -> MovePhase {
     }
 }
 
-/// Whether a move to `destination` waits at `now` for the joined machine
-/// that started it, which may still read its package until `held_until`.
+/// Whether a move to `destination` waits at `now` for what reads its
+/// package, the joined machine or the command that started it, which may
+/// still read it until `held_until`.
 pub fn waits_for_reader(
     destination: &MoveDestination,
     held_until: Option<UnixTime>,
     now: UnixTime,
 ) -> bool {
-    *destination == MoveDestination::Held && held_until.is_some_and(|until| until > now)
+    let read = matches!(
+        destination,
+        MoveDestination::Held | MoveDestination::Client { .. }
+    );
+    read && held_until.is_some_and(|until| until > now)
 }
 
 #[cfg(test)]

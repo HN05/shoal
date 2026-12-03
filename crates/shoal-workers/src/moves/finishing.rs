@@ -9,12 +9,12 @@ use super::{
 };
 use crate::client::connection::CommandPaths;
 use shoal_core::transfer::{
-    Manifest, MoveDestination, MoveFailure, MoveLock, MovePhase, MoveRecord, MoveReport, SpaceMoved,
+    Manifest, MoveDestination, MoveFailure, MovePhase, MoveRecord, MoveReport, SpaceMoved,
 };
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// Finish the move `record` records, unless its worker still runs it,
-/// telling `steps` how far it got.
+/// Finish the move `record` records, under the claim the daemon holds for
+/// this worker, telling `steps` how far it got.
 pub async fn finish(
     caller: Caller<'_>,
     record: MoveRecord,
@@ -22,9 +22,6 @@ pub async fn finish(
 ) -> Result<MoveReport> {
     let paths = caller.paths;
     let mut report = MoveReport::default();
-    let Some(lock) = MoveLock::try_take(paths, &record.space)? else {
-        return Ok(report);
-    };
     let name = space_name(paths, &record).await;
     let moving = Moving {
         id: record.space.clone(),
@@ -35,9 +32,7 @@ pub async fn finish(
         file: (record.destination).package(&record.space, &paths.move_packages()),
         again: true,
     };
-    let finished = finish_locked(caller, &record, &moving, steps).await;
-    lock.release();
-    match finished {
+    match finish_from(caller, &record, &moving, steps).await {
         Ok(moved) => report.moved.push(moved),
         Err(error) => report.failed.push(MoveFailure {
             id: record.space.clone(),
@@ -49,7 +44,7 @@ pub async fn finish(
 }
 
 /// Finish the `moving` space's move from the phase its `record` reached.
-async fn finish_locked(
+async fn finish_from(
     caller: Caller<'_>,
     record: &MoveRecord,
     moving: &Moving<'_>,
@@ -92,7 +87,7 @@ async fn finish_locked(
             if packed.is_some() {
                 std::fs::remove_file(&moving.file)?;
             }
-            moving::move_locked(caller, moving, steps).await
+            moving::move_packed(caller, moving, steps).await
         }
     }
 }

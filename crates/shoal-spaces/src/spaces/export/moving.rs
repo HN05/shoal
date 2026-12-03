@@ -68,7 +68,8 @@ impl Spaces {
         record.checkpoints = exported.manifest.checkpoints();
         record.phase = records::decide::packed(destination);
         self.record_packed(&record).await?;
-        if *destination == MoveDestination::Held {
+        // What reads the package ends the space once it read it.
+        if let MoveDestination::Held | MoveDestination::Client { .. } = destination {
             self.hold_for_reader(&record.space).await?;
         }
         Ok(exported)

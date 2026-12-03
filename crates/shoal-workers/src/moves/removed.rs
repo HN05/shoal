@@ -3,10 +3,9 @@
 use anyhow::{Result, anyhow, bail};
 
 use super::{Steps, joined};
-use crate::{caller::Caller, client::connection::CommandPaths, protocol::operations::Step};
+use crate::{caller::Caller, protocol::operations::Step};
 use shoal_core::transfer::{
-    Carrying, MachineDestination, Manifest, MoveLock, MoveSettled, RecordArrival, RemovedDelivery,
-    SpaceMoved,
+    Carrying, MachineDestination, Manifest, MoveSettled, RecordArrival, RemovedDelivery, SpaceMoved,
 };
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
 use shoal_protocol::model::RemovedSpace;
@@ -14,8 +13,10 @@ use shoal_protocol::space_names::SpaceSelector;
 
 /// Move the record of the removed space `space`, with the records
 /// `carrying` carries of the spaces its removal took, to the joined machine
-/// `destination` names. `steps` hears how far it got. It holds each
-/// record's move lock meanwhile, which keeps its restore here off.
+/// `destination` names, and settle at the hub an arrival that machine could
+/// not report. `steps` hears how far it got. Each record the move may have
+/// taken stays recorded as settling, which keeps its restore here from
+/// opening it before the hub settles it.
 pub(super) async fn move_to_machine(
     caller: Caller<'_>,
     space: &RemovedSpace,
@@ -23,25 +24,8 @@ pub(super) async fn move_to_machine(
     carrying: &Carrying,
     steps: &impl Steps,
 ) -> Result<SpaceMoved> {
-    let mut held = HeldLocks::default();
-    let moved = deliver(caller, space, (destination, carrying), (&mut held, steps)).await;
-    held.release();
-    moved
-}
-
-/// Have the daemon pack the record of `space`, with those `carrying`
-/// carries, and deliver it to the joined machine `destination` names. Takes
-/// each record's move lock into `held` first. Settles at the hub an arrival
-/// that machine could not report.
-async fn deliver(
-    caller: Caller<'_>,
-    space: &RemovedSpace,
-    (destination, carrying): (&MachineDestination, &Carrying),
-    (held, steps): (&mut HeldLocks, &impl Steps),
-) -> Result<SpaceMoved> {
     let paths = caller.paths;
     let selector = SpaceSelector::id(&space.space_id);
-    held.take_moving(paths, &space.space_id, carrying).await?;
     steps.reached(Step::MoveDelivering).await;
     let ticket = MoveTicket::generate();
     let delivering = crate::client::transfer::deliver_removed(
@@ -60,8 +44,6 @@ async fn deliver(
         }
         RecordArrival::Unknown { error } => {
             let carried = carried_ids(&exported.manifest);
-            // Each record's lock keeps its restore here off until it settles.
-            held.take_each(paths, &carried).await?;
             let records = (&selector, carried);
             settle(caller, records, (machine, &ticket), anyhow!(error), steps).await?
         }
@@ -75,48 +57,6 @@ async fn deliver(
         arrived: None,
         warnings: exported.warnings,
     })
-}
-
-/// The move locks a move of removed records holds, by the IDs of their
-/// spaces, until it releases them all, whichever way it ends.
-#[derive(Default)]
-struct HeldLocks {
-    ids: Vec<SpaceId>,
-    locks: Vec<MoveLock>,
-}
-
-impl HeldLocks {
-    /// Take the move locks of the removed space `id` and of the spaces its
-    /// removal took that `carrying` carries, which its move takes along.
-    async fn take_moving(
-        &mut self,
-        paths: &CommandPaths,
-        id: &SpaceId,
-        carrying: &Carrying,
-    ) -> Result<()> {
-        self.take_each(paths, std::slice::from_ref(id)).await?;
-        let selector = SpaceSelector::id(id);
-        let taken = crate::client::removal::taken_records(paths, selector, carrying.clone());
-        let taken: Vec<SpaceId> = (taken.await?.into_iter())
-            .map(|record| record.space_id)
-            .collect();
-        self.take_each(paths, &taken).await
-    }
-
-    /// Take the move lock of each space `ids` names that is not held yet.
-    async fn take_each(&mut self, paths: &CommandPaths, ids: &[SpaceId]) -> Result<()> {
-        for id in ids {
-            if !self.ids.contains(id) {
-                self.locks.push(MoveLock::take(paths, id).await?);
-                self.ids.push(id.clone());
-            }
-        }
-        Ok(())
-    }
-
-    fn release(self) {
-        self.locks.into_iter().for_each(MoveLock::release);
-    }
 }
 
 /// The IDs of the spaces whose records the package `manifest` carries.

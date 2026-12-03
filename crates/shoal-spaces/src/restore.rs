@@ -14,9 +14,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result};
 
 use crate::model::{OpenedWorkspace, RemovedSpace, RestoredChat, RestoredSpace, RestoredWorkspace};
-use crate::refusal::{Reason, Refusal};
 use crate::scope::{Caller, Requester};
-use crate::transfer::MoveLock;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
@@ -25,22 +23,9 @@ use shoal_protocol::threads::CloseCause;
 impl Spaces {
     /// Refuses a space the hub lists on another machine, except one whose
     /// machine is offline: that one it takes over from the hub's package, for
-    /// a scoped `caller` as its `admin` permission allows. Refused while a
-    /// move of the space runs.
+    /// a scoped `caller` as its `admin` permission allows. A move of the
+    /// space's record that may have reached another machine settles first.
     pub async fn restore_space(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        caller: &Caller,
-    ) -> Result<RestoredSpace> {
-        let moving = self.ensure_not_moving(selector)?;
-        let restored = self.restore_unmoving(daemon, selector, caller).await;
-        moving.into_iter().for_each(MoveLock::release);
-        restored
-    }
-
-    /// Holds off any move of the space meanwhile.
-    async fn restore_unmoving(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
@@ -56,24 +41,6 @@ impl Spaces {
             self.refuse_kept_elsewhere(daemon, id).await?;
         }
         self.reopen_space(daemon, selector, caller).await
-    }
-
-    /// Refuses while a move holds the space's move lock, as a move of its
-    /// record to another machine does until the hub settles an arrival that
-    /// machine could not report. The returned lock, held for the restore,
-    /// keeps a move from starting meanwhile.
-    fn ensure_not_moving(&self, selector: &SpaceSelector) -> Result<Option<MoveLock>> {
-        let Some(id) = selector.given_id() else {
-            return Ok(None);
-        };
-        match MoveLock::try_take(&self.paths, id)? {
-            Some(lock) => Ok(Some(lock)),
-            None => Err(Refusal::new(
-                Reason::MoveInProgress,
-                format!("a move of space {id} is in progress; shoal restore {id} works once it ends here"),
-            )
-            .into()),
-        }
     }
 
     /// Opens the space below its recorded parent while that takes it, with

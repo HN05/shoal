@@ -2,13 +2,15 @@
 //! goes. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
+use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use super::{hub_moves::moves_without_permission, log, notifications::AlertKind, scope::Caller};
 use crate::protocol::operations::{Ended, OperationSpec, Outcome};
-use crate::transfer::{DeferredMove, MoveDestination, MoveLock, MoveOrder, MoveReport};
+use crate::refusal::{Reason, Refusal};
+use crate::transfer::{DeferredMove, MoveDestination, MoveOrder, MoveReport};
 use shoal_protocol::{hub::Member, model::Located, space_names::SpaceSelector};
 
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
@@ -58,12 +60,65 @@ impl Spaces {
                 ));
             }
         }
-        let first = order.spaces[0].clone();
+        let spaces = order.spaces.clone();
         let spec = OperationSpec::Move {
             order: Box::new(order),
         };
-        let started = self.operations.spawn(first, spec, env, caller).await?;
-        Ok(MoveStart::Started(started))
+        match self.spawn_claiming(&spaces, spec, env, caller).await? {
+            Some(started) => Ok(MoveStart::Started(started)),
+            None => Err(Refusal::new(
+                Reason::MoveInProgress,
+                "another move of these spaces, or a read of a package one of them holds, is under way; Shoal finishes it first",
+            )
+            .into()),
+        }
+    }
+
+    /// Starts the worker of `spec`, which moves `spaces`, under an
+    /// exclusive claim of the move's step on each of them, which it holds
+    /// until the worker ends. None while another step holds one of them, as
+    /// another move's worker or a read of a held package does. A restart
+    /// releases the claim, and [`Self::finish_interrupted_moves`] then
+    /// finishes the move from its state.
+    pub(crate) async fn spawn_claiming(
+        &self,
+        spaces: &[SpaceId],
+        spec: OperationSpec,
+        env: Option<BTreeMap<String, String>>,
+        caller: &Caller,
+    ) -> Result<Option<String>> {
+        let wanted =
+            Wanted::exclusive(ClaimKind::OperationStep, spaces.iter().map(SpaceId::as_str));
+        let Some(claim) = self.claims.try_take(wanted).await? else {
+            return Ok(None);
+        };
+        let first = spaces
+            .first()
+            .context("a move takes at least one space")?
+            .clone();
+        let id = self.operations.spawn(first, spec, env, caller).await?;
+        let (claimed, carrier) = (spaces.to_vec(), claim.id());
+        (self.store)
+            .write(move |tx| {
+                for space in &claimed {
+                    crate::spaces::export::records::carried_by(tx, space, carrier)?;
+                }
+                Ok(())
+            })
+            .await?;
+        self.release_when_ended(claim, id.clone());
+        Ok(Some(id))
+    }
+
+    /// Releases `claim` once the worker `worker`, which it carries, ends.
+    fn release_when_ended(&self, claim: Claim, worker: String) {
+        let operations = self.operations.clone();
+        tokio::spawn(async move {
+            operations.ended(&worker).await;
+            if let Err(error) = claim.release().await {
+                log!("the claim of the move that worker {worker} ran stays: {error:#}");
+            }
+        });
     }
 
     /// A move to a file takes a space another joined machine runs or keeps
@@ -118,12 +173,13 @@ impl Spaces {
         Some((keeper, selector.clone()))
     }
 
-    /// Finishes each move whose worker went: one with no lock on it that no
-    /// operation runs, and no package that the machine which started it may
-    /// still read. Links the spaces a finished move left here below their
-    /// parent again where the daemon stopped first. Settles the moves that
-    /// waited for an agent's turn whose operation no longer runs, and
-    /// deletes the copies' packages no machine came to read.
+    /// Finishes each move under way that no claim carries, as one whose
+    /// worker went or a restart released, unless the machine or command
+    /// that reads its package may still read it. Links the spaces a
+    /// finished move left here below their parent again where the daemon
+    /// stopped first. Starts again the moves that waited for an agent's turn
+    /// whose worker a restart cut off, and deletes the copies' packages no
+    /// machine came to read.
     pub async fn finish_interrupted_moves(&self, daemon: &dyn Daemon) -> Result<()> {
         self.attach_settled_behind().await?;
         self.restart_moves_cut_off(daemon).await?;
@@ -133,19 +189,20 @@ impl Spaces {
         let held = self.held_for_reader().await?;
         for record in self.recorded_moves().await? {
             let space = record.space.clone();
-            if held.contains(&space)
-                || self.operations.runs_in(&space)
-                || MoveLock::try_take(&self.paths, &space)?.is_none()
-            {
+            if held.contains(&space) {
                 continue;
             }
-            log!("finishing the move of {space}, whose worker went");
             let spec = OperationSpec::FinishMove {
                 record: Box::new(record),
             };
-            self.operations
-                .spawn(space, spec, None, Caller::root())
-                .await?;
+            let spaces = [space.clone()];
+            if (self
+                .spawn_claiming(&spaces, spec, None, Caller::root())
+                .await?)
+                .is_some()
+            {
+                log!("finishing the move of {space}, which no worker carries");
+            }
         }
         Ok(())
     }

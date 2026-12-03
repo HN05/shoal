@@ -59,12 +59,15 @@ impl Spaces {
                 continue;
             }
             let caller = Caller::of_space(space.clone());
-            let first = waiting.order.spaces[0].clone();
+            let spaces = waiting.order.spaces.clone();
             let spec = OperationSpec::Move {
                 order: Box::new(waiting.order),
             };
-            match self.operations.spawn(first, spec, None, &caller).await {
-                Ok(id) => {
+            match self.spawn_claiming(&spaces, spec, None, &caller).await {
+                // Another step holds one of its spaces, so it waits for the
+                // next turn's end.
+                Ok(None) => {}
+                Ok(Some(id)) => {
                     // The move runs: one left unstarted would start again.
                     if let Err(error) = self.record_started(daemon, &space, &id).await {
                         log!("the move of space {space} after its turn is untracked: {error:#}");

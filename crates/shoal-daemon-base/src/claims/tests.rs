@@ -233,3 +233,19 @@ async fn a_release_the_store_refused_is_stored_once_it_writes_again() {
 
     drop(waiting.await.unwrap());
 }
+
+#[tokio::test]
+async fn the_holder_of_a_subject_is_the_claim_of_its_kind() {
+    let (_dir, claims) = claims().await;
+    let _items = claims.try_take(items(&["a"])).await.unwrap().unwrap();
+    let step = Wanted::exclusive(ClaimKind::OperationStep, ["a"]);
+    let step = claims.try_take(step).await.unwrap().unwrap();
+    let holder = |subject: &'static str| {
+        claims
+            .store
+            .read(move |db| super::records::holder(db, ClaimKind::OperationStep, subject))
+    };
+
+    assert_eq!(holder("a").await.unwrap(), Some(step.id()));
+    assert_eq!(holder("b").await.unwrap(), None);
+}

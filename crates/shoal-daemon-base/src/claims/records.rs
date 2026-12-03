@@ -97,6 +97,28 @@ pub fn held_exclusively(db: &Connection, kind: ClaimKind, subject: &str) -> Resu
     Ok(modes.contains(&ClaimMode::Exclusive))
 }
 
+/// The claim of `kind` that holds `subject`, if one does: the first,
+/// since a shared one may share it.
+pub fn holder(db: &Connection, kind: ClaimKind, subject: &str) -> Result<Option<ClaimId>> {
+    let mut query = db.prepare_cached(
+        "SELECT c.id, c.record FROM claim_subjects s JOIN claim_states c ON c.id = s.claim
+         WHERE s.subject = ?1 ORDER BY c.id",
+    )?;
+    let rows = query.query_map([subject], |row| {
+        Ok((
+            row.get(0)?,
+            row.get::<_, Json<StateRecord>>(1)?.into_inner(),
+        ))
+    })?;
+    for row in rows {
+        let (id, state): (i64, StoredState) = row?;
+        if state.kind == kind {
+            return Ok(Some(ClaimId(id)));
+        }
+    }
+    Ok(None)
+}
+
 /// The modes of the claims of `kind` that hold any of `subjects`.
 fn held_modes(db: &Connection, kind: ClaimKind, subjects: &[String]) -> Result<Vec<ClaimMode>> {
     let mut query = db.prepare_cached(

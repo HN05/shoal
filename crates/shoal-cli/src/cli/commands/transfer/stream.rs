@@ -6,15 +6,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 
 use crate::cli::context::Context;
-use crate::transfer::{MoveDestination, MoveLock, MoveOrder, MoveReport, SpaceMoved};
+use crate::transfer::{MoveDestination, MoveOrder, MoveReport, SpaceMoved};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_workers::moves::{self, Planned};
 
 pub(super) struct Streaming {
-    lock: MoveLock,
     package: PathBuf,
 }
 
@@ -25,10 +24,8 @@ impl Streaming {
             return Ok(None);
         };
         ensure_survives(ctx, order).await?;
-        let space = order.spaces.first().context("a move takes a space")?;
-        let lock = MoveLock::take(&ctx.paths, space).await?;
         let package = path.clone();
-        Ok(Some(Self { lock, package }))
+        Ok(Some(Self { package }))
     }
 
     pub(super) async fn deliver(
@@ -45,8 +42,6 @@ impl Streaming {
         if !order.keep {
             end_moved_space(ctx, moved).await?;
         }
-
-        self.lock.release();
         eprintln!("Exported {}", exported(order, moved));
         Ok(0)
     }

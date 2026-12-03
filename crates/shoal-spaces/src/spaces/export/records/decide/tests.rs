@@ -99,6 +99,8 @@ fn a_held_package_waits_for_its_reader_only_until_its_time() {
     ));
     assert!(!waits(&MoveDestination::Held, Some(now)));
     assert!(!waits(&MoveDestination::Held, None));
+    let client = MoveDestination::Client { path: "/p".into() };
+    assert!(waits(&client, Some(UnixTime::from_seconds(101))));
     let file = MoveDestination::File { path: "/p".into() };
     assert!(!waits(&file, Some(UnixTime::from_seconds(101))));
 }

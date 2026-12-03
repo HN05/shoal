@@ -5,7 +5,6 @@ use crate::refusal::Reason;
 use crate::restore::*;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use crate::transfer::MoveLock;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_daemon_base::callers::Access;
 use shoal_ids::space_ids::SpaceId;
@@ -840,7 +839,7 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
 }
 
 #[tokio::test]
-async fn restore_refuses_a_record_while_its_move_to_another_machine_runs() {
+async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
     let manager = Fixture::new().await;
     let root = &manager.root;
     let checkout = repository(root.path(), "repo");
@@ -860,8 +859,16 @@ async fn restore_refuses_a_record_while_its_move_to_another_machine_runs() {
         .remove_selected(&*manager, &selector, removal, inspection))
     .await
     .unwrap();
-    let moving = MoveLock::try_take(&manager.paths, &workspace.id)
-        .unwrap()
+    // As a move of the record to another machine left it, whose arrival
+    // is unknown, and which no hub settles here.
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            let ticket = "ticket".to_owned().into();
+            crate::removed_operations::delivering(tx, &id, &ticket, "laptop")?;
+            crate::removed_operations::settling(tx, &id)
+        })
+        .await
         .unwrap();
 
     let refused = manager
@@ -872,7 +879,11 @@ async fn restore_refuses_a_record_while_its_move_to_another_machine_runs() {
 
     assert_eq!(Reason::of(&refused), Some(Reason::MoveInProgress));
     assert!(record(&manager, workspace.id.as_str()).await.is_some());
-    moving.release();
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| crate::removed_operations::finish(tx, &id))
+        .await
+        .unwrap();
     manager
         .spaces
         .restore_space(&*manager, &selector, Caller::root())

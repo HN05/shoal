@@ -2,6 +2,7 @@
 //! operations table, written before any agent stops, so a daemon restarted
 //! during a move finishes it from its state. The spaces a move takes are
 //! its child rows in `moving_spaces`.
+use shoal_daemon_base::claims::{self, ClaimId, ClaimKind};
 use shoal_store::Write;
 use shoal_store::among::Among;
 use shoal_store::operations::{self, Operation, OperationId};
@@ -109,6 +110,11 @@ pub fn insert(tx: &Write<'_>, record: &MoveRecord) -> Result<()> {
             operations::start::<SpaceOperations>(tx, space, kind, &record.phase, stored)?
         }
     };
+    if let Some(claim) =
+        claims::records::holder(tx, ClaimKind::OperationStep, record.space.as_str())?
+    {
+        operations::claim::<SpaceOperations>(tx, id, &claim)?;
+    }
     for space in std::iter::once(&record.space).chain(record.saved_before.keys()) {
         tx.execute(
             "INSERT OR IGNORE INTO moving_spaces(space_id,operation_id) VALUES (?1,?2)",
@@ -137,6 +143,17 @@ pub(super) fn delivered(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
 /// machine, so the move ends as one that packed only.
 pub(super) fn unread(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     ensure_changed(change(tx, space, &Event::Unread, |_| {})?)
+}
+
+/// Record that `claim`, which the worker of a move holds, carries the step
+/// of the move of `space`, under way or waiting, if one is recorded.
+pub(crate) fn carried_by(tx: &Write<'_>, space: &SpaceId, claim: ClaimId) -> Result<()> {
+    let operations = operations::of_subject::<SpaceOperations>(tx, space)?.into_iter();
+    let mut moves = operations.filter(|operation| operation.kind == SpaceOperationKind::Move);
+    if let Some(operation) = moves.next() {
+        operations::claim::<SpaceOperations>(tx, operation.id, &claim)?;
+    }
+    Ok(())
 }
 
 /// Record that whether the joined machine the move of `space` went to

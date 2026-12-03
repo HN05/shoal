@@ -76,32 +76,6 @@ async fn a_move_that_stopped_while_another_machine_imported_it_stays_stopped_her
 }
 
 #[tokio::test]
-async fn a_move_whose_worker_still_runs_is_left_to_it() {
-    isolated("a_move_whose_worker_still_runs_is_left_to_it_child").await;
-}
-
-#[tokio::test]
-#[ignore = "isolated helper of a_move_whose_worker_still_runs_is_left_to_it"]
-async fn a_move_whose_worker_still_runs_is_left_to_it_child() {
-    if !helper() {
-        return;
-    }
-    let daemon = TestDaemon::start().await;
-    let file = |home: &std::path::Path| MoveDestination::File {
-        path: home.join("moving.shoal"),
-    };
-    let (paths, record, path) = left_move(&daemon, file).await;
-    let held = MoveLock::try_take(&paths, &record.space).unwrap().unwrap();
-
-    let report = finish(crate::caller::Caller::of(&paths), record, &Unfollowed)
-        .await
-        .unwrap();
-    assert!(report.moved.is_empty() && report.failed.is_empty());
-    assert!(path.exists());
-    held.release();
-}
-
-#[tokio::test]
 async fn a_package_its_command_took_before_it_went_leaves_the_space_stopped_here() {
     isolated("a_package_its_command_took_before_it_went_leaves_the_space_stopped_here_child").await;
 }

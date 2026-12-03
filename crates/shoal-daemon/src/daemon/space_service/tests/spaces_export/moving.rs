@@ -1,3 +1,4 @@
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::execution_ids::ExecutionId;
 use std::fs;
 
@@ -19,9 +20,7 @@ use crate::{
     model::Workspace,
     process::identity,
     removal::UnsavedWork,
-    transfer::{
-        Carrying, ExportedSpace, ManifestExt, MoveDestination, MoveLock, MovePhase, MoveRecord,
-    },
+    transfer::{Carrying, ExportedSpace, ManifestExt, MoveDestination, MovePhase, MoveRecord},
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -670,10 +669,9 @@ async fn a_move_whose_worker_went_finishes_in_a_worker_of_its_own() {
     let selector = SpaceSelector::id(&workspace.id);
     export_moving(&exporting, &selector, source.path()).await;
 
-    // A worker that holds the move's lock finishes it itself.
-    let held = MoveLock::try_take(&exporting.paths, &workspace.id)
-        .unwrap()
-        .unwrap();
+    // A step that a claim carries, as a worker's, finishes it itself.
+    let wanted = Wanted::exclusive(ClaimKind::OperationStep, [workspace.id.as_str()]);
+    let held = exporting.claims.try_take(wanted).await.unwrap().unwrap();
     exporting
         .spaces
         .finish_interrupted_moves(&*exporting)
@@ -681,7 +679,7 @@ async fn a_move_whose_worker_went_finishes_in_a_worker_of_its_own() {
         .unwrap();
     assert!(finishing(&exporting).is_empty());
 
-    held.release();
+    held.release().await.unwrap();
     exporting
         .spaces
         .finish_interrupted_moves(&*exporting)
