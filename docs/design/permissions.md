@@ -129,9 +129,10 @@ withdrawn leaves it as it is.
 ### A record that does not decode
 
 A list of approval requests leaves out a request whose stored record does not
-decode, and logs it at most once an hour for each request. One bad record
-then fails neither the other requests nor what reads them, such as cleanup
-and the machine's reports to the hub. A lookup of that one request, by its
+decode. One bad record then fails neither the other requests nor what reads
+them, such as cleanup and the machine's reports to the hub. The daemon logs
+each such request once, as it starts: a record stops decoding only across
+versions, which takes a restart. A lookup of that one request, by its
 number or key, still fails with the error.
 
 Cleanup treats a request left out as gone, so the copies of files it
