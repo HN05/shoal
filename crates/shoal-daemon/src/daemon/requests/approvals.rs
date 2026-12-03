@@ -133,7 +133,7 @@ pub(super) async fn handle(
 /// no lookup of spaces lists, or that of one here or on another machine.
 async fn reached_number(manager: &Manager, space: &SpaceId) -> Result<SpaceNumber> {
     if space.is_root() {
-        return Ok(SpaceNumber::from(0_u32));
+        return Ok(SpaceNumber::new(0));
     }
     let selector = SpaceSelector::id(space);
     Ok(manager
