@@ -198,3 +198,37 @@ fn a_changed_mode_or_file_is_written_again() {
     let found = observe(directory.path(), &record, &skill).unwrap();
     assert_eq!(found["pdf"], Found::Current);
 }
+
+#[test]
+fn a_file_below_a_linked_folder_stays_where_the_link_leads() {
+    // Once as a file the skill drops, once as the skill goes.
+    let dropped = [tool_skill("2", &[("SKILL.md", false)])];
+    for next in [&dropped[..], &[]] {
+        let directory = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        fs::write(elsewhere.path().join("run.sh"), "the user's").unwrap();
+        let skill = [tool_skill(
+            "1",
+            &[("SKILL.md", false), ("scripts/run.sh", true)],
+        )];
+        install(directory.path(), &skill, true).unwrap();
+        let scripts = directory.path().join("pdf/scripts");
+        fs::remove_dir_all(&scripts).unwrap();
+        symlink(elsewhere.path(), &scripts).unwrap();
+        install(directory.path(), next, true).unwrap();
+        assert_eq!(read(&elsewhere.path().join("run.sh")), "the user's");
+    }
+}
+
+#[test]
+fn a_folder_the_skill_turned_into_a_file_is_replaced() {
+    let directory = tempfile::tempdir().unwrap();
+    let folder = [tool_skill(
+        "1",
+        &[("SKILL.md", false), ("scripts/run.sh", true)],
+    )];
+    install(directory.path(), &folder, true).unwrap();
+    let file = [tool_skill("2", &[("SKILL.md", false), ("scripts", false)])];
+    install(directory.path(), &file, true).unwrap();
+    assert_eq!(read(&directory.path().join("pdf/scripts")), "scripts 2");
+}

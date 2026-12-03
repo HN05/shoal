@@ -108,6 +108,12 @@ fn holds(entry: &Path, files: &BTreeMap<String, File>) -> Result<bool> {
 fn write(directory: &Path, skill: &Skill, written: &BTreeSet<String>) -> Result<()> {
     let entry = directory.join(&skill.name);
     replace_with_directory(&entry)?;
+    // Dropped files go first, so a folder the skill turned into a file is
+    // empty, and gone, before the file takes its place.
+    let dropped = written
+        .iter()
+        .filter(|path| !skill.files.contains_key(*path));
+    remove_files(&entry, dropped)?;
     for (path, file) in &skill.files {
         let target = entry.join(path);
         if let Some(parent) = target.parent() {
@@ -125,10 +131,7 @@ fn write(directory: &Path, skill: &Skill, written: &BTreeSet<String>) -> Result<
         )
         .with_context(|| format!("install skill file {}", target.display()))?;
     }
-    let dropped = written
-        .iter()
-        .filter(|path| !skill.files.contains_key(*path));
-    remove_files(&entry, dropped)
+    Ok(())
 }
 
 /// Remove the managed skill at `entry`: its `SKILL.md` and the files of
@@ -146,10 +149,14 @@ fn retire(entry: &Path, written: &BTreeSet<String>) -> Result<()> {
 }
 
 /// Remove each file of `paths` under `entry`, and each folder between it
-/// and `entry` that it leaves empty.
+/// and `entry` that it leaves empty. A file below a link, or below anything
+/// else that is no real folder, stays: it is not inside the entry.
 fn remove_files<'a>(entry: &Path, paths: impl Iterator<Item = &'a String>) -> Result<()> {
     for path in paths {
         let file = entry.join(path);
+        if !inside_real_folders(entry, &file)? {
+            continue;
+        }
         if metadata(&file)?.is_some_and(|metadata| !metadata.is_dir()) {
             fs::remove_file(&file).with_context(|| format!("remove {}", file.display()))?;
         }
@@ -162,6 +169,21 @@ fn remove_files<'a>(entry: &Path, paths: impl Iterator<Item = &'a String>) -> Re
         }
     }
     Ok(())
+}
+
+/// Whether each folder between `entry` and `file` is a real directory, so
+/// `file` lies inside `entry`.
+fn inside_real_folders(entry: &Path, file: &Path) -> Result<bool> {
+    let folders = file
+        .ancestors()
+        .skip(1)
+        .take_while(|folder| *folder != entry);
+    for folder in folders {
+        if !metadata(folder)?.is_some_and(|metadata| metadata.is_dir()) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn remove_if_empty(folder: &Path) -> Result<()> {
