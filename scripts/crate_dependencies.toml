@@ -164,6 +164,9 @@ dependencies = []
 [shoal-forge-types]
 dependencies = ["shoal-forge-derive", "shoal-refs", "shoal-states", "shoal-text", "shoal-time"]
 
+[shoal-http]
+dependencies = ["shoal-time"]
+
 [shoal-hub]
 dependencies = [
     "shoal-core",

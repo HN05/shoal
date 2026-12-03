@@ -1,0 +1,23 @@
+[package]
+name = "shoal-http"
+version = "0.1.0"
+description = "One HTTP client with a caching resolver and per-host holds after network failures"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls-no-provider", "multipart", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+shoal-time.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
